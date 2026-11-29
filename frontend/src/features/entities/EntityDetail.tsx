@@ -41,9 +41,11 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Truncate } from "@/components/ui/truncate";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Hint } from "@/components/ui/tooltip";
 import { usePageTrail } from "@/components/layout/pageTrail";
 import { VoicePreviewButton } from "@/components/app/VoicePreviewButton";
 import { usePersistentTab } from "@/lib/usePersistentTab";
+import type { WriteBlock } from "@/components/layout/useWriteBlocked";
 import { openBoard } from "@/lib/deepLink";
 import { aiStudioHref, openCreationSession } from "@/lib/aiStudioLink";
 import { cn } from "@/lib/utils";
@@ -80,11 +82,14 @@ export function EntityDetail({
   entityId,
   onBack,
   onOpen,
+  writeBlocked = null,
 }: {
   workspaceId: string;
   entityId: string;
   onBack: () => void;
   onOpen: (id: string) => void;
+  /** 只读成员:详情页的写动作与付费动作一起灰掉,原因由这里给。 */
+  writeBlocked?: WriteBlock | null;
 }) {
   const t = useI18n();
   const { openImagePreview } = useImagePreview();
@@ -209,11 +214,22 @@ export function EntityDetail({
             </span>
             <span className="flex shrink-0 items-center gap-2">
               {/* 人物能说话(数字人,ADR 0028):它自己的嗓子 + 正面图。门槛(授权、音色、模型)由服务端查,原因写在弹窗里。 */}
-              {data.kind === "character" && <SpeakButton entity={data} workspaceId={workspaceId} />}
-              <Button variant="outline" size="sm" className="shrink-0 hover:border-destructive/50 hover:text-destructive" onClick={() => setDeleting(true)}>
-                <Trash2 />
-                {t("delete")}
-              </Button>
+              {data.kind === "character" && (
+                <SpeakButton entity={data} workspaceId={workspaceId}
+                             disabled={Boolean(writeBlocked)} disabledReason={writeBlocked?.reason} />
+              )}
+              <Hint disabledReason={writeBlocked?.reason}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 hover:border-destructive/50 hover:text-destructive"
+                  disabled={Boolean(writeBlocked)}
+                  onClick={() => setDeleting(true)}
+                >
+                  <Trash2 />
+                  {t("delete")}
+                </Button>
+              </Hint>
             </span>
           </div>
           <DraftInput
@@ -221,6 +237,7 @@ export function EntityDetail({
             className={cn(INLINE_FIELD, "text-ui-title font-semibold leading-tight tracking-tight")}
             value={data.name}
             commit="blur"
+            disabled={Boolean(writeBlocked)}
             onValueChange={(name) => name.trim() && patch.mutate({ name })}
           />
           <DraftTextarea
@@ -231,6 +248,7 @@ export function EntityDetail({
             className={cn(INLINE_FIELD, "resize-none text-ui-md leading-relaxed text-muted-foreground [field-sizing:content] focus-visible:text-foreground")}
             value={data.description}
             commit="blur"
+            disabled={Boolean(writeBlocked)}
             onValueChange={(description) => patch.mutate({ description })}
           />
           <DraftInput
@@ -239,6 +257,7 @@ export function EntityDetail({
             className={cn(INLINE_FIELD, "text-ui-sm")}
             value={data.tags.join(", ")}
             commit="blur"
+            disabled={Boolean(writeBlocked)}
             onValueChange={(text) => patch.mutate({ tags: text.split(/[,，]/).map((one) => one.trim()).filter(Boolean) })}
           />
           <Facts entity={data} workspaceId={workspaceId} />
@@ -253,7 +272,8 @@ export function EntityDetail({
               .replace("{n}", String(data.lost_references.length))
               .replace("{names}", data.lost_references.map((one) => `${one.name} · ${labels.role(one.role)}`).join(", "))}
           </span>
-          <Button variant="ghost" size="sm" loading={dismiss.isPending} onClick={() => dismiss.mutate()}>
+          <Button variant="ghost" size="sm" loading={dismiss.isPending} disabled={Boolean(writeBlocked)}
+                  onClick={() => dismiss.mutate()}>
             {t("entityDismiss")}
           </Button>
         </div>
@@ -269,12 +289,28 @@ export function EntityDetail({
           />
         </div>
 
-        {current === "references" && <ReferenceWall entity={data} workspaceId={workspaceId} />}
+        {current === "references" && (
+          <ReferenceWall entity={data} workspaceId={workspaceId} writeBlocked={writeBlocked} />
+        )}
 
-        {current === "variants" && <VariantsTab workspaceId={workspaceId} kind={data.kind} variants={data.variants} onOpen={onOpen} onNew={() => setVariantOpen(true)} />}
+        {current === "variants" && (
+          <VariantsTab
+            workspaceId={workspaceId}
+            kind={data.kind}
+            variants={data.variants}
+            onOpen={onOpen}
+            onNew={() => setVariantOpen(true)}
+            writeBlocked={writeBlocked}
+          />
+        )}
 
         {current === "settings" && (
-          <div className="grid min-w-0 gap-8" aria-label={t("entityFields")} data-entity-settings="">
+          <fieldset
+            className="m-0 grid min-w-0 gap-8 border-0 p-0"
+            aria-label={t("entityFields")}
+            data-entity-settings=""
+            disabled={Boolean(writeBlocked)}
+          >
             <Field label={t("entityPrompt")} hint={t(data.parent_id ? `entityVariantPromptHint_${data.kind}` : `entityPromptHint_${data.kind}`)}>
               <DraftTextarea
                 aria-label={t("entityPrompt")}
@@ -285,7 +321,7 @@ export function EntityDetail({
               />
             </Field>
             <KindFields entity={data} workspaceId={workspaceId} onPatch={(body) => patch.mutate(body)} />
-          </div>
+          </fieldset>
         )}
 
         {current === "usage" && <UsageSection workspaceId={workspaceId} entityId={data.id} />}
@@ -327,6 +363,7 @@ function VariantsTab({
   variants,
   onOpen,
   onNew,
+  writeBlocked = null,
 }: {
   workspaceId: string;
   /** 说明按种类说:人物换的是服装、年龄,场景是时间、天气,道具是新旧、颜色。 */
@@ -334,9 +371,10 @@ function VariantsTab({
   variants: EntitySummary[];
   onOpen: (id: string) => void;
   onNew: () => void;
+  writeBlocked?: WriteBlock | null;
 }) {
   const t = useI18n();
-  const collection = useEntityCollection(workspaceId, variants, { onOpen });
+  const collection = useEntityCollection(workspaceId, variants, { onOpen, writeBlocked });
   const { selectMode, enter: enterSelectMode, exit } = collection.selection;
   return (
     <section className="grid gap-4" aria-label={t("entityVariants")}>
@@ -349,10 +387,12 @@ function VariantsTab({
               {selectMode ? t("cancel") : t("mediaSelectMode")}
             </Button>
           )}
-          <Button variant="outline" onClick={onNew}>
-            <Plus />
-            {t("entityVariantNew")}
-          </Button>
+          <Hint disabledReason={writeBlocked?.reason}>
+            <Button variant="outline" disabled={Boolean(writeBlocked)} onClick={onNew}>
+              <Plus />
+              {t("entityVariantNew")}
+            </Button>
+          </Hint>
         </span>
       </div>
       <EntitySelectionBar collection={collection} rows={variants} />

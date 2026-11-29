@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Asset, Entity
 from app.domain.assets.image_grid import split_image_grid
 from app.domain.assets.lineage import GRID_SPLIT, made_from
-from app.domain.entities.library import add_reference, references_of
+from app.domain.entities.library import add_reference, effective_references
 
 #: 拼版图的角色 → (等分切法, 切出来的每一格按阅读顺序标成什么角色)。
 SHEET_VIEWS: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -36,9 +36,12 @@ VIEW_ROLES: dict[str, tuple[str, ...]] = {
 
 
 def attach_sheet_views(db: Session, entity: Entity) -> list[str]:
-    """把这个资产上还没拆过的拼版图拆成单张视图挂回来,交回它该交给出图模型的参考图(见 `model_references`)。"""
-    refs = references_of(db, entity.id)
-    attached = {asset.id for _ref, asset in refs}
+    """把这个资产上还没拆过的拼版图拆成单张视图挂回来,交回它该交给出图模型的参考图(见 `model_references`)。
+
+    变体也认母体已经拆出来的单张视图:母体拆过就不再拆一遍,也不把同一张图重复挂到变体上。
+    """
+    refs = effective_references(db, entity)
+    attached = {ref.asset_id for ref, _asset in refs}
     for ref, sheet in refs:
         layout = SHEET_VIEWS.get(ref.role)
         if layout is None or sheet.kind != "image":
@@ -49,6 +52,7 @@ def attach_sheet_views(db: Session, entity: Entity) -> list[str]:
             continue
         for piece, role in zip(split_image_grid(db, sheet, grid=grid, gutter=True), roles, strict=True):
             entity = add_reference(db, entity, piece.id, role)
+            attached.add(piece.id)
     return model_references(db, entity)
 
 
@@ -59,7 +63,7 @@ def model_references(db: Session, entity: Entity) -> list[str]:
     其它单张图(全身照、全景、概念图……),按挂的先后。一张单张图都没有时交回空列表,由调用方决定这算不算错
     (拆视图节点报错,见 workflows.executors.entities.entity_sheet_views)—— 这里不拿拼版图顶上。
     """
-    images = [(position, ref.role, asset.id) for position, (ref, asset) in enumerate(references_of(db, entity.id))
+    images = [(position, ref.role, asset.id) for position, (ref, asset) in enumerate(effective_references(db, entity))
               if asset.kind == "image" and ref.role not in SHEET_VIEWS]
     rank = {role: index for index, role in enumerate(VIEW_ROLES.get(entity.kind, ()))}
     others = len(rank)

@@ -1,8 +1,9 @@
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, Copy, Download, Maximize2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { assetFileUrl, assetPreviewUrl, getAsset, type Asset } from "@/api/client";
+import { assetFileUrl, assetPreviewUrl, getAsset, getAssetUsage, type Asset, type AssetUsage } from "@/api/client";
 import { errorText } from "@/api/errorMessage";
 import { useI18n } from "@/app/preferences";
 import { ActionMenu, type MenuAction } from "@/components/app/ActionMenu";
@@ -46,6 +47,92 @@ function InfoRow({ label, children }: { label: string; children: React.ReactNode
     <div className="grid grid-cols-[88px_minmax(0,1fr)] items-baseline gap-3">
       <dt className="text-ui-xs text-muted-foreground">{label}</dt>
       <dd className="m-0 min-w-0 text-ui-sm text-foreground [overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  );
+}
+
+/** 入库时记下的出处:网页来源与外部参考库的作者 / 许可。它们不参与筛选,但删改前要看得见。 */
+function ProvenanceRows({ media }: { media: Asset["media_info"] }) {
+  const t = useI18n();
+  const raw = media as Record<string, unknown>;
+  const external = raw.external_source && typeof raw.external_source === "object"
+    ? raw.external_source as Record<string, unknown>
+    : null;
+  const sourceUrl = typeof raw.source_url === "string" ? raw.source_url : "";
+  const pageUrl = typeof raw.page_url === "string" ? raw.page_url : "";
+  const pageTitle = typeof raw.page_title === "string" ? raw.page_title : "";
+  const externalUrl = typeof external?.url === "string" ? external.url : "";
+  const externalAuthor = typeof external?.author === "string" ? external.author : "";
+  const externalLicense = typeof external?.license === "string" ? external.license : "";
+  const externalTitle = typeof external?.title === "string" ? external.title : "";
+  const link = (href: string, label: string) => (
+    <a href={href} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+      {label || href}
+    </a>
+  );
+  return (
+    <>
+      {sourceUrl && <InfoRow label={t("assetSourceUrl")}>{link(sourceUrl, sourceUrl)}</InfoRow>}
+      {pageUrl && (
+        <InfoRow label={t("assetSourcePage")}>
+          {link(pageUrl, pageTitle || pageUrl)}
+        </InfoRow>
+      )}
+      {(externalTitle || externalAuthor || externalLicense || externalUrl) && (
+        <InfoRow label={t("assetExternalTitle")}>
+          <div className="grid gap-0.5">
+            {externalTitle && <span>{externalTitle}</span>}
+            {externalAuthor && <span>{t("assetExternalAuthor")}: {externalAuthor}</span>}
+            {externalLicense && <span>{t("assetExternalLicense")}: {externalLicense}</span>}
+            {externalUrl && link(externalUrl, externalUrl)}
+          </div>
+        </InfoRow>
+      )}
+    </>
+  );
+}
+
+/** 素材用在哪里:画板格、工作流节点、时间线片段。删除前的影响面就在这里。 */
+function AssetUsageRows({ assetId }: { assetId: string }) {
+  const t = useI18n();
+  const usage = useQuery({
+    queryKey: ["asset-usage", assetId],
+    queryFn: () => getAssetUsage(assetId),
+  });
+  if (usage.isPending) return <span className="text-muted-foreground">{t("pageLoading")}</span>;
+  if (usage.isError) return <span className="text-muted-foreground">{usage.error.message}</span>;
+  const data: AssetUsage = usage.data;
+  const groups = [
+    {
+      label: t("assetUsageBoards"),
+      rows: data.boards.map((one) => ({ id: one.id, name: one.name, href: `#/boards?board=${encodeURIComponent(one.id)}` })),
+    },
+    {
+      label: t("assetUsageWorkflows"),
+      rows: data.workflows.map((one) => ({ id: one.id, name: one.name, href: `#/workflows?workflow=${encodeURIComponent(one.id)}` })),
+    },
+    {
+      label: t("assetUsageSequences"),
+      rows: data.sequences.map((one) => ({
+        id: one.id,
+        name: `${one.project_name} / ${one.name} · ${t("assetUsageClips").replace("{n}", String(one.clips))}`,
+        href: `#/editor?p=${encodeURIComponent(one.project_id)}&s=${encodeURIComponent(one.id)}`,
+      })),
+    },
+  ].filter((group) => group.rows.length > 0);
+  if (groups.length === 0) return <span className="text-muted-foreground">{t("assetUsageNone")}</span>;
+  return (
+    <div className="grid gap-1.5">
+      {groups.map((group) => (
+        <div key={group.label} className="grid gap-0.5">
+          <span className="text-ui-xs text-muted-foreground">{group.label}</span>
+          {group.rows.map((row) => (
+            <a key={row.id} href={row.href} className="text-ui-sm text-primary hover:underline">
+              {row.name}
+            </a>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }
@@ -232,6 +319,7 @@ export function AssetPreviewModal({
               {shown.original_filename && shown.original_filename !== shown.name && (
                 <InfoRow label={t("assetOriginalName")}>{shown.original_filename}</InfoRow>
               )}
+              <ProvenanceRows media={media} />
               {/* 它是从哪几份、经过什么操作做出来的(截取、转 GIF、导出成片……),点一下看那一份。 */}
               {(shown.derived_from?.length ?? 0) > 0 && (
                 <InfoRow label={t("assetLineageTitle")}>
@@ -244,6 +332,9 @@ export function AssetPreviewModal({
                   <AssetEntitiesList asset={shown} />
                 </InfoRow>
               )}
+              <InfoRow label={t("assetUsageTitle")}>
+                <AssetUsageRows assetId={shown.id} />
+              </InfoRow>
               {shown.created_at && (
                 <InfoRow label={t("assetCreated")}>
                   <span className="font-mono tabular-nums">{formatDateTime(shown.created_at)}</span>

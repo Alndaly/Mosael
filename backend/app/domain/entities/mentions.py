@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 from app.ai.providers import roles_supplied_via_url
 from app.db.models import Entity
 from app.domain.entities.catalog import attach_order, parse_entity_ids
-from app.domain.entities.library import EntityDomainError, references_of
+from app.domain.entities.library import EntityDomainError, effective_references
 from app.domain.entities.shot_angles import ShotAngle
 from app.domain.generation_catalog import prompt_mode
 
@@ -107,14 +107,12 @@ class Expansion:
 
 
 def _mention(db: Session, entity: Entity) -> _Mention:
-    """一个资产在生成里的样子。**变体继承母体的提示词描述**(ADR 0027 §1),只换参考图;
-    变体自己一张参考图都没有时用母体的 —— 「张三 · 冬装」还没画好冬装那一套时,至少脸是张三的。"""
+    """一个资产在生成里的样子。**变体继承母体的提示词描述**(ADR 0027 §1);参考图按角色合并:
+    变体自己的同角色图覆盖母体,母体其余角度继续发送 —— 一张冬装图不该把母体的脸挤掉。"""
     parent = db.get(Entity, entity.parent_id) if entity.parent_id else None
     name = f"{parent.name} · {entity.name}" if parent is not None else entity.name
     descriptor = "，".join(part for part in ((parent.prompt if parent else ""), entity.prompt) if part.strip())
-    refs = references_of(db, entity.id)
-    if parent is not None and not any(asset.kind == "image" for _, asset in refs):
-        refs = references_of(db, parent.id)
+    refs = effective_references(db, entity)
     images = [(ref.asset_id, ref.role) for ref, asset in refs if asset.kind == "image"]
     return _Mention(
         entity=entity,

@@ -334,6 +334,9 @@ def _store(
     ) if digest else None
     if duplicate is not None and resolve_key(duplicate.file_key).is_file():
         shutil.rmtree(target_dir, ignore_errors=True)
+        #: 同内容就是同一份事实:去重命中时,出处不能只看这次调用方说了什么。否则同一段 AI 配音
+        #: 重新导入一次,新行会变成「不是 AI」、也忘了用过哪把克隆嗓子 —— 导出标识和数字人授权
+        #: 都会跟着漏。这里把内容级标记并起来,而不是复制一份「看起来相同、出处不同」的行。
         asset = Asset(
             id=asset_id,
             workspace_id=workspace_id,
@@ -346,9 +349,13 @@ def _store(
             content_sha256=digest,
             media_info=dict(duplicate.media_info or {}),
             derived_from=[one.as_json() for one in derived_from],
-            ai_generated=ai_generated or inherits_ai(db, derived_from),
-            voices=sorted({*(one for one in voices if one), *inherited_voices(db, derived_from)}),
-            intermediate=intermediate,
+            ai_generated=ai_generated or bool(duplicate.ai_generated) or inherits_ai(db, derived_from),
+            voices=sorted({
+                *(one for one in voices if one),
+                *((duplicate.voices or [])),
+                *inherited_voices(db, derived_from),
+            }),
+            intermediate=intermediate or duplicate.intermediate,
         )
         db.add(asset)
         db.commit()

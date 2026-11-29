@@ -53,6 +53,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { MenuContent, MenuItem } from "@/components/ui/menu";
 import { Popover, PopoverClose, PopoverTrigger } from "@/components/ui/popover";
 import { Hint } from "@/components/ui/tooltip";
+import type { WriteBlock } from "@/components/layout/useWriteBlocked";
 import { Truncate } from "@/components/ui/truncate";
 import { useFileDrop } from "@/lib/useFileDrop";
 import { importEach, importFailureText } from "@/lib/importEach";
@@ -87,7 +88,15 @@ export function referenceGallery(refs: readonly Pick<EntityReference, "asset_id"
   }));
 }
 
-export function ReferenceWall({ entity, workspaceId }: { entity: Entity; workspaceId: string }) {
+export function ReferenceWall({
+  entity,
+  workspaceId,
+  writeBlocked = null,
+}: {
+  entity: Entity;
+  workspaceId: string;
+  writeBlocked?: WriteBlock | null;
+}) {
   const t = useI18n();
   const qc = useQueryClient();
   const labels = useCatalogLabels();
@@ -181,6 +190,7 @@ export function ReferenceWall({ entity, workspaceId }: { entity: Entity; workspa
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const dndAccessibility = useDndAccessibility();
   const onDragEnd = (event: DragEndEvent) => {
+    if (writeBlocked) return;
     const active = String(event.active.id);
     const over = event.over ? String(event.over.id) : null;
     if (!over) return;
@@ -193,9 +203,15 @@ export function ReferenceWall({ entity, workspaceId }: { entity: Entity; workspa
     reorder.mutate(next);
   };
 
-  const busy = drop.active || upload.isPending;
+  const busy = !writeBlocked && (drop.active || upload.isPending);
+  const drawDisabled = Boolean(writeBlocked) || !refs.some((one) => one.asset_kind === "image");
   return (
-    <DndContext sensors={sensors} accessibility={dndAccessibility} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+    <DndContext
+      sensors={writeBlocked ? [] : sensors}
+      accessibility={dndAccessibility}
+      collisionDetection={closestCenter}
+      onDragEnd={onDragEnd}
+    >
       <section className="grid min-w-0 content-start gap-4" aria-label={t("entityReferences")} data-reference-wall="">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
           <div className="grid min-w-0 gap-0.5">
@@ -208,15 +224,21 @@ export function ReferenceWall({ entity, workspaceId }: { entity: Entity; workspa
           </div>
           <span className="flex flex-wrap gap-2">
             {/* 照现有的图再画几张同一个:一张图片参考都没有时画不出「同一个」,先传一张。 */}
-            <DrawMenu entity={entity} workspaceId={workspaceId} disabled={!refs.some((one) => one.asset_kind === "image")} />
-            <Button variant="outline" onClick={() => fileInput.current?.click()} loading={upload.isPending}>
-              <Upload />
-              {t("entityUpload")}
-            </Button>
-            <Button onClick={() => setPicking(true)}>
-              <FolderOpen />
-              {t("entityFromLibrary")}
-            </Button>
+            <DrawMenu entity={entity} workspaceId={workspaceId} disabled={drawDisabled}
+                      disabledReason={writeBlocked?.reason} />
+            <Hint disabledReason={writeBlocked?.reason}>
+              <Button variant="outline" disabled={Boolean(writeBlocked)}
+                      onClick={() => fileInput.current?.click()} loading={upload.isPending}>
+                <Upload />
+                {t("entityUpload")}
+              </Button>
+            </Hint>
+            <Hint disabledReason={writeBlocked?.reason}>
+              <Button disabled={Boolean(writeBlocked)} onClick={() => setPicking(true)}>
+                <FolderOpen />
+                {t("entityFromLibrary")}
+              </Button>
+            </Hint>
           </span>
           <input
             ref={fileInput}
@@ -231,7 +253,7 @@ export function ReferenceWall({ entity, workspaceId }: { entity: Entity; workspa
             }}
           />
         </div>
-        <Wall active={busy} empty={refs.length === 0} handlers={drop.handlers}>
+        <Wall active={busy} empty={refs.length === 0} handlers={writeBlocked ? undefined : drop.handlers}>
           {busy && (
             <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl bg-[color-mix(in_oklab,var(--primary)_10%,var(--background))]">
               <span className="flex items-center gap-2 text-ui-sm font-semibold text-primary">
@@ -261,6 +283,7 @@ export function ReferenceWall({ entity, workspaceId }: { entity: Entity; workspa
                   onRemove={() => remove.mutate(ref.asset_id)}
                   onMove={(offset) => move(ref.asset_id, offset)}
                   onPreview={() => preview(index)}
+                  disabled={Boolean(writeBlocked)}
                 />
               ))}
             </SortableContext>
@@ -287,7 +310,7 @@ function Wall({
 }: {
   active: boolean;
   empty: boolean;
-  handlers: ReturnType<typeof useFileDrop>["handlers"];
+  handlers?: ReturnType<typeof useFileDrop>["handlers"];
   children: React.ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: WALL_ID });
@@ -320,6 +343,7 @@ function ReferenceCard({
   onRemove,
   onMove,
   onPreview,
+  disabled = false,
 }: {
   reference: EntityReference;
   isCover: boolean;
@@ -333,9 +357,10 @@ function ReferenceCard({
   onMove: (offset: number) => void;
   /** 放大看这一张。拖着排序不会触发它(拖动要先挪 6px,见 sensors),点角度、⋯ 也不会。 */
   onPreview: () => void;
+  disabled?: boolean;
 }) {
   const t = useI18n();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: reference.asset_id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: reference.asset_id, disabled });
   const image = reference.asset_kind === "image";
   const [menuOpen, setMenuOpen] = React.useState(false);
   //: 压在图上的小控件:半透明深底、白字,在任何图上都读得清;和画板格子上的角标同一种样子。
@@ -350,7 +375,7 @@ function ReferenceCard({
     >
       <div
         {...attributes}
-        {...listeners}
+        {...(disabled ? {} : listeners)}
         onClick={(event) => {
           if (!(event.target as HTMLElement).closest("button")) onPreview();
         }}
@@ -378,6 +403,7 @@ function ReferenceCard({
               type="button"
               aria-label={`${t("entityRole")}: ${reference.asset_name}`}
               aria-haspopup="menu"
+              disabled={disabled}
               className={cn(overlay, "absolute left-2 top-2 cursor-pointer px-2 py-1 hover:bg-[rgba(10,12,15,0.88)]")}
             >
               <span data-reference-role={reference.role}>{roleLabel}</span>
@@ -404,6 +430,7 @@ function ReferenceCard({
               unstyled
               label={`${t("studioActions")}: ${reference.asset_name}`}
               aria-haspopup="menu"
+              disabled={disabled}
               className={cn(
                 overlay,
                 "absolute right-2 top-2 grid size-7 cursor-pointer place-items-center p-0 transition-opacity hover:bg-[rgba(10,12,15,0.88)]",

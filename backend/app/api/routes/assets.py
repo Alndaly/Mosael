@@ -22,6 +22,7 @@ from app.domain.assets.listing import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, AssetFac
 from app.domain.transcripts.operations import SegmentIn, TokenIn, TranscriptDomainError
 from app.media.image_preview import browser_compatible_image
 from app.media.paths import resolve_key
+from app.media.probe import DOCUMENT_EXTENSIONS
 from app.media.proxy import audio_proxy_path, proxy_path
 from app.media.thumbnails import THUMBNAIL_MEDIA_TYPE, generate_thumbnail, thumbnail_path
 from app.media.waveform import waveform_path
@@ -231,7 +232,7 @@ _LOCAL_IMPORT_SUFFIXES = {
     ".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi",
     ".mp3", ".wav", ".m4a", ".aac", ".flac",
     ".png", ".jpg", ".jpeg", ".webp", ".gif",
-}
+} | DOCUMENT_EXTENSIONS
 
 
 @router.post("/assets/import-local", response_model=AssetOut)
@@ -346,6 +347,12 @@ def get_asset(asset_id: str, db: DbSession, user: CurrentUser) -> Asset:
 def get_asset_lineage(asset_id: str, db: DbSession, user: CurrentUser) -> dict:
     """来源链:这份素材是从哪几份、经过什么操作做出来的,一级一级往上(素材详情里的「来自」)。"""
     return use_cases.lineage(db, user, asset_id)
+
+
+@router.get("/assets/{asset_id}/usage")
+def get_asset_usage(asset_id: str, db: DbSession, user: CurrentUser) -> dict:
+    """这份素材用在哪里:画板格、工作流节点、时间线片段。素材详情里摆出来,删之前看得见影响面。"""
+    return use_cases.asset_usage(db, user, asset_id)
 
 
 @router.patch("/assets/{asset_id}", response_model=AssetOut)

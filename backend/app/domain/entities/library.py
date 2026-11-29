@@ -94,6 +94,57 @@ def references_of(db: Session, entity_id: str) -> list[tuple[EntityReference, As
     return [(ref, asset) for ref, asset in rows]
 
 
+def effective_references(db: Session, entity: Entity) -> list[tuple[EntityReference, Asset]]:
+    """这个资产**生成时实际会用的**参考图:自己的 + 母体的(变体适用)。
+
+    变体不是另一个人:它换的是服装、年龄或形态,脸通常仍在母体上。此前只有变体一张图都没有时才
+    用母体的图 —— 于是加一张冬装图之后,母体的正面 / 侧面 / 三视图全都不再发送,生成出来的人
+    没有脸。现在按角色合并:变体自己的同角色图覆盖母体,母体其余角度的图继续保留。
+    """
+    own = references_of(db, entity.id)
+    if not entity.parent_id:
+        return own
+    parent = db.get(Entity, entity.parent_id)
+    if parent is None:
+        return own
+    own_assets = {ref.asset_id for ref, _ in own}
+    own_roles = {ref.role for ref, _ in own}
+    inherited = references_of(db, parent.id)
+    return [
+        *own,
+        *(
+            (ref, asset)
+            for ref, asset in inherited
+            if ref.asset_id not in own_assets and ref.role not in own_roles
+        ),
+    ]
+
+
+def effective_attributes(db: Session, entity: Entity) -> dict[str, Any]:
+    """资产**生效的**专有字段。
+
+    变体继承母体的音色、真人/授权、人偶颜色与同种类的其它字段;变体自己写了的字段覆盖母体。
+    真人 / 授权是同一件事实,不能因为变体没填 `real_person` 就被 Pydantic 的默认值改成「虚构」——
+    那会让一个真人人物的变体绕过数字人前的语义检查。
+    """
+    own = dict(entity.attributes or {})
+    if not entity.parent_id:
+        return own
+    parent = db.get(Entity, entity.parent_id)
+    if parent is None:
+        return own
+    inherited = dict(parent.attributes or {})
+    merged = {
+        **inherited,
+        **{key: value for key, value in own.items() if value not in (None, "", [], {})},
+    }
+    if entity.kind == "character" and inherited.get("real_person"):
+        # 同一人物的变体不改变「他是不是真人」;变体没写声明时继续用母体的声明。
+        merged["real_person"] = True
+        merged["consent"] = own.get("consent") or inherited.get("consent")
+    return merged
+
+
 def variants_of(db: Session, entity_id: str) -> list[Entity]:
     return list(db.scalars(select(Entity).where(Entity.parent_id == entity_id).order_by(Entity.created_at)))
 

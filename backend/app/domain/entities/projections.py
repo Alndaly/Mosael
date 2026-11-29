@@ -40,7 +40,7 @@ def detail(db: Session, entity: Entity) -> dict[str, Any]:
     """一个条目的全部:参考图(带角度)、变体、按种类的属性、能不能做数字人。"""
     references = library.references_of(db, entity.id)
     first_image = next((asset.id for _, asset in references if asset.kind == "image"), None)
-    attributes = dict(entity.attributes or {})
+    attributes = library.effective_attributes(db, entity)
     return {
         "id": entity.id,
         "workspace_id": entity.workspace_id,

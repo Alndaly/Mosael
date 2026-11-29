@@ -220,6 +220,29 @@ def test_删资产不删素材_有变体要明说() -> None:
     assert client.get("/api/assets/face").status_code == 200, "删资产不删素材"
 
 
+def test_变体继承母体的音色_真人声明与人偶颜色() -> None:
+    """变体是同一个人的冬装 / 少年,不是另一个虚构人物:母体的音色、真人/授权和颜色必须继续生效。"""
+    client = fresh_client()
+    ws = _workspace(client)
+    voice_id = make_voice(ws)
+    parent = _create(
+        client, ws,
+        prompt="黑色短发",
+        attributes={
+            "voice": {"engine": "builtin:clone", "cloned_voice": voice_id},
+            "real_person": True,
+            "consent": {"kind": "self"},
+            "blockout_color": "#FF8800",
+        },
+    )
+    variant = client.post(f"/api/entities/{parent['id']}/variants", json={"name": "冬装", "prompt": "羽绒服"}).json()
+    assert variant["attributes"]["voice"] == parent["attributes"]["voice"]
+    assert variant["attributes"]["real_person"] is True
+    assert variant["attributes"]["consent"]["kind"] == "self"
+    assert variant["attributes"]["blockout_color"] == "#ff8800"
+    assert variant["usable_for_digital_human"] is True
+
+
 def test_变体只有一层_种类跟着母体() -> None:
     client = fresh_client()
     ws = _workspace(client)

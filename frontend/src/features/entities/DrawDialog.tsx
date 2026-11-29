@@ -53,7 +53,7 @@ const DEFAULT_MODEL = "__default__";
  * 画是一个后台任务(每一张是一次付费生成):点「开始」先由服务端把话说清楚(没图、模型不收参考图、角度都齐了
  * 就当场说,不起任务),起了之后按钮忙着,做完由任务中心说一声、刷新这面墙(任务目录里写着它改动资产库)。
  */
-export function DrawMenu({ entity, workspaceId, disabled }: { entity: Entity; workspaceId: string; disabled?: boolean }) {
+export function DrawMenu({ entity, workspaceId, disabled, disabledReason }: { entity: Entity; workspaceId: string; disabled?: boolean; disabledReason?: string }) {
   const t = useI18n();
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [ability, setAbility] = React.useState<DrawAbility | null>(null);
@@ -62,7 +62,7 @@ export function DrawMenu({ entity, workspaceId, disabled }: { entity: Entity; wo
   return (
     <>
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-        <Hint disabledReason={disabled && !job.running && t("entityDrawNeedsImage")}>
+        <Hint disabledReason={disabled && !job.running ? (disabledReason ?? t("entityDrawNeedsImage")) : undefined}>
         <PopoverTrigger asChild>
           <Button variant="outline" disabled={disabled} loading={job.running} data-draw-menu="" aria-haspopup="menu">
             {!job.running && <Sparkles />}

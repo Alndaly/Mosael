@@ -27,6 +27,7 @@ from app.domain.entities.library import (
     EntityDomainError,
     add_reference,
     create_entity,
+    effective_attributes,
     find_by_name,
     get_entity,
     list_entities,
@@ -101,7 +102,7 @@ def entity_get(db: Session, scope: RunScope, config: dict[str, Any]) -> dict[str
         order = {asset_id: rank for rank, asset_id in enumerate(model_references(db, entity))}
         images = sorted((one for one in images if one in order), key=lambda one: order[one])
     picked = images[: max(1, limit)]
-    voice = VoiceRef.stored((entity.attributes or {}).get("voice"))
+    voice = VoiceRef.stored(effective_attributes(db, entity).get("voice"))
     return {
         "entity_id": entity.id,
         "found": 1,

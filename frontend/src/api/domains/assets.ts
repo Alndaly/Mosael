@@ -19,6 +19,18 @@ export function getAssetLineage(assetId: string): Promise<AssetLineage> {
   return api<AssetLineage>(`/api/assets/${assetId}/lineage`);
 }
 
+/** 这份素材用在哪里(画板格 / 工作流节点 / 时间线片段)。删除前的影响面。 */
+export interface AssetUsage {
+  boards: { id: string; name: string }[];
+  workflows: { id: string; name: string }[];
+  sequences: { id: string; name: string; project_id: string; project_name: string; clips: number }[];
+  clip_count: number;
+}
+
+export function getAssetUsage(assetId: string): Promise<AssetUsage> {
+  return api<AssetUsage>(`/api/assets/${assetId}/usage`);
+}
+
 export type RemoteEntry = components["schemas"]["RemoteEntryOut"];
 
 export type UrlProbe = components["schemas"]["UrlProbeResponse"];

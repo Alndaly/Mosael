@@ -21,6 +21,7 @@ import { ModalShell } from "@/components/app/modals";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { CollectionTabs } from "@/components/layout/StudioPage";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/tooltip";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { Truncate } from "@/components/ui/truncate";
 import { SearchInput } from "@/components/ui/search-input";
@@ -28,6 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ModelPreviewSettingsButton } from "@/components/generation/ModelPreviewSettingsButton";
 import { previewTreatment, useModelPreviewSettings } from "@/components/generation/modelPreviewSettings";
 import { useCatalogLabels } from "@/features/entities/entityMeta";
+import { useWriteBlocked } from "@/components/layout/useWriteBlocked";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { GRID_CARD, GRID_CARD_BODY, GRID_CARD_MEDIA } from "@/components/ui/grid-card";
 import { cn } from "@/lib/utils";
@@ -86,6 +88,7 @@ function ItemDetail({
   const t = useI18n();
   const { locale } = usePreferences();
   const qc = useQueryClient();
+  const writeBlocked = useWriteBlocked(workspace.role);
   const [settings] = useModelPreviewSettings();
   //: 机位名(正面、斜侧、俯拍……)读资产库的词表 —— 插件交的是角度的键,不是给人看的字。
   const labels = useCatalogLabels();
@@ -124,12 +127,25 @@ function ItemDetail({
       title={itemTitle(shown, locale, settings)}
       footer={
         <>
-          <Button variant="outline" loading={usingMedia} disabled={savingAsset} onClick={() => void ingest.mutate(false)}>
-            <Plus />{t("referenceLibraryUse")}
-          </Button>
-          <Button loading={savingAsset} disabled={usingMedia} onClick={() => void ingest.mutate(true)}>
-            <Sparkles />{t("referenceLibrarySave")}
-          </Button>
+          <Hint disabledReason={writeBlocked?.reason}>
+            <Button
+              variant="outline"
+              loading={usingMedia}
+              disabled={savingAsset || Boolean(writeBlocked)}
+              onClick={() => void ingest.mutate(false)}
+            >
+              <Plus />{t("referenceLibraryUse")}
+            </Button>
+          </Hint>
+          <Hint disabledReason={writeBlocked?.reason}>
+            <Button
+              loading={savingAsset}
+              disabled={usingMedia || Boolean(writeBlocked)}
+              onClick={() => void ingest.mutate(true)}
+            >
+              <Sparkles />{t("referenceLibrarySave")}
+            </Button>
+          </Hint>
         </>
       }
     >

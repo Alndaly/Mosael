@@ -142,7 +142,7 @@ export function EntitiesView({ workspace }: { workspace: Workspace }) {
   if (activeMode === "assets" && openId) {
     return (
       <div className={STUDIO_PAGE}>
-        <EntityDetail workspaceId={workspace.id} entityId={openId} onBack={close} onOpen={setOpenId} />
+        <EntityDetail workspaceId={workspace.id} entityId={openId} onBack={close} onOpen={setOpenId} writeBlocked={writeBlocked} />
       </div>
     );
   }

@@ -14,10 +14,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Asset, Clip, Job, Transcript, User
+from app.db.models import Asset, Board, Clip, Job, Project, Sequence, Transcript, User, Workflow
 from app.domain.assets import listing, denoise, video_gif
 from app.domain.assets.deletion import Deleted, delete_asset as _delete
 from app.domain.assets.listing import DEFAULT_PAGE_SIZE, AssetFacets, AssetPage, AssetScope
@@ -30,6 +30,7 @@ from app.domain.assets.web_capture import (
     remember_run_origin,
     web_source,
 )
+from app.domain.referrers import referrers
 from app.domain.permissions import (
     NotVisible,
     ensure_workspace_access,
@@ -90,6 +91,54 @@ def list_assets(
     """素材库的一页(筛选、排序、游标见 domain/assets/listing)。"""
     ensure_workspace_access(db, user, scope.workspace_id)
     return listing.page(db, scope, sort=sort, cursor=cursor, limit=limit)
+
+
+def asset_usage(db: Session, user: User, asset_id: str) -> dict[str, Any]:
+    """这份素材**用在哪里**:画板格、工作流节点、时间线片段。
+
+    素材删除会清文件、把时间线片段转成脱机占位;画板和工作流不是同一种后果,所以在删之前
+    至少让人看得见影响面。这里只读 —— 返回的名字和 id 都按当前工作区取。
+    """
+    asset = require_asset(db, user, asset_id)
+    boards = list(db.scalars(
+        select(Board)
+        .where(Board.workspace_id == asset.workspace_id, Board.id.in_(referrers("asset", asset.id, "board")))
+        .order_by(Board.updated_at.desc())
+    ))
+    workflows = list(db.scalars(
+        select(Workflow)
+        .where(Workflow.workspace_id == asset.workspace_id, Workflow.id.in_(referrers("asset", asset.id, "workflow")))
+        .order_by(Workflow.updated_at.desc())
+    ))
+    counts = {
+        sequence_id: int(count)
+        for sequence_id, count in db.execute(
+            select(Clip.sequence_id, func.count()).where(Clip.asset_id == asset.id).group_by(Clip.sequence_id)
+        )
+    }
+    sequences = []
+    if counts:
+        sequences = [
+            {
+                "id": sequence.id,
+                "name": sequence.name,
+                "project_id": sequence.project_id,
+                "project_name": project_name,
+                "clips": counts[sequence.id],
+            }
+            for sequence, project_name in db.execute(
+                select(Sequence, Project.name)
+                .join(Project, Project.id == Sequence.project_id)
+                .where(Sequence.workspace_id == asset.workspace_id, Sequence.id.in_(counts))
+                .order_by(Sequence.updated_at.desc())
+            )
+        ]
+    return {
+        "boards": [{"id": row.id, "name": row.name} for row in boards],
+        "workflows": [{"id": row.id, "name": row.name} for row in workflows],
+        "sequences": sequences,
+        "clip_count": sum(counts.values()),
+    }
 
 
 def asset_facets(

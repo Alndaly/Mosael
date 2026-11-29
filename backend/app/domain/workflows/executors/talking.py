@@ -38,7 +38,7 @@ from app.domain.assets.intermediates import DUB_LINE
 from app.domain.assets.lineage import CONCAT, PAD, derived
 from app.domain.consent import voice_usable_for_digital_human
 from app.domain.entities.catalog import usable_for_digital_human
-from app.domain.entities.library import EntityDomainError, get_entity, references_of
+from app.domain.entities.library import EntityDomainError, effective_attributes, effective_references, get_entity
 from app.domain.entities.mentions import generation_profile
 from app.domain.generation import (
     operations as generation_operations,
@@ -229,7 +229,7 @@ def _portrait(db: Session, entity: Any) -> str:
     _name, _descriptor, images = generation_profile(db, entity)
     if not images:
         raise WorkflowDomainError("wfErr_entityNeedsImage", params={"name": entity.name})
-    roles = {ref.asset_id: ref.role for ref, _asset in references_of(db, entity.id)}
+    roles = {ref.asset_id: ref.role for ref, _asset in effective_references(db, entity)}
     for wanted in ("front", "full_body"):
         hit = next((one for one in images if roles.get(one) == wanted), None)
         if hit:
@@ -248,7 +248,7 @@ def _speaking_entity(db: Session, workspace_id: str, entity_id: str) -> tuple[An
         raise WorkflowDomainError.from_error(exc) from exc
     if entity.kind != "character":
         raise WorkflowDomainError("wfErr_entitySpeakCharacterOnly", params={"name": entity.name})
-    attributes = dict(entity.attributes or {})
+    attributes = dict(effective_attributes(db, entity))
     if not usable_for_digital_human(attributes):
         raise WorkflowDomainError("wfErr_entitySpeakNoConsent", params={"name": entity.name})
     chosen = VoiceRef.stored(attributes.get("voice"))

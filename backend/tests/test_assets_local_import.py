@@ -46,6 +46,21 @@ def test_local_import_ingests_file_on_desktop(sample_video, monkeypatch) -> None
     assert client.get(f"/api/assets/{body['id']}").status_code == 200
 
 
+def test_local_import_accepts_documents(tmp_path, monkeypatch) -> None:
+    """上传认得的文档,桌面端拖进来也认得 —— 两条入口用同一份类型白名单。"""
+    monkeypatch.setattr(settings, "local_desktop", True)
+    note = tmp_path / "script.md"
+    note.write_text("# 第一场\n\n雨。", encoding="utf-8")
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()
+    res = client.post(
+        "/api/assets/import-local",
+        json={"workspace_id": ws["id"], "path": str(note)},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["kind"] == "document"
+
+
 def test_local_import_rejects_unlisted_suffix(tmp_path, monkeypatch) -> None:
     """后缀白名单:这个接口不能退化成通用的任意文件读取器。"""
     monkeypatch.setattr(settings, "local_desktop", True)

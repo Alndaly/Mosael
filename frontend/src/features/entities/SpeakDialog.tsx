@@ -8,6 +8,7 @@ import { errorText } from "@/api/errorMessage";
 import { useI18n } from "@/app/preferences";
 import { ModalShell } from "@/components/app/modals";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/tooltip";
 import { InlineMarkdown } from "@/components/markdown/InlineMarkdown";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { entryNamedOptions } from "@/lib/entryNames";
@@ -22,16 +23,34 @@ import { useWatchedJob } from "@/lib/useWatchedJob";
  * 要有图、要有会「说话照片」的视频模型 —— 点「开始」先由服务端查一遍,说不通的原因就写在这个弹窗里,不起任务。
  * 做完由任务中心说一声(视频在素材库里,任务详情里能直接看)。
  */
-export function SpeakButton({ entity, workspaceId }: { entity: Entity; workspaceId: string }) {
+export function SpeakButton({
+  entity,
+  workspaceId,
+  disabled = false,
+  disabledReason,
+}: {
+  entity: Entity;
+  workspaceId: string;
+  disabled?: boolean;
+  disabledReason?: string;
+}) {
   const t = useI18n();
   const [open, setOpen] = React.useState(false);
   const job = useWatchedJob();
   return (
     <>
-      <Button variant="outline" loading={job.running} onClick={() => setOpen(true)} data-entity-speak="">
-        {!job.running && <MessageCircle />}
-        {t(job.running ? "entitySpeakRunning" : "entitySpeak")}
-      </Button>
+      <Hint disabledReason={disabled ? disabledReason : undefined}>
+        <Button
+          variant="outline"
+          loading={job.running}
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+          data-entity-speak=""
+        >
+          {!job.running && <MessageCircle />}
+          {t(job.running ? "entitySpeakRunning" : "entitySpeak")}
+        </Button>
+      </Hint>
       {open && (
         <SpeakDialog
           entity={entity}

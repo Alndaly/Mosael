@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from tests.media_fixtures import TINY_HEIC
-from tests.util import make_video_asset
+from tests.util import board_revision, make_video_asset
 from tests.util import fresh_client
 
 
@@ -163,6 +163,58 @@ def test_上传超过上限_拒收且不落库不落盘(monkeypatch) -> None:
     assert listed["items"] == [] and listed["total"] == 0
     leftovers = [p for p in (settings.media_dir / "assets" / ws["id"]).rglob("*") if p.is_file()] if (settings.media_dir / "assets" / ws["id"]).exists() else []
     assert leftovers == []
+
+
+def test_同内容重新导入_继承AI标记与克隆音色(tmp_path) -> None:
+    """同内容就是同一份事实:去重命中不能把出处洗掉。"""
+    from app.core.db import SessionLocal
+    from app.db.models import Asset
+    from app.domain.assets.importer import register_file_asset
+
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    source = tmp_path / "same.heic"
+    source.write_bytes(TINY_HEIC)
+    with SessionLocal() as db:
+        first = register_file_asset(
+            db, workspace_id=ws, project_id=None, source_path=source, name="AI 配音",
+            source="generated", ai_generated=True, voices=["voice-1"], intermediate="dub_line",
+        )
+        second = register_file_asset(
+            db, workspace_id=ws, project_id=None, source_path=source, name="重新导入",
+            source="imported",
+        )
+        assert second.file_key == first.file_key
+        row = db.get(Asset, second.id)
+        assert row is not None
+        assert row.ai_generated is True
+        assert row.voices == ["voice-1"]
+        assert row.intermediate == "dub_line"
+
+
+def test_素材使用位置_列出画板格() -> None:
+    """删除素材前看得见它用在哪:画板格、工作流节点、时间线片段。"""
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    asset = client.post(
+        "/api/assets/import", data={"workspace_id": ws},
+        files={"file": ("used.heic", TINY_HEIC, "image/heic")},
+    ).json()
+    board = client.post("/api/boards", json={"workspace_id": ws, "name": "用到了"}).json()
+    canvas = {
+        "items": [{"id": "img", "kind": "image", "x": 0, "y": 0, "asset_id": asset["id"]}],
+        "edges": [],
+    }
+    saved = client.patch(
+        f"/api/boards/{board['id']}",
+        json={"workspace_id": ws, "base_revision": board_revision(client, board["id"], ws), "canvas": canvas},
+    )
+    assert saved.status_code == 200, saved.text
+    usage = client.get(f"/api/assets/{asset['id']}/usage")
+    assert usage.status_code == 200, usage.text
+    body = usage.json()
+    assert [one["name"] for one in body["boards"]] == ["用到了"]
+    assert body["workflows"] == [] and body["sequences"] == [] and body["clip_count"] == 0
 
 
 def test_同内容导入复用文件_删到最后一份才清目录() -> None:

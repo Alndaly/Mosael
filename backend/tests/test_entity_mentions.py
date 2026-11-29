@@ -63,7 +63,7 @@ def ws() -> str:
     workspace = _workspace(client)
     seed_assets(workspace, {
         "a-side": "image", "a-front": "image", "a-sheet": "image", "a-body": "image", "a-face": "image",
-        "a-clip": "video",
+        "a-winter": "image", "a-clip": "video",
         "b-front": "image", "b-back": "image", "b-sheet": "image",
         "c-front": "image",
     })
@@ -88,6 +88,16 @@ def test_变体继承母体的提示词描述_名字带上母体(ws) -> None:
     # 变体自己一张参考图都没有:用母体的,至少脸是张三的。
     assert _attached(expansion) == ["a-front"]
     assert expansion.receipt[0]["name"] == "张三 · 冬装"
+
+def test_变体加一张自己的图_不挤掉母体的脸(ws) -> None:
+    """变体换的是衣服,不是换一个人:自己的图按角色合并,母体其余角度继续发送。"""
+    zhang = _entity(ws, "张三", "黑色短发", [("a-front", "front"), ("a-side", "side")])
+    winter = _entity(ws, "冬装", "羽绒服", [("a-winter", "concept")], parent=zhang)
+    expansion = _expand(ws, [winter], OPENAI_IMAGE_CAPABILITIES)
+    assert _attached(expansion) == ["a-front", "a-side", "a-winter"]
+    # 同一角色的图:变体自己的覆盖母体,不重复发送。
+    overridden = _entity(ws, "少年", "", [("a-front", "front")], parent=zhang)
+    assert _attached(_expand(ws, [overridden], OPENAI_IMAGE_CAPABILITIES)) == ["a-front", "a-side"]
 
 
 def test_挑图的先后_正面_侧面_全身_三视图_其余_只挂图片(ws) -> None:
