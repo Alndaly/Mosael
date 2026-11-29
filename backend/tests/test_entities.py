@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from app.core.db import SessionLocal
 from app.db.models import Board, GenerationJob, Workflow
-from tests.util import fresh_client, make_voice, second_client, seed_assets
+from tests.util import board_revision, fresh_client, make_voice, second_client, seed_assets
 
 
 def _workspace(client) -> str:
@@ -241,6 +241,25 @@ def test_变体继承母体的音色_真人声明与人偶颜色() -> None:
     assert variant["attributes"]["consent"]["kind"] == "self"
     assert variant["attributes"]["blockout_color"] == "#ff8800"
     assert variant["usable_for_digital_human"] is True
+
+
+def test_画板还摆着这个资产时不让删_并点名() -> None:
+    """删掉资产会让画板资产格 / 工作流节点变成打不开的引用;先要求把它们换掉。"""
+    client = fresh_client()
+    ws = _workspace(client)
+    made = _create(client, ws)
+    board = client.post("/api/boards", json={"workspace_id": ws, "name": "角色板"}).json()
+    canvas = {"items": [{"id": "e1", "kind": "entity", "entity_id": made["id"], "x": 0, "y": 0}], "edges": []}
+    saved = client.patch(
+        f"/api/boards/{board['id']}",
+        json={"workspace_id": ws, "base_revision": board_revision(client, board["id"], ws), "canvas": canvas},
+    )
+    assert saved.status_code == 200, saved.text
+    refused = client.delete(f"/api/entities/{made['id']}")
+    assert refused.status_code == 409, refused.text
+    assert "角色板" in refused.text
+    assert client.delete(f"/api/boards/{board['id']}?workspace_id={ws}").status_code == 200
+    assert client.delete(f"/api/entities/{made['id']}").status_code == 204
 
 
 def test_变体只有一层_种类跟着母体() -> None:

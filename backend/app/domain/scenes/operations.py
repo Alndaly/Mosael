@@ -332,6 +332,18 @@ def scenes_using_model(db: Session, workspace_id: str, model_id: str) -> list[st
     ))
 
 
+def entities_using_scene(db: Session, workspace_id: str, scene_id: str) -> list[str]:
+    """哪些场景资产的 `scene_id` 指着这个 3D 场景。属性引用不在引用索引里,删除前单独查一次。"""
+    rows = db.scalars(select(Entity).where(Entity.workspace_id == workspace_id, Entity.kind == "location"))
+    return sorted(row.name for row in rows if (row.attributes or {}).get("scene_id") == scene_id)
+
+
+def entities_using_model(db: Session, workspace_id: str, model_id: str) -> list[str]:
+    """哪些道具资产的 `model_asset_id` 指着这份导入模型。"""
+    rows = db.scalars(select(Entity).where(Entity.workspace_id == workspace_id, Entity.kind == "prop"))
+    return sorted(row.name for row in rows if (row.attributes or {}).get("model_asset_id") == model_id)
+
+
 def boards_using_scene(db: Session, workspace_id: str, scene_id: str) -> list[str]:
     """还有哪些画板摆着这个 3D 场景(名字)。"""
 
@@ -367,6 +379,9 @@ def delete_scene(db: Session, workspace_id: str, scene_id: str) -> None:
     using = boards_using_scene(db, workspace_id, scene_id)
     if using:
         raise SceneDomainError("sceneErr_usedByBoards", names=tr("punct_listSep").join(using[:5]))
+    linked = entities_using_scene(db, workspace_id, scene_id)
+    if linked:
+        raise SceneDomainError("sceneErr_usedByEntities", names=tr("punct_listSep").join(linked[:5]))
     db.delete(scene)
     # 预览图是文件:行真的删掉(提交)之后再清,回滚了就留着。
     after_commit(db, lambda: _drop_previews(workspace_id, scene_id))
@@ -416,6 +431,9 @@ def delete_model(db: Session, workspace_id: str, model_id: str) -> None:
     using = scenes_using_model(db, workspace_id, model_id)
     if using:
         raise SceneDomainError("sceneErr_usedByScenes", names=tr("punct_listSep").join(using[:5]))
+    linked = entities_using_model(db, workspace_id, model_id)
+    if linked:
+        raise SceneDomainError("sceneErr_modelUsedByEntities", names=tr("punct_listSep").join(linked[:5]))
     path = model_file(model)
     db.delete(model)
     # 行没了(提交成功)才删文件:反过来的话,删文件成功、提交失败就只剩一条指空的行

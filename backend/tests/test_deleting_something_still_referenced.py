@@ -61,6 +61,43 @@ def test_画板还摆着这个场景时不让删_并点名() -> None:
             delete_scene(db, ws, scene_id)
 
 
+def test_场景资产关联着场景时不让删_并点名() -> None:
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    scene = client.post("/api/scenes", json={"workspace_id": ws, "name": "主场景"}).json()
+    entity = client.post("/api/entities", json={
+        "workspace_id": ws, "kind": "location", "name": "老街",
+        "attributes": {"scene_id": scene["id"]},
+    })
+    assert entity.status_code == 200, entity.text
+    refused = client.delete(f"/api/scenes/{scene['id']}?workspace_id={ws}")
+    assert refused.status_code >= 400, refused.text
+    assert "老街" in refused.text
+    cleared = client.patch(f"/api/entities/{entity.json()['id']}", json={"attributes": {}})
+    assert cleared.status_code == 200, cleared.text
+    assert client.delete(f"/api/scenes/{scene['id']}?workspace_id={ws}").status_code == 204
+
+
+def test_道具资产关联着模型时不让删_并点名() -> None:
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    model = client.post(
+        "/api/scene-models", data={"workspace_id": ws},
+        files={"file": ("prop.gltf", b'{"asset":{"version":"2.0"}}', "model/gltf+json")},
+    )
+    assert model.status_code == 200, model.text
+    entity = client.post("/api/entities", json={
+        "workspace_id": ws, "kind": "prop", "name": "石灯",
+        "attributes": {"model_asset_id": model.json()["id"]},
+    })
+    assert entity.status_code == 200, entity.text
+    refused = client.delete(f"/api/scene-models/{model.json()['id']}?workspace_id={ws}")
+    assert refused.status_code >= 400, refused.text
+    assert "石灯" in refused.text
+    assert client.patch(f"/api/entities/{entity.json()['id']}", json={"attributes": {}}).status_code == 200
+    assert client.delete(f"/api/scene-models/{model.json()['id']}?workspace_id={ws}").status_code == 204
+
+
 def test_没人用的场景照常删得掉() -> None:
     """拒绝是为了不留坏引用,不是为了不让删。"""
     client = fresh_client()

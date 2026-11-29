@@ -156,6 +156,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "这个资产下面有 {count} 个变体,要连它们一起删",
         "en": "This asset has {count} variant(s); delete them along with it.",
     },
+    "entityErr_usedByReferences": {
+        "zh": "还有画板或工作流在用这个资产:{names}。先把它们里面的这个资产格 / 节点删掉或换掉。",
+        "en": "Boards or workflows still use this asset: {names}. Remove or replace that cell/node first.",
+    },
     "entityErr_role_character": {
         "zh": "人物的参考图只能标成正面、侧面、背面、三视图、特写、全身、表情、设定图或细节",
         "en": "A character's reference can be front, side, back, turnaround, close-up, full body, expression, concept or detail.",

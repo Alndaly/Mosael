@@ -481,6 +481,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "还有画板在用这个场景:{names}。先把它们里面的这个 3D 节点删掉。",
         "en": "Boards still use this scene: {names}. Delete the 3D node from them first.",
     },
+    "sceneErr_usedByEntities": {
+        "zh": "还有场景资产关联着这个 3D 场景:{names}。先把它们的「3D 场景」换掉或清空。",
+        "en": "Location assets still point at this 3D scene: {names}. Change or clear their 3D scene first.",
+    },
     "sceneErr_modelNotFound": {
         "zh": "模型不存在",
         "en": "Model not found.",
@@ -488,6 +492,10 @@ MESSAGES: dict[str, dict[str, str]] = {
     "sceneErr_usedByScenes": {
         "zh": "还有场景在用这份模型:{names}。先把它们里面的这件物体删掉。",
         "en": "Scenes still use this model: {names}. Delete the object from them first.",
+    },
+    "sceneErr_modelUsedByEntities": {
+        "zh": "还有道具资产关联着这份模型:{names}。先把它们的「3D 模型」换掉或清空。",
+        "en": "Prop assets still point at this model: {names}. Change or clear their 3D model first.",
     },
     "sceneErr_objectOpNeedsId": {
         "zh": "每个物体操作都需要一个 id",

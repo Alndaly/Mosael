@@ -389,15 +389,42 @@ def _cover(db: Session, entity: Entity, asset_id: Any) -> str | None:
     return wanted
 
 
+def _delete_references(db: Session, entity: Entity, variants: list[Entity]) -> None:
+    """画板 / 工作流还指着这个资产时不让删。
+
+    和 3D 场景同一条理由:删掉之后画布上是一个打不开的资产格,工作流节点要跑到那一步才报
+    「资产不存在」。生成记录不算 —— 它是历史回执,删除后仍保留当时的名字和参考图。
+    """
+    ids = [entity.id, *(one.id for one in variants)]
+    boards: dict[str, Board] = {}
+    workflows: dict[str, Workflow] = {}
+    for target_id in ids:
+        for board in db.scalars(select(Board).where(
+            Board.workspace_id == entity.workspace_id,
+            Board.id.in_(referrers("entity", target_id, "board")),
+        )):
+            boards[board.id] = board
+        for workflow in db.scalars(select(Workflow).where(
+            Workflow.workspace_id == entity.workspace_id,
+            Workflow.id.in_(referrers("entity", target_id, "workflow")),
+        )):
+            workflows[workflow.id] = workflow
+    names = [row.name for row in boards.values()] + [row.name for row in workflows.values()]
+    if names:
+        raise EntityConflict("entityErr_usedByReferences", names="、".join(dict.fromkeys(names)))
+
+
 def delete_entity(db: Session, entity: Entity, *, with_variants: bool = False) -> int:
     """删掉一个资产。**不删任何素材** —— 参考图还在素材库里。
 
     有变体的母体要调用方明说连变体一起删(界面在确认框里写清有几个变体)。不说就拒 ——
-    一个「删除」顺手带走五个变体,而用户只看见了母体那一张卡。返回一共删了几个资产。
+    一个「删除」顺手带走五个变体,而用户只看见了母体那一张卡。画板 / 工作流还指着它时也拒,
+    不让删除留下一个打不开的引用。返回一共删了几个资产。
     """
     variants = variants_of(db, entity.id)
     if variants and not with_variants:
         raise EntityConflict("entityErr_hasVariants", count=len(variants))
+    _delete_references(db, entity, variants if with_variants else [])
     for variant in variants:
         db.delete(variant)
     # 先把变体删掉再删母体:同一批 DELETE 里母体的外键级联会抢先带走变体,ORM 就对不上行数。
