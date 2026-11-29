@@ -21,6 +21,7 @@ export const assetLibrary = {
   entityCreate: "创建",
   entityTags: "标签",
   entityVideoReferenceHint: "视频参考只保存在资产里；生成 @ 时只发送图片参考，不会把视频当参考图。",
+  entityInheritedReferenceHint: "生成时会合并母体「{name}」的参考图；这里同角色的图覆盖母体。",
   entityRefCount: "{n} 张参考图",
   entityVariantCount: "{n} 个变体",
   entityName: "名字",

@@ -21,6 +21,7 @@ export const assetLibrary = {
   entityCreate: "Create",
   entityTags: "Tags",
   entityVideoReferenceHint: "Video references stay in the asset; generation only sends image references, not video.",
+  entityInheritedReferenceHint: "Generation also uses the parent “{name}” references; images here override the parent for the same role.",
   entityRefCount: "{n} references",
   entityVariantCount: "{n} variants",
   entityName: "Name",
