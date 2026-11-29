@@ -41,7 +41,7 @@ const LIBRARY_MODES = ["assets", "references"] as const;
 type LibraryMode = (typeof LIBRARY_MODES)[number];
 const SORT_KEYS: readonly SortKey[] = ["updated", "name", "references"];
 /** 资产库是目录,不是项目封面墙:一张卡比 StudioPage 的 280px 更窄,一行多看几件。 */
-const ASSET_CARD_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))] gap-x-6 gap-y-7";
+const ASSET_CARD_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,180px),1fr))] gap-x-5 gap-y-6";
 
 /** 深链:`#/entities?entity=<id>`(mosael:// 深链、别处的「在哪里用过」都这么进来)。 */
 function entityFromHash(): string | null {
