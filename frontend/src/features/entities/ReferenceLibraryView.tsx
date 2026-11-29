@@ -201,9 +201,12 @@ function LibraryFailure({ error }: { error: unknown }) {
   );
 }
 
+/** 参考库是检索结果，不是作品封面墙：卡片比资产库更小，同一屏多放几项。 */
+const REFERENCE_GRID = "grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3";
+
 function ReferenceGridSkeleton({ count = 12 }: { count?: number }) {
   return (
-    <div data-reference-grid-loading="" className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+    <div data-reference-grid-loading="" className={REFERENCE_GRID}>
       {Array.from({ length: count }).map((_, index) => (
         <div key={index} className={GRID_CARD} aria-hidden="true">
           <Skeleton className={cn(GRID_CARD_MEDIA, "aspect-[3/4] rounded-none")} />
@@ -360,7 +363,7 @@ export function ReferenceLibraryView({ workspace }: { workspace: Workspace }) {
       )}
 
       {!activeCollection ? null : items.isPending ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+        <div className={REFERENCE_GRID}>
           {Array.from({ length: 12 }).map((_, index) => <Skeleton key={index} className="aspect-[3/4] w-full" />)}
         </div>
       ) : items.isError ? (
@@ -371,7 +374,7 @@ export function ReferenceLibraryView({ workspace }: { workspace: Workspace }) {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+          <div className={REFERENCE_GRID}>
             {rows.map((item) => (
               <button
                 key={`${item.collection}-${item.id}`}

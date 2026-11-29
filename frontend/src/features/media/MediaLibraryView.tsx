@@ -65,10 +65,10 @@ const SORT_KEYS = ["created", "updated", "name", "duration"] as const satisfies 
 type SortKey = (typeof SORT_KEYS)[number];
 
 /** 网格:一张卡片至少这么宽,一行能放几张就放几张(此前的 `repeat(auto-fill, minmax(220px, 1fr))`)。 */
-const CARD_MIN_PX = 220;
+const CARD_MIN_PX = 180;
 /** 网格的列间距、行间距(gap-x-6 / pb-7):算一行几张、估一行多高都要用。 */
-const GRID_GAP_X_PX = 24;
-const GRID_GAP_Y_PX = 28;
+const GRID_GAP_X_PX = 20;
+const GRID_GAP_Y_PX = 24;
 /** 卡片缩略图下面那几行字大约多高;一行真画出来之后按量到的算,这只是还没画时的估计。 */
 const CARD_TEXT_PX = 80;
 /** 列表一行多高(128×80 的缩略图上下各 16,加一条分隔线)。 */
@@ -826,7 +826,7 @@ function MediaLibrarySkeleton({ list }: { list: boolean }) {
     <div
       role="status"
       aria-busy="true"
-      className={cn("py-6", list ? "grid divide-y divide-divider" : "grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-6 gap-y-7")}
+      className={cn("py-6", list ? "grid divide-y divide-divider" : "grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-5 gap-y-6")}
     >
       <span className="sr-only">{t("pageLoading")}</span>
       {Array.from({ length: list ? 6 : 8 }, (_, index) =>

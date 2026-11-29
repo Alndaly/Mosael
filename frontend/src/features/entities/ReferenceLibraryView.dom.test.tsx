@@ -31,7 +31,7 @@ vi.mock("@/app/preferences", () => ({
 
 import { ReferenceLibraryView } from "@/features/entities/ReferenceLibraryView";
 
-const WORKSPACE = { id: "w1", name: "W" } as Workspace;
+const WORKSPACE = { id: "w1", name: "W", role: "editor" } as Workspace;
 const ITEM: ReferenceItem = {
   id: "full_single_P001", collection: "poses", kind: "pose",
   name: { zh: "后仰坐・单膝立起", en: "Reclining sit" }, tags: ["坐姿"],
