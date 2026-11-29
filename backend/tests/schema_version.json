@@ -1,10 +1,11 @@
 {
-  "version": 51,
+  "version": 52,
   "steps": [
     "migrate-agent-questions-feishu-message-id",
     "migrate-agent-sessions-plan-id",
     "migrate-agent-sessions-working-set",
     "migrate-agent-voice-prefs-store-a-voice-ref",
+    "migrate-assets-content-hash",
     "migrate-assets-record-their-voices",
     "migrate-bound-profiles-use-the-account-partition",
     "migrate-browser-profiles-pin-identity",

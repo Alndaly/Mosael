@@ -163,3 +163,35 @@ def test_上传超过上限_拒收且不落库不落盘(monkeypatch) -> None:
     assert listed["items"] == [] and listed["total"] == 0
     leftovers = [p for p in (settings.media_dir / "assets" / ws["id"]).rglob("*") if p.is_file()] if (settings.media_dir / "assets" / ws["id"]).exists() else []
     assert leftovers == []
+
+
+def test_同内容导入复用文件_删到最后一份才清目录() -> None:
+    """同工作区的两份相同字节只存一份文件；删掉其中一份不能让另一份变成缺文件。"""
+    from app.core.config import settings
+    from app.media.paths import resolve_key
+    from app.core.db import SessionLocal
+    from app.db.models import Asset
+
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()
+    first = client.post(
+        "/api/assets/import", data={"workspace_id": ws["id"]},
+        files={"file": ("first.heic", TINY_HEIC, "image/heic")},
+    ).json()
+    second = client.post(
+        "/api/assets/import", data={"workspace_id": ws["id"]},
+        files={"file": ("second.heic", TINY_HEIC, "image/heic")},
+    ).json()
+    assert first["file_key"] == second["file_key"]
+    path = resolve_key(first["file_key"])
+    assert path.is_file()
+    with SessionLocal() as db:
+        rows = db.query(Asset).filter(Asset.workspace_id == ws["id"]).all()
+        assert len(rows) == 2
+        assert all(row.content_sha256 for row in rows)
+
+    assert client.delete(f"/api/assets/{first['id']}").status_code == 204
+    assert path.is_file(), "还有一份素材在用，文件不能被删"
+    assert client.get(f"/api/assets/{second['id']}/file").status_code == 200
+    assert client.delete(f"/api/assets/{second['id']}").status_code == 204
+    assert not path.exists(), "最后一份删掉后目录清掉"

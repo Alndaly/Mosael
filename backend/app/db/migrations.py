@@ -731,6 +731,23 @@ def _shots_use_shot_angle(content: Any) -> bool:
     return changed
 
 
+def _migrate_assets_content_hash() -> None:
+    """assets 新增内容 SHA-256（导入去重与共享文件的生命周期依据）。
+
+    老素材不在这里逐个读文件回填：启动时扫整个媒体库可能很慢，而且旧的素材没有哈希也仍能正常读写。
+    新导入的素材会算；等它们需要共享时，只有带哈希的行会被找到。列在 SCHEMA 之前加，已有库才能通过 ORM 启动。
+    """
+    inspector = inspect(engine)
+    if "assets" not in set(inspector.get_table_names()):
+        return
+    columns = {column["name"] for column in inspector.get_columns("assets")}
+    if "content_sha256" in columns:
+        return
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE assets ADD COLUMN content_sha256 VARCHAR(64) NOT NULL DEFAULT ''"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS idx_assets_workspace_content ON assets (workspace_id, content_sha256)"))
+
+
 def _migrate_assets_record_their_voices() -> None:
     """素材记下自己用到了哪几把克隆嗓子(`assets.voices`,ADR 0093),派生素材从出处继承。
 
@@ -1030,6 +1047,7 @@ def migration_plan() -> MigrationPlan:
             _migrate_cloud_login_keeps_a_device_token,
             # ADR 0093:ORM 上 assets 多了 voices 一列,排在 SCHEMA 之前。
             _migrate_assets_record_their_voices,
+            _migrate_assets_content_hash,
         ),
         *_recurring(
             MigrationPhase.SCHEMA,

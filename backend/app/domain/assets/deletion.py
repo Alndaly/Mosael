@@ -129,10 +129,14 @@ def delete_asset(db: Session, asset: Asset) -> Deleted:
     # 引用它的上层记录各自善后(今天是资产库的参考图,ADR 0027),删行之前、同一个事务里。
     for cleanup in _cleanups:
         cleanup(db, asset)
+    #: 同内容去重后，多份素材行可能指向同一个 file_key；删到最后一份才清目录，否则会把别人还在用的文件删掉。
+    shared_file = bool(asset.file_key) and db.scalar(
+        select(Asset.id).where(Asset.file_key == asset.file_key, Asset.id != asset.id).limit(1)
+    ) is not None
     db.flush()
     name = asset.name
     asset_id = asset.id
-    file_dir = resolve_key(asset.file_key).parent if asset.file_key else None
+    file_dir = resolve_key(asset.file_key).parent if asset.file_key and not shared_file else None
     db.delete(asset)
     # **不在这里提交**(见 core/unit_of_work):一次删一批时要么全删、要么全不删。
     # 文件在**提交之后**才清:反过来的话,一次提交失败会留下一条指向空文件的素材记录 ——

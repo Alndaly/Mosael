@@ -20,6 +20,7 @@ class Asset(Base):
         Index("idx_assets_workspace_created", "workspace_id", "created_at"),
         #: 素材库的列表按「工作区 + 是不是中间产物」筛、按导入时间排(见 domain/assets/listing)。
         Index("idx_assets_workspace_intermediate_created", "workspace_id", "intermediate", "created_at"),
+        Index("idx_assets_workspace_content", "workspace_id", "content_sha256"),
         #: 同上,按名称排(排序键 + id,见 name_sort_key)。
         Index("idx_assets_workspace_intermediate_name", "workspace_id", "intermediate", "name_sort_key", "id"),
     )
@@ -36,6 +37,9 @@ class Asset(Base):
     name_sort_key: Mapped[str] = mapped_column(Text, nullable=False, default="")
     original_filename: Mapped[str] = mapped_column(String(260), nullable=False, default="")
     file_key: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    #: 文件内容的 SHA-256。导入时算；同一工作区里相同内容的新素材复用同一份文件（file_key），
+    #: 删到最后一个引用才清目录。老素材这一栏为空，不阻止它们继续使用。
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     media_info: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     tags: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
     #: 这份素材是从哪几份、经过什么操作做出来的:`[{asset_id, op}]`(见 domain/assets/lineage)。导入的是空的。

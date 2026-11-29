@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import shutil
 from collections.abc import Callable, Sequence
@@ -274,6 +275,14 @@ def _import_stream(
     return asset
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _store(
     db: Session,
     target_dir: Path,
@@ -309,12 +318,45 @@ def _store(
                 out.write(chunk)
 
     kind = guess_kind(target, content_type)
+    if kind == "video" and repackage and (repackaged := repackage_as_mp4(target)) is not None:
+        # 录屏这类 .mov 在界面里拖进度条会卡住;原样换成 mp4 容器(见 repackage_as_mp4)。
+        target, original = repackaged, repackaged.name
+
+    digest = _sha256_file(target)
+    #: 同一工作区里已经有一份同样内容的文件:新素材只建行、复用那份 file_key。
+    #: 老的素材没有 content_sha256,不会被错误命中;它们继续按原来的独立文件工作。
+    duplicate = db.scalar(
+        select(Asset)
+        .where(Asset.workspace_id == workspace_id, Asset.content_sha256 == digest,
+               Asset.file_key != "", Asset.kind == kind)
+        .order_by(Asset.created_at, Asset.id)
+        .limit(1)
+    ) if digest else None
+    if duplicate is not None and resolve_key(duplicate.file_key).is_file():
+        shutil.rmtree(target_dir, ignore_errors=True)
+        asset = Asset(
+            id=asset_id,
+            workspace_id=workspace_id,
+            project_id=project_id,
+            kind=duplicate.kind,
+            source=source,
+            name=(name or original).strip() or original,
+            original_filename=original,
+            file_key=duplicate.file_key,
+            content_sha256=digest,
+            media_info=dict(duplicate.media_info or {}),
+            derived_from=[one.as_json() for one in derived_from],
+            ai_generated=ai_generated or inherits_ai(db, derived_from),
+            voices=sorted({*(one for one in voices if one), *inherited_voices(db, derived_from)}),
+            intermediate=intermediate,
+        )
+        db.add(asset)
+        db.commit()
+        return asset
+
     if kind == "document":
         media_info = _document_info(target)
     else:
-        if kind == "video" and repackage and (repackaged := repackage_as_mp4(target)) is not None:
-            # 录屏这类 .mov 在界面里拖进度条会卡住;原样换成 mp4 容器(见 repackage_as_mp4)。
-            target, original = repackaged, repackaged.name
         media_info = _probe_with_duration_repair(target, kind)
         #: 不是认得的种类(扩展名、类型都没说是视频),也探不出画面和声音:不收 —— 此前一律兜底成视频。
         if kind == "video" and not declared_video(target, content_type) and not (
@@ -333,6 +375,7 @@ def _store(
         name=(name or original).strip() or original,
         original_filename=original,
         file_key=asset_key(workspace_id, asset_id, original),
+        content_sha256=digest,
         media_info=media_info,
         derived_from=[one.as_json() for one in derived_from],
         #: 含 AI 在这一刻定下:自己是 AI 做的,或继承出处的(见 lineage —— 导出时不再顺着来源链查库)。
