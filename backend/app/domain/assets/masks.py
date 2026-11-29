@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import io
 import tempfile
 from pathlib import Path
 from typing import BinaryIO
@@ -47,6 +48,16 @@ MAX_NAME = 240
 
 class MaskAssetError(LocalizedError, ValueError):
     """这份素材当不了蒙版的源图,或者交上来的东西不是一张图。api 回 400。"""
+
+
+class MaskTooLargeError(MaskAssetError):
+    """画出来的蒙版超过单张上限。"""
+
+    status = 413
+
+
+#: 蒙版是编辑器画布上的一张单通道图;40 MiB 足够 4096 长边,再大不是一张手画的蒙版。
+MAX_PAINTED_BYTES = 40 * 1024 * 1024
 
 
 def mask_source_file(asset: Asset) -> Path:
@@ -139,8 +150,11 @@ def save_painted_mask(
             size = oriented_size(origin)
         except OSError as exc:
             raise MaskAssetError("maskErr_unreadable", name=source.name) from exc
+    data = painted.read(MAX_PAINTED_BYTES + 1)
+    if len(data) > MAX_PAINTED_BYTES:
+        raise MaskTooLargeError("maskErr_tooLarge", max_mb=MAX_PAINTED_BYTES // (1024 * 1024))
     try:
-        mask, actual = painted_mask(painted, size)
+        mask, actual = painted_mask(io.BytesIO(data), size)
     except (UnidentifiedImageError, OSError) as exc:
         raise MaskAssetError("maskErr_unreadable", name=filename or MASK_FILENAME) from exc
     return write_mask_asset(

@@ -43,8 +43,8 @@ from app.domain.asr import AsrModelNotInstalled, UnknownAsrModel
 from app.domain.assets.deletion import AssetNotDeletable
 from app.domain.assets.frames import AssetFrameError
 from app.domain.assets.from_url import UrlImportError
-from app.domain.assets.importer import AssetFileTypeError
-from app.domain.assets.masks import MaskAssetError
+from app.domain.assets.importer import AssetFileTypeError, AssetTooLargeError
+from app.domain.assets.masks import MaskAssetError, MaskTooLargeError
 from app.domain.assets.project_scope import AssetProjectError
 from app.domain.assets.scrub.engine import ScrubError
 from app.domain.assets.video_gif import VideoGifError
@@ -114,6 +114,7 @@ STATUS_BY_ERROR: dict[type[Exception], int | None] = {
     # 此前各路由逐个 catch 再翻成固定码的那些(全仓都翻成同一个码),收到这里。
     AssetFrameError: 400,
     MaskAssetError: 400,
+    MaskTooLargeError: 413,
     PluginDomainError: 400,
     StillError: 400,
     WrongPassword: 401,
@@ -178,6 +179,7 @@ STATUS_BY_ERROR: dict[type[Exception], int | None] = {
     NoteDomainError: OWN_STATUS,
     AssetProjectError: OWN_STATUS,
     AssetFileTypeError: OWN_STATUS,
+    AssetTooLargeError: OWN_STATUS,
     AssetNotDeletable: OWN_STATUS,
     SkillDomainError: OWN_STATUS,
     SceneDomainError: OWN_STATUS,

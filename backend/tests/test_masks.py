@@ -583,3 +583,16 @@ def test_从AI生成的图画的蒙版_被标含AI(tmp_path) -> None:
 
 
 # ---------------- 迁移:老蒙版归一成同一种形状 ----------------
+
+
+def test_画出来的蒙版超过上限_拒收且不落库(monkeypatch) -> None:
+    from app.domain.assets import masks
+    from tests.util import fresh_client
+
+    monkeypatch.setattr(masks, "MAX_PAINTED_BYTES", 4)
+    client = fresh_client()
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    refused = _save_painted(client, workspace, b"12345")
+    assert refused.status_code == 413, refused.text
+    listed = client.get(f"/api/assets?workspace_id={workspace}").json()
+    assert listed["items"] == [] and listed["total"] == 0

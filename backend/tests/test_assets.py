@@ -143,3 +143,23 @@ def test_导入时挂到别的工作区的项目_同样拒绝() -> None:
     )
     assert kept.status_code == 200, kept.text
     assert kept.json()["project_id"] == mine["id"]
+
+
+def test_上传超过上限_拒收且不落库不落盘(monkeypatch) -> None:
+    """浏览器上传也必须有硬上限：这不是截图 / 下载那两条专用入口才需要的。"""
+    from app.core.config import settings
+    from app.domain.assets import importer
+
+    monkeypatch.setattr(importer, "MAX_UPLOAD_BYTES", 8)
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()
+    too_big = client.post(
+        "/api/assets/import",
+        data={"workspace_id": ws["id"]},
+        files={"file": ("large.png", b"x" * 9, "image/png")},
+    )
+    assert too_big.status_code == 413, too_big.text
+    listed = client.get(f"/api/assets?workspace_id={ws['id']}").json()
+    assert listed["items"] == [] and listed["total"] == 0
+    leftovers = [p for p in (settings.media_dir / "assets" / ws["id"]).rglob("*") if p.is_file()] if (settings.media_dir / "assets" / ws["id"]).exists() else []
+    assert leftovers == []

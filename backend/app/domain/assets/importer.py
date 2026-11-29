@@ -27,6 +27,17 @@ class AssetFileTypeError(LocalizedError, ValueError):
     status = 415
 
 
+class AssetTooLargeError(LocalizedError, ValueError):
+    """上传的素材超过上限;整个素材目录在调用方清掉。"""
+
+    status = 413
+
+
+#: 浏览器上传 / 内存字节入库的单份上限。和 web_download 的 2 GiB 对齐:
+#: 再大的文件应走本机路径或下载入口,不要通过一次 HTTP 上传塞进内存/临时盘。
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
+
+
 #: 一份有字节的素材入库之后,上层各自要接着做的事(今天是文档的本地解析,见 documents.extraction.parse_on_import)。
 #: 组装根(app.main)登记;素材是最底下的一层,不认识文档解析 —— 认识了的话,文档转笔记要回头登记素材,两个包就成了环。
 ImportedListener = Callable[[Session, Asset], Any]
@@ -164,8 +175,9 @@ def import_uploaded_asset(
     project_id: str | None,
     upload: UploadedFile,
     name: str | None = None,
+    max_bytes: int | None = None,
 ) -> Asset:
-    """浏览器传上来的字节入库。"""
+    """浏览器传上来的字节入库。`max_bytes` 缺省用模块上限(测试可显式传小值)。"""
     return _import_stream(
         db,
         workspace_id=workspace_id,
@@ -174,6 +186,7 @@ def import_uploaded_asset(
         original=Path(upload.filename or "upload.bin").name,
         content_type=upload.content_type,
         name=name,
+        max_bytes=MAX_UPLOAD_BYTES if max_bytes is None else max_bytes,
     )
 
 
@@ -187,6 +200,7 @@ def import_binary_asset(
     content_type: str | None = None,
     source: str = "imported",
     name: str | None = None,
+    max_bytes: int | None = None,
 ) -> Asset:
     """字节直接入库 —— 给"从别处取回来的一坨数据"用(飞书发来的图片是第一个)。
 
@@ -202,6 +216,7 @@ def import_binary_asset(
         content_type=content_type,
         name=name,
         source=source,
+        max_bytes=MAX_UPLOAD_BYTES if max_bytes is None else max_bytes,
     )
 
 
@@ -221,6 +236,7 @@ def _import_stream(
     voices: Sequence[str] = (),
     intermediate: str = "",
     repackage: bool = True,
+    max_bytes: int | None = None,
 ) -> Asset:
     """**有字节的素材**入库的唯一实现:落盘 → 探测 → 缩略图/波形 → 建记录 → 起 proxy。
 
@@ -246,7 +262,7 @@ def _import_stream(
         asset = _store(db, target_dir, asset_id, workspace_id=workspace_id, project_id=project_id, stream=stream,
                        move_from=move_from, original=original, content_type=content_type, name=name, source=source,
                        derived_from=derived_from, ai_generated=ai_generated, voices=voices,
-                       intermediate=intermediate, repackage=repackage)
+                       intermediate=intermediate, repackage=repackage, max_bytes=max_bytes)
     except BaseException:
         shutil.rmtree(target_dir, ignore_errors=True)
         raise
@@ -276,6 +292,7 @@ def _store(
     voices: Sequence[str],
     intermediate: str,
     repackage: bool,
+    max_bytes: int | None,
 ) -> Asset:
     """落盘 → 探测 → 缩略图 / 波形 → 建行、提交。出错由调用方清目录。"""
     target = target_dir / original
@@ -283,8 +300,13 @@ def _store(
         #: 同一块盘上是一次改名;跨盘时 shutil.move 退回「复制再删源」。
         shutil.move(move_from, target)
     else:
+        written = 0
         with target.open("wb") as out:
-            shutil.copyfileobj(stream, out)
+            while chunk := stream.read(1024 * 1024):
+                written += len(chunk)
+                if max_bytes is not None and written > max_bytes:
+                    raise AssetTooLargeError("assetErr_tooLarge", max_gb=round(max_bytes / 1024**3, 1))
+                out.write(chunk)
 
     kind = guess_kind(target, content_type)
     if kind == "document":

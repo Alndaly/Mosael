@@ -1422,6 +1422,7 @@ MESSAGES: dict[str, dict[str, str]] = {
     #: 没有源图(新建一张空白蒙版)时名字里的那一截。
     "maskAssetNoSource": {"zh": "空白", "en": "Blank"},
     "maskErr_notImage": {"zh": "「{name}」不是图片,算不出蒙版", "en": "“{name}” isn't an image, so no mask can be made from it"},
+    "maskErr_tooLarge": {"zh": "这张蒙版太大了:上限 {max_mb} MB", "en": "This mask is too large: limit {max_mb} MB"},
     "maskErr_fileMissing": {"zh": "「{name}」的文件找不到了", "en": "The file for “{name}” is missing"},
     "maskErr_unreadable": {"zh": "「{name}」这张图打不开", "en": "“{name}” couldn't be opened as an image"},
     "maskErr_unknownSource": {"zh": "不认识的蒙版来源「{source}」", "en": "Unknown mask source “{source}”"},

@@ -576,6 +576,7 @@ MESSAGES: dict[str, dict[str, str]] = {
     "docErr_parserIncomplete": {"zh": "文档解析用的「{plugin}」还没配好:缺 {missing}。去插件页补上,或在「设置 → 能力提供方」里换回本地解析", "en": "“{plugin}”, set for document parsing, isn't set up yet: missing {missing}. Complete it on the Plugins page, or switch back to local parsing under Settings → Capability providers."},
     "docErr_parserAmbiguous": {"zh": "配好了几家文档解析({names}),请在「设置 → 能力提供方」里定用哪一家", "en": "Several document parsers are set up ({names}); choose one under Settings → Capability providers."},
     "docErr_parserOutdated": {"zh": "文档解析用的「{plugin}」版本太旧,请到插件页更新", "en": "“{plugin}”, set for document parsing, is out of date; update it on the Plugins page."},
+    "assetErr_tooLarge": {"zh": "这份素材超过上传上限({max_gb} GB)", "en": "This asset exceeds the upload limit ({max_gb} GB)."},
     "assetErr_unsupportedFileType": {"zh": "素材库不收「{name}」这种文件:能导入的是图片、视频、音频,和 PDF、Word、PPT、Excel、CSV、Markdown、TXT、网页、EPUB 文档", "en": "The library can't take “{name}”: you can import images, video, audio, and PDF, Word, PowerPoint, Excel, CSV, Markdown, text, web page and EPUB documents."},
     "assetErr_otherWorkspace": {"zh": "这份素材不属于当前工作区", "en": "This asset doesn't belong to the current workspace."},
     "assetErr_beingPublished": {
