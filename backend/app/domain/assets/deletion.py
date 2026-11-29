@@ -130,14 +130,18 @@ def delete_asset(db: Session, asset: Asset) -> Deleted:
     for cleanup in _cleanups:
         cleanup(db, asset)
     #: 同内容去重后，多份素材行可能指向同一个 file_key；删到最后一份才清目录，否则会把别人还在用的文件删掉。
-    shared_file = bool(asset.file_key) and db.scalar(
-        select(Asset.id).where(Asset.file_key == asset.file_key, Asset.id != asset.id).limit(1)
-    ) is not None
-    db.flush()
+    #: 先 flush 掉这一行再查：一次删两份共享文件的批量操作里，第二份要看得见第一份已经删了，否则两边都以为
+    #: 还有别人在用，目录永远留着。
     name = asset.name
     asset_id = asset.id
-    file_dir = resolve_key(asset.file_key).parent if asset.file_key and not shared_file else None
+    file_key = asset.file_key
+    file_dir = resolve_key(file_key).parent if file_key else None
     db.delete(asset)
+    db.flush()
+    if file_dir is not None and db.scalar(
+        select(Asset.id).where(Asset.file_key == file_key).limit(1)
+    ) is not None:
+        file_dir = None
     # **不在这里提交**(见 core/unit_of_work):一次删一批时要么全删、要么全不删。
     # 文件在**提交之后**才清:反过来的话,一次提交失败会留下一条指向空文件的素材记录 ——
     # 界面上它还在,点开是坏的,而没有任何地方记得它为什么坏。回滚了就不清。
