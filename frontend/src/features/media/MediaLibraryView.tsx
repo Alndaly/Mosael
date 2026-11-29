@@ -10,10 +10,10 @@ import { Hint } from "@/components/ui/tooltip";
 import { Truncate } from "@/components/ui/truncate";
 import React from "react";
 import { OPEN_ASSET_EVENT, useOpenRequest, useSectionEntry } from "@/lib/deepLink";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CircleDot, Columns2, Contrast, Download, FileAudio, FileImage, FileText, FileVideo, FolderOpen, ImagePlus, Layers, NotebookPen, Link2, ListChecks, AudioWaveform, Loader2, Pencil, Scissors, Tag, Trash2, Upload, X } from "lucide-react";
 
-import { assetThumbnailUrl, convertVideoToGif, deleteAsset, renameAsset, setAssetTags, type AssetCard, type AssetQuery, type AssetSort, type Workspace } from "@/api/client";
+import { assetThumbnailUrl, convertVideoToGif, deleteAsset, getAssetUsage, renameAsset, setAssetTags, type AssetCard, type AssetQuery, type AssetSort, type Workspace } from "@/api/client";
 import { UrlImportDialog } from "@/features/media/UrlImportDialog";
 import { saveAssetToDisk } from "@/lib/download";
 import { isImportableFile, useFileDrop } from "@/lib/useFileDrop";
@@ -247,6 +247,11 @@ export function MediaLibraryView({ workspace }: { workspace: Workspace }) {
     onSettled: () => {
       setRenaming(null);
     },
+  });
+  const deleteUsage = useQuery({
+    queryKey: ["asset-usage", deleting?.id ?? "none"],
+    queryFn: () => getAssetUsage(deleting!.id),
+    enabled: deleting !== null,
   });
   const remove = useMutation({
     mutationFn: (id: string) => deleteAsset(id),
@@ -692,7 +697,18 @@ export function MediaLibraryView({ workspace }: { workspace: Workspace }) {
       <ConfirmDialog
         open={deleting !== null}
         title={t("deleteConfirmTitle")}
-        body={t("deleteAssetBody")}
+        body={[
+          t("deleteAssetBody"),
+          deleteUsage.data && (
+            deleteUsage.data.boards.length + deleteUsage.data.workflows.length + deleteUsage.data.sequences.length > 0
+              ? t("deleteAssetBodyUsage")
+                  .replace("{boards}", String(deleteUsage.data.boards.length))
+                  .replace("{workflows}", String(deleteUsage.data.workflows.length))
+                  .replace("{sequences}", String(deleteUsage.data.sequences.length))
+                  .replace("{clips}", String(deleteUsage.data.clip_count))
+              : ""
+          ),
+        ].filter(Boolean).join("\n\n")}
         onCancel={() => setDeleting(null)}
         pending={remove.isPending}
         onConfirm={() => deleting && remove.mutate(deleting.id)}

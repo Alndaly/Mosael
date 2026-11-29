@@ -491,6 +491,7 @@ export const shell = {
   deleteProjectBody: "项目及其时间线将被删除，素材保留在素材库。",
   deleteProjectsBody: "选中的 {n} 个项目及其时间线将被删除，素材保留在素材库。",
   deleteAssetBody: "素材文件将被删除，无法恢复。时间线上引用它的片段会留在原位,标成「素材已删除」;它若是哪个资产的参考图,那个资产会少一张参考图(资产本身不删)。",
+  deleteAssetBodyUsage: "影响：画板 {boards} 个、工作流 {workflows} 个、时间线 {sequences} 条（共 {clips} 个片段）。",
   deleteAssetRefusedTitle: "这份素材现在删不了",
   deleteAssetsPartlyRefusedTitle: "有 {n} 份没删掉",
   noticeGotIt: "知道了",

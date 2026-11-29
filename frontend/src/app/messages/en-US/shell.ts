@@ -488,6 +488,7 @@ export const shell = {
   deleteProjectBody: "The project and its timelines will be deleted; assets stay in the library.",
   deleteProjectsBody: "The {n} selected projects and their timelines will be deleted; assets stay in the library.",
   deleteAssetBody: "The asset file will be deleted permanently. Clips that use it stay where they are, marked as offline media. Any asset that uses it as a reference image loses that reference (the asset itself stays).",
+  deleteAssetBodyUsage: "Used by {boards} boards, {workflows} workflows, and {sequences} timelines ({clips} clips).",
   deleteAssetRefusedTitle: "This asset can't be deleted right now",
   deleteAssetsPartlyRefusedTitle: "{n} couldn't be deleted",
   noticeGotIt: "Got it",

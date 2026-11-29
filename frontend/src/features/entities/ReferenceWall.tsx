@@ -221,6 +221,11 @@ export function ReferenceWall({
                 {t("entityAttachOrder").replace("{order}", labels.priorityFor(entity.kind).join(" > "))}
               </p>
             )}
+            {refs.some((one) => one.asset_kind !== "image") && (
+              <p className="m-0 text-ui-xs text-muted-foreground" role="note">
+                {t("entityVideoReferenceHint")}
+              </p>
+            )}
           </div>
           <span className="flex flex-wrap gap-2">
             {/* 照现有的图再画几张同一个:一张图片参考都没有时画不出「同一个」,先传一张。 */}

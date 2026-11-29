@@ -97,6 +97,11 @@ export function EntityDetail({
   const labels = useCatalogLabels();
   const entity = useQuery({ queryKey: entityKeys.detail(workspaceId, entityId), queryFn: () => getEntity(entityId) });
   const [deleting, setDeleting] = React.useState(false);
+  const deleteUsage = useQuery({
+    queryKey: entityKeys.usage(workspaceId, entityId),
+    queryFn: () => getEntityUsage(entityId),
+    enabled: deleting,
+  });
   const [variantOpen, setVariantOpen] = React.useState(false);
   const [tab, setTab] = usePersistentTab<DetailTab>("entity-detail", "references", DETAIL_TABS);
   //: 在哪一层写在顶栏的路径里(「资产 / 小美 / 中年」,见 pageTrail),正文里不再摆「← 返回」。
@@ -330,11 +335,18 @@ export function EntityDetail({
       <ConfirmDialog
         open={deleting}
         title={t("entityDeleteTitle").replace("{name}", entityDisplayName(data))}
-        body={
+        body={[
           variantCount > 0
             ? t("entityDeleteWithVariants").replace("{n}", String(variantCount))
-            : t("entityDeleteBody")
-        }
+            : t("entityDeleteBody"),
+          deleteUsage.data &&
+            (deleteUsage.data.boards.length + deleteUsage.data.generations.length + deleteUsage.data.workflows.length > 0)
+            ? t("entityDeleteUsage")
+                .replace("{boards}", String(deleteUsage.data.boards.length))
+                .replace("{generations}", String(deleteUsage.data.generations.length))
+                .replace("{workflows}", String(deleteUsage.data.workflows.length))
+            : "",
+        ].filter(Boolean).join("\n\n")}
         confirmLabel={t("delete")}
         pending={remove.isPending}
         onCancel={() => setDeleting(false)}
