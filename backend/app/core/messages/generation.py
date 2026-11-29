@@ -256,6 +256,10 @@ MESSAGES: dict[str, dict[str, str]] = {
             "be uploaded automatically. Or paste a public direct link you already have."
         ),
     },
+    "genErr_externalAssetNoUpload": {
+        "zh": "「{asset}」来自外部参考库,不能上传成公网直链。请换一份自己的素材,或使用模型支持的本地上传方式。",
+        "en": "“{asset}” comes from an external reference library and can't be uploaded as a public link. Use your own asset instead, or a local upload supported by the model.",
+    },
     "genErr_uploaderIncomplete": {
         "zh": "「{plugin}」还没配好({missing}),所以「{asset}」传不上去。去插件页把它补齐,或者直接粘一条公网直链。",
         "en": "“{plugin}” isn't fully set up (missing: {missing}), so “{asset}” can't be uploaded. Complete it on the Plugins page, or paste a public direct link.",

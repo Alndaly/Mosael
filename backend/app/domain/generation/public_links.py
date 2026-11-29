@@ -54,7 +54,7 @@ from typing import TYPE_CHECKING
 from app.core.i18n import tr, fragment
 from app.domain import capabilities
 from app.domain.capabilities import Capability, CapabilityUnavailable, Use, register_use
-from app.db.models import PluginPublicLink, now
+from app.db.models import Asset, PluginPublicLink, now
 from app.domain.plugins import tools as plugin_tools
 from app.domain.plugins.errors import PluginDomainError
 
@@ -113,7 +113,15 @@ def _granted_seconds(output: dict) -> int:
 def public_url_for(
     db: "Session", *, owner_user_id: str | None, workspace_id: str, asset_id: str, asset_name: str,
 ) -> tuple[str, str]:
-    """把这份素材传上去(或复用还没过期的那条),返回 `(直链, 用了哪个插件实例的名字)`。"""
+    """把这份素材传上去(或复用还没过期的那条),返回 `(直链, 用了哪个插件实例的名字)`。
+
+    **外部参考库来的素材不交给对象存储**:它不是用户自己创作的文件,来源图集的许可只覆盖在 Mosael 内使用;
+    一旦上传成公网直链就等于分发。这条判断放在选存储之前 —— 没配存储时的错误仍是「去配存储」,不会先报许可。
+    """
+
+    asset = db.get(Asset, asset_id)
+    if asset is not None and isinstance((asset.media_info or {}).get("external_source"), dict):
+        raise NoUploader("genErr_externalAssetNoUpload", asset=asset_name)
 
     instance, tool = choose_uploader(db, owner_user_id, asset_name)
 

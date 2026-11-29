@@ -277,3 +277,19 @@ def test_只配好一家时_设置里显示会自动用它(world) -> None:
         db.commit()
         state = storage_choices(db, "alice")
     assert state["current"] == only and state["automatic"] == only
+
+
+def test_外部参考库素材不能上传成公网直链(world) -> None:
+    """从外部图集取进来的素材只允许在 Mosael 内使用；对象存储外链就是分发。"""
+    from app.db.models import Asset
+
+    _storage("alice", "我的 TOS")
+    with SessionLocal() as db:
+        asset = db.get(Asset, world["asset"])
+        asset.media_info = {**(asset.media_info or {}), "external_source": {
+            "library": "reference_library", "instance_id": "lib", "item_id": "item",
+        }}
+        db.commit()
+    with pytest.raises(NoUploader, match="外部参考库"):
+        _upload(world)
+    assert world["calls"] == []
