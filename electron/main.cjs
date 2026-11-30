@@ -45,7 +45,7 @@ const { createComputerUseOverlay } = require("./computerUseOverlay.cjs");
 const { createComputerUseCursor } = require("./computerUseCursor.cjs");
 const { pickPath } = require("./path-picker.cjs");
 const { createSaveDesk } = require("./save-file.cjs");
-const { WINDOW_CHROME_HEIGHT, TRAFFIC_LIGHT_POSITION } = require("./window-chrome.cjs");
+const { WINDOW_CHROME_HEIGHT, TITLE_BAR_OVERLAY_HEIGHT, TRAFFIC_LIGHT_POSITION } = require("./window-chrome.cjs");
 const { bindFullscreenState } = require("./window-state.cjs");
 const {
   IPC,
@@ -1201,7 +1201,7 @@ function createWindow() {
     titleBarStyle: "hidden",
     ...(isMac
       ? { trafficLightPosition: TRAFFIC_LIGHT_POSITION }
-      : { titleBarOverlay: { color: "#ffffff", symbolColor: "#656c78", height: WINDOW_CHROME_HEIGHT } }),
+      : { titleBarOverlay: { color: "#ffffff", symbolColor: "#656c78", height: TITLE_BAR_OVERLAY_HEIGHT } }),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -1833,7 +1833,7 @@ app.whenReady().then(async () => {
     const colors = payload;
     const win = BrowserWindow.fromWebContents(event.sender);
     try {
-      win?.setTitleBarOverlay({ color: colors.color, symbolColor: colors.symbolColor, height: WINDOW_CHROME_HEIGHT });
+      win?.setTitleBarOverlay({ color: colors.color, symbolColor: colors.symbolColor, height: TITLE_BAR_OVERLAY_HEIGHT });
     } catch {
       // 老版本 / 非 overlay 窗口:忽略。
     }
