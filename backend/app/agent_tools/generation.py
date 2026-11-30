@@ -196,6 +196,8 @@ def list_generation_models(kind: str = "") -> list[dict[str, Any]]:
                     "provider": item["provider"],
                     "provider_profile_id": item["provider_profile_id"],
                     "model": item["model"],
+                    #: 给人看的名字;界面读它,原始 model 仍留给 generate_* 用。
+                    "model_label": item["model_label"],
                     "kind": item["kind"],
                     "profile": item["profile_name"],
                     "available": item["adapter_available"],

@@ -356,10 +356,16 @@ export function ModelSettingsDialog({
           });
         }}
       >
-        {/* 模型 id 单独一行:它常常很长(doubao-seedream-4-0-250828),挤进标题会把整行顶掉。 */}
-        <Truncate as="p" className="m-0 font-mono text-ui-sm text-muted-foreground">
-          {modelId}
+        {/* 先写模型自己的名字;Mosael Cloud 的 id 是 UUID,直接摆出来读不出是什么模型。
+            名字下面再留一行原始 id —— 它常常很长,但排查时要认得出。 */}
+        <Truncate as="p" className="m-0 text-ui-sm font-medium text-foreground">
+          {current?.display_name?.trim() || modelId}
         </Truncate>
+        {current?.display_name?.trim() && current.display_name.trim() !== modelId && (
+          <Truncate as="p" className="m-0 font-mono text-ui-xs text-muted-foreground">
+            {modelId}
+          </Truncate>
+        )}
 
         <div className="grid gap-1.5">
           <span className="text-ui-md font-medium text-foreground">{t("modelCapabilities")}</span>

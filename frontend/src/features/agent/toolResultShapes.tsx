@@ -283,9 +283,9 @@ function NamedList({ rows }: { rows: Record<string, unknown>[] }) {
 
 /** 生成引擎列表(list_generation_models)。
  *
- * 它的每一行是 {provider, model, kind, profile, available} —— **一个名字键都没有**,落到
- * 通用列表(名字链是 name/title/label/tool_name/id)就只剩兜底的「条目 N」:真机上九行
- * 「条目 N … image」,读不出任何东西。模型名才是这里的身份,供应商和档案是它的限定语。
+ * 它的每一行是 {provider, model, model_label, kind, profile, available}。模型名才是这里的身份,
+ * 供应商和档案是它的限定语:给人看 `model_label`(Mosael Cloud 的 model 是 UUID),
+ * 没有它才退回 model。原始 id 放进悬停说明,方便排查。
  */
 function GenerationModelList({ rows }: { rows: Record<string, unknown>[] }) {
   const t = useI18n();
@@ -296,7 +296,9 @@ function GenerationModelList({ rows }: { rows: Record<string, unknown>[] }) {
           className="flex w-full min-w-0 items-center gap-2 text-xs"
           key={`${String(row.provider ?? "")}:${String(row.model ?? index)}`}
         >
-          <Truncate className="flex-1 font-mono text-foreground">{String(row.model ?? "")}</Truncate>
+          <Hint label={String(row.model ?? "") || undefined}>
+            <Truncate className="flex-1 text-foreground">{String(row.model_label ?? row.model ?? "")}</Truncate>
+          </Hint>
           {/* 供应商后面的档案名(哪一套凭据)放进悬停说明:它是限定语,不值得占一列。 */}
           <Hint label={String(row.profile ?? "") || undefined}>
             <span className="shrink-0 whitespace-nowrap text-ui-xs text-muted-foreground">{String(row.provider ?? "")}</span>

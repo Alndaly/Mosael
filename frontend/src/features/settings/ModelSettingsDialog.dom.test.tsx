@@ -65,6 +65,16 @@ function open(capabilities: string[], known = true, refs: Record<string, string>
   );
 }
 
+it("有 display_name 时弹窗先写模型名,原始 id 作第二行", () => {
+  state.row = { ...model(["chat"]), display_name: "DeepSeek V4.1 Flash" };
+  ROW.data = state.row;
+  render(
+    <ModelSettingsDialog profileId="p" modelId="m" vendor="openai-compatible" open onOpenChange={() => {}} />,
+  );
+  expect(screen.getByText("DeepSeek V4.1 Flash")).toBeInTheDocument();
+  expect(screen.getByText("m")).toBeInTheDocument();
+});
+
 it("纯对话模型看不到生成那一组", () => {
   open(["chat"]);
   expect(screen.getByText("modelSettingsChatGroup")).toBeInTheDocument();
