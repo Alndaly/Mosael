@@ -161,6 +161,23 @@ describe("模型选择器", () => {
     expect(await readHint(trigger)).toBe("有连接的模型列表没读出来");
   });
 
+  it("目录给了 display_name 就显示名字:不把 Mosael Cloud 的 UUID 摆给用户", async () => {
+    api.mockImplementation((path: string) =>
+      path.includes("provider-defaults")
+        ? Promise.resolve([])
+        : Promise.resolve([{ id: "p1", name: "Mosael Cloud", enabled: true }]),
+    );
+    const id = "95ca58f2b18b4b39bffec49158d8ec49";
+    listCapabilityModels.mockResolvedValue([
+      { provider_profile_id: "p1", provider_name: "Mosael Cloud", model: id, display_name: "DeepSeek V4.1 Flash" },
+    ]);
+    mount({ id: "s1", provider_profile_id: "p1", model: id });
+    const trigger = await ready();
+    expect(trigger.textContent).toContain("DeepSeek V4.1 Flash");
+    expect(trigger.textContent).not.toContain(id);
+    expect(document.querySelector(`[data-option="${"p1"}::${id}"]`)?.textContent).toBe("DeepSeek V4.1 Flash");
+  });
+
   it("只列会对话、配置了的模型 —— 不是每条连接的整份目录", async () => {
     //: 付费实测:百炼一条连接的目录 277 行,生视频的 wan2.2-s2v、作曲的 fun-music、没配置的 kimi-k3 都摊在对话模型的下拉里。
     api.mockImplementation((path: string) =>

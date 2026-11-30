@@ -743,7 +743,7 @@ function ChatInspector({
   const t = useI18n();
   // 会话没显式设模型时,后端按供应商默认回退——与底部模型选择器同源,取生效模型而不是裸 session.model
   // (否则这里显示 —,底部却显示 deepseek-v4-pro,对不上)。
-  const effectiveModel = useEffectiveChatModel(session).model;
+  const effectiveModel = useEffectiveChatModel(session);
   // 历次计划:从消息时间线里的 update_plan 调用还原(见 PlanCard.planHistory)。
   const plans = React.useMemo(
     () => planHistory(messages.map((message) => (message.payload as { timeline?: AgentTimelineItem[] } | null)?.timeline)),
@@ -794,7 +794,7 @@ function ChatInspector({
           有没有消息在排队、有没有回合失败。 */}
       <InspectorCard icon={Database} title={t("agentInspectorOverview")}>
         <InspectorRow label={t("agentWorkspace")} value={workspace.name} />
-        <InspectorRow label={t("agentModel")} value={effectiveModel || "—"} />
+        <InspectorRow label={t("agentModel")} value={effectiveModel.label || effectiveModel.model || "—"} />
         {/* 排队只在真有东西排队时出现 —— 一个常驻的 0 不构成信息。 */}
         {queue.length > 0 && <InspectorRow label={t("agentMetricQueue")} value={queue.length} />}
         {consecutiveFailures > 0 && (

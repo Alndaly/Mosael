@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { listProviderDefaults } from "@/api/client";
+import { listCapabilityModels, listProviderDefaults } from "@/api/client";
 import { providerKeys } from "@/api/queryKeys";
 
 
@@ -24,6 +24,8 @@ export interface EffectiveChatModel {
   providerProfileId: string;
   /** 模型 id。空串同上。 */
   model: string;
+  /** 给人看的模型名(目录里的 display_name;没有就退回模型 id)。 */
+  label: string;
   /**
    * 默认值还在路上。
    *
@@ -43,10 +45,23 @@ export function useEffectiveChatModel(
     queryFn: listProviderDefaults,
     staleTime: 60_000,
   });
+  //: 和 ModelPicker / ThinkingLevelPicker 同一个 queryKey —— 同一份缓存,不多打一次请求。
+  //: 这里只为拿到 display_name;没有目录时仍然退回模型 id,不把「不知道」变成空。
+  const models = useQuery({
+    queryKey: providerKeys.capabilityModels("chat"),
+    queryFn: () => listCapabilityModels("chat"),
+    staleTime: 60_000,
+  });
   const fallback = (defaults.data ?? []).find((item) => item.capability === "chat");
+  const providerProfileId = session?.provider_profile_id || fallback?.provider_profile_id || "";
+  const model = session?.model || fallback?.model || "";
+  const row = (models.data ?? []).find(
+    (item) => item.provider_profile_id === providerProfileId && item.model === model,
+  );
   return {
-    providerProfileId: session?.provider_profile_id || fallback?.provider_profile_id || "",
-    model: session?.model || fallback?.model || "",
+    providerProfileId,
+    model,
+    label: row?.display_name || model,
     pending: defaults.isPending,
   };
 }

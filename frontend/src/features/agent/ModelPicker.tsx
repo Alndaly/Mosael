@@ -52,15 +52,26 @@ export function ModelPicker({ workspaceId, place, session }: { workspaceId: stri
 
   //: 按连接分组,连接的顺序照设置页。会话上选过的、能力默认指着的那个总在里面 —— 列表没读出来(或者那一行后来停用了)
   //: 也认得出「现在用的是哪个」,不显示成「选择模型」。
-  const byProfile = new Map<string, Set<string>>(enabled.map((profile) => [profile.id, new Set<string>()]));
-  for (const model of chatModels.data ?? []) byProfile.get(model.provider_profile_id)?.add(model.model);
-  if (defaultChat?.provider_profile_id && defaultChat.model) byProfile.get(defaultChat.provider_profile_id)?.add(defaultChat.model);
-  if (settings.provider_profile_id && settings.model) byProfile.get(settings.provider_profile_id)?.add(settings.model);
+  // 每个连接下「模型 id → 给人看的名字」。目录里的 display_name 是模型自己的名字;
+  // 没有它时退回 id。这里不能只存 id —— Mosael Cloud 的模型 id 是 UUID,直接摆出来就是
+  // 用户截图里那串哈希。
+  const byProfile = new Map<string, Map<string, string>>(enabled.map((profile) => [profile.id, new Map<string, string>()]));
+  for (const model of chatModels.data ?? []) {
+    const bucket = byProfile.get(model.provider_profile_id);
+    if (bucket && !bucket.has(model.model)) bucket.set(model.model, model.display_name || model.model);
+  }
+  const addFallback = (profileId?: string | null, model?: string | null) => {
+    if (!profileId || !model) return;
+    const bucket = byProfile.get(profileId);
+    if (bucket && !bucket.has(model)) bucket.set(model, model);
+  };
+  if (defaultChat?.provider_profile_id) addFallback(defaultChat.provider_profile_id, defaultChat.model);
+  if (settings.provider_profile_id) addFallback(settings.provider_profile_id, settings.model);
   const offering = enabled.filter((profile) => (byProfile.get(profile.id)?.size ?? 0) > 0);
   const options = offering.flatMap((profile) =>
-    [...(byProfile.get(profile.id) ?? [])].map((model) => ({
+    [...(byProfile.get(profile.id) ?? new Map<string, string>())].map(([model, label]) => ({
       value: `${profile.id}${SEP}${model}`,
-      label: offering.length > 1 ? `${profile.name} · ${model}` : model,
+      label: offering.length > 1 ? `${profile.name} · ${label}` : label,
     })),
   );
 
@@ -97,7 +108,7 @@ export function ModelPicker({ workspaceId, place, session }: { workspaceId: stri
         value=""
         onValueChange={() => undefined}
         options={[]}
-        placeholder={settings.model || t("agentModelPlaceholder")}
+        placeholder={effective.label || settings.model || t("agentModelPlaceholder")}
       />
     );
   }
