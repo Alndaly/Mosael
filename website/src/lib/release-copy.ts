@@ -1,5 +1,15 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.10.2": {
+    zh: [
+      "**Mosael Cloud 的模型名不再显示 UUID。** 智能体底部的对话模型选择器、右侧「智能体环境」、模型设置弹窗和生成引擎工具卡都读模型目录里的显示名；原始 id 只在排查时保留。",
+      "**设置页和对话页对同一个模型说同一个名字。** 「AI 对话 → 默认模型」、会话里的模型选择器与工具卡不再一个显示 deepseek/deepseek-v4.1-flash-fast、另一个显示 95ca58f2…。",
+    ],
+    en: [
+      "**Mosael Cloud models no longer show their UUID.** The chat model picker, the agent inspector, the model settings dialog and the generation-engine tool card all use the catalog display name; the raw id is kept only as a secondary line or hover hint for troubleshooting.",
+      "**Settings and chat now use the same name for the same model.** The AI chat default model, the session picker and the tool card no longer disagree between deepseek/deepseek-v4.1-flash-fast and 95ca58f2….",
+    ],
+  },
   "v2.10.1": {
     zh: [
       "**同一份素材只存一次文件。** 重复导入同内容图 / 视频时复用已有文件；删除时最后一份才清目录，批量删除共享文件也不会留下空目录。通用上传与蒙版另有 2 GiB / 40 MiB 硬上限。",
