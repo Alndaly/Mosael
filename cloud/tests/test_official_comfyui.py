@@ -9,7 +9,7 @@ from sqlalchemy import select
 from cloud.config import CloudConfig
 from cloud.db import Database
 from cloud.models import CloudGatewayModel, CloudUpstreamChannel, CloudUpstreamProvider
-from cloud.official_comfyui import CATALOG_DIR, load_catalog, seed
+from cloud.official_comfyui import CATALOG_DIR, MEDIA_OUTPUT_TYPES, load_catalog, seed
 from cloud.schema import upgrade_database
 
 
@@ -24,6 +24,11 @@ def test_catalog_covers_audio_image_and_video():
     for workflow in catalog.workflows.values():
         assert workflow.prompt
         assert workflow.bindings["prompt"]
+        outputs = [
+            node for node in workflow.prompt.values()
+            if node["class_type"] in MEDIA_OUTPUT_TYPES
+        ]
+        assert len(outputs) == 1, f"{workflow.key} 只能有一个输出节点,用户那边才只收到一个文件"
 
 
 def test_seed_is_idempotent_and_publishes_channels(tmp_path):

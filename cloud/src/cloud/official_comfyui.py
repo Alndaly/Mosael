@@ -29,6 +29,13 @@ from cloud.models import CloudGatewayModel, CloudUpstreamChannel, CloudUpstreamP
 CATALOG_DIR = Path(__file__).with_name("official_comfyui")
 MANIFEST = "manifest.json"
 KINDS = {"audio", "image", "video"}
+#: 官方工作流**只能有一个成品输出节点**。Cloud 的任务结果是一个 `artifact_ids` 列表,桌面端会把它当成
+#: 这一条生成的多个结果;一张图里多放一个 `SaveImage` / `PreviewImage`,用户那边就会多出一份文件。
+MEDIA_OUTPUT_TYPES = frozenset({
+    "SaveImage", "SaveImageAdvanced", "PreviewImage", "Image Save", "SaveImageWebsocket",
+    "SaveVideo", "SaveWEBM", "SaveAnimatedWEBP", "SaveAnimatedPNG", "VHS_VideoCombine",
+    "SaveAudio", "SaveAudioMP3", "SaveAudioOpus", "SaveAudioAdvanced", "PreviewAudio",
+})
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 #: 模型 ID 的命名空间:同一份清单在 SQLite 测试库和生产 Postgres 里生成同一个 UUID。
 MODEL_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "https://mosael.com/cloud/official-comfyui")
@@ -116,6 +123,16 @@ def _workflow(key: str, raw: object, base: Path) -> OfficialWorkflow:
     if not all(isinstance(node, dict) and isinstance(node.get("class_type"), str)
                and isinstance(node.get("inputs"), dict) for node in prompt.values()):
         raise SeedError(f"workflow {key}: `{filename}` 的节点必须是 class_type + inputs")
+    outputs = [
+        (node_id, node["class_type"])
+        for node_id, node in prompt.items()
+        if node["class_type"] in MEDIA_OUTPUT_TYPES
+    ]
+    if len(outputs) != 1:
+        names = "、".join(f"{node_id}:{kind}" for node_id, kind in outputs) or "没有"
+        raise SeedError(
+            f"workflow {key}: 必须恰好有一个媒体输出节点,用户那边才只收到一个文件;现在有 {len(outputs)} 个({names})"
+        )
     bindings = _require(raw, "bindings", dict, what=f"workflow {key}")
     if not isinstance(bindings.get("prompt"), str):
         raise SeedError(f"workflow {key}: 必须声明 prompt 绑定")
