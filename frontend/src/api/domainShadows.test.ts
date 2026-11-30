@@ -53,6 +53,9 @@ const KEPT_BY_HAND: Record<string, string> = {
     "这十六个字段此刻和 f5_models.status() 一致,而这份一致**由两边的人手工维持** —— " +
     "补上 response_model 之后这一条就能撤掉。",
   "workflows.ts:WorkflowGraph": "工作流图也是裸 dict(graph),同 boards 的账。",
+  "assets.ts:AssetUsage":
+    "`GET /assets/{id}/usage` 目前直接返回裸 dict(画板 / 工作流 / 时间线片段),生成类型只有"
+      + "{[key: string]: unknown};手写这一份是为了在素材详情和删除确认里拿回类型。",
   "assets.ts:ScrubOutcome":
     "清除元数据那条任务的 `result` 在后端是裸 dict(`domain/assets/scrub/task._body` 里现拼的那个)," +
     "十道门 / 计数 / warnings 的形状由 domain/assets/scrub 定,接口不为它再开一个 response_model;" +

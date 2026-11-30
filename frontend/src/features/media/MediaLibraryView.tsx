@@ -249,7 +249,7 @@ export function MediaLibraryView({ workspace }: { workspace: Workspace }) {
     },
   });
   const deleteUsage = useQuery({
-    queryKey: ["asset-usage", deleting?.id ?? "none"],
+    queryKey: assetKeys.usage(deleting?.id ?? "none"),
     queryFn: () => getAssetUsage(deleting!.id),
     enabled: deleting !== null,
   });

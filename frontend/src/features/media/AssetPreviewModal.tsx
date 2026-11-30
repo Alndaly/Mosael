@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
+import { assetKeys } from "@/api/queryKeys";
 import { ArrowLeft, Check, Copy, Download, Maximize2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -26,6 +27,7 @@ import { assetKindKey } from "@/lib/assetKinds";
 import { DocumentReader } from "@/features/media/DocumentReader";
 import { documentFacts } from "@/lib/assetKinds";
 import { formatTimecode, parseServerTime } from "@/lib/time";
+import { boardHref, openBoard } from "@/lib/deepLink";
 
 /** 后端时间是无时区的 UTC ISO 串;补 Z 再按本地时区显示到分钟。 */
 function formatDateTime(iso: string): string {
@@ -96,7 +98,7 @@ function ProvenanceRows({ media }: { media: Asset["media_info"] }) {
 function AssetUsageRows({ assetId }: { assetId: string }) {
   const t = useI18n();
   const usage = useQuery({
-    queryKey: ["asset-usage", assetId],
+    queryKey: assetKeys.usage(assetId),
     queryFn: () => getAssetUsage(assetId),
   });
   if (usage.isPending) return <span className="text-muted-foreground">{t("pageLoading")}</span>;
@@ -105,11 +107,11 @@ function AssetUsageRows({ assetId }: { assetId: string }) {
   const groups = [
     {
       label: t("assetUsageBoards"),
-      rows: data.boards.map((one) => ({ id: one.id, name: one.name, href: `#/boards?board=${encodeURIComponent(one.id)}` })),
+      rows: data.boards.map((one) => ({ id: one.id, name: one.name, href: boardHref(one.id), onOpen: () => openBoard(one.id) })),
     },
     {
       label: t("assetUsageWorkflows"),
-      rows: data.workflows.map((one) => ({ id: one.id, name: one.name, href: `#/workflows?workflow=${encodeURIComponent(one.id)}` })),
+      rows: data.workflows.map((one) => ({ id: one.id, name: one.name, href: `#/workflows?workflow=${encodeURIComponent(one.id)}`, onOpen: undefined })),
     },
     {
       label: t("assetUsageSequences"),
@@ -117,6 +119,7 @@ function AssetUsageRows({ assetId }: { assetId: string }) {
         id: one.id,
         name: `${one.project_name} / ${one.name} · ${t("assetUsageClips").replace("{n}", String(one.clips))}`,
         href: `#/editor?p=${encodeURIComponent(one.project_id)}&s=${encodeURIComponent(one.id)}`,
+        onOpen: undefined,
       })),
     },
   ].filter((group) => group.rows.length > 0);
@@ -127,7 +130,7 @@ function AssetUsageRows({ assetId }: { assetId: string }) {
         <div key={group.label} className="grid gap-0.5">
           <span className="text-ui-xs text-muted-foreground">{group.label}</span>
           {group.rows.map((row) => (
-            <a key={row.id} href={row.href} className="text-ui-sm text-primary hover:underline">
+            <a key={row.id} href={row.href} onClick={row.onOpen ? (event) => { event.preventDefault(); row.onOpen(); } : undefined} className="text-ui-sm text-primary hover:underline">
               {row.name}
             </a>
           ))}

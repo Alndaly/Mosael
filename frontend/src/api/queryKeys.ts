@@ -51,6 +51,8 @@ export const assetKeys = {
   detail: (assetId: string) => ["assets", "detail", assetId] as const,
   /** 取数用:一份素材的来源链。和 detail 一样挂在 `everywhere()` 下 —— 删了出处,链上那一级要跟着变。 */
   lineage: (assetId: string) => ["assets", "lineage", assetId] as const,
+  /** 取数用:一份素材用在哪里(画板格、工作流节点、时间线片段)。删除确认和详情共用。 */
+  usage: (assetId: string) => ["asset-usage", assetId] as const,
 };
 
 /**
@@ -377,6 +379,7 @@ export const QUERY_FAMILIES = [
   "assets",
   "auth-bootstrap",
   "auth-me",
+  "asset-usage",
   "autopilot-rules",
   "blender-connections",
   "blender-transfers",
