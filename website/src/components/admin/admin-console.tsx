@@ -1082,42 +1082,45 @@ function ProviderDialog({ copy, provider, onClose, onSaved, onFailure }: {
   };
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <ADialogContent><DialogHeader><DialogTitle>{provider ? copy.providerEdit : copy.addProvider}</DialogTitle><DialogDescription>{provider?.base_url ?? copy.providerCreateDesc}</DialogDescription></DialogHeader>
-        <div className="grid gap-3">
-          <Field label={copy.providerName}><AInput value={name} onChange={(event) => setName(event.target.value)} /></Field>
-          <Field label={copy.adapter}>
-            <Select value={adapter} onValueChange={changeAdapter}>
-              <ASelectTrigger><SelectValue /></ASelectTrigger>
-              <ASelectContent>
-                <ASelectItem value="openai">{copy.adapterOpenai}</ASelectItem>
-                <ASelectItem value="openai_images">{copy.adapterOpenaiImages}</ASelectItem>
-                <ASelectItem value="kling">{copy.adapterKling}</ASelectItem>
-                <ASelectItem value="seedance">{copy.adapterSeedance}</ASelectItem>
-                <ASelectItem value="comfyui">{copy.adapterComfyui}</ASelectItem>
-                <ASelectItem value="wan">{copy.adapterWan}</ASelectItem>
-              </ASelectContent>
-            </Select>
-          </Field>
-          {!provider && <Field label={copy.baseUrl}><AInput value={base} onChange={(event) => setBase(event.target.value)} /></Field>}
-          <Field label={copy.apiKey}><AInput type="password" value={key} onChange={(event) => setKey(event.target.value)} /></Field>
-          <p className="m-0 text-xs text-muted-foreground">{adapter === "comfyui" ? copy.comfyuiApiKeyHint : copy.apiKeyHint}</p>
-          {adapter === "kling" && <p className="m-0 text-xs text-muted-foreground">{copy.klingKeyHint}</p>}
-          {adapter === "wan" && <p className="m-0 text-xs text-muted-foreground">{copy.wanHint}</p>}
-          {adapter === "comfyui" && (
-            <>
-              <Field label={copy.adapterConfig}>
-                <CodeEditor value={adapterConfig} onChange={setAdapterConfig} minHeight={224} />
-              </Field>
-              <p className="m-0 -mt-2 text-xs leading-5 text-muted-foreground">{copy.comfyuiConfigHint}</p>
-            </>
-          )}
-          <Field label={copy.note}><AInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
-          <div className="flex items-center justify-between gap-4 py-1">
-            <span className="text-sm font-medium">{copy.enabled}</span>
-            <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={copy.enabled} />
+      <ADialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="shrink-0 border-b border-border px-6 py-5 pr-14"><DialogTitle>{provider ? copy.providerEdit : copy.addProvider}</DialogTitle><DialogDescription>{provider?.base_url ?? copy.providerCreateDesc}</DialogDescription></DialogHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5">
+          <div className="grid gap-3">
+            <Field label={copy.providerName}><AInput value={name} onChange={(event) => setName(event.target.value)} /></Field>
+            <Field label={copy.adapter}>
+              <Select value={adapter} onValueChange={changeAdapter}>
+                <ASelectTrigger><SelectValue /></ASelectTrigger>
+                <ASelectContent>
+                  <ASelectItem value="openai">{copy.adapterOpenai}</ASelectItem>
+                  <ASelectItem value="openai_images">{copy.adapterOpenaiImages}</ASelectItem>
+                  <ASelectItem value="kling">{copy.adapterKling}</ASelectItem>
+                  <ASelectItem value="seedance">{copy.adapterSeedance}</ASelectItem>
+                  <ASelectItem value="comfyui">{copy.adapterComfyui}</ASelectItem>
+                  <ASelectItem value="wan">{copy.adapterWan}</ASelectItem>
+                </ASelectContent>
+              </Select>
+            </Field>
+            {!provider && <Field label={copy.baseUrl}><AInput value={base} onChange={(event) => setBase(event.target.value)} /></Field>}
+            <Field label={copy.apiKey}><AInput type="password" value={key} onChange={(event) => setKey(event.target.value)} /></Field>
+            <p className="m-0 text-xs text-muted-foreground">{adapter === "comfyui" ? copy.comfyuiApiKeyHint : copy.apiKeyHint}</p>
+            {adapter === "kling" && <p className="m-0 text-xs text-muted-foreground">{copy.klingKeyHint}</p>}
+            {adapter === "wan" && <p className="m-0 text-xs text-muted-foreground">{copy.wanHint}</p>}
+            {adapter === "comfyui" && (
+              <>
+                <Field label={copy.adapterConfig}>
+                  <CodeEditor value={adapterConfig} onChange={setAdapterConfig} minHeight={224} />
+                </Field>
+                <p className="m-0 -mt-2 text-xs leading-5 text-muted-foreground">{copy.comfyuiConfigHint}</p>
+              </>
+            )}
+            <Field label={copy.note}><AInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
+            <div className="flex items-center justify-between gap-4 py-1">
+              <span className="text-sm font-medium">{copy.enabled}</span>
+              <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={copy.enabled} />
+            </div>
           </div>
         </div>
-        <DialogFooter><DialogClose asChild><AButton variant="ghost">{copy.cancel}</AButton></DialogClose><AButton onClick={() => void submit()} loading={saving}>{copy.save}</AButton></DialogFooter>
+        <DialogFooter className="shrink-0 border-t border-border px-6 py-4"><DialogClose asChild><AButton variant="ghost">{copy.cancel}</AButton></DialogClose><AButton onClick={() => void submit()} loading={saving}>{copy.save}</AButton></DialogFooter>
       </ADialogContent>
     </Dialog>
   );
