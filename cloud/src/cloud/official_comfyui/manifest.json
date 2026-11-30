@@ -71,6 +71,74 @@
       },
       "priority": 0,
       "note": "MiniMax H3 图生视频,首帧进入 first_frame 绑定"
+    },
+    {
+      "slug": "zimage-t2i",
+      "label": "Z-Image Turbo · 文生图",
+      "kind": "image",
+      "workflow": "zimage-t2i",
+      "capability": {
+        "kind": "image",
+        "reservation": {
+          "image": 1
+        }
+      },
+      "price": {
+        "image": 1
+      },
+      "priority": 0,
+      "note": "Z-Image Turbo 文生图,10 步 + 1.5 倍潜空间放大"
+    },
+    {
+      "slug": "moss-image-t2i",
+      "label": "MOSS-Image · 文生图",
+      "kind": "image",
+      "workflow": "moss-image-t2i",
+      "capability": {
+        "kind": "image",
+        "reservation": {
+          "image": 1
+        }
+      },
+      "price": {
+        "image": 1
+      },
+      "priority": 0,
+      "note": "MOSS-Image 文生图,带 Qwen3.5 提示词扩写"
+    },
+    {
+      "slug": "qwen-image-t2i",
+      "label": "Qwen Image 2.1 · 文生图",
+      "kind": "image",
+      "workflow": "qwen-image-t2i",
+      "capability": {
+        "kind": "image",
+        "reservation": {
+          "image": 1
+        }
+      },
+      "price": {
+        "image": 1
+      },
+      "priority": 0,
+      "note": "Qwen Image 2.1 文生图,8 步 euler"
+    },
+    {
+      "slug": "qwen-image-edit",
+      "label": "Qwen Image 2.1 · 图像编辑",
+      "kind": "image",
+      "workflow": "qwen-image-edit",
+      "capability": {
+        "kind": "image",
+        "reservation": {
+          "image": 1
+        }
+      },
+      "price": {
+        "image": 1
+      },
+      "priority": 0,
+      "note": "Qwen Image 2.1 图像编辑,参考图进入 reference_images"
     }
   ],
   "workflows": {
@@ -89,6 +157,50 @@
         "prompt": "18:17.inputs.value",
         "negative_prompt": "18:5.inputs.text",
         "n": "18:6.inputs.batch_size"
+      }
+    },
+    "krea2-text-2-image": {
+      "file": "krea2-text-2-image.json",
+      "seconds": null,
+      "bindings": {
+        "prompt": "30.inputs.text",
+        "n": "12.inputs.batch_size",
+        "reference_images": ["32.inputs.image"]
+      }
+    },
+    "zimage-t2i": {
+      "file": "zimage-t2i.json",
+      "seconds": null,
+      "bindings": {
+        "prompt": "5.inputs.text",
+        "n": "7.inputs.batch_size"
+      }
+    },
+    "moss-image-t2i": {
+      "file": "moss-image-t2i.json",
+      "seconds": null,
+      "bindings": {
+        "prompt": "18:17.inputs.value",
+        "negative_prompt": "18:5.inputs.text",
+        "n": "18:6.inputs.batch_size"
+      }
+    },
+    "qwen-image-t2i": {
+      "file": "qwen-image-t2i.json",
+      "seconds": null,
+      "bindings": {
+        "prompt": "5.inputs.text",
+        "n": "9.inputs.batch_size"
+      }
+    },
+    "qwen-image-edit": {
+      "file": "qwen-image-edit.json",
+      "seconds": null,
+      "bindings": {
+        "prompt": "11.inputs.prompt",
+        "negative_prompt": "11.inputs.negative_prompt",
+        "reference_images": ["22.inputs.image"],
+        "n": "10.inputs.batch_size"
       }
     },
     "video-minimax-h3-t2v": {

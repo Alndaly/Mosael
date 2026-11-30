@@ -21,6 +21,9 @@ def test_catalog_covers_audio_image_and_video():
     catalog = load_catalog()
     assert {one.kind for one in catalog.models} == {"audio", "image", "video"}
     assert all(one.workflow.key in catalog.workflows for one in catalog.models)
+    #: Krea2 是已有模型的替换图:只改供应商映射,不再建第二个模型 ID。
+    assert "krea2-text-2-image" in catalog.workflows
+    assert all(one.workflow.key != "krea2-text-2-image" for one in catalog.models)
     for workflow in catalog.workflows.values():
         assert workflow.prompt
         assert workflow.bindings["prompt"]
@@ -40,13 +43,13 @@ def test_seed_is_idempotent_and_publishes_channels(tmp_path):
             first = seed(db, config, base_url="http://comfy.test:8188")
             db.commit()
         assert first.provider_created
-        assert (first.models_created, first.prices_added, first.channels_added) == (4, 4, 4)
+        assert (first.models_created, first.prices_added, first.channels_added) == (8, 8, 8)
 
         with database.session() as db:
             second = seed(db, config, base_url="http://comfy.test:8188")
             db.commit()
         assert not second.provider_created
-        assert (second.models_created, second.models_updated) == (0, 4)
+        assert (second.models_created, second.models_updated) == (0, 8)
         assert (second.prices_added, second.channels_added) == (0, 0)
 
         with database.session() as db:
@@ -59,10 +62,11 @@ def test_seed_is_idempotent_and_publishes_channels(tmp_path):
 
             models = db.scalars(select(CloudGatewayModel)).all()
             channels = db.scalars(select(CloudUpstreamChannel)).all()
-            assert len(models) == 4
-            assert len(channels) == 4
+            assert len(models) == 8
+            assert len(channels) == 8
             assert {one.label.split(" · ")[0] for one in models} == {
                 "MiniMax Music 3", "FLUX.3 Klein", "MiniMax H3",
+                "Z-Image Turbo", "MOSS-Image", "Qwen Image 2.1",
             }
             assert all(one.interaction == "job" for one in models)
     finally:

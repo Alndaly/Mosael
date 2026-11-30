@@ -285,6 +285,9 @@ uv run python -m cloud.cli seed-comfyui --provider <供应商 id>
 `workflows.*.seconds` 是这条图**自己生成多久**(音频 120 秒、视频 5 秒),客户端没给 `duration_seconds` 时按它记账,
 不再一律按 5 秒。
 
+当前生图清单:FLUX.3 Klein、Z-Image Turbo、MOSS-Image、Qwen Image 2.1 文生图、Qwen Image 2.1 图像编辑。
+`krea2-text-2-image` 是**已有 `krea2 image` 模型的替换图**,只更新供应商映射、不另建模型 ID,所以原来的历史任务和通道都保留。
+
 **每条官方工作流只能有一个媒体输出节点**(`SaveImage` / `SaveVideo` / `SaveAudioAdvanced` 等)。Cloud 一次任务
 回的是 `artifact_ids` 列表,桌面端会把每一项都当成结果;多一个保存节点,用户那边就多收到一个文件。`load_catalog`
 在落库前数一遍,不是恰好一个就拒绝整份清单。`PreviewAny` 这类只显示文字的节点不算媒体成品。
