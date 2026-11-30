@@ -22,6 +22,7 @@ const css = readFileSync(join(import.meta.dirname, "tokens.css"), "utf8");
 
 const SHADOW_TOKENS = [
   "shadow-floating",
+  "shadow-canvas-window",
   "shadow-modal",
   "shadow-panel",
   "shadow-raised",
@@ -95,7 +96,7 @@ describe("画布浮层", () => {
     const material = (value: string) =>
       value.split(" ").filter((one) => !one.startsWith("shadow-") && !one.startsWith("rounded-"));
     expect(material(CANVAS_WINDOW_SURFACE_CLASS)).toEqual(material(CANVAS_GLASS_SURFACE_CLASS));
-    expect(CANVAS_WINDOW_SURFACE_CLASS).toContain("shadow-[var(--shadow-floating)]");
+    expect(CANVAS_WINDOW_SURFACE_CLASS).toContain("shadow-[var(--shadow-canvas-window)]");
     expect(CANVAS_GLASS_SURFACE_CLASS).not.toContain("shadow-");
   });
 });
@@ -105,7 +106,7 @@ describe("画布浮层", () => {
  *
  * 深色底上能用的灰阶只有几十级:负 spread 会把衰减的起点切成一条硬边,alpha 一大,层与层之间
  * 就成了看得见的一圈同心环。画布节点、工具条、内嵌选中块、评论钉仍不投影;浮在画布上的窗口
- * 只取 `--shadow-floating` 一档,每一档保持单层、无负 spread。
+ * 只取 `--shadow-canvas-window` 一档,每一档保持单层、无负 spread。
  */
 describe("深色阴影的形状", () => {
   const DARK = ".dark";

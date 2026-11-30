@@ -23,11 +23,12 @@ export const CANVAS_GLASS_SURFACE_CLASS =
  * 弹出菜单和气泡不在这里(仍走 FLOATING_SURFACE):它们贴着触发点、说完就走,而浮窗停在画布上,
  * 挡住的每一块都是用户还想看见的东西 —— 这条界线决定了要不要透。
  *
- * **窗口有一层 `--shadow-floating`:** 它确实压在节点和画布之上,而且会和别的浮窗叠放;
- * 节点卡片和工具条仍然保持平面。只给窗口恢复一档,不把所有画布内元素重新叠成一串同心阴影。
+ * **窗口有一层 `--shadow-canvas-window`:** 它确实压在节点和画布之上,而且底下可能是任意
+ * 一张图——菜单那档 0.10 的浅色柔光落在亮图上会直接消失,所以窗口单独取一档稍重的、
+ * 仍是单层的柔光。节点卡片和工具条仍然保持平面,不把所有画布内元素重新叠成一串同心阴影。
  */
 export const CANVAS_WINDOW_SURFACE_CLASS =
-  "canvas-overlay-surface rounded-xl border border-floating-border shadow-[var(--shadow-floating)]";
+  "canvas-overlay-surface rounded-xl border border-floating-border shadow-[var(--shadow-canvas-window)]";
 
 /** Keep the panel one standard gap below the floating toolbar. */
 export function canvasPanelTop(toolbarTop: number): number {

@@ -313,6 +313,9 @@
      参考 ComfyUI 浮层的做法:每一档 elevation 只有一个 shadow token,层次靠
      模糊半径和强度分,不靠多层描边。见 canvasSurfaces.test.ts 的棘轮。 */
   --shadow-floating: 0 8px 28px rgb(24 32 48 / 0.10);
+  /* 画布浮窗底下可能是任意一张图:0.10 的浅色柔光落在亮图上就没了。窗口比菜单重一档,
+     但仍是一层、无负 spread;alpha 上限仍受 canvasSurfaces.test.ts 的棘轮约束。 */
+  --shadow-canvas-window: 0 10px 32px rgb(24 32 48 / 0.20);
   --shadow-modal: 0 18px 56px rgb(24 32 48 / 0.16);
   --shadow-panel: 0 4px 18px rgb(32 40 59 / 0.07);
   --shadow-raised: 0 14px 44px rgb(32 40 59 / 0.12);
@@ -430,6 +433,7 @@
      多层阴影的交界会变成看得见的一圈(2026-10-24 的同心环问题)。现在直接不叠层,
      用 alpha 和模糊半径分高度;边缘从第一像素开始连续衰减,没有台阶可看。 */
   --shadow-floating: 0 8px 28px rgb(0 0 0 / 0.22);
+  --shadow-canvas-window: 0 10px 32px rgb(0 0 0 / 0.26);
   --shadow-modal: 0 20px 60px rgb(0 0 0 / 0.32);
   --shadow-panel: 0 4px 18px rgb(0 0 0 / 0.20);
   --shadow-raised: 0 14px 44px rgb(0 0 0 / 0.28);
