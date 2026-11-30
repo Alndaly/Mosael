@@ -14,6 +14,8 @@ from cloud.generation.adapters import AdapterArtifact, AdapterResult, JobContext
 
 _IMAGE_INPUTS = {"first_frame", "last_frame", "image", "reference_image"}
 _OUTPUT_KINDS = ("images", "gifs", "videos", "audio")
+#: `SaveVideo` 把成片放在 `images` 里(和 `SaveImage` 同一个键),靠 `metadata.kind` 或扩展名区分。
+_VIDEO_SUFFIXES = (".mp4", ".webm", ".mov", ".mkv", ".avi")
 _FAILED_STATUSES = {"error", "failed", "fail", "cancelled", "canceled"}
 
 
@@ -40,6 +42,17 @@ def _default_seconds(job: JobContext) -> int:
     workflow = _workflow(job)
     raw = workflow.get("seconds") if workflow is not None else None
     return raw if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0 else 5
+
+
+def _is_video_output(kind: str, entry: dict[str, Any]) -> bool:
+    if kind == "videos":
+        return True
+    if kind != "images":
+        return False
+    metadata = entry.get("metadata")
+    if isinstance(metadata, dict) and str(metadata.get("kind") or "").lower() == "video":
+        return True
+    return str(entry.get("filename") or "").lower().endswith(_VIDEO_SUFFIXES)
 
 
 def _set_binding(graph: dict[str, Any], path: str, value: object) -> None:
@@ -211,14 +224,15 @@ class ComfyUIAdapter:
                             media = client.get(f"{base}/view", params=params, headers=_headers(job))
                         if media.status_code >= 400 or not media.content:
                             return _failed("comfyui_download_failed", f"{filename}: {media.status_code}")
+                        is_video = _is_video_output(kind, entry)
                         mime = media.headers.get("content-type", "").split(";")[0].strip().lower()
                         if not mime or mime == "application/octet-stream":
                             mime = mimetypes.guess_type(filename)[0] or (
                                 "audio/octet-stream" if kind == "audio" else "video/octet-stream"
-                                if kind == "videos" else "image/octet-stream"
+                                if is_video else "image/octet-stream"
                             )
                         artifacts.append(AdapterArtifact(filename=filename, mime=mime, data=media.content))
-                        if kind in {"images", "gifs"}:
+                        if kind in {"images", "gifs"} and not is_video:
                             image_count += 1
                         else:
                             timed_output = True

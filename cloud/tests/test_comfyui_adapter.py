@@ -214,6 +214,29 @@ def test_poll_returns_running_then_downloads_every_output_with_usage():
     assert all(request.headers["authorization"] == "Bearer secret" for request in views)
 
 
+def test_poll_bills_save_video_images_as_seconds_not_images():
+    """`SaveVideo` 的成片放在 `images` 键里;按图片计费会把 5 秒视频收成 1 张图。"""
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/history/video":
+            return httpx2.Response(200, json={
+                "video": {
+                    "status": {"status_str": "success", "completed": True},
+                    "outputs": {"92": {
+                        "images": [{"filename": "clip.mp4", "metadata": {"kind": "video", "duration": 3.04}}],
+                        "animated": [True],
+                    }},
+                }
+            })
+        return httpx2.Response(200, content=b"mp4", headers={"content-type": "video/mp4"})
+
+    adapter = ComfyUIAdapter(transport=httpx2.MockTransport(handler))
+    result = adapter.poll(_context(input={"prompt": "boat", "duration_seconds": 2}), "video")
+    assert result.status == "succeeded"
+    assert result.usage == {"second": 2}
+    assert [(one.filename, one.mime) for one in result.artifacts] == [("clip.mp4", "video/mp4")]
+
+
 def test_poll_uses_default_duration_and_fails_when_success_has_no_artifacts():
     def handler(request: httpx2.Request) -> httpx2.Response:
         if request.url.path == "/history/video":
