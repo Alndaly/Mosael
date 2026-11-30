@@ -334,9 +334,11 @@ def _store(
     ) if digest else None
     if duplicate is not None and resolve_key(duplicate.file_key).is_file():
         shutil.rmtree(target_dir, ignore_errors=True)
-        #: 同内容就是同一份事实:去重命中时,出处不能只看这次调用方说了什么。否则同一段 AI 配音
+        #: 同内容、**同一次登记入口**的普通重新导入,把内容级标记并起来:否则同一段 AI 配音
         #: 重新导入一次,新行会变成「不是 AI」、也忘了用过哪把克隆嗓子 —— 导出标识和数字人授权
-        #: 都会跟着漏。这里把内容级标记并起来,而不是复制一份「看起来相同、出处不同」的行。
+        #: 都会跟着漏。**带了出处的派生素材不并**:它的 AI / 嗓子 / 中间产物应当由这次登记的
+        #: 出处决定;两张蒙版的字节相同不代表它们来自同一张源图,不能把 AI 标识串过去。
+        inherit_duplicate = not derived_from
         asset = Asset(
             id=asset_id,
             workspace_id=workspace_id,
@@ -349,48 +351,45 @@ def _store(
             content_sha256=digest,
             media_info=dict(duplicate.media_info or {}),
             derived_from=[one.as_json() for one in derived_from],
-            ai_generated=ai_generated or bool(duplicate.ai_generated) or inherits_ai(db, derived_from),
+            ai_generated=ai_generated or (inherit_duplicate and bool(duplicate.ai_generated)) or inherits_ai(db, derived_from),
             voices=sorted({
                 *(one for one in voices if one),
-                *((duplicate.voices or [])),
+                *((duplicate.voices or []) if inherit_duplicate else ()),
                 *inherited_voices(db, derived_from),
             }),
-            intermediate=intermediate or duplicate.intermediate,
+            intermediate=intermediate or (duplicate.intermediate if inherit_duplicate else ""),
         )
-        db.add(asset)
-        db.commit()
-        return asset
-
-    if kind == "document":
-        media_info = _document_info(target)
     else:
-        media_info = _probe_with_duration_repair(target, kind)
-        #: 不是认得的种类(扩展名、类型都没说是视频),也探不出画面和声音:不收 —— 此前一律兜底成视频。
-        if kind == "video" and not declared_video(target, content_type) and not (
-                media_info.get("duration") or media_info.get("width")):
-            raise AssetFileTypeError("assetErr_unsupportedFileType", name=original)
-    if generate_thumbnail(target, kind, target_dir) is not None:
-        media_info = {**media_info, "has_thumbnail": True}
-    if generate_waveform(target, kind, target_dir) is not None:
-        media_info = {**media_info, "has_waveform": True}
-    asset = Asset(
-        id=asset_id,
-        workspace_id=workspace_id,
-        project_id=project_id,
-        kind=kind,
-        source=source,
-        name=(name or original).strip() or original,
-        original_filename=original,
-        file_key=asset_key(workspace_id, asset_id, original),
-        content_sha256=digest,
-        media_info=media_info,
-        derived_from=[one.as_json() for one in derived_from],
-        #: 含 AI 在这一刻定下:自己是 AI 做的,或继承出处的(见 lineage —— 导出时不再顺着来源链查库)。
-        ai_generated=ai_generated or inherits_ai(db, derived_from),
-        #: 用到的克隆嗓子同样在这一刻定下:自己说的,加上出处的(ADR 0093)。
-        voices=sorted({*(one for one in voices if one), *inherited_voices(db, derived_from)}),
-        intermediate=intermediate,
-    )
+        if kind == "document":
+            media_info = _document_info(target)
+        else:
+            media_info = _probe_with_duration_repair(target, kind)
+            #: 不是认得的种类(扩展名、类型都没说是视频),也探不出画面和声音:不收 —— 此前一律兜底成视频。
+            if kind == "video" and not declared_video(target, content_type) and not (
+                    media_info.get("duration") or media_info.get("width")):
+                raise AssetFileTypeError("assetErr_unsupportedFileType", name=original)
+        if generate_thumbnail(target, kind, target_dir) is not None:
+            media_info = {**media_info, "has_thumbnail": True}
+        if generate_waveform(target, kind, target_dir) is not None:
+            media_info = {**media_info, "has_waveform": True}
+        asset = Asset(
+            id=asset_id,
+            workspace_id=workspace_id,
+            project_id=project_id,
+            kind=kind,
+            source=source,
+            name=(name or original).strip() or original,
+            original_filename=original,
+            file_key=asset_key(workspace_id, asset_id, original),
+            content_sha256=digest,
+            media_info=media_info,
+            derived_from=[one.as_json() for one in derived_from],
+            #: 含 AI 在这一刻定下:自己是 AI 做的,或继承出处的(见 lineage —— 导出时不再顺着来源链查库)。
+            ai_generated=ai_generated or inherits_ai(db, derived_from),
+            #: 用到的克隆嗓子同样在这一刻定下:自己说的,加上出处的(ADR 0093)。
+            voices=sorted({*(one for one in voices if one), *inherited_voices(db, derived_from)}),
+            intermediate=intermediate,
+        )
     db.add(asset)
     # **这一笔提交是有意留下的**(入口层之外少数几处之一):字节已经落了盘,行跟着落库;调用方
     # 常常连着登记好几份(分离的两条 stem、宫格的九张、白模的首尾帧再加一段运镜),每一份之间

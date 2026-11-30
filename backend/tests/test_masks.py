@@ -576,7 +576,8 @@ def test_从AI生成的图画的蒙版_被标含AI(tmp_path) -> None:
     assert made.status_code == 200, made.text
     assert made.json()["ai_generated"] is True, "从 AI 生成图画的蒙版没被标含 AI"
 
-    plain_source = _import(client, workspace, "scene.png", _png_bytes(), "image/png")
+    #: 普通源图要和 AI 源图不同内容:同内容会被导入去重成同一份事实(见 assets/importer)。
+    plain_source = _import(client, workspace, "scene.png", _rgba_png((64, 64), (0, 0, 16, 32)), "image/png")
     plain = _save_painted(client, workspace, _rgba_png((64, 64), (0, 0, 32, 64)), source_asset_id=plain_source["id"])
     assert plain.status_code == 200, plain.text
     assert plain.json()["ai_generated"] is False
