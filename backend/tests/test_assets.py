@@ -219,7 +219,6 @@ def test_素材使用位置_列出画板格() -> None:
 
 def test_同内容导入复用文件_删到最后一份才清目录() -> None:
     """同工作区的两份相同字节只存一份文件；删掉其中一份不能让另一份变成缺文件。"""
-    from app.core.config import settings
     from app.media.paths import resolve_key
     from app.core.db import SessionLocal
     from app.db.models import Asset
