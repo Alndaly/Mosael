@@ -508,6 +508,11 @@ def _validate_adapter_config(adapter: str, adapter_config: dict[str, object] | N
         bindings = workflow.get("bindings")
         if not isinstance(workflow.get("prompt"), dict) or not isinstance(bindings, dict) or "prompt" not in bindings:
             raise CloudError(422, "provider_config_invalid")
+        seconds = workflow.get("seconds")
+        if seconds is not None and (
+            isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= 3600
+        ):
+            raise CloudError(422, "provider_config_invalid")
 
 
 def create_provider(

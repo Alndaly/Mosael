@@ -12,6 +12,7 @@
     CLOUD_UPSTREAM_KEY=sk-… uv run python -m cloud.cli channel-add --model deepseek-chat \\
         --base-url https://api.deepseek.com/v1 --upstream-model deepseek-chat --priority 0
     uv run python -m cloud.cli channel-list
+    uv run python -m cloud.cli seed-comfyui --base-url http://127.0.0.1:8188
     uv run python -m cloud.cli balance --email a@b.com
 
 **上游 Key 不走命令行参数**(会进 shell 历史和进程列表):从 `CLOUD_UPSTREAM_KEY` 读,没有就在终端里问。
@@ -29,6 +30,7 @@ from sqlalchemy.orm import Session
 
 from cloud.config import CloudConfig
 from cloud.domain import roles, catalog, credits
+from cloud import official_comfyui
 from cloud.domain.channel_keys import new_channel_key
 from cloud.domain.totp import new_fernet_key
 from cloud.payments.base import cents_from_yuan, yuan
@@ -113,6 +115,16 @@ def register(commands: argparse._SubParsersAction) -> None:
 
     listing = commands.add_parser("channel-list", help="列出上游通道(不显示 Key)")
     listing.set_defaults(relay=_channel_list)
+
+    comfy = commands.add_parser(
+        "seed-comfyui",
+        help="把官方 ComfyUI 音频 / 图片 / 视频工作流补成供应商、模型、价格和通道(幂等)",
+    )
+    comfy.add_argument("--provider", default="", help="已有供应商的 id;不给就按名称 / 地址找")
+    comfy.add_argument("--name", default="ComfyUI", help="供应商名字")
+    comfy.add_argument("--base-url", default="", help="ComfyUI 地址;第一次运行必填")
+    comfy.add_argument("--note", default="", help="(不再使用;清单自带说明)")
+    comfy.set_defaults(relay=_seed_comfyui)
 
     admin_grant = commands.add_parser("admin-grant", help="把已有账号设为 MosaelCloud 管理员")
     admin_grant.add_argument("--email", required=True)
@@ -284,6 +296,23 @@ def _channel_list(_args, _config: CloudConfig, db: Session) -> str:
         f"{'  ' + channel.note if channel.note else ''}"
         for channel, provider in rows
     )
+
+
+def _seed_comfyui(args, config: CloudConfig, db: Session) -> str:
+    """官方 ComfyUI 工作流的固定入口:清单在 `official_comfyui/`,这里只给部署输入。"""
+    api_key = os.environ.get("CLOUD_UPSTREAM_KEY", "").strip()
+    try:
+        report = official_comfyui.seed(
+            db,
+            config,
+            name=args.name,
+            base_url=args.base_url,
+            api_key=api_key,
+            provider_id=args.provider,
+        )
+    except official_comfyui.SeedError as exc:
+        raise AdminError(str(exc)) from exc
+    return report.summary()
 
 
 def _admin_grant(args, _config: CloudConfig, db: Session) -> str:

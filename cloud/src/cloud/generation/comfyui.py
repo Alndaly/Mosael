@@ -25,6 +25,23 @@ def _failed(code: str, detail: object) -> AdapterResult:
     return AdapterResult(status="failed", error_code=code, error_detail=str(detail)[:300])
 
 
+def _workflow(job: JobContext) -> dict[str, Any] | None:
+    workflows = job.config.get("workflows")
+    workflow = workflows.get(job.upstream_model) if isinstance(workflows, dict) else None
+    return workflow if isinstance(workflow, dict) else None
+
+
+def _default_seconds(job: JobContext) -> int:
+    """没给 `duration_seconds` 时按工作流自己声明的长度记账。
+
+    视频 / 音频工作流的图里都写死了一段长度;只按 5 秒算,一次 120 秒的歌就只收 5 秒的钱。
+    清单里的 `seconds` 是这条工作流**实际会生成**的缺省长度(见 `official_comfyui`)。
+    """
+    workflow = _workflow(job)
+    raw = workflow.get("seconds") if workflow is not None else None
+    return raw if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0 else 5
+
+
 def _set_binding(graph: dict[str, Any], path: str, value: object) -> None:
     parts = path.split(".")
     if len(parts) < 3 or any(not part for part in parts):
@@ -100,8 +117,7 @@ class ComfyUIAdapter:
 
     def submit(self, job: JobContext) -> AdapterResult:
         try:
-            workflows = job.config.get("workflows")
-            workflow = workflows.get(job.upstream_model) if isinstance(workflows, dict) else None
+            workflow = _workflow(job)
             if not isinstance(workflow, dict) or not isinstance(workflow.get("prompt"), dict):
                 return _failed("comfyui_config", f"unknown workflow: {job.upstream_model}")
             bindings = workflow.get("bindings")
@@ -212,7 +228,7 @@ class ComfyUIAdapter:
             if image_count:
                 usage["image"] = image_count
             if timed_output:
-                usage["second"] = int(job.input.get("duration_seconds") or 5)
+                usage["second"] = int(job.input.get("duration_seconds") or _default_seconds(job))
             return AdapterResult(
                 status="succeeded",
                 provider_job_id=provider_job_id,

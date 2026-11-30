@@ -272,7 +272,20 @@ https://maas.qianwenaiapi.com
 }
 ```
 
-标量输入直接写入路径；图片 URL / data URI 先经 `/upload/image` 进入 ComfyUI 输入目录，再绑定返回的文件名。
+官方音频 / 图片 / 视频工作流随 Cloud 发布在 `src/cloud/official_comfyui/`:清单 `manifest.json` 带着每个模型的
+slug、能力、价格、通道和工作流绑定,`seed-comfyui` 把它们补成一个 ComfyUI 供应商、模型、价格与通道(幂等):
+
+```bash
+uv run python -m cloud.cli seed-comfyui --base-url http://100.118.157.110:8188
+# 已有供应商时也可以按 id 指:
+uv run python -m cloud.cli seed-comfyui --provider <供应商 id>
+```
+
+`--base-url` 只在第一次建供应商时必填;重复跑只更新清单里的那几条,不动供应商上别的手工工作流。
+`workflows.*.seconds` 是这条图**自己生成多久**(音频 120 秒、视频 5 秒),客户端没给 `duration_seconds` 时按它记账,
+不再一律按 5 秒。
+
+标量输入直接写入路径;图片 URL / data URI 先经 `/upload/image` 进入 ComfyUI 输入目录,再绑定返回的文件名。
 参考图多于绑定路径时任务直接失败，不会静默丢图。提交走 `/prompt`，轮询 `/history/{prompt_id}`，产物从
 `/view` 回读到 R2；排队取消只删除目标任务，运行中取消仅在队列明确显示目标任务时调用 `/interrupt`，
 不会误停同一台服务器上的其他任务。

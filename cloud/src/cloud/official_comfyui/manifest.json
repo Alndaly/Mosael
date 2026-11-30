@@ -1,0 +1,113 @@
+{
+  "provider": {
+    "name": "ComfyUI",
+    "note": "官方 ComfyUI 工作流:音频、图片、文生视频、图生视频"
+  },
+  "models": [
+    {
+      "slug": "audio-minimax-music3",
+      "label": "MiniMax Music 3 · 文生音乐",
+      "kind": "audio",
+      "workflow": "audio-minimax-music3",
+      "capability": {
+        "kind": "audio",
+        "reservation": {
+          "second": 120
+        }
+      },
+      "price": {
+        "second": 1
+      },
+      "priority": 0,
+      "note": "MiniMax Music 3:提示词写风格、情绪与编曲,默认生成器乐"
+    },
+    {
+      "slug": "image-flux3-klein-t2i",
+      "label": "FLUX.3 Klein · 文生图",
+      "kind": "image",
+      "workflow": "image-flux3-klein-t2i",
+      "capability": {
+        "kind": "image",
+        "reservation": {
+          "image": 1
+        }
+      },
+      "price": {
+        "image": 1
+      },
+      "priority": 0,
+      "note": "FLUX.3 Klein 文生图,带 Qwen3.5 提示词扩写"
+    },
+    {
+      "slug": "video-minimax-h3-t2v",
+      "label": "MiniMax H3 · 文生视频",
+      "kind": "video",
+      "workflow": "video-minimax-h3-t2v",
+      "capability": {
+        "kind": "video",
+        "reservation": {
+          "second": 5
+        }
+      },
+      "price": {
+        "second": 1
+      },
+      "priority": 0,
+      "note": "MiniMax H3 文生视频,原生立体声,默认 5 秒"
+    },
+    {
+      "slug": "video-minimax-h3-i2v",
+      "label": "MiniMax H3 · 图生视频",
+      "kind": "video",
+      "workflow": "video-minimax-h3-i2v",
+      "capability": {
+        "kind": "video",
+        "reservation": {
+          "second": 5
+        }
+      },
+      "price": {
+        "second": 1
+      },
+      "priority": 0,
+      "note": "MiniMax H3 图生视频,首帧进入 first_frame 绑定"
+    }
+  ],
+  "workflows": {
+    "audio-minimax-music3": {
+      "file": "audio-minimax-music3.json",
+      "seconds": 120,
+      "bindings": {
+        "prompt": "44.inputs.caption",
+        "duration_seconds": "44.inputs.max_duration"
+      }
+    },
+    "image-flux3-klein-t2i": {
+      "file": "image-flux3-klein-t2i.json",
+      "seconds": null,
+      "bindings": {
+        "prompt": "18:17.inputs.value",
+        "negative_prompt": "18:5.inputs.text",
+        "n": "18:6.inputs.batch_size"
+      }
+    },
+    "video-minimax-h3-t2v": {
+      "file": "video-minimax-h3-t2v.json",
+      "seconds": 5,
+      "bindings": {
+        "prompt": "105:104.inputs.prompt",
+        "duration_seconds": "105:111.inputs.value"
+      }
+    },
+    "video-minimax-h3-i2v": {
+      "file": "video-minimax-h3-i2v.json",
+      "seconds": 5,
+      "bindings": {
+        "prompt": "105:104.inputs.prompt",
+        "duration_seconds": "105:111.inputs.value",
+        "first_frame": "127.inputs.image",
+        "last_frame": "128.inputs.image"
+      }
+    }
+  }
+}

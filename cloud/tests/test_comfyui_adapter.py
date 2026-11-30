@@ -12,7 +12,7 @@ from cloud.generation.adapters import JobContext
 from cloud.generation.comfyui import ADAPTER, ComfyUIAdapter
 
 
-def _config(*, prompt_binding: str | None = "6.inputs.text") -> dict:
+def _config(*, prompt_binding: str | None = "6.inputs.text", seconds: int | None = None) -> dict:
     bindings: dict[str, object] = {
         "n": "5.inputs.batch_size",
         "aspect_ratio": "3.inputs.options.ratio",
@@ -32,6 +32,7 @@ def _config(*, prompt_binding: str | None = "6.inputs.text") -> dict:
                     "11": {"inputs": {"image": "ref-a.png"}},
                     "12": {"inputs": {"image": "ref-b.png"}},
                 },
+                **({"seconds": seconds} if seconds is not None else {}),
                 "bindings": bindings,
             }
         }
@@ -237,6 +238,25 @@ def test_poll_uses_default_duration_and_fails_when_success_has_no_artifacts():
     empty = ComfyUIAdapter(transport=httpx2.MockTransport(empty_handler)).poll(_context(), "empty")
     assert empty.status == "failed"
     assert empty.error_code == "comfyui_no_artifacts"
+
+
+def test_poll_charges_the_workflow_duration_when_the_client_omits_one():
+    """音频 / 视频图自己生成多久,就按多久记账;不能把 120 秒的歌按写死的 5 秒收。"""
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/history/audio":
+            return httpx2.Response(200, json={
+                "audio": {
+                    "status": {"status_str": "success", "completed": True},
+                    "outputs": {"56": {"audio": [{"filename": "song.mp3"}]}},
+                }
+            })
+        return httpx2.Response(200, content=b"mp3", headers={"content-type": "audio/mpeg"})
+
+    context = _context(config=_config(seconds=120), input={"prompt": "lo-fi"})
+    result = ComfyUIAdapter(transport=httpx2.MockTransport(handler)).poll(context, "audio")
+    assert result.status == "succeeded"
+    assert result.usage == {"second": 120}
 
 
 def test_cancel_deletes_only_pending_job():
