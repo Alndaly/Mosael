@@ -158,7 +158,7 @@
         "900",
         0
       ],
-      "steps": 8,
+      "steps": 4,
       "cfg": 1,
       "sampler_name": "euler",
       "scheduler": "simple",

@@ -288,6 +288,10 @@ uv run python -m cloud.cli seed-comfyui --provider <供应商 id>
 当前生图清单:FLUX.3 Klein、Z-Image Turbo、MOSS-Image、Qwen Image 2.1 文生图、Qwen Image 2.1 图像编辑。
 `krea2-text-2-image` 是**已有 `krea2 image` 模型的替换图**,只更新供应商映射、不另建模型 ID,所以原来的历史任务和通道都保留。
 
+**速度**:Qwen Image 2.1 文生图 / 编辑都加载 `Qwen-Image-2.1-viggle-turbo-4step-lora-r64` 并降到 4 步、CFG 1;
+MOSS-Image 加载 `moss_image_sft_4_steps_lora_v2` 并降到 4 步、CFG 1、euler/simple,同时关掉提示词扩写与 skip guidance;
+Z-Image 是 8 步 + 4 步放大,Krea2 是 8 步 + 4 步精修。FLUX.3 Klein 没有装到可信的加速 LoRA,保持 50 步。
+
 **每条官方工作流只能有一个媒体输出节点**(`SaveImage` / `SaveVideo` / `SaveAudioAdvanced` 等)。Cloud 一次任务
 回的是 `artifact_ids` 列表,桌面端会把每一项都当成结果;多一个保存节点,用户那边就多收到一个文件。`load_catalog`
 在落库前数一遍,不是恰好一个就拒绝整份清单。`PreviewAny` 这类只显示文字的节点不算媒体成品。

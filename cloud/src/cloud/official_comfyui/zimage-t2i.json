@@ -6,7 +6,7 @@
         "900",
         0
       ],
-      "steps": 10,
+      "steps": 8,
       "cfg": 1,
       "sampler_name": "euler",
       "scheduler": "simple",
@@ -169,7 +169,7 @@
         "900",
         0
       ],
-      "steps": 10,
+      "steps": 4,
       "cfg": 1,
       "sampler_name": "euler",
       "scheduler": "simple",

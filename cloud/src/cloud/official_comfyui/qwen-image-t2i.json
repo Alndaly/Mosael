@@ -49,13 +49,13 @@
         "900",
         0
       ],
-      "steps": 8,
+      "steps": 4,
       "cfg": 1,
       "sampler_name": "euler",
       "scheduler": "simple",
       "denoise": 1,
       "model": [
-        "3",
+        "901",
         0
       ],
       "positive": [
@@ -82,7 +82,7 @@
     "class_type": "ResolutionSelector",
     "inputs": {
       "aspect_ratio": "9:16 (Portrait Widescreen)",
-      "megapixels": 1.5,
+      "megapixels": 1,
       "multiple": 8,
       "preview": ""
     },
@@ -156,6 +156,20 @@
     },
     "_meta": {
       "title": "Random seed"
+    }
+  },
+  "901": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "3",
+        0
+      ],
+      "lora_name": "Qwen_Image_2.1\\Qwen-Image-2.1-viggle-turbo-4step-lora-r64.safetensors",
+      "strength_model": 1
+    },
+    "_meta": {
+      "title": "Viggle Turbo 4-step"
     }
   }
 }

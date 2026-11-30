@@ -106,13 +106,13 @@
         "900",
         0
       ],
-      "steps": 25,
-      "cfg": 2.5,
-      "sampler_name": "er_sde",
+      "steps": 4,
+      "cfg": 1,
+      "sampler_name": "euler",
       "scheduler": "simple",
       "denoise": 1,
       "model": [
-        "18:24",
+        "901",
         0
       ],
       "positive": [
@@ -159,7 +159,7 @@
   "18:16": {
     "class_type": "ComfySwitchNode",
     "inputs": {
-      "switch": true,
+      "switch": false,
       "on_false": [
         "18:17",
         0
@@ -238,7 +238,7 @@
   "18:24": {
     "class_type": "ComfySwitchNode",
     "inputs": {
-      "switch": true,
+      "switch": false,
       "on_false": [
         "18:1",
         0
@@ -272,6 +272,20 @@
     },
     "_meta": {
       "title": "Random seed"
+    }
+  },
+  "901": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "18:24",
+        0
+      ],
+      "lora_name": "moss_image_sft_4_steps_lora_v2_600_avg_rank_72_bf16.safetensors",
+      "strength_model": 1
+    },
+    "_meta": {
+      "title": "MOSS 4-step turbo"
     }
   }
 }
