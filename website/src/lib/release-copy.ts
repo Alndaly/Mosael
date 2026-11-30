@@ -1,5 +1,17 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.10.3": {
+    zh: [
+      "**MosaelCloud 的官方 ComfyUI 生图补齐了。** 新增 Z-Image Turbo、MOSS-Image、Qwen Image 2.1 文生图与图像编辑；Krea2 换成新的两段式图，并支持可选参考图。",
+      "**生图更快、结算更准。** Qwen 与 MOSS 使用 4 步加速 LoRA，Z-Image 与 Krea2 减少放大步数；视频按秒计费，每个工作流只返回一个成品。",
+      "**Windows 顶栏的底边补齐了。** 系统按钮不再盖住顶栏分割线；官网管理台的供应商弹窗也改成头尾固定、内容单独滚动。",
+    ],
+    en: [
+      "**MosaelCloud's official ComfyUI image lineup is complete.** Z-Image Turbo, MOSS-Image, Qwen Image 2.1 text-to-image and image editing are now available; Krea2 uses the new two-stage graph and accepts an optional reference image.",
+      "**Faster images and correct billing.** Qwen and MOSS use 4-step acceleration LoRAs, while Z-Image and Krea2 take fewer upscale steps; video is billed by the second and every official workflow returns exactly one artifact.",
+      "**The Windows title bar has its bottom border again.** Native window buttons no longer cover it, and the website's provider dialog keeps its header and footer fixed while the form scrolls.",
+    ],
+  },
   "v2.10.2": {
     zh: [
       "**Mosael Cloud 的模型名不再显示 UUID。** 智能体底部的对话模型选择器、右侧「智能体环境」、模型设置弹窗和生成引擎工具卡都读模型目录里的显示名；原始 id 只在排查时保留。",
