@@ -3768,6 +3768,51 @@
         }
       }
     },
+    "/api/assets/{asset_id}/usage": {
+      "get": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Get Asset Usage",
+        "description": "这份素材用在哪里:画板格、工作流节点、时间线片段。素材详情里摆出来,删之前看得见影响面。",
+        "operationId": "get_asset_usage_api_assets__asset_id__usage_get",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Asset Usage Api Assets  Asset Id  Usage Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/assets/{asset_id}/analyze": {
       "post": {
         "tags": [
