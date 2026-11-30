@@ -695,6 +695,7 @@ export function ImageNode({ data, selected }: NodeProps) {
           kind="image"
           plain
           preview="off"
+          hint={false}
           lazy={false}
           className={cn("h-full w-full overflow-hidden object-cover", CELL_INNER_RADIUS)}
           onNaturalSize={(width, height) => onAspect(item.id, width / height)}

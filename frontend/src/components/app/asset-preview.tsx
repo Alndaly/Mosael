@@ -103,6 +103,7 @@ export function AssetInlinePreview({
   lazy = true,
   plain = false,
   preview = "click",
+  hint = true,
   onNaturalSize,
   gallery,
   imageFallback,
@@ -124,6 +125,8 @@ export function AssetInlinePreview({
    * 视频三种都由播放器自己的「全屏」那颗来开,`off` 时它退回浏览器原生全屏。
    */
   preview?: "click" | "button" | "off";
+  /** 悬停时是否用 `name` 做提示。画布图片节点关掉 —— 那里的 `name` 往往是整段提示词，悬停会盖住节点。 */
+  hint?: boolean;
   /** 懒加载。**画布节点里必须关掉**:React Flow 的视口是 transform 变换过的,浏览器据此
    *  判断"还没进视野"而迟迟不发请求,图片就一直是 0×0,节点上看着像没产出。 */
   lazy?: boolean;
@@ -177,7 +180,7 @@ export function AssetInlinePreview({
     );
     //: **不点开预览的时候连按钮都不要**。只把 onClick 摘掉的话,外面那层按钮和它的放大镜
     //: 光标还在 —— 鼠标一悬上去就说「这儿能点开」,点了却什么都不发生。
-    if (preview === "off") return <Hint label={name}>{picture}</Hint>;
+    if (preview === "off") return hint ? <Hint label={name}>{picture}</Hint> : picture;
     if (preview === "button") {
       return (
         <span className="group/preview relative block min-w-0">
