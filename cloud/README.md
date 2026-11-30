@@ -285,6 +285,10 @@ uv run python -m cloud.cli seed-comfyui --provider <供应商 id>
 `workflows.*.seconds` 是这条图**自己生成多久**(音频 120 秒、视频 5 秒),客户端没给 `duration_seconds` 时按它记账,
 不再一律按 5 秒。
 
+**每条官方工作流只能有一个媒体输出节点**(`SaveImage` / `SaveVideo` / `SaveAudioAdvanced` 等)。Cloud 一次任务
+回的是 `artifact_ids` 列表,桌面端会把每一项都当成结果;多一个保存节点,用户那边就多收到一个文件。`load_catalog`
+在落库前数一遍,不是恰好一个就拒绝整份清单。`PreviewAny` 这类只显示文字的节点不算媒体成品。
+
 标量输入直接写入路径;图片 URL / data URI 先经 `/upload/image` 进入 ComfyUI 输入目录,再绑定返回的文件名。
 参考图多于绑定路径时任务直接失败，不会静默丢图。提交走 `/prompt`，轮询 `/history/{prompt_id}`，产物从
 `/view` 回读到 R2；排队取消只删除目标任务，运行中取消仅在队列明确显示目标任务时调用 `/interrupt`，
