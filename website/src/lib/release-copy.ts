@@ -1,5 +1,19 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.10.1": {
+    zh: [
+      "**同一份素材只存一次文件。** 重复导入同内容图 / 视频时复用已有文件；删除时最后一份才清目录，批量删除共享文件也不会留下空目录。通用上传与蒙版另有 2 GiB / 40 MiB 硬上限。",
+      "**删除前先说清楚影响。** 素材详情列出画板、工作流和时间线引用；资产、3D 场景和导入模型仍被引用时直接拒绝并点名来源。外部参考库素材不会再被上传成公网直链。",
+      "**变体按生效值继承。** 音色、真人 / 授权与参考图按角色合并：变体覆盖同角色，其余角度保留母体；素材详情补上出处和「用在哪里」。",
+      "**列表更紧凑，画布浮窗更清楚。** 资产、参考库、素材库、画板、工作流与 3D 场景网格一起收紧；画布浮窗的阴影在图片上不再消失，图片格悬停也不再弹出整段提示词。",
+    ],
+    en: [
+      "**Identical media is stored once.** Re-importing the same image or video reuses the existing file; deleting removes the directory only with the last copy, and bulk deletion no longer leaves empty shared directories. General uploads and masks now have hard 2 GiB / 40 MiB limits.",
+      "**Deletion explains its impact first.** Asset details list board, workflow and timeline references; assets, 3D scenes and imported models still in use are refused with the sources named. External reference-library media is no longer uploaded to a public link.",
+      "**Variants inherit effective values.** Voice, real-person / licensing and reference images merge by role: a variant overrides its own role while the parent keeps the other angles; asset details now show provenance and where it is used.",
+      "**Tighter libraries, cleaner canvas windows.** Asset, reference, media, board, workflow and 3D scene grids are denser; canvas window shadows no longer vanish over images, and image-cell hover no longer opens the full prompt.",
+    ],
+  },
   "v2.10.0": {
     zh: [
       "**模型和节点是两个页签。** 「模型」是全局模型库，没选中节点也能按目录浏览、按名字/标题/触发词搜索、搜索下载和看详情；「节点」只讲当前节点。",
