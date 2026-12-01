@@ -1,0 +1,19 @@
+{
+  "_note": "Noise_IK_25519_ChaChaPoly_SHA256 固定密钥向量(ADR 0115)。私钥 = 单字节重复 32 次;后端 tests/test_noise.py 与 iOS NoiseTests 都对这一份。",
+  "prologue": "mosael-remote/1",
+  "host_private": "0101010101010101010101010101010101010101010101010101010101010101",
+  "host_public": "a4e09292b651c278b9772c569f5fa9bb13d906b46ab68c9df9dc2b4409f8a209",
+  "device_private": "0202020202020202020202020202020202020202020202020202020202020202",
+  "device_public": "ce8d3ad1ccb633ec7b70c17814a5c76ecd029685050d344745ba05870e587d59",
+  "host_ephemeral_private": "0303030303030303030303030303030303030303030303030303030303030303",
+  "device_ephemeral_private": "0404040404040404040404040404040404040404040404040404040404040404",
+  "message1_payload": "hello host",
+  "message1": "ac01b2209e86354fb853237b5de0f4fab13c7fcbf433a61c019369617fecf10b97270c0b31278a7c40bb9246b554f9d16ef6482fb36b6b5428c09fc27380c4a2a2a18f845401606fa43cfdbdc649a3b01719ba2f2eb519a3b9f29140f59d2aedbc95ea78b9d398700725",
+  "message2_payload": "hello device",
+  "message2": "5dfedd3b6bd47f6fa28ee15d969d5bb0ea53774d488bdaf9df1c6e0124b3ef22d45bb3294fba1f1ef576de2850acd4a838682734ea6f0eb91922ff62",
+  "device_to_host_plaintext": "GET /api/health",
+  "device_to_host": "728dee99c034fa7a491e5c6e28e06cba59588d357e15e2e98fa513ab63138a",
+  "host_to_device_plaintext": "200 OK",
+  "host_to_device": "a0adcc6021013cfe7d9aefc6cbd2122e5c51523c0e77",
+  "pairing_code": "427 908"
+}
