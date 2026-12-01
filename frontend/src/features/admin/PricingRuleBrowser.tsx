@@ -230,13 +230,7 @@ function PriceLines({ group, labels, onEdit, onDelete, dense }: {
               **没出现时不占宽度**(max-w-0):此前只是透明,两颗按钮的位置照样空着,价格离右边一大截,
               一列价格像被往左推了(维护者:「没有 hover 的时候会感觉有怪异的间距」)。
               宽度为 0 照样能被 Tab 聚焦到,聚焦时整行 focus-within 把它撑开。 */}
-          {rule.locked ? (
-            <Hint label={t("pricingLockedHint")}>
-              <span className="grid size-7 place-items-center text-muted-foreground" aria-label={t("pricingLockedHint")} role="img">
-                <Lock size={12} />
-              </span>
-            </Hint>
-          ) : (
+          {rule.locked ? null : (
             <span className="flex max-w-0 items-center overflow-hidden opacity-0 transition-opacity group-hover/price:max-w-16 group-hover/price:pl-1 group-hover/price:opacity-100 group-focus-within/price:max-w-16 group-focus-within/price:pl-1 group-focus-within/price:opacity-100 [@media(hover:none)]:max-w-16 [@media(hover:none)]:pl-1 [@media(hover:none)]:opacity-100">
               <IconButton size="icon-xs" label={`${t("pricingRuleEdit")}: ${labels.priceLabel(rule)}`} onClick={() => onEdit(rule)}>
                 <Pencil />
