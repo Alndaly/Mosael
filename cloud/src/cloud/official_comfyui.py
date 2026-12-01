@@ -150,10 +150,12 @@ def _workflow(key: str, raw: object, base: Path) -> OfficialWorkflow:
     return OfficialWorkflow(key=key, prompt=prompt, bindings=dict(bindings), seconds=seconds)
 
 
-def load_catalog(directory: Path = CATALOG_DIR) -> Catalog:
+def load_catalog(directory: Path = CATALOG_DIR, manifest: str = MANIFEST) -> Catalog:
     """读并整份校验清单。**先校验后落库**:坏清单不会留下半个供应商。"""
+    if Path(manifest).name != manifest or not manifest.endswith(".json"):
+        raise SeedError("清单名只能是当前目录里的 .json")
     try:
-        raw = json.loads((directory / MANIFEST).read_text(encoding="utf-8"))
+        raw = json.loads((directory / manifest).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise SeedError(f"读不了官方工作流清单: {exc}") from exc
     if not isinstance(raw, dict):
@@ -250,9 +252,10 @@ def seed(
     base_url: str = "",
     api_key: str = "",
     provider_id: str = "",
+    manifest: str = MANIFEST,
 ) -> SeedReport:
     """把清单补进数据库。调用方负责事务提交;清单在读库之前已整份校验。"""
-    catalog = load_catalog()
+    catalog = load_catalog(manifest=manifest)
     provider = _provider(db, provider_id=provider_id, name=name, base_url=base_url)
     created = provider is None
     if provider is None:

@@ -34,6 +34,51 @@ def test_catalog_covers_audio_image_and_video():
         assert len(outputs) == 1, f"{workflow.key} 只能有一个输出节点,用户那边才只收到一个文件"
 
 
+def test_5080_profile_is_self_contained():
+    catalog = load_catalog(manifest="manifest-5080.json")
+    assert {one.slug for one in catalog.models} == {
+        "qwen-image-2-1-turbo", "krea2-turbo", "audio-minimax-music3"
+    }
+    assert {one.workflow.key for one in catalog.models} == {
+        "qwen-image-2.1-turbo", "krea2-turbo", "audio-minimax-music3-5080"
+    }
+    for workflow in catalog.workflows.values():
+        outputs = [
+            node for node in workflow.prompt.values()
+            if node["class_type"] in MEDIA_OUTPUT_TYPES
+        ]
+        assert len(outputs) == 1, f"{workflow.key} 只能有一个输出节点"
+
+
+def test_5080_seed_creates_its_own_provider_and_channels(tmp_path):
+    config = _config(tmp_path)
+    upgrade_database(config.resolved_database_url)
+    database = Database(config.resolved_database_url)
+    try:
+        with database.session() as db:
+            report = seed(
+                db,
+                config,
+                name="ComfyUI 5080",
+                base_url="http://100.95.218.71:8188",
+                manifest="manifest-5080.json",
+            )
+            db.commit()
+        assert report.provider_created
+        assert (report.models_created, report.prices_added, report.channels_added) == (3, 3, 3)
+        with database.session() as db:
+            provider = db.scalar(select(CloudUpstreamProvider))
+            assert provider.name == "ComfyUI 5080"
+            assert provider.base_url == "http://100.95.218.71:8188"
+            assert set(provider.config["workflows"]) == {
+                "qwen-image-2.1-turbo", "krea2-turbo", "audio-minimax-music3-5080"
+            }
+            assert len(db.scalars(select(CloudGatewayModel)).all()) == 3
+            assert len(db.scalars(select(CloudUpstreamChannel)).all()) == 3
+    finally:
+        database.dispose()
+
+
 def test_seed_is_idempotent_and_publishes_channels(tmp_path):
     config = _config(tmp_path)
     upgrade_database(config.resolved_database_url)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import copy
 import mimetypes
+import secrets
 from typing import Any
 from urllib.parse import quote, unquote, unquote_to_bytes, urlparse
 
@@ -137,7 +138,12 @@ class ComfyUIAdapter:
             if not isinstance(bindings, dict) or not isinstance(bindings.get("prompt"), str):
                 return _failed("comfyui_prompt_binding", "prompt binding is required")
             graph = copy.deepcopy(workflow["prompt"])
-            for key, value in job.input.items():
+            #: 新工作流用 PrimitiveInt + `seed` 绑定,不再依赖 art-venture 的 RandomInt。
+            #: 调用方没给 seed 时每次提交生成一个随机种子。
+            inputs = dict(job.input)
+            if "seed" in bindings and "seed" not in inputs:
+                inputs["seed"] = secrets.randbelow(2**31)
+            for key, value in inputs.items():
                 binding = bindings.get(key)
                 if binding is None:
                     continue

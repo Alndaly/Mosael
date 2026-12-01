@@ -100,6 +100,34 @@ def test_submit_omits_empty_authorization_and_requires_prompt_binding():
     assert len(requests) == 1
 
 
+def test_submit_generates_a_seed_when_the_workflow_declares_one():
+    graphs: list[dict] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        graphs.append(json.loads(request.read())["prompt"])
+        return httpx2.Response(200, json={"prompt_id": "seed-job"})
+
+    config = {
+        "workflows": {
+            "seeded": {
+                "prompt": {
+                    "6": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}},
+                    "7": {"class_type": "PrimitiveInt", "inputs": {"value": 0}},
+                },
+                "bindings": {"prompt": "6.inputs.text", "seed": "7.inputs.value"},
+            }
+        }
+    }
+    adapter = ComfyUIAdapter(transport=httpx2.MockTransport(handler))
+    generated = adapter.submit(_context(input={"prompt": "a cat"}, config=config, upstream_model="seeded"))
+    explicit = adapter.submit(_context(input={"prompt": "a cat", "seed": 42}, config=config, upstream_model="seeded"))
+
+    assert generated.status == "pending", generated.error_detail
+    assert explicit.status == "pending", explicit.error_detail
+    assert 0 <= graphs[0]["7"]["inputs"]["value"] < 2**31
+    assert graphs[1]["7"]["inputs"]["value"] == 42
+
+
 def test_submit_downloads_and_uploads_all_bound_images():
     uploads: list[bytes] = []
     graph: dict = {}

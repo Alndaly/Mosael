@@ -1,0 +1,88 @@
+{
+  "provider": {
+    "name": "ComfyUI 5080",
+    "note": "官方 ComfyUI 工作流（RTX 5080）：Qwen Image 2.1 Turbo、Krea2 Turbo、MiniMax Music 3"
+  },
+  "models": [
+    {
+      "slug": "qwen-image-2-1-turbo",
+      "label": "Qwen Image 2.1 Turbo · 文生图",
+      "kind": "image",
+      "workflow": "qwen-image-2.1-turbo",
+      "capability": {
+        "kind": "image",
+        "reservation": {
+          "image": 1
+        }
+      },
+      "price": {
+        "image": 1
+      },
+      "priority": 0,
+      "note": "Qwen Image 2.1 Turbo 4 步出图，带提示词扩写"
+    },
+    {
+      "slug": "krea2-turbo",
+      "label": "Krea2 Turbo · 文生图",
+      "kind": "image",
+      "workflow": "krea2-turbo",
+      "capability": {
+        "kind": "image",
+        "reservation": {
+          "image": 1
+        }
+      },
+      "price": {
+        "image": 1
+      },
+      "priority": 0,
+      "note": "Krea2 Turbo 4 步出图 + 1.5 倍潜空间放大"
+    },
+    {
+      "slug": "audio-minimax-music3",
+      "label": "MiniMax Music 3 · 文生音乐",
+      "kind": "audio",
+      "workflow": "audio-minimax-music3-5080",
+      "capability": {
+        "kind": "audio",
+        "reservation": {
+          "second": 120
+        }
+      },
+      "price": {
+        "second": 1
+      },
+      "priority": 1,
+      "note": "MiniMax Music 3：提示词写风格、情绪与编曲，默认 120 秒器乐"
+    }
+  ],
+  "workflows": {
+    "qwen-image-2.1-turbo": {
+      "file": "qwen-image-2.1-turbo.json",
+      "seconds": null,
+      "bindings": {
+        "prompt": "5.inputs.text",
+        "n": "9.inputs.batch_size",
+        "seed": "900.inputs.value"
+      }
+    },
+    "krea2-turbo": {
+      "file": "krea2-turbo.json",
+      "seconds": null,
+      "bindings": {
+        "prompt": "30.inputs.value",
+        "n": "12.inputs.batch_size",
+        "seed": "900.inputs.value"
+      }
+    },
+    "audio-minimax-music3-5080": {
+      "file": "audio-minimax-music3-5080.json",
+      "seconds": 120,
+      "bindings": {
+        "prompt": "44.inputs.caption",
+        "duration_seconds": "44.inputs.max_duration",
+        "seed": "900.inputs.value"
+      }
+    }
+  }
+}

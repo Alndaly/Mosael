@@ -123,6 +123,7 @@ def register(commands: argparse._SubParsersAction) -> None:
     comfy.add_argument("--provider", default="", help="已有供应商的 id;不给就按名称 / 地址找")
     comfy.add_argument("--name", default="ComfyUI", help="供应商名字")
     comfy.add_argument("--base-url", default="", help="ComfyUI 地址;第一次运行必填")
+    comfy.add_argument("--manifest", default="manifest.json", help="官方工作流清单文件名")
     comfy.add_argument("--note", default="", help="(不再使用;清单自带说明)")
     comfy.set_defaults(relay=_seed_comfyui)
 
@@ -309,6 +310,7 @@ def _seed_comfyui(args, config: CloudConfig, db: Session) -> str:
             base_url=args.base_url,
             api_key=api_key,
             provider_id=args.provider,
+            manifest=args.manifest,
         )
     except official_comfyui.SeedError as exc:
         raise AdminError(str(exc)) from exc
