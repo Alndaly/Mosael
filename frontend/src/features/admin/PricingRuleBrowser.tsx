@@ -1,5 +1,5 @@
 import React from "react";
-import { Clock, Info, LayoutGrid, List, Pencil, Trash2 } from "lucide-react";
+import { Clock, Info, LayoutGrid, List, Lock, Pencil, Trash2 } from "lucide-react";
 
 import type { PricingRule } from "@/api/client";
 import { useI18n } from "@/app/preferences";
@@ -29,6 +29,8 @@ export type RuleGroup = {
   model: string;
   capability: string;
   rules: PricingRule[];
+  /** 这一组里有 MosaelCloud 的官方价:本地不能改、不能删。 */
+  locked: boolean;
 };
 
 export type RuleFilters = { query: string; profile: string; capability: string; source: string; currency: string };
@@ -42,10 +44,19 @@ export function groupRules(rules: PricingRule[], unitOrder: readonly string[]): 
     const key = [rule.provider_profile_id ?? "", rule.provider, rule.model, rule.capability].join("\u0000");
     let group = groups.get(key);
     if (!group) {
-      group = { key, profileId: rule.provider_profile_id ?? null, provider: rule.provider, model: rule.model, capability: rule.capability, rules: [] };
+      group = {
+        key,
+        profileId: rule.provider_profile_id ?? null,
+        provider: rule.provider,
+        model: rule.model,
+        capability: rule.capability,
+        rules: [],
+        locked: false,
+      };
       groups.set(key, group);
     }
     group.rules.push(rule);
+    group.locked ||= Boolean(rule.locked);
   }
   const rank = (unit: string) => {
     const index = unitOrder.indexOf(unit);
@@ -65,13 +76,21 @@ export function filterGroups(groups: RuleGroup[], filters: RuleFilters, profileN
     if (filters.source && !group.rules.some((rule) => rule.source === filters.source)) return false;
     if (filters.currency && !group.rules.some((rule) => rule.currency === filters.currency)) return false;
     if (!needle) return true;
-    const haystack = [group.model, group.provider, profileName(group), ...group.rules.map((rule) => rule.notes ?? "")].join("\n").toLowerCase();
+    const haystack = [
+      group.model,
+      ...group.rules.map((rule) => rule.model_display_name ?? ""),
+      group.provider,
+      profileName(group),
+      ...group.rules.map((rule) => rule.notes ?? ""),
+    ].join("\n").toLowerCase();
     return haystack.includes(needle);
   });
 }
 
 type Labels = {
   profileName: (group: RuleGroup) => string;
+  /** 给人看的模型名;目录没给名字时回落到 id。 */
+  modelName: (group: RuleGroup) => string;
   capabilityLabel: (capability: string) => string;
   unitLabel: (unit: string) => string;
   /** 一条价格叫什么:计价单位,分辨率分档的再带上是哪一档。 */
@@ -188,6 +207,7 @@ export function PricingRuleFilters({
 export function sourceLabel(t: ReturnType<typeof useI18n>, source: string): string {
   if (source === "catalog") return t("pricingSource_catalog");
   if (source === "reference") return t("pricingSource_reference");
+  if (source === "mosael-cloud") return t("pricingSource_mosaelCloud");
   return t("pricingSource_manual");
 }
 
@@ -210,14 +230,22 @@ function PriceLines({ group, labels, onEdit, onDelete, dense }: {
               **没出现时不占宽度**(max-w-0):此前只是透明,两颗按钮的位置照样空着,价格离右边一大截,
               一列价格像被往左推了(维护者:「没有 hover 的时候会感觉有怪异的间距」)。
               宽度为 0 照样能被 Tab 聚焦到,聚焦时整行 focus-within 把它撑开。 */}
-          <span className="flex max-w-0 items-center overflow-hidden opacity-0 transition-opacity group-hover/price:max-w-16 group-hover/price:pl-1 group-hover/price:opacity-100 group-focus-within/price:max-w-16 group-focus-within/price:pl-1 group-focus-within/price:opacity-100 [@media(hover:none)]:max-w-16 [@media(hover:none)]:pl-1 [@media(hover:none)]:opacity-100">
-            <IconButton size="icon-xs" label={`${t("pricingRuleEdit")}: ${labels.priceLabel(rule)}`} onClick={() => onEdit(rule)}>
-              <Pencil />
-            </IconButton>
-            <IconButton size="icon-xs" label={`${t("delete")}: ${labels.priceLabel(rule)}`} onClick={() => onDelete(rule)}>
-              <Trash2 />
-            </IconButton>
-          </span>
+          {rule.locked ? (
+            <Hint label={t("pricingLockedHint")}>
+              <span className="grid size-7 place-items-center text-muted-foreground" aria-label={t("pricingLockedHint")} role="img">
+                <Lock size={12} />
+              </span>
+            </Hint>
+          ) : (
+            <span className="flex max-w-0 items-center overflow-hidden opacity-0 transition-opacity group-hover/price:max-w-16 group-hover/price:pl-1 group-hover/price:opacity-100 group-focus-within/price:max-w-16 group-focus-within/price:pl-1 group-focus-within/price:opacity-100 [@media(hover:none)]:max-w-16 [@media(hover:none)]:pl-1 [@media(hover:none)]:opacity-100">
+              <IconButton size="icon-xs" label={`${t("pricingRuleEdit")}: ${labels.priceLabel(rule)}`} onClick={() => onEdit(rule)}>
+                <Pencil />
+              </IconButton>
+              <IconButton size="icon-xs" label={`${t("delete")}: ${labels.priceLabel(rule)}`} onClick={() => onDelete(rule)}>
+                <Trash2 />
+              </IconButton>
+            </span>
+          )}
           {rule.time_prices?.length ? (
             <small className="col-span-3 text-ui-2xs text-muted-foreground tabular-nums">{labels.schedule(rule)}</small>
           ) : null}
@@ -277,13 +305,22 @@ export function PricingRuleGroups({
   onDeleteGroup: (group: RuleGroup) => void;
 }) {
   const t = useI18n();
-  const title = (group: RuleGroup) => group.model || t("pricingAnyModel");
+  const title = (group: RuleGroup) => labels.modelName(group) || t("pricingAnyModel");
   const subtitle = (group: RuleGroup) => `${labels.capabilityLabel(group.capability)} · ${labels.profileName(group)}`;
-  const deleteGroupButton = (group: RuleGroup) => (
-    <IconButton size="icon-xs" label={`${t("pricingDeleteGroup")}: ${title(group)}`} onClick={() => onDeleteGroup(group)}>
-      <Trash2 />
-    </IconButton>
-  );
+  const deleteGroupButton = (group: RuleGroup) =>
+    group.locked ? null : (
+      <IconButton size="icon-xs" label={`${t("pricingDeleteGroup")}: ${title(group)}`} onClick={() => onDeleteGroup(group)}>
+        <Trash2 />
+      </IconButton>
+    );
+  const lockedBadge = (group: RuleGroup) =>
+    group.locked ? (
+      <Hint label={t("pricingLockedHint")}>
+        <span className="grid size-7 place-items-center text-muted-foreground" aria-label={t("pricingLockedHint")} role="img">
+          <Lock size={12} />
+        </span>
+      </Hint>
+    ) : null;
 
   if (display === "list") {
     // **列表是一张紧凑的表**:一个模型一行,价格压成一排小块(点一块就改那一条),备注收进一个
@@ -302,27 +339,36 @@ export function PricingRuleGroups({
                 bulk.isSelected(group.key) && "rounded-md bg-[color-mix(in_srgb,var(--primary)_7%,transparent)]",
               )}
             >
-              {bulk.selectMode && <BulkCheckbox checked={bulk.isSelected(group.key)} onToggle={(event) => bulk.toggle(group.key, event)} label={t("bulkSelectRow")} />}
+              {bulk.selectMode && !group.locked && <BulkCheckbox checked={bulk.isSelected(group.key)} onToggle={(event) => bulk.toggle(group.key, event)} label={t("bulkSelectRow")} />}
               <div className="grid min-w-0 gap-0.5">
                 <Truncate as="strong" className="text-ui-sm font-semibold">{title(group)}</Truncate>
                 <Truncate as="small" className="text-ui-xs text-muted-foreground">{subtitle(group)}</Truncate>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                {group.rules.map((rule) => (
-                  // 一块价格就是「改这一条」的入口;分时段的,悬停把时段价写出来。
-                  <Hint key={rule.id} label={t("pricingRuleEdit")} hint={rule.time_prices?.length ? labels.schedule(rule) : undefined}>
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-control px-2 py-1 text-left transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    aria-label={`${t("pricingRuleEdit")}: ${labels.priceLabel(rule)}`}
-                    onClick={() => onEdit(rule)}
-                  >
-                    <span className="text-ui-xs text-muted-foreground">{labels.priceLabel(rule)}</span>
-                    <span className="text-ui-sm font-medium tabular-nums">{labels.amount(rule)}</span>
-                    {rule.time_prices?.length ? <Clock size={12} className="text-primary" aria-label={labels.schedule(rule)} /> : null}
-                  </button>
-                  </Hint>
-                ))}
+                {group.rules.map((rule) => {
+                  const content = (
+                    <>
+                      <span className="text-ui-xs text-muted-foreground">{labels.priceLabel(rule)}</span>
+                      <span className="text-ui-sm font-medium tabular-nums">{labels.amount(rule)}</span>
+                      {rule.time_prices?.length ? <Clock size={12} className="text-primary" aria-label={labels.schedule(rule)} /> : null}
+                    </>
+                  );
+                  // 一块价格就是「改这一条」的入口;官方价是只读的,不摆成按钮。
+                  return rule.locked ? (
+                    <span key={rule.id} className="inline-flex items-center gap-1.5 rounded-md border border-border bg-control px-2 py-1">{content}</span>
+                  ) : (
+                    <Hint key={rule.id} label={t("pricingRuleEdit")} hint={rule.time_prices?.length ? labels.schedule(rule) : undefined}>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-control px-2 py-1 text-left transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        aria-label={`${t("pricingRuleEdit")}: ${labels.priceLabel(rule)}`}
+                        onClick={() => onEdit(rule)}
+                      >
+                        {content}
+                      </button>
+                    </Hint>
+                  );
+                })}
               </div>
               <div className="flex items-center gap-1">
                 <SourceBadges group={group} />
@@ -333,6 +379,7 @@ export function PricingRuleGroups({
                     </span>
                   </Hint>
                 ) : null}
+                {lockedBadge(group)}
                 {deleteGroupButton(group)}
               </div>
             </div>
@@ -354,7 +401,7 @@ export function PricingRuleGroups({
         >
           <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
             <div className="flex min-w-0 items-start gap-2">
-              {bulk.selectMode && <BulkCheckbox checked={bulk.isSelected(group.key)} onToggle={(event) => bulk.toggle(group.key, event)} label={t("bulkSelectRow")} />}
+              {bulk.selectMode && !group.locked && <BulkCheckbox checked={bulk.isSelected(group.key)} onToggle={(event) => bulk.toggle(group.key, event)} label={t("bulkSelectRow")} />}
               <div className="grid min-w-0 gap-0.5">
                 <Truncate as="strong" className="text-ui-md font-semibold">{title(group)}</Truncate>
                 <Truncate as="small" className="text-ui-xs text-muted-foreground">{subtitle(group)}</Truncate>
@@ -362,6 +409,7 @@ export function PricingRuleGroups({
             </div>
             <div className="flex items-center gap-1">
               <SourceBadges group={group} />
+              {lockedBadge(group)}
               {deleteGroupButton(group)}
             </div>
           </header>

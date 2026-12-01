@@ -18623,6 +18623,16 @@ export interface components {
             /** Model */
             model: string;
             /**
+             * Model Display Name
+             * @default
+             */
+            model_display_name: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
              * Resolution
              * @default
              */

@@ -372,28 +372,41 @@ def align_listed_pricing(
     - 这里的价就是这条连接真正扣的数(积分),**以它为准**:价变了,旧的那条在此刻截止(`effective_to`)、按新价从此刻起
       新开一条 —— 不改旧行,过去的调用按发生时刻还能对回当时的价;清单里没了的模型,它的规则也在此刻截止。
 
-    只动 `source` 是这一个来源的那些规则(一个模型一种能力一个单位,同一时刻只有一条生效);用户在这条连接上手填的不碰。
+    **这条连接上的价全部以 `source` 为准。** 用户此前在这条官方连接上手填的规则(或别的来源)也在此刻截止 ——
+    否则同一条连接上会同时有本地价和网关价,而 `_best_price_rules` 按生效时间挑,后写的那条会悄悄盖掉云端真扣的数。
+    官方积分单价没有「本地覆盖」这一种状态。
     """
-    current = {
-        (rule.model, rule.capability, rule.billing_unit): rule
-        for rule in db.scalars(
-            select(ProviderPricingRule).where(
-                ProviderPricingRule.provider_profile_id == provider_profile_id,
-                ProviderPricingRule.source == source,
-                ProviderPricingRule.effective_to.is_(None),
-            )
+    current: dict[tuple[str, str, str], list[ProviderPricingRule]] = {}
+    for rule in db.scalars(
+        select(ProviderPricingRule).where(
+            ProviderPricingRule.provider_profile_id == provider_profile_id,
+            ProviderPricingRule.effective_to.is_(None),
         )
-    }
+    ):
+        current.setdefault((rule.model, rule.capability, rule.billing_unit), []).append(rule)
     wanted: set[tuple[str, str, str]] = set()
     for model, quotes in listed.items():
         for quote in quotes:
             key = (model, quote.capability, quote.billing_unit)
             wanted.add(key)
-            rule = current.get(key)
-            if rule is not None and rule.unit_amount_micros == quote.unit_amount_micros and rule.currency == quote.currency:
+            existing = current.get(key, [])
+            #: 同一条连接上同一时刻同一价格只留一条。清单里的价已经有同样的云端规则就沿用它;
+            #: 它之外的手填 / 别的来源规则在这一刻一起截止。
+            keep = next(
+                (
+                    rule
+                    for rule in existing
+                    if rule.source == source
+                    and rule.unit_amount_micros == quote.unit_amount_micros
+                    and rule.currency == quote.currency
+                ),
+                None,
+            )
+            for rule in existing:
+                if rule is not keep:
+                    rule.effective_to = at
+            if keep is not None:
                 continue
-            if rule is not None:
-                rule.effective_to = at
             create_pricing_rule(
                 db,
                 provider_profile_id=provider_profile_id,
@@ -407,9 +420,10 @@ def align_listed_pricing(
                 notes=quote.notes,
                 effective_from=at,
             )
-    for key, rule in current.items():
+    for key, rules in current.items():
         if key not in wanted:
-            rule.effective_to = at
+            for rule in rules:
+                rule.effective_to = at
     db.flush()
 
 

@@ -361,6 +361,10 @@ class ProviderPricingRuleOut(OrmModel):
     provider: str
     capability: str
     model: str
+    #: 这条连接上该模型的显示名(来自 ProviderModel.display_name)。空 = 没有目录名,界面用 model id。
+    model_display_name: str = ""
+    #: MosaelCloud 的官方积分单价:由网关目录同步,本地不能改、不能删。见 domain/providers/cloud_vendor。
+    locked: bool = False
     #: 只对这个输出分辨率生效(小写);空 = 不限分辨率。
     resolution: str = ""
     billing_unit: str

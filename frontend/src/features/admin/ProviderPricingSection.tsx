@@ -14,6 +14,7 @@ import {
   type PricingRule,
   type Workspace,
 } from "@/api/client";
+import { MOSAEL_CLOUD_VENDOR } from "@/api/domains/cloud";
 import { providerKeys } from "@/api/queryKeys";
 import type { MessageKey } from "@/app/messages";
 import { useI18n } from "@/app/preferences";
@@ -255,6 +256,8 @@ export function ProviderPricingSection({ workspace }: { workspace: Workspace }) 
   };
 
   const openEdit = (rule: PricingRule) => {
+    //: 官方积分单价的写入口由后端拒绝;界面不再给一颗点了只会 403 的按钮。
+    if (rule.locked) return;
     setAdding(false);
     setEditing(rule);
     setForm(formFromRule(rule));
@@ -262,8 +265,15 @@ export function ProviderPricingSection({ workspace }: { workspace: Workspace }) 
 
   const selectedProfile = (profiles.data ?? []).find((profile) => profile.id === form.providerProfileId);
   const visibleProfiles = React.useMemo(() => {
-    return (profiles.data ?? []).filter((profile) => (profile.capability_ids ?? []).includes(form.capability));
+    return (profiles.data ?? []).filter(
+      (profile) => profile.vendor !== MOSAEL_CLOUD_VENDOR && (profile.capability_ids ?? []).includes(form.capability),
+    );
   }, [form.capability, profiles.data]);
+  /** 官方连接的价随网关目录同步,不走「预填」这条手填入口。 */
+  const prefillableProfiles = React.useMemo(
+    () => (profiles.data ?? []).filter((profile) => profile.vendor !== MOSAEL_CLOUD_VENDOR),
+    [profiles.data],
+  );
 
   React.useEffect(() => {
     if (form.providerProfileId === ANY_PROFILE) return;
@@ -328,8 +338,10 @@ export function ProviderPricingSection({ workspace }: { workspace: Workspace }) 
   const allGroups = React.useMemo(() => groupRules(ruleList, BILLING_UNITS), [ruleList]);
   const groupProfileName = (group: RuleGroup) => profileLabel(group.profileId, group.provider);
   const groups = filterGroups(allGroups, filters, groupProfileName);
-  const bulk = useMultiSelect(groups, (group) => group.key);
-  const selectedRuleIds = () => groups.filter((group) => bulk.isSelected(group.key)).flatMap((group) => group.rules.map((rule) => rule.id));
+  //: 官方价不计入批量选择:勾上也只能换来一次 403。
+  const selectableGroups = groups.filter((group) => !group.locked);
+  const bulk = useMultiSelect(selectableGroups, (group) => group.key);
+  const selectedRuleIds = () => selectableGroups.filter((group) => bulk.isSelected(group.key)).flatMap((group) => group.rules.map((rule) => rule.id));
   const [deletingGroup, setDeletingGroup] = React.useState<RuleGroup | null>(null);
   const [bulkDeleting, setBulkDeleting] = React.useState(false);
   //: 勾的是**组**,删的是组里的规则:失败的规则留下所在的那几组(见 lib/batchAction)。
@@ -375,7 +387,7 @@ export function ProviderPricingSection({ workspace }: { workspace: Workspace }) 
     setPrefillingAll(true);
     setPrefillResults([]);
     try {
-      for (const profile of profiles.data ?? []) {
+      for (const profile of prefillableProfiles) {
         await prefill.mutateAsync(profile.id).catch(() => undefined);
       }
     } finally {
@@ -396,6 +408,7 @@ export function ProviderPricingSection({ workspace }: { workspace: Workspace }) 
   const unitLabel = (unit: string) => t(UNIT_LABELS[unit] ?? "pricingUnit_request");
   const browserLabels = {
     profileName: groupProfileName,
+    modelName: (group: RuleGroup) => group.rules.find((rule) => rule.model_display_name)?.model_display_name || group.model,
     capabilityLabel,
     unitLabel,
     priceLabel: (rule: PricingRule) =>
@@ -416,7 +429,7 @@ export function ProviderPricingSection({ workspace }: { workspace: Workspace }) 
       }
       actions={
         <div className="flex items-center gap-1.5">
-          <BulkSelectTrigger size="default" active={bulk.selectMode} onEnter={bulk.enter} disabled={ruleList.length === 0} />
+          <BulkSelectTrigger size="default" active={bulk.selectMode} onEnter={bulk.enter} disabled={selectableGroups.length === 0} />
           <Hint label={t("pricingPrefillHint")}>
             <Button
               variant="outline"
@@ -445,7 +458,7 @@ export function ProviderPricingSection({ workspace }: { workspace: Workspace }) 
             <Button
               size="sm"
               loading={prefillingAll}
-              disabled={prefillBusy || (profiles.data ?? []).length === 0}
+              disabled={prefillBusy || prefillableProfiles.length === 0}
               onClick={() => void prefillAll()}
             >
               <Sparkles size={13} /> {t("pricingPrefillAll")}
@@ -458,7 +471,7 @@ export function ProviderPricingSection({ workspace }: { workspace: Workspace }) 
         <div className="grid gap-3">
           <p className="m-0 text-ui-sm leading-[1.5] text-muted-foreground">{t("pricingPrefillHint")}</p>
           <ul className="m-0 grid list-none divide-y divide-divider rounded-lg border border-border p-0">
-            {(profiles.data ?? []).map((profile) => {
+            {prefillableProfiles.map((profile) => {
               const outcome = prefillResults.find((one) => one.profileId === profile.id);
               const running = prefill.isPending && prefill.variables === profile.id;
               return (
@@ -652,7 +665,7 @@ export function ProviderPricingSection({ workspace }: { workspace: Workspace }) 
       <ConfirmDialog
         open={deleting !== null}
         title={t("pricingRuleDeleteTitle")}
-        body={deleting ? `${capabilityLabel(deleting.capability)} · ${profileLabel(deleting.provider_profile_id, deleting.provider)} · ${deleting.model || t("pricingAnyModel")} · ${formatRuleAmount(deleting, browserLabels.priceLabel(deleting))}` : undefined}
+        body={deleting ? `${capabilityLabel(deleting.capability)} · ${profileLabel(deleting.provider_profile_id, deleting.provider)} · ${deleting.model_display_name || deleting.model || t("pricingAnyModel")} · ${formatRuleAmount(deleting, browserLabels.priceLabel(deleting))}` : undefined}
         confirmLabel={t("delete")}
         onCancel={() => setDeleting(null)}
         pending={remove.isPending}
@@ -669,7 +682,7 @@ export function ProviderPricingSection({ workspace }: { workspace: Workspace }) 
       <ConfirmDialog
         open={deletingGroup !== null}
         title={t("pricingDeleteGroupTitle")
-          .replace("{model}", deletingGroup?.model || t("pricingAnyModel"))
+          .replace("{model}", deletingGroup ? browserLabels.modelName(deletingGroup) : t("pricingAnyModel"))
           .replace("{n}", String(deletingGroup?.rules.length ?? 0))}
         body={deletingGroup ? `${capabilityLabel(deletingGroup.capability)} · ${groupProfileName(deletingGroup)}` : undefined}
         confirmLabel={t("delete")}

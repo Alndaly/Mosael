@@ -47600,6 +47600,16 @@
             "type": "string",
             "title": "Model"
           },
+          "model_display_name": {
+            "type": "string",
+            "title": "Model Display Name",
+            "default": ""
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "default": false
+          },
           "resolution": {
             "type": "string",
             "title": "Resolution",

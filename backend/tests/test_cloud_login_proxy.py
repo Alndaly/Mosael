@@ -621,6 +621,65 @@ def test_signing_in_builds_the_mosael_cloud_connection_from_the_gateway_catalog(
     ]
 
 
+def test_cloud_prices_carry_the_catalog_name_and_are_read_only(cloud: FakeCloud) -> None:
+    """官方积分单价在本地只读:名字来自连接目录,写入口全部拒绝。"""
+    client = fresh_client()
+    queue_successful_login(cloud, models=GATEWAY_MODELS)
+    assert client.post("/api/cloud/v1/login", json={"email": EMAIL, "password": PASSWORD}).status_code == 200
+
+    rules = client.get("/api/settings/provider-pricing-rules").json()
+    cloud_rules = [rule for rule in rules if rule["provider"] == "mosael-cloud" and rule["effective_to"] is None]
+    assert cloud_rules, rules
+    assert {rule["model_display_name"] for rule in cloud_rules} == {"DeepSeek V3"}
+    assert all(rule["locked"] for rule in cloud_rules)
+
+    rule_id = cloud_rules[0]["id"]
+    assert client.patch(
+        f"/api/settings/provider-pricing-rules/{rule_id}", json={"unit_amount_micros": 1}
+    ).status_code == 403
+    assert client.delete(f"/api/settings/provider-pricing-rules/{rule_id}").status_code == 403
+
+    profile_id = cloud_rules[0]["provider_profile_id"]
+    assert client.post("/api/settings/provider-pricing-rules", json={
+        "provider_profile_id": profile_id,
+        "capability": "chat",
+        "model": "deepseek-chat",
+        "billing_unit": "million_input_token",
+        "unit_amount_micros": 1,
+        "currency": "CREDITS",
+    }).status_code == 403
+    assert client.post(f"/api/settings/providers/{profile_id}/pricing/prefill").status_code == 403
+
+
+def test_a_manual_rule_on_the_cloud_connection_is_retired_by_the_next_sync(cloud: FakeCloud) -> None:
+    """官方连接不允许本地覆盖:同步时,同一键的手填规则也一起截止。"""
+    client = fresh_client()
+    queue_successful_login(cloud, models=GATEWAY_MODELS)
+    assert client.post("/api/cloud/v1/login", json={"email": EMAIL, "password": PASSWORD}).status_code == 200
+
+    cloud_rule = next(
+        rule for rule in client.get("/api/settings/provider-pricing-rules").json()
+        if rule["provider"] == "mosael-cloud" and rule["effective_to"] is None
+    )
+    with SessionLocal() as db:
+        profile_id = cloud_rule["provider_profile_id"]
+        db.execute(text(
+            "INSERT INTO provider_pricing_rules (id, provider_profile_id, provider, capability, model, billing_unit, "
+            "unit_amount_micros, currency, source, notes, time_prices, time_zone, resolution, created_at, updated_at) "
+            "VALUES ('manual-cloud-price', :profile, 'mosael-cloud', 'chat', 'deepseek-chat', "
+            "'million_input_token', 1, 'CREDITS', 'manual', '', '[]', '', '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ), {"profile": profile_id})
+        db.commit()
+
+    cloud.reply(200, GATEWAY_MODELS)
+    assert client.post("/api/cloud/v1/connection/sync").status_code == 200
+    with engine.begin() as connection:
+        manual = connection.execute(text(
+            "SELECT effective_to FROM provider_pricing_rules WHERE id = 'manual-cloud-price'"
+        )).scalar_one()
+    assert manual is not None
+
+
 def test_the_connection_resolves_to_the_gateway_with_the_device_token_only_while_signed_in(cloud: FakeCloud) -> None:
     from app.db.models import ProviderProfile
     from app.domain.providers import credentials

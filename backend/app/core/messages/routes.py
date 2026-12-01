@@ -389,6 +389,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "这条连接还没有你的密钥,先填一把再来取目录报价",
         "en": "This connection doesn't have your key yet. Add one before fetching catalog prices.",
     },
+    "routeErr_cloudPricingReadOnly": {
+        "zh": "MosaelCloud 的积分单价由云端目录同步,本地不能修改或删除",
+        "en": "MosaelCloud credit prices are synced from the cloud catalog and can't be changed locally.",
+    },
     # 预填出来的规则备注。存进库里的是翻好的句子(备注本来就是给人看、可直接改的自由文本),
     # 按点「预填」那一刻的界面语言。
     "pricingNote_catalog": {

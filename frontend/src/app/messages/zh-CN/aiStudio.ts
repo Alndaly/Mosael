@@ -799,6 +799,8 @@ export const aiStudio = {
   pricingFilterAllCurrencies: "全部币种",
   pricingSourceLabel: "来源",
   pricingSource_manual: "手动",
+  pricingSource_mosaelCloud: "官方",
+  pricingLockedHint: "这是 MosaelCloud 的官方积分单价,随云端目录同步;本地不能修改或删除。",
   pricingSource_catalog: "目录",
   pricingSource_reference: "官方价目",
   pricingViewLabel: "视图",

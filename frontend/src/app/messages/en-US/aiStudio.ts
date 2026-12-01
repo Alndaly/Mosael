@@ -806,6 +806,8 @@ export const aiStudio = {
   pricingFilterAllCurrencies: "All currencies",
   pricingSourceLabel: "Source",
   pricingSource_manual: "Manual",
+  pricingSource_mosaelCloud: "Official",
+  pricingLockedHint: "MosaelCloud's official credit price, synced from the cloud catalog. It can't be changed or deleted locally.",
   pricingSource_catalog: "Catalog",
   pricingSource_reference: "Official list",
   pricingViewLabel: "View",

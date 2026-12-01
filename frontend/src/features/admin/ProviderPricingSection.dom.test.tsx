@@ -123,6 +123,25 @@ it("全部预填挨个跑:一次只转一行,每家的结果各记一条,一家�
   expect(within(qwen.closest("li")!).getByText("pricingPrefillAllPriced")).toBeTruthy();
 });
 
+it("官方积分价显示目录里的模型名,并且不许本地编辑或删除", async () => {
+  const cloudRule = {
+    ...RULE,
+    id: "cloud-rule",
+    provider_profile_id: "p3",
+    provider: "mosael-cloud",
+    model: "73acbe13-21cf-55d7-b39f-32358110442a",
+    model_display_name: "MiniMax Music 3 · 文生音乐",
+    source: "mosael-cloud",
+    locked: true,
+  };
+  mount(undefined, [cloudRule]);
+  expect(await screen.findByText("MiniMax Music 3 · 文生音乐")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^pricingRuleEdit: / })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^delete: / })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^pricingDeleteGroup: / })).toBeNull();
+  expect(screen.getByRole("button", { name: "bulkSelect" })).toBeDisabled();
+});
+
 it("删一条规则先确认,确认了才发 DELETE", async () => {
   const calls = mount();
   await screen.findByText(/deepseek-v4-pro/);
