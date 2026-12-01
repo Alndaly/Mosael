@@ -134,6 +134,15 @@ jobs:
       - name: Frontend typecheck
         run: pnpm --dir frontend exec tsc --noEmit
 
+      # electron-builder 默认从 GitHub release-assets 下载 7zip;签名 URL 偶尔会过期,
+      # 表现为 CI 里的 jwt:expired。装系统 7zip 并让 builder 直接用它,测试不再依赖这次下载。
+      - name: Install 7zip for electron-builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          tool="$(command -v 7za || command -v 7z)"
+          echo "ELECTRON_BUILDER_7ZIP_PATH=$tool" >> "$GITHUB_ENV"
+
       - name: Frontend tests
         env:
           SHUFFLE_SEED: ${{ inputs.shuffle-seed }}
