@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogClose, DialogContent as RadixDialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Separator } from "@/components/ui/separator";
 import { CodeEditor } from "@/components/ui/code-editor";
 import { Input } from "@/components/ui/input";
@@ -237,18 +238,24 @@ function DeleteResourceDialog({ copy, title, description, busy, onClose, onConfi
   onConfirm: () => void;
 }) {
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-      <ADialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose asChild><AButton variant="ghost" disabled={busy}>{copy.cancel}</AButton></DialogClose>
-          <AButton variant="destructive" loading={busy} onClick={onConfirm}>{copy.confirmDelete}</AButton>
-        </DialogFooter>
-      </ADialogContent>
-    </Dialog>
+    <AlertDialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{copy.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            disabled={busy}
+            onClick={(event) => { event.preventDefault(); onConfirm(); }}
+          >
+            {busy ? copy.deleting : copy.confirmDelete}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -508,10 +515,10 @@ function UsersPanel({ copy, locale, users, plans, onChanged, onFailure }: {
   return (
     <>
       <Card className="bg-card/60 ring-border">
-        <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <CardTitle>{copy.users}</CardTitle>
-          <div className="flex min-w-0 gap-2">
-            <AInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.searchUsers} className="w-[min(22rem,50vw)]" />
+          <div className="flex min-w-0 flex-1 gap-2">
+            <AInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.searchUsers} className="min-w-0 flex-1" />
             <AButton variant="outline" onClick={() => void search()} loading={searching}>{copy.search}</AButton>
           </div>
         </CardHeader>
@@ -869,8 +876,8 @@ function ReservationFields({ copy, rows, onChange }: {
               />
               <AButton
                 type="button"
-                variant="ghost"
-                className="w-9 px-0 text-muted-foreground"
+                variant="outline"
+                className="w-9 px-0 text-muted-foreground hover:text-destructive"
                 aria-label={copy.reservationRemove}
                 disabled={rows.length === 1}
                 onClick={() => onChange(rows.filter((_, at) => at !== index))}
@@ -889,7 +896,7 @@ function ReservationFields({ copy, rows, onChange }: {
           </div>
         );
       })}
-      <AButton type="button" variant="ghost" className="w-fit px-0 text-muted-foreground" onClick={add}>
+      <AButton type="button" variant="outline" className="w-full justify-start" onClick={add}>
         <Plus className="size-4" aria-hidden />
         {copy.reservationAdd}
       </AButton>
@@ -1332,18 +1339,34 @@ function PlansPanel({ copy, plans, onChanged, onFailure }: {
   copy: Messages["admin"]; plans: AdminPlan[]; onChanged: () => void; onFailure: (failure: unknown) => void;
 }) {
   const [dialog, setDialog] = useState<{ plan: AdminPlan | null } | null>(null);
+  const [deleting, setDeleting] = useState<AdminPlan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    if (!deleting) return;
+    setBusy(true);
+    try {
+      await cloudAdmin.deletePlan(deleting.slug);
+      setDeleting(null);
+      onChanged();
+    } catch (failure) {
+      onFailure(failure);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <>
       <Card className="bg-card/60 ring-border">
         <CardHeader className="flex flex-row items-center justify-between"><CardTitle>{copy.tabPlans}</CardTitle><AButton onClick={() => setDialog({ plan: null })}>{copy.addPlan}</AButton></CardHeader>
         <CardContent>
           <Table><TableHeader><TableRow><TableHead>{copy.planCode}</TableHead><TableHead>{copy.monthlyCredits}</TableHead><TableHead>{copy.price}</TableHead><TableHead>{copy.onSale}</TableHead><TableHead /></TableRow></TableHeader>
-            <TableBody>{plans.map((plan) => <TableRow key={plan.slug}><TableCell><strong className="block">{plan.slug}</strong><span className="text-xs text-muted-foreground">{plan.name}</span></TableCell><TableCell>{plan.monthly_credits} · {periodLabel(plan.period, copy)}</TableCell><TableCell>{money(plan.price_cents)}</TableCell><TableCell><PlanOnSaleSwitch copy={copy} plan={plan} onChanged={onChanged} onFailure={onFailure} /></TableCell><TableCell className="text-right"><AButton size="sm" variant="outline" onClick={() => setDialog({ plan })}>{copy.edit}</AButton></TableCell></TableRow>)}</TableBody>
+            <TableBody>{plans.map((plan) => <TableRow key={plan.slug}><TableCell><strong className="block">{plan.slug}</strong><span className="text-xs text-muted-foreground">{plan.name}</span></TableCell><TableCell>{plan.monthly_credits} · {periodLabel(plan.period, copy)}</TableCell><TableCell>{money(plan.price_cents)}</TableCell><TableCell><PlanOnSaleSwitch copy={copy} plan={plan} onChanged={onChanged} onFailure={onFailure} /></TableCell><TableCell className="text-right"><div className="flex justify-end gap-2"><AButton size="sm" variant="outline" onClick={() => setDialog({ plan })}>{copy.edit}</AButton><AButton size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleting(plan)}>{copy.delete}</AButton></div></TableCell></TableRow>)}</TableBody>
           </Table>
           {plans.length === 0 && <Empty>{copy.noPlans}</Empty>}
         </CardContent>
       </Card>
       {dialog && <PlanDialog copy={copy} plan={dialog.plan} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); onChanged(); }} onFailure={onFailure} />}
+      {deleting && <DeleteResourceDialog copy={copy} title={copy.deletePlan} description={copy.deletePlanConfirm} busy={busy} onClose={() => setDeleting(null)} onConfirm={() => void remove()} />}
     </>
   );
 }
@@ -1358,9 +1381,7 @@ function PlanDialog({ copy, plan, onClose, onSaved, onFailure }: {
   const [ttl, setTtl] = useState(String(plan?.credit_ttl_days ?? 60));
   const [price, setPrice] = useState(plan?.price_cents ? String(plan.price_cents) : "");
   const [onSale, setOnSale] = useState(plan?.on_sale ?? false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const submit = async () => {
     setSaving(true);
     try {
@@ -1369,14 +1390,6 @@ function PlanDialog({ copy, plan, onClose, onSaved, onFailure }: {
       else await cloudAdmin.createPlan({ ...payload, slug });
       onSaved();
     } catch (failure) { onFailure(failure); } finally { setSaving(false); }
-  };
-  const removePlan = async () => {
-    if (!plan) return;
-    setDeleting(true);
-    try {
-      await cloudAdmin.deletePlan(plan.slug);
-      onSaved();
-    } catch (failure) { onFailure(failure); } finally { setDeleting(false); }
   };
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -1394,21 +1407,6 @@ function PlanDialog({ copy, plan, onClose, onSaved, onFailure }: {
             <Switch checked={onSale} onCheckedChange={setOnSale} aria-label={copy.onSale} />
           </div>
         </div>
-        {plan && (
-          <div className="grid gap-2 border-t border-destructive/30 pt-4">
-            {confirmingDelete ? (
-              <>
-                <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.deletePlanConfirm}</p>
-                <div className="flex flex-wrap gap-2">
-                  <AButton variant="destructive" onClick={() => void removePlan()} loading={deleting} disabled={saving || deleting}>{copy.confirmDelete}</AButton>
-                  <AButton variant="ghost" onClick={() => setConfirmingDelete(false)} disabled={saving || deleting}>{copy.cancel}</AButton>
-                </div>
-              </>
-            ) : (
-              <AButton variant="outline" className="text-destructive hover:text-destructive" onClick={() => setConfirmingDelete(true)} disabled={saving}>{copy.deletePlan}</AButton>
-            )}
-          </div>
-        )}
         <DialogFooter><DialogClose asChild><AButton variant="ghost">{copy.cancel}</AButton></DialogClose><AButton onClick={() => void submit()} loading={saving}>{copy.save}</AButton></DialogFooter>
       </ADialogContent>
     </Dialog>
@@ -1468,10 +1466,10 @@ function IpBansPanel({ copy, bans, onChanged, onFailure }: {
     <Card className="bg-card/60 ring-border">
       <CardHeader><CardTitle>{copy.tabIpBans}</CardTitle><CardDescription>{copy.ipBanHint}</CardDescription></CardHeader>
       <CardContent className="grid gap-4">
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
           <Field label={copy.ipAddress}><AInput value={ip} onChange={(event) => setIp(event.target.value)} placeholder="203.0.113.7" /></Field>
           <Field label={copy.ipReason}><AInput value={reason} onChange={(event) => setReason(event.target.value)} /></Field>
-          <AButton className="sm:self-end" onClick={() => void add()} loading={busy === "add"} disabled={!ip.trim() || Boolean(busy)}>{copy.addIpBan}</AButton>
+          <AButton className="w-full sm:w-auto" onClick={() => void add()} loading={busy === "add"} disabled={!ip.trim() || Boolean(busy)}>{copy.addIpBan}</AButton>
         </div>
         <Table><TableHeader><TableRow><TableHead>{copy.ipAddress}</TableHead><TableHead>{copy.ipReason}</TableHead><TableHead><span className="sr-only">{copy.delete}</span></TableHead></TableRow></TableHeader>
           <TableBody>{bans.map((ban) => <TableRow key={ban.ip}><TableCell className="font-mono">{ban.ip}</TableCell><TableCell>{ban.reason || "—"}</TableCell><TableCell className="text-right"><AButton size="sm" variant="outline" onClick={() => void remove(ban.ip)} loading={busy === ban.ip} disabled={Boolean(busy)}>{copy.unsuspend}</AButton></TableCell></TableRow>)}</TableBody>
