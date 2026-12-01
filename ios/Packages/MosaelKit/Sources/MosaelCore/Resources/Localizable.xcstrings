@@ -1,0 +1,26 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "version": "1.0",
+  "strings": {
+    "连不上 %@:确认地址、端口,以及这台设备和它在同一个网络里": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach %@. Check the address and port, and that this device is on the same network."
+          }
+        }
+      }
+    },
+    "服务器返回了 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server returned %lld"
+          }
+        }
+      }
+    }
+  }
+}

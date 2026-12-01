@@ -1,0 +1,32 @@
+# 从 backend/openapi.json 只生成 App 用到的接口(ADR 0114 §3)。加一个功能 = 在这里加几条 operationId。
+generate:
+  - types
+  - client
+accessModifier: public
+namingStrategy: idiomatic
+filter:
+  operations:
+    # 服务器与身份
+    - health_api_health_get
+    - login_api_auth_login_post
+    - logout_api_auth_logout_post
+    - me_api_auth_me_get
+    - list_workspaces_api_workspaces_get
+    # 创作:生成目录、作品流、下单、再来一次
+    - list_generation_options_api_generation_options_get
+    - list_generation_jobs_api_generation_jobs_get
+    - create_generation_api_generation_jobs_post
+    - repeat_generation_api_generation_jobs__generation_id__again_post
+    # 素材:列表、从相册导入
+    - list_assets_api_assets_get
+    - import_asset_api_assets_import_post
+    # 对话:会话、消息
+    - list_agent_sessions_api_agent_sessions_get
+    - create_agent_session_api_agent_sessions_post
+    - list_agent_messages_api_agent_sessions__session_id__messages_get
+    - post_agent_message_api_agent_sessions__session_id__messages_post
+    - get_agent_session_api_agent_sessions__session_id__get
+    # 任务中心
+    - job_center_panel_api_jobs_center_get
+    - list_job_kinds_api_jobs_kinds_get
+    - get_job_api_jobs__job_id__get

@@ -1,0 +1,57 @@
+# Mosael for iOS
+
+Mosael 后端的原生 SwiftUI 客户端。为什么这样做、手机上做什么不做什么、以后怎么连到自己的桌面版,见
+[ADR 0114](../docs/adr/0114-ios-client.md)。
+
+## 环境
+
+- Xcode 26(iOS 26 SDK)、`brew install xcodegen`
+- 一个在跑的 Mosael 后端:桌面版默认就是 `127.0.0.1:8800`,模拟器能直接连
+
+## 跑起来
+
+```bash
+cd ios
+xcodegen generate            # 由 project.yml 生成 Mosael.xcodeproj(不进仓库)
+open Mosael.xcodeproj
+```
+
+在 Xcode 里选 `Mosael` scheme 和一台 iPhone 模拟器运行。第一次构建会提示信任 swift-openapi-generator 的构建插件,点「Trust & Enable」。
+命令行构建要带 `-skipPackagePluginValidation`:
+
+```bash
+xcodebuild -project Mosael.xcodeproj -scheme Mosael -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build/dd -skipPackagePluginValidation build
+```
+
+App 里填 `127.0.0.1:8800`,用桌面版的账号登录。真机连不到本机回环地址,先填团队服务器地址;扫码连桌面版见 ADR 0114 §2。
+
+## 目录
+
+```
+project.yml                  App 与 Widget 扩展两个 target
+App/                         入口、四个分区的组装、App 图标
+Widgets/                     实时活动 / 灵动岛
+Packages/MosaelKit/          业务都在这个 Swift Package 里(分层见 ADR 0114 §4)
+```
+
+## 接口变了怎么办
+
+App 的客户端由 `Packages/MosaelKit/Sources/MosaelAPI/openapi.json` 生成;这份文件由后端导出,别手改:
+
+```bash
+cd backend && uv run python scripts/export_openapi.py
+```
+
+它同时写 `backend/openapi.json` 和 iOS 用的规整版(可空字段规整成生成器认得的形状,见 `backend/scripts/openapi_for_swift.py`)。
+App 要用新接口时,把它的 `operationId` 加进 `Sources/MosaelAPI/openapi-generator-config.yaml` 的白名单。
+
+## 测试
+
+```bash
+cd ios/Packages/MosaelKit
+xcodebuild test -scheme MosaelKit-Package -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -skipPackagePluginValidation -derivedDataPath ../../build/kit
+```
+
+不用 `swift test`:它按 macOS 构建,而界面层只面向 iOS。
+
+覆盖服务器时间解析、地址规整、任务「刚结束」的跃迁判定;界面改动在模拟器里截图自查(深浅色、两种宽度)。

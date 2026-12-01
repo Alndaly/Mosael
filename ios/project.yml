@@ -1,0 +1,80 @@
+# XcodeGen:`xcodegen generate` 生成 Mosael.xcodeproj(不进仓库,ADR 0114 §4)。
+# App 只做组装;功能都在 Packages/MosaelKit 里。
+name: Mosael
+options:
+  bundleIdPrefix: dev.mosael
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: 27W3D2ZUT9
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+packages:
+  MosaelKit:
+    path: Packages/MosaelKit
+targets:
+  Mosael:
+    type: application
+    platform: iOS
+    sources:
+      - App
+    dependencies:
+      - package: MosaelKit
+        product: MosaelCore
+      - package: MosaelKit
+        product: MosaelUI
+      - package: MosaelKit
+        product: MosaelActivities
+      - package: MosaelKit
+        product: ConnectFeature
+      - package: MosaelKit
+        product: CreateFeature
+      - package: MosaelKit
+        product: ChatFeature
+      - package: MosaelKit
+        product: AssetsFeature
+      - package: MosaelKit
+        product: MeFeature
+      - target: MosaelWidgets
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Mosael
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSSupportsLiveActivities: true
+        NSPhotoLibraryAddUsageDescription: 把生成的作品存进你的相册。
+        NSLocalNetworkUsageDescription: 连接同一个网络里的 Mosael(桌面版或团队服务器)。
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.mosael.ios
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  MosaelWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+    dependencies:
+      - package: MosaelKit
+        product: MosaelActivities
+      - package: MosaelKit
+        product: MosaelUI
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Mosael
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.mosael.ios.widgets
+        TARGETED_DEVICE_FAMILY: "1"

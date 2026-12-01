@@ -1,0 +1,9 @@
+# 由 project.yml 生成(xcodegen generate),不进仓库。
+*.xcodeproj/
+App/Info.plist
+Widgets/Info.plist
+# SwiftPM / Xcode 的构建产物
+Packages/MosaelKit/.build/
+Packages/MosaelKit/.swiftpm/
+DerivedData/
+build/
