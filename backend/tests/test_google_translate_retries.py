@@ -349,3 +349,42 @@ def test_连不上_google_时按连接超时收手_并说清是连不上(monkeyp
     assert timeout.connect is not None and timeout.connect <= 15, (
         f"连接超时还是 {getattr(timeout, 'connect', timeout)} 秒:连不上时仍会静默很久"
     )
+
+
+def _batch_with(monkeypatch, responses: list[httpx.Response], texts: list[str]):
+    """跑一遍真实的 translate_many 的 Google 路径:只换掉网络、节流和退避的等待。"""
+    from types import SimpleNamespace
+
+    transport, calls = _transport(responses)
+
+    class Patched(http_retry.RetryingClient):
+        def __init__(self, *args, **kwargs) -> None:
+            kwargs["transport"] = transport
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(http_retry, "RetryingClient", Patched)
+    monkeypatch.setattr(http_retry, "backoff_seconds", lambda attempt: 0)
+    monkeypatch.setattr(tr, "_GOOGLE_MIN_INTERVAL_SECONDS", 0)
+    monkeypatch.setattr(tr.capabilities, "pick", lambda *a, **k: SimpleNamespace(builtin=True, id=tr.GOOGLE))
+    return tr.translate_many(None, texts, "en", user_id=None, engine=tr.GOOGLE), calls
+
+
+def test_批量里一句撞上_Google_的_500__这一句重试_整批照常完成(monkeypatch) -> None:
+    """维护者:「批量字幕翻译 google 翻译会返回 500」。免费端点偶发 5xx 是常态,而批量路径此前一次都不重试 ——
+    几百句的字幕轨被其中一句瞬时的 500 整批打回。现在那一句退避重试,其余照常。"""
+    out, calls = _batch_with(monkeypatch, [_ok(), httpx.Response(500), httpx.Response(503), _ok()], ["一", "二", "三"])
+    assert out == ["hello", "hello", "hello"]
+    assert calls["n"] == 5, "第二句 500、503 之后第三次成功,第三句一次成功"
+
+
+def test_批量里一直_500__重试几次后才报错(monkeypatch) -> None:
+    with pytest.raises(tr.TranslateError) as caught:
+        _batch_with(monkeypatch, [httpx.Response(500)], ["一"])
+    assert caught.value.key == "translateErr_googleHttp" and caught.value.params["status"] == 500
+
+
+def test_批量里撞上_429_仍立刻停__不重试(monkeypatch) -> None:
+    """429 是「问得太多」,再问只会让出口陷得更深 —— 和 5xx 不是一回事。"""
+    with pytest.raises(tr.TranslateError) as caught:
+        _batch_with(monkeypatch, [_ok(), httpx.Response(429), _ok()], ["一", "二", "三"])
+    assert caught.value.key == "translateErr_googleRateLimited"

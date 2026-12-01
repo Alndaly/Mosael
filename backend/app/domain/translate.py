@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from concurrent.futures import FIRST_EXCEPTION, Future, ThreadPoolExecutor, wait
 import time
@@ -33,6 +34,8 @@ from app.domain.providers import credentials as provider_credentials, selection 
 from app.domain.providers.chat_connection import default_chat_connection, runner_choice
 from app.domain.providers.models import models_for_capability
 
+logger = logging.getLogger(__name__)
+
 #: 调用方在哪条执行通道上(见 ai_chat.target_for 的 surface)。
 ChatSurface = Literal["direct", "automation"]
 
@@ -49,6 +52,9 @@ _STOP_POLL_SECONDS = 0.5
 # 免费端点会按客户端标识、出口或突发频率拒绝请求。请求本身通常比这个间隔慢，但本地代理
 # 命中快速链路时仍要把起始时间摊开；它不是供应商 API，不能把并发当成稳定能力。
 _GOOGLE_MIN_INTERVAL_SECONDS = 0.35
+#: 批量里一句撞上 Google 的 5xx,同一句最多再试这么多次(退避见 http_retry.backoff_seconds)。
+#: 免费端点偶发 500 / 503 是常态;此前批量路径一次都不重试,一整条几百句的字幕轨被一句瞬时的 500 整批打回。
+_GOOGLE_SERVER_ERROR_RETRIES = 3
 
 # Target languages surfaced in the UI (google codes; the AI path takes the same codes as hints).
 LANGUAGES: tuple[tuple[str, str], ...] = (
@@ -272,6 +278,25 @@ def google_translate(text: str, target: str, source: str = "auto", client: httpx
     return "".join(seg[0] for seg in segments if isinstance(seg, list) and seg and seg[0])
 
 
+def _google_cue(text: str, target: str, client: httpx.Client) -> str:
+    """批量里的一句 Google 免费翻译:服务器那边偶发的 5xx 退避重试,429 不重试。
+
+    两种状态说的是两件事:5xx 是 Google 自己那一下没答好,同一句过一会儿再问通常就好了;429 是「你问得太多」,
+    再问只会让出口在 ``Sorry / unusual traffic`` 里陷得更深 —— 所以它照旧立刻停下,整批报限流。
+    重试串行地发生在这一句上,不打乱批量的节流节奏。
+    """
+    for attempt in range(_GOOGLE_SERVER_ERROR_RETRIES + 1):
+        try:
+            return google_translate(text, target, client=client)
+        except TranslateError as error:
+            status = error.params.get("status") if error.key == "translateErr_googleHttp" else None
+            if not isinstance(status, int) or status < 500 or attempt == _GOOGLE_SERVER_ERROR_RETRIES:
+                raise
+            logger.info("google translate answered %s; retrying the cue (attempt %d)", status, attempt + 1)
+            time.sleep(http_retry.backoff_seconds(attempt))
+    raise AssertionError("unreachable: the last attempt always returns or raises")
+
+
 def translate_many(
     db,
     texts: list[str],
@@ -376,7 +401,7 @@ def translate_many(
                 if pause > 0:
                     time.sleep(pause)
                 last_started = time.monotonic()
-                results[index] = google_translate(text, target, client=client)
+                results[index] = _google_cue(text, target, client)
         return results
 
     # AI 供应商是有正式配额的 API，保留并发与通用重试策略。
