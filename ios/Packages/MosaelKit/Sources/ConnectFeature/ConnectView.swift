@@ -74,7 +74,7 @@ public struct ConnectView: View {
             }
             failureLine
             PrimaryButton(String(localized: "连接", bundle: .module), working: working, enabled: ServerAddress(address) != nil, action: connect)
-            Text("模拟器里可以直接连本机桌面版(127.0.0.1:8800);真机请填团队服务器地址,连桌面版的扫码配对在下一步。", bundle: .module)
+            Text("模拟器里可以直接连本机桌面版(127.0.0.1:8800);真机请填团队服务器地址。用 MosaelCloud 账号连自己的电脑即将支持。", bundle: .module)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
