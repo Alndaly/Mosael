@@ -26,7 +26,7 @@ import { queryKeys } from "./queryKeys";
  */
 export const adminInvalidation = {
   all: [queryKeys.admin()],
-  user: [queryKeys.adminUsers(), queryKeys.adminOverview(), queryKeys.adminAudit()],
+  user: [queryKeys.adminUsers(), queryKeys.adminOverview(), queryKeys.adminAnalytics(), queryKeys.adminAudit()],
   model: [queryKeys.adminModels(), queryKeys.adminOverview(), queryKeys.adminAudit()],
   provider: [
     queryKeys.adminProviders(),
@@ -83,6 +83,10 @@ export function useAdminIpBans() {
 
 export function useAdminOrders() {
   return useQuery({ queryKey: queryKeys.adminOrders(), queryFn: async () => (await cloudAdmin.orders()).orders });
+}
+
+export function useAdminAnalytics(days = 30) {
+  return useQuery({ queryKey: queryKeys.adminAnalytics(days), queryFn: () => cloudAdmin.analytics(days) });
 }
 
 export function useAdminUsage(days = 7) {

@@ -59,6 +59,96 @@ def overview(db: Session) -> dict[str, int]:
     }
 
 
+def analytics(db: Session, *, days: int = 30) -> dict[str, object]:
+    """概览图表用的按天序列。**每一天都有一行**,没有数据的那天补 0。
+
+    这里只做聚合,不返回订单 / 用户明细,和 `/admin/usage` 的运营明细是两份不同的读模型。
+    """
+    days = max(1, min(days, 90))
+    end = now().date()
+    start = end - timedelta(days=days - 1)
+    since = datetime.combine(start, datetime.min.time())
+    dates = [(start + timedelta(days=offset)).isoformat() for offset in range(days)]
+
+    call_rows = db.execute(
+        select(
+            func.date(CloudGatewayCall.created_at),
+            func.count(),
+            func.coalesce(func.sum(CloudGatewayCall.charged), 0),
+        )
+        .where(CloudGatewayCall.created_at >= since)
+        .group_by(func.date(CloudGatewayCall.created_at))
+    ).all()
+    signup_rows = db.execute(
+        select(func.date(CloudUser.created_at), func.count())
+        .where(CloudUser.created_at >= since)
+        .group_by(func.date(CloudUser.created_at))
+    ).all()
+    spent_at = func.coalesce(CloudOrder.paid_at, CloudOrder.created_at)
+    revenue_rows = db.execute(
+        select(
+            func.date(spent_at),
+            func.count(),
+            func.coalesce(func.sum(CloudOrder.amount_cents - func.coalesce(CloudOrder.refund_cents, 0)), 0),
+        )
+        .where(CloudOrder.status == "paid", spent_at >= since)
+        .group_by(func.date(spent_at))
+    ).all()
+    model_rows = db.execute(
+        select(
+            CloudGatewayCall.model_id,
+            func.count(),
+            func.coalesce(func.sum(CloudGatewayCall.charged), 0),
+        )
+        .where(CloudGatewayCall.created_at >= since)
+        .group_by(CloudGatewayCall.model_id)
+        .order_by(func.coalesce(func.sum(CloudGatewayCall.charged), 0).desc())
+        .limit(12)
+    ).all()
+
+    calls_by_day = {str(key): (int(total), int(charged)) for key, total, charged in call_rows}
+    signups_by_day = {str(key): int(total) for key, total in signup_rows}
+    revenue_by_day = {str(key): (int(total), int(amount)) for key, total, amount in revenue_rows}
+    labels = _model_labels(db)
+    calls = [
+        {"date": day, "calls": calls_by_day.get(day, (0, 0))[0], "charged": calls_by_day.get(day, (0, 0))[1]}
+        for day in dates
+    ]
+    signups = [{"date": day, "count": signups_by_day.get(day, 0)} for day in dates]
+    revenue = [
+        {
+            "date": day,
+            "orders": revenue_by_day.get(day, (0, 0))[0],
+            "amount_cents": revenue_by_day.get(day, (0, 0))[1],
+        }
+        for day in dates
+    ]
+    return {
+        "days": days,
+        "from": start.isoformat(),
+        "to": end.isoformat(),
+        "totals": {
+            "calls": sum(item["calls"] for item in calls),
+            "charged": sum(item["charged"] for item in calls),
+            "signups": sum(item["count"] for item in signups),
+            "orders": sum(item["orders"] for item in revenue),
+            "revenue_cents": sum(item["amount_cents"] for item in revenue),
+        },
+        "calls": calls,
+        "signups": signups,
+        "revenue": revenue,
+        "models": [
+            {
+                "model_id": model_id,
+                "label": labels.get(model_id, model_id),
+                "calls": int(total),
+                "charged": int(charged),
+            }
+            for model_id, total, charged in model_rows
+        ],
+    }
+
+
 def _user_view(db: Session, user: CloudUser, at: datetime) -> dict[str, object]:
     balance = credits.balance(db, user.id, at=at)
     subscription = db.scalars(
@@ -80,6 +170,8 @@ def _user_view(db: Session, user: CloudUser, at: datetime) -> dict[str, object]:
         "has_password": bool(user.password_hash),
         "mfa_enabled": bool(user.mfa_enabled_at and user.mfa_totp_secret_encrypted),
         "created_at": user.created_at.isoformat(),
+        "email_verified_at": user.email_verified_at.isoformat() if user.email_verified_at else None,
+        "phone_verified_at": user.phone_verified_at.isoformat() if user.phone_verified_at else None,
         "credits": balance.total,
         "subscription": {
             "plan": plan.slug if plan else None,
@@ -140,6 +232,34 @@ def user_detail(db: Session, user_id: str) -> dict[str, object]:
             select(CloudOrder).where(CloudOrder.user_id == user.id).order_by(CloudOrder.created_at.desc()).limit(20)
         ).all()
     ]
+    view["last_login_at"] = db.scalar(select(func.max(CloudSession.created_at)).where(CloudSession.user_id == user.id))
+    if view["last_login_at"] is not None:
+        view["last_login_at"] = view["last_login_at"].isoformat()
+    view["active_sessions"] = int(
+        db.scalar(
+            select(func.count())
+            .select_from(CloudSession)
+            .where(CloudSession.user_id == user.id, CloudSession.expires_at > at)
+        )
+        or 0
+    )
+    view["devices"] = int(
+        db.scalar(select(func.count()).select_from(CloudDeviceToken).where(CloudDeviceToken.user_id == user.id)) or 0
+    )
+    paid = db.execute(
+        select(
+            func.count(),
+            func.coalesce(func.sum(CloudOrder.amount_cents - func.coalesce(CloudOrder.refund_cents, 0)), 0),
+        ).where(CloudOrder.user_id == user.id, CloudOrder.status == "paid")
+    ).one()
+    view["orders_paid"] = int(paid[0] or 0)
+    view["paid_cents"] = int(paid[1] or 0)
+    usage = db.execute(
+        select(func.count(), func.coalesce(func.sum(CloudGatewayCall.charged), 0)).where(
+            CloudGatewayCall.user_id == user.id, CloudGatewayCall.created_at >= at - timedelta(days=30)
+        )
+    ).one()
+    view["usage_30d"] = {"calls": int(usage[0] or 0), "charged": int(usage[1] or 0)}
     return view
 
 

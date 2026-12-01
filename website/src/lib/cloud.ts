@@ -513,6 +513,14 @@ export type AdminUser = {
   has_password: boolean;
   mfa_enabled: boolean;
   created_at: string;
+  email_verified_at: string | null;
+  phone_verified_at: string | null;
+  last_login_at?: string | null;
+  active_sessions?: number;
+  devices?: number;
+  orders_paid?: number;
+  paid_cents?: number;
+  usage_30d?: { calls: number; charged: number };
   credits: number;
   subscription: {
     plan: string | null;
@@ -611,6 +619,17 @@ export type AdminUsage = {
   by_model: { model_id: string; label: string; calls: number; charged: number }[];
 };
 
+export type AdminAnalytics = {
+  days: number;
+  from: string;
+  to: string;
+  totals: { calls: number; charged: number; signups: number; orders: number; revenue_cents: number };
+  calls: { date: string; calls: number; charged: number }[];
+  signups: { date: string; count: number }[];
+  revenue: { date: string; orders: number; amount_cents: number }[];
+  models: { model_id: string; label: string; calls: number; charged: number }[];
+};
+
 export type AdminAudit = {
   id: string;
   actor_email: string;
@@ -646,6 +665,7 @@ export const cloudAdmin = {
   audit: () => request<{ events: AdminAudit[] }>("/admin/audit"),
   orders: () => request<{ orders: AdminOrder[] }>("/admin/orders"),
   usage: (days = 7) => request<AdminUsage>(`/admin/usage?days=${days}`),
+  analytics: (days = 30) => request<AdminAnalytics>(`/admin/analytics?days=${days}`),
   users: (q = "") => request<{ users: AdminUser[] }>(`/admin/users?${new URLSearchParams({ q })}`),
   user: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}`),
   updateUser: (id: string, body: { display_name?: string; handle?: string }) =>

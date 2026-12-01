@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import timedelta
 
 import httpx2
 from cryptography.fernet import Fernet
@@ -10,7 +11,7 @@ from sqlalchemy import select
 
 from cloud.domain import admin_console
 from cloud.domain import roles as role_admin
-from cloud.models import CloudGatewayCall, CloudGatewayModel, CloudUser
+from cloud.models import CloudGatewayCall, CloudGatewayModel, CloudOrder, CloudPlan, CloudUser, now
 from conftest import PASSWORD, api, login, signup
 
 
@@ -207,6 +208,72 @@ def test_admin_can_read_orders_and_usage_summary(client):
     assert body["totals"]["calls"] == 1
     assert body["totals"]["charged"] == 3
     assert body["by_model"][0]["model_id"] == "m1"
+
+
+def test_admin_analytics_series_and_account_detail(client):
+    make_admin(client)
+    signup(client, email="detail@example.com", password=PASSWORD)
+    login(client, email="detail@example.com", password=PASSWORD)
+    login(client, email="admin@example.com", password=PASSWORD)
+    with client.app.state.db.session() as db:
+        member = db.scalar(select(CloudUser).where(CloudUser.email == "detail@example.com"))
+        plan = CloudPlan(
+            slug="analytics",
+            name="Analytics",
+            period="month",
+            monthly_credits=1000,
+            credit_ttl_days=30,
+            price_cents=2900,
+        )
+        db.add(plan)
+        db.flush()
+        db.add(
+            CloudOrder(
+                id="analytics-order",
+                user_id=member.id,
+                plan_id=plan.id,
+                amount_cents=2900,
+                currency="CNY",
+                channel="alipay",
+                status="paid",
+                expires_at=now() + timedelta(days=1),
+                paid_at=now(),
+            )
+        )
+        db.add(
+            CloudGatewayCall(
+                user_id=member.id,
+                model_id="m1",
+                status="settled",
+                reserved=10,
+                charged=3,
+                input_tokens=10,
+                output_tokens=5,
+            )
+        )
+        db.commit()
+        member_id = member.id
+
+    analytics = client.get(api("/admin/analytics"), params={"days": 7})
+    assert analytics.status_code == 200
+    body = analytics.json()
+    assert body["days"] == 7
+    assert len(body["calls"]) == 7
+    assert len(body["signups"]) == 7
+    assert len(body["revenue"]) == 7
+    assert body["totals"] == {"calls": 1, "charged": 3, "signups": 2, "orders": 1, "revenue_cents": 2900}
+    assert body["calls"][-1]["calls"] == 1
+    assert body["models"][0]["model_id"] == "m1"
+
+    detail = client.get(api(f"/admin/users/{member_id}")).json()["user"]
+    assert detail["created_at"]
+    assert detail["last_login_at"]
+    assert detail["active_sessions"] >= 1
+    assert detail["devices"] == 0
+    assert detail["orders_paid"] == 1
+    assert detail["paid_cents"] == 2900
+    assert detail["usage_30d"] == {"calls": 1, "charged": 3}
+    assert detail["email_verified_at"]
 
 
 def test_admin_provider_routes_share_credentials_across_channels_and_never_return_them(client):

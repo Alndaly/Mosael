@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -17,6 +18,7 @@ import { Select, SelectContent, SelectItem as RadixSelectItem, SelectValue } fro
 import { Select as SelectPrimitive } from "radix-ui";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Switch } from "@/components/ui/switch";
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { toast } from "sonner";
 import { LocaleSwitch } from "@/components/locale-switch";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -27,6 +29,7 @@ import type { Locale } from "@/i18n/config";
 import type { Messages } from "@/i18n/messages";
 import {
   adminInvalidation,
+  useAdminAnalytics,
   useAdminAudit,
   useAdminChannels,
   useAdminIpBans,
@@ -46,6 +49,7 @@ import {
   CloudApiError,
   cloudAccount,
   cloudAdmin,
+  type AdminAnalytics,
   type AdminAudit,
   type AdminChannel,
   type AdminIpBan,
@@ -64,6 +68,10 @@ function failureText(error: unknown, copy: Messages["admin"], locale: Locale): s
 
 function date(value: string | null, locale: Locale): string {
   return value ? new Date(value).toLocaleDateString(locale === "zh" ? "zh-CN" : "en") : "—";
+}
+
+function dateTime(value: string | null | undefined, locale: Locale): string {
+  return value ? new Date(value).toLocaleString(locale === "zh" ? "zh-CN" : "en", { dateStyle: "medium", timeStyle: "short" }) : "—";
 }
 
 function money(cents: number | null): string {
@@ -200,7 +208,7 @@ function ADialogContent({ className, ...props }: React.ComponentProps<typeof Rad
   return <RadixDialogContent {...props} className={cn("gap-4 rounded-lg shadow-lg", className)} />;
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid gap-2">
       <Label className="text-sm font-medium text-foreground">{label}</Label>
@@ -209,7 +217,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Empty({ children }: { children: React.ReactNode }) {
+function Empty({ children }: { children: ReactNode }) {
   return (
     <div className="mt-4 grid min-h-[280px] place-items-center rounded-xl border border-dashed border-border px-6 py-10 text-center">
       <div className="grid max-w-sm gap-2">
@@ -266,6 +274,7 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
   const ipBansQuery = useAdminIpBans();
   const ordersQuery = useAdminOrders();
   const usageQuery = useAdminUsage();
+  const analyticsQuery = useAdminAnalytics(30);
   const auditQuery = useAdminAudit();
   const queries = [
     overviewQuery,
@@ -277,6 +286,7 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
     ipBansQuery,
     ordersQuery,
     usageQuery,
+    analyticsQuery,
     auditQuery,
   ];
   const loading = queries.some((query) => query.isLoading);
@@ -306,6 +316,7 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
   const ipBans = ipBansQuery.data ?? [];
   const orders = ordersQuery.data ?? [];
   const usage = usageQuery.data ?? null;
+  const analytics = analyticsQuery.data ?? null;
   const audit = auditQuery.data ?? [];
   const overview = overviewQuery.data ?? null;
   const failure = queryFailure ? failureText(queryFailure, copy, locale) : "";
@@ -332,20 +343,30 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
 
           <div className="mt-8">
             {tab === "overview" && (overview ? (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {[
-                  [copy.users, overview.users],
-                  [copy.admins, overview.admins],
-                  [copy.subscriptions, overview.subscriptions],
-                  [copy.models, overview.models],
-                  [copy.providers, overview.providers],
-                  [copy.channels, overview.channels],
-                  [copy.orders, overview.orders],
-                ].map(([label, value]) => (
-                  <Card key={String(label)} className="bg-card/60 ring-border">
-                    <CardHeader><CardDescription>{label}</CardDescription><CardTitle className="text-3xl">{value}</CardTitle></CardHeader>
-                  </Card>
-                ))}
+              <div className="grid gap-3">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {[
+                    [copy.users, overview.users],
+                    [copy.admins, overview.admins],
+                    [copy.subscriptions, overview.subscriptions],
+                    [copy.models, overview.models],
+                    [copy.providers, overview.providers],
+                    [copy.channels, overview.channels],
+                    [copy.orders, overview.orders],
+                  ].map(([label, value]) => (
+                    <Card key={String(label)} className="bg-card/60 ring-border">
+                      <CardHeader><CardDescription>{label}</CardDescription><CardTitle className="text-3xl">{value}</CardTitle></CardHeader>
+                    </Card>
+                  ))}
+                </div>
+                {analytics && (
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    <CallsChart copy={copy} locale={locale} data={analytics} />
+                    <SignupsChart copy={copy} locale={locale} data={analytics} />
+                    <RevenueChart copy={copy} locale={locale} data={analytics} />
+                    <ModelShareChart copy={copy} data={analytics} />
+                  </div>
+                )}
               </div>
             ) : <Empty>{loading ? copy.loading : copy.noUsers}</Empty>)}
             {tab === "users" && <UsersPanel copy={copy} locale={locale} users={users} plans={plans} onChanged={() => invalidate(...adminInvalidation.user)} onFailure={notifyFailure} />}
@@ -462,6 +483,17 @@ function UsersPanel({ copy, locale, users, plans, onChanged, onFailure }: {
   const [found, setFound] = useState<AdminUser[] | null>(null);
   const [selected, setSelected] = useState<AdminUser | null>(null);
   const [searching, setSearching] = useState(false);
+  const [opening, setOpening] = useState("");
+  const openUser = async (user: AdminUser) => {
+    setOpening(user.id);
+    try {
+      setSelected((await cloudAdmin.user(user.id)).user);
+    } catch (failure) {
+      onFailure(failure);
+    } finally {
+      setOpening("");
+    }
+  };
   const search = async () => {
     setSearching(true);
     try {
@@ -485,7 +517,7 @@ function UsersPanel({ copy, locale, users, plans, onChanged, onFailure }: {
         </CardHeader>
         <CardContent>
           <Table>
-            <TableHeader><TableRow><TableHead>{copy.users}</TableHead><TableHead>{copy.role}</TableHead><TableHead>{copy.credits}</TableHead><TableHead>{copy.plan}</TableHead><TableHead /></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>{copy.users}</TableHead><TableHead>{copy.role}</TableHead><TableHead>{copy.credits}</TableHead><TableHead>{copy.plan}</TableHead><TableHead>{copy.createdAt}</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>
               {visible.map((user) => (
                 <TableRow key={user.id}>
@@ -493,7 +525,8 @@ function UsersPanel({ copy, locale, users, plans, onChanged, onFailure }: {
                   <TableCell><Badge variant={user.role === "admin" ? "default" : "secondary"}>{roleLabel(user.role, copy)}</Badge>{user.official && <Badge variant="outline" className="ml-1">{copy.official}</Badge>}{user.banned && <Badge variant="destructive" className="ml-1">{copy.banned}</Badge>}</TableCell>
                   <TableCell>{user.credits}</TableCell>
                   <TableCell>{user.subscription?.name || "—"}</TableCell>
-                  <TableCell className="text-right"><AButton size="sm" variant="outline" onClick={() => setSelected(user)}>{copy.edit}</AButton></TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{date(user.created_at, locale)}</TableCell>
+                  <TableCell className="text-right"><AButton size="sm" variant="outline" onClick={() => void openUser(user)} loading={opening === user.id}>{copy.edit}</AButton></TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -509,12 +542,21 @@ function UsersPanel({ copy, locale, users, plans, onChanged, onFailure }: {
           user={selected}
           plans={plans}
           onClose={() => setSelected(null)}
-          onUser={(next) => { setSelected(next); onChanged(); }}
+          onUser={(next) => { setSelected((previous) => previous ? { ...previous, ...next } : next); onChanged(); }}
           onDeleted={() => { setSelected(null); onChanged(); }}
           onFailure={onFailure}
         />
       )}
     </>
+  );
+}
+
+function AccountFact({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="grid gap-1">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className={mono ? "font-mono text-xs [overflow-wrap:anywhere] text-foreground" : "text-sm text-foreground"}>{value}</span>
+    </div>
   );
 }
 
@@ -542,7 +584,10 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
   const [confirmingCancelPlan, setConfirmingCancelPlan] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [busy, setBusy] = useState("");
-  const update = (next: AdminUser) => { setCurrent(next); onUser(next); };
+  const update = (next: AdminUser) => {
+    setCurrent((previous) => ({ ...previous, ...next }));
+    onUser(next);
+  };
   const saveProfile = async () => {
     setBusy("profile");
     try {
@@ -619,6 +664,20 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
           <DialogDescription>{current.email || current.phone || current.id} · {roleLabel(current.role, copy)} · {copy.credits} {current.credits}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-5">
+          <div className="grid gap-3 border-t border-border pt-4">
+            <strong className="text-sm">{copy.accountInfo}</strong>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <AccountFact label={copy.createdAt} value={dateTime(current.created_at, locale)} />
+              <AccountFact label={copy.lastLogin} value={current.last_login_at ? dateTime(current.last_login_at, locale) : copy.neverSignedIn} />
+              <AccountFact label={copy.emailVerified} value={current.email ? (current.email_verified_at ? dateTime(current.email_verified_at, locale) : copy.notVerified) : "—"} />
+              <AccountFact label={copy.phoneVerified} value={current.phone ? (current.phone_verified_at ? dateTime(current.phone_verified_at, locale) : copy.notVerified) : "—"} />
+              <AccountFact label={copy.security} value={`${current.has_password ? copy.passwordOn : copy.passwordOff} · ${current.mfa_enabled ? copy.mfaOn : copy.mfaOff}`} />
+              <AccountFact label={copy.activeSessions} value={`${current.active_sessions ?? 0} · ${copy.devices} ${current.devices ?? 0}`} />
+              <AccountFact label={copy.paidTotal} value={current.paid_cents === undefined ? "—" : `${money(current.paid_cents)} · ${current.orders_paid ?? 0} ${copy.ordersUnit}`} />
+              <AccountFact label={copy.usage30d} value={current.usage_30d ? `${current.usage_30d.calls} ${copy.usageCalls} · ${current.usage_30d.charged} ${copy.usageCharged}` : "—"} />
+            </div>
+            <AccountFact label={copy.accountId} value={current.id} mono />
+          </div>
           <div className="grid gap-3 border-t border-border pt-4">
             <strong className="text-sm">{copy.profileInfo}</strong>
             <Field label={copy.displayName}><AInput value={displayName} onChange={(event) => setDisplayName(event.target.value)} /></Field>
@@ -715,6 +774,7 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
             )}
           </div>
         </div>
+        <DialogFooter><DialogClose asChild><AButton variant="ghost">{copy.close}</AButton></DialogClose></DialogFooter>
       </ADialogContent>
     </Dialog>
   );
@@ -1082,45 +1142,43 @@ function ProviderDialog({ copy, provider, onClose, onSaved, onFailure }: {
   };
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <ADialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0">
-        <DialogHeader className="shrink-0 border-b border-border px-6 py-5 pr-14"><DialogTitle>{provider ? copy.providerEdit : copy.addProvider}</DialogTitle><DialogDescription>{provider?.base_url ?? copy.providerCreateDesc}</DialogDescription></DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5">
-          <div className="grid gap-3">
-            <Field label={copy.providerName}><AInput value={name} onChange={(event) => setName(event.target.value)} /></Field>
-            <Field label={copy.adapter}>
-              <Select value={adapter} onValueChange={changeAdapter}>
-                <ASelectTrigger><SelectValue /></ASelectTrigger>
-                <ASelectContent>
-                  <ASelectItem value="openai">{copy.adapterOpenai}</ASelectItem>
-                  <ASelectItem value="openai_images">{copy.adapterOpenaiImages}</ASelectItem>
-                  <ASelectItem value="kling">{copy.adapterKling}</ASelectItem>
-                  <ASelectItem value="seedance">{copy.adapterSeedance}</ASelectItem>
-                  <ASelectItem value="comfyui">{copy.adapterComfyui}</ASelectItem>
-                  <ASelectItem value="wan">{copy.adapterWan}</ASelectItem>
-                </ASelectContent>
-              </Select>
-            </Field>
-            {!provider && <Field label={copy.baseUrl}><AInput value={base} onChange={(event) => setBase(event.target.value)} /></Field>}
-            <Field label={copy.apiKey}><AInput type="password" value={key} onChange={(event) => setKey(event.target.value)} /></Field>
-            <p className="m-0 text-xs text-muted-foreground">{adapter === "comfyui" ? copy.comfyuiApiKeyHint : copy.apiKeyHint}</p>
-            {adapter === "kling" && <p className="m-0 text-xs text-muted-foreground">{copy.klingKeyHint}</p>}
-            {adapter === "wan" && <p className="m-0 text-xs text-muted-foreground">{copy.wanHint}</p>}
-            {adapter === "comfyui" && (
-              <>
-                <Field label={copy.adapterConfig}>
-                  <CodeEditor value={adapterConfig} onChange={setAdapterConfig} minHeight={224} />
-                </Field>
-                <p className="m-0 -mt-2 text-xs leading-5 text-muted-foreground">{copy.comfyuiConfigHint}</p>
-              </>
-            )}
-            <Field label={copy.note}><AInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
-            <div className="flex items-center justify-between gap-4 py-1">
-              <span className="text-sm font-medium">{copy.enabled}</span>
-              <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={copy.enabled} />
-            </div>
+      <ADialogContent>
+        <DialogHeader><DialogTitle>{provider ? copy.providerEdit : copy.addProvider}</DialogTitle><DialogDescription>{provider?.base_url ?? copy.providerCreateDesc}</DialogDescription></DialogHeader>
+        <div className="grid gap-3">
+          <Field label={copy.providerName}><AInput value={name} onChange={(event) => setName(event.target.value)} /></Field>
+          <Field label={copy.adapter}>
+            <Select value={adapter} onValueChange={changeAdapter}>
+              <ASelectTrigger><SelectValue /></ASelectTrigger>
+              <ASelectContent>
+                <ASelectItem value="openai">{copy.adapterOpenai}</ASelectItem>
+                <ASelectItem value="openai_images">{copy.adapterOpenaiImages}</ASelectItem>
+                <ASelectItem value="kling">{copy.adapterKling}</ASelectItem>
+                <ASelectItem value="seedance">{copy.adapterSeedance}</ASelectItem>
+                <ASelectItem value="comfyui">{copy.adapterComfyui}</ASelectItem>
+                <ASelectItem value="wan">{copy.adapterWan}</ASelectItem>
+              </ASelectContent>
+            </Select>
+          </Field>
+          {!provider && <Field label={copy.baseUrl}><AInput value={base} onChange={(event) => setBase(event.target.value)} /></Field>}
+          <Field label={copy.apiKey}><AInput type="password" value={key} onChange={(event) => setKey(event.target.value)} /></Field>
+          <p className="m-0 text-xs text-muted-foreground">{adapter === "comfyui" ? copy.comfyuiApiKeyHint : copy.apiKeyHint}</p>
+          {adapter === "kling" && <p className="m-0 text-xs text-muted-foreground">{copy.klingKeyHint}</p>}
+          {adapter === "wan" && <p className="m-0 text-xs text-muted-foreground">{copy.wanHint}</p>}
+          {adapter === "comfyui" && (
+            <>
+              <Field label={copy.adapterConfig}>
+                <CodeEditor value={adapterConfig} onChange={setAdapterConfig} minHeight={224} />
+              </Field>
+              <p className="m-0 -mt-2 text-xs leading-5 text-muted-foreground">{copy.comfyuiConfigHint}</p>
+            </>
+          )}
+          <Field label={copy.note}><AInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
+          <div className="flex items-center justify-between gap-4 py-1">
+            <span className="text-sm font-medium">{copy.enabled}</span>
+            <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={copy.enabled} />
           </div>
         </div>
-        <DialogFooter className="shrink-0 border-t border-border px-6 py-4"><DialogClose asChild><AButton variant="ghost">{copy.cancel}</AButton></DialogClose><AButton onClick={() => void submit()} loading={saving}>{copy.save}</AButton></DialogFooter>
+        <DialogFooter><DialogClose asChild><AButton variant="ghost">{copy.cancel}</AButton></DialogClose><AButton onClick={() => void submit()} loading={saving}>{copy.save}</AButton></DialogFooter>
       </ADialogContent>
     </Dialog>
   );
@@ -1431,6 +1489,106 @@ function OperationsPanel({ copy, locale, orders, usage }: { copy: Messages["admi
       {usage && <div className="grid gap-4 lg:grid-cols-2"><UsageTable copy={copy} title={copy.usageByDay} rows={usage.by_day.map((r) => ({ key: r.date, label: r.date, calls: r.calls, charged: r.charged }))} /><UsageTable copy={copy} title={copy.usageByModel} rows={usage.by_model.map((r) => ({ key: r.model_id, label: r.label, calls: r.calls, charged: r.charged }))} /></div>}
       <Card className="bg-card/60 ring-border"><CardHeader><CardTitle>{copy.orders}</CardTitle></CardHeader><CardContent><Table><TableHeader><TableRow><TableHead>{copy.orderUser}</TableHead><TableHead>{copy.plan}</TableHead><TableHead>{copy.amount}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.channel}</TableHead><TableHead>{copy.createdAt}</TableHead></TableRow></TableHeader><TableBody>{orders.map((order) => <TableRow key={order.id}><TableCell>{order.user?.email || order.user?.handle || "—"}</TableCell><TableCell>{order.plan?.name || "—"}</TableCell><TableCell>{money(order.amount_cents)}</TableCell><TableCell>{orderStatusLabel(order.status, copy)}</TableCell><TableCell>{orderChannelLabel(order.channel, copy)}</TableCell><TableCell>{date(order.created_at, locale)}</TableCell></TableRow>)}</TableBody></Table>{orders.length === 0 && <Empty>{copy.noOrders}</Empty>}</CardContent></Card>
     </div>
+  );
+}
+
+function dayLabel(value: string, locale: Locale): string {
+  return new Date(`${value}T00:00:00`).toLocaleDateString(locale === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric" });
+}
+
+function dayTitle(value: string, locale: Locale): string {
+  return new Date(`${value}T00:00:00`).toLocaleDateString(locale === "zh" ? "zh-CN" : "en", { month: "long", day: "numeric", weekday: "short" });
+}
+
+function ChartCard({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  return (
+    <Card className="bg-card/60 ring-border">
+      <CardHeader><CardTitle>{title}</CardTitle><CardDescription>{description}</CardDescription></CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+
+function CallsChart({ copy, locale, data }: { copy: Messages["admin"]; locale: Locale; data: AdminAnalytics }) {
+  const config = { calls: { label: copy.usageCalls, color: "var(--tile-1)" } } satisfies ChartConfig;
+  return (
+    <ChartCard title={copy.usageTrend} description={`${data.from} – ${data.to}`}>
+      <ChartContainer config={config} className="h-56 w-full">
+        <BarChart data={data.calls} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} tickFormatter={(value) => dayLabel(String(value), locale)} />
+          <YAxis width={36} tickLine={false} axisLine={false} allowDecimals={false} />
+          <ChartTooltip cursor={false} content={<ChartTooltipContent labelFormatter={(value) => dayTitle(String(value), locale)} />} />
+          <Bar dataKey="calls" fill="var(--color-calls)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        </BarChart>
+      </ChartContainer>
+    </ChartCard>
+  );
+}
+
+function SignupsChart({ copy, locale, data }: { copy: Messages["admin"]; locale: Locale; data: AdminAnalytics }) {
+  const config = { count: { label: copy.users, color: "var(--tile-3)" } } satisfies ChartConfig;
+  return (
+    <ChartCard title={copy.signupsTrend} description={`${data.totals.signups} · ${data.from} – ${data.to}`}>
+      <ChartContainer config={config} className="h-56 w-full">
+        <AreaChart data={data.signups} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+          <defs>
+            <linearGradient id="fill-signups" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor="var(--color-count)" stopOpacity={0.32} />
+              <stop offset="95%" stopColor="var(--color-count)" stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} tickFormatter={(value) => dayLabel(String(value), locale)} />
+          <YAxis width={36} tickLine={false} axisLine={false} allowDecimals={false} />
+          <ChartTooltip cursor={false} content={<ChartTooltipContent labelFormatter={(value) => dayTitle(String(value), locale)} />} />
+          <Area dataKey="count" type="monotone" stroke="var(--color-count)" strokeWidth={2} fill="url(#fill-signups)" />
+        </AreaChart>
+      </ChartContainer>
+    </ChartCard>
+  );
+}
+
+function RevenueChart({ copy, locale, data }: { copy: Messages["admin"]; locale: Locale; data: AdminAnalytics }) {
+  const config = { amount_cents: { label: copy.revenue, color: "var(--tile-2)" } } satisfies ChartConfig;
+  const description = `${money(data.totals.revenue_cents)} · ${data.totals.orders} ${copy.orders}`;
+  if (data.totals.orders === 0) {
+    return <ChartCard title={copy.revenueTrend} description={description}><p className="m-0 flex h-56 items-center justify-center text-sm text-muted-foreground">{copy.noRevenue}</p></ChartCard>;
+  }
+  return (
+    <ChartCard title={copy.revenueTrend} description={description}>
+      <ChartContainer config={config} className="h-56 w-full">
+        <BarChart data={data.revenue} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} tickFormatter={(value) => dayLabel(String(value), locale)} />
+          <YAxis width={56} tickLine={false} axisLine={false} tickFormatter={(value) => {
+            const cents = Number(value);
+            return `¥${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
+          }} />
+          <ChartTooltip cursor={false} content={<ChartTooltipContent labelFormatter={(value) => dayTitle(String(value), locale)} formatter={(value) => money(Number(value))} />} />
+          <Bar dataKey="amount_cents" fill="var(--color-amount_cents)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        </BarChart>
+      </ChartContainer>
+    </ChartCard>
+  );
+}
+
+function ModelShareChart({ copy, data }: { copy: Messages["admin"]; data: AdminAnalytics }) {
+  const rows = data.models.slice(0, 8);
+  const config = { calls: { label: copy.usageCalls, color: "var(--tile-4)" } } satisfies ChartConfig;
+  if (rows.length === 0) return <ChartCard title={copy.usageModelShare} description={copy.noUsage}><p className="m-0 py-10 text-center text-sm text-muted-foreground">{copy.noUsage}</p></ChartCard>;
+  return (
+    <ChartCard title={copy.usageModelShare} description={`${copy.usageCalls} · ${copy.usageCharged}`}>
+      <ChartContainer config={config} className="w-full" style={{ height: Math.max(160, rows.length * 40) }}>
+        <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 12, left: 4, bottom: 4 }}>
+          <CartesianGrid horizontal={false} />
+          <XAxis type="number" dataKey="calls" hide />
+          <YAxis type="category" dataKey="label" width={128} tickLine={false} axisLine={false} />
+          <ChartTooltip cursor={false} content={<ChartTooltipContent nameKey="calls" />} />
+          <Bar dataKey="calls" fill="var(--color-calls)" radius={[0, 4, 4, 0]} maxBarSize={18} />
+        </BarChart>
+      </ChartContainer>
+    </ChartCard>
   );
 }
 

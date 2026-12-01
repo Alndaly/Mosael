@@ -47,6 +47,15 @@ def admin_overview(_user: CurrentAdmin, db: DbSession) -> dict[str, object]:
     return admin_console.overview(db)
 
 
+@router.get("/admin/analytics")
+def admin_analytics(
+    _user: CurrentAdmin,
+    db: DbSession,
+    days: int = Query(default=30, ge=1, le=90),
+) -> dict[str, object]:
+    return admin_console.analytics(db, days=days)
+
+
 @router.get("/admin/users")
 def admin_users(
     _user: CurrentAdmin,
