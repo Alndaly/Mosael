@@ -47,7 +47,6 @@ struct NotchGeometry {
         )
     }
 }
-/// 只让岛本身接鼠标;透明区域返回 nil,点击穿过到下面的菜单栏 / 窗口。
 /// 允许窗口顶边越过菜单栏。默认的 `constrainFrameRect` 会把普通窗口压在菜单栏下面,
 /// 而灵动岛必须盖在菜单栏/刘海里。
 final class IslandPanel: NSPanel {
@@ -56,6 +55,11 @@ final class IslandPanel: NSPanel {
     }
 }
 
+/// 窗口里岛以外的透明部分不接鼠标。
+///
+/// **这一层只管窗口内部,不负责让点击穿到别的窗口**:macOS 按窗口分发鼠标事件,`hitTest` 返回 nil
+/// 只是「这个窗口里没有视图接」,事件照样被这个窗口吞掉。穿透靠的是窗口级的 `ignoresMouseEvents`,
+/// 由 `IslandPanelController.trackHover` 随鼠标位置切换。
 final class IslandHostingView: NSHostingView<AnyView> {
     var interactiveRects: () -> [CGRect] = { [] }
 
@@ -92,7 +96,8 @@ final class IslandPanelController {
         // `isFloatingPanel` 会把 level 改回 .floating(3);必须在它之后再设 statusBar。
         panel.isFloatingPanel = true
         panel.level = .statusBar
-        panel.ignoresMouseEvents = false
+        // 起始对鼠标透明:收起时整块 panel(520×380)盖在菜单栏和窗口顶部,不能挡住下面的点击。
+        panel.ignoresMouseEvents = true
         panel.acceptsMouseMovedEvents = true
 
         hosting = IslandHostingView(rootView: AnyView(EmptyView()))
@@ -139,6 +144,7 @@ final class IslandPanelController {
     private func activitiesChanged(_ activities: [IslandActivity]) {
         if activities.isEmpty {
             stopHoverTracking()
+            panel.ignoresMouseEvents = true
             panel.orderOut(nil)
             return
         }
@@ -150,6 +156,9 @@ final class IslandPanelController {
 
     /// SwiftUI 的 onHover 在透明非激活 panel 上不稳;这里用系统鼠标位置做唯一判据,
     /// 也让「离开后收起」不依赖某个子视图是否收到 mouseExited。
+    ///
+    /// 同一个判据决定窗口接不接鼠标:鼠标在岛上才接,别处一律穿透到下面的菜单栏 / 窗口。
+    /// `NSEvent.mouseLocation` 是全局位置,窗口忽略鼠标时照样能读到,所以移回岛上能重新接住。
     private func startHoverTracking() {
         guard hoverTimer == nil else { return }
         hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.10, repeats: true) { [weak self] _ in
@@ -168,6 +177,7 @@ final class IslandPanelController {
         let point = NSPoint(x: mouse.x - panel.frame.minX, y: mouse.y - panel.frame.minY)
         let rects = interactiveRects()
         let inside = rects.contains { $0.insetBy(dx: -4, dy: -4).contains(point) }
+        if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
         if inside != store.open {
             withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { store.open = inside }
         }
