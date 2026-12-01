@@ -11,7 +11,7 @@ from app.api.schemas import (
     ProviderPricingRuleOut,
     ProviderPricingRuleUpdate,
 )
-from app.db.models import ProviderPricingRule, ProviderProfile
+from app.db.models import ProviderPricingRule
 from app.domain.providers import cloud_vendor
 from app.domain.providers import credentials as provider_credentials
 from app.domain.providers import models as provider_models
@@ -26,29 +26,6 @@ from app.domain.permissions import require_own_profile
 
 router = APIRouter(tags=["settings"])
 
-def _cloud_profile_ids(db: DbSession, rules: list[ProviderPricingRule]) -> set[str]:
-    """这些规则里,连接本身是 MosaelCloud 的那些 profile id。"""
-    profile_ids = {rule.provider_profile_id for rule in rules if rule.provider_profile_id}
-    return {
-        profile.id
-        for profile_id in profile_ids
-        if (profile := db.get(ProviderProfile, profile_id)) is not None
-        and cloud_vendor.is_cloud(profile.vendor)
-    }
-
-
-def _locked(db: DbSession, rule: ProviderPricingRule, cloud_profiles: set[str] | None = None) -> bool:
-    """MosaelCloud 的价由云端目录同步,本地只读。按 provider、source 和连接本身三种写法都认。"""
-    if rule.source == cloud_vendor.VENDOR or cloud_vendor.is_cloud(rule.provider):
-        return True
-    if not rule.provider_profile_id:
-        return False
-    if cloud_profiles is not None:
-        return rule.provider_profile_id in cloud_profiles
-    profile = db.get(ProviderProfile, rule.provider_profile_id)
-    return profile is not None and cloud_vendor.is_cloud(profile.vendor)
-
-
 def _rule_out(
     db: DbSession,
     rule: ProviderPricingRule,
@@ -56,27 +33,23 @@ def _rule_out(
     names: dict[tuple[str, str], str] | None = None,
     cloud_profiles: set[str] | None = None,
 ) -> ProviderPricingRuleOut:
-    display_name = ""
-    if rule.provider_profile_id:
-        key = (rule.provider_profile_id, rule.model)
-        if names is None:
-            model = provider_models.get_model(db, rule.provider_profile_id, rule.model)
-            display_name = (model.display_name if model is not None else "") or ""
-        else:
-            display_name = names.get(key, "")
+    if names is None:
+        display_name = billing.model_display_name(db, rule)
+    elif rule.provider_profile_id:
+        display_name = names.get((rule.provider_profile_id, rule.model), "")
+    else:
+        display_name = ""
     return ProviderPricingRuleOut.model_validate(rule).model_copy(
-        update={"model_display_name": display_name, "locked": _locked(db, rule, cloud_profiles)}
+        update={
+            "model_display_name": display_name,
+            "locked": billing.pricing_rule_locked(db, rule, cloud_profiles),
+        }
     )
 
 
 def _refuse_cloud_pricing(db: DbSession, *, provider: str, provider_profile_id: str | None) -> None:
     """官方连接的积分单价由网关同步;本地任何写入口都拒掉,而不是只在界面上把按钮藏起来。"""
-    vendor = provider
-    if provider_profile_id:
-        profile = db.get(ProviderProfile, provider_profile_id)
-        if profile is not None:
-            vendor = profile.vendor
-    if cloud_vendor.is_cloud(vendor):
+    if billing.cloud_pricing_locked(db, provider=provider, provider_profile_id=provider_profile_id):
         raise HTTPException(status_code=403, detail=tr("routeErr_cloudPricingReadOnly"))
 
 
@@ -158,11 +131,8 @@ def list_provider_pricing_rules(
     读却没有门 —— 一张表两套判据,漏的那一半不会报错。
     """
     rules = billing.list_pricing_rules(db, user, workspace_id)
-    names: dict[tuple[str, str], str] = {}
-    for profile_id in {rule.provider_profile_id for rule in rules if rule.provider_profile_id}:
-        for model in provider_models.list_models(db, profile_id):
-            names[(profile_id, model.model_id)] = model.display_name or ""
-    cloud_profiles = _cloud_profile_ids(db, rules)
+    names = billing.model_display_names(db, rules)
+    cloud_profiles = billing.cloud_profile_ids(db, rules)
     return [_rule_out(db, rule, names=names, cloud_profiles=cloud_profiles) for rule in rules]
 
 
@@ -193,7 +163,7 @@ def update_provider_pricing_rule(
     rule = pricing_rule(db, rule_id)
     if rule is None:
         raise HTTPException(status_code=404, detail="Not found")
-    if _locked(db, rule):
+    if billing.pricing_rule_locked(db, rule):
         raise HTTPException(status_code=403, detail=tr("routeErr_cloudPricingReadOnly"))
     patch = _pricing_payload_with_profile_defaults(
         db,
@@ -220,7 +190,7 @@ def delete_provider_pricing_rule(rule_id: str, db: DbSession, user: CurrentUser)
     ensure_deployment_admin(db, user)
     rule = pricing_rule(db, rule_id)
     if rule is not None:
-        if _locked(db, rule):
+        if billing.pricing_rule_locked(db, rule):
             raise HTTPException(status_code=403, detail=tr("routeErr_cloudPricingReadOnly"))
         delete_pricing_rule(db, rule)
         db.commit()
