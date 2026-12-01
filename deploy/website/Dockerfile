@@ -63,6 +63,8 @@ RUN addgroup --system --gid 10001 nodejs \
 # standalone 的根就是运行目录(server.js 在它下面)。
 COPY --from=builder --chown=nextjs:nodejs /app/website/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/website/.next/static ./.next/static
+# 社区页在运行时读 plugins/{examples,bundled}/manifest;standalone 不会自动带仓库目录。
+COPY --from=builder --chown=nextjs:nodejs /app/plugins /app/plugins
 
 # next/image 的优化结果要写 .next/cache;非 root 用户必须能写。
 RUN mkdir -p .next/cache && chown -R nextjs:nodejs .next/cache

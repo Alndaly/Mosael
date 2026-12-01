@@ -140,6 +140,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Administration is only available from a browser session, not a desktop device token.",
         "zh": "管理端只接受浏览器会话，桌面设备令牌不能管理部署。",
     },
+    "current_password_invalid": {
+        "en": "That current password is not correct.",
+        "zh": "当前密码不正确。",
+    },
     "mfa_not_configured": {
         "en": "Two-factor authentication is not configured on this service yet.",
         "zh": "这个服务还没有配置双因素认证。",

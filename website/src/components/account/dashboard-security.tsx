@@ -51,6 +51,10 @@ export function DashboardSecurity({
   }, []);
 
   const startSetup = async () => {
+    if (status?.has_password && !password.trim()) {
+      setError(copy.mfaPasswordRequired);
+      return;
+    }
     setBusy("setup");
     setError("");
     try {
@@ -74,7 +78,7 @@ export function DashboardSecurity({
     try {
       const result = await cloudAccount.enableMfa(code.trim());
       setCodes(result.recovery_codes);
-      setStatus((current) => ({ available: current?.available ?? true, enabled: true, recovery_codes_remaining: result.recovery_codes.length }));
+      setStatus((current) => ({ available: current?.available ?? true, enabled: true, has_password: current?.has_password ?? false, recovery_codes_remaining: result.recovery_codes.length }));
       setSetup(null);
       setQr("");
       setCode("");
@@ -94,7 +98,7 @@ export function DashboardSecurity({
     setError("");
     try {
       await cloudAccount.disableMfa(code.trim());
-      setStatus((current) => ({ available: current?.available ?? true, enabled: false, recovery_codes_remaining: 0 }));
+      setStatus((current) => ({ available: current?.available ?? true, enabled: false, has_password: current?.has_password ?? false, recovery_codes_remaining: 0 }));
       setCodes([]);
       setCode("");
     } catch (failure) {
@@ -174,10 +178,23 @@ export function DashboardSecurity({
             )}
 
             {!status?.enabled && !setup && status?.available === true && (
-              <div>
-                <Button type="button" size="sm" onClick={() => void startSetup()} disabled={Boolean(busy)}>
-                  {busy === "setup" ? copy.mfaStarting : copy.mfaEnable}
-                </Button>
+              <div className="grid gap-3">
+                {status.has_password && (
+                  <AccountField
+                    id="dashboard-mfa-current-password"
+                    label={copy.passwordCurrent}
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    className="h-9 rounded-md text-sm"
+                  />
+                )}
+                <div>
+                  <Button type="button" size="sm" onClick={() => void startSetup()} disabled={Boolean(busy)}>
+                    {busy === "setup" ? copy.mfaStarting : copy.mfaEnable}
+                  </Button>
+                </div>
               </div>
             )}
             {status && status.available !== true && (
@@ -203,15 +220,6 @@ export function DashboardSecurity({
                       <p className="m-0 text-xs font-medium text-muted-foreground">{copy.mfaSecret}</p>
                       <code className="mt-1 block font-mono text-[13px] [overflow-wrap:anywhere]">{setup.secret}</code>
                     </div>
-                    <AccountField
-                      id="dashboard-mfa-password"
-                      label={copy.passwordCurrent}
-                      type="password"
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      className="h-9 rounded-md text-sm"
-                    />
                     <AccountField
                       id="dashboard-mfa-setup-code"
                       label={copy.mfaCode}

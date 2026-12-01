@@ -29,7 +29,11 @@ def login_challenge(client, email: str = "alice@example.com") -> dict:
 def test_mfa_is_optional_and_a_totp_code_finishes_login(client):
     user = signup(client)
     assert user["mfa_enabled"] is False
-    assert client.get(api("/mfa")).json() == {"available": True, "enabled": False, "recovery_codes_remaining": 0}
+    status = client.get(api("/mfa")).json()
+    assert status["available"] is True
+    assert status["enabled"] is False
+    assert status["has_password"] is True
+    assert status["recovery_codes_remaining"] == 0
 
     secret, recovery = enable_mfa(client)
     assert len(recovery) == 10
@@ -48,6 +52,14 @@ def test_mfa_is_optional_and_a_totp_code_finishes_login(client):
     assert done.status_code == 200, done.text
     assert done.json()["user"]["mfa_enabled"] is True
     assert client.get(api("/me")).status_code == 200
+
+
+def test_mfa_setup_requires_the_current_password(client):
+    signup(client)
+    response = client.post(api("/mfa/setup"), json={})
+    assert response.status_code == 401
+    assert response.json()["error"] == "current_password_invalid"
+    assert response.json()["message"]["zh"] == "当前密码不正确。"
 
 
 def test_a_recovery_code_works_once(client):

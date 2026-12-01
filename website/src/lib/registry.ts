@@ -80,7 +80,15 @@ type Manifest = {
   tools?: { declare?: { name?: string; description?: Text }[] };
 };
 
-const PLUGINS = path.join(process.cwd(), "..", "plugins");
+/**
+ * 开发时 cwd 是 `website/`,`plugins/` 在上一级;Docker standalone 的 cwd 是 `/app`,
+ * `plugins/` 就在当前目录(见 deploy/website/Dockerfile 的 runner 层)。两处都试,
+ * 否则社区页在容器里会读到空目录,显示「插件 0」。
+ */
+const PLUGINS = [
+  path.join(process.cwd(), "..", "plugins"),
+  path.join(process.cwd(), "plugins"),
+].find((candidate) => fs.existsSync(candidate)) ?? path.join(process.cwd(), "..", "plugins");
 /** 两个来源:要从市场装的示例插件,和随应用内置的第一方插件。 */
 const SOURCES = [
   { dir: "examples", bundled: false },

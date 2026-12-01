@@ -61,6 +61,7 @@ def mfa_status(user: CurrentUser, db: DbSession, config: CurrentConfig) -> dict[
     return {
         "available": bool(config.mfa_key),
         "enabled": mfa_domain.enabled(user),
+        "has_password": bool(user.password_hash),
         "recovery_codes_remaining": mfa_domain.recovery_codes_remaining(db, user.id),
     }
 
