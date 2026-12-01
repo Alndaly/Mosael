@@ -141,7 +141,7 @@
 已有 GA4，用 `NEXT_PUBLIC_GOOGLE_ANALYTICS_ID` 开关。其他选项都**需要你拍板**，这次一个都没加：
 
 - 百度统计：要嵌一段第三方脚本，国内来源数据比 GA 全。
-- Vercel Web Analytics：不用 cookie，部署平台自带。
+- Cloudflare Web Analytics：不用 cookie；当前生产已经走 Cloudflare 代理，可在控制台按需开启，现状未开。
 - 自建 Plausible 或 Umami。
 
 如果只想知道「搜什么词进来」，Search Console 和百度资源平台的报表就够了，不需要加脚本。

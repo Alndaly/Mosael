@@ -3,6 +3,9 @@
 > **Superseded by [ADR 0039](0039-mosael-cloud.md)(Mosael Cloud)。**
 > 社区服务(`community/`、`deploy/community/`)已于 2026-10-21 整体删除:官网和桌面端都只跟 Mosael Cloud 通信。
 > 这份 ADR 留作历史,解释当时为什么那样设计。
+>
+> **2026-12-01 现状注记:** 生产部署已改为宿主 nginx + Docker Compose(见 `deploy/README.md`),
+> 下文提到的 Caddy 自动 HTTPS 是当时方案,不再代表当前部署。
 
 ## Status
 

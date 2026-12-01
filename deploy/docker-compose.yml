@@ -158,6 +158,30 @@ services:
       retries: 12
       start_period: 20s
 
+  # 数据库备份:每天一次 custom-format pg_dump,保留 BACKUP_RETENTION_DAYS 天。
+  # 文件落到宿主 ./backups/,容器重建不丢;它不是异地备份,重要数据还要再复制到别处。
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: mosael
+      PGDATABASE: mosael
+      PGPASSWORD: ${POSTGRES_PASSWORD:?在 .env 里设置 POSTGRES_PASSWORD}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./cron/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+      # Cloud 启动时先跑 Alembic;等它 healthy 再导,避免把迁移中间态当成稳定库。
+      cloud:
+        condition: service_healthy
+
   # 过期数据清理:每小时删一次过期的验证码、会话和 OAuth 中间态。
   # 只删 expires_at 已经过去的行 —— 不碰用户、设备、绑定这些长期数据。
   cleanup:

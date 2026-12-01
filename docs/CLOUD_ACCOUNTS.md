@@ -96,8 +96,9 @@ location /           { proxy_pass http://127.0.0.1:3000; }
 
 ### 一键部署(Compose + 已有 nginx)
 
-`deploy/` 有官网 + Cloud + Postgres + cleanup 的 Compose:Postgres 用命名卷,Cloud 等
-Postgres healthy 才启动,另有 cleanup 容器定时删过期的验证码 / 会话 / OAuth 中间态。
+`deploy/` 有官网 + Cloud + Postgres + cleanup + backup 的 Compose:Postgres 用命名卷,
+Cloud 等 Postgres healthy 才启动,另有 cleanup 容器定时删过期的验证码 / 会话 / OAuth 中间态,
+backup 容器每天把数据库 `pg_dump` 到宿主 `deploy/backups/`(默认保留 14 天)。
 **机器上已有 nginx,所以不装 Caddy**:compose 只把官网和 Cloud 绑在
 `127.0.0.1:3000` / `127.0.0.1:8901`,80/443 由宿主 nginx 的
 `deploy/nginx/mosael.conf` 接;同源仍是一个 `DOMAIN`,没有第二套域名。

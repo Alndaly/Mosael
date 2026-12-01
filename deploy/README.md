@@ -1,7 +1,7 @@
 # Mosael 一键部署(官网 + MosaelCloud,接入已有 nginx)
 
-**这台机器上已经有 nginx(监听 80)→ 不装 Caddy。** Compose 只跑四个服务
-(Postgres + MosaelCloud + 官网 + cleanup),80/443 交给宿主 nginx;官网和 Cloud 只绑在
+**这台机器上已经有 nginx(监听 80)→ 不装 Caddy。** Compose 跑五个服务
+(Postgres + MosaelCloud + 官网 + cleanup + backup),80/443 交给宿主 nginx;官网和 Cloud 只绑在
 `127.0.0.1` 的回环端口上,由 `deploy/nginx/mosael.conf` 反代。
 
 **主域名只有一个**:`https://<DOMAIN>/` 是官网,`https://<DOMAIN>/api/cloud/v1/*` 是云账号。
@@ -14,7 +14,15 @@
                                                           │
                                             postgres:5432 (仅 compose 内网,命名卷)
                                             cleanup: 定时删过期行(不对外)
+                                            backup: 每天 pg_dump → ./backups/(不对外)
 ```
+
+当前仓库的生产实例在 Cloudflare 代理后面：DNS、边缘 TLS 在 Cloudflare，源站仍是这台机器上的
+nginx + Let's Encrypt；Cloudflare 只做代理，不改变 compose 的回环端口结构。
+
+**目前没有自动部署 workflow。** 发版时在服务器上 `git pull` 后重建对应容器：
+`docker compose build website && docker compose up -d website`，Cloud 改动同理。
+GitHub Actions 只跑测试和 `next build`，不会 SSH 到这台机器。
 
 ## 一条命令(从零到能访问)
 
@@ -51,7 +59,7 @@ curl -fsS https://mosael.example.com/api/cloud/v1/health   # {"status":"ok"}
 
 | 文件 | 作用 |
 | --- | --- |
-| `docker-compose.yml` | 四个服务:postgres、cloud、website、cleanup(cron);健康检查串起启动顺序;只有一个命名卷(数据库)。官网/Cloud 只发布到 `127.0.0.1`,不发布 80/443。 |
+| `docker-compose.yml` | 五个服务:postgres、cloud、website、cleanup、backup;健康检查串起启动顺序;只有数据库命名卷。官网/Cloud 只发布到 `127.0.0.1`,不发布 80/443。 |
 | `.env.example` | 所有环境变量的占位符与说明。复制成 `.env` 后填;`.env` 已被 `.gitignore` 忽略。 |
 | `nginx/mosael.conf` | 宿主 nginx 的 server 块:`/api/cloud/*` → `127.0.0.1:8901`,其余 → `127.0.0.1:3000`;含 `Host` / `X-Forwarded-Proto` / `X-Forwarded-For` 与 `client_max_body_size 20m`。**nginx 不读 `.env`**,`${DOMAIN}` 由安装时 sed/手改。 |
 | `cloud/Dockerfile` | `uv sync --frozen --no-dev` + `uvicorn cloud.main:app`,非 root,只暴露容器内 8000。 |
@@ -59,6 +67,7 @@ curl -fsS https://mosael.example.com/api/cloud/v1/health   # {"status":"ok"}
 | `cloud/Dockerfile.dockerignore`、`website/Dockerfile.dockerignore` | 构建上下文是**仓库根**(`context: ..`),这两个文件只放对应镜像真正需要的路径(等价于社区服务的 `Dockerfile.dockerignore`)。 |
 | `postgres/init.sql` | 只在数据卷为空时执行:校验 UTF8、把库默认时区钉成 UTC;表由 Cloud 启动时的 Alembic 迁移建。 |
 | `cron/cleanup.sh` | 每 `CLEANUP_INTERVAL_SECONDS` 删一次过期 `cloud_email_codes` / `cloud_phone_codes` / `cloud_sessions` / `cloud_oauth_states`。 |
+| `cron/backup.sh` | 每 `BACKUP_INTERVAL_SECONDS` 用 `pg_dump --format=custom` 导出一份数据库到宿主 `backups/`,校验后写 `.sha256`,按 `BACKUP_RETENTION_DAYS` 清理旧文件。 |
 
 ## 首次部署清单
 
@@ -131,10 +140,10 @@ curl -fsS https://mosael.example.com/api/cloud/v1/health   # {"status":"ok"}
    `-d mosael.example.com -d www.mosael.example.com`。证书续期由 certbot 的 systemd
    timer 负责,`systemctl list-timers 'certbot*'` 可查。
    出事要回滚:`sudo rm -rf /etc/nginx && sudo cp -a /root/nginx.bak /etc/nginx`。
-10. **备份**:数据库在 compose 的 `postgres_data` 命名卷(用 `pg_dump` 备份);
-   nginx 配置在 `/etc/nginx`,证书在 `/etc/letsencrypt`(certbot 管理),它们都不在 compose 里。
-   `docker compose down` 保留数据库数据;**`docker compose down -v` 只删 compose 自己的
-   命名卷(数据库)**,不会动 `/etc/nginx` 和 `/etc/letsencrypt`。
+10. **备份**:数据库在 compose 的 `postgres_data` 命名卷,`backup` 容器每天自动导出到宿主
+   `backups/`(见下面「数据库备份」);nginx 配置在 `/etc/nginx`,证书在 `/etc/letsencrypt`(certbot 管理),
+   它们都不在 compose 里。`docker compose down` 保留数据库数据;**`docker compose down -v` 只删
+   compose 自己的命名卷(数据库)**,不会动 `/etc/nginx`、`/etc/letsencrypt` 和 `backups/`。
 
 ### 本机验收(可选,不需要 nginx)
 
@@ -176,7 +185,7 @@ SWC 与 sharp。`docker build` 默认构建成**构建机**的架构:
 
   走 QEMU,Next.js 构建会明显变慢,但产物可运行。
 - 服务器是 arm64(Graviton / Ampere):在 Mac 上原生构建即可,不要加 `linux/amd64`。
-- Postgres、cleanup 用的是多架构官方镜像,不受影响;受影响的只有 cloud 和 website
+- Postgres、cleanup、backup 用的是多架构官方镜像,不受影响;受影响的只有 cloud 和 website
   两个自建镜像。混用架构时,`docker compose config` 不会报错,症状是容器反复重启并打印
   `exec format error` —— 重新按服务器架构构建即可。
 - 不要把 `--platform` 只加给一个服务;两个自建镜像要用同一个平台。
@@ -256,6 +265,50 @@ SQL
 如果不想跑这个容器,可以在 `.env` 里把间隔调大,或删掉 compose 里的 `cleanup` 服务;
 但那样这几张短期表会一直长,建议保留。
 
+## 数据库备份
+
+`backup` 服务与 `cleanup` 一样是常驻容器,但它是**定时导出**:
+
+- 启动后立刻导一次,之后每 `BACKUP_INTERVAL_SECONDS`(默认 86400 秒)一次;
+- 文件在宿主 `deploy/backups/`,命名 `mosael-YYYYmmddTHHMMSSZ.dump`;
+- 先写 `.tmp`,`pg_restore --list` 校验通过才改名;
+- 同时生成同名 `.sha256`;
+- 只保留最近 `BACKUP_RETENTION_DAYS`(默认 14)天的 `mosael-*.dump` / `.sha256`;
+- `backup` 等 `postgres` 和 `cloud` 都 healthy 才开始,避免把迁移中间态当稳定库。
+
+查看：
+
+```bash
+cd deploy
+docker compose ps backup
+docker compose logs -f backup
+ls -lh backups/
+(cd backups && sha256sum -c mosael-*.dump.sha256)
+```
+
+手动立即备份一次（不等定时）：
+
+```bash
+cd deploy
+docker compose run --rm --entrypoint sh backup -c \
+  'pg_dump --format=custom --compress=9 --no-owner --no-privileges --file=/backups/manual-$(date -u +%Y%m%dT%H%M%SZ).dump "$PGDATABASE"'
+```
+
+恢复到一个空库（不是覆盖线上库）：
+
+```bash
+cd deploy
+docker compose exec -T postgres createdb -U mosael mosael_restore
+docker compose run --rm --entrypoint sh backup -c \
+  'pg_restore --no-owner --no-privileges -d postgresql://mosael:$PGPASSWORD@postgres:5432/mosael_restore /backups/mosael-YYYYmmddTHHMMSSZ.dump'
+```
+
+确认数据后再决定是否切换；生产恢复不要直接在 `mosael` 库上覆盖执行。
+
+**这不是异地备份。** `backups/` 和数据库在同一台机器上，机器/磁盘一起坏就一起丢。
+重要数据应再把 `deploy/backups/` 复制到另一台机器或对象存储；仓库不替你上传，避免把备份密钥
+写进代码。
+
 ## 常见故障对照
 
 | 现象 | 原因 / 处理 |
@@ -296,7 +349,7 @@ SQL
 cd deploy
 docker compose config                 # 语法 / 变量解析
 docker compose ps                     # 健康状态
-docker compose logs -f cloud website cleanup
+docker compose logs -f cloud website cleanup backup
 curl -fsS http://127.0.0.1:8901/api/cloud/v1/health
 curl -fsS -o /dev/null -w 'website %{http_code}\n' -L http://127.0.0.1:3000/
 

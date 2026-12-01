@@ -338,7 +338,7 @@ sequenceDiagram
 
 ### 4.4 构建、部署与测试
 
-- `website/pnpm-workspace.yaml` 是**独立 workspace**;`next.config.ts:12` 显式 `turbopack.root` 防止 Turbopack 误判仓库根;TS 7 下用 `experimental.useTypeScriptCli` 让 `next build` 调 `tsc` 做类型检查。部署目标 Vercel,生产域名 `https://mosael.com`;GA4 未配置则不注入脚本。
+- `website/pnpm-workspace.yaml` 是**独立 workspace**;`next.config.ts:12` 显式 `turbopack.root` 防止 Turbopack 误判仓库根;TS 7 下用 `experimental.useTypeScriptCli` 让 `next build` 调 `tsc` 做类型检查。部署形态是 Cloudflare 代理 + 腾讯云单机 nginx + Docker Compose 里的 Next.js standalone;生产域名 `https://mosael.com`,发布时在服务器上 `docker compose build website && up -d website`。GA4 未配置则不注入脚本。
 - 测试:`node --experimental-strip-types --test test/*.test.mjs`(直接 import `src/lib/*.ts`)——release 过滤排序与 URL 防注入、双语文档导航恰好出现一次、文档媒体 sha256 与 16 场景 × zh/en × light/dark 录制齐全性。另有 pytest 侧 `test_site_docs_stay_in_sync.py` 与 Playwright 脚本 `verify-docs-navigation.py` 做跨仓库一致性。已知坑与前端一致:`pnpm lint` 跑不了(typescript-eslint 不支持 TS 7)。
 
 ## 5. 横向观察与风险
