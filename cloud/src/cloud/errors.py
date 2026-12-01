@@ -356,6 +356,22 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "This device is no longer signed in to MosaelCloud. Sign in again in Mosael.",
         "zh": "这台设备在 MosaelCloud 的登录已失效，请在 Mosael 里重新登录。",
     },
+    "remote_key_invalid": {
+        "en": "That public key is not a 32-byte X25519 key in base64url.",
+        "zh": "公钥格式不对:应该是 base64url 编码的 32 字节 X25519 公钥。",
+    },
+    "remote_name_invalid": {
+        "en": "The computer name must be 1 to {max} characters.",
+        "zh": "电脑名称要在 1 到 {max} 个字符之间。",
+    },
+    "remote_host_not_found": {
+        "en": "That computer is not in your account, or it has stopped accepting connections.",
+        "zh": "你的账号下没有这台电脑，或者它已经关闭了「允许其他设备连接」。",
+    },
+    "remote_host_required": {
+        "en": "This device has not turned on “Let my other devices connect”.",
+        "zh": "这台设备还没有打开「允许我的其他设备连接」。",
+    },
     "device_token_not_found": {
         "en": "That device does not exist, or it has already been removed.",
         "zh": "这台设备不存在，或者已经被移除了。",

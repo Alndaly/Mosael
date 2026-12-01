@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -833,3 +834,43 @@ class CloudMediaUpload(Base):
     public_token: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
     expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+# ---------------------------------------------------------------- 设备互连(ADR 0115)
+
+
+class CloudRemoteHost(Base):
+    """一台开放了「允许我的其他设备连接」的主机(桌面版 / 自托管后端)。
+
+    挂在它自己的设备令牌上:令牌被吊销(官网「我的设备」、桌面端登出、删号)主机就跟着从账号下消失。
+    **只登记公钥**,不存任何私钥;中转时 Cloud 只转发两端端到端加密的字节,看不到内容。
+    在线与否不落库 —— 控制通道连着就是在线(见 `cloud/remote/hub.py`)。
+    """
+
+    __tablename__ = "cloud_remote_hosts"
+    __table_args__ = (Index("idx_cloud_remote_hosts_user", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("cloud_users.id", ondelete="CASCADE"), nullable=False)
+    device_token_id: Mapped[str] = mapped_column(
+        ForeignKey("cloud_device_tokens.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    #: 给手机列表里认的名字(「工作室的 Mac」)。
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    #: 主机的 X25519 静态公钥,base64url 无填充(43 个字符)。
+    public_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
+    #: 控制通道最近一次断开的时刻:手机上「上次在线」。连着的时候以 hub 为准。
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
+
+
+class CloudRelayUsage(Base):
+    """中转流量按账号、按自然月计(ADR 0115 拍板 3)。一条中转结束时把这条的字节数加上去。"""
+
+    __tablename__ = "cloud_relay_usage"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("cloud_users.id", ondelete="CASCADE"), primary_key=True)
+    #: `YYYY-MM`(UTC)。
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)

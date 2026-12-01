@@ -140,6 +140,9 @@ class CloudConfig:
     wechatpay_apiv3_key: str = ""
     wechatpay_public_key: str = ""
     wechatpay_public_key_id: str = ""
+    #: 设备互连的中转月度额度(字节,ADR 0115 拍板 3):免费账号够看图、聊天、批确认卡;有生效中的订阅用后者。
+    relay_monthly_bytes_free: int = 2 * 1024**3
+    relay_monthly_bytes_subscribed: int = 20 * 1024**3
     #: 对象存储(Cloudflare R2)。五项齐了才启用直传;否则退回本地磁盘。
     #: **密钥只从环境变量读**,不写进仓库;桶私有,公开访问走自定义域名。
     r2_account_id: str = ""
@@ -319,4 +322,8 @@ class CloudConfig:
             wechatpay_public_key=os.environ.get("CLOUD_WECHATPAY_PUBLIC_KEY", "").strip(),
             wechatpay_public_key_id=os.environ.get("CLOUD_WECHATPAY_PUBLIC_KEY_ID", "").strip(),
             official_password=os.environ.get("CLOUD_OFFICIAL_PASSWORD", ""),
+            relay_monthly_bytes_free=int(os.environ.get("CLOUD_RELAY_MONTHLY_BYTES_FREE", str(2 * 1024**3))),
+            relay_monthly_bytes_subscribed=int(
+                os.environ.get("CLOUD_RELAY_MONTHLY_BYTES_SUBSCRIBED", str(20 * 1024**3))
+            ),
         )

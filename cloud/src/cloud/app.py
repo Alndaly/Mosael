@@ -26,9 +26,11 @@ from cloud.api.notifications import router as notifications_router
 from cloud.api.orders import router as orders_router
 from cloud.api.oauth import router as oauth_router
 from cloud.api.profile import router as profile_router
+from cloud.api.remote import router as remote_router
 from cloud.api.shares import router as shares_router
 from cloud.gateway.api import router as gateway_router
 from cloud.gateway.jobs_api import router as jobs_router
+from cloud.remote.hub import RelayHub
 from cloud.config import API_PREFIX, CloudConfig
 from cloud.db import Database
 from cloud.errors import CloudError, message
@@ -128,6 +130,8 @@ def create_app(
     )
     app.state.config = resolved
     app.state.db = database
+    #: 设备互连的信令与转发(ADR 0115):进程内,见 cloud/remote/hub.py。
+    app.state.relay_hub = RelayHub()
     app.state.code_sender = code_sender or SmtpCodeSender(resolved)
     app.state.sms_sender = sms_sender or TencentSmsSender(resolved)
     app.state.upstream_transport = upstream_transport
@@ -211,6 +215,7 @@ def create_app(
     app.include_router(gateway_router, prefix=API_PREFIX)
     app.include_router(jobs_router, prefix=API_PREFIX)
     app.include_router(orders_router, prefix=API_PREFIX)
+    app.include_router(remote_router, prefix=API_PREFIX)
 
     if resolved.worker_enabled:
         stop = Event()

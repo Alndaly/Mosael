@@ -1,0 +1,174 @@
+"""设备互连的接口(ADR 0115 §2、§4):主机登记、主机列表、控制通道、中转。
+
+一律只认设备令牌(`Authorization: Bearer mct_…`):主机和手机都是「登录了 Cloud 的设备」,浏览器会话在这里不算。
+WebSocket 不经 HTTP 中间件(同源闸、CSRF),认人在每个处理函数的开头自己做。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request, Response, WebSocket
+from pydantic import BaseModel, Field
+from starlette.websockets import WebSocketDisconnect
+
+from cloud.api.deps import DbSession
+from cloud.domain import device_tokens, remote_hosts
+from cloud.gateway.deps import CurrentDevice
+from cloud.errors import CloudError
+from cloud.models import CloudDeviceToken, CloudUser
+from cloud.remote.hub import CLOSE_NOT_FOUND, CLOSE_QUOTA, CLOSE_TIMEOUT, CLOSE_UNAUTHORIZED, RelayHub
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/remote", tags=["remote"])
+
+
+def _request_hub(request: Request) -> RelayHub:
+    return request.app.state.relay_hub
+
+
+Hub = Annotated[RelayHub, Depends(_request_hub)]
+
+
+def _hub(socket: WebSocket) -> RelayHub:
+    return socket.app.state.relay_hub
+
+
+class HostIn(BaseModel):
+    name: str = Field(min_length=1, max_length=512)
+    public_key: str = Field(min_length=1, max_length=128)
+
+
+@router.put("/host")
+def register_host(body: HostIn, device: CurrentDevice, db: DbSession) -> dict[str, object]:
+    """把这台设备登记成主机(「允许我的其他设备连接」打开时)。重复调用就是更新名字 / 公钥。"""
+    host = remote_hosts.register(db, device.token, name=body.name, public_key=body.public_key)
+    return {"host": remote_hosts.host_view(host, online=False)}
+
+
+@router.delete("/host", status_code=204)
+def unregister_host(device: CurrentDevice, db: DbSession) -> Response:
+    remote_hosts.unregister(db, device.token)
+    return Response(status_code=204)
+
+
+@router.get("/hosts")
+def list_hosts(device: CurrentDevice, db: DbSession, hub: Hub) -> dict[str, object]:
+    return {"hosts": [remote_hosts.host_view(host, online=hub.online(host.id))
+                      for host in remote_hosts.hosts_for(db, device.token)]}
+
+
+# ---------------------------------------------------------------- WebSocket
+
+def _authenticate(socket: WebSocket) -> tuple[CloudDeviceToken, CloudUser] | None:
+    scheme, _, value = socket.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer":
+        return None
+    with socket.app.state.db.session() as db:
+        token = device_tokens.authenticate(db, value.strip())
+        if token is None:
+            return None
+        user = db.get(CloudUser, token.user_id)
+        if user is None or user.banned_at is not None:
+            return None
+        db.expunge_all()
+        return token, user
+
+
+@router.websocket("/host/control")
+async def host_control(socket: WebSocket) -> None:
+    """主机的控制通道。连着就算在线;Cloud 经它下发 `{"type":"connect",…}`。主机发来的文本(心跳)只用来保活。"""
+    identity = _authenticate(socket)
+    if identity is None:
+        await socket.close(CLOSE_UNAUTHORIZED)
+        return
+    token, _user = identity
+    with socket.app.state.db.session() as db:
+        host = remote_hosts.host_of(db, token)
+        host_id = host.id if host else None
+    if host_id is None:
+        await socket.close(CLOSE_NOT_FOUND)
+        return
+    await socket.accept()
+    hub = _hub(socket)
+    await hub.attach_host(host_id, socket)
+    try:
+        while True:
+            message = await socket.receive()
+            if message["type"] == "websocket.disconnect":
+                break
+    except WebSocketDisconnect:
+        pass
+    finally:
+        hub.detach_host(host_id, socket)
+        with socket.app.state.db.session() as db:
+            remote_hosts.mark_seen(db, host_id)
+
+
+@router.websocket("/relay/{host_id}")
+async def device_relay(socket: WebSocket, host_id: str) -> None:
+    """设备发起一条到主机的中转。主机接上后发 `{"type":"ready"}`,此后双向只搬二进制帧。"""
+    identity = _authenticate(socket)
+    if identity is None:
+        await socket.close(CLOSE_UNAUTHORIZED)
+        return
+    token, user = identity
+    with socket.app.state.db.session() as db:
+        try:
+            remote_hosts.reachable_host(db, token, host_id)
+        except CloudError:
+            await socket.close(CLOSE_NOT_FOUND)
+            return
+        allowance = remote_hosts.allowance(db, user, socket.app.state.config)
+    if allowance.remaining <= 0:
+        await socket.close(CLOSE_QUOTA)
+        return
+    await socket.accept()
+    hub = _hub(socket)
+    session = await hub.invite(host_id, {"id": token.id, "name": token.name})
+    if session is None:
+        await socket.close(CLOSE_NOT_FOUND)
+        return
+    host_socket = await hub.wait_for_host(session)
+    if host_socket is None:
+        await socket.close(CLOSE_TIMEOUT)
+        return
+    await socket.send_json({"type": "ready"})
+    moved = 0
+
+    def count(size: int) -> None:
+        nonlocal moved
+        moved += size
+
+    try:
+        await hub.pipe(session, socket, host_socket, budget=allowance.remaining, on_bytes=count)
+    finally:
+        with socket.app.state.db.session() as db:
+            remote_hosts.add_usage(db, user.id, moved)
+
+
+@router.websocket("/relay/sessions/{session}")
+async def host_join(socket: WebSocket, session: str) -> None:
+    """主机应邀接上一条中转。转发由设备那一侧的处理协程做,这里等它结束。"""
+    identity = _authenticate(socket)
+    if identity is None:
+        await socket.close(CLOSE_UNAUTHORIZED)
+        return
+    token, _user = identity
+    with socket.app.state.db.session() as db:
+        host = remote_hosts.host_of(db, token)
+        host_id = host.id if host else None
+    if host_id is None:
+        await socket.close(CLOSE_NOT_FOUND)
+        return
+    await socket.accept()
+    finished = _hub(socket).join(session, host_id, socket)
+    if finished is None:
+        await socket.close(CLOSE_NOT_FOUND)
+        return
+    with contextlib.suppress(asyncio.CancelledError):
+        await finished.wait()
