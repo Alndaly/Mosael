@@ -162,6 +162,22 @@ function CopyValue({ value, copy, className }: { value: string; copy: Messages["
   );
 }
 
+function CopyIdIcon({ value, copy }: { value: string; copy: Messages["admin"] }) {
+  const copyValue = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(copy.copied);
+    } catch {
+      toast.error(copy.error);
+    }
+  };
+  return (
+    <button type="button" className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label={copy.copyId} title={value} onClick={() => void copyValue()}>
+      <Copy className="size-3" aria-hidden />
+    </button>
+  );
+}
+
 function Identifier({ value, copy, className }: { value: string; copy: Messages["admin"]; className?: string }) {
   const copyValue = async () => {
     try {
@@ -1424,10 +1440,11 @@ function ChannelsPanel({ copy, models, providers, channels, onChanged, onFailure
     || left.created_at.localeCompare(right.created_at)
   );
   const primary = new Map<string, string>();
+  const activeCounts = new Map<string, number>();
   for (const channel of ordered) {
-    if (channel.enabled && channel.provider_enabled && !channelCooling(channel) && !primary.has(channel.model_id)) {
-      primary.set(channel.model_id, channel.id);
-    }
+    if (!channel.enabled || !channel.provider_enabled || channelCooling(channel)) continue;
+    activeCounts.set(channel.model_id, (activeCounts.get(channel.model_id) ?? 0) + 1);
+    if (!primary.has(channel.model_id)) primary.set(channel.model_id, channel.id);
   }
   const test = async (channel: AdminChannel) => {
     setTesting(channel.id);
@@ -1472,12 +1489,14 @@ function ChannelsPanel({ copy, models, providers, channels, onChanged, onFailure
             <TableBody>{ordered.map((channel) => (
               <TableRow key={channel.id}>
                 <TableCell>
-                  <strong className="block">{channel.model_label}</strong>
+                  <div className="flex min-w-0 items-center gap-1">
+                    <strong className="truncate">{channel.model_label}</strong>
+                    <CopyIdIcon value={channel.id} copy={copy} />
+                  </div>
                   <span className="block text-xs text-muted-foreground">{channel.upstream_model}</span>
-                  <Identifier value={channel.id} copy={copy} className="mt-0.5" />
                 </TableCell>
                 <TableCell><strong className="block">{channel.provider_name}</strong><CopyValue value={channel.base_url} copy={copy} className="max-w-72 text-xs text-muted-foreground" /></TableCell>
-                <TableCell><div className="grid justify-items-start gap-1"><span>{channel.priority}</span>{primary.get(channel.model_id) === channel.id && <Badge>{copy.currentChannel}</Badge>}{channelCooling(channel) && <Badge variant="destructive">{copy.cooling}</Badge>}</div></TableCell>
+                <TableCell><div className="flex flex-wrap items-center gap-1.5"><span>{channel.priority}</span>{(activeCounts.get(channel.model_id) ?? 0) > 1 && primary.get(channel.model_id) === channel.id && <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">{copy.currentChannel}</Badge>}{channelCooling(channel) && <Badge variant="destructive" className="h-5 px-1.5 text-[10px]">{copy.cooling}</Badge>}</div></TableCell>
                 <TableCell>{channel.has_api_key ? copy.hasKey : "—"}</TableCell>
                 <TableCell><ChannelEnabledSwitch copy={copy} channel={channel} onChanged={onChanged} onFailure={onFailure} /></TableCell>
                 <TableCell className="text-right"><div className="flex justify-end gap-2"><AButton size="sm" variant="outline" onClick={() => void test(channel)} loading={testing === channel.id} disabled={Boolean(testing)}>{testing === channel.id ? copy.testing : copy.testChannel}</AButton><AButton size="sm" variant="outline" onClick={() => setDialog({ channel })}>{copy.edit}</AButton><AButton size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleting(channel)}>{copy.delete}</AButton></div></TableCell>
