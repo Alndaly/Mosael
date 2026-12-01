@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.main import app
+from openapi_for_swift import swift_openapi
 from app.domain.workflows.node_types import NODE_TYPES
 from app.domain.workflows.node_catalog import describe_node_types
 
@@ -25,6 +26,9 @@ NODE_PORTS = ROOT.parent / "frontend" / "src" / "api" / "generated" / "workflow-
 #: 上传收什么),前端测试拿真声明断言「image+video 那格收视频」,不另抄一份。
 #: `ref_assets_role` / `ref_assets_gate` 同理:它们决定「自动并进来的那一份以什么角色发、这个模型收不收
 #: 这个角色」(那一格的控件按它们摆角色角标与那句「不会被送进去」)。
+#: iOS 客户端生成代码用的那一份(ADR 0114 §3,见 openapi_for_swift):可空字段换成「不必填」的写法,其余一样。
+SWIFT_OPENAPI = ROOT.parent / "ios" / "Packages" / "MosaelKit" / "Sources" / "MosaelAPI" / "openapi.json"
+
 _PORT_SPEC_FIELDS = ("type", "editor", "lines", "entry_labels", "media", "ref_assets_role", "ref_assets_gate", "edited_by")
 _LOCALES = ("zh", "en")
 
@@ -57,7 +61,9 @@ def node_ports() -> str:
 
 def main() -> None:
     out = ROOT / "openapi.json"
-    current = json.dumps(app.openapi(), ensure_ascii=False, indent=2)
+    spec = app.openapi()
+    current = json.dumps(spec, ensure_ascii=False, indent=2)
+    swift = json.dumps(swift_openapi(spec), ensure_ascii=False, indent=2) + "\n"
     ports = node_ports()
     #: --check 是 CI 的门:提交的快照必须是 app 此刻的真实形状。只在发版前或想得起来
     #: 的时候才再生成的话,路由和前端 schema.d.ts 之间的漂移没有任何东西会喊停。
@@ -69,14 +75,19 @@ def main() -> None:
         if not NODE_PORTS.exists() or NODE_PORTS.read_text(encoding="utf-8") != ports:
             print(f"{NODE_PORTS} 已过期 —— 跑 scripts/export_openapi.py 再生成")
             stale = True
+        if not SWIFT_OPENAPI.exists() or SWIFT_OPENAPI.read_text(encoding="utf-8") != swift:
+            print(f"{SWIFT_OPENAPI} 已过期 —— 跑 scripts/export_openapi.py 再生成")
+            stale = True
         if stale:
             raise SystemExit(1)
-        print(f"{out} 和 {NODE_PORTS.name} 是最新的")
+        print(f"{out}、{NODE_PORTS.name} 和 iOS 的 {SWIFT_OPENAPI.name} 是最新的")
         return
     out.write_text(current, encoding="utf-8")
     NODE_PORTS.write_text(ports, encoding="utf-8")
+    SWIFT_OPENAPI.write_text(swift, encoding="utf-8")
     print(out)
     print(NODE_PORTS)
+    print(SWIFT_OPENAPI)
 
 
 if __name__ == "__main__":
