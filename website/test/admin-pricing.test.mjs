@@ -9,16 +9,16 @@ const consoleSource = read("src/components/admin/admin-console.tsx");
 const messages = read("src/i18n/messages.ts");
 
 /**
- * 套餐表单里的 `price_cents` 是**分**，用户输入 1990；
- * 套餐列表把同一数值格式化成人看的 `¥19.90`。两处单位不同，表头也必须跟着不同：
- * 列表写「价格」/「Price」，表单才写「价格（分）」/「Price (cents)」。
+ * 套餐列表和表单都按元展示，提交时再转回 `price_cents`；
+ * 管理员不应该在同一个页面里先看到 `¥39.90`，再被要求输入 `3990`。
  */
-test("套餐列表显示元，表单仍按分输入", () => {
+test("套餐列表和表单都按元输入", () => {
   assert.match(consoleSource, /cents \/ 100/, "列表价格没有把分换算成元");
-  assert.match(consoleSource, /<TableHead>\{copy\.price\}<\/TableHead>/, "套餐列表表头仍在说「分」");
-  assert.match(consoleSource, /<Field label=\{copy\.priceCents\}>/, "表单没有标明输入单位是分");
+  assert.match(consoleSource, /<TableHead>\{copy\.price\}<\/TableHead>/, "套餐列表表头不对");
+  assert.match(consoleSource, /<Field label=\{copy\.priceYuan\}>/, "表单没有标明输入单位是元");
+  assert.match(consoleSource, /Math\.round\(Number\(price\) \* 100\)/, "提交时没有把元转回分");
   assert.match(messages, /price: "价格"/, "中文缺少列表价格文案");
-  assert.match(messages, /priceCents: "价格（分）"/, "中文表单价格文案错了");
+  assert.match(messages, /priceYuan: "价格（元）"/, "中文表单价格文案错了");
   assert.match(messages, /price: "Price"/, "英文缺少列表价格文案");
-  assert.match(messages, /priceCents: "Price \(cents\)"/, "英文表单价格文案错了");
+  assert.match(messages, /priceYuan: "Price \(CNY\)"/, "英文表单价格文案错了");
 });

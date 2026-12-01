@@ -49,6 +49,7 @@ export const queryKeys = {
   adminModels: () => ["admin", "models"] as const,
   adminPrices: (modelId: string) => ["admin", "models", modelId, "prices"] as const,
   adminProviders: () => ["admin", "providers"] as const,
+  adminProviderModels: (providerId: string) => ["admin", "providers", providerId, "models"] as const,
   adminChannels: () => ["admin", "channels"] as const,
   adminPlans: () => ["admin", "plans"] as const,
   adminIpBans: () => ["admin", "ip-bans"] as const,

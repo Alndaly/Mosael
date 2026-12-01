@@ -59,6 +59,15 @@ export function useAdminPrices(modelId: string) {
   });
 }
 
+export function useAdminProviderModels(providerId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.adminProviderModels(providerId),
+    queryFn: async () => (await cloudAdmin.providerModels(providerId)).models,
+    enabled,
+    retry: false,
+  });
+}
+
 export function useAdminProviders() {
   return useQuery({
     queryKey: queryKeys.adminProviders(),

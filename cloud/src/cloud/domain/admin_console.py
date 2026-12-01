@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
@@ -741,11 +742,13 @@ def _channel_view(
         "model_label": model_label,
         "provider_id": channel.provider_id,
         "provider_name": provider.name,
+        "provider_enabled": provider.enabled,
         "base_url": provider.base_url,
         "upstream_model": channel.upstream_model,
         "priority": channel.priority,
         "enabled": channel.enabled,
         "cooldown_until": channel.cooldown_until.isoformat() if channel.cooldown_until else None,
+        "created_at": channel.created_at.isoformat(),
         "note": channel.note,
         "has_api_key": bool(provider.api_key_encrypted),
     }
@@ -807,7 +810,7 @@ def delete_channel(db: Session, channel_id: str) -> None:
     db.flush()
 
 
-def _plan_view(plan: CloudPlan) -> dict[str, object]:
+def _plan_view(db: Session, plan: CloudPlan) -> dict[str, object]:
     return {
         "slug": plan.slug,
         "name": plan.name,
@@ -817,12 +820,24 @@ def _plan_view(plan: CloudPlan) -> dict[str, object]:
         "on_sale": plan.on_sale,
         "price_cents": plan.price_cents,
         "currency": plan.currency,
+        "active_subscriptions": int(
+            db.scalar(
+                select(func.count())
+                .select_from(CloudSubscription)
+                .where(
+                    CloudSubscription.plan_id == plan.id,
+                    CloudSubscription.status == "active",
+                    CloudSubscription.ends_at > now(),
+                )
+            )
+            or 0
+        ),
     }
 
 
 def list_plans(db: Session) -> list[dict[str, object]]:
     return [
-        _plan_view(one)
+        _plan_view(db, one)
         for one in db.scalars(select(CloudPlan).where(CloudPlan.deleted_at.is_(None)).order_by(CloudPlan.slug)).all()
     ]
 
@@ -841,7 +856,7 @@ def create_plan(db: Session, *, slug: str, name: str, period: str, monthly_credi
     )
     db.add(plan)
     db.flush()
-    return _plan_view(plan)
+    return _plan_view(db, plan)
 
 
 def update_plan(db: Session, slug: str, *, name: str, period: str, monthly_credits: int, credit_ttl_days: int, on_sale: bool, price_cents: int | None) -> dict[str, object]:
@@ -855,7 +870,7 @@ def update_plan(db: Session, slug: str, *, name: str, period: str, monthly_credi
     plan.on_sale = on_sale
     plan.price_cents = price_cents
     db.flush()
-    return _plan_view(plan)
+    return _plan_view(db, plan)
 
 
 def list_audit(db: Session, *, limit: int = 100) -> list[dict[str, object]]:
@@ -933,6 +948,192 @@ def test_channel(
         "input_tokens": usage.input_tokens if usage else None,
         "output_tokens": usage.output_tokens if usage else None,
     }
+
+
+def test_provider(
+    db: Session,
+    config: CloudConfig,
+    provider_id: str,
+    *,
+    transport: httpx2.BaseTransport | None = None,
+) -> dict[str, object]:
+    """测供应商本身,不要求先有通道:OpenAI 兼容端点打 `/models`,ComfyUI 打 `/system_stats`。"""
+    provider = db.get(CloudUpstreamProvider, provider_id)
+    if provider is None:
+        raise CloudError(404, "provider_not_found")
+    started = time.monotonic()
+    api_key = unseal(config, provider.api_key_encrypted)
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    base = provider.base_url.rstrip("/")
+    path = "/system_stats" if provider.adapter == "comfyui" else "/models"
+    try:
+        with httpx2.Client(transport=transport, timeout=10.0) as client:
+            response = client.get(base + path, headers=headers)
+            status = response.status_code
+            text = response.text
+    except httpx2.TransportError as exc:
+        return {
+            "ok": False,
+            "status": 502,
+            "detail": type(exc).__name__,
+            "retryable": True,
+            "latency_ms": int((time.monotonic() - started) * 1000),
+        }
+    detail = "" if status == 200 else " ".join(text.split())[:300]
+    models_count: int | None = None
+    if status == 200 and provider.adapter != "comfyui":
+        try:
+            payload = json.loads(text)
+            data = payload.get("data") if isinstance(payload, dict) else None
+            models_count = len(data) if isinstance(data, list) else None
+        except ValueError:
+            pass
+    return {
+        "ok": status == 200,
+        "status": status,
+        "detail": detail,
+        "retryable": status == 429 or status >= 500,
+        "latency_ms": int((time.monotonic() - started) * 1000),
+        "models_count": models_count,
+    }
+
+
+def _suggested_tokens(per_token: object) -> int:
+    """把上游的 USD/token 报价折成零售积分/1k,按 2.8 倍和 ¥7.1/$ 保守取整。"""
+    try:
+        price = float(per_token or 0)
+    except (TypeError, ValueError):
+        price = 0.0
+    return max(1, math.ceil(price * 1000 * 7.1 / 0.01 * 2.8))
+
+
+def list_provider_models(
+    db: Session,
+    config: CloudConfig,
+    provider_id: str,
+    *,
+    transport: httpx2.BaseTransport | None = None,
+) -> dict[str, object]:
+    """列出上游 `/models`;同时给每个模型一个零售积分建议和“是否已导入”。"""
+    provider = db.get(CloudUpstreamProvider, provider_id)
+    if provider is None:
+        raise CloudError(404, "provider_not_found")
+    if provider.adapter != "openai":
+        raise CloudError(422, "provider_not_openai")
+    api_key = unseal(config, provider.api_key_encrypted)
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    try:
+        with httpx2.Client(transport=transport, timeout=20.0) as client:
+            response = client.get(provider.base_url.rstrip("/") + "/models", headers=headers)
+            text = response.text
+            status = response.status_code
+    except httpx2.TransportError as exc:
+        raise CloudError(502, "upstream_unavailable", detail=type(exc).__name__) from exc
+    if status >= 400:
+        raise CloudError(502, "upstream_rejected", status=status, detail=" ".join(text.split())[:300])
+    try:
+        payload = json.loads(text)
+    except ValueError as exc:
+        raise CloudError(502, "upstream_bad_response") from exc
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, list):
+        raise CloudError(502, "upstream_bad_response")
+    imported = set(
+        db.scalars(
+            select(CloudUpstreamChannel.upstream_model).where(CloudUpstreamChannel.provider_id == provider.id)
+        ).all()
+    )
+    models = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        upstream_id = item.get("id")
+        if not isinstance(upstream_id, str) or not upstream_id:
+            continue
+        pricing = item.get("pricing") if isinstance(item.get("pricing"), dict) else {}
+        label = item.get("display_name") or item.get("magpie_label") or upstream_id
+        models.append({
+            "id": upstream_id,
+            "label": str(label)[:80],
+            "context_length": item.get("context_length"),
+            "max_output_tokens": item.get("max_output_tokens"),
+            "modalities": item.get("modalities"),
+            "tool_call": bool(item.get("tool_call")),
+            "reasoning": bool(item.get("reasoning")),
+            "pricing": {
+                "prompt": pricing.get("prompt"),
+                "completion": pricing.get("completion"),
+            },
+            "suggested_input": _suggested_tokens(pricing.get("prompt")),
+            "suggested_output": _suggested_tokens(pricing.get("completion")),
+            "imported": upstream_id in imported,
+        })
+    return {"models": models}
+
+
+def import_provider_models(
+    db: Session,
+    provider_id: str,
+    models: list[dict[str, object]],
+) -> dict[str, int]:
+    """把选中的上游模型补成模型、价格和通道。按 upstream id 去重,不覆盖已有价格。"""
+    provider = db.get(CloudUpstreamProvider, provider_id)
+    if provider is None:
+        raise CloudError(404, "provider_not_found")
+    if provider.adapter != "openai":
+        raise CloudError(422, "provider_not_openai")
+    created = reused = channels = skipped = 0
+    at = now()
+    sort_order = int(db.scalar(select(func.max(CloudGatewayModel.sort_order))) or 0)
+    for item in models:
+        upstream = str(item.get("id") or "").strip()
+        label = str(item.get("label") or upstream).strip()[:80]
+        if not upstream or not label:
+            skipped += 1
+            continue
+        exists = db.scalar(
+            select(CloudUpstreamChannel).where(
+                CloudUpstreamChannel.provider_id == provider.id,
+                CloudUpstreamChannel.upstream_model == upstream,
+            )
+        )
+        if exists is not None:
+            skipped += 1
+            continue
+        model = db.scalar(select(CloudGatewayModel).where(CloudGatewayModel.label == label))
+        if model is None:
+            sort_order += 1
+            model = catalog.upsert_model(
+                db,
+                model_id=new_id(),
+                label=label,
+                interaction="stream",
+                capability={"max_output_tokens": int(item.get("max_output_tokens") or 32768)},
+                enabled=True,
+                sort_order=sort_order,
+            )
+            created += 1
+            priority = 0
+        else:
+            reused += 1
+            priority = 10
+        components = {
+            "token_input": max(0, int(item.get("token_input") or 0)),
+            "token_output": max(0, int(item.get("token_output") or 0)),
+        }
+        current = catalog.current_price(db, model.id, at=at)
+        if current is None:
+            catalog.add_price_components(db, model_id=model.id, components=components, effective_from=at)
+        catalog.add_channel(
+            db,
+            model_id=model.id,
+            provider_id=provider.id,
+            upstream_model=upstream,
+            priority=priority,
+            note="从上游 /models 导入",
+        )
+        channels += 1
+    return {"created": created, "reused": reused, "channels": channels, "skipped": skipped}
 
 
 def _test_comfyui(

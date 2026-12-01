@@ -132,8 +132,11 @@ test("③ ui/ 下补齐 shadcn 组件;select.tsx 是 radix-ui 的 Select,不是 
     assert.match(source, /dark:/, `${name} 没写深色档样式`);
   }
 
-  // 没用到 checkbox,就不为了「凑齐」加一个死组件。
-  assert.equal(exists("src/components/ui/checkbox.tsx"), false, "没有用到 checkbox,不该新增");
+  // 管理台的“从上游模型导入”需要多选，使用 Radix Checkbox，不用手写 input[type=checkbox]。
+  assert.ok(exists("src/components/ui/checkbox.tsx"), "缺少 shadcn Checkbox");
+  const checkbox = read("src/components/ui/checkbox.tsx");
+  assert.match(checkbox, /from "radix-ui"/, "checkbox 没基于 radix-ui");
+  assert.match(checkbox, /Checkbox as CheckboxPrimitive/, "checkbox 没从 radix-ui 取 Checkbox 原子");
   assert.equal(packageJson.dependencies["@testing-library/react"], undefined, "官网不该为了测试新增运行依赖");
   assert.equal(packageJson.devDependencies?.jsdom, undefined, "官网不该为了测试新增 jsdom 依赖");
   assert.ok(packageJson.dependencies["radix-ui"], "radix-ui 不该从依赖里消失");

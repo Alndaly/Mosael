@@ -574,11 +574,13 @@ export type AdminChannel = {
   model_label: string;
   provider_id: string;
   provider_name: string;
+  provider_enabled: boolean;
   base_url: string;
   upstream_model: string;
   priority: number;
   enabled: boolean;
   cooldown_until: string | null;
+  created_at: string;
   note: string;
   has_api_key: boolean;
 };
@@ -598,6 +600,7 @@ export type AdminPlan = {
   on_sale: boolean;
   price_cents: number | null;
   currency: string;
+  active_subscriptions: number;
 };
 
 export type AdminOrder = {
@@ -649,6 +652,29 @@ export type AdminChannelTest = {
   upstream_model?: string;
   input_tokens?: number | null;
   output_tokens?: number | null;
+  models_count?: number | null;
+};
+
+export type AdminUpstreamModel = {
+  id: string;
+  label: string;
+  context_length: number | null;
+  max_output_tokens: number | null;
+  modalities: Record<string, unknown> | null;
+  tool_call: boolean;
+  reasoning: boolean;
+  pricing: { prompt: string | null; completion: string | null };
+  suggested_input: number;
+  suggested_output: number;
+  imported: boolean;
+};
+
+export type AdminImportModel = {
+  id: string;
+  label: string;
+  max_output_tokens?: number | null;
+  token_input: number;
+  token_output: number;
 };
 
 export type AdminModelInput = {
@@ -760,10 +786,19 @@ export const cloudAdmin = {
     request<void>(`/admin/channels/${encodeURIComponent(id)}`, { method: "DELETE" }),
   testChannel: (id: string) =>
     request<{ result: AdminChannelTest }>(`/admin/channels/${encodeURIComponent(id)}/test`, { method: "POST" }),
+  testProvider: (id: string) =>
+    request<{ result: AdminChannelTest }>(`/admin/providers/${encodeURIComponent(id)}/test`, { method: "POST" }),
+  providerModels: (id: string) =>
+    request<{ models: AdminUpstreamModel[] }>(`/admin/providers/${encodeURIComponent(id)}/models`),
+  importProviderModels: (id: string, models: AdminImportModel[]) =>
+    request<{ result: { created: number; reused: number; channels: number; skipped: number } }>(
+      `/admin/providers/${encodeURIComponent(id)}/models/import`,
+      { method: "POST", body: JSON.stringify({ models }) },
+    ),
   plans: () => request<{ plans: AdminPlan[] }>("/admin/plans"),
-  createPlan: (body: Omit<AdminPlan, "currency">) =>
+  createPlan: (body: Omit<AdminPlan, "currency" | "active_subscriptions">) =>
     request<{ plan: AdminPlan }>("/admin/plans", { method: "POST", body: JSON.stringify(body) }),
-  updatePlan: (slug: string, body: Omit<AdminPlan, "slug" | "currency">) =>
+  updatePlan: (slug: string, body: Omit<AdminPlan, "slug" | "currency" | "active_subscriptions">) =>
     request<{ plan: AdminPlan }>(`/admin/plans/${encodeURIComponent(slug)}`, {
       method: "PATCH",
       body: JSON.stringify(body),

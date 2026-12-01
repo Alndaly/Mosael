@@ -16,6 +16,7 @@ from cloud.api.admin_schemas import (
     IpBanIn,
     ChannelPatch,
     GiftIn,
+    ImportModelsIn,
     ModelIn,
     ModelPatch,
     PlanIn,
@@ -324,6 +325,53 @@ def admin_delete_provider(provider_id: str, actor: CurrentAdmin, db: DbSession) 
     audit.record(db, actor=actor, action="provider.delete", target_type="provider", target_id=provider_id)
     db.commit()
     return Response(status_code=204)
+
+
+@router.post("/admin/providers/{provider_id}/test")
+def admin_test_provider(
+    provider_id: str, actor: CurrentAdmin, request: Request, config: CurrentConfig, db: DbSession
+) -> dict[str, object]:
+    result = admin_console.test_provider(
+        db, config, provider_id, transport=request.app.state.upstream_transport
+    )
+    audit.record(
+        db,
+        actor=actor,
+        action="provider.test",
+        target_type="provider",
+        target_id=provider_id,
+        detail={"ok": result["ok"], "status": result["status"]},
+    )
+    db.commit()
+    return {"result": result}
+
+
+@router.get("/admin/providers/{provider_id}/models")
+def admin_provider_models(
+    provider_id: str, request: Request, config: CurrentConfig, db: DbSession
+) -> dict[str, object]:
+    return admin_console.list_provider_models(
+        db, config, provider_id, transport=request.app.state.upstream_transport
+    )
+
+
+@router.post("/admin/providers/{provider_id}/models/import")
+def admin_import_provider_models(
+    provider_id: str, body: ImportModelsIn, actor: CurrentAdmin, db: DbSession
+) -> dict[str, object]:
+    result = admin_console.import_provider_models(
+        db, provider_id, [one.model_dump() for one in body.models]
+    )
+    audit.record(
+        db,
+        actor=actor,
+        action="provider.import_models",
+        target_type="provider",
+        target_id=provider_id,
+        detail=result,
+    )
+    db.commit()
+    return {"result": result}
 
 
 @router.get("/admin/channels")

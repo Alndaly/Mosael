@@ -11,7 +11,16 @@ from sqlalchemy import select
 
 from cloud.domain import admin_console
 from cloud.domain import roles as role_admin
-from cloud.models import CloudGatewayCall, CloudGatewayModel, CloudOrder, CloudPlan, CloudUser, now
+from cloud.models import (
+    CloudGatewayCall,
+    CloudGatewayModel,
+    CloudOrder,
+    CloudPlan,
+    CloudUpstreamChannel,
+    CloudUpstreamProvider,
+    CloudUser,
+    now,
+)
 from conftest import PASSWORD, api, login, signup
 
 
@@ -106,6 +115,62 @@ def test_admin_can_gift_credits_and_subscribe(client):
     assert subscribed.status_code == 200, subscribed.text
     assert subscribed.json()["user"]["subscription"]["plan"] == "pro"
     assert subscribed.json()["user"]["credits"] > 100
+    plans = client.get(api("/admin/plans")).json()["plans"]
+    assert next(one for one in plans if one["slug"] == "pro")["active_subscriptions"] == 1
+
+
+def test_admin_can_test_provider_and_import_upstream_models(client):
+    make_admin(client)
+    with client.app.state.db.session() as db:
+        provider = CloudUpstreamProvider(
+            name="Local gateway",
+            adapter="openai",
+            base_url="https://gateway.example/v1",
+            api_key_encrypted="",
+            config={},
+        )
+        db.add(provider)
+        db.commit()
+        provider_id = provider.id
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        assert str(request.url) == "https://gateway.example/v1/models"
+        return httpx2.Response(200, json={"data": [{
+            "id": "local/chat",
+            "display_name": "Local Chat",
+            "context_length": 32000,
+            "max_output_tokens": 4096,
+            "pricing": {"prompt": "0.0000001", "completion": "0.0000004"},
+        }]})
+
+    with client.app.state.db.session() as db:
+        tested = admin_console.test_provider(
+            db, client.app.state.config, provider_id, transport=httpx2.MockTransport(handler)
+        )
+        assert tested["ok"] is True
+        assert tested["models_count"] == 1
+
+        listed = admin_console.list_provider_models(
+            db, client.app.state.config, provider_id, transport=httpx2.MockTransport(handler)
+        )["models"]
+        assert listed[0]["id"] == "local/chat"
+        assert listed[0]["imported"] is False
+        assert listed[0]["suggested_input"] >= 1
+
+        report = admin_console.import_provider_models(db, provider_id, [{
+            "id": "local/chat",
+            "label": "Local Chat",
+            "max_output_tokens": 4096,
+            "token_input": 1,
+            "token_output": 3,
+        }])
+        db.commit()
+        assert report == {"created": 1, "reused": 0, "channels": 1, "skipped": 0}
+        model = db.scalar(select(CloudGatewayModel).where(CloudGatewayModel.label == "Local Chat"))
+        assert model is not None
+        channel = db.scalar(select(CloudUpstreamChannel).where(CloudUpstreamChannel.provider_id == provider_id))
+        assert channel is not None
+        assert channel.upstream_model == "local/chat"
 
 
 def test_admin_can_build_a_model_catalog_and_price(client):

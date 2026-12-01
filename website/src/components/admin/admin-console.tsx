@@ -19,12 +19,13 @@ import { Select, SelectContent, SelectItem as RadixSelectItem, SelectValue } fro
 import { Select as SelectPrimitive } from "radix-ui";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { toast } from "sonner";
 import { LocaleSwitch } from "@/components/locale-switch";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Activity, Ban, Boxes, Cable, ChevronDown, CreditCard, LayoutDashboard, Loader2, LogOut, Menu, Plus, ScrollText, Server, Trash2, Users } from "lucide-react";
+import { Activity, Ban, Boxes, Cable, ChevronDown, Copy, CreditCard, LayoutDashboard, Loader2, LogOut, Menu, Plus, ScrollText, Server, Trash2, Users } from "lucide-react";
 import { reservationFromRows, rowsFromCapability, type ReservationRow } from "@/components/admin/model-reservation";
 import type { Locale } from "@/i18n/config";
 import type { Messages } from "@/i18n/messages";
@@ -39,6 +40,7 @@ import {
   useAdminOverview,
   useAdminPlans,
   useAdminPrices,
+  useAdminProviderModels,
   useAdminProviders,
   useAdminUsage,
   useAdminUsers,
@@ -55,9 +57,11 @@ import {
   type AdminChannel,
   type AdminIpBan,
   type AdminModel,
+  type AdminImportModel,
   type AdminOrder,
   type AdminPlan,
   type AdminProvider,
+  type AdminUpstreamModel,
   type AdminUsage,
   type AdminUser,
   type CloudUser,
@@ -90,12 +94,6 @@ function modelReasonLabel(reason: string, copy: Messages["admin"]): string {
   return reason;
 }
 
-function periodLabel(period: AdminPlan["period"], copy: Messages["admin"]): string {
-  if (period === "month") return copy.month;
-  if (period === "quarter") return copy.quarter;
-  return copy.year;
-}
-
 function orderStatusLabel(status: string, copy: Messages["admin"]): string {
   if (status === "pending") return copy.statusPending;
   if (status === "paid") return copy.statusPaid;
@@ -119,6 +117,68 @@ function protocolLabel(adapter: string, copy: Messages["admin"]): string {
     wan: copy.adapterWan,
   };
   return labels[adapter] ?? adapter;
+}
+
+function priceText(components: Record<string, number>, copy: Messages["admin"]): string {
+  return Object.entries(components)
+    .map(([unit, value]) => `${value} ${copy.creditUnit}/${priceUnitLabel(unit, copy)}`)
+    .join(" · ");
+}
+
+function planCreditsText(plan: AdminPlan, copy: Messages["admin"]): string {
+  const months = plan.period === "month" ? 1 : plan.period === "quarter" ? 3 : 12;
+  if (months === 1) return `${plan.monthly_credits} · ${copy.month}`;
+  return `${plan.monthly_credits} / ${copy.month} · ${copy.annualTotal.replace("{credits}", (plan.monthly_credits * months).toLocaleString())}`;
+}
+
+function channelCooling(channel: AdminChannel): boolean {
+  return Boolean(channel.cooldown_until && new Date(channel.cooldown_until).getTime() > Date.now());
+}
+
+function modelKindLabel(model: AdminModel, copy: Messages["admin"]): string {
+  if (model.interaction === "stream") return copy.interactionStream;
+  const kind = model.capability.kind;
+  if (kind === "video") return copy.kindVideo;
+  if (kind === "audio") return copy.kindAudio;
+  return copy.kindImage;
+}
+
+function CopyValue({ value, copy, className }: { value: string; copy: Messages["admin"]; className?: string }) {
+  const copyValue = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(copy.copied);
+    } catch {
+      toast.error(copy.error);
+    }
+  };
+  return (
+    <span className={cn("inline-flex min-w-0 items-center gap-1", className)}>
+      <span className="truncate" title={value}>{value}</span>
+      <button type="button" className="shrink-0 rounded p-0.5 hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label={copy.copyId} title={copy.copyId} onClick={() => void copyValue()}>
+        <Copy className="size-3" aria-hidden />
+      </button>
+    </span>
+  );
+}
+
+function Identifier({ value, copy, className }: { value: string; copy: Messages["admin"]; className?: string }) {
+  const copyValue = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(copy.copied);
+    } catch {
+      toast.error(copy.error);
+    }
+  };
+  return (
+    <span className={cn("inline-flex min-w-0 items-center gap-1 font-mono text-[10px] text-muted-foreground", className)}>
+      <code className="truncate" title={value}>{value.length > 18 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value}</code>
+      <button type="button" className="shrink-0 rounded p-0.5 hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label={copy.copyId} title={copy.copyId} onClick={() => void copyValue()}>
+        <Copy className="size-3" aria-hidden />
+      </button>
+    </span>
+  );
 }
 
 function auditTargetLabel(target: string, copy: Messages["admin"]): string {
@@ -518,7 +578,7 @@ function UsersPanel({ copy, locale, users, plans, onChanged, onFailure }: {
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <CardTitle>{copy.users}</CardTitle>
           <div className="flex min-w-0 flex-1 gap-2">
-            <AInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.searchUsers} className="min-w-0 flex-1" />
+            <AInput value={query} onChange={(event) => { setQuery(event.target.value); setFound(null); }} placeholder={copy.searchUsers} className="min-w-0 flex-1" />
             <AButton variant="outline" onClick={() => void search()} loading={searching}>{copy.search}</AButton>
           </div>
         </CardHeader>
@@ -793,7 +853,11 @@ function ModelsPanel({ copy, locale, models, onChanged, onFailure }: {
   const [dialog, setDialog] = useState<{ model: AdminModel | null } | null>(null);
   const [priceFor, setPriceFor] = useState<AdminModel | null>(null);
   const [deleting, setDeleting] = useState<AdminModel | null>(null);
+  const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const visible = query.trim()
+    ? models.filter((model) => `${model.display_label} ${model.label} ${model.id}`.toLowerCase().includes(query.trim().toLowerCase()))
+    : models;
   const remove = async () => {
     if (!deleting) return;
     setBusy(true);
@@ -812,18 +876,25 @@ function ModelsPanel({ copy, locale, models, onChanged, onFailure }: {
       <Card className="bg-card/60 ring-border">
         <CardHeader className="flex flex-row items-center justify-between"><CardTitle>{copy.tabModels}</CardTitle><AButton onClick={() => setDialog({ model: null })}>{copy.addModel}</AButton></CardHeader>
         <CardContent>
-          <Table><TableHeader><TableRow><TableHead>{copy.label}</TableHead><TableHead>{copy.currentPrice}</TableHead><TableHead>{copy.channelsCount}</TableHead><TableHead>{copy.listed}</TableHead><TableHead /></TableRow></TableHeader>
-            <TableBody>{models.map((model) => (
+          <div className="mb-3">
+            <AInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.searchModels} className="w-full" />
+          </div>
+          <Table><TableHeader><TableRow><TableHead>{copy.label}</TableHead><TableHead>{copy.currentPrice}</TableHead><TableHead>{copy.channelsActive}</TableHead><TableHead>{copy.listed}</TableHead><TableHead /></TableRow></TableHeader>
+            <TableBody>{visible.map((model) => (
               <TableRow key={model.id}>
-                <TableCell><strong className="block">{model.display_label}</strong><span className="text-xs text-muted-foreground">{model.interaction === "job" ? copy.interactionJob : `${model.max_output_tokens} token`}</span></TableCell>
-                <TableCell>{model.current_price ? JSON.stringify(model.current_price.components) : copy.noPrice}</TableCell>
+                <TableCell>
+                  <strong className="block">{model.display_label}</strong>
+                  <span className="block text-xs text-muted-foreground">{modelKindLabel(model, copy)}{model.interaction === "stream" ? ` · ${model.max_output_tokens} token` : ""}</span>
+                  <Identifier value={model.id} copy={copy} className="mt-0.5" />
+                </TableCell>
+                <TableCell>{model.current_price ? priceText(model.current_price.components, copy) : copy.noPrice}</TableCell>
                 <TableCell>{model.active_channel_count}/{model.channel_count}</TableCell>
                 <TableCell><Badge variant={model.listed ? "default" : "secondary"}>{model.listed ? copy.listed : model.not_listed_reasons.map((reason) => modelReasonLabel(reason, copy)).join(", ")}</Badge></TableCell>
                 <TableCell className="text-right"><div className="flex justify-end gap-2"><AButton size="sm" variant="outline" onClick={() => setDialog({ model })}>{copy.edit}</AButton><AButton size="sm" variant="outline" onClick={() => setPriceFor(model)}>{model.current_price ? copy.priceHistory : copy.addPrice}</AButton><AButton size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleting(model)}>{copy.delete}</AButton></div></TableCell>
               </TableRow>
             ))}</TableBody>
           </Table>
-          {models.length === 0 && <Empty>{copy.noModels}</Empty>}
+          {visible.length === 0 && <Empty>{copy.noModels}</Empty>}
         </CardContent>
       </Card>
       {dialog && <ModelDialog copy={copy} model={dialog.model} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); onChanged(); }} onFailure={onFailure} />}
@@ -919,7 +990,7 @@ function ModelDialog({ copy, model, onClose, onSaved, onFailure }: {
         ? "video"
         : "image";
   const [kind, setKind] = useState<"image" | "video" | "audio">(inferredKind);
-  const [max, setMax] = useState(String(model?.max_output_tokens ?? 8000));
+  const [max, setMax] = useState(String(model?.max_output_tokens ?? 32768));
   const [reservation, setReservation] = useState<ReservationRow[]>(() => rowsFromCapability(model?.capability ?? {}));
   const [sort, setSort] = useState(String(model?.sort_order ?? 0));
   const [enabled, setEnabled] = useState(model?.enabled ?? true);
@@ -964,6 +1035,7 @@ function ModelDialog({ copy, model, onClose, onSaved, onFailure }: {
             <ReservationFields copy={copy} rows={reservation} onChange={setReservation} />
           )}
           <Field label={copy.sort}><AInput value={sort} onChange={(event) => setSort(event.target.value)} /></Field>
+          <p className="m-0 -mt-2 text-xs leading-5 text-muted-foreground">{copy.sortHint}</p>
           <div className="flex items-center justify-between gap-4 py-1">
             <span className="text-sm font-medium">{copy.enabled}</span>
             <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={copy.enabled} />
@@ -1005,7 +1077,7 @@ function PriceDialog({ copy, locale, model, onClose, onSaved, onFailure }: {
   const units = priceUnitsOf(model);
   const [rows, setRows] = useState<PriceRow[]>(() => units.map((unit) => ({
     unit,
-    amount: String(model.current_price?.components[unit] ?? (unit === "token_input" ? 2 : unit === "token_output" ? 8 : 1)),
+    amount: String(model.current_price?.components[unit] ?? (unit === "token_input" ? 1 : unit === "token_output" ? 3 : 1)),
   })));
   const [from, setFrom] = useState("");
   const [saving, setSaving] = useState(false);
@@ -1027,8 +1099,8 @@ function PriceDialog({ copy, locale, model, onClose, onSaved, onFailure }: {
             {prices.isPending ? (
               <output className="m-0 block text-sm text-muted-foreground">{copy.loading}</output>
             ) : prices.data?.length ? (
-              <Table><TableHeader><TableRow><TableHead>{copy.effectiveAt}</TableHead><TableHead>{copy.components}</TableHead></TableRow></TableHeader>
-                <TableBody>{prices.data.map((price) => <TableRow key={price.effective_from}><TableCell>{new Date(price.effective_from).toLocaleString(locale === "zh" ? "zh-CN" : "en")}</TableCell><TableCell><code className="font-mono text-xs">{JSON.stringify(price.components)}</code></TableCell></TableRow>)}</TableBody>
+              <Table><TableHeader><TableRow><TableHead>{copy.effectiveAt}</TableHead><TableHead>{copy.components}</TableHead><TableHead>{copy.currentChannel}</TableHead></TableRow></TableHeader>
+                <TableBody>{prices.data.map((price, index) => <TableRow key={price.effective_from}><TableCell>{new Date(price.effective_from).toLocaleString(locale === "zh" ? "zh-CN" : "en")}</TableCell><TableCell>{priceText(price.components, copy)}</TableCell><TableCell>{index === 0 ? <Badge>{copy.currentChannel}</Badge> : "—"}</TableCell></TableRow>)}</TableBody>
               </Table>
             ) : (
               <p className="m-0 text-sm text-muted-foreground">{copy.noPriceHistory}</p>
@@ -1057,7 +1129,8 @@ function PriceDialog({ copy, locale, model, onClose, onSaved, onFailure }: {
               </div>
             )}
             <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.priceUnitsHint}</p>
-            <Field label={copy.effectiveFrom}><AInput value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
+            <Field label={copy.effectiveFrom}><AInput value={from} onChange={(event) => setFrom(event.target.value)} placeholder="2026-12-01T12:00:00Z" /></Field>
+            <p className="m-0 -mt-2 text-xs leading-5 text-muted-foreground">{copy.effectiveHint}</p>
           </div>
         </div>
         <DialogFooter><DialogClose asChild><AButton variant="ghost">{copy.cancel}</AButton></DialogClose><AButton onClick={() => void submit()} loading={saving} disabled={rows.length === 0}>{copy.addPrice}</AButton></DialogFooter>
@@ -1071,7 +1144,28 @@ function ProvidersPanel({ copy, providers, onChanged, onFailure }: {
 }) {
   const [dialog, setDialog] = useState<{ provider: AdminProvider | null } | null>(null);
   const [deleting, setDeleting] = useState<AdminProvider | null>(null);
+  const [modelsFor, setModelsFor] = useState<AdminProvider | null>(null);
+  const [testing, setTesting] = useState("");
+  const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const visible = query.trim()
+    ? providers.filter((provider) => `${provider.name} ${provider.base_url} ${provider.adapter}`.toLowerCase().includes(query.trim().toLowerCase()))
+    : providers;
+  const test = async (provider: AdminProvider) => {
+    setTesting(provider.id);
+    try {
+      const result = (await cloudAdmin.testProvider(provider.id)).result;
+      if (result.ok) {
+        toast.success(copy.testOk, { description: `${provider.name} · ${result.status}${result.models_count != null ? ` · ${result.models_count} models` : ""}` });
+      } else {
+        toast.error(copy.testFailed, { description: `${result.status}${result.detail ? ` · ${result.detail}` : ""}` });
+      }
+    } catch (failure) {
+      onFailure(failure);
+    } finally {
+      setTesting("");
+    }
+  };
   const remove = async () => {
     if (!deleting) return;
     setBusy(true);
@@ -1090,23 +1184,127 @@ function ProvidersPanel({ copy, providers, onChanged, onFailure }: {
       <Card className="bg-card/60 ring-border">
         <CardHeader className="flex flex-row items-center justify-between"><CardTitle>{copy.tabProviders}</CardTitle><AButton onClick={() => setDialog({ provider: null })}>{copy.addProvider}</AButton></CardHeader>
         <CardContent>
+          <div className="mb-3">
+            <AInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.searchProviders} className="w-full" />
+          </div>
           <Table><TableHeader><TableRow><TableHead>{copy.providerName}</TableHead><TableHead>{copy.baseUrl}</TableHead><TableHead>{copy.apiKey}</TableHead><TableHead>{copy.enabled}</TableHead><TableHead /></TableRow></TableHeader>
-            <TableBody>{providers.map((provider) => (
+            <TableBody>{visible.map((provider) => (
               <TableRow key={provider.id}>
-                <TableCell><strong className="block">{provider.name}</strong><span className="text-xs text-muted-foreground">{protocolLabel(provider.adapter, copy)}</span></TableCell>
-                <TableCell className="max-w-72 truncate">{provider.base_url}</TableCell>
+                <TableCell><strong className="block">{provider.name}</strong><span className="text-xs text-muted-foreground">{protocolLabel(provider.adapter, copy)}</span><Identifier value={provider.id} copy={copy} className="mt-0.5" /></TableCell>
+                <TableCell><CopyValue value={provider.base_url} copy={copy} className="max-w-72 text-xs" /></TableCell>
                 <TableCell>{provider.has_api_key ? copy.hasKey : "—"}</TableCell>
                 <TableCell><ProviderEnabledSwitch copy={copy} provider={provider} onChanged={onChanged} onFailure={onFailure} /></TableCell>
-                <TableCell className="text-right"><div className="flex justify-end gap-2"><AButton size="sm" variant="outline" onClick={() => setDialog({ provider })}>{copy.edit}</AButton><AButton size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleting(provider)}>{copy.delete}</AButton></div></TableCell>
+                <TableCell className="text-right"><div className="flex flex-wrap justify-end gap-2">{(provider.adapter === "openai" || provider.adapter === "comfyui") && <AButton size="sm" variant="outline" onClick={() => void test(provider)} loading={testing === provider.id} disabled={Boolean(testing)}>{copy.testChannel}</AButton>}{provider.adapter === "openai" && <AButton size="sm" variant="outline" onClick={() => setModelsFor(provider)}>{copy.upstreamModels}</AButton>}<AButton size="sm" variant="outline" onClick={() => setDialog({ provider })}>{copy.edit}</AButton><AButton size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleting(provider)}>{copy.delete}</AButton></div></TableCell>
               </TableRow>
             ))}</TableBody>
           </Table>
-          {providers.length === 0 && <Empty>{copy.noProviders}</Empty>}
+          {visible.length === 0 && <Empty>{copy.noProviders}</Empty>}
         </CardContent>
       </Card>
       {dialog && <ProviderDialog copy={copy} provider={dialog.provider} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); onChanged(); }} onFailure={onFailure} />}
+      {modelsFor && <UpstreamModelsDialog copy={copy} provider={modelsFor} onClose={() => setModelsFor(null)} onChanged={onChanged} onFailure={onFailure} />}
       {deleting && <DeleteResourceDialog copy={copy} title={copy.deleteProvider} description={copy.deleteProviderConfirm} busy={busy} onClose={() => setDeleting(null)} onConfirm={() => void remove()} />}
     </>
+  );
+}
+
+function UpstreamModelsDialog({ copy, provider, onClose, onChanged, onFailure }: {
+  copy: Messages["admin"];
+  provider: AdminProvider;
+  onClose: () => void;
+  onChanged: () => void;
+  onFailure: (failure: unknown) => void;
+}) {
+  const modelsQuery = useAdminProviderModels(provider.id);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [rates, setRates] = useState<Record<string, { input: string; output: string }>>({});
+  const [saving, setSaving] = useState(false);
+  const models = modelsQuery.data ?? [];
+  const visible = query.trim()
+    ? models.filter((model) => `${model.label} ${model.id}`.toLowerCase().includes(query.trim().toLowerCase()))
+    : models;
+  const chosen = models.filter((model) => selected[model.id] && !model.imported);
+  const toggle = (model: AdminUpstreamModel, checked: boolean) => {
+    setSelected((current) => ({ ...current, [model.id]: checked }));
+    if (checked) {
+      setRates((current) => current[model.id] ? current : {
+        ...current,
+        [model.id]: { input: String(model.suggested_input), output: String(model.suggested_output) },
+      });
+    }
+  };
+  const rate = (model: AdminUpstreamModel) => rates[model.id] ?? { input: String(model.suggested_input), output: String(model.suggested_output) };
+  const setRate = (model: AdminUpstreamModel, key: "input" | "output", value: string) => {
+    setRates((current) => ({ ...current, [model.id]: { ...rate(model), [key]: value } }));
+  };
+  const importSelected = async () => {
+    if (chosen.length === 0) return;
+    setSaving(true);
+    try {
+      const payload: AdminImportModel[] = chosen.map((model) => ({
+        id: model.id,
+        label: model.label,
+        max_output_tokens: model.max_output_tokens,
+        token_input: Number(rate(model).input),
+        token_output: Number(rate(model).output),
+      }));
+      const result = (await cloudAdmin.importProviderModels(provider.id, payload)).result;
+      toast.success(copy.importResult
+        .replace("{created}", String(result.created))
+        .replace("{reused}", String(result.reused))
+        .replace("{channels}", String(result.channels))
+        .replace("{skipped}", String(result.skipped)));
+      onChanged();
+      onClose();
+    } catch (failure) {
+      onFailure(failure);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
+      <ADialogContent className="w-[min(64rem,calc(100vw-2rem))]">
+        <DialogHeader>
+          <DialogTitle>{copy.upstreamModels} · {provider.name}</DialogTitle>
+          <DialogDescription>{copy.upstreamModelsHint}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <AInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.searchUpstream} className="w-full" />
+          {modelsQuery.isPending ? (
+            <p className="m-0 py-8 text-center text-sm text-muted-foreground">{copy.loading}</p>
+          ) : modelsQuery.isError ? (
+            <p className="m-0 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{copy.error}</p>
+          ) : (
+            <div className="max-h-[55vh] overflow-y-auto rounded-md border border-border">
+              <Table>
+                <TableHeader><TableRow><TableHead className="w-10" /><TableHead>{copy.label}</TableHead><TableHead>{copy.contextWindow}</TableHead><TableHead>{copy.maxOutput}</TableHead><TableHead>{copy.suggestedInput}</TableHead><TableHead>{copy.suggestedOutput}</TableHead></TableRow></TableHeader>
+                <TableBody>{visible.map((model) => {
+                  const values = rate(model);
+                  return (
+                    <TableRow key={model.id}>
+                      <TableCell><Checkbox checked={Boolean(selected[model.id])} disabled={model.imported} onCheckedChange={(checked) => toggle(model, checked === true)} aria-label={model.label} /></TableCell>
+                      <TableCell><strong className="block">{model.label}</strong><span className="block font-mono text-[10px] text-muted-foreground">{model.id}</span>{model.imported && <Badge variant="secondary" className="mt-1">{copy.alreadyImported}</Badge>}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{model.context_length ? model.context_length.toLocaleString() : "—"}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{model.max_output_tokens ? model.max_output_tokens.toLocaleString() : "—"}</TableCell>
+                      <TableCell><AInput type="number" min={0} step={1} value={values.input} disabled={model.imported} onChange={(event) => setRate(model, "input", event.target.value)} aria-label={`${model.label} ${copy.suggestedInput}`} /></TableCell>
+                      <TableCell><AInput type="number" min={0} step={1} value={values.output} disabled={model.imported} onChange={(event) => setRate(model, "output", event.target.value)} aria-label={`${model.label} ${copy.suggestedOutput}`} /></TableCell>
+                    </TableRow>
+                  );
+                })}</TableBody>
+              </Table>
+              {visible.length === 0 && <p className="m-0 px-4 py-8 text-center text-sm text-muted-foreground">{copy.noUpstreamModels}</p>}
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <DialogClose asChild><AButton variant="ghost" disabled={saving}>{copy.cancel}</AButton></DialogClose>
+          <span className="mr-auto text-xs text-muted-foreground">{copy.selectedCount.replace("{count}", String(chosen.length))}</span>
+          <AButton variant="outline" onClick={() => void importSelected()} loading={saving} disabled={chosen.length === 0}>{saving ? copy.importing : copy.importSelected}</AButton>
+        </DialogFooter>
+      </ADialogContent>
+    </Dialog>
   );
 }
 
@@ -1216,6 +1414,21 @@ function ChannelsPanel({ copy, models, providers, channels, onChanged, onFailure
   const [deleting, setDeleting] = useState<AdminChannel | null>(null);
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState("");
+  const [query, setQuery] = useState("");
+  const visible = query.trim()
+    ? channels.filter((channel) => `${channel.model_label} ${channel.provider_name} ${channel.upstream_model}`.toLowerCase().includes(query.trim().toLowerCase()))
+    : channels;
+  const ordered = [...visible].sort((left, right) =>
+    left.model_label.localeCompare(right.model_label)
+    || left.priority - right.priority
+    || left.created_at.localeCompare(right.created_at)
+  );
+  const primary = new Map<string, string>();
+  for (const channel of ordered) {
+    if (channel.enabled && channel.provider_enabled && !channelCooling(channel) && !primary.has(channel.model_id)) {
+      primary.set(channel.model_id, channel.id);
+    }
+  }
   const test = async (channel: AdminChannel) => {
     setTesting(channel.id);
     try {
@@ -1251,19 +1464,27 @@ function ChannelsPanel({ copy, models, providers, channels, onChanged, onFailure
       <Card className="bg-card/60 ring-border">
         <CardHeader className="flex flex-row items-center justify-between"><CardTitle>{copy.tabChannels}</CardTitle><AButton onClick={() => setDialog({ channel: null })}>{copy.addChannel}</AButton></CardHeader>
         <CardContent>
-          <Table><TableHeader><TableRow><TableHead>{copy.label}</TableHead><TableHead>{copy.provider}</TableHead><TableHead>{copy.priority}</TableHead><TableHead>{copy.apiKey}</TableHead><TableHead>{copy.enabled}</TableHead><TableHead /></TableRow></TableHeader>
-            <TableBody>{channels.map((channel) => (
+          <p className="mb-3 text-xs leading-5 text-muted-foreground">{copy.channelPriorityHint}</p>
+          <div className="mb-3">
+            <AInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.searchChannels} className="w-full" />
+          </div>
+          <Table><TableHeader><TableRow><TableHead>{copy.label}</TableHead><TableHead>{copy.provider}</TableHead><TableHead>{copy.priority}</TableHead><TableHead>{copy.channelProviderKey}</TableHead><TableHead>{copy.enabled}</TableHead><TableHead /></TableRow></TableHeader>
+            <TableBody>{ordered.map((channel) => (
               <TableRow key={channel.id}>
-                <TableCell><strong className="block">{channel.model_label}</strong><span className="text-xs text-muted-foreground">{channel.upstream_model}</span></TableCell>
-                <TableCell><strong className="block">{channel.provider_name}</strong><span className="block max-w-72 truncate text-xs text-muted-foreground">{channel.base_url}</span></TableCell>
-                <TableCell>{channel.priority}</TableCell>
+                <TableCell>
+                  <strong className="block">{channel.model_label}</strong>
+                  <span className="block text-xs text-muted-foreground">{channel.upstream_model}</span>
+                  <Identifier value={channel.id} copy={copy} className="mt-0.5" />
+                </TableCell>
+                <TableCell><strong className="block">{channel.provider_name}</strong><CopyValue value={channel.base_url} copy={copy} className="max-w-72 text-xs text-muted-foreground" /></TableCell>
+                <TableCell><div className="grid justify-items-start gap-1"><span>{channel.priority}</span>{primary.get(channel.model_id) === channel.id && <Badge>{copy.currentChannel}</Badge>}{channelCooling(channel) && <Badge variant="destructive">{copy.cooling}</Badge>}</div></TableCell>
                 <TableCell>{channel.has_api_key ? copy.hasKey : "—"}</TableCell>
                 <TableCell><ChannelEnabledSwitch copy={copy} channel={channel} onChanged={onChanged} onFailure={onFailure} /></TableCell>
                 <TableCell className="text-right"><div className="flex justify-end gap-2"><AButton size="sm" variant="outline" onClick={() => void test(channel)} loading={testing === channel.id} disabled={Boolean(testing)}>{testing === channel.id ? copy.testing : copy.testChannel}</AButton><AButton size="sm" variant="outline" onClick={() => setDialog({ channel })}>{copy.edit}</AButton><AButton size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleting(channel)}>{copy.delete}</AButton></div></TableCell>
               </TableRow>
             ))}</TableBody>
           </Table>
-          {channels.length === 0 && <Empty>{copy.noChannels}</Empty>}
+          {visible.length === 0 && <Empty>{copy.noChannels}</Empty>}
         </CardContent>
       </Card>
       {dialog && <ChannelDialog copy={copy} models={models} providers={providers} channel={dialog.channel} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); onChanged(); }} onFailure={onFailure} />}
@@ -1300,6 +1521,7 @@ function ChannelDialog({ copy, models, providers, channel, onClose, onSaved, onF
           {!channel && providers.length === 0 && <p className="m-0 text-xs text-destructive">{copy.noProviderForChannel}</p>}
           <Field label={copy.upstreamModel}><AInput value={upstream} onChange={(event) => setUpstream(event.target.value)} /></Field>
           <Field label={copy.priority}><AInput value={priority} onChange={(event) => setPriority(event.target.value)} /></Field>
+          <p className="m-0 -mt-2 text-xs leading-5 text-muted-foreground">{copy.channelPriorityHint}</p>
           <Field label={copy.note}><AInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
           <div className="flex items-center justify-between gap-4 py-1">
             <span className="text-sm font-medium">{copy.enabled}</span>
@@ -1360,7 +1582,7 @@ function PlansPanel({ copy, plans, onChanged, onFailure }: {
         <CardHeader className="flex flex-row items-center justify-between"><CardTitle>{copy.tabPlans}</CardTitle><AButton onClick={() => setDialog({ plan: null })}>{copy.addPlan}</AButton></CardHeader>
         <CardContent>
           <Table><TableHeader><TableRow><TableHead>{copy.planCode}</TableHead><TableHead>{copy.monthlyCredits}</TableHead><TableHead>{copy.price}</TableHead><TableHead>{copy.onSale}</TableHead><TableHead /></TableRow></TableHeader>
-            <TableBody>{plans.map((plan) => <TableRow key={plan.slug}><TableCell><strong className="block">{plan.slug}</strong><span className="text-xs text-muted-foreground">{plan.name}</span></TableCell><TableCell>{plan.monthly_credits} · {periodLabel(plan.period, copy)}</TableCell><TableCell>{money(plan.price_cents)}</TableCell><TableCell><PlanOnSaleSwitch copy={copy} plan={plan} onChanged={onChanged} onFailure={onFailure} /></TableCell><TableCell className="text-right"><div className="flex justify-end gap-2"><AButton size="sm" variant="outline" onClick={() => setDialog({ plan })}>{copy.edit}</AButton><AButton size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleting(plan)}>{copy.delete}</AButton></div></TableCell></TableRow>)}</TableBody>
+            <TableBody>{plans.map((plan) => <TableRow key={plan.slug}><TableCell><strong className="block">{plan.slug}</strong><span className="block text-xs text-muted-foreground">{plan.name}</span>{plan.active_subscriptions > 0 && <span className="text-xs text-muted-foreground">{copy.activeSubscriptions} {plan.active_subscriptions}</span>}</TableCell><TableCell>{planCreditsText(plan, copy)}</TableCell><TableCell>{money(plan.price_cents)}</TableCell><TableCell><PlanOnSaleSwitch copy={copy} plan={plan} onChanged={onChanged} onFailure={onFailure} /></TableCell><TableCell className="text-right"><div className="flex justify-end gap-2"><AButton size="sm" variant="outline" onClick={() => setDialog({ plan })}>{copy.edit}</AButton><AButton size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleting(plan)}>{copy.delete}</AButton></div></TableCell></TableRow>)}</TableBody>
           </Table>
           {plans.length === 0 && <Empty>{copy.noPlans}</Empty>}
         </CardContent>
@@ -1379,13 +1601,13 @@ function PlanDialog({ copy, plan, onClose, onSaved, onFailure }: {
   const [period, setPeriod] = useState<AdminPlan["period"]>(plan?.period ?? "month");
   const [credits, setCredits] = useState(String(plan?.monthly_credits ?? 1000));
   const [ttl, setTtl] = useState(String(plan?.credit_ttl_days ?? 60));
-  const [price, setPrice] = useState(plan?.price_cents ? String(plan.price_cents) : "");
+  const [price, setPrice] = useState(plan?.price_cents ? (plan.price_cents / 100).toFixed(2) : "");
   const [onSale, setOnSale] = useState(plan?.on_sale ?? false);
   const [saving, setSaving] = useState(false);
   const submit = async () => {
     setSaving(true);
     try {
-      const payload = { name, period, monthly_credits: Number(credits), credit_ttl_days: Number(ttl), on_sale: onSale, price_cents: price ? Number(price) : null };
+      const payload = { name, period, monthly_credits: Number(credits), credit_ttl_days: Number(ttl), on_sale: onSale, price_cents: price ? Math.round(Number(price) * 100) : null };
       if (plan) await cloudAdmin.updatePlan(plan.slug, payload);
       else await cloudAdmin.createPlan({ ...payload, slug });
       onSaved();
@@ -1401,7 +1623,9 @@ function PlanDialog({ copy, plan, onClose, onSaved, onFailure }: {
           <Field label={copy.period}><Select value={period} onValueChange={(value) => setPeriod(value as AdminPlan["period"])}><ASelectTrigger className="w-full"><SelectValue /></ASelectTrigger><ASelectContent><ASelectItem value="month">{copy.month}</ASelectItem><ASelectItem value="quarter">{copy.quarter}</ASelectItem><ASelectItem value="year">{copy.year}</ASelectItem></ASelectContent></Select></Field>
           <Field label={copy.monthlyCredits}><AInput value={credits} onChange={(event) => setCredits(event.target.value)} /></Field>
           <Field label={copy.ttlDays}><AInput value={ttl} onChange={(event) => setTtl(event.target.value)} /></Field>
-          <Field label={copy.priceCents}><AInput value={price} onChange={(event) => setPrice(event.target.value)} /></Field>
+          <Field label={copy.priceYuan}><AInput type="number" min={0} step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} placeholder="39.90" /></Field>
+          <p className="m-0 -mt-2 text-xs leading-5 text-muted-foreground">{copy.priceYuanHint}</p>
+          {plan && plan.active_subscriptions > 0 && <p className="m-0 rounded-md bg-warning/10 px-3 py-2 text-xs leading-5 text-muted-foreground">{copy.planImpact.replace("{count}", String(plan.active_subscriptions))}</p>}
           <div className="flex items-center justify-between gap-4 py-1">
             <span className="text-sm font-medium">{copy.onSale}</span>
             <Switch checked={onSale} onCheckedChange={setOnSale} aria-label={copy.onSale} />
