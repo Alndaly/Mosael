@@ -1,5 +1,19 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.11.0": {
+    zh: [
+      "**MosaelCloud 接入 RTX 5080 官方 Workflow。** 新增 Qwen Image 2.1 Turbo、Krea2 Turbo 与 MiniMax Music 3；5080 使用独立清单，只包含这台机器实际能跑的节点和模型。",
+      "**管理台更容易核对运行状态。** 新增调用、新增账号、收入和模型占比图表；账号详情补创建时间、最近登录、验证状态、有效会话、设备、订单与近 30 天用量。",
+      "**成本规则显示模型名，官方积分价只读。** MosaelCloud 的规则显示目录里的模型名，不再显示 UUID；云端积分单价由目录同步，本地不能修改或删除。",
+      "**Cloud 转发不再占满数据库连接池。** 社区页并发打开多张卡片时，转发等待云端期间会把请求连接还回池子，不再拖垮认证请求。",
+    ],
+    en: [
+      "**MosaelCloud now runs RTX 5080 workflows.** Qwen Image 2.1 Turbo, Krea2 Turbo and MiniMax Music 3 are available through a dedicated 5080 manifest that only includes the nodes and models that machine can actually run.",
+      "**The admin console is easier to audit.** New charts cover calls, sign-ups, revenue and model share; account details now include creation time, last login, verification, active sessions, devices, orders and 30-day usage.",
+      "**Cost rules show model names, and official credit prices are read-only.** MosaelCloud rules use the catalog display name instead of a UUID; cloud credit prices are synced and cannot be edited or deleted locally.",
+      "**Cloud relays no longer exhaust the database pool.** Waiting for Cloud now returns the request connection first, so opening many community cards no longer takes authentication requests down with it.",
+    ],
+  },
   "v2.10.3": {
     zh: [
       "**MosaelCloud 的官方 ComfyUI 生图补齐了。** 新增 Z-Image Turbo、MOSS-Image、Qwen Image 2.1 文生图与图像编辑；Krea2 换成新的两段式图，并支持可选参考图。",

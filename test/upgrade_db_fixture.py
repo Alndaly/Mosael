@@ -1,8 +1,8 @@
-"""Build and verify the oldest supported (v2.6.15) database for the packaged upgrade smoke.
+"""Build and verify the oldest supported (v2.7.0) database for the packaged upgrade smoke.
 
 The fixture owns only facts required by the remaining rolling-window migrations. Table shapes
-come from the real v2.6.15 schema baseline (identical to v2.6.14, which is the same shape as
-v2.6.8; v2.6.8 added agent_sessions.working_set); explicit rows exercise the migrations that
+come from the real v2.7.0 schema baseline (identical to v2.6.15; v2.6.8 added
+agent_sessions.working_set); explicit rows exercise the migrations that
 still transform old data, rather than succeeding only on an empty install.
 """
 
