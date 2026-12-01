@@ -102,10 +102,13 @@ def _send(
 ) -> tuple[cloud_binding.CloudReply, CloudLogin | None]:
     """一次带身份的转发:自动带上本地存着的设备令牌,把转发层的异常翻成本地状态码。"""
     row = _load_login(db, user.id)
+    #: 这一等最长 10 秒(见 cloud_binding.TIMEOUT_SECONDS)。请求会话攥着池子里的一条连接;
+    #: 社区页一次开十几张卡片、Cloud 又不在时,十五条连接就这样全被这几次转发占住,连认人都拿不到连接。
+    #: 读完要用的令牌就把连接还回去,拿到回答后再用同一个 Session(它会自己重新取一条)。
+    token = cloud_binding.device_token_of(row)
+    db.close()
     try:
-        reply = cloud_binding.request_json(
-            method, path, payload, device_token=cloud_binding.device_token_of(row)
-        )
+        reply = cloud_binding.request_json(method, path, payload, device_token=token)
     except cloud_binding.CloudTimeout as exc:
         raise HTTPException(status_code=504, detail=_CLOUD_TIMEOUT) from exc
     except cloud_binding.CloudUnavailable as exc:
@@ -179,6 +182,8 @@ def _remember(db: DbSession, user: User, email: str, reply: cloud_binding.CloudR
         raise HTTPException(
             status_code=502, detail={**_CLOUD_UPSTREAM_ERROR, "upstream_status": reply.status}
         )
+    #: 换设备令牌也是一次网络往返;不要把已经读完的请求连接再攥一个超时周期。
+    db.close()
     try:
         token = cloud_binding.exchange_for_device_token(reply.cookie)
     except cloud_binding.CloudTimeout as exc:
@@ -426,6 +431,8 @@ def _forward(call: Callable[[], tuple[int, dict | list]]) -> JSONResponse:
 def _public_read(user: User, db: DbSession, path: str) -> JSONResponse:
     """公开读:**登录了就以登录身份读**(点赞 / 收藏的"我"才对得上),没登录就按游客读。"""
     device_token = cloud_binding.device_token_of(_load_login(db, user.id))
+    #: 公开读同样是一次可能等满 10 秒的云端调用(见 _send 的说明)。
+    db.close()
 
     def call() -> tuple[int, dict | list]:
         reply = cloud_binding.request_json("GET", path, device_token=device_token)

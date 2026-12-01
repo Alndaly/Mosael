@@ -40,7 +40,10 @@ def sync(db: Session, user_id: str) -> Synced:
     login = cloud_binding.load_login(db, user_id)
     if login is None:
         raise cloud_binding.CloudBindingError(401, "not_authenticated", tr("routeErr_cloudSignInRequired"))
-    reply = cloud_binding.request_json("GET", "/gateway/v1/models", device_token=cloud_binding.device_token_of(login))
+    #: 目录请求最长等一个云端超时;把已读完的会话还回池子,别让一次「刷新」把连接攥住整个往返。
+    token = cloud_binding.device_token_of(login)
+    db.close()
+    reply = cloud_binding.request_json("GET", "/gateway/v1/models", device_token=token)
     if reply.status == 401:
         cloud_binding.drop_login(db, user_id)
         raise cloud_binding.CloudBindingError(401, "not_authenticated", tr("routeErr_cloudSignInRequired"))
