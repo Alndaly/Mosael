@@ -32,6 +32,8 @@ export const GLOBAL_OVERLAYS = {
   CommandPalette: { file: "components/layout/CommandPalette.tsx", handling: "aside" },
   //: 配音库的嗓子第一次交给远端引擎念时那一问:后台的请求撞上 409 才弹
   RemoteVoiceConsentHost: { file: "features/voice/remoteVoiceConsent.tsx", handling: "aside" },
+  //: 同账号的手机第一次连进来时「允许吗」(ADR 0115):后台轮询到有设备在等才弹
+  RemoteApprovalHost: { file: "features/remoteAccess/RemoteApprovalHost.tsx", handling: "aside" },
   //: 等人拍板的卡:外壳顶栏上亮「N 张卡等你拍板」,点了才让开、展开(ADR §3)
   ConfirmationCenter: { file: "features/agent/ConfirmationCenter.tsx", handling: "chrome" },
   //: 免提浮标:收成外壳顶栏上的一个图标,说话照常(D37)

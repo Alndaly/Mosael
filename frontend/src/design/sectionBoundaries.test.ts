@@ -39,7 +39,7 @@ describe("各自兜底的那几块", () => {
 
   it("常驻在窗口上的浮层都包在 SectionBoundary 里", () => {
     const app = read("app/App.tsx");
-    const overlays = ["MainStaleNotice", "BrowserDownloads", "BrowserPreview", "LivePanels", "NativeViewStandIn", "CommandPalette", "ConfirmationCenter", "RemoteVoiceConsentHost", "VoiceDock", "ComfyWorkbench", "ChromeAboveDialogs"];
+    const overlays = ["MainStaleNotice", "BrowserDownloads", "BrowserPreview", "LivePanels", "NativeViewStandIn", "CommandPalette", "ConfirmationCenter", "RemoteVoiceConsentHost", "RemoteApprovalHost", "VoiceDock", "ComfyWorkbench", "ChromeAboveDialogs"];
     const offenders = overlays.flatMap((tag) => unguarded(app, tag).map((line) => `${tag}(App.tsx:${line})`));
     expect(offenders, "包一层 <SectionBoundary mode=\"quiet\">:浮层出错只收起它自己").toEqual([]);
   });

@@ -503,3 +503,8 @@ export const QUERY_FAMILIES = [
   "workspaces",
 ] as const;
 export type QueryFamily = (typeof QUERY_FAMILIES)[number];
+
+/** 远程访问(ADR 0115):设置页那一块和应用级的「允许这台设备吗」共用一份。 */
+export const remoteAccessKeys = {
+  state: () => ["remote-access"] as const,
+};

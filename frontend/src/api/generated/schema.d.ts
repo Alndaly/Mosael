@@ -10704,6 +10704,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remote-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Remote Access State */
+        get: operations["remote_access_state_api_remote_access_get"];
+        /** Update Remote Access */
+        put: operations["update_remote_access_api_remote_access_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remote-access/pending/{request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Device */
+        post: operations["approve_device_api_remote_access_pending__request_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remote-access/pending/{request_id}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deny Device */
+        post: operations["deny_device_api_remote_access_pending__request_id__deny_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remote-access/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Device
+         * @description 撤销一台设备:删掉它的公钥,它正连着的通道立刻断开。
+         */
+        delete: operations["revoke_device_api_remote_access_devices__device_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -19219,6 +19291,50 @@ export interface components {
             /** Open */
             open: boolean;
         };
+        /** RemoteAccessIn */
+        RemoteAccessIn: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Auto Approve */
+            auto_approve?: boolean | null;
+        };
+        /** RemoteAccessOut */
+        RemoteAccessOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Auto Approve */
+            auto_approve: boolean;
+            /** Cloud Signed In */
+            cloud_signed_in: boolean;
+            /**
+             * Connection
+             * @enum {string}
+             */
+            connection: "off" | "connecting" | "online" | "signed_out";
+            /** Host Name */
+            host_name: string;
+            /** Devices */
+            devices: components["schemas"]["RemoteDeviceOut"][];
+            /** Pending */
+            pending: components["schemas"]["RemoteApprovalOut"][];
+        };
+        /**
+         * RemoteApprovalOut
+         * @description 一台第一次连进来、正在等桌面上点「允许」的设备。
+         */
+        RemoteApprovalOut: {
+            /** Id */
+            id: string;
+            /** Device Name */
+            device_name: string;
+            /** Code */
+            code: string;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+        };
         /**
          * RemoteCopyFailureOut
          * @description 删嗓子时没删掉的一份远端副本。本机那一行照删;这一份要去那家的控制台看。
@@ -19283,6 +19399,20 @@ export interface components {
              * @default false
              */
             consent: boolean;
+        };
+        /** RemoteDeviceOut */
+        RemoteDeviceOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Approved At
+             * Format: date-time
+             */
+            approved_at: string;
+            /** Last Seen At */
+            last_seen_at?: string | null;
         };
         /** RemoteEntryOut */
         RemoteEntryOut: {
@@ -44141,6 +44271,155 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remote_access_state_api_remote_access_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteAccessOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_remote_access_api_remote_access_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteAccessIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteAccessOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_device_api_remote_access_pending__request_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deny_device_api_remote_access_pending__request_id__deny_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_device_api_remote_access_devices__device_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

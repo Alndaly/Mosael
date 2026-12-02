@@ -23,6 +23,7 @@ import { FailureCard } from "@/components/failure/FailureCard";
 import { Input } from "@/components/ui/input";
 import { SettingsBlock, SettingsField, SettingsForm, SettingsGroup } from "@/components/settings/settings-layout";
 import { CloudMfaSection } from "@/features/settings/CloudMfaSection";
+import { RemoteAccessSection } from "@/features/settings/RemoteAccessSection";
 
 /**
  * 设置 → 账户里的「MosaelCloud 账号」:桌面端**自己**登录云端。
@@ -281,6 +282,7 @@ export function CloudAccountSection() {
             )}
           </SettingsBlock>
           <CloudMfaSection />
+          <RemoteAccessSection />
           <SettingsBlock>
             <div className="grid gap-3">
               <div className="grid gap-1">

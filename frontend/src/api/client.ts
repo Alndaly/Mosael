@@ -27,6 +27,7 @@ export * from "@/api/domains/plugins";
 export * from "@/api/domains/providers";
 export * from "@/api/domains/publish";
 export * from "@/api/domains/referenceLibrary";
+export * from "@/api/domains/remoteAccess";
 export * from "@/api/domains/scenes";
 export * from "@/api/domains/scheduler";
 export * from "@/api/domains/sessions";
