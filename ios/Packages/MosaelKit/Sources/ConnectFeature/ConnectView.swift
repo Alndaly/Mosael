@@ -121,15 +121,28 @@ public struct ConnectView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Spacing.inline)
             }
-            PrimaryButton(String(localized: "用 MosaelCloud 账号登录", bundle: .module), working: false, enabled: true) {
-                session.dismissNotice()
-                session.startCloud()
+            //: 登录着 Cloud(选电脑时点了返回、或在「我的」页断开了电脑):不再要人重新登录,直接去选电脑。
+            if let login = session.cloudLogin {
+                PrimaryButton(String(localized: "选择电脑", bundle: .module), working: working, enabled: true) {
+                    session.dismissNotice()
+                    run { try await session.chooseHost() }
+                }
+                Text("已登录 MosaelCloud(\(login.cloud.display))", bundle: .module)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, Spacing.block)
+            } else {
+                PrimaryButton(String(localized: "用 MosaelCloud 账号登录", bundle: .module), working: false, enabled: true) {
+                    session.dismissNotice()
+                    session.startCloud()
+                }
+                Text("登录电脑上用的同一个账号,就能连到你自己的电脑;内容端到端加密。", bundle: .module)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, Spacing.block)
             }
-            Text("登录电脑上用的同一个账号,就能连到你自己的电脑;内容端到端加密。", bundle: .module)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, Spacing.block)
             //: 两条次要的路叠在主按钮下面:同一个形状(文字按钮)、同一种分量。竖着放 —— 并排时英文会折成两行。
             VStack(spacing: Spacing.section) {
                 Button {
@@ -354,6 +367,11 @@ public struct ConnectView: View {
                 Button(String(localized: "刷新", bundle: .module)) { run { try await session.refreshHosts() } }
                     .font(.subheadline.weight(.medium))
             }
+            //: 返回只是回到起点,账号还登录着;要换账号得明说。
+            Button(String(localized: "退出 Cloud 账号", bundle: .module), role: .destructive) {
+                run { await session.signOutOfCloud() }
+            }
+            .font(.footnote)
         }
     }
 

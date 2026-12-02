@@ -9,10 +9,9 @@ public struct Workspace: Identifiable, Hashable, Sendable {
     public let name: String
 }
 
-/// 经 MosaelCloud 登录之后、选定电脑之前的那一段:哪个 Cloud、手上的设备令牌、账号下的电脑。
+/// 经 MosaelCloud 登录之后、选定电脑之前的那一段:登录着的账号、账号下的电脑。
 public struct CloudSignedIn: Equatable, Sendable {
-    public let cloud: ServerAddress
-    public let deviceToken: String
+    public let login: CloudLogin
     public let hosts: [RemoteHost]
 }
 
@@ -53,14 +52,21 @@ public final class SessionStore {
     public private(set) var connection: Connection?
     /// 不在哪一步里的失败(扫码 / 打开二维码链接连不上):回到起点,在那里说一句。
     public private(set) var notice: String?
+    /// 登录着的 Cloud 账号(和「连着哪台电脑」分开):在起点上就是「选择电脑」,不必再登录一遍。
+    public private(set) var cloudLogin: CloudLogin?
 
-    private let vault: SessionVault
+    private let sessions: any Vault<StoredSession>
+    private let cloudLogins: any Vault<CloudLogin>
     private let urlSession: URLSession
 
-    public init(vault: SessionVault = KeychainSessionVault(), urlSession: URLSession = .shared) {
-        self.vault = vault
+    public init(sessions: any Vault<StoredSession> = KeychainVault(account: "session"),
+                cloudLogins: any Vault<CloudLogin> = KeychainVault(account: "cloud-login"),
+                urlSession: URLSession = .shared) {
+        self.sessions = sessions
+        self.cloudLogins = cloudLogins
         self.urlSession = urlSession
-        if let stored = vault.load() {
+        cloudLogin = cloudLogins.load()
+        if let stored = sessions.load() {
             phase = .signedIn(stored)
             connection = Connection(route: stored.route, urlSession: urlSession)
         } else {
@@ -121,6 +127,32 @@ public final class SessionStore {
         phase = .cloudSignIn(cloud)
     }
 
+    /// 已经登录着 Cloud:直接去选电脑。令牌失效了(在官网「我的设备」里吊销了)就忘掉它,回到登录。
+    public func chooseHost() async throws {
+        guard let cloudLogin else { return startCloud() }
+        do {
+            try await showHosts(cloudLogin)
+        } catch MosaelError.server(401, _) {
+            forgetCloudLogin()
+            phase = .cloudSignIn(cloudLogin.cloud)
+        }
+    }
+
+    /// 退出 Cloud 账号:在 Cloud 上吊销这部手机的设备令牌(它的推送登记跟着删),本机忘掉它。
+    /// 已经连着的电脑不受影响 —— 那条通道认的是公钥。
+    public func signOutOfCloud() async {
+        guard let cloudLogin else { return }
+        _ = try? await CloudAccount.send("DELETE", cloud: cloudLogin.cloud, deviceToken: cloudLogin.deviceToken,
+                                         "/device-tokens/current")
+        forgetCloudLogin()
+        if case .choosingHost = phase { phase = .welcome }
+    }
+
+    private func forgetCloudLogin() {
+        cloudLogins.clear()
+        cloudLogin = nil
+    }
+
     /// 验证码登录的第一步:发码。
     public func sendCloudCode(via channel: CloudAccount.CodeChannel, to recipient: String) async throws {
         guard case let .cloudSignIn(cloud) = phase else { return }
@@ -131,7 +163,7 @@ public final class SessionStore {
         guard case let .cloudSignIn(cloud) = phase else { return }
         switch try await CloudAccount.signIn(cloud: cloud, with: credential, deviceName: deviceName) {
         case let .signedIn(deviceToken):
-            try await showHosts(cloud: cloud, deviceToken: deviceToken)
+            try await remember(CloudLogin(cloud: cloud, deviceToken: deviceToken))
         case let .needsCode(ticket):
             phase = .cloudCode(cloud, ticket: ticket)
         }
@@ -140,19 +172,19 @@ public final class SessionStore {
     public func verifyCloud(code: String, deviceName: String) async throws {
         guard case let .cloudCode(cloud, ticket) = phase else { return }
         let token = try await CloudAccount.verify(cloud: cloud, ticket: ticket, code: code, deviceName: deviceName)
-        try await showHosts(cloud: cloud, deviceToken: token)
+        try await remember(CloudLogin(cloud: cloud, deviceToken: token))
     }
 
     public func refreshHosts() async throws {
         guard case let .choosingHost(signedIn) = phase else { return }
-        try await showHosts(cloud: signedIn.cloud, deviceToken: signedIn.deviceToken)
+        try await showHosts(signedIn.login)
     }
 
     /// 连一台电脑:生成这部手机的密钥、握手(同一 Wi‑Fi 直连;否则经中转,第一次要电脑上点「允许」,期间显示配对码)、
     /// 经通道问「我是谁」。
     public func connect(host: RemoteHost, deviceName: String) async throws {
         guard case let .choosingHost(signedIn) = phase else { return }
-        let link = HostChannel.Link(cloud: signedIn.cloud, deviceToken: signedIn.deviceToken, host: host,
+        let link = HostChannel.Link(cloud: signedIn.login.cloud, deviceToken: signedIn.login.deviceToken, host: host,
                                     deviceKey: .generate(), deviceName: deviceName)
         do {
             try await enter(link) { connection in
@@ -197,15 +229,22 @@ public final class SessionStore {
         }
     }
 
-    private func showHosts(cloud: ServerAddress, deviceToken: String) async throws {
-        let hosts = try await CloudAccount.hosts(cloud: cloud, deviceToken: deviceToken)
-        phase = .choosingHost(CloudSignedIn(cloud: cloud, deviceToken: deviceToken, hosts: hosts))
+    /// 刚登录上 Cloud:记下这个账号(跨启动留着),去选电脑。
+    private func remember(_ login: CloudLogin) async throws {
+        try cloudLogins.save(login)
+        cloudLogin = login
+        try await showHosts(login)
+    }
+
+    private func showHosts(_ login: CloudLogin) async throws {
+        let hosts = try await CloudAccount.hosts(cloud: login.cloud, deviceToken: login.deviceToken)
+        phase = .choosingHost(CloudSignedIn(login: login, hosts: hosts))
     }
 
     // MARK: - 登录着
 
     private func begin(_ session: StoredSession) async throws {
-        try vault.save(session)
+        try sessions.save(session)
         if connection?.route != session.route {
             connection = Connection(route: session.route, urlSession: urlSession)
         }
@@ -251,7 +290,7 @@ public final class SessionStore {
         let previous = phase
         await connection?.close()
         connection = nil
-        vault.clear()
+        sessions.clear()
         workspaces = []
         workspace = nil
         if case let .signedIn(session) = previous, case let .server(server, _) = session.route {

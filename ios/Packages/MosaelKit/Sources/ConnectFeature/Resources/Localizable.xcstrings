@@ -2,6 +2,36 @@
   "sourceLanguage": "zh-Hans",
   "version": "1.0",
   "strings": {
+    "选择电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a computer"
+          }
+        }
+      }
+    },
+    "已登录 MosaelCloud(%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed in to MosaelCloud (%@)"
+          }
+        }
+      }
+    },
+    "退出 Cloud 账号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out of MosaelCloud"
+          }
+        }
+      }
+    },
     "邮箱或手机号": {
       "localizations": {
         "en": {

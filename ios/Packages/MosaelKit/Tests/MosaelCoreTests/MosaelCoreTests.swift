@@ -254,3 +254,26 @@ struct CloudSignInTests {
         #expect(email.path == "/login/code/verify" && email.payload == ["email": "alice@example.com", "code": "123456"])
     }
 }
+
+@Suite("Cloud 账号和「连着哪台电脑」分开:返回不退出账号")
+@MainActor
+struct CloudLoginTests {
+    private let login = CloudLogin(cloud: ServerAddress("127.0.0.1:9")!, deviceToken: "mct_test")
+
+    @Test func aRememberedLoginSurvivesRelaunchAndBack() {
+        let logins = MemoryVault<CloudLogin>(login)
+        let store = SessionStore(sessions: MemoryVault<StoredSession>(), cloudLogins: logins)
+        #expect(store.cloudLogin == login, "重启后还登录着")
+        store.startCloud()
+        store.back()
+        #expect(store.phase == .welcome)
+        #expect(store.cloudLogin == login && logins.load() == login, "返回只是回到起点,账号还在")
+    }
+
+    @Test func signingOutOfCloudForgetsTheLogin() async {
+        let logins = MemoryVault<CloudLogin>(login)
+        let store = SessionStore(sessions: MemoryVault<StoredSession>(), cloudLogins: logins)
+        await store.signOutOfCloud()  // 吊销请求打不通(127.0.0.1:9)也要忘掉本地这份
+        #expect(store.cloudLogin == nil && logins.load() == nil)
+    }
+}
