@@ -33,9 +33,20 @@ xcodebuild -project Mosael.xcodeproj -scheme Mosael -destination 'platform=iOS S
   `xcrun simctl openurl booted 'mosael://pair?…'`。只能在同一个网里连。
 - **填服务器地址**:模拟器里填 `127.0.0.1:8800` 直连本机桌面版,或填团队服务器地址。
 
-推送(ADR 0115 §7)只在经 MosaelCloud 连电脑时有:第一次进 App 会问通知权限,APNs 令牌交给 Cloud。开发版连 APNs sandbox
-(`APS_ENVIRONMENT` 按构建配置给,见 `project.yml`)。Cloud 没配 APNs 密钥时不会真的发;想看通知长什么样,用
-`xcrun simctl push booted dev.mosael.ios payload.apns` 把 Cloud 会发的那份载荷直接投给模拟器。
+推送(ADR 0115 §7)只在用 MosaelCloud 账号连过电脑时有:第一次进 App 会问通知权限,APNs 令牌交给 Cloud;之后走局域网直连也照样收得到
+(Cloud 按账号推,不看此刻走哪条路)。开发版连 APNs sandbox(`APS_ENVIRONMENT` 按构建配置给,见 `project.yml`)。
+
+- **App ID 要先注册并开 Push**:模拟器构建不需要描述文件,所以 `dev.mosael.ios` 可能从没在开发者后台出现过 —— 这时 APNs 回
+  `400 TopicDisallowed`。做一次真机构建让 Xcode 自动注册(会按授权文件打开 Push):
+
+  ```bash
+  xcodebuild -project Mosael.xcodeproj -scheme Mosael -destination 'generic/platform=iOS' -derivedDataPath build/dd-device -skipPackagePluginValidation -allowProvisioningUpdates build
+  ```
+
+- **模拟器收得到真推送**(Apple 芯片的 Mac):Cloud 配上 `CLOUD_APNS_*`(团队级 `.p8` 即可,`CLOUD_APNS_PRIVATE_KEY` 写文件路径)后,
+  模拟器登记的 sandbox 令牌就能收到 Cloud 真发的通知,不用真机。
+- Cloud 没配 APNs 密钥时不会真的发;想看通知长什么样,用 `xcrun simctl push booted dev.mosael.ios payload.apns`
+  把 Cloud 会发的那份载荷直接投给模拟器。
 
 ## 目录
 
