@@ -2,6 +2,16 @@
   "sourceLanguage": "zh-Hans",
   "version": "1.0",
   "strings": {
+    "生成失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't generate"
+          }
+        }
+      }
+    },
     "去掉这张参考图": {
       "localizations": {
         "en": {

@@ -25,11 +25,15 @@ public struct CreateView: View {
                         .foregroundStyle(.red)
                         .padding(.horizontal, Spacing.section)
                 }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: Spacing.block), GridItem(.flexible(), spacing: Spacing.block)],
-                          spacing: Spacing.block) {
-                    ForEach(works) { item in
-                        NavigationLink(value: item) { WorkCard(item: item) }
-                            .buttonStyle(.plain)
+                //: 瀑布流:图(3:4)和片(9:16)高矮不一,两列各自往下排,每件放进当前更矮的那一列 —— 不按行对齐,也就没有错位和留白。
+                HStack(alignment: .top, spacing: Spacing.block) {
+                    ForEach(Array(Self.columns(works).enumerated()), id: \.offset) { _, column in
+                        LazyVStack(spacing: Spacing.block) {
+                            ForEach(column) { item in
+                                NavigationLink(value: item) { WorkCard(item: item) }
+                                    .buttonStyle(.plain)
+                            }
+                        }
                     }
                 }
                 .padding(Spacing.section)
@@ -74,6 +78,18 @@ public struct CreateView: View {
 
     private var works: [GenerationItem] { studio.items }
 
+    /// 按顺序把作品分进两列:每件放进当前更矮的那一列(高度按卡片比例算,宽度两列一样)。
+    static func columns(_ items: [GenerationItem]) -> [[GenerationItem]] {
+        var columns: [[GenerationItem]] = [[], []]
+        var heights: [Double] = [0, 0]
+        for item in items {
+            let shorter = heights[0] <= heights[1] ? 0 : 1
+            columns[shorter].append(item)
+            heights[shorter] += 1 / WorkCard.aspectRatio(of: item.kind)
+        }
+        return columns
+    }
+
     private func start() {
         guard let client = session.client, let workspace = session.workspace else { return }
         studio.start(client: client, workspaceID: workspace.id)
@@ -85,45 +101,135 @@ public struct CreateView: View {
     }
 }
 
-/// 作品流里的一格:做完的是那张图 / 那段片;在做的是一块慢慢流动的品牌色(`Generating`),底下压着那句提示词和进度;
-/// 失败的同一块底、去了色,底下说原因。圆角一档、没有描边 —— 一层只说一件事。
+/// 作品流里的一格。四种状态一眼分得开,但外形一样(同一个比例、同一档圆角,没有描边 —— 一层只说一件事):
+/// - **做完**:就是那张图 / 那段片(片在右上角带一个播放记号);
+/// - **在做**:一块慢慢流动的品牌色,底下是那句提示词和一条细进度;
+/// - **失败**:淡淡的红底,当中一个警告记号和「生成失败」,底下两行原因(点开看全文);
+/// - **停下**:中性的灰底,停止记号和「已停止」—— 是人自己按的,不画成失败(ADR 0049)。
 struct WorkCard: View {
     let item: GenerationItem
 
+    /// 失败那一面的底:浅色下一层淡红就够,深色下要浓一点才看得出不是一块黑。
+    static let failureTint = Color(uiColor: UIColor { traits in
+        UIColor.systemRed.withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.2 : 0.08)
+    })
+
+    static func aspectRatio(of kind: GenerationKind) -> Double {
+        kind == .image ? 3.0 / 4.0 : 9.0 / 16.0
+    }
+
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            switch item.status {
-            case .done:
-                if let cover = item.coverAssetID {
-                    AssetImage(cover)
+        //: 先按比例占好位,内容叠上去、裁在圆角里:图片按自己的比例铺满(fill)也撑不大这一格。
+        Color.clear
+            .aspectRatio(Self.aspectRatio(of: item.kind), contentMode: .fit)
+            .overlay { content }
+            .clipShape(.rect(cornerRadius: 16))
+            .contentShape(.rect(cornerRadius: 16))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text(item.prompt.isEmpty ? item.modelLabel : item.prompt))
+    }
+
+    @ViewBuilder private var content: some View {
+        switch item.status {
+        case .done:
+            if let cover = item.coverAssetID {
+                AssetImage(cover)
+                    .overlay(alignment: .topTrailing) {
+                        if item.kind == .video {
+                            Image(systemName: "play.fill")
+                                .font(.caption2)
+                                .foregroundStyle(.white)
+                                .padding(6)
+                                .background(.black.opacity(0.35), in: .circle)
+                                .padding(Spacing.block)
+                        }
+                    }
+            }
+        case let .running(progress):
+            Generating()
+                .overlay(alignment: .bottom) { RunningCaption(prompt: item.prompt, progress: progress) }
+        case let .failed(reason):
+            StateFace(symbol: "exclamationmark.triangle.fill", tint: .red,
+                      title: String(localized: "生成失败", bundle: .module), detail: reason)
+                .background(Self.failureTint)
+        case .stopped:
+            StateFace(symbol: "stop.circle", tint: .secondary,
+                      title: String(localized: "已停止", bundle: .module), detail: item.prompt)
+                .background(.quaternary)
+        }
+    }
+}
+
+/// 失败 / 停下的那一面:当中一个记号和一句结论,底下两行细节(原因,或那句提示词)。
+struct StateFace: View {
+    let symbol: String
+    let tint: Color
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(spacing: Spacing.block) {
+            Spacer(minLength: 0)
+            Image(systemName: symbol).font(.title2).foregroundStyle(tint)
+            Text(title).font(.subheadline.weight(.semibold))
+            Spacer(minLength: 0)
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(Spacing.section)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// 在做的那一格底下:那句提示词(两行),和一条细进度 —— 报了进度就是实的,没报就是来回流动的一截。
+struct RunningCaption: View {
+    let prompt: String
+    let progress: Double?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.block) {
+            if !prompt.isEmpty {
+                Text(prompt).font(.footnote).lineLimit(2)
+            }
+            HStack(spacing: Spacing.block) {
+                if let progress {
+                    ProgressView(value: progress).tint(.white)
+                    Text(progress, format: .percent.precision(.fractionLength(0)))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                } else {
+                    IndeterminateBar()
+                    Text("生成中", bundle: .module).font(.caption2).foregroundStyle(.secondary)
                 }
-            case let .running(progress):
-                Generating()
-                Caption(item.prompt, trailing: progress.map { $0.formatted(.percent.precision(.fractionLength(0))) }
-                    ?? String(localized: "生成中", bundle: .module))
-            case let .failed(reason):
-                Generating(still: true)
-                Caption(reason, symbol: "exclamationmark.circle.fill", tint: .red)
-            case .stopped:
-                Generating(still: true)
-                Caption(String(localized: "已停止", bundle: .module), symbol: "stop.circle")
             }
         }
-        .aspectRatio(item.kind == .image ? 3.0 / 4.0 : 9.0 / 16.0, contentMode: .fit)
-        .overlay(alignment: .topTrailing) {
-            if item.kind == .video, case .done = item.status {
-                Image(systemName: "play.fill")
-                    .font(.caption2)
-                    .foregroundStyle(.white)
-                    .padding(6)
-                    .background(.black.opacity(0.35), in: .circle)
-                    .padding(Spacing.block)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Spacing.section)
+    }
+}
+
+/// 没报进度时的那条:一截亮色在轨道上来回走 —— 说「在做」,而不是一条空轨道(那读起来像卡在 0%)。
+struct IndeterminateBar: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
+            let phase = (sin(timeline.date.timeIntervalSinceReferenceDate * 2.2) + 1) / 2
+            GeometryReader { track in
+                let width = track.size.width * 0.35
+                Capsule().fill(.white.opacity(0.25))
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(.white)
+                            .frame(width: width)
+                            .offset(x: (track.size.width - width) * phase)
+                    }
             }
         }
-        .clipShape(.rect(cornerRadius: 16))
-        .contentShape(.rect(cornerRadius: 16))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(item.prompt.isEmpty ? item.modelLabel : item.prompt))
+        .frame(height: 4)
+        .accessibilityHidden(true)
     }
 }
 
@@ -149,36 +255,5 @@ struct Generating: View {
             )
         }
         .background(.background.secondary)
-    }
-}
-
-/// 卡片底部的那一行字:提示词(或失败原因),右边是进度。
-struct Caption: View {
-    let text: String
-    var trailing: String?
-    var symbol: String?
-    var tint: Color = .secondary
-
-    init(_ text: String, trailing: String? = nil, symbol: String? = nil, tint: Color = .secondary) {
-        self.text = text
-        self.trailing = trailing
-        self.symbol = symbol
-        self.tint = tint
-    }
-
-    var body: some View {
-        HStack(alignment: .lastTextBaseline, spacing: Spacing.inline + 2) {
-            if let symbol {
-                Image(systemName: symbol).foregroundStyle(tint)
-            }
-            Text(text).lineLimit(3)
-            Spacer(minLength: Spacing.inline)
-            if let trailing {
-                Text(trailing).monospacedDigit().foregroundStyle(.secondary)
-            }
-        }
-        .font(.footnote)
-        .foregroundStyle(.primary)
-        .padding(Spacing.section)
     }
 }

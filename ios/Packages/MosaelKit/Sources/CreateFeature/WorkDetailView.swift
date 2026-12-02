@@ -22,8 +22,9 @@ struct WorkDetailView: View {
                         .gesture(MagnifyGesture().onChanged { zoom = max(1, $0.magnification) }.onEnded { _ in
                             withAnimation(.smooth) { zoom = 1 }
                         })
-                } else {
-                    WorkCard(item: item)
+                } else if case .running = item.status {
+                    //: 还在做:同一块流动的底,矮一些 —— 详情页的主角是那句提示词和进度,不是一大块空底。
+                    WorkCard(item: item).frame(maxHeight: 280)
                 }
                 VStack(alignment: .leading, spacing: Spacing.inline) {
                     Text(item.prompt.isEmpty ? String(localized: "(没有提示词)", bundle: .module) : item.prompt)
@@ -32,6 +33,17 @@ struct WorkDetailView: View {
                     Text("\(item.modelLabel) · \(item.createdAt.formatted(.relative(presentation: .named)))")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                }
+                //: 失败 / 停下:不再放一张大卡(卡上那两行原因和这里会说两遍),只给一个说明框 —— 失败的是全文原因,能选中复制。
+                switch item.status {
+                case let .failed(reason):
+                    StatusNote(symbol: "exclamationmark.triangle.fill", tint: .red, background: WorkCard.failureTint,
+                               title: String(localized: "生成失败", bundle: .module), detail: reason)
+                case .stopped:
+                    StatusNote(symbol: "stop.circle", tint: .secondary, background: Color(.quaternarySystemFill),
+                               title: String(localized: "已停止", bundle: .module), detail: nil)
+                default:
+                    EmptyView()
                 }
                 if let note {
                     Text(note).font(.footnote).foregroundStyle(.secondary)
@@ -93,5 +105,29 @@ struct WorkDetailView: View {
                 note = error.userMessage
             }
         }
+    }
+}
+
+/// 详情页里失败 / 停下的那一框:记号、结论,失败的再给全文原因(能选中复制,发给别人或贴进问题里)。
+private struct StatusNote: View {
+    let symbol: String
+    let tint: Color
+    let background: Color
+    let title: String
+    let detail: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.block) {
+            Image(systemName: symbol).foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: Spacing.inline) {
+                Text(title).font(.subheadline.weight(.semibold))
+                if let detail {
+                    Text(detail).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(Spacing.section)
+        .background(background, in: .rect(cornerRadius: 12))
     }
 }
