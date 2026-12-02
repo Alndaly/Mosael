@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import re
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -757,7 +757,7 @@ __all__ = ["COLLECTED_AS", "MAX_TOOLS", "SERVICE_OP_TIMEOUT_SECONDS", "all_tools
 @contextmanager
 def _plugin_slot(
     db: Session, *, take: bool = True, wait_ready: Callable[[], None] | None = None,
-) -> Iterator[None]:
+) -> Generator[None]:
     """跑插件进程的那一段:**先交还连接**,等连接背后的本机服务就绪(`wait_ready`,见 service_gate),`take` 时
     再占一个插件名额(jobs.PLUGIN_SLOTS)。
 

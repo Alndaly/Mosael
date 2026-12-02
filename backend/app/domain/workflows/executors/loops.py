@@ -12,7 +12,8 @@ import threading
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Iterator
+from collections.abc import Generator
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -44,7 +45,7 @@ LOOP_FOREACH_MAX_CONCURRENCY = 4
 
 
 @contextmanager
-def _blame_iteration(index: int, total: int, *, item: Any = _NO_ITEM) -> Iterator[None]:
+def _blame_iteration(index: int, total: int, *, item: Any = _NO_ITEM) -> Generator[None]:
     """循环体炸了的时候,把**是第几项**写进错误里。
 
     一项失败会带崩整条循环(fail-fast,见下面两个执行器)——那本身是设计:后续迭代往往依赖

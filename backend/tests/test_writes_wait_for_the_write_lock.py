@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 import pytest
@@ -86,7 +86,7 @@ class _Holder:
 
 
 @contextmanager
-def _settled(prefix: str) -> Iterator[tuple[threading.Event, threading.Event]]:
+def _settled(prefix: str) -> Generator[tuple[threading.Event, threading.Event]]:
     """(开始执行, 有了结果):`prefix` 开头的那一句开始执行时、执行完或报错时各 set 一个。"""
     started, done = threading.Event(), threading.Event()
 

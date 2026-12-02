@@ -19,7 +19,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 
 from sqlalchemy import event
@@ -88,7 +88,7 @@ def _drop_hooks(db: Session, transaction: SessionTransaction) -> None:
 
 
 @contextmanager
-def unit_of_work() -> Iterator[Session]:
+def unit_of_work() -> Generator[Session]:
     """开一个会话,包住一次用例:正常结束提交,抛异常回滚。"""
     db = SessionLocal()
     try:
@@ -102,7 +102,7 @@ def unit_of_work() -> Iterator[Session]:
 
 
 @contextmanager
-def immediate_unit_of_work() -> Iterator[Session]:
+def immediate_unit_of_work() -> Generator[Session]:
     """在**自己的连接**上开一次短写事务,一开头就拿写锁(SQLite 的 `BEGIN IMMEDIATE`):正常结束提交,抛异常回滚。
 
     给「先判再写、判和写之间不许别人插进来」的那几处用(浏览器会话的租约)。普通的 `unit_of_work` 是延迟事务:

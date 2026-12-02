@@ -24,7 +24,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -329,7 +329,7 @@ _copy_locks: dict[tuple[str, ...], threading.Lock] = {}
 
 
 @contextmanager
-def _copy_lock(key: tuple[str, ...]) -> Iterator[None]:
+def _copy_lock(key: tuple[str, ...]) -> Generator[None]:
     with _locks_guard:
         lock = _copy_locks.setdefault(key, threading.Lock())
     with lock:

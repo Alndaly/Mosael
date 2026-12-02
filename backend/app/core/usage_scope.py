@@ -26,7 +26,7 @@ contextvars **不会**自动跨到 ThreadPoolExecutor 的工作线程。字幕�
 from __future__ import annotations
 
 import contextvars
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import Any, TypeVar
 
@@ -47,7 +47,7 @@ def current_workspace() -> str:
 
 
 @contextmanager
-def workspace_scope(workspace_id: str) -> Iterator[None]:
+def workspace_scope(workspace_id: str) -> Generator[None]:
     """在一段代码里临时指定工作区。给没有 HTTP 请求的入口用:后台任务、worker、定时触发。"""
     token = _workspace.set(workspace_id or "")
     try:

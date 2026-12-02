@@ -16,7 +16,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
@@ -40,7 +40,7 @@ class OperationGroup:
         self.operation_id: str | None = None
 
     @contextmanager
-    def collect(self, db: Session) -> Iterator[OperationGroup]:
+    def collect(self, db: Session) -> Generator[OperationGroup]:
         """这个会话里对 `sequence_id` 的编辑都记进这个组。
 
         已经在别的组里(对同一条序列)时,**外面那个组说了算**:这一组的步骤并进外面那一步 —— 比如「重新生成字幕」

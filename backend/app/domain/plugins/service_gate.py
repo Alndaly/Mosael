@@ -17,7 +17,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -85,7 +85,7 @@ def use(gate: Gate) -> None:
 
 
 @contextmanager
-def no_autostart() -> Iterator[None]:
+def no_autostart() -> Generator[None]:
     """包在里面的插件调用不替本机服务起进程(后台刷新目录用)。线程不继承它:后台线程自己包。"""
     token = _autostart.set(False)
     try:

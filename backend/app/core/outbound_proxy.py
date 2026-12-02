@@ -24,7 +24,7 @@ import select
 import socket
 import socketserver
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
@@ -61,7 +61,7 @@ _lock = threading.Lock()
 
 
 @contextmanager
-def ticket(origin: Origin, *, route: Route = FOLLOW_ENVIRONMENT) -> Iterator[Ticket]:
+def ticket(origin: Origin, *, route: Route = FOLLOW_ENVIRONMENT) -> Generator[Ticket]:
     """开一张票,用完收回。`with ticket(Origin.GIVEN) as one: ...(proxy=one.url)`。"""
     token = secrets.token_urlsafe(24)
     with _lock:

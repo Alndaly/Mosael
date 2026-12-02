@@ -26,7 +26,7 @@ import itertools
 import logging
 import socket
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 
 import httpx
@@ -90,7 +90,7 @@ def current() -> AbortScope | None:
 
 
 @contextmanager
-def scope(one: AbortScope) -> Iterator[AbortScope]:
+def scope(one: AbortScope) -> Generator[AbortScope]:
     token = _current.set(one)
     try:
         yield one

@@ -11,7 +11,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager, nullcontext
 from typing import TYPE_CHECKING, Any
 
@@ -132,7 +132,7 @@ def _original_clips(db: Session, sequence: Sequence, dub_track_id: str, windows:
 
 
 @contextmanager
-def _in_group(db: Session, group: OperationGroup | None) -> Iterator[None]:
+def _in_group(db: Session, group: OperationGroup | None) -> Generator[None]:
     with group.collect(db) if group is not None else nullcontext():
         yield
 

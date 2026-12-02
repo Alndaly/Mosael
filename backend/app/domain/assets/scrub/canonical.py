@@ -42,7 +42,7 @@ PCM **天生差几百个采样**(实测:10 秒的单声道 AAC 差 344 个)。�
 from __future__ import annotations
 
 import shutil
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -102,7 +102,7 @@ def needs_baseline(media: mp4_mod.Mp4File | None) -> bool:
 
 
 @contextmanager
-def baseline(source: Path, media: mp4_mod.Mp4File | None) -> Iterator[Path]:
+def baseline(source: Path, media: mp4_mod.Mp4File | None) -> Generator[Path]:
     """产出"当输入的那一份":读得出来就是源自己,读不出来就先收一份规范输入。
 
     `media` 是调用方已经打开的那一份(`None` = 不是认得的 MP4:`open_mp4` 读不开的东西谈不上

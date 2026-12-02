@@ -16,7 +16,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from collections import Counter
 from typing import Any
 
@@ -487,7 +487,7 @@ _REMOTE_TASK_WATCH: ContextVar[RemoteTaskWatch | None] = ContextVar("remote_task
 
 
 @contextmanager
-def watching_remote_tasks(watch: RemoteTaskWatch) -> Iterator[None]:
+def watching_remote_tasks(watch: RemoteTaskWatch) -> Generator[None]:
     """在这段里发出去的远端任务,都报给 `watch`。运行器在调适配器前后包一层。"""
     token = _REMOTE_TASK_WATCH.set(watch)
     try:

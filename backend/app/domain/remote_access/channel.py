@@ -16,7 +16,7 @@ import asyncio
 import contextlib
 import json
 import logging
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Generator
 from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import unquote
@@ -191,7 +191,7 @@ class Channels:
         self._open: set[Channel] = set()
 
     @contextlib.contextmanager
-    def tracking(self, channel: Channel) -> Iterator[Channel]:
+    def tracking(self, channel: Channel) -> Generator[Channel]:
         self._open.add(channel)
         try:
             yield channel

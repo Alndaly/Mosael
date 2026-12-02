@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import contextvars
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 #: 这一轮图的「停」信号,外层图在前、当前这张图在最后。
@@ -25,7 +25,7 @@ _HALTS: contextvars.ContextVar[tuple[threading.Event, ...]] = contextvars.Contex
 
 
 @contextmanager
-def halt_scope() -> Iterator[threading.Event]:
+def halt_scope() -> Generator[threading.Event]:
     """为一轮图压一个「停」信号。在这里面提交的节点都认它。"""
     halt = threading.Event()
     token = _HALTS.set((*_HALTS.get(), halt))
@@ -36,7 +36,7 @@ def halt_scope() -> Iterator[threading.Event]:
 
 
 @contextmanager
-def shared_halt(halt: threading.Event) -> Iterator[None]:
+def shared_halt(halt: threading.Event) -> Generator[None]:
     """把一个**已有的**「停」信号压进当前上下文:几路并行的工作共用它,一路失败立起来,其余各路里
     还在跑的节点都看得见(见 executors.loops 的并发遍历)。"""
     token = _HALTS.set((*_HALTS.get(), halt))
@@ -57,7 +57,7 @@ _NODE: contextvars.ContextVar[str] = contextvars.ContextVar("mosael_workflow_nod
 
 
 @contextmanager
-def node_scope(node_id: str) -> Iterator[None]:
+def node_scope(node_id: str) -> Generator[None]:
     """引擎在跑一个节点时压它的 id。"""
     token = _NODE.set(node_id)
     try:
@@ -77,7 +77,7 @@ _FRAMES: contextvars.ContextVar[tuple[str, ...]] = contextvars.ContextVar("mosae
 
 
 @contextmanager
-def step_frame(frame: str) -> Iterator[None]:
+def step_frame(frame: str) -> Generator[None]:
     """往里走一层:进一个容器节点、进循环的第几轮。"""
     token = _FRAMES.set((*_FRAMES.get(), frame))
     try:
@@ -96,7 +96,7 @@ _CONTINUING: contextvars.ContextVar[bool] = contextvars.ContextVar("mosael_workf
 
 
 @contextmanager
-def continuing_run(continuing: bool) -> Iterator[None]:
+def continuing_run(continuing: bool) -> Generator[None]:
     """引擎在跑「从失败处继续」的那一轮时压它。"""
     token = _CONTINUING.set(continuing)
     try:

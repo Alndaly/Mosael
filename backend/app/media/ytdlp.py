@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -210,7 +210,7 @@ def _checked_media(path: Path, kind: str) -> Path:
 
 
 @contextmanager
-def _guarded(options: dict[str, Any]) -> Iterator[Any]:
+def _guarded(options: dict[str, Any]) -> Generator[Any]:
     """这一次 yt-dlp 的出口:守卫代理的一张票(见模块说明)。交回那张票 —— 失败时看它记没记下被拒的那一句。"""
 
     with outbound_proxy.ticket(Origin.GIVEN) as issued:

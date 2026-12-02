@@ -8,7 +8,7 @@ import math
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from dataclasses import replace
 from pathlib import Path
 from typing import NamedTuple
@@ -2139,7 +2139,7 @@ def render_still(plan: RenderPlan, resolve: Callable[[str], Path], output_path: 
 
 
 @contextlib.contextmanager
-def render_workdir() -> Iterator[Path]:
+def render_workdir() -> Generator[Path]:
     """一次导出 / 取帧自己的中转目录:文字 PNG、.ass、滤镜图这些都写在这里,结束(成功、失败、取消)时整个删掉。
 
     此前它们写在成片旁边,文件名按**序列** id 起(`text_{sequence_id}.sub0.png`):同一条时间线同时导出

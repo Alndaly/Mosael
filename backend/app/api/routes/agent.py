@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -502,7 +502,7 @@ def read_aloud(body: AgentSpeechRequest, db: Tx, user: CurrentUser) -> Response:
 
 
 @contextmanager
-def _speech_errors() -> Iterator[None]:
+def _speech_errors() -> Generator[None]:
     """两条发声路共用的错误翻译。闸与取配置在 agent/use_cases.speak_line。"""
 
     yield

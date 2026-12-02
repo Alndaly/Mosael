@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -1205,7 +1205,7 @@ def billable(
     agent_message_id: str | None = None,
     started: float | None = None,
     supersedes: str | None = None,
-) -> Iterator[BillableCall]:
+) -> Generator[BillableCall]:
     """包住一次供应商调用,结束时记一条账。
 
     - **归属**:显式 workspace_id 优先;没给就取环境上下文(权限闸门绑的,见 core/usage_scope)。`job_id` 同理:

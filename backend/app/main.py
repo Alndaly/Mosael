@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -90,7 +90,7 @@ from app.domain.remote_access.runtime import runtime as remote_access
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     configure_logging()  # 先配好日志,后续启动步骤才追溯得到
     logger.info("Mosael backend starting (host=%s port=%s)", settings.backend_host, settings.backend_port)
     # 主密钥先取:桌面版由 Electron 经标准输入交来(见 core/secrets_at_rest),在启动时读掉,不留到某次
