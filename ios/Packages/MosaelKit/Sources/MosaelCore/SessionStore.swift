@@ -121,9 +121,15 @@ public final class SessionStore {
         phase = .cloudSignIn(cloud)
     }
 
-    public func signInCloud(email: String, password: String, deviceName: String) async throws {
+    /// 验证码登录的第一步:发码。
+    public func sendCloudCode(via channel: CloudAccount.CodeChannel, to recipient: String) async throws {
         guard case let .cloudSignIn(cloud) = phase else { return }
-        switch try await CloudAccount.signIn(cloud: cloud, email: email, password: password, deviceName: deviceName) {
+        try await CloudAccount.sendCode(cloud: cloud, via: channel, to: recipient)
+    }
+
+    public func signInCloud(with credential: CloudAccount.Credential, deviceName: String) async throws {
+        guard case let .cloudSignIn(cloud) = phase else { return }
+        switch try await CloudAccount.signIn(cloud: cloud, with: credential, deviceName: deviceName) {
         case let .signedIn(deviceToken):
             try await showHosts(cloud: cloud, deviceToken: deviceToken)
         case let .needsCode(ticket):

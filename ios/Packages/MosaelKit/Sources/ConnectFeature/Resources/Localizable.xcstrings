@@ -2,6 +2,96 @@
   "sourceLanguage": "zh-Hans",
   "version": "1.0",
   "strings": {
+    "邮箱或手机号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Email or phone"
+          }
+        }
+      }
+    },
+    "手机号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mobile number"
+          }
+        }
+      }
+    },
+    "手机验证码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SMS code"
+          }
+        }
+      }
+    },
+    "邮箱验证码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Email code"
+          }
+        }
+      }
+    },
+    "发送验证码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send code"
+          }
+        }
+      }
+    },
+    "重新发送(%llds)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resend (%llds)"
+          }
+        }
+      }
+    },
+    "验证并登录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify and sign in"
+          }
+        }
+      }
+    },
+    "短信验证码已发出,请查收手机(10 分钟内有效)。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The SMS code is on its way. It is valid for 10 minutes."
+          }
+        }
+      }
+    },
+    "验证码已发出,请查收邮箱(10 分钟内有效)。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The code is on its way. Check your inbox — it is valid for 10 minutes."
+          }
+        }
+      }
+    },
     "连上你的 Mosael,随时随地接着创作": {
       "localizations": {
         "en": {

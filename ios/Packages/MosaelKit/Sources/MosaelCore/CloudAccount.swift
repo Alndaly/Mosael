@@ -25,13 +25,51 @@ public enum CloudAccount {
         case needsCode(ticket: String)
     }
 
-    public static func signIn(cloud: ServerAddress, email: String, password: String, deviceName: String) async throws -> SignIn {
+    /// 验证码发到哪儿。
+    public enum CodeChannel: Sendable, Equatable {
+        case email
+        case sms
+    }
+
+    /// 拿什么登录。三种和桌面版「设置 → Cloud 账号」一致:
+    public enum Credential: Sendable {
+        /// 邮箱或手机号 + 密码(同一个框:带 `@` 的是邮箱,否则当手机号)。
+        case password(identifier: String, password: String)
+        /// 发到邮箱 / 手机上的六位码。短信登录时号码没注册过,Cloud 会顺手建一个手机号账号。
+        case code(CodeChannel, to: String, code: String)
+    }
+
+    public static func signIn(cloud: ServerAddress, with credential: Credential, deviceName: String) async throws -> SignIn {
         let session = URLSession(configuration: .ephemeral)
-        let body = try await post(session, cloud, "/login", ["email": email, "password": password])
+        let (path, payload) = request(for: credential)
+        let body = try await post(session, cloud, path, payload)
         if body["mfa_required"] as? Bool == true, let ticket = body["ticket"] as? String {
             return .needsCode(ticket: ticket)
         }
         return .signedIn(deviceToken: try await exchange(session, cloud, deviceName: deviceName))
+    }
+
+    /// 验证码登录的第一步:把六位码发到邮箱 / 手机。没注册过的邮箱 / 号码 Cloud 也回「已发送」(不泄露账号是否存在)。
+    public static func sendCode(cloud: ServerAddress, via channel: CodeChannel, to recipient: String) async throws {
+        let session = URLSession(configuration: .ephemeral)
+        switch channel {
+        case .email: _ = try await post(session, cloud, "/login/code", ["email": recipient])
+        case .sms: _ = try await post(session, cloud, "/login/sms/code", ["phone": recipient])
+        }
+    }
+
+    /// 每种凭据走哪个接口、带什么(和桌面版 `AccountSection.cloud.tsx` 的分法一致)。
+    static func request(for credential: Credential) -> (path: String, payload: [String: String]) {
+        switch credential {
+        case let .password(identifier, password) where identifier.contains("@"):
+            ("/login", ["email": identifier, "password": password])
+        case let .password(identifier, password):
+            ("/login/phone", ["phone": identifier, "password": password])
+        case let .code(.email, to, code):
+            ("/login/code/verify", ["email": to, "code": code])
+        case let .code(.sms, to, code):
+            ("/login/sms/verify", ["phone": to, "code": code])
+        }
     }
 
     /// 双因素的第二步。会话要接着登录那一步的 cookie,所以调用方传回同一个 `ticket`,这里另开会话也认(票自己就是凭据)。

@@ -15,7 +15,13 @@ public struct ConnectView: View {
     @State private var username = ""
     @State private var password = ""
     @State private var email = ""
+    @State private var phone = ""
     @State private var code = ""
+    @State private var method: CloudMethod = .password
+    @State private var codeSent = false
+    @State private var sendingCode = false
+    /// 重新发码前还要等几秒(和桌面版一样,60 秒)。
+    @State private var cooldown = 0
     @State private var cloudAddress = ""
     @State private var otherCloud = false
     @State private var working = false
@@ -23,7 +29,20 @@ public struct ConnectView: View {
     @State private var failure: String?
     @FocusState private var focus: Field?
 
-    private enum Field { case address, username, password, email, code, cloud }
+    private enum Field { case address, username, password, email, phone, code, cloud }
+
+    /// 登录 Cloud 的三种方式,和桌面版「设置 → Cloud 账号」一致。
+    private enum CloudMethod: CaseIterable {
+        case password, sms, email
+
+        var title: String {
+            switch self {
+            case .password: String(localized: "密码", bundle: .module)
+            case .sms: String(localized: "手机验证码", bundle: .module)
+            case .email: String(localized: "邮箱验证码", bundle: .module)
+            }
+        }
+    }
 
     public init() {}
 
@@ -187,24 +206,58 @@ public struct ConnectView: View {
 
     private func cloudStep(_ cloud: ServerAddress) -> some View {
         VStack(spacing: Spacing.section) {
+            Picker(selection: $method) {
+                ForEach(CloudMethod.allCases, id: \.self) { Text($0.title).tag($0) }
+            } label: {
+                EmptyView()
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: method) { _, _ in
+                code = ""
+                codeSent = false
+                failure = nil
+            }
             FieldGroup {
-                FieldRow(symbol: "envelope") {
-                    TextField(String(localized: "邮箱", bundle: .module), text: $email)
-                        .textContentType(.username)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($focus, equals: .email)
-                        .submitLabel(.next)
-                        .onSubmit { focus = .password }
-                }
-                Divider().padding(.leading, 44)
-                FieldRow(symbol: "lock") {
-                    SecureField(String(localized: "密码", bundle: .module), text: $password)
-                        .textContentType(.password)
-                        .focused($focus, equals: .password)
-                        .submitLabel(.go)
-                        .onSubmit(signInCloud)
+                switch method {
+                case .password:
+                    FieldRow(symbol: "person") {
+                        TextField(String(localized: "邮箱或手机号", bundle: .module), text: $email)
+                            .textContentType(.username)
+                            .keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .focused($focus, equals: .email)
+                            .submitLabel(.next)
+                            .onSubmit { focus = .password }
+                    }
+                    Divider().padding(.leading, 44)
+                    FieldRow(symbol: "lock") {
+                        SecureField(String(localized: "密码", bundle: .module), text: $password)
+                            .textContentType(.password)
+                            .focused($focus, equals: .password)
+                            .submitLabel(.go)
+                            .onSubmit(signInCloud)
+                    }
+                case .sms:
+                    FieldRow(symbol: "iphone") {
+                        TextField(String(localized: "手机号", bundle: .module), text: $phone)
+                            .textContentType(.telephoneNumber)
+                            .keyboardType(.phonePad)
+                            .focused($focus, equals: .phone)
+                    }
+                    Divider().padding(.leading, 44)
+                    codeRow(recipient: phone)
+                case .email:
+                    FieldRow(symbol: "envelope") {
+                        TextField(String(localized: "邮箱", bundle: .module), text: $email)
+                            .textContentType(.username)
+                            .keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .focused($focus, equals: .email)
+                    }
+                    Divider().padding(.leading, 44)
+                    codeRow(recipient: email)
                 }
                 if otherCloud {
                     Divider().padding(.leading, 44)
@@ -218,9 +271,17 @@ public struct ConnectView: View {
                     }
                 }
             }
+            if codeSent {
+                Text(method == .sms ? String(localized: "短信验证码已发出,请查收手机(10 分钟内有效)。", bundle: .module)
+                                    : String(localized: "验证码已发出,请查收邮箱(10 分钟内有效)。", bundle: .module))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Spacing.inline)
+            }
             failureLine
-            PrimaryButton(String(localized: "登录", bundle: .module), working: working,
-                          enabled: !email.isEmpty && !password.isEmpty, action: signInCloud)
+            PrimaryButton(method == .password ? String(localized: "登录", bundle: .module) : String(localized: "验证并登录", bundle: .module),
+                          working: working, enabled: canSignInCloud, action: signInCloud)
             HStack {
                 BackButton { session.back() }
                 Spacer()
@@ -229,6 +290,22 @@ public struct ConnectView: View {
                         .font(.footnote)
                 }
             }
+        }
+    }
+
+    /// 验证码那一行:右边是「发送验证码」,发过之后倒数 60 秒才能再发。
+    private func codeRow(recipient: String) -> some View {
+        FieldRow(symbol: "number") {
+            TextField(String(localized: "六位验证码", bundle: .module), text: $code)
+                .textContentType(.oneTimeCode)
+                .keyboardType(.numberPad)
+                .focused($focus, equals: .code)
+            Button(cooldown > 0 ? String(localized: "重新发送(\(cooldown)s)", bundle: .module)
+                                : String(localized: "发送验证码", bundle: .module)) {
+                sendCloudCode(to: recipient)
+            }
+            .font(.subheadline.weight(.medium))
+            .disabled(recipient.trimmingCharacters(in: .whitespaces).isEmpty || cooldown > 0 || sendingCode || working)
         }
     }
 
@@ -333,12 +410,55 @@ public struct ConnectView: View {
         }
     }
 
+    private var canSignInCloud: Bool {
+        switch method {
+        case .password: !email.isEmpty && !password.isEmpty
+        case .sms, .email: codeSent && code.trimmingCharacters(in: .whitespaces).count >= 6
+        }
+    }
+
     private func signInCloud() {
-        guard !email.isEmpty, !password.isEmpty else { return }
+        guard canSignInCloud else { return }
         if otherCloud, let custom = ServerAddress(cloudAddress) { session.startCloud(custom) }
+        let credential: CloudAccount.Credential = switch method {
+        case .password: .password(identifier: email.trimmingCharacters(in: .whitespaces), password: password)
+        case .sms: .code(.sms, to: phone.trimmingCharacters(in: .whitespaces), code: code.trimmingCharacters(in: .whitespaces))
+        case .email: .code(.email, to: email.trimmingCharacters(in: .whitespaces), code: code.trimmingCharacters(in: .whitespaces))
+        }
         run {
-            try await session.signInCloud(email: email, password: password, deviceName: ThisDevice.name)
+            try await session.signInCloud(with: credential, deviceName: ThisDevice.name)
             password = ""
+            code = ""
+        }
+    }
+
+    private func sendCloudCode(to recipient: String) {
+        if otherCloud, let custom = ServerAddress(cloudAddress) { session.startCloud(custom) }
+        let channel: CloudAccount.CodeChannel = method == .sms ? .sms : .email
+        //: 发码不锁整屏(不走 `run`):只有这颗按钮在忙,人可以接着改号码;发出去之后光标直接落到验证码框。
+        failure = nil
+        sendingCode = true
+        Task {
+            defer { sendingCode = false }
+            do {
+                try await session.sendCloudCode(via: channel, to: recipient.trimmingCharacters(in: .whitespaces))
+                codeSent = true
+                startCooldown()
+                focus = .code
+            } catch {
+                failure = error.userMessage
+            }
+        }
+    }
+
+    /// 倒数自己跑,不占着 `working`(那会把整屏禁用一分钟)。
+    private func startCooldown() {
+        cooldown = 60
+        Task {
+            while cooldown > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                cooldown -= 1
+            }
         }
     }
 

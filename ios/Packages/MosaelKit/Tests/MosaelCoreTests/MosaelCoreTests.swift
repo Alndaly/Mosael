@@ -237,3 +237,20 @@ struct HolePunchTests {
         #expect(!none.isRefused, "到点就收,不等慢的那个")
     }
 }
+
+@Suite("登录 Cloud 的三种方式:和桌面版同一组接口")
+struct CloudSignInTests {
+    @Test func passwordGoesByWhetherItLooksLikeAnEmail() {
+        let email = CloudAccount.request(for: .password(identifier: "alice@example.com", password: "pw"))
+        #expect(email.path == "/login" && email.payload == ["email": "alice@example.com", "password": "pw"])
+        let phone = CloudAccount.request(for: .password(identifier: "13800138000", password: "pw"))
+        #expect(phone.path == "/login/phone" && phone.payload == ["phone": "13800138000", "password": "pw"])
+    }
+
+    @Test func codesGoToTheirOwnVerifyEndpoints() {
+        let sms = CloudAccount.request(for: .code(.sms, to: "13800138000", code: "123456"))
+        #expect(sms.path == "/login/sms/verify" && sms.payload == ["phone": "13800138000", "code": "123456"])
+        let email = CloudAccount.request(for: .code(.email, to: "alice@example.com", code: "123456"))
+        #expect(email.path == "/login/code/verify" && email.payload == ["email": "alice@example.com", "code": "123456"])
+    }
+}
