@@ -91,22 +91,24 @@ struct ConversationView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: Spacing.block) {
-                    ForEach(chat.messages) { Bubble(message: $0).id($0.id) }
-                    if chat.replying {
-                        HStack {
-                            ProgressView()
-                            Text("正在想…", bundle: .module).font(.footnote).foregroundStyle(.secondary)
-                            Spacer()
+                    ForEach(chat.transcript) { Bubble(message: $0).id($0.id) }
+                    //: 正在回复的这一段:还没出字是跳动的三个点,出字了就是一个边长边变长的气泡(逐字流)。
+                    if let live = chat.live {
+                        Group {
+                            if live.text.isEmpty {
+                                TypingBubble()
+                            } else {
+                                Bubble(text: live.text, mine: false)
+                            }
                         }
-                        .id("replying")
+                        .id(Self.liveID)
                     }
                 }
                 .padding(Spacing.section)
             }
             .dismissesKeyboard($typing)
-            .onChange(of: chat.messages.count) { _, _ in
-                withAnimation { proxy.scrollTo(chat.replying ? "replying" : chat.messages.last?.id, anchor: .bottom) }
-            }
+            .onChange(of: chat.transcript.count) { _, _ in scrollToEnd(proxy) }
+            .onChange(of: chat.live) { _, _ in scrollToEnd(proxy, animated: false) }
         }
         .safeAreaInset(edge: .bottom) { composer }
         .photosPicker(isPresented: $choosingPhotos, selection: $picks, maxSelectionCount: 9, matching: .any(of: [.images, .videos]))
@@ -125,6 +127,19 @@ struct ConversationView: View {
         .task {
             guard let client = session.client else { return }
             await chat.open(client: client, sessionID: sessionID)
+        }
+    }
+
+    private static let liveID = "live-reply"
+
+    /// 新的一句、或逐字流又长了一截:贴着最底下。逐字流每帧都来,不做动画(否则一直在抖)。
+    private func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool = true) {
+        let target: AnyHashable? = chat.live != nil ? AnyHashable(Self.liveID) : chat.transcript.last.map { AnyHashable($0.id) }
+        guard let target else { return }
+        if animated {
+            withAnimation { proxy.scrollTo(target, anchor: .bottom) }
+        } else {
+            proxy.scrollTo(target, anchor: .bottom)
         }
     }
 
@@ -199,12 +214,12 @@ struct ConversationView: View {
     }
 
     private func send() {
-        guard let client = session.client else { return }
+        guard let connection = session.connection else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let sending = attachments
         draft = ""
         attachments = []
-        Task { await chat.send(client: client, sessionID: sessionID, text: text, attachments: sending) }
+        Task { await chat.send(connection: connection, sessionID: sessionID, text: text, attachments: sending) }
     }
 
     /// 挑好的文件逐个传进素材库;传好一个就排进附件一排。
@@ -258,25 +273,67 @@ struct AttachmentTile: View {
     }
 }
 
+/// 「回复中」:和助手的气泡同一个形状、同一块底,里面三个点依次起伏 —— 一眼看出是它在打字,而不是一个空的气泡。
+struct TypingBubble: View {
+    var body: some View {
+        HStack {
+            TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                HStack(spacing: 5) {
+                    ForEach(0..<3, id: \.self) { index in
+                        let phase = sin((t * 2 * .pi / 1.2) - Double(index) * 0.7)
+                        Circle()
+                            .frame(width: 7, height: 7)
+                            .opacity(0.35 + 0.65 * max(0, phase))
+                            .offset(y: -3 * max(0, phase))
+                    }
+                }
+                .foregroundStyle(.secondary)
+            }
+            .frame(height: 20)
+            .padding(.horizontal, Spacing.section + 2)
+            .padding(.vertical, Spacing.block + 2)
+            .background(.quaternary, in: .rect(cornerRadius: 18))
+            Spacer(minLength: 48)
+        }
+        .accessibilityElement()
+        .accessibilityLabel(Text("正在回复", bundle: .module))
+    }
+}
+
 struct Bubble: View {
-    let message: ChatMessage
+    let text: String
+    let error: String?
+    let mine: Bool
+
+    init(message: ChatMessage) {
+        text = message.content
+        error = message.error
+        mine = message.role == .user
+    }
+
+    /// 正在逐字长出来的那一段:还没落库,只有正文。
+    init(text: String, mine: Bool) {
+        self.text = text
+        error = nil
+        self.mine = mine
+    }
 
     var body: some View {
-        let mine = message.role == .user
         HStack {
             if mine { Spacer(minLength: 48) }
             VStack(alignment: .leading, spacing: Spacing.inline) {
-                let parts = ChatAttachment.split(message.content)
+                let parts = ChatAttachment.split(text)
                 if !parts.attachments.isEmpty {
                     HStack(spacing: Spacing.inline) {
                         ForEach(parts.attachments) { AttachmentTile(attachment: $0, size: 88) }
                     }
                 }
                 //: 失败的那一轮,正文往往就是那句报错:同一句话只说一遍(红字)。
-                if !parts.text.isEmpty, parts.text != message.error {
+                if !parts.text.isEmpty, parts.text != error {
                     Text(LocalizedStringKey(parts.text))
                 }
-                if let error = message.error {
+                if let error {
                     Text(error).font(.footnote).foregroundStyle(.red)
                 }
             }

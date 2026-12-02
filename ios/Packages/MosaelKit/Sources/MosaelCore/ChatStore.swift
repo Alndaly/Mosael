@@ -23,18 +23,34 @@ public struct ChatMessage: Identifiable, Hashable, Sendable {
     public let content: String
     public let error: String?
     public let createdAt: Date
+
+    /// 有东西可看:正文、附件标记或报错。这一轮还在跑时,后端先落一行空的助手消息占位 —— 它不画成一个空气泡。
+    public var hasContent: Bool {
+        !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || error != nil
+    }
+}
+
+/// 正在回复的这一段(SSE 的快照):还没出字时 `text` 是空的,界面画「回复中」。一轮回复里每做一次工具调用,段号加一。
+public struct LiveReply: Equatable, Sendable {
+    public let segment: Int
+    public let text: String
 }
 
 /// 对话(ADR 0114 §6 第 3 步):会话列表、一条会话的消息、发一句。和 AI Studio「对话」同一份数据(`/api/agent/*`)。
 ///
-/// 这一步先按「发出去 → 会话在跑就隔一会儿再取一次消息 → 跑完停」跟上回复;逐字流(SSE,`/stream`)是下一步,
-/// 帧的形状已经在生成的类型里(`AgentStreamEvent`)。
+/// 回复是逐字流(SSE,`/stream`,和网页端同一条):每一帧是这一段到此为止的全文(快照),换段说明上一段已经落库。
+/// 一条流只属于一轮;这一轮收尾后会话还在跑(回执、答完问题会接着起一轮),就接上下一轮的流。
 @MainActor
 @Observable
 public final class ChatStore {
     public private(set) var sessions: [ChatSession] = []
     public private(set) var messages: [ChatMessage] = []
     public private(set) var replying = false
+    /// 正在回复的那一段;不在回复时是 nil。
+    public private(set) var live: LiveReply?
+
+    /// 画出来的那几句:不含还在跑那一轮的空占位。
+    public var transcript: [ChatMessage] { messages.filter(\.hasContent) }
     public private(set) var failure: String?
 
     public init() {}
@@ -73,24 +89,55 @@ public final class ChatStore {
         }
     }
 
-    /// 发一句(可带附件,见 `ChatAttachment`),跟到这一轮跑完。
-    public func send(client: Client, sessionID: String, text: String, attachments: [ChatAttachment] = []) async {
+    /// 发一句(可带附件,见 `ChatAttachment`),逐字跟到会话停下来。
+    public func send(connection: Connection, sessionID: String, text: String, attachments: [ChatAttachment] = []) async {
+        let client = connection.client
         let content = (text + attachments.map(\.token).joined()).trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             _ = try await client.postAgentMessageApiAgentSessionsSessionIdMessagesPost(
                 path: .init(sessionId: sessionID), body: .json(.init(content: content))
             ).ok
-            replying = true
-            defer { replying = false }
-            await open(client: client, sessionID: sessionID)
-            while !Task.isCancelled {
-                try await Task.sleep(for: .seconds(1.5))
-                let session = try await client.getAgentSessionApiAgentSessionsSessionIdGet(path: .init(sessionId: sessionID)).ok.body.json
-                await open(client: client, sessionID: sessionID)
-                if session.status != "running" { break }
-            }
         } catch {
             failure = error.userMessage
+            return
         }
+        replying = true
+        live = LiveReply(segment: 0, text: "")
+        defer {
+            replying = false
+            live = nil
+        }
+        await open(client: client, sessionID: sessionID)
+        while !Task.isCancelled {
+            await follow(connection: connection, sessionID: sessionID)
+            await open(client: client, sessionID: sessionID)
+            guard let session = try? await client.getAgentSessionApiAgentSessionsSessionIdGet(path: .init(sessionId: sessionID)).ok.body.json,
+                  session.status == "running" else { break }
+            live = LiveReply(segment: 0, text: "")
+        }
+    }
+
+    /// 跟一轮的逐字流,到这一轮收尾(或流断了)为止。
+    private func follow(connection: Connection, sessionID: String) async {
+        do {
+            for try await data in try await connection.events(path: "api/agent/sessions/\(sessionID)/stream") {
+                guard let frame = try? JSONDecoder().decode(StreamFrame.self, from: data) else { continue }
+                if let current = live, frame.segment != current.segment {
+                    await open(client: connection.client, sessionID: sessionID)  // 上一段已经落库,从库里补上
+                }
+                live = LiveReply(segment: frame.segment, text: frame.text)
+                if frame.done { return }
+            }
+        } catch {
+            //: 流断了(换网络、通道重连):退一步隔一会儿再看会话,调用方会接着接流。
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+
+    /// `/stream` 的一帧(后端 `AgentStreamEvent` 里要的那几格)。
+    private struct StreamFrame: Decodable {
+        let text: String
+        let segment: Int
+        let done: Bool
     }
 }

@@ -59,10 +59,19 @@ public actor HostChannel {
         case relay
     }
 
+    /// 一条响应:头一到就交出去,响应体是一条流 —— 一帧一帧边收边给(SSE 这样的长响应因此是真的流式)。
+    /// 不再读了(流被丢下 / 取消)就通知电脑停掉这条请求。
     public struct Response: Sendable {
         public let status: Int
         public let headers: [(String, String)]
-        public let body: Data
+        public let body: AsyncThrowingStream<Data, Error>
+
+        /// 把响应体收齐(缩略图、JSON 这类短响应)。
+        public func collect() async throws -> Data {
+            var data = Data()
+            for try await chunk in body { data.append(chunk) }
+            return data
+        }
     }
 
     /// 通道断开的原因:关闭码和 Cloud、主机两头同一套(cloud/remote/hub.py、domain/remote_access/channel.py)。
@@ -133,10 +142,16 @@ public actor HostChannel {
     private var pending: [UInt32: Pending] = [:]
     public private(set) var via: Via?
 
+    /// 一条在途的请求:还在等响应头时 `head` 不为空;头到了之后只剩往响应体流里送字节。
     private struct Pending {
-        let continuation: CheckedContinuation<Response, Error>
-        var head: RemoteResponseHead?
-        var body = Data()
+        var head: CheckedContinuation<Response, Error>?
+        let body: AsyncThrowingStream<Data, Error>
+        let sink: AsyncThrowingStream<Data, Error>.Continuation
+
+        func fail(_ error: Error) {
+            head?.resume(throwing: error)
+            sink.finish(throwing: error)
+        }
     }
 
     public init(link: Link, urlSession: URLSession = .shared) {
@@ -150,8 +165,13 @@ public actor HostChannel {
         try await connect()
         let stream = nextStream
         nextStream += 1
+        let (responseBody, sink) = AsyncThrowingStream<Data, Error>.makeStream()
+        //: 读的一方不读了(离开对话页、任务被取消):让电脑停掉这条请求,别让一条 SSE 空跑到这一轮结束。
+        sink.onTermination = { [weak self] termination in
+            if case .cancelled = termination { Task { await self?.abandon(stream) } }
+        }
         return try await withCheckedThrowingContinuation { continuation in
-            pending[stream] = Pending(continuation: continuation)
+            pending[stream] = Pending(head: continuation, body: responseBody, sink: sink)
             do {
                 let head = RemoteRequestHead(method: method, path: path, headers: headers.map { [$0.0, $0.1] })
                 var frames = [try RemoteFrame(json: .requestHead, stream: stream, head)]
@@ -166,9 +186,15 @@ public actor HostChannel {
                 frames.append(RemoteFrame(.requestEnd, stream: stream))
                 try enqueue(frames)
             } catch {
-                pending.removeValue(forKey: stream)?.continuation.resume(throwing: error)
+                pending.removeValue(forKey: stream)?.fail(error)
             }
         }
+    }
+
+    /// 读的一方丢下了这条响应:告诉电脑「这条不要了」(它会取消那次 ASGI 调用),本地也忘掉。
+    private func abandon(_ stream: UInt32) {
+        guard pending.removeValue(forKey: stream) != nil else { return }
+        try? enqueue([try RemoteFrame(json: .reset, stream: stream, ["reason": "cancelled"])])
     }
 
     /// 连上(已连着就直接回)。第一次经中转连接时 `onPairing` 报出配对码,电脑上点了「允许」才返回;
@@ -393,17 +419,21 @@ public actor HostChannel {
         self.transport = transport
         switch frame.kind {
         case .responseHead:
-            pending[frame.stream]?.head = try JSONDecoder().decode(RemoteResponseHead.self, from: frame.payload)
+            guard var one = pending[frame.stream], let waiting = one.head else { return }
+            let head = try JSONDecoder().decode(RemoteResponseHead.self, from: frame.payload)
+            one.head = nil
+            pending[frame.stream] = one
+            waiting.resume(returning: Response(status: head.status,
+                                               headers: head.headers.compactMap { $0.count == 2 ? ($0[0], $0[1]) : nil },
+                                               body: one.body))
         case .responseBody:
-            pending[frame.stream]?.body.append(frame.payload)
+            pending[frame.stream]?.sink.yield(frame.payload)
         case .responseEnd:
             guard let done = pending.removeValue(forKey: frame.stream) else { return }
-            let head = done.head ?? RemoteResponseHead(status: 502, headers: [])
-            done.continuation.resume(returning: Response(status: head.status,
-                                                         headers: head.headers.compactMap { $0.count == 2 ? ($0[0], $0[1]) : nil },
-                                                         body: done.body))
+            done.head?.resume(returning: Response(status: 502, headers: [], body: done.body))
+            done.sink.finish()
         case .reset:
-            pending.removeValue(forKey: frame.stream)?.continuation.resume(throwing: Failure.dropped)
+            pending.removeValue(forKey: frame.stream)?.fail(Failure.dropped)
         default:
             throw Failure.protocolViolation
         }
@@ -417,7 +447,7 @@ public actor HostChannel {
         via = nil
         let waiting = pending
         pending = [:]
-        for (_, one) in waiting { one.continuation.resume(throwing: failure) }
+        for (_, one) in waiting { one.fail(failure) }
     }
 
     static func receive(_ pipe: any MessagePipe, within limit: Duration) async throws -> Data {

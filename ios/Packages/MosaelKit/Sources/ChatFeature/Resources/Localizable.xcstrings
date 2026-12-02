@@ -2,6 +2,16 @@
   "sourceLanguage": "zh-Hans",
   "version": "1.0",
   "strings": {
+    "正在回复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replying"
+          }
+        }
+      }
+    },
     "还没有对话": {
       "localizations": {
         "en": {

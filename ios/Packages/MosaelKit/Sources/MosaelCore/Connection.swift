@@ -75,7 +75,72 @@ public final class Connection: Sendable {
         case .host:
             let reply = try await channel!.send(method: "GET", path: "/" + path, headers: [], body: nil)
             guard reply.status == 200 else { throw MosaelError.server(reply.status, detail: nil) }
-            return reply.body
+            return try await reply.collect()
+        }
+    }
+
+    /// GET 一条 SSE 接口(智能体回复的逐字流),一个个交回事件的 `data`。直连服务器和连电脑都是真的流式:
+    /// 每来一帧交一帧;不再读了(流被丢下)就断开 —— 连电脑的会让电脑停掉那条请求。
+    public func events(path: String) async throws -> AsyncThrowingStream<Data, Error> {
+        let lines: AsyncThrowingStream<String, Error>
+        switch route {
+        case let .server(server, token):
+            var request = URLRequest(url: server.url.appending(path: path))
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            let (bytes, response) = try await urlSession.bytes(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else { throw MosaelError.server(status, detail: nil) }
+            lines = Self.relay(bytes.lines)
+        case .host:
+            let reply = try await channel!.send(method: "GET", path: "/" + path, headers: [("accept", "text/event-stream")], body: nil)
+            guard reply.status == 200 else { throw MosaelError.server(reply.status, detail: nil) }
+            lines = Self.lines(of: reply.body)
+        }
+        return Self.relay(lines.compactMap(Self.payload(of:)))
+    }
+
+    /// SSE 的一行 → 事件的 `data`。后端每个事件只有一行 `data: {json}`;注释行、空行(事件之间的分隔)不要。
+    static func payload(of line: String) -> Data? {
+        line.hasPrefix("data:") ? Data(line.dropFirst(5).drop(while: { $0 == " " }).utf8) : nil
+    }
+
+    /// 字节块 → 一行一行(块的边界不一定落在换行上,半行留着等下一块)。
+    static func lines(of chunks: AsyncThrowingStream<Data, Error>) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                var buffer = Data()
+                do {
+                    for try await chunk in chunks {
+                        buffer.append(chunk)
+                        while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+                            let line = buffer[buffer.startIndex..<newline]
+                            buffer.removeSubrange(buffer.startIndex...newline)
+                            continuation.yield(String(decoding: line, as: UTF8.self).trimmingCharacters(in: .init(charactersIn: "\r")))
+                        }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// 任意异步序列 → 一条能被丢下的流:读的一方走了就取消底下的读取(连电脑的因此会通知电脑停掉请求)。
+    private static func relay<S: AsyncSequence & Sendable>(_ source: S) -> AsyncThrowingStream<S.Element, Error>
+    where S.Element: Sendable {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    for try await element in source { continuation.yield(element) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
         }
     }
 

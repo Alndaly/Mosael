@@ -17,6 +17,8 @@ struct HostTransport: ClientTransport {
         for (name, value) in reply.headers {
             if let field = HTTPField.Name(name) { fields.append(HTTPField(name: field, value: value)) }
         }
-        return (HTTPResponse(status: .init(code: reply.status), headerFields: fields), HTTPBody(reply.body))
+        //: 响应体原样往上流(SSE 一帧一帧到);JSON 这类短响应由生成的客户端自己收齐。
+        let body = HTTPBody(reply.body.map { ArraySlice($0) }, length: .unknown, iterationBehavior: .single)
+        return (HTTPResponse(status: .init(code: reply.status), headerFields: fields), body)
     }
 }

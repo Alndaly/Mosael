@@ -277,3 +277,40 @@ struct CloudLoginTests {
         #expect(store.cloudLogin == nil && logins.load() == nil)
     }
 }
+
+@Suite("回复的逐字流:字节块切成 SSE 行、只留 data")
+struct EventStreamTests {
+    private func chunks(_ parts: [String]) -> AsyncThrowingStream<Data, Error> {
+        AsyncThrowingStream { continuation in
+            for part in parts { continuation.yield(Data(part.utf8)) }
+            continuation.finish()
+        }
+    }
+
+    @Test func linesSurviveChunkBoundaries() async throws {
+        //: 块边界落在一行中间、落在多字节汉字中间,都要等凑齐一行再交。
+        let bytes = Array("data: {\"text\":\"你好\"}\r\n\n: ping\n".utf8)
+        let split = [Data(bytes[0..<17]), Data(bytes[17..<22]), Data(bytes[22...])]
+        let stream = AsyncThrowingStream<Data, Error> { continuation in
+            for piece in split { continuation.yield(piece) }
+            continuation.finish()
+        }
+        var lines: [String] = []
+        for try await line in Connection.lines(of: stream) { lines.append(line) }
+        #expect(lines == ["data: {\"text\":\"你好\"}", "", ": ping"])
+    }
+
+    @Test func halfLineAtEndIsDropped() async throws {
+        var lines: [String] = []
+        for try await line in Connection.lines(of: chunks(["data: a\nda", "ta: b"])) { lines.append(line) }
+        #expect(lines == ["data: a"])
+    }
+
+    @Test func onlyDataLinesCarryPayload() {
+        #expect(Connection.payload(of: "data: {\"done\":true}") == Data("{\"done\":true}".utf8))
+        #expect(Connection.payload(of: "data:{}") == Data("{}".utf8))
+        #expect(Connection.payload(of: ": keep-alive") == nil)
+        #expect(Connection.payload(of: "") == nil)
+        #expect(Connection.payload(of: "event: message") == nil)
+    }
+}

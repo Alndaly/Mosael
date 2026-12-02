@@ -81,4 +81,4 @@ xcodebuild test -scheme MosaelKit-Package -destination 'platform=iOS Simulator,n
 
 不用 `swift test`:它按 macOS 构建,而界面层只面向 iOS。
 
-覆盖服务器时间解析、地址规整、任务「刚结束」的跃迁判定;界面改动在模拟器里截图自查(深浅色、两种宽度)。
+覆盖服务器时间解析、地址规整、任务「刚结束」的跃迁判定、回复逐字流的 SSE 切行;界面改动在模拟器里截图自查(深浅色、两种宽度)。
