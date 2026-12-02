@@ -5,8 +5,8 @@ import SwiftUI
 
 /// 创作页:从作品流右下角的「创作」进来,写完发出去就回到作品流(新的那件已经在流里转着进度)。
 ///
-/// 一页只做这一件事,所以不出现分区栏;从上到下就是做决定的顺序 —— 出什么(图 / 片)、写什么、照着哪张图(模型收参考图时才出现)、
-/// 用哪个模型,最下面一颗「生成」。提示词是多行的(回车是换行):拖动内容或点空白处收起键盘。
+/// 一页只做这一件事,所以不出现分区栏。层级:页面底(分组底色)→ 一张内容卡(写的字、参考图)→ 卡里的控件(模型胶囊),
+/// 最下面浮着一颗玻璃「生成」;从上到下是做决定的顺序 —— 出什么(图 / 片)、写什么、照着哪张图、用哪个模型。提示词是多行的(回车是换行):拖动内容或点空白处收起键盘。
 struct CreatePage: View {
     @Environment(SessionStore.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -37,13 +37,7 @@ struct CreatePage: View {
                 }
                 .pickerStyle(.segmented)
 
-                promptCard
-
-                if model?.takesReferences == true {
-                    referenceRow
-                }
-
-                modelRow
+                composeCard
 
                 if let failure {
                     Label(failure, systemImage: "exclamationmark.triangle.fill")
@@ -68,55 +62,64 @@ struct CreatePage: View {
 
     // MARK: - 几块
 
-    private var promptCard: some View {
-        TextField(String(localized: kind == .image ? "描述你想要的画面…" : "描述你想要的镜头…", bundle: .module),
-                  text: $prompt, axis: .vertical)
-            .lineLimit(6...14)
-            .focused($writing)
-            .padding(Spacing.section + 4)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+    /// 一张内容卡,里面分三层:写的字(正文)、参考图(内容)、控件条(模型)。
+    /// 控件不再是和正文一样的白色大块 —— 层级用「容器 → 内容 → 控件」区分:卡是次级面,控件是更淡的胶囊。
+    private var composeCard: some View {
+        VStack(alignment: .leading, spacing: Spacing.section) {
+            TextField(String(localized: kind == .image ? "描述你想要的画面…" : "描述你想要的镜头…", bundle: .module),
+                      text: $prompt, axis: .vertical)
+                .lineLimit(6...14)
+                .focused($writing)
+            if model?.takesReferences == true {
+                referenceRow
+            }
+            HStack(spacing: Spacing.block) {
+                modelChip
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(Spacing.section + 4)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
     }
 
+    /// 参考图:内容层,小方块(比卡小一级的圆角);「+」是控件,用控件那一档的淡底。
     private var referenceRow: some View {
-        VStack(alignment: .leading, spacing: Spacing.block) {
-            Text("参考图", bundle: .module)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Spacing.block) {
-                    ForEach(references) { reference in
-                        AssetImage(reference.id)
-                            .frame(width: 72, height: 72)
-                            .clipShape(.rect(cornerRadius: 12))
-                            .overlay(alignment: .topTrailing) {
-                                Button {
-                                    references.removeAll { $0.id == reference.id }
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .symbolRenderingMode(.palette)
-                                        .foregroundStyle(.white, .black.opacity(0.55))
-                                }
-                                .padding(Spacing.inline)
-                                .accessibilityLabel(Text("去掉这张参考图", bundle: .module))
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Spacing.block) {
+                ForEach(references) { reference in
+                    AssetImage(reference.id)
+                        .frame(width: 64, height: 64)
+                        .clipShape(.rect(cornerRadius: 10))
+                        .overlay(alignment: .topTrailing) {
+                            Button {
+                                references.removeAll { $0.id == reference.id }
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(.white, .black.opacity(0.55))
                             }
-                    }
-                    PhotosPicker(selection: $picks, maxSelectionCount: 4, matching: .images) {
-                        Group {
-                            if uploading { ProgressView() } else { Image(systemName: "plus").font(.title3) }
+                            .padding(Spacing.inline)
+                            .accessibilityLabel(Text("去掉这张参考图", bundle: .module))
                         }
-                        .frame(width: 72, height: 72)
-                        .foregroundStyle(.secondary)
-                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 12))
-                    }
-                    .disabled(uploading)
-                    .accessibilityLabel(Text("从相册带参考图", bundle: .module))
                 }
+                PhotosPicker(selection: $picks, maxSelectionCount: 4, matching: .images) {
+                    VStack(spacing: 2) {
+                        if uploading { ProgressView() } else { Image(systemName: "photo.badge.plus").font(.title3) }
+                        Text("参考图", bundle: .module).font(.caption2)
+                    }
+                    .frame(width: 64, height: 64)
+                    .foregroundStyle(.secondary)
+                    .background(.quaternary, in: .rect(cornerRadius: 10))
+                }
+                .disabled(uploading)
+                .accessibilityLabel(Text("从相册带参考图", bundle: .module))
             }
         }
     }
 
-    private var modelRow: some View {
+    /// 模型:控件层的胶囊(淡底、小字),点开是系统菜单。和网页端输入面板里的模型选择同一个位置、同一个意思。
+    private var modelChip: some View {
         Menu {
             Picker(selection: Binding(get: { model?.id }, set: { modelID = $0 })) {
                 ForEach(studio.models(for: kind)) { option in
@@ -127,27 +130,20 @@ struct CreatePage: View {
             }
             .pickerStyle(.inline)
         } label: {
-            HStack(spacing: Spacing.section) {
-                Image(systemName: kind == .image ? "photo" : "film")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 20)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model?.label ?? String(localized: "没有可用的模型", bundle: .module))
-                        .foregroundStyle(.primary)
-                    if let source = model?.source, !source.isEmpty {
-                        Text(source).font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(.tertiary)
+            HStack(spacing: Spacing.inline + 2) {
+                Image(systemName: kind == .image ? "photo" : "film").foregroundStyle(.secondary)
+                Text(model?.label ?? String(localized: "没有可用的模型", bundle: .module)).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, Spacing.section + 4)
-            .frame(minHeight: 56)
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+            .font(.footnote.weight(.medium))
+            .padding(.horizontal, Spacing.section)
+            .frame(height: 32)
+            .background(.quaternary, in: .capsule)
         }
-        //: Menu 会把整个标签染成强调色;这一行是「当前选的是什么」,不是链接。
+        //: Menu 会把整个标签染成强调色;这是「当前选的是什么」,不是链接。
         .tint(.primary)
         .disabled(studio.models(for: kind).isEmpty)
+        .accessibilityLabel(Text("模型", bundle: .module))
     }
 
     private var generateButton: some View {
@@ -185,7 +181,7 @@ struct CreatePage: View {
                                           references: model.takesReferences ? references.map(\.id) : [])
                 dismiss()
             } catch {
-                failure = error.localizedDescription
+                failure = error.userMessage
             }
         }
     }
@@ -201,7 +197,7 @@ struct CreatePage: View {
                 do {
                     references.append(try await AssetUpload.upload(client: client, workspaceID: workspace.id, item: item))
                 } catch {
-                    failure = error.localizedDescription
+                    failure = error.userMessage
                 }
             }
         }

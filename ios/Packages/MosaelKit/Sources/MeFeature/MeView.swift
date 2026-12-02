@@ -23,7 +23,7 @@ public struct MeView: View {
                                 .foregroundStyle(.tint)
                             VStack(alignment: .leading, spacing: Spacing.inline / 2) {
                                 Text(stored.displayName).font(.headline)
-                                Label(stored.server.display, systemImage: "server.rack")
+                                Label(stored.route.display, systemImage: stored.route.isHost ? "desktopcomputer" : "server.rack")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             }

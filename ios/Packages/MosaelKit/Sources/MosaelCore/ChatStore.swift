@@ -48,7 +48,7 @@ public final class ChatStore {
             }
             failure = nil
         } catch {
-            failure = error.localizedDescription
+            failure = error.userMessage
         }
     }
 
@@ -69,7 +69,7 @@ public final class ChatStore {
             }
             failure = nil
         } catch {
-            failure = error.localizedDescription
+            failure = error.userMessage
         }
     }
 
@@ -90,7 +90,7 @@ public final class ChatStore {
                 if session.status != "running" { break }
             }
         } catch {
-            failure = error.localizedDescription
+            failure = error.userMessage
         }
     }
 }

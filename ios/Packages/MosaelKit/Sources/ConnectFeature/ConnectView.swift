@@ -1,49 +1,50 @@
 import MosaelCore
 import MosaelUI
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
-/// 连服务器、登录(ADR 0114 §1):先认服务器(探活),再登录 —— 和网页端 `ServerPicker` 在登录页之前同一个先后。
+/// 连上「我的 Mosael」(ADR 0114 §2、ADR 0115):两条路,一屏一件事。
 ///
-/// 一屏一件事:品牌、一组输入、一颗主按钮。没选服务器时只问地址;认过了只问账号,地址缩成一行、旁边「更换」。
-/// 不一进来就弹键盘(先让人看清这是哪儿);失败原因用后端说的那句,紧贴在按钮上面。没有底部分页 —— 登录之前没有分区可去。
+/// - **用 MosaelCloud 账号连自己的电脑**(主路):登录 Cloud → 选电脑 → 第一次在电脑上点「允许」(两边显示同一串配对码);
+/// - **填服务器地址**:团队服务器,或模拟器里的本机桌面版。
+///
+/// 每一屏:品牌、一组输入、一颗主按钮;失败原因用对面说的那句,紧贴在按钮上面。不一进来就弹键盘。没有底部分页 —— 登录之前没有分区可去。
 public struct ConnectView: View {
     @Environment(SessionStore.self) private var session
     @State private var address = ""
     @State private var username = ""
     @State private var password = ""
+    @State private var email = ""
+    @State private var code = ""
+    @State private var cloudAddress = ""
+    @State private var otherCloud = false
     @State private var working = false
     @State private var failure: String?
     @FocusState private var focus: Field?
 
-    private enum Field { case address, username, password }
+    private enum Field { case address, username, password, email, code, cloud }
 
     public init() {}
 
     public var body: some View {
         ScrollView {
             VStack(spacing: 28) {
-                VStack(spacing: Spacing.section) {
-                    Image("BrandMark", bundle: .module)
-                        .resizable()
-                        .frame(width: 76, height: 76)
-                        .clipShape(.rect(cornerRadius: 18))
-                        .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
-                    VStack(spacing: Spacing.inline) {
-                        Text(verbatim: "Mosael").font(.largeTitle.weight(.bold))
-                        Text("连上你的 Mosael,随时随地接着创作", bundle: .module)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
+                header
+                    .padding(.top, 64)
+                Group {
+                    switch session.phase {
+                    case .welcome, .signedIn: welcome
+                    case .enteringServer: serverStep
+                    case let .signingIn(server): signInStep(server)
+                    case let .cloudSignIn(cloud): cloudStep(cloud)
+                    case .cloudCode: codeStep
+                    case let .choosingHost(signedIn): hostStep(signedIn)
+                    case let .pairing(hostName, code): pairingStep(hostName: hostName, code: code)
                     }
                 }
-                .padding(.top, 72)
-
-                switch session.phase {
-                case .choosingServer, .signedIn:
-                    serverStep
-                case let .signingIn(server):
-                    signInStep(server)
-                }
+                .transition(.opacity.combined(with: .move(edge: .trailing)))
             }
             .padding(.horizontal, 24)
             .frame(maxWidth: 520)
@@ -53,8 +54,48 @@ public struct ConnectView: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Color(.systemGroupedBackground))
         .tint(.mosaelAccent)
-        .disabled(working)
+        .disabled(working && !isPairing)
         .animation(.smooth, value: session.phase)
+        .onChange(of: session.phase) { _, _ in failure = nil }
+    }
+
+    private var isPairing: Bool {
+        if case .pairing = session.phase { true } else { false }
+    }
+
+    // MARK: - 几屏
+
+    private var header: some View {
+        VStack(spacing: Spacing.section) {
+            Image("BrandMark", bundle: .module)
+                .resizable()
+                .frame(width: 76, height: 76)
+                .clipShape(.rect(cornerRadius: 18))
+                .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
+            VStack(spacing: Spacing.inline) {
+                Text(verbatim: "Mosael").font(.largeTitle.weight(.bold))
+                Text("连上你的 Mosael,随时随地接着创作", bundle: .module)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+    }
+
+    private var welcome: some View {
+        VStack(spacing: Spacing.section) {
+            PrimaryButton(String(localized: "用 MosaelCloud 账号登录", bundle: .module), working: false, enabled: true) {
+                session.startCloud()
+            }
+            Text("登录电脑上用的同一个账号,就能连到你自己的电脑;内容端到端加密。", bundle: .module)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, Spacing.block)
+            Button(String(localized: "填服务器地址", bundle: .module)) { session.enterServer() }
+                .font(.subheadline.weight(.medium))
+                .padding(.top, Spacing.block)
+        }
     }
 
     private var serverStep: some View {
@@ -69,33 +110,23 @@ public struct ConnectView: View {
                         .autocorrectionDisabled()
                         .focused($focus, equals: .address)
                         .submitLabel(.go)
-                        .onSubmit(connect)
+                        .onSubmit(connectServer)
                 }
             }
             failureLine
-            PrimaryButton(String(localized: "连接", bundle: .module), working: working, enabled: ServerAddress(address) != nil, action: connect)
-            Text("模拟器里可以直接连本机桌面版(127.0.0.1:8800);真机请填团队服务器地址。用 MosaelCloud 账号连自己的电脑即将支持。", bundle: .module)
+            PrimaryButton(String(localized: "连接", bundle: .module), working: working, enabled: ServerAddress(address) != nil, action: connectServer)
+            Text("团队服务器的地址;模拟器里可以直接连本机桌面版(127.0.0.1:8800)。", bundle: .module)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, Spacing.block)
+            BackButton { session.back() }
         }
-        .transition(.opacity.combined(with: .move(edge: .trailing)))
     }
 
     private func signInStep(_ server: ServerAddress) -> some View {
         VStack(spacing: Spacing.section) {
-            HStack(spacing: Spacing.block) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                Text(server.display).font(.subheadline.weight(.medium))
-                Spacer()
-                Button(String(localized: "更换", bundle: .module)) {
-                    failure = nil
-                    session.changeServer()
-                }
-                .font(.subheadline)
-            }
-            .padding(.horizontal, Spacing.inline)
+            ConfirmedLine(text: server.display) { session.enterServer() }
             FieldGroup {
                 FieldRow(symbol: "person") {
                     TextField(String(localized: "用户名", bundle: .module), text: $username)
@@ -112,14 +143,124 @@ public struct ConnectView: View {
                         .textContentType(.password)
                         .focused($focus, equals: .password)
                         .submitLabel(.go)
-                        .onSubmit(signIn)
+                        .onSubmit(signInServer)
                 }
             }
             failureLine
             PrimaryButton(String(localized: "登录", bundle: .module), working: working,
-                          enabled: !username.isEmpty && !password.isEmpty, action: signIn)
+                          enabled: !username.isEmpty && !password.isEmpty, action: signInServer)
         }
-        .transition(.opacity.combined(with: .move(edge: .trailing)))
+    }
+
+    private func cloudStep(_ cloud: ServerAddress) -> some View {
+        VStack(spacing: Spacing.section) {
+            FieldGroup {
+                FieldRow(symbol: "envelope") {
+                    TextField(String(localized: "邮箱", bundle: .module), text: $email)
+                        .textContentType(.username)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($focus, equals: .email)
+                        .submitLabel(.next)
+                        .onSubmit { focus = .password }
+                }
+                Divider().padding(.leading, 44)
+                FieldRow(symbol: "lock") {
+                    SecureField(String(localized: "密码", bundle: .module), text: $password)
+                        .textContentType(.password)
+                        .focused($focus, equals: .password)
+                        .submitLabel(.go)
+                        .onSubmit(signInCloud)
+                }
+                if otherCloud {
+                    Divider().padding(.leading, 44)
+                    FieldRow(symbol: "cloud") {
+                        TextField(String(localized: "Cloud 地址", bundle: .module), text: $cloudAddress,
+                                  prompt: Text(verbatim: cloud.display))
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .focused($focus, equals: .cloud)
+                    }
+                }
+            }
+            failureLine
+            PrimaryButton(String(localized: "登录", bundle: .module), working: working,
+                          enabled: !email.isEmpty && !password.isEmpty, action: signInCloud)
+            HStack {
+                BackButton { session.back() }
+                Spacer()
+                if !otherCloud {
+                    Button(String(localized: "其他 Cloud 地址", bundle: .module)) { otherCloud = true }
+                        .font(.footnote)
+                }
+            }
+        }
+    }
+
+    private var codeStep: some View {
+        VStack(spacing: Spacing.section) {
+            Text("这个账号开了双因素认证:输入认证器里的六位数。", bundle: .module)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            FieldGroup {
+                FieldRow(symbol: "number") {
+                    TextField(String(localized: "六位验证码", bundle: .module), text: $code)
+                        .textContentType(.oneTimeCode)
+                        .keyboardType(.numberPad)
+                        .focused($focus, equals: .code)
+                }
+            }
+            failureLine
+            PrimaryButton(String(localized: "验证", bundle: .module), working: working,
+                          enabled: code.trimmingCharacters(in: .whitespaces).count >= 6, action: verifyCode)
+            BackButton { session.back() }
+        }
+    }
+
+    private func hostStep(_ signedIn: CloudSignedIn) -> some View {
+        VStack(spacing: Spacing.section) {
+            if signedIn.hosts.isEmpty {
+                Text("账号下还没有能连的电脑。在电脑上打开 Mosael 的「设置 → MosaelCloud 账号」,打开「允许我的其他设备连接」。", bundle: .module)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            } else {
+                FieldGroup {
+                    ForEach(Array(signedIn.hosts.enumerated()), id: \.element.id) { index, host in
+                        if index > 0 { Divider().padding(.leading, 44) }
+                        Button { connectHost(host) } label: { HostRow(host: host) }
+                            .buttonStyle(.plain)
+                            .disabled(!host.online)
+                    }
+                }
+            }
+            failureLine
+            HStack {
+                BackButton { session.back() }
+                Spacer()
+                Button(String(localized: "刷新", bundle: .module)) { run { try await session.refreshHosts() } }
+                    .font(.subheadline.weight(.medium))
+            }
+        }
+    }
+
+    private func pairingStep(hostName: String, code: String) -> some View {
+        VStack(spacing: Spacing.section) {
+            Text("在「\(hostName)」上点「允许」", bundle: .module)
+                .font(.headline)
+            Text(code)
+                .font(.system(.largeTitle, design: .monospaced, weight: .semibold))
+                .tracking(4)
+                .padding(.vertical, Spacing.block)
+            Text("电脑上会显示同样的六位数。两边一致再允许。", bundle: .module)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            ProgressView().padding(.top, Spacing.block)
+        }
     }
 
     @ViewBuilder private var failureLine: some View {
@@ -132,17 +273,36 @@ public struct ConnectView: View {
         }
     }
 
-    private func connect() {
+    // MARK: - 动作
+
+    private func connectServer() {
         guard let server = ServerAddress(address) else { return }
         run { try await session.choose(server: server) }
     }
 
-    private func signIn() {
+    private func signInServer() {
         guard !username.isEmpty, !password.isEmpty else { return }
         run {
             try await session.signIn(username: username, password: password)
             password = ""
         }
+    }
+
+    private func signInCloud() {
+        guard !email.isEmpty, !password.isEmpty else { return }
+        if otherCloud, let custom = ServerAddress(cloudAddress) { session.startCloud(custom) }
+        run {
+            try await session.signInCloud(email: email, password: password, deviceName: Self.deviceName)
+            password = ""
+        }
+    }
+
+    private func verifyCode() {
+        run { try await session.verifyCloud(code: code.trimmingCharacters(in: .whitespaces), deviceName: Self.deviceName) }
+    }
+
+    private func connectHost(_ host: RemoteHost) {
+        run { try await session.connect(host: host) }
     }
 
     private func run(_ work: @escaping @MainActor () async throws -> Void) {
@@ -151,10 +311,21 @@ public struct ConnectView: View {
         focus = nil
         Task {
             defer { working = false }
-            do { try await work() } catch { failure = error.localizedDescription }
+            do { try await work() } catch { failure = error.userMessage }
         }
     }
+
+    /// 报给 Cloud 的设备名:在官网「我的设备」和电脑上的「允许」弹窗里认它。
+    private static var deviceName: String {
+        #if canImport(UIKit)
+        UIDevice.current.name
+        #else
+        "Mosael"
+        #endif
+    }
 }
+
+// MARK: - 小块
 
 /// 一组输入:一块圆角的次级面,里面几行、行间一条分隔线 —— 不再给每一行各画一个框。
 private struct FieldGroup<Content: View>: View {
@@ -180,6 +351,68 @@ private struct FieldRow<Content: View>: View {
         }
         .padding(.horizontal, Spacing.section + 4)
         .frame(minHeight: 52)
+    }
+}
+
+/// 账号下的一台电脑:在线的可以点,不在线的说上次什么时候在。
+private struct HostRow: View {
+    let host: RemoteHost
+
+    var body: some View {
+        HStack(spacing: Spacing.section) {
+            Image(systemName: "desktopcomputer")
+                .foregroundStyle(host.online ? Color.mosaelAccent : .secondary)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(host.name).foregroundStyle(host.online ? .primary : .secondary)
+                Group {
+                    if host.online {
+                        Text("在线", bundle: .module)
+                    } else if let seen = host.lastSeenAt {
+                        Text("上次在线 \(seen.formatted(.relative(presentation: .named)))", bundle: .module)
+                    } else {
+                        Text("不在线", bundle: .module)
+                    }
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            if host.online {
+                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, Spacing.section + 4)
+        .frame(minHeight: 60)
+        .contentShape(.rect)
+    }
+}
+
+/// 上一步认过的东西缩成一行(对勾 + 名字 + 「更换」)。
+private struct ConfirmedLine: View {
+    let text: String
+    let change: () -> Void
+
+    var body: some View {
+        HStack(spacing: Spacing.block) {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Text(text).font(.subheadline.weight(.medium))
+            Spacer()
+            Button(String(localized: "更换", bundle: .module), action: change)
+                .font(.subheadline)
+        }
+        .padding(.horizontal, Spacing.inline)
+    }
+}
+
+private struct BackButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(String(localized: "返回", bundle: .module), systemImage: "chevron.left")
+        }
+        .font(.subheadline)
     }
 }
 

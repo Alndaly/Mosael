@@ -201,6 +201,26 @@
           }
         }
       }
+    },
+    "参考图": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reference"
+          }
+        }
+      }
+    },
+    "点右下角的「创作」,描述你想要的画面、挑一个模型;做好的作品都会出现在这里。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Create in the corner, describe what you want and pick a model. Finished work shows up here."
+          }
+        }
+      }
     }
   }
 }

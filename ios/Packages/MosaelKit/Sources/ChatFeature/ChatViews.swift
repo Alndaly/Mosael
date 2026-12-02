@@ -219,7 +219,7 @@ struct ConversationView: View {
                     let asset = try await AssetUpload.upload(client: client, workspaceID: workspace.id, item: item)
                     attachments.append(ChatAttachment(asset: asset))
                 } catch {
-                    attachFailure = error.localizedDescription
+                    attachFailure = error.userMessage
                 }
             }
         }

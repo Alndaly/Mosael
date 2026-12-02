@@ -87,7 +87,7 @@ public struct AssetsView: View {
                 do {
                     try await library.importFile(client: client, workspaceID: workspace.id, item: item)
                 } catch {
-                    importFailure = error.localizedDescription
+                    importFailure = error.userMessage
                 }
             }
         }

@@ -108,7 +108,7 @@ public final class StudioStore {
             items = rows.compactMap(item).sorted { $0.createdAt > $1.createdAt }
             failure = nil
         } catch {
-            failure = error.localizedDescription
+            failure = error.userMessage
         }
     }
 

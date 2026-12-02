@@ -1,16 +1,15 @@
 import Foundation
 import Security
 
-/// 登录换来的会话:服务器、bearer token、登录的人。**只存 token,不存密码**(和 Chrome 扩展同一条,ADR 0114 §1)。
+/// 登录换来的会话:请求往哪儿去(直连服务器 + bearer 令牌,或经 Cloud 连自己的电脑)、登录的人。
+/// **不存密码**(和 Chrome 扩展同一条,ADR 0114 §1);连电脑时存的是设备令牌和这部手机的私钥(ADR 0115)。
 public struct StoredSession: Codable, Sendable, Equatable {
-    public let server: ServerAddress
-    public let token: String
+    public let route: Route
     public let username: String
     public let displayName: String
 
-    public init(server: ServerAddress, token: String, username: String, displayName: String) {
-        self.server = server
-        self.token = token
+    public init(route: Route, username: String, displayName: String) {
+        self.route = route
         self.username = username
         self.displayName = displayName
     }

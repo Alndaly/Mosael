@@ -57,7 +57,7 @@ struct RootView: View {
     }
 
     private var signedInKey: String {
-        if case let .signedIn(stored) = session.phase { stored.server.url.absoluteString + stored.username } else { "" }
+        if case let .signedIn(stored) = session.phase { stored.route.display + stored.username } else { "" }
     }
 }
 

@@ -21,6 +21,86 @@
           }
         }
       }
+    },
+    "MosaelCloud 的登录失效了,请重新登录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your MosaelCloud sign-in expired. Please sign in again."
+          }
+        }
+      }
+    },
+    "和电脑的连接断开了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to your computer dropped."
+          }
+        }
+      }
+    },
+    "本月的中转流量用完了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This month's relay allowance is used up."
+          }
+        }
+      }
+    },
+    "电脑上拒绝了这次连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The computer declined this connection."
+          }
+        }
+      }
+    },
+    "电脑上没有人点「允许」,稍后再试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody tapped “Allow” on the computer. Try again later."
+          }
+        }
+      }
+    },
+    "这台电脑现在不在线:确认它开着 Mosael,并且打开了「允许我的其他设备连接」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That computer is offline. Make sure Mosael is open on it and “Let my other devices connect” is on."
+          }
+        }
+      }
+    },
+    "这部手机已在电脑上被撤销,需要重新连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This phone was revoked on the computer. Connect again."
+          }
+        }
+      }
+    },
+    "通道的数据对不上,已断开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The channel's data didn't check out, so it was closed."
+          }
+        }
+      }
     }
   }
 }

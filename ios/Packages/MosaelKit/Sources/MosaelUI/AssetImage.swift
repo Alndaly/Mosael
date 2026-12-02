@@ -31,9 +31,9 @@ public struct AssetImage: View {
     }
 
     private func load() async {
-        guard case let .signedIn(stored) = session.phase else { return }
+        guard let connection = session.connection else { return }
         do {
-            let data = try await AssetImageCache.shared.data(server: stored.server, token: stored.token, assetID: assetID, variant: variant)
+            let data = try await AssetImageCache.shared.data(connection: connection, assetID: assetID, variant: variant)
             #if canImport(UIKit)
             if let ui = UIImage(data: data) { image = Image(uiImage: ui) } else { broken = true }
             #else

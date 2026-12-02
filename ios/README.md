@@ -23,7 +23,12 @@ open Mosael.xcodeproj
 xcodebuild -project Mosael.xcodeproj -scheme Mosael -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build/dd -skipPackagePluginValidation build
 ```
 
-App 里填 `127.0.0.1:8800`,用桌面版的账号登录。真机连不到本机回环地址,先填团队服务器地址;扫码连桌面版见 ADR 0114 §2。
+两条路连进来:
+
+- **用 MosaelCloud 账号连自己的电脑**(ADR 0115):电脑上「设置 → MosaelCloud 账号」打开「允许我的其他设备连接」,
+  手机用同一个账号登录、选这台电脑,第一次在电脑上点「允许」(两边配对码一致)。自托管 / 本机开发的 Cloud 在登录页「其他 Cloud 地址」里填
+  (例如 `127.0.0.1:8000`)。
+- **填服务器地址**:模拟器里填 `127.0.0.1:8800` 直连本机桌面版,或填团队服务器地址。
 
 ## 目录
 

@@ -91,6 +91,186 @@
           }
         }
       }
+    },
+    "Cloud 地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud address"
+          }
+        }
+      }
+    },
+    "上次在线 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last online %@"
+          }
+        }
+      }
+    },
+    "不在线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline"
+          }
+        }
+      }
+    },
+    "六位验证码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6-digit code"
+          }
+        }
+      }
+    },
+    "其他 Cloud 地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other Cloud address"
+          }
+        }
+      }
+    },
+    "刷新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh"
+          }
+        }
+      }
+    },
+    "团队服务器的地址;模拟器里可以直接连本机桌面版(127.0.0.1:8800)。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your team server's address. In the Simulator you can connect to the desktop app on this Mac (127.0.0.1:8800)."
+          }
+        }
+      }
+    },
+    "在「%@」上点「允许」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap “Allow” on “%@”"
+          }
+        }
+      }
+    },
+    "在线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online"
+          }
+        }
+      }
+    },
+    "填服务器地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a server address"
+          }
+        }
+      }
+    },
+    "用 MosaelCloud 账号登录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in with MosaelCloud"
+          }
+        }
+      }
+    },
+    "电脑上会显示同样的六位数。两边一致再允许。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your computer shows the same six digits. Allow only if they match."
+          }
+        }
+      }
+    },
+    "登录电脑上用的同一个账号,就能连到你自己的电脑;内容端到端加密。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the same account as on your computer to connect to it. Everything is end-to-end encrypted."
+          }
+        }
+      }
+    },
+    "账号下还没有能连的电脑。在电脑上打开 Mosael 的「设置 → MosaelCloud 账号」,打开「允许我的其他设备连接」。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No computers to connect to yet. On your computer, open Mosael → Settings → MosaelCloud account and turn on “Let my other devices connect”."
+          }
+        }
+      }
+    },
+    "返回": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
+    "这个账号开了双因素认证:输入认证器里的六位数。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account uses two-factor authentication. Enter the 6-digit code from your authenticator."
+          }
+        }
+      }
+    },
+    "邮箱": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Email"
+          }
+        }
+      }
+    },
+    "验证": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify"
+          }
+        }
+      }
     }
   }
 }

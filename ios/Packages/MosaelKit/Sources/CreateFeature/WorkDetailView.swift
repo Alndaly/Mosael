@@ -72,25 +72,25 @@ struct WorkDetailView: View {
                 try await studio.again(client: client, workspaceID: workspace.id, item: item)
                 note = String(localized: "已经发出去了,新的一张会出现在作品流里", bundle: .module)
             } catch {
-                note = error.localizedDescription
+                note = error.userMessage
             }
         }
     }
 
     private func save(_ assetID: String) {
-        guard case let .signedIn(stored) = session.phase else { return }
+        guard let connection = session.connection else { return }
         working = true
         Task {
             defer { working = false }
             do {
-                let data = try await AssetImageCache.shared.data(server: stored.server, token: stored.token, assetID: assetID, variant: .preview)
+                let data = try await AssetImageCache.shared.data(connection: connection, assetID: assetID, variant: .preview)
                 #if canImport(UIKit)
                 guard let image = UIImage(data: data) else { return }
                 UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
                 note = String(localized: "已存到相册", bundle: .module)
                 #endif
             } catch {
-                note = error.localizedDescription
+                note = error.userMessage
             }
         }
     }

@@ -68,7 +68,7 @@ public final class JobsFeed {
             settledEvents = transitions.settled(in: jobs) { self.kind($0).announce }
             failure = nil
         } catch {
-            failure = error.localizedDescription
+            failure = error.userMessage
         }
     }
 

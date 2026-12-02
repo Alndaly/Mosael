@@ -91,3 +91,45 @@ struct ChatAttachmentTests {
         #expect(parts.text == "没有附件的一句" && parts.attachments.isEmpty)
     }
 }
+
+
+/// Noise IK 的发起方:和后端对同一组固定向量(`backend/tests/fixtures/noise_ik_vector.json`)。
+/// 两端各自的实现只要和它逐字节对上,就彼此对得上;改了任何一边的握手,这里先红。
+@Suite("Noise IK:和后端同一组固定向量")
+struct NoiseTests {
+    private func hex(_ text: String) -> Data {
+        var data = Data(); var index = text.startIndex
+        while index < text.endIndex {
+            let next = text.index(index, offsetBy: 2)
+            data.append(UInt8(text[index..<next], radix: 16)!); index = next
+        }
+        return data
+    }
+    private func toHex(_ data: Data) -> String { data.map { String(format: "%02x", $0) }.joined() }
+
+    @Test func matchesTheBackendVector() throws {
+        let host = Noise.KeyPair(privateKey: hex("0101010101010101010101010101010101010101010101010101010101010101"))
+        let device = Noise.KeyPair(privateKey: hex("0202020202020202020202020202020202020202020202020202020202020202"))
+        #expect(toHex(host.publicKey) == "a4e09292b651c278b9772c569f5fa9bb13d906b46ab68c9df9dc2b4409f8a209")
+        #expect(toHex(device.publicKey) == "ce8d3ad1ccb633ec7b70c17814a5c76ecd029685050d344745ba05870e587d59")
+        var initiator = Noise.Initiator(local: device, remoteStatic: host.publicKey,
+                                        ephemeral: Noise.KeyPair(privateKey: hex("0404040404040404040404040404040404040404040404040404040404040404")))
+        let first = try initiator.writeMessage(Data("hello host".utf8))
+        #expect(toHex(first) == "ac01b2209e86354fb853237b5de0f4fab13c7fcbf433a61c019369617fecf10b97270c0b31278a7c40bb9246b554f9d16ef6482fb36b6b5428c09fc27380c4a2a2a18f845401606fa43cfdbdc649a3b01719ba2f2eb519a3b9f29140f59d2aedbc95ea78b9d398700725")
+        var (payload, transport) = try initiator.readMessage(hex("5dfedd3b6bd47f6fa28ee15d969d5bb0ea53774d488bdaf9df1c6e0124b3ef22d45bb3294fba1f1ef576de2850acd4a838682734ea6f0eb91922ff62"))
+        #expect(String(decoding: payload, as: UTF8.self) == "hello device")
+        #expect(toHex(try transport.encrypt(Data("GET /api/health".utf8))) == "728dee99c034fa7a491e5c6e28e06cba59588d357e15e2e98fa513ab63138a")
+        #expect(String(decoding: try transport.decrypt(hex("a0adcc6021013cfe7d9aefc6cbd2122e5c51523c0e77")), as: UTF8.self) == "200 OK")
+        #expect(Noise.pairingCode(host: host.publicKey, device: device.publicKey) == "427 908")
+    }
+
+    @Test func aTamperedMessageDoesNotOpen() throws {
+        let host = Noise.KeyPair(privateKey: hex("0101010101010101010101010101010101010101010101010101010101010101"))
+        let device = Noise.KeyPair(privateKey: hex("0202020202020202020202020202020202020202020202020202020202020202"))
+        var initiator = Noise.Initiator(local: device, remoteStatic: host.publicKey,
+                                        ephemeral: Noise.KeyPair(privateKey: hex("0404040404040404040404040404040404040404040404040404040404040404")))
+        _ = try initiator.writeMessage(Data("hello host".utf8))
+        var tampered = hex("5dfedd3b6bd47f6fa28ee15d969d5bb0ea53774d488bdaf9df1c6e0124b3ef22d45bb3294fba1f1ef576de2850acd4a838682734ea6f0eb91922ff62"); tampered[tampered.count - 1] ^= 1
+        #expect(throws: Noise.Failure.decrypt) { _ = try initiator.readMessage(tampered) }
+    }
+}

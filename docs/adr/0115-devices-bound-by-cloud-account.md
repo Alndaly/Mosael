@@ -1,6 +1,6 @@
 # 0115 — 同一个 MosaelCloud 账号下的设备互相连接:账号绑定、端到端加密、直连优先、中转兜底
 
-- 状态:已采纳 —— 2026-12-02,待拍板四条均按推荐(见文末);第 1、2 步实施中
+- 状态:已采纳 —— 2026-12-02,待拍板四条均按推荐(见文末);第 1、2 步已实现(见「实现」)
 - 日期:2026-12-02
 - 相关:ADR 0114 §2(iOS 怎么连到「我的 Mosael」)、ADR 0088(MosaelCloud 登录与设备令牌;那里的「中转」是模型接口的中转)、
   `backend/app/domain/cloud_binding.py`、`cloud/src/cloud/domain/device_tokens.py`
@@ -127,6 +127,21 @@ APNs 只能由常在线的服务器发:主机把「任务开始 / 做完 / 等�
 3. **局域网直连 + 扫码兜底**:同一 Wi‑Fi 时自动走直连;没有账号的人也能用。
 4. **推送**(实时活动后台更新、任务通知)。
 5. **打洞直连**:只在真有大文件传输的延迟 / 流量痛点时做。
+
+## 实现(第 1、2 步)
+
+| 层 | 位置 |
+| --- | --- |
+| 握手 | `backend/app/core/noise.py`、`ios/…/MosaelCore/Noise.swift`,对同一组向量 `backend/tests/fixtures/noise_ik_vector.json` |
+| Cloud | `cloud/src/cloud/domain/remote_hosts.py`(目录、额度)、`cloud/src/cloud/remote/hub.py`(控制通道、中转)、`cloud/src/cloud/api/remote.py` |
+| 主机 | `backend/app/domain/remote_access/`(`runtime` 控制连接、`channel` 通道 + ASGI 分发、`approvals`、`host`、`frames`)、`/api/remote-access` |
+| 桌面界面 | `frontend/src/features/settings/RemoteAccessSection.tsx`、`frontend/src/features/remoteAccess/RemoteApprovalHost.tsx` |
+| 手机 | `MosaelCore/CloudAccount`(登录、双因素、主机列表)、`HostChannel`(中转 + 握手 + 多路复用)、`HostTransport`(生成客户端的 `ClientTransport`)、`Connection`(直连 / 通道同一个口) |
+
+实现时定下的两件细节:
+
+- **通道的 WebSocket 不开 permessage-deflate**:密文是随机字节,压缩只会让满帧变大(65535 → 65698)、越过对面的上限被 1009 关掉。
+- **主机把通道里的请求直接按 ASGI 交给本进程的应用**,不走回环 HTTP:中间件与鉴权一条不少,也不用在出站闸上为「本机回连」开口子。
 
 ## 后果
 

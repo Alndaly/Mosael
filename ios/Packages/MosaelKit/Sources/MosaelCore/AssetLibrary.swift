@@ -56,7 +56,7 @@ public final class AssetLibrary {
             nextCursor = page.nextCursor
             failure = nil
         } catch {
-            failure = error.localizedDescription
+            failure = error.userMessage
         }
     }
 
@@ -67,7 +67,7 @@ public final class AssetLibrary {
     }
 }
 
-/// 素材的图(缩略图 / 预览)要带登录态:`AsyncImage` 带不了请求头,所以自己取,按地址缓存。
+/// 素材的图(缩略图 / 预览)要带登录态:`AsyncImage` 带不了请求头,也走不了远程通道,所以经 `Connection` 取,按地址缓存。
 public actor AssetImageCache {
     public static let shared = AssetImageCache()
 
@@ -77,18 +77,14 @@ public actor AssetImageCache {
 
     private let cache = NSCache<NSString, NSData>()
 
-    public func data(server: ServerAddress, token: String, assetID: String, variant: Variant) async throws -> Data {
-        let url = server.url.appending(path: "api/assets/\(assetID)/\(variant.rawValue)")
-        if let hit = cache.object(forKey: url.absoluteString as NSString) {
+    public func data(connection: Connection, assetID: String, variant: Variant) async throws -> Data {
+        let path = "api/assets/\(assetID)/\(variant.rawValue)"
+        let key = "\(connection.route.display)/\(path)" as NSString
+        if let hit = cache.object(forKey: key) {
             return hit as Data
         }
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw MosaelError.server((response as? HTTPURLResponse)?.statusCode ?? 0, detail: nil)
-        }
-        cache.setObject(data as NSData, forKey: url.absoluteString as NSString)
+        let data = try await connection.data(path: path)
+        cache.setObject(data as NSData, forKey: key)
         return data
     }
 }

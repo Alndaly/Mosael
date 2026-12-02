@@ -9,18 +9,36 @@ public struct Workspace: Identifiable, Hashable, Sendable {
     public let name: String
 }
 
-/// App 现在连着哪台服务器、谁登录着、在哪个工作区。**只有这一处**知道这件事;各功能拿 `client` 和 `workspace` 用。
+/// 经 MosaelCloud 登录之后、选定电脑之前的那一段:哪个 Cloud、手上的设备令牌、账号下的电脑。
+public struct CloudSignedIn: Equatable, Sendable {
+    public let cloud: ServerAddress
+    public let deviceToken: String
+    public let hosts: [RemoteHost]
+}
+
+/// App 现在连着哪儿、谁登录着、在哪个工作区。**只有这一处**知道这件事;各功能拿 `client`(和 `connection`)与 `workspace` 用。
 ///
-/// 和网页端同一个先后(ADR 0114 §1):先认服务器(探活 `/api/health`),再登录;登录换来的 token 进 Keychain,
-/// 下次打开直接用;token 失效(401)就退回登录。
+/// 两条路进来(ADR 0114 §2、ADR 0115):
+/// - **用 MosaelCloud 账号连自己的电脑**:登录 Cloud → 选账号下的一台电脑 → 第一次在电脑上点「允许」→ 登录着;
+/// - **填服务器地址**:探活 `/api/health` → 用那台服务器的账号登录 → 登录着(团队服务器;模拟器里连本机桌面版)。
 @MainActor
 @Observable
 public final class SessionStore {
     public enum Phase: Equatable {
-        /// 还没选服务器。
-        case choosingServer
+        /// 选怎么连。
+        case welcome
+        /// 填服务器地址。
+        case enteringServer
         /// 服务器认过了,等登录。
         case signingIn(ServerAddress)
+        /// 登录 MosaelCloud(哪个 Cloud)。
+        case cloudSignIn(ServerAddress)
+        /// 这个 Cloud 账号开了双因素,等六位码。
+        case cloudCode(ServerAddress, ticket: String)
+        /// Cloud 登录了,选一台电脑。
+        case choosingHost(CloudSignedIn)
+        /// 等电脑上点「允许」;两端都显示这串配对码。
+        case pairing(hostName: String, code: String)
         /// 登录着。
         case signedIn(StoredSession)
     }
@@ -28,6 +46,8 @@ public final class SessionStore {
     public private(set) var phase: Phase
     public private(set) var workspaces: [Workspace] = []
     public var workspace: Workspace?
+    /// 登录着时的连接(通道是有状态的,一个会话只建一份)。
+    public private(set) var connection: Connection?
 
     private let vault: SessionVault
     private let urlSession: URLSession
@@ -35,13 +55,25 @@ public final class SessionStore {
     public init(vault: SessionVault = KeychainSessionVault(), urlSession: URLSession = .shared) {
         self.vault = vault
         self.urlSession = urlSession
-        phase = vault.load().map(Phase.signedIn) ?? .choosingServer
+        if let stored = vault.load() {
+            phase = .signedIn(stored)
+            connection = Connection(route: stored.route, urlSession: urlSession)
+        } else {
+            phase = .welcome
+        }
     }
 
-    /// 登录着的这台服务器的客户端;没登录是 nil。
-    public var client: Client? {
-        guard case let .signedIn(session) = phase else { return nil }
-        return MosaelClient.make(server: session.server, token: session.token, session: urlSession)
+    /// 登录着的那一边的客户端;没登录是 nil。
+    public var client: Client? { connection?.client }
+
+    public func back() {
+        phase = .welcome
+    }
+
+    // MARK: - 填服务器地址
+
+    public func enterServer() {
+        phase = .enteringServer
     }
 
     /// 认一台服务器:探活通了才往下走。
@@ -55,10 +87,6 @@ public final class SessionStore {
         phase = .signingIn(server)
     }
 
-    public func changeServer() {
-        phase = .choosingServer
-    }
-
     public func signIn(username: String, password: String) async throws {
         guard case let .signingIn(server) = phase else { return }
         let client = MosaelClient.make(server: server, session: urlSession)
@@ -66,15 +94,11 @@ public final class SessionStore {
         switch output {
         case let .ok(ok):
             let auth = try ok.body.json
-            let session = StoredSession(
-                server: server,
-                token: auth.token,
+            try await begin(StoredSession(
+                route: .server(server, token: auth.token),
                 username: auth.user.username,
                 displayName: auth.user.displayName.isEmpty ? auth.user.username : auth.user.displayName
-            )
-            try vault.save(session)
-            phase = .signedIn(session)
-            try await loadWorkspaces()
+            ))
         case let .undocumented(statusCode, payload):
             throw await MosaelError.server(statusCode, detail: payload.detail())
         case .unprocessableContent:
@@ -82,9 +106,72 @@ public final class SessionStore {
         }
     }
 
-    /// 登录后取工作区;没选过就用第一个。token 失效(401)就退回登录。
+    // MARK: - 用 MosaelCloud 账号连自己的电脑
+
+    public func startCloud(_ cloud: ServerAddress = CloudAccount.official) {
+        phase = .cloudSignIn(cloud)
+    }
+
+    public func signInCloud(email: String, password: String, deviceName: String) async throws {
+        guard case let .cloudSignIn(cloud) = phase else { return }
+        switch try await CloudAccount.signIn(cloud: cloud, email: email, password: password, deviceName: deviceName) {
+        case let .signedIn(deviceToken):
+            try await showHosts(cloud: cloud, deviceToken: deviceToken)
+        case let .needsCode(ticket):
+            phase = .cloudCode(cloud, ticket: ticket)
+        }
+    }
+
+    public func verifyCloud(code: String, deviceName: String) async throws {
+        guard case let .cloudCode(cloud, ticket) = phase else { return }
+        let token = try await CloudAccount.verify(cloud: cloud, ticket: ticket, code: code, deviceName: deviceName)
+        try await showHosts(cloud: cloud, deviceToken: token)
+    }
+
+    public func refreshHosts() async throws {
+        guard case let .choosingHost(signedIn) = phase else { return }
+        try await showHosts(cloud: signedIn.cloud, deviceToken: signedIn.deviceToken)
+    }
+
+    /// 连一台电脑:生成这部手机的密钥、握手(第一次要电脑上点「允许」,期间显示配对码)、经通道问「我是谁」。
+    public func connect(host: RemoteHost) async throws {
+        guard case let .choosingHost(signedIn) = phase else { return }
+        let link = HostChannel.Link(cloud: signedIn.cloud, deviceToken: signedIn.deviceToken, host: host, deviceKey: .generate())
+        let candidate = Connection(route: .host(link), urlSession: urlSession)
+        do {
+            try await candidate.pair { code in
+                Task { @MainActor [weak self] in self?.phase = .pairing(hostName: host.name, code: code) }
+            }
+            let me = try await candidate.client.meApiAuthMeGet().ok.body.json
+            connection = candidate
+            try await begin(StoredSession(route: .host(link), username: me.username,
+                                          displayName: me.displayName.isEmpty ? me.username : me.displayName))
+        } catch {
+            await candidate.close()
+            phase = .choosingHost(signedIn)
+            throw error
+        }
+    }
+
+    private func showHosts(cloud: ServerAddress, deviceToken: String) async throws {
+        let hosts = try await CloudAccount.hosts(cloud: cloud, deviceToken: deviceToken)
+        phase = .choosingHost(CloudSignedIn(cloud: cloud, deviceToken: deviceToken, hosts: hosts))
+    }
+
+    // MARK: - 登录着
+
+    private func begin(_ session: StoredSession) async throws {
+        try vault.save(session)
+        if connection?.route != session.route {
+            connection = Connection(route: session.route, urlSession: urlSession)
+        }
+        phase = .signedIn(session)
+        try await loadWorkspaces()
+    }
+
+    /// 登录后取工作区;没选过就用第一个。凭据失效(401)就退回去重新连。
     public func loadWorkspaces() async throws {
-        guard let client, case let .signedIn(session) = phase else { return }
+        guard let client, case .signedIn = phase else { return }
         switch try await client.listWorkspacesApiWorkspacesGet() {
         case let .ok(ok):
             workspaces = try ok.body.json.map { Workspace(id: $0.id, name: $0.name) }
@@ -92,10 +179,7 @@ public final class SessionStore {
                 workspace = workspaces.first
             }
         case let .undocumented(statusCode, payload):
-            if statusCode == 401 {
-                vault.clear()
-                phase = .signingIn(session.server)
-            }
+            if statusCode == 401 { await forget() }
             throw await MosaelError.server(statusCode, detail: payload.detail())
         default:
             throw MosaelError.server(500, detail: nil)
@@ -103,14 +187,24 @@ public final class SessionStore {
     }
 
     public func signOut() async {
-        if let client {
-            _ = try? await client.logoutApiAuthLogoutPost()
+        if case .signedIn(let session) = phase, case .server = session.route {
+            _ = try? await client?.logoutApiAuthLogoutPost()
         }
+        await forget()
+    }
+
+    /// 清掉这一次登录:直连服务器的回到那台服务器的登录;连电脑的回到起点。
+    private func forget() async {
+        let previous = phase
+        await connection?.close()
+        connection = nil
         vault.clear()
         workspaces = []
         workspace = nil
-        if case let .signedIn(session) = phase {
-            phase = .signingIn(session.server)
+        if case let .signedIn(session) = previous, case let .server(server, _) = session.route {
+            phase = .signingIn(server)
+        } else {
+            phase = .welcome
         }
     }
 }

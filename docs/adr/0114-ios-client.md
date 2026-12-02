@@ -61,7 +61,7 @@ ios/
   Packages/MosaelKit/
     MosaelAPI              生成的客户端
     MosaelActivities       活动的线上形状(App 与 Widget 扩展共用)
-    MosaelCore             服务器与会话(Keychain)、客户端工厂、任务流、作品流、素材库、对话的 Store
+    MosaelCore             会话(Keychain)与连接(直连服务器 / 经 Cloud 的加密通道,ADR 0115)、任务流、作品流、素材库、对话的 Store
     MosaelUI               设计 token(间距、品牌色)、通用视图(活动标记、带认证的图片、收键盘)
     ConnectFeature         连服务器、登录
     CreateFeature          创作:作品流 + 输入面板 + 作品详情
