@@ -127,7 +127,7 @@ class _Runtime:
         headers = {"Authorization": f"Bearer {registration.device_token}"}
         with outbound_proxy.ticket(Origin.CONFIGURED) as issued:
             async with websockets.connect(url, additional_headers=headers, proxy=issued.url, open_timeout=15,
-                                          ping_interval=20) as control:
+                                          ping_interval=20, compression=None) as control:
                 self._state[user_id] = Connection.ONLINE
                 async for message in control:
                     invitation = _invitation(message)

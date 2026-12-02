@@ -37,6 +37,10 @@ CLOSE_TIMEOUT = 4408
 CLOSE_PROTOCOL = 4400
 CLOSE_REVOKED = 4410
 
+#: 一条 WebSocket 消息的上限:一条 Noise 消息再留一点余量。**不开 permessage-deflate**(`compression=None`):
+#: 密文是随机字节,压不动,压缩反而让满帧变大、越过上限被对面以 1009 关掉(实测:65535 字节的帧压成 65698)。
+_SOCKET_MAX_SIZE = MAX_MESSAGE + 1024
+
 #: 接上中转后,设备的第一条握手消息最多等这么久。
 FIRST_MESSAGE_TIMEOUT = 30.0
 #: 一条通道上同时在跑的请求上限:一屏的缩略图并发进来时排队,不把后端的线程池一次占满。
@@ -89,7 +93,7 @@ class Channel:
         with outbound_proxy.ticket(Origin.CONFIGURED) as issued:
             async with websockets.connect(
                 url, additional_headers={"Authorization": f"Bearer {device_token}"}, proxy=issued.url,
-                max_size=MAX_MESSAGE, open_timeout=15, ping_interval=20,
+                max_size=_SOCKET_MAX_SIZE, compression=None, open_timeout=15, ping_interval=20,
             ) as socket:
                 self._socket = socket
                 await self._serve(socket)

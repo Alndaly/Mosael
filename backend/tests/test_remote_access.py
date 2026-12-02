@@ -24,7 +24,7 @@ from app.db.models import AuthSession, User
 from app.domain import cloud_binding
 from app.domain.remote_access import host as remote_host
 from app.domain.remote_access import runtime as runtime_module
-from app.domain.remote_access.frames import Frame, FrameType, json_frame
+from app.domain.remote_access.frames import MAX_PAYLOAD, Frame, FrameType, json_frame
 from app.main import app
 from tests.util import free_port, fresh_client, until
 
@@ -161,21 +161,25 @@ class Device:
             return None
         return self.world.run(go(), timeout + 5)
 
-    def request(self, method: str, path: str, stream: int = 1) -> tuple[int, bytes]:
+    def request(self, method: str, path: str, stream: int = 1, *, body: bytes = b"",
+                headers: list[list[str]] | None = None) -> tuple[int, bytes]:
         async def go():
-            await self.socket.send(self.transport.encrypt(
-                json_frame(FrameType.REQUEST_HEAD, stream, {"method": method, "path": path, "headers": [["accept", "application/json"]]}).encode()))
+            head = {"method": method, "path": path, "headers": headers or [["accept", "application/json"]]}
+            await self.socket.send(self.transport.encrypt(json_frame(FrameType.REQUEST_HEAD, stream, head).encode()))
+            for offset in range(0, len(body), MAX_PAYLOAD):
+                chunk = body[offset:offset + MAX_PAYLOAD]
+                await self.socket.send(self.transport.encrypt(Frame(FrameType.REQUEST_BODY, stream, chunk).encode()))
             await self.socket.send(self.transport.encrypt(Frame(FrameType.REQUEST_END, stream).encode()))
-            status, body = 0, b""
+            status, received = 0, b""
             while True:
                 frame = Frame.decode(self.transport.decrypt(await self.socket.recv()))
                 assert frame.stream == stream
                 if frame.type is FrameType.RESPONSE_HEAD:
                     status = frame.json()["status"]
                 elif frame.type is FrameType.RESPONSE_BODY:
-                    body += frame.payload
+                    received += frame.payload
                 elif frame.type is FrameType.RESPONSE_END:
-                    return status, body
+                    return status, received
         return self.world.run(go())
 
     def wait_closed(self) -> int:
@@ -250,6 +254,28 @@ def test_撤销设备__它正连着的通道立刻断开_远程会话撤掉(worl
     assert client.delete(f"/api/remote-access/devices/{device_id}").status_code == 204
     assert phone.wait_closed() == 4410
     assert until(lambda: _remote_sessions() == 0), "通道关了,远程会话要跟着撤"
+
+
+def test_大请求体分很多帧送到__素材照样导入(world) -> None:
+    """相册里的一张照片就有几 MB:要切成几十帧送过去,主机拼回来交给导入接口。"""
+    state, client = world
+    keys = KeyPair.generate()
+    with SessionLocal() as db:
+        remote_host.approve_device(db, state.user_id, name="手机", public_key=remote_host.encode_key(keys.public))
+        db.commit()
+    workspace = client.post("/api/workspaces", json={"name": "远程"}).json()["id"]
+    phone = Device(state, keys)
+    phone.start()
+    assert phone.finish() is None
+    boundary = "mosaelboundary"
+    blob = bytes(range(256)) * (3 * 4096)  # 3 MB
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"workspace_id\"\r\n\r\n{workspace}\r\n"
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"big.png\"\r\n"
+            "Content-Type: image/png\r\n\r\n").encode() + blob + f"\r\n--{boundary}--\r\n".encode()
+    status, reply = phone.request("POST", "/api/assets/import", body=body,
+                                  headers=[["content-type", f"multipart/form-data; boundary={boundary}"]])
+    assert status < 500, reply[:300]
+    assert phone.request("GET", "/api/auth/me", stream=3)[0] == 200, "大请求之后通道还活着"
 
 
 def test_没登录_Cloud_打不开远程访问() -> None:
