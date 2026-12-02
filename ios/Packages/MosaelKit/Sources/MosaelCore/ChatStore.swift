@@ -73,11 +73,12 @@ public final class ChatStore {
         }
     }
 
-    /// 发一句,跟到这一轮跑完。
-    public func send(client: Client, sessionID: String, text: String) async {
+    /// 发一句(可带附件,见 `ChatAttachment`),跟到这一轮跑完。
+    public func send(client: Client, sessionID: String, text: String, attachments: [ChatAttachment] = []) async {
+        let content = (text + attachments.map(\.token).joined()).trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             _ = try await client.postAgentMessageApiAgentSessionsSessionIdMessagesPost(
-                path: .init(sessionId: sessionID), body: .json(.init(content: text))
+                path: .init(sessionId: sessionID), body: .json(.init(content: content))
             ).ok
             replying = true
             defer { replying = false }

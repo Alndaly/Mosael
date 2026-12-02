@@ -73,3 +73,21 @@ struct JobTransitionsTests {
         #expect(said.map(\.id) == ["q"], "被停下的不说;只报失败的种类成功了不说")
     }
 }
+
+@Suite("对话附件:和网页端 userMessage.tsx 同一个标记")
+struct ChatAttachmentTests {
+    @Test func tokenRoundTrips() {
+        let photo = ChatAttachment(assetID: "a1", name: "瀑布 01.jpg", kind: "image")
+        let clip = ChatAttachment(assetID: "b2", name: "开场.mov", kind: "video")
+        let content = "用这张当开场" + photo.token + clip.token
+        #expect(content == "用这张当开场\n[附件 asset_id=a1 名称=瀑布 01.jpg 类型=image]\n[附件 asset_id=b2 名称=开场.mov 类型=video]")
+        let parts = ChatAttachment.split(content)
+        #expect(parts.text == "用这张当开场")
+        #expect(parts.attachments == [photo, clip])
+    }
+
+    @Test func plainTextHasNoAttachments() {
+        let parts = ChatAttachment.split("没有附件的一句")
+        #expect(parts.text == "没有附件的一句" && parts.attachments.isEmpty)
+    }
+}

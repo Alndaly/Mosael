@@ -60,23 +60,10 @@ public final class AssetLibrary {
         }
     }
 
-    /// 传一个文件进素材库,交回新素材的 id(创作面板拿它当参考图)。
-    @discardableResult
-    public func importFile(client: Client, workspaceID: String, data: Data, filename: String, contentType: String) async throws -> String {
-        let parts: MultipartBody<Components.Schemas.BodyImportAssetApiAssetsImportPost> = [
-            .workspaceId(.init(payload: .init(body: HTTPBody(workspaceID)))),
-            .file(.init(payload: .init(body: HTTPBody(data)), filename: filename)),
-        ]
-        switch try await client.importAssetApiAssetsImportPost(body: .multipartForm(parts)) {
-        case let .ok(ok):
-            let asset = try ok.body.json
-            await refresh(client: client, workspaceID: workspaceID)
-            return asset.id
-        case let .undocumented(statusCode, payload):
-            throw MosaelError.server(statusCode, detail: await payload.detail())
-        default:
-            throw MosaelError.server(422, detail: nil)
-        }
+    /// 从相册 / 文件传一份进来,传完刷新列表。
+    public func importFile(client: Client, workspaceID: String, item: AssetUpload.Item) async throws {
+        _ = try await AssetUpload.upload(client: client, workspaceID: workspaceID, item: item)
+        await refresh(client: client, workspaceID: workspaceID)
     }
 }
 

@@ -9,14 +9,16 @@ public struct AssetsView: View {
     @State private var library = AssetLibrary()
     @State private var picks: [PhotosPickerItem] = []
     @State private var importing = false
+    @State private var importFailure: String?
 
     public init() {}
 
     public var body: some View {
         NavigationStack {
             ScrollView {
-                if let failure = library.failure {
+                if let failure = library.failure ?? importFailure {
                     Label(failure, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.red)
+                        .padding(.horizontal, Spacing.section)
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
                     ForEach(library.assets) { asset in
@@ -81,12 +83,12 @@ public struct AssetsView: View {
         importing = true
         Task {
             defer { importing = false }
-            for item in items {
-                let video = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
-                guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
-                _ = try? await library.importFile(client: client, workspaceID: workspace.id, data: data,
-                                                  filename: "\(video ? "video" : "photo")-\(UUID().uuidString.prefix(8)).\(video ? "mov" : "jpg")",
-                                                  contentType: video ? "video/quicktime" : "image/jpeg")
+            for item in await PickedFiles.items(from: items) {
+                do {
+                    try await library.importFile(client: client, workspaceID: workspace.id, item: item)
+                } catch {
+                    importFailure = error.localizedDescription
+                }
             }
         }
     }

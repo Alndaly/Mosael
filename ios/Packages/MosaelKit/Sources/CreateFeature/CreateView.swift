@@ -12,7 +12,7 @@ public struct CreateView: View {
     @Environment(SessionStore.self) private var session
     @Environment(JobsFeed.self) private var jobs
     @State private var studio = StudioStore()
-    @FocusState private var composing: Bool
+    @State private var creating = false
 
     public init() {}
 
@@ -39,20 +39,31 @@ public struct CreateView: View {
                     ContentUnavailableView {
                         Label(String(localized: "写一句,出第一张", bundle: .module), systemImage: "sparkles")
                     } description: {
-                        Text("在下面描述你想要的画面,挑一个模型;要照着某张图来,就从相册带一张参考图。", bundle: .module)
+                        Text("点右下角的「创作」,描述你想要的画面、挑一个模型;做好的作品都会出现在这里。", bundle: .module)
                     }
                 }
             }
-            //: 接点层盖在作品流和空态之上、输入面板(safeAreaInset)之下。
-            .dismissesKeyboard($composing)
             .navigationTitle(Text("创作", bundle: .module))
             .navigationDestination(for: GenerationItem.self) { item in
                 WorkDetailView(item: item, studio: studio)
             }
+            .navigationDestination(isPresented: $creating) { CreatePage(studio: studio) }
+            //: 首页只放作品;写提示词在单独的创作页(一页一件事)。入口是右下角这一颗,浮在作品上面所以是玻璃。
             .safeAreaInset(edge: .bottom) {
-                Composer(studio: studio, focused: $composing)
-                    .padding(.horizontal, Spacing.section)
-                    .padding(.bottom, Spacing.block)
+                HStack {
+                    Spacer()
+                    Button {
+                        creating = true
+                    } label: {
+                        Label(String(localized: "创作", bundle: .module), systemImage: "sparkles")
+                            .font(.headline)
+                            .padding(.horizontal, Spacing.inline)
+                            .frame(height: 44)
+                    }
+                    .buttonStyle(.glassProminent)
+                }
+                .padding(.horizontal, Spacing.section)
+                .padding(.bottom, Spacing.block)
             }
             .refreshable { await refresh() }
         }
