@@ -2,7 +2,8 @@
 
 - 局域网口(`lan.LanListener`):本机有一个人开着远程访问就监听;
 - 控制连接:收到邀请就应邀接上中转(`relay.serve_invitation`);
-- 两条路上的通道都记在同一个 `Channels` 里,撤销设备时按设备 id 断开。
+- 两条路上的通道都记在同一个 `Channels` 里,撤销设备时按设备 id 断开;
+- 任务和确认卡的变化(`notify`)经控制连接报给 Cloud,Cloud 推给同账号的手机(ADR 0115 §7)。
 
 **全在后端的事件循环里**(`start` 在 lifespan 里被调用,记下那个循环)。路由在线程池里改了开关,经 `ensure` /
 `disconnect_device` 把事交回循环 —— 跨线程只有这两个入口;`lan_endpoints` 只读一份不可变的快照。
@@ -17,6 +18,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import time
 from enum import StrEnum
 
 import websockets
@@ -26,7 +28,7 @@ from app.core import outbound_proxy
 from app.core.unit_of_work import unit_of_work
 from app.core.outbound_guard import Origin
 from app.domain import cloud_binding
-from app.domain.remote_access import host
+from app.domain.remote_access import host, notify
 from app.domain.remote_access.channel import AsgiApp, Channels
 from app.domain.remote_access.lan import Advertiser, LanListener
 from app.domain.remote_access.relay import Invitation, cloud_websocket_url, serve_invitation
@@ -35,6 +37,14 @@ logger = logging.getLogger(__name__)
 
 _BACKOFF_START = 1.0
 _BACKOFF_MAX = 60.0
+#: 进度事件的节流:进度至少涨这么多、离上一条至少这么久才再报一条(状态变了不受限)。
+#: 实时活动的远程更新有预算,报得太勤 Apple 会悄悄丢掉。
+PROGRESS_STEP = 0.1
+PROGRESS_INTERVAL_SECONDS = 10.0
+#: 新开的确认卡等这么久再看一眼:被自动放行(同会话允许、自动驾驶)的卡这时已经不是待批了,不去打扰人。
+CONFIRMATION_GRACE_SECONDS = 5.0
+#: 节流记录最多留这么多条(结束的任务也留着,挡住重复的「做完了」),满了丢掉最旧的一半。
+_MARKS_KEPT = 1000
 
 
 class Connection(StrEnum):
@@ -59,6 +69,10 @@ class _Runtime:
         #: 两次开关挨得很近时,别让两次同步同时去开局域网口。
         self._lan_lock = asyncio.Lock()
         self._state: dict[str, Connection] = {}
+        #: 在线的控制连接(按本地用户)。flush 钩子在别的线程里只读「谁在线」,整份替换,不原地改。
+        self._controls: dict[str, websockets.ClientConnection] = {}
+        #: 每个任务上一条报出去的 (状态, 进度, 时刻):给进度节流,也挡住结束之后的重复通知。
+        self._job_marks: dict[str, tuple[str, float, float]] = {}
 
     # ------------------------------------------------------------ 生命周期(在循环里调用)
 
@@ -67,6 +81,7 @@ class _Runtime:
         self._loop = asyncio.get_running_loop()
         self._app = app
         self._lan = LanListener(app, self._channels, advertiser)
+        notify.install(self)
         await self._sync_lan()
         user_ids = await asyncio.to_thread(_cloud_host_user_ids)
         for user_id in user_ids:
@@ -75,6 +90,7 @@ class _Runtime:
             logger.info("remote access: control connection(s) for %d user(s)", len(user_ids))
 
     async def stop(self) -> None:
+        notify.uninstall()
         tasks = list(self._supervisors.values())
         for task in tasks:
             task.cancel()
@@ -101,6 +117,15 @@ class _Runtime:
     def connection(self, user_id: str) -> Connection:
         return self._state.get(user_id, Connection.OFF)
 
+    def is_online(self, user_id: str) -> bool:
+        """这个人的控制连接在线吗(flush 钩子用它挑要报的任务;在线才有手机能收到推送)。"""
+        return user_id in self._controls
+
+    def report(self, jobs: list[notify.JobChange], cards: list[notify.CardOpened]) -> None:
+        """提交之后报上来的任务 / 确认卡变化(任意线程)。"""
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(self._report, jobs, cards)
+
     def lan_endpoints(self) -> list[str]:
         """局域网口此刻能被连到的 `ip:端口`(编进二维码、给设置页看);没在监听是空的。"""
         return list(self._lan_endpoints)
@@ -125,6 +150,42 @@ class _Runtime:
 
     async def _disconnect(self, device_id: str) -> None:
         await self._channels.close_device(device_id)
+
+    def _report(self, jobs: list[notify.JobChange], cards: list[notify.CardOpened]) -> None:
+        for change in jobs:
+            if self._worth_reporting(change):
+                asyncio.create_task(self._send(change.user_id, notify.job_event(change)))
+        for card in cards:
+            asyncio.create_task(self._confirm_later(card))
+
+    def _worth_reporting(self, change: notify.JobChange) -> bool:
+        """状态变了就报;同一状态下的进度按 `PROGRESS_STEP` / `PROGRESS_INTERVAL_SECONDS` 节流。"""
+        state = notify.state_of(change.status)
+        moment = time.monotonic()
+        last = self._job_marks.get(change.job_id)
+        if last is not None and last[0] == state:
+            if state != "ongoing":
+                return False  # 结束之后又写了一下(进度补成 1、记了耗时):不再通知第二遍
+            if change.progress - last[1] < PROGRESS_STEP or moment - last[2] < PROGRESS_INTERVAL_SECONDS:
+                return False
+        self._job_marks[change.job_id] = (state, change.progress, moment)
+        if len(self._job_marks) > _MARKS_KEPT:
+            for job_id in sorted(self._job_marks, key=lambda key: self._job_marks[key][2])[: len(self._job_marks) // 2]:
+                del self._job_marks[job_id]
+        return True
+
+    async def _confirm_later(self, card: notify.CardOpened) -> None:
+        await asyncio.sleep(CONFIRMATION_GRACE_SECONDS)
+        users = await asyncio.to_thread(notify.waiting_for, card.card_id, list(self._controls))
+        for user_id in users:
+            await self._send(user_id, notify.confirmation_event())
+
+    async def _send(self, user_id: str, message: dict) -> None:
+        control = self._controls.get(user_id)
+        if control is None:
+            return
+        with contextlib.suppress(ConnectionClosed, OSError):
+            await control.send(json.dumps(message, ensure_ascii=False))
 
     async def _supervise(self, user_id: str) -> None:
         backoff = _BACKOFF_START
@@ -158,10 +219,14 @@ class _Runtime:
             async with websockets.connect(url, additional_headers=headers, proxy=issued.url, open_timeout=15,
                                           ping_interval=20, compression=None) as control:
                 self._state[user_id] = Connection.ONLINE
-                async for message in control:
-                    invitation = _invitation(message)
-                    if invitation is not None:
-                        asyncio.create_task(self._open(user_id, invitation, registration.device_token))
+                self._controls = {**self._controls, user_id: control}
+                try:
+                    async for message in control:
+                        invitation = _invitation(message)
+                        if invitation is not None:
+                            asyncio.create_task(self._open(user_id, invitation, registration.device_token))
+                finally:
+                    self._controls = {key: value for key, value in self._controls.items() if key != user_id}
 
     async def _open(self, user_id: str, invitation: Invitation, device_token: str) -> None:
         assert self._app is not None

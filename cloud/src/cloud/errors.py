@@ -368,6 +368,18 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "That computer is not in your account, or it has stopped accepting connections.",
         "zh": "你的账号下没有这台电脑，或者它已经关闭了「允许其他设备连接」。",
     },
+    "push_token_invalid": {
+        "en": "That is not an APNs device token.",
+        "zh": "这不是一个 APNs 设备令牌。",
+    },
+    "push_environment_invalid": {
+        "en": "The push environment must be sandbox or production.",
+        "zh": "推送环境只能是 sandbox 或 production。",
+    },
+    "push_job_invalid": {
+        "en": "A Live Activity token needs the id of its task.",
+        "zh": "实时活动的令牌要带上它对应的任务 id。",
+    },
     "remote_host_required": {
         "en": "This device has not turned on “Let my other devices connect”.",
         "zh": "这台设备还没有打开「允许我的其他设备连接」。",

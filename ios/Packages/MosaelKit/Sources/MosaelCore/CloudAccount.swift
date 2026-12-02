@@ -75,22 +75,41 @@ public enum CloudAccount {
         return secret
     }
 
+    /// 带设备令牌的写请求(推送令牌的登记 / 撤销)。同源闸照样要 Origin / Referer。
+    static func send(_ method: String, cloud: ServerAddress, deviceToken: String, _ path: String,
+                     _ payload: [String: String]? = nil) async throws {
+        var request = URLRequest(url: api(cloud, path))
+        request.httpMethod = method
+        request.setValue("Bearer \(deviceToken)", forHTTPHeaderField: "Authorization")
+        if let payload {
+            request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        sameOrigin(&request, cloud)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        _ = try check(data, response)
+    }
+
+    private static func sameOrigin(_ request: inout URLRequest, _ cloud: ServerAddress) {
+        let origin = cloud.url.absoluteString
+        request.setValue(origin, forHTTPHeaderField: "Origin")
+        request.setValue(origin + "/", forHTTPHeaderField: "Referer")
+        request.setValue("same-origin", forHTTPHeaderField: "Sec-Fetch-Site")
+    }
+
     /// Cloud 的写请求有同源闸:按它自己那个 origin 给 Origin / Referer(和桌面后端 `cloud_binding._request_headers` 同一条)。
     private static func post(_ session: URLSession, _ cloud: ServerAddress, _ path: String, _ payload: [String: String]) async throws -> [String: Any] {
         var request = URLRequest(url: api(cloud, path))
         request.httpMethod = "POST"
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let origin = cloud.url.absoluteString
-        request.setValue(origin, forHTTPHeaderField: "Origin")
-        request.setValue(origin + "/", forHTTPHeaderField: "Referer")
-        request.setValue("same-origin", forHTTPHeaderField: "Sec-Fetch-Site")
+        sameOrigin(&request, cloud)
         let (data, response) = try await session.data(for: request)
         return try check(data, response)
     }
 
     /// Cloud 的错误体是 `{"error": 机器码, "message": {"zh": …, "en": …}}`:按界面语言取那一句。
-    private static func check(_ data: Data, _ response: URLResponse) throws -> [String: Any] {
+    static func check(_ data: Data, _ response: URLResponse) throws -> [String: Any] {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         guard (200..<300).contains(status) else {

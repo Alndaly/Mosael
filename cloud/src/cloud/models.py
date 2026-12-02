@@ -876,3 +876,40 @@ class CloudRelayUsage(Base):
     #: `YYYY-MM`(UTC)。
     month: Mapped[str] = mapped_column(String(7), primary_key=True)
     bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+
+
+class CloudPushToken(Base):
+    """一部手机交给 Cloud 的 APNs 令牌(ADR 0115 §7)。主机经控制通道报任务事件,Cloud 推给同账号的手机。
+
+    两种用途:
+    - `alert`:每台设备一条,任务做完 / 有确认卡等批时发通知;`locale` 决定用主机给的哪一种语言的文案;
+    - `activity`:锁屏 / 灵动岛上一件实时活动的更新令牌,一个任务一条(`job_id`)。活动的标题和图标是手机开活动时
+      自己定的(它在自己的语言里),一并存下 —— 推送的 content-state 要整份带上。任务结束推完 end 就删。
+
+    挂在设备令牌上:令牌被吊销,推送令牌跟着没了。
+    """
+
+    __tablename__ = "cloud_push_tokens"
+    __table_args__ = (
+        UniqueConstraint("device_token_id", "purpose", "job_id", name="uq_cloud_push_tokens_device_purpose_job"),
+        Index("idx_cloud_push_tokens_user", "user_id", "purpose"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("cloud_users.id", ondelete="CASCADE"), nullable=False)
+    device_token_id: Mapped[str] = mapped_column(
+        ForeignKey("cloud_device_tokens.id", ondelete="CASCADE"), nullable=False
+    )
+    #: `alert` | `activity`
+    purpose: Mapped[str] = mapped_column(String(16), nullable=False)
+    #: `activity` 才有;`alert` 是空串(唯一约束里 NULL 互不相等,空串才挡得住重复)。
+    job_id: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    #: APNs 设备 / 活动令牌(十六进制)。
+    apns_token: Mapped[str] = mapped_column(String(200), nullable=False)
+    #: `sandbox`(开发版)| `production`
+    environment: Mapped[str] = mapped_column(String(16), nullable=False)
+    #: `zh` | `en`
+    locale: Mapped[str] = mapped_column(String(8), nullable=False, default="zh")
+    activity_title: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    activity_symbol: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)

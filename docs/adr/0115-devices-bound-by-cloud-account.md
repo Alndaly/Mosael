@@ -79,7 +79,7 @@ ADR 0114 的初稿把「扫码配对」当作手机连桌面版的主路。维�
 - 官网「我的设备」里吊销手机的设备令牌:它再也找不到主机、用不了中转;已绑定的公钥仍要在本地撤销才算完全断开(两处都列出来)。
 - 主机在 Cloud 上登出:控制通道断开、主机从账号下消失;本地的绑定保留,局域网直连仍可用,直到在本地撤销。
 
-### 7. 推送(之后)
+### 7. 推送
 
 APNs 只能由常在线的服务器发:主机把「任务开始 / 做完 / 等你确认」经控制通道交给 Cloud,Cloud 推给同账号下的手机,
 用来在后台更新实时活动和发通知。推送内容默认只写任务种类和状态,不带提示词、文件名。
@@ -151,6 +151,35 @@ Bonjour 不走一遍服务解析:主机本机的 mDNS 守护进程只在回环�
 **开关不再要求登录 Cloud**:没登录 Cloud 时只开局域网口(设置页写「只在局域网里」);登录着时控制连接照旧,并把局域网地址报给目录。
 这一页因此从 Cloud 账号卡片里搬出来,成了设置里单独的「连接手机」。
 
+## 协议(第 4 步:推送)
+
+**只有经 Cloud 连电脑的会话有推送**:推送只能由常在线的 Cloud 发,扫码加的、填服务器地址的会话没有(「我的」页写明)。
+
+**手机 → Cloud**(设备令牌鉴权):
+
+| 接口 | 作用 |
+| --- | --- |
+| `PUT /remote/push/alert` `{token, environment, locale}` | 这台设备收通知的 APNs 令牌;`environment` 是 `sandbox`(开发版)/ `production`;`locale` 决定挑哪一种语言的文案。`DELETE` 撤掉(退出登录时) |
+| `PUT /remote/push/activity` `{job_id, token, environment, title, symbol}` | 一件实时活动的更新令牌。活动的标题和图标是手机开活动时自己定的(自己的语言、自己的图标名),随令牌存下 —— 远程更新的 content-state 要整份带上 |
+
+**主机 → Cloud**(控制通道上的文本帧):
+
+```json
+{"type": "job", "job": {"id": "…", "state": "ongoing" | "done" | "failed", "progress": 0.4, "alert": 文案}}
+{"type": "confirmation", "alert": 文案}
+文案 = {"zh": {"title": "AI 生成", "body": "完成了"}, "en": {"title": "AI generation", "body": "Finished"}}
+```
+
+- 主机在**状态变化上**报(SQLAlchemy flush 钩子,提交之后才交出去,回滚了不报),只报控制连接在线的那个人的**顶层**任务;
+- 进度节流:涨不到一成、离上一条不到 10 秒不报(实时活动的远程更新有预算);结束之后又写一下(进度补成 1)不再报第二遍;
+- 做完要不要通知按任务目录的 `announce`(always / failures / never),被停下的不通知;
+- 确认卡:新开的待批卡等 5 秒再看一眼,被自动放行的不打扰;只推给那个工作区的成员;
+- **文案只有任务种类和状态**(拍板 4),主机两种语言各写一份 —— Cloud 不认得任务种类,也不往推送里添任何东西。
+
+**Cloud → APNs**:HTTP/2 + ES256 令牌鉴权(五十分钟换一张)。通知走 bundle id 主题;实时活动走 `<bundle>.push-type.liveactivity`,
+进度更新优先级 5、结束那一下 10(带 `dismissal-date` 30 秒),推完 end 删掉那枚活动令牌。APNs 说令牌失效(410、BadDeviceToken、
+Unregistered…)就删。没配 APNs 密钥的部署只记日志。
+
 ## 实施顺序
 
 1. **主机登记 + 控制通道 + 手机登录 Cloud、列主机**(后端 `remote_access`、Cloud 主机目录、iOS 登录 Cloud)。
@@ -167,6 +196,7 @@ Bonjour 不走一遍服务解析:主机本机的 mDNS 守护进程只在回环�
 | Cloud | `cloud/src/cloud/domain/remote_hosts.py`(目录、额度)、`cloud/src/cloud/remote/hub.py`(控制通道、中转)、`cloud/src/cloud/api/remote.py` |
 | 主机 | `backend/app/domain/remote_access/`:`channel`(一条通道,不管字节从哪条路来 —— 握手、按 `Gate` 放行、远程会话、ASGI 分发)、`relay`(中转那条路与它的放行规则)、`lan`(局域网口、Bonjour 宣告与它的放行规则)、`pairing`(扫码口令)、`approvals`、`host`、`runtime`、`frames`;`/api/remote-access`(含 `POST /pairing`) |
 | 桌面界面 | 设置「连接手机」:`frontend/src/features/settings/RemoteAccessSection.tsx`(开关、二维码、已连接的设备)、`frontend/src/features/remoteAccess/RemoteApprovalHost.tsx` |
+| 推送 | 主机 `remote_access/notify.py`(flush 钩子、事件与两种语言的文案)、`runtime`(节流、确认卡宽限、经控制连接发);Cloud `domain/push_tokens.py`(令牌)、`remote/push.py`(事件 → 推送)、`remote/apns.py`(APNs 发送,`CLOUD_APNS_*`);手机 `MosaelCore/PushCenter`(权限、APNs 令牌、登记)、`MeFeature/LiveActivityPublisher`(活动的推送令牌)、App 委托(令牌回调、前台展示) |
 | 手机 | `MosaelCore/CloudAccount`(登录、双因素、主机列表)、`HostChannel`(选路:局域网 → 中转;握手 + 多路复用)、`LocalDiscovery`(Bonjour)、`PairingInvite`(二维码链接)、`HostTransport`、`Connection`;`ConnectFeature/QRScanner`(相机扫码,用不了相机时从剪贴板粘贴);App 登记 `mosael` URL scheme,系统相机扫到也能打开 |
 
 实现时定下的几件细节:
@@ -174,6 +204,8 @@ Bonjour 不走一遍服务解析:主机本机的 mDNS 守护进程只在回环�
 - **通道的 WebSocket 不开 permessage-deflate**:密文是随机字节,压缩只会让满帧变大(65535 → 65698)、越过对面的上限被 1009 关掉。
 - **主机把通道里的请求直接按 ASGI 交给本进程的应用**,不走回环 HTTP:中间件与鉴权一条不少,也不用在出站闸上为「本机回连」开口子。
 - **一条通道建立后不中途换路**:第一次经中转点完「允许」的那条通道一直走中转,下一次重连(重启 App、换网络、锁屏回来)才重新选路、改走直连。
+- **App 在前台时任务通知只进通知中心**(进度本来就长在作品和实时活动上),确认卡照常弹横幅。
+- **「显示任务标题」还没做**:要把标题带进推送又不让 Cloud 看见,得由主机用手机公钥加密、手机上的通知服务扩展解开;等有人要再做。
 - **电脑不认这部手机了**(被撤销、二维码失效,局域网 4403 / 4410 且没有中转可退)手机回到连接页并说明原因,不再停在一片空白里。
 
 ## 后果
@@ -188,4 +220,4 @@ Bonjour 不走一遍服务解析:主机本机的 mDNS 守护进程只在回环�
 1. **「允许我的其他设备连接这台电脑」默认关**,在设置「连接手机」里一个开关打开(第 3 步起不再挂在 Cloud 账号卡片里)—— 远程控制一台电脑应当是主动选择。
 2. **同账号的新设备默认每台都要在桌面点一次「允许」**,设置里可改成「同账号自动允许」。
 3. **中转流量按月度额度**:免费账号有月度额度(够看图、聊天、批确认卡),订阅用户额度更高;大文件优先等局域网直连。
-4. **推送默认只写任务种类 + 状态**(如「图片生成完成」),可在手机设置里打开「显示任务标题」。
+4. **推送默认只写任务种类 + 状态**(如「图片生成完成」)。「显示任务标题」留到之后(见实现细节:要端到端加密才不让 Cloud 看见标题)。

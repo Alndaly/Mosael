@@ -71,6 +71,56 @@
           }
         }
       }
+    },
+    "通知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications"
+          }
+        }
+      }
+    },
+    "已开启": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
+          }
+        }
+      }
+    },
+    "正在开启…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning on…"
+          }
+        }
+      }
+    },
+    "已关闭 · 去设置打开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off · Turn on in Settings"
+          }
+        }
+      }
+    },
+    "任务做完的通知要由 MosaelCloud 转发:用 Cloud 账号连这台电脑后才有。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task notifications are relayed by MosaelCloud — connect to this computer with your Cloud account to get them."
+          }
+        }
+      }
     }
   }
 }

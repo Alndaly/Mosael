@@ -23,6 +23,8 @@ dependencies = [
   "cryptography>=46",
   "tencentcloud-sdk-python-sms>=3.1.153",
   "boto3>=1.44.1",
+  # 推送(ADR 0115 §7):APNs 只说 HTTP/2,httpx2 要它才开得了 HTTP/2。
+  "h2>=4.1",
 ]
 
 [dependency-groups]

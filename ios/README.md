@@ -33,6 +33,10 @@ xcodebuild -project Mosael.xcodeproj -scheme Mosael -destination 'platform=iOS S
   `xcrun simctl openurl booted 'mosael://pair?…'`。只能在同一个网里连。
 - **填服务器地址**:模拟器里填 `127.0.0.1:8800` 直连本机桌面版,或填团队服务器地址。
 
+推送(ADR 0115 §7)只在经 MosaelCloud 连电脑时有:第一次进 App 会问通知权限,APNs 令牌交给 Cloud。开发版连 APNs sandbox
+(`APS_ENVIRONMENT` 按构建配置给,见 `project.yml`)。Cloud 没配 APNs 密钥时不会真的发;想看通知长什么样,用
+`xcrun simctl push booted dev.mosael.ios payload.apns` 把 Cloud 会发的那份载荷直接投给模拟器。
+
 ## 目录
 
 ```

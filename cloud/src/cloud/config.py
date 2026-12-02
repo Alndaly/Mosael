@@ -143,6 +143,12 @@ class CloudConfig:
     #: 设备互连的中转月度额度(字节,ADR 0115 拍板 3):免费账号够看图、聊天、批确认卡;有生效中的订阅用后者。
     relay_monthly_bytes_free: int = 2 * 1024**3
     relay_monthly_bytes_subscribed: int = 20 * 1024**3
+    #: APNs(ADR 0115 §7)。前三项齐了才真的发推送;没配时手机照样能登记令牌,事件只记一行日志。
+    #: 私钥是 Apple 开发者后台下发的 `.p8` 的内容(PEM),**只从环境变量读**。主题是 App 的 bundle id。
+    apns_key_id: str = ""
+    apns_team_id: str = ""
+    apns_private_key: str = ""
+    apns_topic: str = "dev.mosael.ios"
     #: 对象存储(Cloudflare R2)。五项齐了才启用直传;否则退回本地磁盘。
     #: **密钥只从环境变量读**,不写进仓库;桶私有,公开访问走自定义域名。
     r2_account_id: str = ""
@@ -195,6 +201,10 @@ class CloudConfig:
             raise ValueError(
                 f"CLOUD_OFFICIAL_PASSWORD must be at least {self.password_min_length} characters"
             )
+
+    @property
+    def apns_enabled(self) -> bool:
+        return bool(self.apns_key_id and self.apns_team_id and self.apns_private_key)
 
     @property
     def resolved_database_url(self) -> str:
@@ -326,4 +336,8 @@ class CloudConfig:
             relay_monthly_bytes_subscribed=int(
                 os.environ.get("CLOUD_RELAY_MONTHLY_BYTES_SUBSCRIBED", str(20 * 1024**3))
             ),
+            apns_key_id=os.environ.get("CLOUD_APNS_KEY_ID", "").strip(),
+            apns_team_id=os.environ.get("CLOUD_APNS_TEAM_ID", "").strip(),
+            apns_private_key=os.environ.get("CLOUD_APNS_PRIVATE_KEY", "").strip(),
+            apns_topic=os.environ.get("CLOUD_APNS_TOPIC", "dev.mosael.ios").strip(),
         )

@@ -20,6 +20,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "这项设置只能在这台电脑上改,手机连进来时改不了。",
         "en": "This can only be changed on the computer itself, not from a connected device.",
     },
+    #: 推到手机上的通知(ADR 0115 §7):标题是任务种类,正文只说状态 —— 不带提示词、文件名(拍板 4)。
+    "pushJobDone": {"zh": "完成了", "en": "Finished"},
+    "pushJobFailed": {"zh": "没有成功,打开 Mosael 看看原因", "en": "Didn't finish — open Mosael to see why"},
+    "pushConfirmationTitle": {"zh": "Mosael", "en": "Mosael"},
+    "pushConfirmationBody": {"zh": "有一张确认卡等你批", "en": "A confirmation card is waiting for you"},
     "remoteErr_lanOff": {
         "zh": "先打开「允许我的其他设备连接」,再用手机扫码添加。",
         "en": "Turn on “Let my other devices connect” first, then add a phone by scanning.",

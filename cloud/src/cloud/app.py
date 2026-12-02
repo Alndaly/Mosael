@@ -30,7 +30,9 @@ from cloud.api.remote import router as remote_router
 from cloud.api.shares import router as shares_router
 from cloud.gateway.api import router as gateway_router
 from cloud.gateway.jobs_api import router as jobs_router
+from cloud.remote.apns import PushSender, sender_from_config
 from cloud.remote.hub import RelayHub
+from cloud.remote.push import PushRelay
 from cloud.config import API_PREFIX, CloudConfig
 from cloud.db import Database
 from cloud.errors import CloudError, message
@@ -106,10 +108,12 @@ def create_app(
     oauth_providers: Mapping[str, OAuthProvider] | None = None,
     upstream_transport: httpx2.BaseTransport | None = None,
     payment_channels: Mapping[str, PaymentChannel] | None = None,
+    push_sender: PushSender | None = None,
 ) -> FastAPI:
     """装配 HTTP 应用。
 
-    `code_sender` / `oauth_providers` / `upstream_transport`(网关连上游模型服务用的传输)/ `payment_channels`(支付渠道)
+    `code_sender` / `oauth_providers` / `upstream_transport`(网关连上游模型服务用的传输)/ `payment_channels`(支付渠道)/
+    `push_sender`(APNs)
     是测试 / 嵌入用的注入点:
     不传就用真实实现。**没有
     "开发环境自动跳过验证 / 自动连第三方"的开关** —— 没配 SMTP 时发码接口会明确报错,
@@ -132,6 +136,8 @@ def create_app(
     app.state.db = database
     #: 设备互连的信令与转发(ADR 0115):进程内,见 cloud/remote/hub.py。
     app.state.relay_hub = RelayHub()
+    #: 主机报来的任务事件 → APNs(ADR 0115 §7)。没配 APNs 时只记日志,见 cloud/remote/apns.py。
+    app.state.push_relay = PushRelay(database, push_sender or sender_from_config(resolved))
     app.state.code_sender = code_sender or SmtpCodeSender(resolved)
     app.state.sms_sender = sms_sender or TencentSmsSender(resolved)
     app.state.upstream_transport = upstream_transport

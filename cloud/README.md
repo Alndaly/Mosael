@@ -42,6 +42,20 @@ http://localhost:3000/api/cloud/v1/oauth/google/callback
 健康检查 `GET /api/cloud/v1/health`。官网开发时 `next.config.ts` 会把 `/api/cloud/v1/*`
 同源反代到这里(见 `website/.env.example` 的 `CLOUD_API_URL`)。
 
+## 手机推送(APNs)
+
+设备互连(ADR 0115 §7):电脑经控制通道把任务事件交给 Cloud,Cloud 用 APNs 推给同账号的手机(任务做完的通知、
+锁屏 / 灵动岛上实时活动的远程更新)。推送的文案是电脑写好的两种语言,Cloud 按手机登记的语言挑一份,不往里添内容。
+
+```bash
+CLOUD_APNS_KEY_ID=...        # 开发者后台 Keys 里那把 APNs 密钥
+CLOUD_APNS_TEAM_ID=...
+CLOUD_APNS_PRIVATE_KEY=...   # .p8 的 PEM 内容、文件路径,或那一串 base64
+CLOUD_APNS_TOPIC=dev.mosael.ios
+```
+
+不配时手机照样能登记令牌,事件只记一行日志。开发版 App 的令牌走 sandbox、正式版走 production,由手机登记时报上来。
+
 ## 对象存储(Cloudflare R2)
 
 生产把输入素材和生成结果放 R2,用户上传拿**预签名 URL 直传**,Cloud 只签发/重定向,

@@ -6,19 +6,21 @@ import MeFeature
 import MosaelActivities
 import MosaelCore
 import SwiftUI
+import UserNotifications
 
-/// App 只做组装(ADR 0114 §4):会话、App 级的任务流、实时活动的发布方各一份,交给四个分区。
+/// App 只做组装(ADR 0114 §4):会话、App 级的任务流、推送、实时活动的发布方各一份,交给四个分区。
 @main
 struct MosaelApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var session = SessionStore()
     @State private var jobs = JobsFeed()
-    @State private var activities = LiveActivityPublisher()
 
     var body: some Scene {
         WindowGroup {
-            RootView(activities: activities)
+            RootView(activities: delegate.activities)
                 .environment(session)
                 .environment(jobs)
+                .environment(delegate.push)
                 //: 系统相机扫了电脑上的二维码(`mosael://pair?…`):直接去连那台电脑。
                 .onOpenURL { url in
                     guard let invite = PairingInvite(url: url) else { return }
@@ -28,10 +30,38 @@ struct MosaelApp: App {
     }
 }
 
+/// 系统的回调只交给 App 委托:APNs 令牌、前台收到的通知。推送和实时活动的发布方因此由它持有。
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    let push = PushCenter()
+    /// 实时活动拿到更新令牌就交给 Cloud(ADR 0115 §7):App 在后台时电脑上的任务进度经推送更新锁屏和灵动岛。
+    lazy var activities = LiveActivityPublisher { [push] jobID, token, content in
+        Task { await push.registerActivity(jobID: jobID, token: token, title: content.title, symbol: content.symbol) }
+    }
+
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Task { await push.received(deviceToken: deviceToken) }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {}
+
+    /// App 在前台:任务的进度本来就长在作品和实时活动上,任务通知只进通知中心;确认卡要人去批,照常弹出来。
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        notification.request.content.threadIdentifier == "confirmations" ? [.banner, .list, .sound] : [.list]
+    }
+}
+
 /// 没登录是连服务器 / 登录;登录了是四个分区。任务流跟着工作区开、停,在跑的任务同时发布成实时活动(锁屏 / 灵动岛)。
 struct RootView: View {
     @Environment(SessionStore.self) private var session
     @Environment(JobsFeed.self) private var jobs
+    @Environment(PushCenter.self) private var push
     @Environment(\.scenePhase) private var scenePhase
     let activities: LiveActivityPublisher
 
@@ -44,8 +74,12 @@ struct RootView: View {
             }
         }
         .task(id: signedInKey) {
-            guard case .signedIn = session.phase else { return jobs.stop() }
+            guard case .signedIn = session.phase else {
+                jobs.stop()
+                return await push.deactivate()
+            }
             if session.workspaces.isEmpty { try? await session.loadWorkspaces() }
+            await push.activate(for: session.connection?.route)
         }
         .task(id: session.workspace?.id) {
             guard let client = session.client, let workspace = session.workspace else { return jobs.stop() }

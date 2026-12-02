@@ -2,12 +2,17 @@ import MosaelActivities
 import MosaelCore
 import MosaelUI
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// 我的:现在是谁、连着哪台、在哪个工作区,以及**任务** —— 在跑的在上、结束的在下(和网页端任务中心同一份数据)。
 /// 任务的进度平时长在作品上、锁屏和灵动岛上;这里是「全部任务」的那一页。
 public struct MeView: View {
     @Environment(SessionStore.self) private var session
     @Environment(JobsFeed.self) private var feed
+    @Environment(PushCenter.self) private var push
+    @Environment(\.openURL) private var openURL
     /// 连电脑时此刻走的哪条路;通道断了重连会换路(回到家里的 Wi‑Fi 就又是直连),所以隔一会儿再看一眼。
     @State private var via: HostChannel.Via?
 
@@ -38,6 +43,9 @@ public struct MeView: View {
                             }
                         } else if let workspace = session.workspace {
                             LabeledContent(String(localized: "工作区", bundle: .module), value: workspace.name)
+                        }
+                        if stored.route.isHost {
+                            notificationRow
                         }
                     }
                 }
@@ -86,6 +94,33 @@ extension MeView {
         case .localNetwork: String(localized: "\(route.display) · 局域网直连", bundle: .module)
         case .relay: String(localized: "\(route.display) · 经 MosaelCloud 中转", bundle: .module)
         case nil: route.display
+        }
+    }
+}
+
+extension MeView {
+    /// 通知:只有经 MosaelCloud 连电脑时才有(推送要由常在线的 Cloud 发);系统里关了就给一个去设置的口。
+    @ViewBuilder private var notificationRow: some View {
+        switch push.status {
+        case .enabled:
+            LabeledContent(String(localized: "通知", bundle: .module), value: String(localized: "已开启", bundle: .module))
+        case .pending:
+            LabeledContent(String(localized: "通知", bundle: .module), value: String(localized: "正在开启…", bundle: .module))
+        case .denied:
+            Button {
+                #if canImport(UIKit)
+                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                #endif
+            } label: {
+                LabeledContent(String(localized: "通知", bundle: .module), value: String(localized: "已关闭 · 去设置打开", bundle: .module))
+            }
+        case .unavailable:
+            VStack(alignment: .leading, spacing: Spacing.inline / 2) {
+                Text("通知", bundle: .module)
+                Text("任务做完的通知要由 MosaelCloud 转发:用 Cloud 账号连这台电脑后才有。", bundle: .module)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }

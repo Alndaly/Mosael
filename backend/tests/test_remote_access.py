@@ -6,12 +6,15 @@
   拒绝 / 撤销立刻断开、通道里的请求以这个人的身份执行、远程会话动不了远程访问的设置;
 - **局域网**:直接连主机的局域网口。钉的是「局域网里从不弹允许」:认得的公钥直接进,带着扫码口令的新设备进一次,其余 4403。
 
+- **推送事件**:任务和确认卡的变化经控制连接报给 Cloud(假 Cloud 记下来),钉的是报什么、节流、文案只有种类和状态。
+
 Bonjour 换成记录下来的假宣告(不往网里发组播)。
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import threading
 from collections.abc import Iterator
@@ -26,7 +29,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.noise import Initiator, KeyPair, pairing_code
-from app.db.models import AuthSession, User
+from app.db.models import AuthSession, Job, ToolConfirmation, User
 from app.domain import cloud_binding
 from app.domain.remote_access import host as remote_host
 from app.domain.remote_access import pairing
@@ -45,12 +48,16 @@ class FakeCloud:
     port: int
     control: websockets.ServerConnection | None = None
     host_joins: dict[str, asyncio.Future] = field(default_factory=dict)
+    #: 主机经控制连接报上来的事件(推送用)。
+    events: list[dict] = field(default_factory=list)
 
     async def handler(self, socket: websockets.ServerConnection) -> None:
         path = socket.request.path
         if path == f"{PREFIX}/remote/host/control":
             self.control = socket
-            await socket.wait_closed()
+            with contextlib.suppress(ConnectionClosed):
+                async for message in socket:
+                    self.events.append(json.loads(message))
         elif path.startswith(f"{PREFIX}/remote/relay/sessions/"):
             joined = self.host_joins.get(path.rsplit("/", 1)[-1])
             if joined is None:
@@ -402,6 +409,64 @@ def test_没登录_Cloud_也能打开远程访问() -> None:
     client = fresh_client()
     response = client.put("/api/remote-access", json={"enabled": True})
     assert response.status_code == 200 and response.json()["enabled"] is True
+
+
+def _workspace(client) -> str:
+    return client.post("/api/workspaces", json={"name": "推送"}).json()["id"]
+
+
+def _save(*rows) -> None:
+    with SessionLocal() as db:
+        for row in rows:
+            db.merge(row)
+        db.commit()
+
+
+def test_推送事件__任务进度更新活动_做完了带两种语言的通知_不重复(world, monkeypatch) -> None:
+    state, client = world
+    monkeypatch.setattr(runtime_module, "PROGRESS_INTERVAL_SECONDS", 0.0)
+    workspace = _workspace(client)
+    _save(Job(id="j-push", workspace_id=workspace, kind="ai_generation", status="running", created_by=state.user_id))
+    assert until(lambda: len(state.cloud.events) == 1, timeout=5)
+    assert state.cloud.events[0] == {"type": "job", "job": {"id": "j-push", "state": "ongoing"}}
+
+    _save(Job(id="j-push", workspace_id=workspace, kind="ai_generation", status="running", created_by=state.user_id, progress=0.05))
+    _save(Job(id="j-push", workspace_id=workspace, kind="ai_generation", status="running", created_by=state.user_id, progress=0.5))
+    assert until(lambda: len(state.cloud.events) == 2, timeout=5)
+    assert state.cloud.events[1]["job"]["progress"] == 0.5, "涨不到一成的进度不报"
+
+    _save(Job(id="j-push", workspace_id=workspace, kind="ai_generation", status="succeeded", created_by=state.user_id, progress=0.5))
+    assert until(lambda: len(state.cloud.events) == 3, timeout=5)
+    done = state.cloud.events[2]["job"]
+    assert done["state"] == "done" and "progress" not in done
+    assert done["alert"] == {"zh": {"title": "AI 生成", "body": "完成了"}, "en": {"title": "AI generation", "body": "Finished"}}
+
+    _save(Job(id="j-push", workspace_id=workspace, kind="ai_generation", status="succeeded", created_by=state.user_id, progress=1.0))
+    _save(Job(id="j-other", workspace_id=workspace, kind="ai_generation", status="running", created_by=None))
+    _save(Job(id="j-child", workspace_id=workspace, kind="ai_generation", status="running", created_by=state.user_id,
+              parent_job_id="j-push"))
+    _save(Job(id="j-quiet", workspace_id=workspace, kind="board_write", status="succeeded", created_by=state.user_id))
+    assert until(lambda: len(state.cloud.events) == 4, timeout=5)
+    assert state.cloud.events[3] == {"type": "job", "job": {"id": "j-quiet", "state": "done"}}, \
+        "目录里说不说的任务不带通知;子任务、别人的任务、结束后的补写都不报"
+
+
+def test_推送事件__确认卡等几秒还待批才报__被放行的不打扰(world, monkeypatch) -> None:
+    state, client = world
+    monkeypatch.setattr(runtime_module, "CONFIRMATION_GRACE_SECONDS", 0.3)
+    workspace = _workspace(client)
+    _save(ToolConfirmation(id="c-wait", workspace_id=workspace, tool="t", permission="edit", status="pending"))
+    _save(ToolConfirmation(id="c-auto", workspace_id=workspace, tool="t", permission="edit", status="pending"))
+    _save(ToolConfirmation(id="c-auto", workspace_id=workspace, tool="t", permission="edit", status="approved"))
+    assert until(lambda: len(state.cloud.events) >= 1, timeout=5)
+    # 哨兵:晚开的一张卡,宽限期一样长 —— 它的事件到了,先开的那张被放行的卡早就看过了。
+    _save(ToolConfirmation(id="c-sentinel", workspace_id=workspace, tool="t", permission="edit", status="pending"))
+    assert until(lambda: len(state.cloud.events) >= 2, timeout=5)
+    confirmation = {"type": "confirmation", "alert": {
+        "zh": {"title": "Mosael", "body": "有一张确认卡等你批"},
+        "en": {"title": "Mosael", "body": "A confirmation card is waiting for you"},
+    }}
+    assert state.cloud.events == [confirmation, confirmation], "被放行的那张不报"
 
 
 def _remote_sessions() -> int:

@@ -1,4 +1,4 @@
-"""设备互连的接口(ADR 0115 §2、§4):主机登记、主机列表、控制通道、中转。
+"""设备互连的接口(ADR 0115 §2、§4、§7):主机登记、主机列表、控制通道、中转、手机的推送令牌。
 
 一律只认设备令牌(`Authorization: Bearer mct_…`):主机和手机都是「登录了 Cloud 的设备」,浏览器会话在这里不算。
 WebSocket 不经 HTTP 中间件(同源闸、CSRF),认人在每个处理函数的开头自己做。
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 from typing import Annotated
 
@@ -16,11 +17,12 @@ from pydantic import BaseModel, Field
 from starlette.websockets import WebSocketDisconnect
 
 from cloud.api.deps import DbSession
-from cloud.domain import device_tokens, remote_hosts
+from cloud.domain import device_tokens, push_tokens, remote_hosts
 from cloud.gateway.deps import CurrentDevice
 from cloud.errors import CloudError
 from cloud.models import CloudDeviceToken, CloudUser
 from cloud.remote.hub import CLOSE_NOT_FOUND, CLOSE_QUOTA, CLOSE_TIMEOUT, CLOSE_UNAUTHORIZED, RelayHub
+from cloud.remote.push import PushRelay
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +60,44 @@ def unregister_host(device: CurrentDevice, db: DbSession) -> Response:
     return Response(status_code=204)
 
 
+class AlertTokenIn(BaseModel):
+    token: str = Field(min_length=1, max_length=200)
+    #: `sandbox`(开发版)| `production`
+    environment: str
+    #: 手机的界面语言;主机写好的两种文案里挑哪一份。
+    locale: str = Field(min_length=1, max_length=35)
+
+
+class ActivityTokenIn(BaseModel):
+    job_id: str = Field(min_length=1, max_length=64)
+    token: str = Field(min_length=1, max_length=200)
+    environment: str
+    #: 活动的标题和图标(手机自己的语言、自己的图标名):远程更新要整份带上 content-state。
+    title: str = Field(max_length=200)
+    symbol: str = Field(max_length=120)
+
+
+@router.put("/push/alert", status_code=204)
+def register_alert_token(body: AlertTokenIn, device: CurrentDevice, db: DbSession) -> Response:
+    """这台设备收通知(任务做完、有确认卡等批)的 APNs 令牌。"""
+    push_tokens.register_alert(db, device.token, apns_token=body.token, environment=body.environment, locale=body.locale)
+    return Response(status_code=204)
+
+
+@router.delete("/push/alert", status_code=204)
+def unregister_alert_token(device: CurrentDevice, db: DbSession) -> Response:
+    push_tokens.unregister_alert(db, device.token)
+    return Response(status_code=204)
+
+
+@router.put("/push/activity", status_code=204)
+def register_activity_token(body: ActivityTokenIn, device: CurrentDevice, db: DbSession) -> Response:
+    """一件实时活动的更新令牌:App 在后台时,任务进度经它推到锁屏和灵动岛。"""
+    push_tokens.register_activity(db, device.token, job_id=body.job_id, apns_token=body.token,
+                                  environment=body.environment, title=body.title, symbol=body.symbol)
+    return Response(status_code=204)
+
+
 @router.get("/hosts")
 def list_hosts(device: CurrentDevice, db: DbSession, hub: Hub) -> dict[str, object]:
     return {"hosts": [remote_hosts.host_view(host, online=hub.online(host.id))
@@ -83,7 +123,10 @@ def _authenticate(socket: WebSocket) -> tuple[CloudDeviceToken, CloudUser] | Non
 
 @router.websocket("/host/control")
 async def host_control(socket: WebSocket) -> None:
-    """主机的控制通道。连着就算在线;Cloud 经它下发 `{"type":"connect",…}`。主机发来的文本(心跳)只用来保活。"""
+    """主机的控制通道。连着就算在线;Cloud 经它下发 `{"type":"connect",…}`。
+
+    主机发来的文本是任务 / 确认卡事件(交给 `PushRelay` 推给同账号的手机);认不出的(心跳)只用来保活。
+    """
     identity = _authenticate(socket)
     if identity is None:
         await socket.close(CLOSE_UNAUTHORIZED)
@@ -97,12 +140,16 @@ async def host_control(socket: WebSocket) -> None:
         return
     await socket.accept()
     hub = _hub(socket)
+    relay: PushRelay = socket.app.state.push_relay
     await hub.attach_host(host_id, socket)
     try:
         while True:
             message = await socket.receive()
             if message["type"] == "websocket.disconnect":
                 break
+            if message.get("text"):
+                with contextlib.suppress(ValueError):
+                    await relay.handle(user_id=token.user_id, host_device=token.id, message=json.loads(message["text"]))
     except WebSocketDisconnect:
         pass
     finally:

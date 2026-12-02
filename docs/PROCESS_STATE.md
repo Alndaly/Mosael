@@ -74,6 +74,7 @@
 | `app/core/outbound_proxy.py:_server`、`app/core/outbound_proxy.py:_tickets` | 出站的守卫代理(只听本机回环)和它发出去的票:yt-dlp、websocket、远程 MCP 这几处不经 httpx 的出网经它过出站检查(core/outbound_guard) | 要用时才起,之后跟进程同生同死;票只在一次调用期间有效,用完收回。重启后重起一个(端口不同),没有要恢复的;第二个进程各起各的,票只对发它的那个进程有效 —— 用它的客户端本来就在同一个进程里。 |
 | `app/domain/remote_access/approvals.py:_pending` | 远程访问里等桌面点「允许」的连接请求(ADR 0115),两分钟有效 | 等待它的通道协程在同一个进程里;重启时通道一起断开,手机重连会再开一条新的请求,没有要恢复的。第二个进程看不见别人的请求 —— 通道落在哪个进程、桌面就得问那个进程,所以远程访问(和它的控制连接)只该跑在一个后端进程里。 |
 | `app/domain/remote_access/pairing.py:_offers` | 桌面上「用手机扫码添加」那张二维码的一次性口令(ADR 0115 §5),每人一张、五分钟有效 | 它就是「此刻屏幕上那张二维码」:重启后二维码本来就该失效,重新点一次就有新的。第二个进程看不见别人出的口令 —— 和局域网口一样,远程访问只该跑在一个后端进程里。 |
+| `app/domain/remote_access/notify.py:_installed` | 推送事件的 flush 钩子此刻挂着的那一个(ADR 0115 §7),`runtime` 起停时装上 / 摘下 | 只是「钩子挂没挂」:重启时 `runtime.start` 重新装上。挂在本进程的 Session 类上,第二个进程有它自己的一个 —— 只有控制连接在线的那个进程会真的报出去。 |
 | `app/domain/plugins/catalog_watch.py:_watch_stop`、`app/domain/plugins/catalog_watch.py:_watch_thread` | 插件目录的巡检线程(启动时把每个实例替宿主做的事刷一遍 —— 生成模型、运行时报出的工具 —— 之后每分钟问一次指纹,变了才重新拉) | 重启后重新刷一遍,不丢东西(目录缓存在模型行和 `discovered_tools` 上)。第二个进程会**再巡检一份**:每分钟多问一次 ComfyUI,结果一样,只是多一倍请求。 |
 
 ## 三、启动时装配的配置快照
