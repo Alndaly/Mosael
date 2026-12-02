@@ -24,6 +24,9 @@ TABLE_OWNERS: dict[str, tuple[str, ...]] = {
     "OAuthIdentity": ("app/domain/accounts.py",),
     #: 桌面端登录 MosaelCloud 之后的那一枚设备令牌:只归 cloud_binding 域建。
     "CloudLogin": ("app/domain/cloud_binding.py",),
+    #: 远程访问(ADR 0115):主机密钥与开关、被允许的设备,只归 remote_access 域建。
+    "RemoteHost": ("app/domain/remote_access/",),
+    "RemoteDevice": ("app/domain/remote_access/",),
     # 创作核心
     "Project": ("app/domain/projects/",),
     "Asset": ("app/domain/assets/",),

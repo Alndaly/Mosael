@@ -16,6 +16,22 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Account not found.",
     },
     #: 部署显式关掉了 MosaelCloud(`MOSAEL_CLOUD_URL` 设成空,ADR 0088 §0)。只说找谁,不教用户设环境变量。
+    "routeErr_remoteLocalOnly": {
+        "zh": "这项设置只能在这台电脑上改,手机连进来时改不了。",
+        "en": "This can only be changed on the computer itself, not from a connected device.",
+    },
+    "remoteErr_cloudRequired": {
+        "zh": "先登录 MosaelCloud,再打开「允许我的其他设备连接」—— 手机是靠同一个 Cloud 账号找到这台电脑的。",
+        "en": "Sign in to MosaelCloud first, then turn on “Let my other devices connect” — your phone finds this computer through the same Cloud account.",
+    },
+    "remoteErr_deviceNotFound": {
+        "zh": "这台设备已经不在允许列表里了。",
+        "en": "That device is no longer on the allowed list.",
+    },
+    "remoteErr_requestGone": {
+        "zh": "这条连接请求已经过期或被处理了。",
+        "en": "That connection request has expired or was already handled.",
+    },
     "routeErr_cloudNotConfigured": {
         "zh": "这个部署关闭了 MosaelCloud。需要的话请联系部署管理员。",
         "en": "MosaelCloud is turned off for this deployment. Ask your administrator if you need it.",

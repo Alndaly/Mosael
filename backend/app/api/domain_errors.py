@@ -38,6 +38,7 @@ from app.domain.agent.places import PlaceError
 from app.domain.agent.questions import QuestionError
 from app.domain.agent.skills.catalog import SkillDomainError
 from app.domain.agent.use_cases import NothingToSay, SpeechFailed, UnknownConnection
+from app.domain.remote_access.errors import RemoteAccessError
 from app.domain.analysis.service import AnalysisError
 from app.domain.asr import AsrModelNotInstalled, UnknownAsrModel
 from app.domain.assets.deletion import AssetNotDeletable
@@ -185,6 +186,7 @@ STATUS_BY_ERROR: dict[type[Exception], int | None] = {
     SceneDomainError: OWN_STATUS,
     EntityDomainError: OWN_STATUS,
     BlenderDomainError: OWN_STATUS,
+    RemoteAccessError: OWN_STATUS,
 }
 
 

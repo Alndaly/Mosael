@@ -59,6 +59,7 @@ from app.api.routes.publish import router as publish_router
 from app.api.routes.notifications import router as notifications_router
 from app.api.routes.collaboration import router as collaboration_router
 from app.api.routes.cloud import router as cloud_router
+from app.api.routes.remote_access import router as remote_access_router
 from app.api.routes.job_worker import router as job_worker_router
 from app.api.routes.browser_worker import router as browser_worker_router
 from app.api.routes.publish_worker import router as publish_worker_router
@@ -133,6 +134,10 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     from app.domain.plugins import catalog_watch
 
     catalog_watch.start_watching()
+    # 远程访问(ADR 0115):开着「允许我的其他设备连接」的人各连一条到 Cloud 的控制连接。通道里的请求按 ASGI 交回本应用。
+    from app.domain.remote_access.runtime import runtime as remote_access
+
+    await remote_access.start(_app)
     # 「保持运行」的本机服务:Mosael 一启动就起,不等用到(后台起,起得慢的不拖慢启动)。
     local_services.start_kept_running()
     # 闲置自动停(释放显存):不是「保持运行」的,闲置够久、问过它没有活就停(用到时再起)。
@@ -164,6 +169,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     yield
     logger.info("Mosael backend shutting down")
     catalog_watch.stop_watching()
+    await remote_access.stop()
     # Mosael 起的本机服务不留在后台(ADR 0041 拍板 4):最先停 —— 先请它自己退、10 秒后强杀,几个一起停。
     local_services.stop_all()
     stop_scheduler_loop()
@@ -610,6 +616,7 @@ def create_app() -> FastAPI:
     app.include_router(local_services_router, prefix="/api", dependencies=protected)
     # 社区分享的只读反代(Cloud 只接受官网同源;见 domain/cloud_binding)。
     app.include_router(cloud_router, prefix="/api", dependencies=protected)
+    app.include_router(remote_access_router, prefix="/api", dependencies=protected)
     return app
 
 

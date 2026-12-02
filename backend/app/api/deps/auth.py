@@ -13,6 +13,7 @@ from fastapi import Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from app.core.db import session_scope
+from app.core.i18n import tr
 from app.core.security import find_session, renew_if_stale, service_request_allowed
 from app.db.models import AuthSession, User, now
 
@@ -85,6 +86,8 @@ def get_current_user(
         raise HTTPException(status_code=401, detail="Invalid or expired session")
     renew_if_stale(db, session)
     _record_client(db, session, request)
+    #: 凭据是哪一种,给只认「坐在电脑前」的路由看(见 require_local_login)。
+    request.state.session_kind = session.kind
     return user
 
 
@@ -106,3 +109,14 @@ def _record_client(db: Session, session: AuthSession, request: Request) -> None:
         return
     session.last_seen_at = stamp
     db.commit()
+
+
+def require_local_login(request: Request, user: User = Depends(get_current_user)) -> User:
+    """只认本机的人登录的凭据(`login`),不认远程通道(ADR 0115)、不认服务令牌。
+
+    远程访问的管理 —— 开关、允许新设备、撤销设备 —— 是「坐在电脑前的人」才能做的事:手机能批一张确认卡,
+    但不能替自己批准下一台手机,也不能把电脑的大门开得更大。
+    """
+    if getattr(request.state, "session_kind", "") != "login":
+        raise HTTPException(status_code=403, detail=tr("routeErr_remoteLocalOnly"))
+    return user

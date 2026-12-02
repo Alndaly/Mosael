@@ -16,6 +16,7 @@ __all__ = [
     "find_session",
     "hash_password",
     "mint_login_session",
+    "mint_remote_session",
     "mint_service_session",
     "new_session_token",
     "SERVICE_PATH_PREFIXES",
@@ -129,6 +130,16 @@ def mint_service_session(db, user_id: str, *, agent_session_id: str | None = Non
     )
 
 
+def mint_remote_session(db, user_id: str) -> str:
+    """为一条远程通道(ADR 0115)铸造凭据并立即提交:手机经端到端加密的通道连进来,以这个人的身份调 API。
+
+    **设备手上从来没有这份令牌** —— 它只活在主机进程里,通道建立时铸、通道关闭时撤(见 domain/remote_access/channel)。
+    设备的凭据是它的公钥。周期按「这条通道还在被用」:被用着就续(见 renew_if_stale),主机进程被强杀留下的那份半小时后自己过期。
+    和登录态同权,唯独远程访问的管理(开关、允许、撤销设备)只认坐在电脑前的登录态(见 api/deps/auth.require_local_login)。
+    """
+    return _mint(db, user_id, kind="remote", ttl=SERVICE_SESSION_TTL, commit=True)
+
+
 #: 服务令牌(交给 sidecar、飞书连接这类进程外的调用方)**只能**用在这几组路由上:取工具清单、调工具、
 #: 等确认卡 / 选择卡的结果、回写供应商凭据 —— sidecar 用到的正好是这些(agent-sidecar/src)。此前它和登录态
 #: 一样通行全部接口,半小时内谁拿到它(sidecar 进程、它起的子进程)就能以这个人的身份调任何 REST。
@@ -198,13 +209,14 @@ def renew_if_stale(db, session) -> None:
       跑上一个小时是常态 —— 此前它和设备码登录一样定死半小时,长回合跑到一半所有工具一齐 401
       (「Invalid or expired session」),导出那一步永远到不了。现在它跟着回合活:被用着就再续半小时,
       回合结束由 host 撤销;没人再用,半小时后自己过期 —— 泄漏的代价仍然被这一轮的长度封住;
+    - **远程通道令牌**(`remote`,ADR 0115):和回合令牌同一个节奏 —— 通道被用着就续半小时,通道关闭时撤销;
     - 其余服务令牌(设备码登录、OAuth 刷新、上下文压缩):一次性的短操作,不续。
     """
     from app.db.models import now
 
     if session.kind == "login":
         threshold, ttl = LOGIN_RENEW_THRESHOLD, LOGIN_SESSION_TTL
-    elif session.kind == "service" and session.agent_session_id:
+    elif (session.kind == "service" and session.agent_session_id) or session.kind == "remote":
         threshold, ttl = TURN_RENEW_THRESHOLD, SERVICE_SESSION_TTL
     else:
         return

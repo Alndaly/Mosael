@@ -1,0 +1,264 @@
+"""远程访问(ADR 0115)端到端:真的 WebSocket、真的 Noise 握手、真的分帧请求,交给本进程的 API。
+
+Cloud 在这里是一个按同一协议实现的最小假 Cloud(控制通道 + 中转对接)—— 真 Cloud 是另一个项目,它自己的
+`cloud/tests/test_remote_relay.py` 钉着目录、额度和关闭码;这里钉的是主机这一侧:没见过的设备要在桌面上点「允许」、
+拒绝 / 撤销立刻断开、通道里的请求以这个人的身份执行、远程会话动不了远程访问的设置。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import threading
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+
+import pytest
+import websockets
+from websockets.exceptions import ConnectionClosed
+
+from app.core.config import settings
+from app.core.db import SessionLocal
+from app.core.noise import Initiator, KeyPair, pairing_code
+from app.db.models import AuthSession, User
+from app.domain import cloud_binding
+from app.domain.remote_access import host as remote_host
+from app.domain.remote_access import runtime as runtime_module
+from app.domain.remote_access.frames import Frame, FrameType, json_frame
+from app.main import app
+from tests.util import free_port, fresh_client, until
+
+PREFIX = "/api/cloud/v1"
+
+
+# ---------------------------------------------------------------- 假 Cloud:只有控制通道和中转对接
+
+@dataclass
+class FakeCloud:
+    port: int
+    control: websockets.ServerConnection | None = None
+    host_joins: dict[str, asyncio.Future] = field(default_factory=dict)
+
+    async def handler(self, socket: websockets.ServerConnection) -> None:
+        path = socket.request.path
+        if path == f"{PREFIX}/remote/host/control":
+            self.control = socket
+            await socket.wait_closed()
+        elif path.startswith(f"{PREFIX}/remote/relay/sessions/"):
+            joined = self.host_joins.get(path.rsplit("/", 1)[-1])
+            if joined is None:
+                await socket.close(4404)
+                return
+            done = asyncio.get_running_loop().create_future()
+            joined.set_result((socket, done))
+            await done
+        elif path == f"{PREFIX}/remote/relay/host":
+            await self._relay(socket)
+
+    async def _relay(self, device: websockets.ServerConnection) -> None:
+        session = f"s{len(self.host_joins)}"
+        self.host_joins[session] = asyncio.get_running_loop().create_future()
+        await self.control.send(json.dumps({"type": "connect", "session": session, "device": {"name": "Alice 的 iPhone"}}))
+        host_socket, done = await self.host_joins[session]
+        await device.send(json.dumps({"type": "ready"}))
+
+        async def forward(source, target) -> int:
+            try:
+                async for message in source:
+                    await target.send(message)
+            except ConnectionClosed:
+                pass
+            return source.close_code or 1000
+
+        tasks = [asyncio.create_task(forward(device, host_socket)), asyncio.create_task(forward(host_socket, device))]
+        finished, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        code = next(iter(finished)).result()
+        for task in pending:
+            task.cancel()
+        for socket in (device, host_socket):
+            await socket.close(code if 4000 <= code < 5000 else 1000)
+        done.set_result(None)
+
+
+@dataclass
+class World:
+    loop: asyncio.AbstractEventLoop
+    cloud: FakeCloud
+    user_id: str
+
+    def run(self, coroutine, timeout: float = 20):
+        return asyncio.run_coroutine_threadsafe(coroutine, self.loop).result(timeout)
+
+
+@pytest.fixture
+def world(monkeypatch) -> Iterator[tuple[World, object]]:
+    client = fresh_client()
+    monkeypatch.setattr(settings, "local_desktop", True)
+    port = free_port()
+    monkeypatch.setattr(settings, "cloud_url", f"http://127.0.0.1:{port}{PREFIX}")
+    # 在 Cloud 上登记主机走 HTTP,由 Cloud 自己的测试钉着;这里只看通道。
+    monkeypatch.setattr(runtime_module, "_register", lambda registration: True)
+    monkeypatch.setattr(runtime_module, "_unregister_quietly", lambda user_id: None)
+
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    cloud = FakeCloud(port)
+
+    async def serve():
+        return await websockets.serve(cloud.handler, "127.0.0.1", port)
+
+    server = asyncio.run_coroutine_threadsafe(serve(), loop).result(10)
+
+    with SessionLocal() as db:
+        user_id = db.query(User).filter(User.username == "tester").one().id
+        cloud_binding.save_login(db, user_id, email="alice@example.com",
+                                 token=cloud_binding.DeviceToken(id="tok", secret="mct_test"))
+        db.commit()
+    state = World(loop, cloud, user_id)
+    state.run(runtime_module.runtime.start(app))
+    assert client.put("/api/remote-access", json={"enabled": True}).json()["enabled"] is True
+    assert until(lambda: cloud.control is not None, timeout=10), "控制连接没连上假 Cloud"
+    try:
+        yield state, client
+    finally:
+        state.run(runtime_module.runtime.stop())
+        server.close()
+        state.run(server.wait_closed())
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(5)
+
+
+# ---------------------------------------------------------------- 设备那一端
+
+class Device:
+    def __init__(self, world: World, keys: KeyPair) -> None:
+        self.world, self.keys = world, keys
+        self.socket = None
+        self.transport = None
+
+    def host_public(self) -> bytes:
+        with SessionLocal() as db:
+            return remote_host.host_keys(remote_host.host_of(db, self.world.user_id)).public
+
+    def start(self) -> None:
+        """接上中转、发出握手第一条。第二条要等主机允许,另外收。"""
+        async def go():
+            self.socket = await websockets.connect(f"ws://127.0.0.1:{self.world.cloud.port}{PREFIX}/remote/relay/host")
+            assert json.loads(await self.socket.recv()) == {"type": "ready"}
+            self._initiator = Initiator(self.keys, self.host_public())
+            await self.socket.send(self._initiator.write_message())
+        self.world.run(go())
+
+    def finish(self, timeout: float = 10) -> int | None:
+        """收握手第二条。被拒 / 超时就是那个关闭码;握成了回 None。"""
+        async def go():
+            try:
+                reply = await asyncio.wait_for(self.socket.recv(), timeout)
+            except ConnectionClosed:
+                return self.socket.close_code
+            _payload, self.transport = self._initiator.read_message(reply)
+            return None
+        return self.world.run(go(), timeout + 5)
+
+    def request(self, method: str, path: str, stream: int = 1) -> tuple[int, bytes]:
+        async def go():
+            await self.socket.send(self.transport.encrypt(
+                json_frame(FrameType.REQUEST_HEAD, stream, {"method": method, "path": path, "headers": [["accept", "application/json"]]}).encode()))
+            await self.socket.send(self.transport.encrypt(Frame(FrameType.REQUEST_END, stream).encode()))
+            status, body = 0, b""
+            while True:
+                frame = Frame.decode(self.transport.decrypt(await self.socket.recv()))
+                assert frame.stream == stream
+                if frame.type is FrameType.RESPONSE_HEAD:
+                    status = frame.json()["status"]
+                elif frame.type is FrameType.RESPONSE_BODY:
+                    body += frame.payload
+                elif frame.type is FrameType.RESPONSE_END:
+                    return status, body
+        return self.world.run(go())
+
+    def wait_closed(self) -> int:
+        async def go():
+            await self.socket.wait_closed()
+            return self.socket.close_code
+        return self.world.run(go())
+
+
+def _pending(client) -> list[dict]:
+    return client.get("/api/remote-access").json()["pending"]
+
+
+# ---------------------------------------------------------------- 用例
+
+def test_没见过的设备要在桌面上点允许__之后以这个人的身份调_API(world) -> None:
+    state, client = world
+    phone = Device(state, KeyPair.generate())
+    phone.start()
+    assert until(lambda: len(_pending(client)) == 1, timeout=10), "桌面上应该出现一条待允许"
+    request = _pending(client)[0]
+    assert request["device_name"] == "Alice 的 iPhone"
+    assert request["code"] == pairing_code(phone.host_public(), phone.keys.public), "两端显示同一串配对码"
+
+    assert client.post(f"/api/remote-access/pending/{request['id']}/approve").status_code == 204
+    assert phone.finish() is None
+    status, body = phone.request("GET", "/api/auth/me")
+    assert status == 200 and json.loads(body)["username"] == "tester"
+    devices = client.get("/api/remote-access").json()["devices"]
+    assert [one["name"] for one in devices] == ["Alice 的 iPhone"]
+
+    # 远程会话不能动远程访问的设置 —— 那只认坐在电脑前的人
+    status, _ = phone.request("GET", "/api/remote-access", stream=3)
+    assert status == 403
+
+
+def test_认得的设备直接连上__不再问(world) -> None:
+    state, client = world
+    keys = KeyPair.generate()
+    with SessionLocal() as db:
+        remote_host.approve_device(db, state.user_id, name="旧手机", public_key=remote_host.encode_key(keys.public))
+        db.commit()
+    phone = Device(state, keys)
+    phone.start()
+    assert phone.finish() is None
+    assert _pending(client) == []
+    assert phone.request("GET", "/api/auth/me")[0] == 200
+
+
+def test_桌面上点拒绝__设备收到_4403(world) -> None:
+    state, client = world
+    phone = Device(state, KeyPair.generate())
+    phone.start()
+    assert until(lambda: len(_pending(client)) == 1, timeout=10)
+    assert client.post(f"/api/remote-access/pending/{_pending(client)[0]['id']}/deny").status_code == 204
+    assert phone.finish() == 4403
+    assert client.get("/api/remote-access").json()["devices"] == []
+
+
+def test_撤销设备__它正连着的通道立刻断开_远程会话撤掉(world) -> None:
+    state, client = world
+    keys = KeyPair.generate()
+    with SessionLocal() as db:
+        device_id = remote_host.approve_device(db, state.user_id, name="手机", public_key=remote_host.encode_key(keys.public)).id
+        db.commit()
+    phone = Device(state, keys)
+    phone.start()
+    assert phone.finish() is None
+    assert phone.request("GET", "/api/auth/me")[0] == 200
+    assert until(lambda: _remote_sessions() == 1)
+
+    assert client.delete(f"/api/remote-access/devices/{device_id}").status_code == 204
+    assert phone.wait_closed() == 4410
+    assert until(lambda: _remote_sessions() == 0), "通道关了,远程会话要跟着撤"
+
+
+def test_没登录_Cloud_打不开远程访问() -> None:
+    client = fresh_client()
+    response = client.put("/api/remote-access", json={"enabled": True})
+    assert response.status_code == 409
+    assert "MosaelCloud" in response.json()["detail"]
+
+
+def _remote_sessions() -> int:
+    with SessionLocal() as db:
+        return db.query(AuthSession).filter(AuthSession.kind == "remote").count()

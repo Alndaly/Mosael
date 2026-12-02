@@ -30974,6 +30974,182 @@
           }
         }
       }
+    },
+    "/api/remote-access": {
+      "get": {
+        "tags": [
+          "remote-access"
+        ],
+        "summary": "Remote Access State",
+        "operationId": "remote_access_state_api_remote_access_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteAccessOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "remote-access"
+        ],
+        "summary": "Update Remote Access",
+        "operationId": "update_remote_access_api_remote_access_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteAccessIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteAccessOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remote-access/pending/{request_id}/approve": {
+      "post": {
+        "tags": [
+          "remote-access"
+        ],
+        "summary": "Approve Device",
+        "operationId": "approve_device_api_remote_access_pending__request_id__approve_post",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remote-access/pending/{request_id}/deny": {
+      "post": {
+        "tags": [
+          "remote-access"
+        ],
+        "summary": "Deny Device",
+        "operationId": "deny_device_api_remote_access_pending__request_id__deny_post",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remote-access/devices/{device_id}": {
+      "delete": {
+        "tags": [
+          "remote-access"
+        ],
+        "summary": "Revoke Device",
+        "description": "撤销一台设备:删掉它的公钥,它正连着的通道立刻断开。",
+        "operationId": "revoke_device_api_remote_access_devices__device_id__delete",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -49154,6 +49330,119 @@
         ],
         "title": "RegistrationSwitch"
       },
+      "RemoteAccessIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "auto_approve": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Approve"
+          }
+        },
+        "type": "object",
+        "title": "RemoteAccessIn"
+      },
+      "RemoteAccessOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "auto_approve": {
+            "type": "boolean",
+            "title": "Auto Approve"
+          },
+          "cloud_signed_in": {
+            "type": "boolean",
+            "title": "Cloud Signed In"
+          },
+          "connection": {
+            "type": "string",
+            "enum": [
+              "off",
+              "connecting",
+              "online",
+              "signed_out"
+            ],
+            "title": "Connection"
+          },
+          "host_name": {
+            "type": "string",
+            "title": "Host Name"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/RemoteDeviceOut"
+            },
+            "type": "array",
+            "title": "Devices"
+          },
+          "pending": {
+            "items": {
+              "$ref": "#/components/schemas/RemoteApprovalOut"
+            },
+            "type": "array",
+            "title": "Pending"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "auto_approve",
+          "cloud_signed_in",
+          "connection",
+          "host_name",
+          "devices",
+          "pending"
+        ],
+        "title": "RemoteAccessOut"
+      },
+      "RemoteApprovalOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "device_name": {
+            "type": "string",
+            "title": "Device Name"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "device_name",
+          "code",
+          "requested_at"
+        ],
+        "title": "RemoteApprovalOut",
+        "description": "一台第一次连进来、正在等桌面上点「允许」的设备。"
+      },
       "RemoteCopyFailureOut": {
         "properties": {
           "connection": {
@@ -49282,6 +49571,42 @@
         ],
         "title": "RemoteCopyRequest",
         "description": "把这把嗓子复刻到一个远端引擎上(配音库的「复刻到百炼」,或确认框里点了同意)。"
+      },
+      "RemoteDeviceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Approved At"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "approved_at"
+        ],
+        "title": "RemoteDeviceOut"
       },
       "RemoteEntryOut": {
         "properties": {

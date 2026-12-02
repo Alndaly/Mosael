@@ -25,6 +25,7 @@ from app.api.schemas import CloudCodeIn, CloudConnectionSyncOut, CloudOrderIn, C
 from app.core.i18n import get_current_locale, tr
 from mosael_formats.i18n import pick_text
 from app.db.models import CloudLogin, User
+from app.domain.remote_access.runtime import runtime as remote_access_runtime
 from app.domain import cloud_binding, cloud_connection
 
 router = APIRouter(tags=["cloud"])
@@ -198,6 +199,8 @@ def _remember(db: DbSession, user: User, email: str, reply: cloud_binding.CloudR
     canonical = email.strip().lower()
     cloud_binding.save_login(db, user.id, email=canonical, token=token)
     db.commit()
+    # 换了设备令牌:开着远程访问的话,控制连接用新令牌重新登记(ADR 0115)。
+    remote_access_runtime.ensure(user.id)
     _sync_connection_quietly(db, user)
     return CloudSessionOut(email=canonical, has_password=_has_password(reply))
 
@@ -309,6 +312,7 @@ def logout(user: CurrentUser, db: DbSession) -> Response:
     finally:
         cloud_binding.drop_login(db, user.id)
         db.commit()
+    remote_access_runtime.ensure(user.id)  # 没有令牌了:控制连接停下
     return Response(status_code=204)
 
 
