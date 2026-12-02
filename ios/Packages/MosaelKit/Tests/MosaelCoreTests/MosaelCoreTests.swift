@@ -133,3 +133,36 @@ struct NoiseTests {
         #expect(throws: Noise.Failure.decrypt) { _ = try initiator.readMessage(tampered) }
     }
 }
+
+@Suite("扫码添加:电脑上那张二维码的链接(和后端 remote_access/pairing.py 同一个形状)")
+struct PairingInviteTests {
+    private let key = Data(repeating: 7, count: 32).base64EncodedString()
+        .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+
+    @Test func readsTheBackendLink() throws {
+        let url = try #require(URL(string: "mosael://pair?v=1&k=\(key)&a=192.168.1.20%3A47615%2C100.101.2.3%3A47615&s=abc_DEF-123&n=kinda-macbp"))
+        let invite = try #require(PairingInvite(url: url))
+        #expect(invite.hostPublicKey == key)
+        #expect(invite.addresses == ["192.168.1.20:47615", "100.101.2.3:47615"])
+        #expect(invite.secret == "abc_DEF-123")
+        #expect(invite.hostName == "kinda-macbp")
+    }
+
+    @Test func rejectsOtherLinks() throws {
+        for text in ["https://mosael.com/pair?v=1&k=\(key)&s=x", "mosael://pair?v=2&k=\(key)&s=x",
+                     "mosael://pair?v=1&k=short&s=x", "mosael://pair?v=1&k=\(key)", "mosael://open?v=1&k=\(key)&s=x"] {
+            let url = try #require(URL(string: text))
+            #expect(PairingInvite(url: url) == nil, "\(text)")
+        }
+    }
+
+    @Test func aScannedComputerHasNoRelay() throws {
+        let url = try #require(URL(string: "mosael://pair?v=1&k=\(key)&a=10.0.0.2%3A47615&s=x&n=Mac"))
+        let invite = try #require(PairingInvite(url: url))
+        let link = HostChannel.Link(invite: invite, deviceKey: .generate(), deviceName: "iPhone")
+        #expect(link.relay == nil, "扫码加的电脑只能在同一个网里连")
+        #expect(link.addresses == ["10.0.0.2:47615"])
+        let stored = try JSONDecoder().decode(HostChannel.Link.self, from: JSONEncoder().encode(link))
+        #expect(stored == link, "随会话存进 Keychain 再读回来是同一个")
+    }
+}

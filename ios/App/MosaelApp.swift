@@ -19,6 +19,11 @@ struct MosaelApp: App {
             RootView(activities: activities)
                 .environment(session)
                 .environment(jobs)
+                //: 系统相机扫了电脑上的二维码(`mosael://pair?…`):直接去连那台电脑。
+                .onOpenURL { url in
+                    guard let invite = PairingInvite(url: url) else { return }
+                    Task { await session.join(invite, deviceName: ThisDevice.name) }
+                }
         }
     }
 }

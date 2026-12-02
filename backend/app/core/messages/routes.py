@@ -20,9 +20,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "这项设置只能在这台电脑上改,手机连进来时改不了。",
         "en": "This can only be changed on the computer itself, not from a connected device.",
     },
-    "remoteErr_cloudRequired": {
-        "zh": "先登录 MosaelCloud,再打开「允许我的其他设备连接」—— 手机是靠同一个 Cloud 账号找到这台电脑的。",
-        "en": "Sign in to MosaelCloud first, then turn on “Let my other devices connect” — your phone finds this computer through the same Cloud account.",
+    "remoteErr_lanOff": {
+        "zh": "先打开「允许我的其他设备连接」,再用手机扫码添加。",
+        "en": "Turn on “Let my other devices connect” first, then add a phone by scanning.",
     },
     "remoteErr_deviceNotFound": {
         "zh": "这台设备已经不在允许列表里了。",

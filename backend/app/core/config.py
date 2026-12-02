@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     #: **显式设成空 = 这个部署不接 Cloud**(离线 / 内网)。它和本地账号是两套,见 docs/CLOUD_ACCOUNTS.md。
     cloud_url: str = OFFICIAL_CLOUD_URL
 
+    #: 远程访问的局域网直连口(ADR 0115 §4)。只在有人打开「允许我的其他设备连接」时监听,只接受 Noise 握手、不出明文 HTTP。
+    #: 被占用就退到系统分配的端口 —— 手机靠 Bonjour 和 Cloud 登记的地址找它,不靠这个数字。
+    remote_lan_port: int = 47615
+
     #: 额外允许的浏览器来源(逗号分隔),给**部署到服务器**用。
     #:
     #: 默认那份白名单是照桌面端写死的:Electron 的 `file://`(Origin: null)和两个 dev 端口。

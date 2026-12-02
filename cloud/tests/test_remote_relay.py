@@ -35,7 +35,10 @@ def pair(client):
     signed_in(client)
     mac, phone = _token(client, "工作室的 Mac"), _token(client, "Alice 的 iPhone")
     client.cookies.clear()
-    response = client.put(api("/remote/host"), json={"name": "工作室的 Mac", "public_key": HOST_KEY}, headers=_bearer(mac))
+    response = client.put(api("/remote/host"), json={
+        "name": "工作室的 Mac", "public_key": HOST_KEY,
+        "addresses": ["192.168.1.20:47615", "not an address", "192.168.1.20:47615", "100.101.2.3:47615", "10.0.0.1:99999"],
+    }, headers=_bearer(mac))
     assert response.status_code == 200, response.text
     return mac, phone, response.json()["host"]["id"]
 
@@ -44,6 +47,7 @@ def test_同账号的设备看得到主机_看不到自己_看不到别人的(cl
     mac, phone, host_id = pair
     listed = client.get(api("/remote/hosts"), headers=_bearer(phone)).json()["hosts"]
     assert [(h["id"], h["name"], h["public_key"], h["online"]) for h in listed] == [(host_id, "工作室的 Mac", HOST_KEY, False)]
+    assert listed[0]["addresses"] == ["192.168.1.20:47615", "100.101.2.3:47615"], "局域网地址去重、丢掉形状不对的"
     assert client.get(api("/remote/hosts"), headers=_bearer(mac)).json()["hosts"] == [], "主机自己不出现在自己的列表里"
 
     signed_in(client, email="bob@example.com")
@@ -55,7 +59,7 @@ def test_同账号的设备看得到主机_看不到自己_看不到别人的(cl
 def test_只认设备令牌_公钥形状不对就拒(client, pair):
     mac, _phone, _host = pair
     assert client.get(api("/remote/hosts")).status_code == 401
-    bad = client.put(api("/remote/host"), json={"name": "Mac", "public_key": "not-a-key"}, headers=_bearer(mac))
+    bad = client.put(api("/remote/host"), json={"name": "Mac", "public_key": "not-a-key", "addresses": []}, headers=_bearer(mac))
     assert bad.status_code == 400 and bad.json()["error"] == "remote_key_invalid"
 
 
@@ -106,7 +110,7 @@ def test_本月额度用完_中转以_4429_关闭(config, sender):
         signed_in(client)
         mac, phone = _token(client, "Mac"), _token(client, "iPhone")
         client.cookies.clear()
-        host_id = client.put(api("/remote/host"), json={"name": "Mac", "public_key": HOST_KEY},
+        host_id = client.put(api("/remote/host"), json={"name": "Mac", "public_key": HOST_KEY, "addresses": []},
                              headers=_bearer(mac)).json()["host"]["id"]
         with client.websocket_connect(api("/remote/host/control"), headers=_bearer(mac)) as control:
             with client.websocket_connect(api(f"/remote/relay/{host_id}"), headers=_bearer(phone)) as device:

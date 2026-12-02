@@ -41,12 +41,14 @@ def _hub(socket: WebSocket) -> RelayHub:
 class HostIn(BaseModel):
     name: str = Field(min_length=1, max_length=512)
     public_key: str = Field(min_length=1, max_length=128)
+    #: 局域网地址(`ip:端口`),同一 Wi‑Fi 的手机拿去直连;形状不对的条目丢掉。
+    addresses: list[str] = Field(max_length=32)
 
 
 @router.put("/host")
 def register_host(body: HostIn, device: CurrentDevice, db: DbSession) -> dict[str, object]:
-    """把这台设备登记成主机(「允许我的其他设备连接」打开时)。重复调用就是更新名字 / 公钥。"""
-    host = remote_hosts.register(db, device.token, name=body.name, public_key=body.public_key)
+    """把这台设备登记成主机(「允许我的其他设备连接」打开时)。重复调用就是更新名字 / 公钥 / 局域网地址。"""
+    host = remote_hosts.register(db, device.token, name=body.name, public_key=body.public_key, addresses=body.addresses)
     return {"host": remote_hosts.host_view(host, online=False)}
 
 

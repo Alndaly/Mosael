@@ -1,8 +1,12 @@
 """远程访问(ADR 0115)端到端:真的 WebSocket、真的 Noise 握手、真的分帧请求,交给本进程的 API。
 
-Cloud 在这里是一个按同一协议实现的最小假 Cloud(控制通道 + 中转对接)—— 真 Cloud 是另一个项目,它自己的
-`cloud/tests/test_remote_relay.py` 钉着目录、额度和关闭码;这里钉的是主机这一侧:没见过的设备要在桌面上点「允许」、
-拒绝 / 撤销立刻断开、通道里的请求以这个人的身份执行、远程会话动不了远程访问的设置。
+两条路都走真的:
+- **中转**:Cloud 在这里是一个按同一协议实现的最小假 Cloud(控制通道 + 中转对接)—— 真 Cloud 是另一个项目,它自己的
+  `cloud/tests/test_remote_relay.py` 钉着目录、额度和关闭码;这里钉主机这一侧:没见过的设备要在桌面上点「允许」、
+  拒绝 / 撤销立刻断开、通道里的请求以这个人的身份执行、远程会话动不了远程访问的设置;
+- **局域网**:直接连主机的局域网口。钉的是「局域网里从不弹允许」:认得的公钥直接进,带着扫码口令的新设备进一次,其余 4403。
+
+Bonjour 换成记录下来的假宣告(不往网里发组播)。
 """
 
 from __future__ import annotations
@@ -12,10 +16,12 @@ import json
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import timedelta
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import websockets
-from websockets.exceptions import ConnectionClosed
+from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from app.core.config import settings
 from app.core.db import SessionLocal
@@ -23,6 +29,7 @@ from app.core.noise import Initiator, KeyPair, pairing_code
 from app.db.models import AuthSession, User
 from app.domain import cloud_binding
 from app.domain.remote_access import host as remote_host
+from app.domain.remote_access import pairing
 from app.domain.remote_access import runtime as runtime_module
 from app.domain.remote_access.frames import MAX_PAYLOAD, Frame, FrameType, json_frame
 from app.main import app
@@ -81,10 +88,27 @@ class FakeCloud:
 
 
 @dataclass
+class FakeAdvertiser:
+    """记下最近一次宣告了什么,代替 Bonjour。"""
+
+    published: tuple[list[str], list[str], int] | None = None
+    closed: bool = False
+
+    async def publish(self, public_keys: list[str], addresses: list[str], port: int) -> None:
+        self.published = (public_keys, addresses, port)
+        self.closed = False
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+@dataclass
 class World:
     loop: asyncio.AbstractEventLoop
     cloud: FakeCloud
     user_id: str
+    lan_port: int
+    advertiser: FakeAdvertiser
 
     def run(self, coroutine, timeout: float = 20):
         return asyncio.run_coroutine_threadsafe(coroutine, self.loop).result(timeout)
@@ -97,7 +121,10 @@ def world(monkeypatch) -> Iterator[tuple[World, object]]:
     port = free_port()
     monkeypatch.setattr(settings, "cloud_url", f"http://127.0.0.1:{port}{PREFIX}")
     # 在 Cloud 上登记主机走 HTTP,由 Cloud 自己的测试钉着;这里只看通道。
-    monkeypatch.setattr(runtime_module, "_register", lambda registration: True)
+    registered: list[list[str]] = []
+    monkeypatch.setattr(runtime_module, "_register", lambda registration, addresses: registered.append(addresses) or True)
+    lan_port = free_port()
+    monkeypatch.setattr(settings, "remote_lan_port", lan_port)
     monkeypatch.setattr(runtime_module, "_unregister_quietly", lambda user_id: None)
 
     loop = asyncio.new_event_loop()
@@ -115,10 +142,13 @@ def world(monkeypatch) -> Iterator[tuple[World, object]]:
         cloud_binding.save_login(db, user_id, email="alice@example.com",
                                  token=cloud_binding.DeviceToken(id="tok", secret="mct_test"))
         db.commit()
-    state = World(loop, cloud, user_id)
-    state.run(runtime_module.runtime.start(app))
+    advertiser = FakeAdvertiser()
+    state = World(loop, cloud, user_id, lan_port, advertiser)
+    state.run(runtime_module.runtime.start(app, advertiser=advertiser))
     assert client.put("/api/remote-access", json={"enabled": True}).json()["enabled"] is True
     assert until(lambda: cloud.control is not None, timeout=10), "控制连接没连上假 Cloud"
+    assert registered and all(address.endswith(f":{lan_port}") for address in registered[-1]), \
+        "登记到 Cloud 的局域网地址带着局域网口"
     try:
         yield state, client
     finally:
@@ -143,13 +173,16 @@ class Device:
         with SessionLocal() as db:
             return remote_host.host_keys(remote_host.host_of(db, self.world.user_id)).public
 
-    def start(self) -> None:
-        """接上中转、发出握手第一条。第二条要等主机允许,另外收。"""
+    def start(self, *, lan: bool = False, hello: dict | None = None) -> None:
+        """接上中转(或直连局域网口)、发出握手第一条(载荷是 `hello`)。第二条可能要等主机允许,另外收。"""
         async def go():
-            self.socket = await websockets.connect(f"ws://127.0.0.1:{self.world.cloud.port}{PREFIX}/remote/relay/host")
-            assert json.loads(await self.socket.recv()) == {"type": "ready"}
+            if lan:
+                self.socket = await websockets.connect(f"ws://127.0.0.1:{self.world.lan_port}/remote")
+            else:
+                self.socket = await websockets.connect(f"ws://127.0.0.1:{self.world.cloud.port}{PREFIX}/remote/relay/host")
+                assert json.loads(await self.socket.recv()) == {"type": "ready"}
             self._initiator = Initiator(self.keys, self.host_public())
-            await self.socket.send(self._initiator.write_message())
+            await self.socket.send(self._initiator.write_message(json.dumps(hello or {}).encode()))
         self.world.run(go())
 
     def finish(self, timeout: float = 10) -> int | None:
@@ -280,11 +313,95 @@ def test_大请求体分很多帧送到__素材照样导入(world) -> None:
     assert phone.request("GET", "/api/auth/me", stream=3)[0] == 200, "大请求之后通道还活着"
 
 
-def test_没登录_Cloud_打不开远程访问() -> None:
+def _approve(state: World, keys: KeyPair, name: str = "手机") -> str:
+    with SessionLocal() as db:
+        device_id = remote_host.approve_device(db, state.user_id, name=name, public_key=remote_host.encode_key(keys.public)).id
+        db.commit()
+    return device_id
+
+
+def _pairing_secret(client) -> tuple[str, dict[str, list[str]]]:
+    response = client.post("/api/remote-access/pairing")
+    assert response.status_code == 200, response.text
+    link = urlsplit(response.json()["link"])
+    assert f"{link.scheme}://{link.netloc}" == pairing.INVITE_PREFIX
+    query = parse_qs(link.query)
+    return query["s"][0], query
+
+
+def test_局域网口__认得的设备直接进__宣告的是这台主机(world) -> None:
+    state, client = world
+    keys = KeyPair.generate()
+    _approve(state, keys)
+    phone = Device(state, keys)
+    phone.start(lan=True)
+    assert phone.finish() is None
+    assert phone.request("GET", "/api/auth/me")[0] == 200
+
+    public_keys, _addresses, port = state.advertiser.published
+    assert public_keys == [remote_host.encode_key(phone.host_public())]
+    assert port == state.lan_port
+    endpoints = client.get("/api/remote-access").json()["lan_endpoints"]
+    assert all(endpoint.endswith(f":{state.lan_port}") for endpoint in endpoints)
+
+
+def test_局域网口__没见过的设备直接_4403__桌面上不弹允许(world) -> None:
+    state, client = world
+    phone = Device(state, KeyPair.generate())
+    phone.start(lan=True, hello={"name": "隔壁的手机"})
+    assert phone.finish() == 4403
+    assert _pending(client) == [], "同一 Wi‑Fi 的任何人都能敲门:局域网里从不弹允许"
+
+
+def test_扫码口令__新设备进一次__口令用过就作废(world) -> None:
+    state, client = world
+    secret, query = _pairing_secret(client)
+    assert query["k"] == [remote_host.encode_key(Device(state, KeyPair.generate()).host_public())]
+
+    phone = Device(state, KeyPair.generate())
+    phone.start(lan=True, hello={"name": "扫码的 iPhone", "pair": secret})
+    assert phone.finish() is None
+    assert phone.request("GET", "/api/auth/me")[0] == 200
+    assert [one["name"] for one in client.get("/api/remote-access").json()["devices"]] == ["扫码的 iPhone"]
+
+    again = Device(state, KeyPair.generate())
+    again.start(lan=True, hello={"name": "另一台", "pair": secret})
+    assert again.finish() == 4403, "一张二维码只能加一台"
+
+
+def test_扫码口令__过期就不认(world, monkeypatch) -> None:
+    state, client = world
+    monkeypatch.setattr(pairing, "OFFER_TTL", timedelta(seconds=-1))
+    secret, _query = _pairing_secret(client)
+    phone = Device(state, KeyPair.generate())
+    phone.start(lan=True, hello={"name": "晚了的手机", "pair": secret})
+    assert phone.finish() == 4403
+
+
+def test_局域网口只认_remote_路径(world) -> None:
+    state, _client = world
+
+    async def go():
+        with pytest.raises(InvalidStatus) as raised:
+            await websockets.connect(f"ws://127.0.0.1:{state.lan_port}/")
+        return raised.value.response.status_code
+    assert state.run(go()) == 404
+
+
+def test_关掉远程访问__局域网口跟着关__二维码出不了(world) -> None:
+    state, client = world
+    assert client.put("/api/remote-access", json={"enabled": False}).status_code == 200
+    assert until(lambda: state.advertiser.closed, timeout=10)
+    assert client.get("/api/remote-access").json()["lan_endpoints"] == []
+    response = client.post("/api/remote-access/pairing")
+    assert response.status_code == 409 and "扫码" in response.json()["detail"]
+
+
+def test_没登录_Cloud_也能打开远程访问() -> None:
+    """没有 Cloud 账号的人靠局域网扫码连(ADR 0115 §5)。"""
     client = fresh_client()
     response = client.put("/api/remote-access", json={"enabled": True})
-    assert response.status_code == 409
-    assert "MosaelCloud" in response.json()["detail"]
+    assert response.status_code == 200 and response.json()["enabled"] is True
 
 
 def _remote_sessions() -> int:

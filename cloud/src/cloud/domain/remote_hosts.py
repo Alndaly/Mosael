@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import ipaddress
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -20,6 +21,8 @@ from cloud.models import CloudDeviceToken, CloudRelayUsage, CloudRemoteHost, Clo
 
 NAME_MAX = 80
 KEY_BYTES = 32
+#: 主机报的局域网地址最多存几条;每条是 `IPv4:端口`。
+ADDRESSES_MAX = 8
 
 
 def decode_public_key(value: str) -> bytes:
@@ -34,8 +37,24 @@ def decode_public_key(value: str) -> bytes:
     return raw
 
 
-def register(db: Session, token: CloudDeviceToken, *, name: str, public_key: str, at: datetime | None = None) -> CloudRemoteHost:
-    """把这枚设备令牌登记成主机;已登记就更新名字和公钥(主机换了密钥,手机下次连时会按新公钥握手)。"""
+def clean_addresses(values: list[str]) -> list[str]:
+    """只留形状对的 `IPv4:端口`(去重、最多 `ADDRESSES_MAX` 条);形状不对的整条丢掉 —— 它们只是直连的候选,不是必需的。"""
+    cleaned: list[str] = []
+    for value in values:
+        address, _, port = value.strip().rpartition(":")
+        try:
+            ipaddress.IPv4Address(address)
+            number = int(port)
+        except ValueError:
+            continue
+        if 0 < number < 65536 and f"{address}:{number}" not in cleaned:
+            cleaned.append(f"{address}:{number}")
+    return cleaned[:ADDRESSES_MAX]
+
+
+def register(db: Session, token: CloudDeviceToken, *, name: str, public_key: str, addresses: list[str],
+             at: datetime | None = None) -> CloudRemoteHost:
+    """把这枚设备令牌登记成主机;已登记就更新名字、公钥和局域网地址(主机换了密钥,手机下次连时会按新公钥握手)。"""
     cleaned = name.strip()
     if not cleaned or len(cleaned) > NAME_MAX:
         raise CloudError(400, "remote_name_invalid", max=NAME_MAX)
@@ -47,6 +66,7 @@ def register(db: Session, token: CloudDeviceToken, *, name: str, public_key: str
         db.add(host)
     host.name = cleaned
     host.public_key = public_key.strip()
+    host.addresses = clean_addresses(addresses)
     host.updated_at = moment
     db.commit()
     return host
@@ -92,6 +112,7 @@ def host_view(host: CloudRemoteHost, *, online: bool) -> dict[str, object]:
         "id": host.id,
         "name": host.name,
         "public_key": host.public_key,
+        "addresses": list(host.addresses),
         "online": online,
         "last_seen_at": host.last_seen_at.isoformat() if host.last_seen_at else None,
     }

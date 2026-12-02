@@ -1,7 +1,11 @@
-"""远程访问的常驻部分(ADR 0115 §2):每个开着远程访问的人一条到 Cloud 的控制连接,收到邀请就开一条通道。
+"""远程访问的常驻部分(ADR 0115 §2、§4):局域网口,以及每个开着远程访问、登录着 Cloud 的人一条到 Cloud 的控制连接。
+
+- 局域网口(`lan.LanListener`):本机有一个人开着远程访问就监听;
+- 控制连接:收到邀请就应邀接上中转(`relay.serve_invitation`);
+- 两条路上的通道都记在同一个 `Channels` 里,撤销设备时按设备 id 断开。
 
 **全在后端的事件循环里**(`start` 在 lifespan 里被调用,记下那个循环)。路由在线程池里改了开关,经 `ensure` /
-`disconnect_device` 把事交回循环 —— 跨线程只有这两个入口。
+`disconnect_device` 把事交回循环 —— 跨线程只有这两个入口;`lan_endpoints` 只读一份不可变的快照。
 
 控制连接每次连上之前先在 Cloud 上登记一遍主机(名字、公钥):重新登录 Cloud 换了设备令牌、Cloud 那边的登记被删掉,
 下一次重连自己就补上。连不上就退避重试(1 秒起,最长 60 秒);Cloud 说令牌无效就停下,等用户重新登录。
@@ -13,7 +17,6 @@ import asyncio
 import contextlib
 import json
 import logging
-from collections import defaultdict
 from enum import StrEnum
 
 import websockets
@@ -24,7 +27,9 @@ from app.core.unit_of_work import unit_of_work
 from app.core.outbound_guard import Origin
 from app.domain import cloud_binding
 from app.domain.remote_access import host
-from app.domain.remote_access.channel import CLOSE_REVOKED, AsgiApp, Channel, Invitation, cloud_websocket_url
+from app.domain.remote_access.channel import AsgiApp, Channels
+from app.domain.remote_access.lan import Advertiser, LanListener
+from app.domain.remote_access.relay import Invitation, cloud_websocket_url, serve_invitation
 
 logger = logging.getLogger(__name__)
 
@@ -47,17 +52,25 @@ class _Runtime:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._app: AsgiApp | None = None
         self._supervisors: dict[str, asyncio.Task] = {}
-        self._channels: dict[str, set[Channel]] = defaultdict(set)
+        self._channels = Channels()
+        self._lan: LanListener | None = None
+        #: 局域网口此刻的 `ip:端口`(循环里写、路由线程里读;整份替换,不原地改)。
+        self._lan_endpoints: tuple[str, ...] = ()
+        #: 两次开关挨得很近时,别让两次同步同时去开局域网口。
+        self._lan_lock = asyncio.Lock()
         self._state: dict[str, Connection] = {}
 
     # ------------------------------------------------------------ 生命周期(在循环里调用)
 
-    async def start(self, app: AsgiApp) -> None:
+    async def start(self, app: AsgiApp, *, advertiser: Advertiser | None = None) -> None:
+        """`advertiser` 只给测试换掉 Bonjour(不往网里发组播)。"""
         self._loop = asyncio.get_running_loop()
         self._app = app
-        user_ids = await asyncio.to_thread(_enabled_user_ids)
+        self._lan = LanListener(app, self._channels, advertiser)
+        await self._sync_lan()
+        user_ids = await asyncio.to_thread(_cloud_host_user_ids)
         for user_id in user_ids:
-            self._ensure(user_id)
+            self._supervise_cloud(user_id)
         if user_ids:
             logger.info("remote access: control connection(s) for %d user(s)", len(user_ids))
 
@@ -67,13 +80,18 @@ class _Runtime:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         self._supervisors.clear()
+        if self._lan is not None:
+            await self._lan.stop()
+            self._lan = None
+            self._lan_endpoints = ()
+        self._loop = None
 
     # ------------------------------------------------------------ 线程安全的入口(路由调用)
 
     def ensure(self, user_id: str) -> None:
-        """开关改了 / Cloud 重新登录了:按库里的现状开或关这个人的控制连接。"""
+        """开关改了 / Cloud 重新登录了:按库里的现状开或关局域网口、这个人的控制连接。"""
         if self._loop is not None:
-            self._loop.call_soon_threadsafe(self._ensure, user_id)
+            asyncio.run_coroutine_threadsafe(self._ensure(user_id), self._loop)
 
     def disconnect_device(self, device_id: str) -> None:
         """设备被撤销:它正连着的通道立刻断开(远程会话随通道关闭撤掉)。"""
@@ -83,19 +101,30 @@ class _Runtime:
     def connection(self, user_id: str) -> Connection:
         return self._state.get(user_id, Connection.OFF)
 
+    def lan_endpoints(self) -> list[str]:
+        """局域网口此刻能被连到的 `ip:端口`(编进二维码、给设置页看);没在监听是空的。"""
+        return list(self._lan_endpoints)
+
     # ------------------------------------------------------------ 循环里的实现
 
-    def _ensure(self, user_id: str) -> None:
+    async def _ensure(self, user_id: str) -> None:
+        await self._sync_lan()
+        self._supervise_cloud(user_id)
+
+    async def _sync_lan(self) -> None:
+        assert self._lan is not None
+        async with self._lan_lock:
+            await self._lan.sync(await asyncio.to_thread(_enabled_public_keys))
+            self._lan_endpoints = tuple(self._lan.endpoints())
+
+    def _supervise_cloud(self, user_id: str) -> None:
         running = self._supervisors.get(user_id)
         if running is not None and not running.done():
             running.cancel()  # 重来一遍:新开关、新令牌都从库里重新读
         self._supervisors[user_id] = asyncio.create_task(self._supervise(user_id))
 
     async def _disconnect(self, device_id: str) -> None:
-        for channels in self._channels.values():
-            for channel in list(channels):
-                if channel.device_id == device_id:
-                    await channel.close(CLOSE_REVOKED)
+        await self._channels.close_device(device_id)
 
     async def _supervise(self, user_id: str) -> None:
         backoff = _BACKOFF_START
@@ -108,7 +137,7 @@ class _Runtime:
                     return
                 self._state[user_id] = Connection.CONNECTING
                 try:
-                    if not await asyncio.to_thread(_register, registration):
+                    if not await asyncio.to_thread(_register, registration, self.lan_endpoints()):
                         self._state[user_id] = Connection.SIGNED_OUT
                         return
                     await self._listen(user_id, registration)
@@ -136,16 +165,12 @@ class _Runtime:
 
     async def _open(self, user_id: str, invitation: Invitation, device_token: str) -> None:
         assert self._app is not None
-        channel = Channel(self._app, user_id, invitation)
-        self._channels[user_id].add(channel)
         try:
-            await channel.run(device_token)
+            await serve_invitation(self._app, self._channels, user_id, invitation, device_token)
         except (OSError, ConnectionClosed, InvalidStatus, TimeoutError) as error:
             logger.info("remote access channel ended: %s", type(error).__name__)
         except Exception:  # noqa: BLE001 —— 一条通道的意外只结束这一条
             logger.exception("remote access channel failed")
-        finally:
-            self._channels[user_id].discard(channel)
 
 
 def _invitation(message: str | bytes) -> Invitation | None:
@@ -161,9 +186,14 @@ def _invitation(message: str | bytes) -> Invitation | None:
 
 # ---------------------------------------------------------------- 同步的小用例(在线程里跑)
 
-def _enabled_user_ids() -> list[str]:
+def _cloud_host_user_ids() -> list[str]:
     with unit_of_work() as db:
-        return host.enabled_user_ids(db)
+        return host.cloud_host_user_ids(db)
+
+
+def _enabled_public_keys() -> list[str]:
+    with unit_of_work() as db:
+        return [host.public_key(row) for row in host.enabled_hosts(db)]
 
 
 def _registration(user_id: str) -> host.Registration | None:
@@ -171,10 +201,11 @@ def _registration(user_id: str) -> host.Registration | None:
         return host.registration(db, user_id)
 
 
-def _register(registration: host.Registration) -> bool:
-    """在 Cloud 上登记这台主机。令牌无效回 False(要重新登录 Cloud);别的失败抛出,交给退避重试。"""
+def _register(registration: host.Registration, addresses: list[str]) -> bool:
+    """在 Cloud 上登记这台主机(连同局域网地址,同一 Wi‑Fi 的手机拿去直连)。令牌无效回 False(要重新登录 Cloud);别的失败抛出,交给退避重试。"""
     reply = cloud_binding.request_json(
-        "PUT", "/remote/host", {"name": registration.name, "public_key": registration.public_key},
+        "PUT", "/remote/host",
+        {"name": registration.name, "public_key": registration.public_key, "addresses": addresses},
         device_token=registration.device_token,
     )
     if reply.status == 401:

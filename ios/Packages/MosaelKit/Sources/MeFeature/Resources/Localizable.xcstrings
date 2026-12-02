@@ -51,6 +51,26 @@
           }
         }
       }
+    },
+    "%@ · 局域网直连": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Local network"
+          }
+        }
+      }
+    },
+    "%@ · 经 MosaelCloud 中转": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Via MosaelCloud"
+          }
+        }
+      }
     }
   }
 }

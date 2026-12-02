@@ -30,8 +30,17 @@ class RemoteAccessOut(ApiModel):
     connection: Literal["off", "connecting", "online", "signed_out"]
     #: 手机列表里显示的这台电脑的名字。
     host_name: str
+    #: 局域网口此刻的 `ip:端口`;没在监听是空的。同一 Wi‑Fi 的手机直连这些地址。
+    lan_endpoints: list[str]
     devices: list[RemoteDeviceOut]
     pending: list[RemoteApprovalOut]
+
+
+class RemotePairingOut(ApiModel):
+    """扫码添加的二维码:`link` 就是二维码的内容(`mosael://pair?…`),过了 `expires_at` 或用过一次就作废。"""
+
+    link: str
+    expires_at: datetime
 
 
 class RemoteAccessIn(ApiModel):

@@ -101,6 +101,36 @@
           }
         }
       }
+    },
+    "我的电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My computer"
+          }
+        }
+      }
+    },
+    "找不到这台电脑:确认手机和它在同一个 Wi‑Fi,并且它开着「允许我的其他设备连接」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't find this computer. Make sure your phone is on the same Wi‑Fi and the computer has “Let my other devices connect” turned on."
+          }
+        }
+      }
+    },
+    "电脑没有认出这部手机:二维码过期了,或者这部手机已被撤销。在电脑上重新显示二维码再扫一次": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The computer didn't recognize this phone: the QR code expired, or this phone was revoked. Show a new QR code on the computer and scan it again."
+          }
+        }
+      }
     }
   }
 }

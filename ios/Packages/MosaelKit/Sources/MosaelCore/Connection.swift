@@ -5,7 +5,7 @@ import OpenAPIURLSession
 
 /// 请求往哪儿去(随会话存):
 /// - `server`:直连一台服务器(团队服务器;模拟器里的本机桌面版),带登录换来的 bearer 令牌;
-/// - `host`:经 MosaelCloud 连自己的电脑(ADR 0115),身份是端到端加密通道本身,没有 bearer 令牌。
+/// - `host`:连自己的电脑(ADR 0115):同一 Wi‑Fi 直连,别处经 MosaelCloud 中转;身份是端到端加密通道本身,没有 bearer 令牌。
 public enum Route: Codable, Sendable, Equatable {
     case server(ServerAddress, token: String)
     case host(HostChannel.Link)
@@ -51,9 +51,15 @@ public final class Connection: Sendable {
         }
     }
 
-    /// 第一次连电脑时用:握手,电脑上点「允许」前 `onPairing` 报出配对码。直连服务器什么都不做。
-    public func pair(onPairing: @escaping @Sendable (String) -> Void) async throws {
-        try await channel?.connect(onPairing: onPairing)
+    /// 第一次连电脑时用:握手。经中转的,电脑上点「允许」前 `onPairing` 报出配对码;扫码添加的带上二维码里的口令。
+    /// 直连服务器什么都不做。
+    public func pair(secret: String? = nil, onPairing: (@Sendable (String) -> Void)? = nil) async throws {
+        try await channel?.connect(pairSecret: secret, onPairing: onPairing)
+    }
+
+    /// 连电脑时此刻走的是哪条路;直连服务器、或通道还没连上是 nil。
+    public func via() async -> HostChannel.Via? {
+        await channel?.via
     }
 
     /// GET 一条接口、交回原始字节(素材的缩略图 / 预览)。

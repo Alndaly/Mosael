@@ -45,6 +45,7 @@ describe("设置页结构", () => {
     const expected: Record<string, readonly string[]> = {
       account: ["settingsUsername", "displayName", "signature", "settingsPassword", "avatarChange", "signOut"],
       cloud: ["settingsCloudEmail", "settingsCloudSetPassword", "settingsCloudChangePassword", "settingsCloudSignIn", "settingsCloudSignOut"],
+      "remote-access": ["remoteAccessTitle", "remoteAccessPair", "remoteAccessDevices", "remoteAccessAutoApprove"],
       team: ["teamInvite", "teamRole", "teamActivity", "renameWorkspace", "deleteWorkspace", "teamLeave"],
       "sidebar-shortcuts": ["sidebarShortcutsDesc", "sidebarShortcutsAdd", "sidebarShortcutsEmpty"],
       appearance: ["settingsTheme", "settingsLanguage", "settingsFont", "appearanceBgTitle", "customCssTitle"],

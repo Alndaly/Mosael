@@ -30555,6 +30555,38 @@
         }
       }
     },
+    "/api/remote-access/pairing": {
+      "post": {
+        "tags": [
+          "remote-access"
+        ],
+        "summary": "Offer Pairing",
+        "description": "出一张扫码添加的二维码(五分钟、用一次):主机公钥 + 局域网地址 + 一次性口令。上一张随之作废。",
+        "operationId": "offer_pairing_api_remote_access_pairing_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemotePairingOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/remote-access/pending/{request_id}/approve": {
       "post": {
         "tags": [
@@ -45888,6 +45920,13 @@
             "type": "string",
             "title": "Host Name"
           },
+          "lan_endpoints": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lan Endpoints"
+          },
           "devices": {
             "items": {
               "$ref": "#/components/schemas/RemoteDeviceOut"
@@ -45909,6 +45948,7 @@
           "auto_approve",
           "connection",
           "host_name",
+          "lan_endpoints",
           "devices",
           "pending"
         ],
@@ -46119,6 +46159,26 @@
           "title"
         ],
         "title": "RemoteEntryOut"
+      },
+      "RemotePairingOut": {
+        "properties": {
+          "link": {
+            "type": "string",
+            "title": "Link"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "link",
+          "expires_at"
+        ],
+        "title": "RemotePairingOut",
+        "description": "扫码添加的二维码:`link` 就是二维码的内容(`mosael://pair?…`),过了 `expires_at` 或用过一次就作废。"
       },
       "RenameRequest": {
         "properties": {

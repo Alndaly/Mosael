@@ -41,6 +41,7 @@ vi.mock("@/features/settings/CapabilityProvidersSection", () => ({ CapabilityPro
 vi.mock("@/features/settings/FeishuSection", () => ({ FeishuSection: () => null }));
 vi.mock("@/features/settings/LocalAppSection", () => ({ LocalAppSection: () => null }));
 vi.mock("@/features/settings/ProviderDefaultsSection", () => ({ ProviderDefaultsSection: () => null }));
+vi.mock("@/features/settings/RemoteAccessSection", () => ({ RemoteAccessSection: () => null }));
 vi.mock("@/features/settings/ProviderProfilesSection", () => ({ ProviderProfilesSection: () => null }));
 vi.mock("@/features/settings/SidebarShortcutsSection", () => ({ SidebarShortcutsSection: () => null }));
 vi.mock("@/features/settings/TeamSection", () => ({ TeamSection: () => null }));

@@ -11,6 +11,7 @@ import {
   Palette,
   Server,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Speech,
   UserRound,
@@ -23,6 +24,7 @@ import type { MessageKey } from "@/app/messages";
 import { SettingsPageHeader } from "@/components/settings/settings-layout";
 import { AccountSection } from "@/features/settings/AccountSection";
 import { CloudAccountSection } from "@/features/settings/AccountSection.cloud";
+import { RemoteAccessSection } from "@/features/settings/RemoteAccessSection";
 import { AgentMemorySection } from "@/features/settings/AgentMemorySection";
 import { AgentSkillsSection } from "@/features/settings/AgentSkillsSection";
 import { AgentVoiceSection } from "@/features/settings/AgentVoiceSection";
@@ -127,6 +129,16 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     sections: [
       { id: "account", label: "settingsAccount", icon: <UserRound size={14} />, render: () => <AccountSection /> },
       { id: "cloud", label: "settingsCloudAccount", icon: <Cloud size={14} />, render: () => <CloudAccountSection /> },
+      // **自己一页,不挂在 Cloud 账号下面**(ADR 0115 §5):没有 Cloud 也能在局域网里扫码连手机。
+      withPageHeader(
+        {
+          id: "remote-access",
+          label: "remoteAccessPageTitle",
+          icon: <Smartphone size={14} />,
+          render: () => <RemoteAccessSection />,
+        },
+        "remoteAccessPageDesc",
+      ),
       {
         id: "team",
         label: "teamTitle",

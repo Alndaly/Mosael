@@ -50,7 +50,14 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSSupportsLiveActivities: true
         NSPhotoLibraryAddUsageDescription: 把生成的作品存进你的相册。
-        NSLocalNetworkUsageDescription: 连接同一个网络里的 Mosael(桌面版或团队服务器)。
+        NSLocalNetworkUsageDescription: 在同一个 Wi‑Fi 里直接连你的电脑(或团队服务器),不绕道 MosaelCloud。
+        # 局域网直连(ADR 0115 §4):主机用 Bonjour 宣告这个服务,App 按公钥认出自己那台电脑。
+        NSBonjourServices: [_mosael._tcp]
+        NSCameraUsageDescription: 扫电脑上「连接手机」那张二维码。
+        # 电脑上的二维码是 `mosael://pair?…`:系统相机扫到也能直接打开 App(ADR 0115 §5)。
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.mosael.ios.pair
+            CFBundleURLSchemes: [mosael]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     settings:

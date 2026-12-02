@@ -859,6 +859,8 @@ class CloudRemoteHost(Base):
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     #: 主机的 X25519 静态公钥,base64url 无填充(43 个字符)。
     public_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    #: 主机报的局域网地址(`ip:端口`):同一 Wi‑Fi 的手机先试直连这些,连不上才走中转。
+    addresses: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
     #: 控制通道最近一次断开的时刻:手机上「上次在线」。连着的时候以 hub 为准。

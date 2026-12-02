@@ -222,16 +222,6 @@
         }
       }
     },
-    "账号下还没有能连的电脑。在电脑上打开 Mosael 的「设置 → MosaelCloud 账号」,打开「允许我的其他设备连接」。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No computers to connect to yet. On your computer, open Mosael → Settings → MosaelCloud account and turn on “Let my other devices connect”."
-          }
-        }
-      }
-    },
     "返回": {
       "localizations": {
         "en": {
@@ -268,6 +258,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verify"
+          }
+        }
+      }
+    },
+    "扫电脑上的二维码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan the code on your computer"
+          }
+        }
+      }
+    },
+    "正在连接「%@」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to “%@”"
+          }
+        }
+      }
+    },
+    "手机和电脑要在同一个 Wi‑Fi 里。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your phone and computer need to be on the same Wi‑Fi."
+          }
+        }
+      }
+    },
+    "取消": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "在电脑上打开 Mosael 的「设置 → 连接手机」,点「显示二维码」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On your computer, open Mosael’s Settings → Connect your phone and click “Show QR code”."
+          }
+        }
+      }
+    },
+    "这台设备用不了相机扫码。可以在电脑上复制二维码的链接,再粘贴到这里。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device can't scan with the camera. Copy the QR code's link on your computer and paste it here."
+          }
+        }
+      }
+    },
+    "从剪贴板粘贴": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste from clipboard"
+          }
+        }
+      }
+    },
+    "剪贴板里不是电脑上的二维码链接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The clipboard doesn't contain a link from your computer's QR code"
+          }
+        }
+      }
+    },
+    "账号下还没有能连的电脑。在电脑上打开 Mosael 的「设置 → 连接手机」,打开「允许我的其他设备连接」。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No computers to connect to on this account yet. On your computer, open Mosael’s Settings → Connect your phone and turn on “Let my other devices connect”."
           }
         }
       }

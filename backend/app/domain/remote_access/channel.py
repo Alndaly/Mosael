@@ -1,5 +1,7 @@
-"""一条远程通道(ADR 0115 §3–§4):接上 Cloud 的中转、Noise 握手、必要时等桌面上点「允许」,然后把通道里的请求
-交给本进程的 API。
+"""一条远程通道(ADR 0115 §3–§4):Noise 握手、放行、远程会话、把通道里的请求交给本进程的 API。
+
+**不管字节从哪条路来**:经 Cloud 中转(`relay.py`)和局域网直连(`lan.py`)拿到的都是一条 WebSocket,
+交给同一个 `Channel`;两条路不同的只有「谁能进来」,由各自的 `Gate` 决定。
 
 **请求不出进程**:通道里的每条请求直接按 ASGI 调用交给后端自己的应用(和 uvicorn 调它是同一个入口),
 中间件、鉴权、权限一条不少;不走回环 HTTP,也就没有一条「本机回连」需要在出站闸上开口子,流式响应(SSE)天然就是流式。
@@ -12,21 +14,21 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass
+from typing import Protocol
 from urllib.parse import unquote
 
-import websockets
+from websockets.asyncio.connection import Connection
 from websockets.exceptions import ConnectionClosed
 
-from app.core import outbound_proxy
 from app.core.config import settings
-from app.core.unit_of_work import unit_of_work
-from app.core.noise import MAX_MESSAGE, NoiseError, Responder, pairing_code
-from app.core.outbound_guard import Origin
+from app.core.noise import MAX_MESSAGE, KeyPair, NoiseError, Responder, Transport, pairing_code
 from app.core.security import mint_remote_session, revoke_session
-from app.domain.remote_access import approvals, host
+from app.core.unit_of_work import unit_of_work
+from app.domain.remote_access import host
 from app.domain.remote_access.frames import MAX_PAYLOAD, Frame, FrameError, FrameType, json_frame
 
 logger = logging.getLogger(__name__)
@@ -39,9 +41,9 @@ CLOSE_REVOKED = 4410
 
 #: 一条 WebSocket 消息的上限:一条 Noise 消息再留一点余量。**不开 permessage-deflate**(`compression=None`):
 #: 密文是随机字节,压不动,压缩反而让满帧变大、越过上限被对面以 1009 关掉(实测:65535 字节的帧压成 65698)。
-_SOCKET_MAX_SIZE = MAX_MESSAGE + 1024
+SOCKET_MAX_SIZE = MAX_MESSAGE + 1024
 
-#: 接上中转后,设备的第一条握手消息最多等这么久。
+#: 设备的第一条握手消息最多等这么久。
 FIRST_MESSAGE_TIMEOUT = 30.0
 #: 一条通道上同时在跑的请求上限:一屏的缩略图并发进来时排队,不把后端的线程池一次占满。
 MAX_CONCURRENT_STREAMS = 12
@@ -55,50 +57,76 @@ _DROPPED_HEADERS = frozenset({
 AsgiApp = Callable[[dict, Callable[[], Awaitable[dict]], Callable[[dict], Awaitable[None]]], Awaitable[None]]
 
 
-def cloud_websocket_url(path: str) -> str:
-    """Cloud 的 HTTP 根地址换成 WebSocket 的(http → ws、https → wss)。"""
-    base = settings.cloud_url.strip().rstrip("/")
-    if base.startswith("https://"):
-        base = "wss://" + base.removeprefix("https://")
-    elif base.startswith("http://"):
-        base = "ws://" + base.removeprefix("http://")
-    return f"{base}{path}"
+# ---------------------------------------------------------------- 握手读出来的东西与放行规则
+
+@dataclass(frozen=True)
+class Hello:
+    """设备在握手第一条消息的加密载荷里带的:它的名字;扫码配对时还有二维码里那串一次性口令。"""
+
+    name: str = ""
+    pair_secret: str | None = None
+
+    @classmethod
+    def parse(cls, payload: bytes) -> Hello:
+        """载荷是 JSON `{"name", "pair"}`,两样都可以没有;读不懂就当什么都没带(放行与否由公钥决定)。"""
+        try:
+            value = json.loads(payload) if payload else {}
+        except ValueError:
+            return cls()
+        if not isinstance(value, dict):
+            return cls()
+        secret = value.get("pair")
+        return cls(name=str(value.get("name") or "")[:80], pair_secret=secret if isinstance(secret, str) else None)
 
 
-@dataclass
-class Invitation:
-    """控制通道下发的「有设备要连」。设备名是 Cloud 报的(它的设备令牌名),只用来给人看。"""
+@dataclass(frozen=True)
+class Knock:
+    """读完握手第一条消息知道的:找的是谁的主机、设备公钥、它带的 `Hello`、两端都显示的配对码。"""
 
-    session: str
-    device_name: str
+    user_id: str
+    device_key: str
+    hello: Hello
+    code: str
 
+
+class Refused(Exception):
+    """不放行,带关闭码(拒绝 4403、没人确认 4408)。"""
+
+    def __init__(self, code: int) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class Gate(Protocol):
+    """一条路的放行规则。`candidates` 在线程里跑(要读库),`admit` 在循环里跑(可能要等桌面上点「允许」)。"""
+
+    def candidates(self) -> list[tuple[str, KeyPair]]:
+        """这条路上可能被找的主机:(本地用户, 主机密钥)。握手第一条消息是加密给其中一把的,解得开的那把就是。"""
+        ...
+
+    async def admit(self, knock: Knock) -> str:
+        """放行就回设备 id(第一次来的顺手记下);不放行抛 `Refused`。"""
+        ...
+
+
+# ---------------------------------------------------------------- 通道
 
 class Channel:
-    """一条已接上中转的通道。`close()` 给撤销设备用:立刻断开、撤掉远程会话。"""
+    """一条通道。`close()` 给撤销设备用:立刻断开,远程会话随之撤掉。"""
 
-    def __init__(self, app: AsgiApp, user_id: str, invitation: Invitation) -> None:
+    def __init__(self, app: AsgiApp, socket: Connection, gate: Gate) -> None:
         self._app = app
-        self.user_id = user_id
-        self.invitation = invitation
+        self._socket = socket
+        self._gate = gate
+        self.user_id: str | None = None
         self.device_id: str | None = None
-        self._socket: websockets.ClientConnection | None = None
 
     async def close(self, code: int) -> None:
-        if self._socket is not None:
-            with contextlib.suppress(ConnectionClosed, OSError):
-                await self._socket.close(code)
+        with contextlib.suppress(ConnectionClosed, OSError):
+            await self._socket.close(code)
 
-    async def run(self, device_token: str) -> None:
-        url = cloud_websocket_url(f"/remote/relay/sessions/{self.invitation.session}")
-        with outbound_proxy.ticket(Origin.CONFIGURED) as issued:
-            async with websockets.connect(
-                url, additional_headers={"Authorization": f"Bearer {device_token}"}, proxy=issued.url,
-                max_size=_SOCKET_MAX_SIZE, compression=None, open_timeout=15, ping_interval=20,
-            ) as socket:
-                self._socket = socket
-                await self._serve(socket)
-
-    async def _serve(self, socket: websockets.ClientConnection) -> None:
+    async def serve(self) -> None:
+        socket = self._socket
         try:
             first = await asyncio.wait_for(socket.recv(), FIRST_MESSAGE_TIMEOUT)
         except TimeoutError:
@@ -107,70 +135,79 @@ class Channel:
         if not isinstance(first, bytes):
             await socket.close(CLOSE_PROTOCOL)
             return
-        keys = await asyncio.to_thread(self._host_keys)
-        responder = Responder(keys)
-        try:
-            responder.read_message(first)
-        except NoiseError:
+        candidates = await asyncio.to_thread(self._gate.candidates)
+        opened = _read_first(first, candidates)
+        if opened is None:
             await socket.close(CLOSE_PROTOCOL)
             return
-        device_key = host.encode_key(responder.remote_static)
-        device_id = await self._admit(device_key, pairing_code(keys.public, responder.remote_static))
-        if device_id is None:
+        knock, responder = opened
+        self.user_id = knock.user_id
+        try:
+            device_id = await self._gate.admit(knock)
+        except Refused as refused:
+            await socket.close(refused.code)
             return
         self.device_id = device_id
         reply, transport = responder.write_message(b"")
         await socket.send(reply)
-        token = await asyncio.to_thread(self._open_session, device_id)
+        token = await asyncio.to_thread(_open_session, knock.user_id, device_id)
         try:
             await _Mux(self._app, socket, transport, token).run()
         finally:
-            await asyncio.to_thread(self._close_session, token)
+            await asyncio.to_thread(_close_session, token)
 
-    async def _admit(self, device_key: str, code: str) -> str | None:
-        """认得这把公钥就放行;不认得,开着「同账号自动允许」就记下放行,否则在桌面上问。拒绝 / 超时就关掉通道。"""
-        known, auto_approve = await asyncio.to_thread(self._lookup, device_key)
-        if known is not None:
-            return known
-        if not auto_approve:
-            decision = await approvals.ask(
-                self.user_id, device_name=self.invitation.device_name, public_key=device_key, code=code,
-            )
-            if decision is not True:
-                assert self._socket is not None
-                await self._socket.close(CLOSE_DENIED if decision is False else CLOSE_TIMEOUT)
-                return None
-        return await asyncio.to_thread(self._remember, device_key)
 
-    # ------------------------------------------------------------ 同步的数据库小用例(在线程里跑)
+def _read_first(message: bytes, candidates: list[tuple[str, KeyPair]]) -> tuple[Knock, Responder] | None:
+    """用候选的主机密钥逐把试着解握手第一条消息(一台电脑上开着远程访问的人通常只有一个)。"""
+    for user_id, keys in candidates:
+        responder = Responder(keys)
+        try:
+            payload = responder.read_message(message)
+        except NoiseError:
+            continue
+        knock = Knock(
+            user_id=user_id, device_key=host.encode_key(responder.remote_static), hello=Hello.parse(payload),
+            code=pairing_code(keys.public, responder.remote_static),
+        )
+        return knock, responder
+    return None
 
-    def _host_keys(self):
-        with unit_of_work() as db:
-            return host.host_keys(host.host_of(db, self.user_id))
 
-    def _lookup(self, device_key: str) -> tuple[str | None, bool]:
-        with unit_of_work() as db:
-            device = host.device_by_key(db, self.user_id, device_key)
-            return (device.id if device else None), host.host_of(db, self.user_id).auto_approve
+def _open_session(user_id: str, device_id: str) -> str:
+    with unit_of_work() as db:
+        host.touch_device(db, device_id)
+        return mint_remote_session(db, user_id)
 
-    def _remember(self, device_key: str) -> str:
-        with unit_of_work() as db:
-            return host.approve_device(db, self.user_id, name=self.invitation.device_name, public_key=device_key).id
 
-    def _open_session(self, device_id: str) -> str:
-        with unit_of_work() as db:
-            host.touch_device(db, device_id)
-            return mint_remote_session(db, self.user_id)
+def _close_session(token: str) -> None:
+    with unit_of_work() as db:
+        revoke_session(db, token)
 
-    def _close_session(self, token: str) -> None:
-        with unit_of_work() as db:
-            revoke_session(db, token)
+
+class Channels:
+    """正连着的通道(两条路的都在这)。撤销设备时按设备 id 找到它、立刻断开。只在后端的事件循环里用。"""
+
+    def __init__(self) -> None:
+        self._open: set[Channel] = set()
+
+    @contextlib.contextmanager
+    def tracking(self, channel: Channel) -> Iterator[Channel]:
+        self._open.add(channel)
+        try:
+            yield channel
+        finally:
+            self._open.discard(channel)
+
+    async def close_device(self, device_id: str) -> None:
+        for channel in list(self._open):
+            if channel.device_id == device_id:
+                await channel.close(CLOSE_REVOKED)
 
 
 class _Mux:
     """通道里的多路复用:按流号把帧拼成一条条 ASGI 请求,把响应切回帧。"""
 
-    def __init__(self, app: AsgiApp, socket, transport, token: str) -> None:
+    def __init__(self, app: AsgiApp, socket: Connection, transport: Transport, token: str) -> None:
         self._app = app
         self._socket = socket
         self._transport = transport

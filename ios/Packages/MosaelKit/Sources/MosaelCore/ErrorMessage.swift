@@ -10,4 +10,9 @@ public extension Error {
         }
         return localizedDescription
     }
+
+    /// 剥掉 `ClientError` 之后真正的原因。
+    var rootCause: Error {
+        (self as? ClientError)?.underlyingError.rootCause ?? self
+    }
 }

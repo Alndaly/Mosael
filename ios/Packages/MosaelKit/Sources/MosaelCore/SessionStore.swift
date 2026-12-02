@@ -18,8 +18,9 @@ public struct CloudSignedIn: Equatable, Sendable {
 
 /// App 现在连着哪儿、谁登录着、在哪个工作区。**只有这一处**知道这件事;各功能拿 `client`(和 `connection`)与 `workspace` 用。
 ///
-/// 两条路进来(ADR 0114 §2、ADR 0115):
+/// 三条路进来(ADR 0114 §2、ADR 0115):
 /// - **用 MosaelCloud 账号连自己的电脑**:登录 Cloud → 选账号下的一台电脑 → 第一次在电脑上点「允许」→ 登录着;
+/// - **扫电脑上的二维码**:二维码里有电脑的公钥、局域网地址和一次性口令 → 局域网握手 → 登录着(不需要 Cloud 账号);
 /// - **填服务器地址**:探活 `/api/health` → 用那台服务器的账号登录 → 登录着(团队服务器;模拟器里连本机桌面版)。
 @MainActor
 @Observable
@@ -39,6 +40,8 @@ public final class SessionStore {
         case choosingHost(CloudSignedIn)
         /// 等电脑上点「允许」;两端都显示这串配对码。
         case pairing(hostName: String, code: String)
+        /// 扫了电脑上的二维码,正在局域网里连它。
+        case joining(hostName: String)
         /// 登录着。
         case signedIn(StoredSession)
     }
@@ -48,6 +51,8 @@ public final class SessionStore {
     public var workspace: Workspace?
     /// 登录着时的连接(通道是有状态的,一个会话只建一份)。
     public private(set) var connection: Connection?
+    /// 不在哪一步里的失败(扫码 / 打开二维码链接连不上):回到起点,在那里说一句。
+    public private(set) var notice: String?
 
     private let vault: SessionVault
     private let urlSession: URLSession
@@ -68,6 +73,10 @@ public final class SessionStore {
 
     public func back() {
         phase = .welcome
+    }
+
+    public func dismissNotice() {
+        notice = nil
     }
 
     // MARK: - 填服务器地址
@@ -133,22 +142,51 @@ public final class SessionStore {
         try await showHosts(cloud: signedIn.cloud, deviceToken: signedIn.deviceToken)
     }
 
-    /// 连一台电脑:生成这部手机的密钥、握手(第一次要电脑上点「允许」,期间显示配对码)、经通道问「我是谁」。
-    public func connect(host: RemoteHost) async throws {
+    /// 连一台电脑:生成这部手机的密钥、握手(同一 Wi‑Fi 直连;否则经中转,第一次要电脑上点「允许」,期间显示配对码)、
+    /// 经通道问「我是谁」。
+    public func connect(host: RemoteHost, deviceName: String) async throws {
         guard case let .choosingHost(signedIn) = phase else { return }
-        let link = HostChannel.Link(cloud: signedIn.cloud, deviceToken: signedIn.deviceToken, host: host, deviceKey: .generate())
+        let link = HostChannel.Link(cloud: signedIn.cloud, deviceToken: signedIn.deviceToken, host: host,
+                                    deviceKey: .generate(), deviceName: deviceName)
+        do {
+            try await enter(link) { connection in
+                try await connection.pair { code in
+                    Task { @MainActor [weak self] in self?.phase = .pairing(hostName: host.name, code: code) }
+                }
+            }
+        } catch {
+            phase = .choosingHost(signedIn)
+            throw error
+        }
+    }
+
+    // MARK: - 扫电脑上的二维码
+
+    /// 扫到(或从系统相机打开)电脑上的二维码:局域网握手,口令就是那一下「允许」。已经登录着就不理会。
+    public func join(_ invite: PairingInvite, deviceName: String) async {
+        if case .signedIn = phase { return }
+        notice = nil
+        phase = .joining(hostName: invite.hostName)
+        let link = HostChannel.Link(invite: invite, deviceKey: .generate(), deviceName: deviceName)
+        do {
+            try await enter(link) { connection in try await connection.pair(secret: invite.secret) }
+        } catch {
+            phase = .welcome
+            notice = error.userMessage
+        }
+    }
+
+    /// 连上一台电脑的共同后半段:握手(各条路自己的 `handshake`)→ 经通道问「我是谁」→ 登录着。失败就关掉这条连接。
+    private func enter(_ link: HostChannel.Link, handshake: (Connection) async throws -> Void) async throws {
         let candidate = Connection(route: .host(link), urlSession: urlSession)
         do {
-            try await candidate.pair { code in
-                Task { @MainActor [weak self] in self?.phase = .pairing(hostName: host.name, code: code) }
-            }
+            try await handshake(candidate)
             let me = try await candidate.client.meApiAuthMeGet().ok.body.json
             connection = candidate
             try await begin(StoredSession(route: .host(link), username: me.username,
                                           displayName: me.displayName.isEmpty ? me.username : me.displayName))
         } catch {
             await candidate.close()
-            phase = .choosingHost(signedIn)
             throw error
         }
     }
@@ -169,20 +207,29 @@ public final class SessionStore {
         try await loadWorkspaces()
     }
 
-    /// 登录后取工作区;没选过就用第一个。凭据失效(401)就退回去重新连。
+    /// 登录后取工作区;没选过就用第一个。凭据失效(401)、或电脑已经不认这部手机(撤销、二维码失效),就退回去重新连,
+    /// 并在起点说一句为什么。
     public func loadWorkspaces() async throws {
         guard let client, case .signedIn = phase else { return }
-        switch try await client.listWorkspacesApiWorkspacesGet() {
-        case let .ok(ok):
-            workspaces = try ok.body.json.map { Workspace(id: $0.id, name: $0.name) }
-            if workspace == nil || !workspaces.contains(where: { $0.id == workspace?.id }) {
-                workspace = workspaces.first
+        do {
+            switch try await client.listWorkspacesApiWorkspacesGet() {
+            case let .ok(ok):
+                workspaces = try ok.body.json.map { Workspace(id: $0.id, name: $0.name) }
+                if workspace == nil || !workspaces.contains(where: { $0.id == workspace?.id }) {
+                    workspace = workspaces.first
+                }
+            case let .undocumented(statusCode, payload):
+                if statusCode == 401 { await forget() }
+                throw await MosaelError.server(statusCode, detail: payload.detail())
+            default:
+                throw MosaelError.server(500, detail: nil)
             }
-        case let .undocumented(statusCode, payload):
-            if statusCode == 401 { await forget() }
-            throw await MosaelError.server(statusCode, detail: payload.detail())
-        default:
-            throw MosaelError.server(500, detail: nil)
+        } catch {
+            if let failure = error.rootCause as? HostChannel.Failure, failure.needsReconnect {
+                await forget()
+                notice = failure.userMessage
+            }
+            throw error
         }
     }
 

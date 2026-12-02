@@ -1,13 +1,11 @@
 import MosaelCore
 import MosaelUI
 import SwiftUI
-#if canImport(UIKit)
-import UIKit
-#endif
 
-/// 连上「我的 Mosael」(ADR 0114 §2、ADR 0115):两条路,一屏一件事。
+/// 连上「我的 Mosael」(ADR 0114 §2、ADR 0115):三条路,一屏一件事。
 ///
 /// - **用 MosaelCloud 账号连自己的电脑**(主路):登录 Cloud → 选电脑 → 第一次在电脑上点「允许」(两边显示同一串配对码);
+/// - **扫电脑上的二维码**:同一个 Wi‑Fi 里、不需要 Cloud 账号;
 /// - **填服务器地址**:团队服务器,或模拟器里的本机桌面版。
 ///
 /// 每一屏:品牌、一组输入、一颗主按钮;失败原因用对面说的那句,紧贴在按钮上面。不一进来就弹键盘。没有底部分页 —— 登录之前没有分区可去。
@@ -21,6 +19,7 @@ public struct ConnectView: View {
     @State private var cloudAddress = ""
     @State private var otherCloud = false
     @State private var working = false
+    @State private var scanning = false
     @State private var failure: String?
     @FocusState private var focus: Field?
 
@@ -42,6 +41,7 @@ public struct ConnectView: View {
                     case .cloudCode: codeStep
                     case let .choosingHost(signedIn): hostStep(signedIn)
                     case let .pairing(hostName, code): pairingStep(hostName: hostName, code: code)
+                    case let .joining(hostName): joiningStep(hostName: hostName)
                     }
                 }
                 .transition(.opacity.combined(with: .move(edge: .trailing)))
@@ -57,6 +57,9 @@ public struct ConnectView: View {
         .disabled(working && !isPairing)
         .animation(.smooth, value: session.phase)
         .onChange(of: session.phase) { _, _ in failure = nil }
+        .sheet(isPresented: $scanning) {
+            QRScanner { invite in Task { await session.join(invite, deviceName: ThisDevice.name) } }
+        }
     }
 
     private var isPairing: Bool {
@@ -84,7 +87,15 @@ public struct ConnectView: View {
 
     private var welcome: some View {
         VStack(spacing: Spacing.section) {
+            if let notice = session.notice {
+                Label(notice, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Spacing.inline)
+            }
             PrimaryButton(String(localized: "用 MosaelCloud 账号登录", bundle: .module), working: false, enabled: true) {
+                session.dismissNotice()
                 session.startCloud()
             }
             Text("登录电脑上用的同一个账号,就能连到你自己的电脑;内容端到端加密。", bundle: .module)
@@ -92,9 +103,23 @@ public struct ConnectView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, Spacing.block)
-            Button(String(localized: "填服务器地址", bundle: .module)) { session.enterServer() }
-                .font(.subheadline.weight(.medium))
-                .padding(.top, Spacing.block)
+            //: 两条次要的路叠在主按钮下面:同一个形状(文字按钮)、同一种分量。竖着放 —— 并排时英文会折成两行。
+            VStack(spacing: Spacing.section) {
+                Button {
+                    session.dismissNotice()
+                    scanning = true
+                } label: {
+                    Label(String(localized: "扫电脑上的二维码", bundle: .module), systemImage: "qrcode.viewfinder")
+                }
+                Button {
+                    session.dismissNotice()
+                    session.enterServer()
+                } label: {
+                    Label(String(localized: "填服务器地址", bundle: .module), systemImage: "server.rack")
+                }
+            }
+            .font(.subheadline.weight(.medium))
+            .padding(.top, Spacing.block)
         }
     }
 
@@ -223,7 +248,7 @@ public struct ConnectView: View {
     private func hostStep(_ signedIn: CloudSignedIn) -> some View {
         VStack(spacing: Spacing.section) {
             if signedIn.hosts.isEmpty {
-                Text("账号下还没有能连的电脑。在电脑上打开 Mosael 的「设置 → MosaelCloud 账号」,打开「允许我的其他设备连接」。", bundle: .module)
+                Text("账号下还没有能连的电脑。在电脑上打开 Mosael 的「设置 → 连接手机」,打开「允许我的其他设备连接」。", bundle: .module)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -263,6 +288,18 @@ public struct ConnectView: View {
         }
     }
 
+    private func joiningStep(hostName: String) -> some View {
+        VStack(spacing: Spacing.section) {
+            Text("正在连接「\(hostName)」", bundle: .module)
+                .font(.headline)
+            ProgressView().padding(.vertical, Spacing.block)
+            Text("手机和电脑要在同一个 Wi‑Fi 里。", bundle: .module)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+    }
+
     @ViewBuilder private var failureLine: some View {
         if let failure {
             Label(failure, systemImage: "exclamationmark.triangle.fill")
@@ -292,17 +329,17 @@ public struct ConnectView: View {
         guard !email.isEmpty, !password.isEmpty else { return }
         if otherCloud, let custom = ServerAddress(cloudAddress) { session.startCloud(custom) }
         run {
-            try await session.signInCloud(email: email, password: password, deviceName: Self.deviceName)
+            try await session.signInCloud(email: email, password: password, deviceName: ThisDevice.name)
             password = ""
         }
     }
 
     private func verifyCode() {
-        run { try await session.verifyCloud(code: code.trimmingCharacters(in: .whitespaces), deviceName: Self.deviceName) }
+        run { try await session.verifyCloud(code: code.trimmingCharacters(in: .whitespaces), deviceName: ThisDevice.name) }
     }
 
     private func connectHost(_ host: RemoteHost) {
-        run { try await session.connect(host: host) }
+        run { try await session.connect(host: host, deviceName: ThisDevice.name) }
     }
 
     private func run(_ work: @escaping @MainActor () async throws -> Void) {
@@ -315,14 +352,6 @@ public struct ConnectView: View {
         }
     }
 
-    /// 报给 Cloud 的设备名:在官网「我的设备」和电脑上的「允许」弹窗里认它。
-    private static var deviceName: String {
-        #if canImport(UIKit)
-        UIDevice.current.name
-        #else
-        "Mosael"
-        #endif
-    }
 }
 
 // MARK: - 小块

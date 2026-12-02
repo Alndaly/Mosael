@@ -8,6 +8,8 @@ import SwiftUI
 public struct MeView: View {
     @Environment(SessionStore.self) private var session
     @Environment(JobsFeed.self) private var feed
+    /// 连电脑时此刻走的哪条路;通道断了重连会换路(回到家里的 Wi‑Fi 就又是直连),所以隔一会儿再看一眼。
+    @State private var via: HostChannel.Via?
 
     public init() {}
 
@@ -23,7 +25,7 @@ public struct MeView: View {
                                 .foregroundStyle(.tint)
                             VStack(alignment: .leading, spacing: Spacing.inline / 2) {
                                 Text(stored.displayName).font(.headline)
-                                Label(stored.route.display, systemImage: stored.route.isHost ? "desktopcomputer" : "server.rack")
+                                Label(routeLine(stored.route), systemImage: stored.route.isHost ? "desktopcomputer" : "server.rack")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             }
@@ -61,6 +63,12 @@ public struct MeView: View {
                     }
                 }
             }
+            .task {
+                while !Task.isCancelled {
+                    via = await session.connection?.via()
+                    try? await Task.sleep(for: .seconds(5))
+                }
+            }
             .navigationTitle(Text("我的", bundle: .module))
             .refreshable {
                 guard let client = session.client, let workspace = session.workspace else { return }
@@ -68,5 +76,16 @@ public struct MeView: View {
             }
         }
         .tint(.mosaelAccent)
+    }
+}
+
+extension MeView {
+    /// 「连着哪儿」那一行:连电脑的再写上此刻走的是哪条路。
+    private func routeLine(_ route: Route) -> String {
+        switch via {
+        case .localNetwork: String(localized: "\(route.display) · 局域网直连", bundle: .module)
+        case .relay: String(localized: "\(route.display) · 经 MosaelCloud 中转", bundle: .module)
+        case nil: route.display
+        }
     }
 }

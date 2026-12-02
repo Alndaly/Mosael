@@ -120,6 +120,37 @@ APNs 只能由常在线的服务器发:主机把「任务开始 / 做完 / 等�
 远程会话是 `auth_sessions` 里 `kind = "remote"` 的一行:通道建立时铸、被用着就续、通道关闭即撤;
 它和登录态同权,**唯独不能**开关远程访问、允许新设备、撤销设备 —— 那几件事只认坐在电脑前的登录态。
 
+## 协议(第 3 步:局域网直连 + 扫码)
+
+**局域网口**:有任何一个本地用户打开远程访问,主机就在 `0.0.0.0:47615`(`MOSAEL_REMOTE_LAN_PORT`;被占就退到系统分配的端口)
+上监听;一个都没有就关掉。只认路径 `/remote` 上的 WebSocket,之后和中转那条路**完全同一套**:握手、帧、多路复用、远程会话。
+握手第一条消息是加密给某一把主机公钥的,主机拿本机所有开着的主机密钥逐把试,解得开的那把就是要找的人 —— 不需要路径上带身份。
+
+**局域网里谁能进来**:同一个 Wi‑Fi 的任何人都能敲门,所以局域网口**从不在桌面上弹「允许」**:
+
+- 认得的公钥 → 放行;
+- 不认得、但握手第一条消息的加密载荷里带着有效的扫码口令 → 记下这台设备、放行(口令随即作废);
+- 其余一律 4403。经 Cloud 选中的电脑第一次连接正是这一种:手机收到 4403 就退到中转,在那里点「允许」;之后再连就是直连。
+
+握手第一条消息的载荷是 JSON `{"name": 设备名, "pair": 口令?}`(中转那条路设备名以 Cloud 报的为准)。
+
+**怎么找到电脑**(手机上三个来源一起试,谁先握上手用谁,3 秒内都不成就走中转):
+
+| 来源 | 内容 |
+| --- | --- |
+| Cloud 主机目录 | `PUT /host` 多带 `addresses: ["ip:端口", …]`(IPv4,去掉回环和 169.254;tailnet 的 100.64/10 照样报);`GET /hosts` 原样返回 |
+| 二维码 | `mosael://pair?v=1&k=主机公钥&a=ip:端口,…&s=口令&n=电脑名` |
+| Bonjour | `_mosael._tcp`,TXT:`v=1`、`pk=主机公钥`、`a=ip:端口,…`。手机按 `pk` 认自己那台,地址直接从 `a` 读 |
+
+Bonjour 不走一遍服务解析:主机本机的 mDNS 守护进程只在回环网卡上看得到 Python 宣告的服务,解析在那里会一直卡在 preparing(实测),
+而 TXT 里的地址本来就是主机自己报的。地址变了(换网络、DHCP 续租)由主机每分钟一次的巡检重新宣告。
+
+**扫码口令**:桌面「设置 → 连接手机 → 显示二维码」时铸一串 128 位口令,五分钟有效、用一次就作废;每人同一时刻只有一张有效的二维码。
+只活在内存里 —— 后端重启,屏幕上那张二维码本来就该失效。口令对不上不作废(猜不中,别让乱试的人把正经的那张作废掉)。
+
+**开关不再要求登录 Cloud**:没登录 Cloud 时只开局域网口(设置页写「只在局域网里」);登录着时控制连接照旧,并把局域网地址报给目录。
+这一页因此从 Cloud 账号卡片里搬出来,成了设置里单独的「连接手机」。
+
 ## 实施顺序
 
 1. **主机登记 + 控制通道 + 手机登录 Cloud、列主机**(后端 `remote_access`、Cloud 主机目录、iOS 登录 Cloud)。
@@ -128,20 +159,22 @@ APNs 只能由常在线的服务器发:主机把「任务开始 / 做完 / 等�
 4. **推送**(实时活动后台更新、任务通知)。
 5. **打洞直连**:只在真有大文件传输的延迟 / 流量痛点时做。
 
-## 实现(第 1、2 步)
+## 实现
 
 | 层 | 位置 |
 | --- | --- |
 | 握手 | `backend/app/core/noise.py`、`ios/…/MosaelCore/Noise.swift`,对同一组向量 `backend/tests/fixtures/noise_ik_vector.json` |
 | Cloud | `cloud/src/cloud/domain/remote_hosts.py`(目录、额度)、`cloud/src/cloud/remote/hub.py`(控制通道、中转)、`cloud/src/cloud/api/remote.py` |
-| 主机 | `backend/app/domain/remote_access/`(`runtime` 控制连接、`channel` 通道 + ASGI 分发、`approvals`、`host`、`frames`)、`/api/remote-access` |
-| 桌面界面 | `frontend/src/features/settings/RemoteAccessSection.tsx`、`frontend/src/features/remoteAccess/RemoteApprovalHost.tsx` |
-| 手机 | `MosaelCore/CloudAccount`(登录、双因素、主机列表)、`HostChannel`(中转 + 握手 + 多路复用)、`HostTransport`(生成客户端的 `ClientTransport`)、`Connection`(直连 / 通道同一个口) |
+| 主机 | `backend/app/domain/remote_access/`:`channel`(一条通道,不管字节从哪条路来 —— 握手、按 `Gate` 放行、远程会话、ASGI 分发)、`relay`(中转那条路与它的放行规则)、`lan`(局域网口、Bonjour 宣告与它的放行规则)、`pairing`(扫码口令)、`approvals`、`host`、`runtime`、`frames`;`/api/remote-access`(含 `POST /pairing`) |
+| 桌面界面 | 设置「连接手机」:`frontend/src/features/settings/RemoteAccessSection.tsx`(开关、二维码、已连接的设备)、`frontend/src/features/remoteAccess/RemoteApprovalHost.tsx` |
+| 手机 | `MosaelCore/CloudAccount`(登录、双因素、主机列表)、`HostChannel`(选路:局域网 → 中转;握手 + 多路复用)、`LocalDiscovery`(Bonjour)、`PairingInvite`(二维码链接)、`HostTransport`、`Connection`;`ConnectFeature/QRScanner`(相机扫码,用不了相机时从剪贴板粘贴);App 登记 `mosael` URL scheme,系统相机扫到也能打开 |
 
-实现时定下的两件细节:
+实现时定下的几件细节:
 
 - **通道的 WebSocket 不开 permessage-deflate**:密文是随机字节,压缩只会让满帧变大(65535 → 65698)、越过对面的上限被 1009 关掉。
 - **主机把通道里的请求直接按 ASGI 交给本进程的应用**,不走回环 HTTP:中间件与鉴权一条不少,也不用在出站闸上为「本机回连」开口子。
+- **一条通道建立后不中途换路**:第一次经中转点完「允许」的那条通道一直走中转,下一次重连(重启 App、换网络、锁屏回来)才重新选路、改走直连。
+- **电脑不认这部手机了**(被撤销、二维码失效,局域网 4403 / 4410 且没有中转可退)手机回到连接页并说明原因,不再停在一片空白里。
 
 ## 后果
 
@@ -152,7 +185,7 @@ APNs 只能由常在线的服务器发:主机把「任务开始 / 做完 / 等�
 
 ## 拍板(2026-12-02,均按推荐)
 
-1. **「允许我的其他设备连接这台电脑」默认关**,在 Cloud 登录卡片里一个开关打开 —— 远程控制一台电脑应当是主动选择。
+1. **「允许我的其他设备连接这台电脑」默认关**,在设置「连接手机」里一个开关打开(第 3 步起不再挂在 Cloud 账号卡片里)—— 远程控制一台电脑应当是主动选择。
 2. **同账号的新设备默认每台都要在桌面点一次「允许」**,设置里可改成「同账号自动允许」。
 3. **中转流量按月度额度**:免费账号有月度额度(够看图、聊天、批确认卡),订阅用户额度更高;大文件优先等局域网直连。
 4. **推送默认只写任务种类 + 状态**(如「图片生成完成」),可在手机设置里打开「显示任务标题」。

@@ -10722,6 +10722,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remote-access/pairing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Offer Pairing
+         * @description 出一张扫码添加的二维码(五分钟、用一次):主机公钥 + 局域网地址 + 一次性口令。上一张随之作废。
+         */
+        post: operations["offer_pairing_api_remote_access_pairing_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remote-access/pending/{request_id}/approve": {
         parameters: {
             query?: never;
@@ -19311,6 +19331,8 @@ export interface components {
             connection: "off" | "connecting" | "online" | "signed_out";
             /** Host Name */
             host_name: string;
+            /** Lan Endpoints */
+            lan_endpoints: string[];
             /** Devices */
             devices: components["schemas"]["RemoteDeviceOut"][];
             /** Pending */
@@ -19424,6 +19446,19 @@ export interface components {
             thumbnail: string;
             /** Heights */
             heights?: number[];
+        };
+        /**
+         * RemotePairingOut
+         * @description 扫码添加的二维码:`link` 就是二维码的内容(`mosael://pair?…`),过了 `expires_at` 或用过一次就作废。
+         */
+        RemotePairingOut: {
+            /** Link */
+            link: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /** RenameRequest */
         RenameRequest: {
@@ -44320,6 +44355,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RemoteAccessOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offer_pairing_api_remote_access_pairing_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemotePairingOut"];
                 };
             };
             /** @description Validation Error */

@@ -61,7 +61,16 @@ def host_keys(row: RemoteHost) -> KeyPair:
     return KeyPair.from_private(bytes.fromhex(row.private_key))
 
 
-def enabled_user_ids(db: Session) -> list[str]:
+def enabled_hosts(db: Session) -> list[RemoteHost]:
+    """开着远程访问的主机:局域网口据此监听、宣告,并逐把试着解握手。"""
+    return list(db.scalars(select(RemoteHost).where(RemoteHost.enabled.is_(True))))
+
+
+def public_key(row: RemoteHost) -> str:
+    return encode_key(host_keys(row).public)
+
+
+def cloud_host_user_ids(db: Session) -> list[str]:
     """开着远程访问、而且登录着 Cloud 的那几个人:后端启动时为他们各连一条控制通道。"""
     return list(db.scalars(
         select(RemoteHost.user_id).where(RemoteHost.enabled.is_(True)).join(
@@ -71,14 +80,12 @@ def enabled_user_ids(db: Session) -> list[str]:
 
 
 def set_switches(db: Session, user_id: str, *, enabled: bool | None, auto_approve: bool | None) -> RemoteHost:
-    """改开关。打开远程访问要先登录 Cloud —— 同账号的设备就是靠这个账号找到这台电脑的。
+    """改开关。不要求登录 Cloud:没有 Cloud 也能在局域网里扫码连(ADR 0115 §5);登录着 Cloud 时同账号的设备还能经中转连。
 
-    在 Cloud 上登记 / 撤销登记由控制连接负责(`runtime`):它每次连上之前都先登记一遍,关掉时撤销。
+    局域网口和在 Cloud 上登记 / 撤销登记都由 `runtime` 负责:它按库里的开关开关局域网口,控制连接每次连上之前都先登记一遍。
     这里只改对象、不出网(提交由入口层做),开关因此立即生效、不被网络拖住。
     """
     row = host_of(db, user_id)
-    if enabled and cloud_binding.load_login(db, user_id) is None:
-        raise RemoteAccessError(409, "remoteErr_cloudRequired")
     if enabled is not None:
         row.enabled = enabled
     if auto_approve is not None:
@@ -89,7 +96,7 @@ def set_switches(db: Session, user_id: str, *, enabled: bool | None, auto_approv
 
 @dataclass(frozen=True)
 class Registration:
-    """控制连接要的那几样:Cloud 的设备令牌、主机名、主机公钥。"""
+    """控制连接要的那几样:Cloud 的设备令牌、主机名、主机公钥(局域网地址由 `runtime` 在登记时补上)。"""
 
     device_token: str
     name: str
@@ -105,7 +112,7 @@ def registration(db: Session, user_id: str) -> Registration | None:
     return Registration(
         device_token=login.device_token,
         name=cloud_binding.device_name(),
-        public_key=encode_key(host_keys(row).public),
+        public_key=public_key(row),
     )
 
 

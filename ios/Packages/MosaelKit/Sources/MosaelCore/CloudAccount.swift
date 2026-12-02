@@ -6,6 +6,8 @@ public struct RemoteHost: Identifiable, Hashable, Sendable, Codable {
     public let name: String
     /// 主机的 X25519 静态公钥,base64url 无填充。
     public let publicKey: String
+    /// 主机报的局域网地址(`ip:端口`):同一 Wi‑Fi 时先试直连这些。
+    public let addresses: [String]
     public let online: Bool
     public let lastSeenAt: Date?
 }

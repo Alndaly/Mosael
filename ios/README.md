@@ -23,11 +23,14 @@ open Mosael.xcodeproj
 xcodebuild -project Mosael.xcodeproj -scheme Mosael -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build/dd -skipPackagePluginValidation build
 ```
 
-两条路连进来:
+三条路连进来:
 
-- **用 MosaelCloud 账号连自己的电脑**(ADR 0115):电脑上「设置 → MosaelCloud 账号」打开「允许我的其他设备连接」,
-  手机用同一个账号登录、选这台电脑,第一次在电脑上点「允许」(两边配对码一致)。自托管 / 本机开发的 Cloud 在登录页「其他 Cloud 地址」里填
-  (例如 `127.0.0.1:8000`)。
+- **用 MosaelCloud 账号连自己的电脑**(ADR 0115):电脑上「设置 → 连接手机」打开「允许我的其他设备连接」,
+  手机用同一个账号登录、选这台电脑,第一次在电脑上点「允许」(两边配对码一致)。之后在同一个 Wi‑Fi 里自动直连,在外面经 Cloud 中转;
+  「我的」页写着此刻走的是哪条路。自托管 / 本机开发的 Cloud 在登录页「其他 Cloud 地址」里填(例如 `127.0.0.1:8000`)。
+- **扫电脑上的二维码**(ADR 0115 §5,不需要 Cloud 账号):电脑上「设置 → 连接手机 → 显示二维码」,手机扫码(或用系统相机扫,
+  会打开 App)。模拟器没有相机:在电脑的二维码弹窗里点「复制链接」,在扫码页「从剪贴板粘贴」;或者
+  `xcrun simctl openurl booted 'mosael://pair?…'`。只能在同一个网里连。
 - **填服务器地址**:模拟器里填 `127.0.0.1:8800` 直连本机桌面版,或填团队服务器地址。
 
 ## 目录
