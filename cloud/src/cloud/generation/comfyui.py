@@ -12,8 +12,15 @@ from urllib.parse import quote, unquote, unquote_to_bytes, urlparse
 import httpx2
 
 from cloud.generation.adapters import AdapterArtifact, AdapterResult, JobContext
+from cloud.generation.comfyui_bindings import (
+    IMAGE_KEYS,
+    REFERENCE_IMAGES,
+    BindingError,
+    Bindings,
+    write,
+)
+from cloud.generation.comfyui_bindings import parse as parse_bindings
 
-_IMAGE_INPUTS = {"first_frame", "last_frame", "image", "reference_image"}
 _OUTPUT_KINDS = ("images", "gifs", "videos", "audio")
 #: `SaveVideo` 把成片放在 `images` 里(和 `SaveImage` 同一个键),靠 `metadata.kind` 或扩展名区分。
 _VIDEO_SUFFIXES = (".mp4", ".webm", ".mov", ".mkv", ".avi")
@@ -28,10 +35,18 @@ def _failed(code: str, detail: object) -> AdapterResult:
     return AdapterResult(status="failed", error_code=code, error_detail=str(detail)[:300])
 
 
-def _workflow(job: JobContext) -> dict[str, Any] | None:
-    workflows = job.config.get("workflows")
-    workflow = workflows.get(job.upstream_model) if isinstance(workflows, dict) else None
+def _workflow_in(config: dict[str, object], upstream_model: str) -> dict[str, Any] | None:
+    workflows = config.get("workflows")
+    workflow = workflows.get(upstream_model) if isinstance(workflows, dict) else None
     return workflow if isinstance(workflow, dict) else None
+
+
+def _workflow(job: JobContext) -> dict[str, Any] | None:
+    return _workflow_in(job.config, job.upstream_model)
+
+
+def bindings_of(workflow: dict[str, Any]) -> Bindings:
+    return parse_bindings(workflow.get("bindings"))
 
 
 def _default_seconds(job: JobContext) -> int:
@@ -54,19 +69,6 @@ def _is_video_output(kind: str, entry: dict[str, Any]) -> bool:
     if isinstance(metadata, dict) and str(metadata.get("kind") or "").lower() == "video":
         return True
     return str(entry.get("filename") or "").lower().endswith(_VIDEO_SUFFIXES)
-
-
-def _set_binding(graph: dict[str, Any], path: str, value: object) -> None:
-    parts = path.split(".")
-    if len(parts) < 3 or any(not part for part in parts):
-        raise ValueError(f"invalid ComfyUI binding: {path}")
-    current = graph
-    for part in parts[:-1]:
-        child = current.get(part)
-        if not isinstance(child, dict):
-            raise ValueError(f"ComfyUI binding does not resolve: {path}")
-        current = child
-    current[parts[-1]] = copy.deepcopy(value)
 
 
 def _data_image(value: str) -> tuple[bytes, str, str]:
@@ -129,41 +131,54 @@ class ComfyUIAdapter:
             raise ValueError("ComfyUI upload response has no input filename")
         return str(body["name"])
 
+    def parameters(self, kind: str, upstream_model: str, config: dict[str, object]) -> dict[str, object] | None:
+        """这张工作流收什么:由它的绑定推出来(ADR 0116)。没这张图、绑定坏了 → 说不上来。"""
+        workflow = _workflow_in(config, upstream_model)
+        if workflow is None:
+            return None
+        try:
+            return bindings_of(workflow).descriptor(kind)
+        except BindingError:
+            return None
+
     def submit(self, job: JobContext) -> AdapterResult:
         try:
             workflow = _workflow(job)
             if not isinstance(workflow, dict) or not isinstance(workflow.get("prompt"), dict):
                 return _failed("comfyui_config", f"unknown workflow: {job.upstream_model}")
-            bindings = workflow.get("bindings")
-            if not isinstance(bindings, dict) or not isinstance(bindings.get("prompt"), str):
-                return _failed("comfyui_prompt_binding", "prompt binding is required")
+            try:
+                bindings = bindings_of(workflow)
+            except BindingError as exc:
+                return _failed("comfyui_binding_invalid", exc)
             graph = copy.deepcopy(workflow["prompt"])
             #: 新工作流用 PrimitiveInt + `seed` 绑定,不再依赖 art-venture 的 RandomInt。
             #: 调用方没给 seed 时每次提交生成一个随机种子。
             inputs = dict(job.input)
-            if "seed" in bindings and "seed" not in inputs:
+            if bindings.get("seed") is not None and "seed" not in inputs:
                 inputs["seed"] = secrets.randbelow(2**31)
             for key, value in inputs.items():
                 binding = bindings.get(key)
                 if binding is None:
-                    continue
-                if key == "reference_images":
-                    if not isinstance(value, list) or not isinstance(binding, list) or not all(
-                        isinstance(path, str) for path in binding
-                    ):
-                        raise ValueError("reference_images bindings must be a path array")
-                    if len(value) > len(binding):
+                    #: 没绑定的键**不静默丢掉**:填了比例却出一张写死比例的图,比失败更糟(ADR 0116)。
+                    #: 张数 1 是例外 —— 桌面端图像任务总带它,而单张就是每张图本来的样子。
+                    if key == "n" and value == 1:
+                        continue
+                    return _failed("comfyui_parameter_unbound", key)
+                if key == REFERENCE_IMAGES:
+                    if not isinstance(value, list):
+                        raise ValueError("reference_images input must be a list")
+                    if len(value) > len(binding.paths):
                         return _failed("comfyui_reference_images", "more reference images than bindings")
-                    for item, path in zip(value, binding):
-                        _set_binding(graph, path, self._upload_image(job, item))
-                elif key in _IMAGE_INPUTS:
-                    if not isinstance(binding, str):
-                        raise ValueError(f"{key} binding must be a path")
-                    _set_binding(graph, binding, self._upload_image(job, value))
+                    for item, path in zip(value, binding.paths):
+                        write(graph, path, self._upload_image(job, item))
+                elif key in IMAGE_KEYS or key == "reference_image":
+                    write(graph, binding.paths[0], self._upload_image(job, value))
                 else:
-                    if not isinstance(binding, str):
-                        raise ValueError(f"{key} binding must be a path")
-                    _set_binding(graph, binding, value)
+                    try:
+                        node_value = binding.node_value(value)
+                    except BindingError as exc:
+                        return _failed("comfyui_parameter_value", exc)
+                    write(graph, binding.paths[0], node_value)
             with httpx2.Client(transport=self._transport, timeout=60.0) as client:
                 response = client.post(
                     f"{job.base_url.rstrip('/')}/prompt",

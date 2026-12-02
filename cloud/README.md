@@ -322,6 +322,13 @@ Z-Image 是 8 步 + 4 步放大,Krea2 是 8 步 + 4 步精修。FLUX.3 Klein 没
 回的是 `artifact_ids` 列表,桌面端会把每一项都当成结果;多一个保存节点,用户那边就多收到一个文件。`load_catalog`
 在落库前数一遍,不是恰好一个就拒绝整份清单。`PreviewAny` 这类只显示文字的节点不算媒体成品。
 
+**绑定就是参数面**(ADR 0116,格式见 `src/cloud/generation/comfyui_bindings.py`):一项写成字符串是「路径,值原样写」;
+写成对象还说这一格收什么 —— 张数 `max`、时长 `min` / `max` / `default`、比例 `choices`(对外值 → 节点值,几张图共用的表放在清单顶层
+`choices` 里按名字引用)。ComfyUI 适配器从绑定推出描述符,网关在 `/gateway/v1/models` 每行的 `parameters` 里下发、收任务时在预占
+之前核对;桌面端据此只摆真能调的几项。**没绑定的输入不再被静默丢掉**:网关先拒(`parameter_not_supported`),漏到适配器的任务失败
+(`comfyui_parameter_unbound`)。改了清单要重跑 `seed-comfyui`,新绑定才进供应商配置;指向这些工作流的老模型(如 `krea2 image`)
+不用动,参数面跟着通道走。
+
 标量输入直接写入路径;图片 URL / data URI 先经 `/upload/image` 进入 ComfyUI 输入目录,再绑定返回的文件名。
 参考图多于绑定路径时任务直接失败，不会静默丢图。提交走 `/prompt`，轮询 `/history/{prompt_id}`，产物从
 `/view` 回读到 R2；排队取消只删除目标任务，运行中取消仅在队列明确显示目标任务时调用 `/interrupt`，

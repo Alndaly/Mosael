@@ -40,6 +40,13 @@ class JobContext:
 class JobAdapter(Protocol):
     name: str
 
+    def parameters(self, kind: str, upstream_model: str, config: dict[str, object]) -> dict[str, object] | None:
+        """这条通道(这个上游模型 + 供应商配置)收什么,ADR 0015 同形的描述符;说不上来回 None(ADR 0116)。
+
+        只看传进来的 `config` —— 和 `submit` 读的是同一份,「说能收」和「真的发出去」才对得上。
+        """
+        ...
+
     def submit(self, job: JobContext) -> AdapterResult: ...
 
     def poll(self, job: JobContext, provider_job_id: str) -> AdapterResult: ...

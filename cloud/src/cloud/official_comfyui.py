@@ -2,7 +2,8 @@
 
 **图在 `official_comfyui/*.json` 里,清单在 `manifest.json` 里。** 这些不是 Mosael 本机工作台的
 DAG(`app/domain/workflows`),而是 Cloud 的 ComfyUI 适配器直接提交给 `/prompt` 的 API 图:
-节点路径(如 `105:104`)和绑定键必须和 `cloud/generation/comfyui.py` 的约定一致。
+节点路径(如 `105:104`)和绑定的写法见 `cloud/generation/comfyui_bindings.py`:绑定同时就是这张图的参数面 ——
+桌面端能调哪几项、各收什么值,都由它推出来(ADR 0116)。清单顶层的 `choices` 是几张图共用的枚举表,加载时展开。
 
 种子命令是幂等的:
 - 供应商按 `--provider` / 名称 / `--base-url` 找已有的那一行,更新地址与 `workflows`,**不删**别的几段;
@@ -24,6 +25,8 @@ from sqlalchemy.orm import Session
 
 from cloud.config import CloudConfig
 from cloud.domain import catalog as catalog_domain
+from cloud.generation import comfyui_bindings
+from cloud.generation.validation import MAX_DURATION_SECONDS, MAX_IMAGES
 from cloud.models import CloudGatewayModel, CloudUpstreamChannel, CloudUpstreamProvider, now
 
 CATALOG_DIR = Path(__file__).with_name("official_comfyui")
@@ -107,7 +110,20 @@ def _require(mapping: dict[str, object], key: str, kind: type, *, what: str):
     return value
 
 
-def _workflow(key: str, raw: object, base: Path) -> OfficialWorkflow:
+def _expand_choices(bindings: dict[str, object], shared: dict[str, object], key: str) -> dict[str, object]:
+    """`"choices": "<名字>"` → 清单顶层 `choices` 里那张表。存进供应商配置的绑定因此是自包含的,适配器不认识清单。"""
+    expanded: dict[str, object] = {}
+    for name, binding in bindings.items():
+        if isinstance(binding, dict) and isinstance(binding.get("choices"), str):
+            table = shared.get(binding["choices"])
+            if not isinstance(table, dict):
+                raise SeedError(f"workflow {key}: 清单顶层没有 choices「{binding['choices']}」")
+            binding = {**binding, "choices": dict(table)}
+        expanded[name] = binding
+    return expanded
+
+
+def _workflow(key: str, raw: object, base: Path, shared: dict[str, object]) -> OfficialWorkflow:
     if not isinstance(raw, dict):
         raise SeedError(f"workflow {key}: 必须是一个对象")
     filename = _require(raw, "file", str, what=f"workflow {key}")
@@ -133,15 +149,17 @@ def _workflow(key: str, raw: object, base: Path) -> OfficialWorkflow:
         raise SeedError(
             f"workflow {key}: 必须恰好有一个媒体输出节点,用户那边才只收到一个文件;现在有 {len(outputs)} 个({names})"
         )
-    bindings = _require(raw, "bindings", dict, what=f"workflow {key}")
-    if not isinstance(bindings.get("prompt"), str):
-        raise SeedError(f"workflow {key}: 必须声明 prompt 绑定")
-    for name, path_value in bindings.items():
-        if name == "reference_images":
-            if not isinstance(path_value, list) or not all(isinstance(one, str) for one in path_value):
-                raise SeedError(f"workflow {key}: reference_images 绑定必须是路径数组")
-        elif not isinstance(path_value, str):
-            raise SeedError(f"workflow {key}: `{name}` 绑定必须是路径")
+    bindings = _expand_choices(_require(raw, "bindings", dict, what=f"workflow {key}"), shared, key)
+    try:
+        parsed = comfyui_bindings.parse(bindings)
+        parsed.check_graph(prompt)
+    except comfyui_bindings.BindingError as exc:
+        raise SeedError(f"workflow {key}: {exc}") from exc
+    #: 参数面许诺的值网关必须收得下,否则桌面端选得出、网关却拒(ADR 0116)。
+    for binding in parsed.items.values():
+        cap = {"n": MAX_IMAGES, "duration_seconds": MAX_DURATION_SECONDS}.get(binding.key)
+        if cap is not None and (binding.maximum is None or binding.maximum > cap):
+            raise SeedError(f"workflow {key}: `{binding.key}` 必须声明 max,且不超过网关上限 {cap}")
     seconds = raw.get("seconds")
     if seconds is not None and (
         isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= 3600
@@ -166,8 +184,11 @@ def load_catalog(directory: Path = CATALOG_DIR, manifest: str = MANIFEST) -> Cat
     raw_workflows = raw.get("workflows")
     if not isinstance(raw_workflows, dict) or not raw_workflows:
         raise SeedError("清单没有 workflows")
+    shared = raw.get("choices", {})
+    if not isinstance(shared, dict):
+        raise SeedError("清单顶层 choices 必须是对象")
     workflows = {
-        key: _workflow(key, value, directory)
+        key: _workflow(key, value, directory, shared)
         for key, value in raw_workflows.items()
         if isinstance(key, str) and key
     }

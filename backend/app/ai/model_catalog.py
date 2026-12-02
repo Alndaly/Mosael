@@ -56,6 +56,9 @@ class CatalogModel:
     #: MosaelCloud 的能力声明与计量分量,供 job 客户端使用;普通端点为空。
     capability: dict = field(default_factory=dict)
     price_components: dict[str, int] = field(default_factory=dict)
+    #: MosaelCloud 说这个模型收什么(ADR 0116):和内置目录同形的生成参数描述符,由 Cloud 从通道背后的工作流推出来。
+    #: None = Cloud 说不上来,按「不认识的模型」处理(ADR 0015 的兜底)。
+    parameters: dict | None = None
 
 
 #: 缓存键:(端点, 钥匙, 说哪种话)。同一个地址按两种说法问出来的是两份目录,不能互相顶替。
@@ -131,6 +134,7 @@ def parse_openai_catalog(rows: object) -> list[CatalogModel]:
                 for key, value in (pricing.get("components") or {}).items()
                 if isinstance(value, int) and not isinstance(value, bool)
             } if isinstance(pricing.get("components"), dict) else {},
+            parameters=row.get("parameters") if isinstance(row.get("parameters"), dict) else None,
         )
     return [models[key] for key in sorted(models)]
 

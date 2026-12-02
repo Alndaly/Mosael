@@ -11,6 +11,7 @@ from cloud.config import CloudConfig
 from cloud.domain import catalog, credits
 from cloud.domain.channel_keys import unseal
 from cloud.errors import CloudError
+from cloud.generation import parameters
 from cloud.generation.adapters import AdapterResult, JobAdapter, JobContext
 from cloud.generation.validation import estimated_units, normalize_job_input
 from cloud.generation.storage import ArtifactStorage
@@ -65,6 +66,10 @@ def create_job(
     missing = [unit for unit in reservation if unit not in units]
     if missing:
         raise CloudError(422, "gateway_model_price_incomplete", units=", ".join(missing))
+    #: 预占之前按参数面核对:没绑定的参数、越界的值在这里拒,而不是扣了积分再被上游吞掉(ADR 0116)。
+    descriptor = parameters.of_model(str(model.capability.get("kind") or ""), catalog.channels_in_order(db, model_id, at=at))
+    if descriptor is not None:
+        parameters.check_input(descriptor, input)
     estimate = estimated_units(reservation, input)
     missing_estimate = [unit for unit in estimate if unit not in units]
     if missing_estimate:

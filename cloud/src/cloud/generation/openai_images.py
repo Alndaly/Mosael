@@ -17,6 +17,10 @@ class OpenAIImagesAdapter:
     def __init__(self, *, transport: httpx2.BaseTransport | None = None) -> None:
         self._transport = transport
 
+    def parameters(self, kind: str, upstream_model: str, config: dict[str, object]) -> dict[str, object] | None:
+        #: 参数面依赖上游型号,硬写会伪造参数(ADR 0015);要声明时在这里按型号给(ADR 0116)。
+        return None
+
     def submit(self, job: JobContext) -> AdapterResult:
         data = job.input
         prompt = data.get("prompt")

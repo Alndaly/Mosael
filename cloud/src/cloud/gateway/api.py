@@ -32,6 +32,7 @@ from cloud.errors import CloudError
 from cloud.gateway import chat
 from cloud.gateway.deps import CurrentDevice
 from cloud.gateway.upstream import generated_text, new_client, usage_of
+from cloud.generation import parameters
 from cloud.models import CloudGatewayModel, now
 
 router = APIRouter(prefix="/gateway", tags=["gateway"])
@@ -79,6 +80,9 @@ def list_models(device: CurrentDevice, db: DbSession) -> dict[str, object]:
                 "max_output_tokens": catalog.max_output_tokens(one.model),
                 "interaction": one.model.interaction,
                 "capability": one.model.capability,
+                #: 这个生成模型收什么(ADR 0116);null = 说不上来(或是对话模型),桌面端按「不认识的模型」处理。
+                "parameters": parameters.of_model(str(one.model.capability.get("kind") or ""), one.routes)
+                if one.model.interaction == "job" else None,
                 "pricing": {
                     "prompt": _per_token(one.price.input_per_1k),
                     "completion": _per_token(one.price.output_per_1k),

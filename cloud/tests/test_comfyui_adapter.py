@@ -17,7 +17,7 @@ def _config(*, prompt_binding: str | None = "6.inputs.text", seconds: int | None
         "n": "5.inputs.batch_size",
         "aspect_ratio": "3.inputs.options.ratio",
         "first_frame": "10.inputs.image",
-        "reference_images": ["11.inputs.image", "12.inputs.image"],
+        "reference_images": {"paths": ["11.inputs.image", "12.inputs.image"]},
     }
     if prompt_binding is not None:
         bindings["prompt"] = prompt_binding
@@ -96,7 +96,7 @@ def test_submit_omits_empty_authorization_and_requires_prompt_binding():
 
     missing = adapter.submit(_context(config=_config(prompt_binding=None)))
     assert missing.status == "failed"
-    assert missing.error_code == "comfyui_prompt_binding"
+    assert missing.error_code == "comfyui_binding_invalid"
     assert len(requests) == 1
 
 
@@ -184,6 +184,65 @@ def test_submit_rejects_excess_reference_images_without_dropping_them():
     }))
     assert result.status == "failed"
     assert result.error_code == "comfyui_reference_images"
+
+
+def _accepting() -> tuple[ComfyUIAdapter, list[dict]]:
+    graphs: list[dict] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        graphs.append(json.loads(request.read())["prompt"])
+        return httpx2.Response(200, json={"prompt_id": "p"})
+
+    return ComfyUIAdapter(transport=httpx2.MockTransport(handler)), graphs
+
+
+def test_submit_fails_on_an_unbound_parameter_instead_of_dropping_it():
+    """填了比例、工作流却没接这一格:此前静默丢掉、出一张写死比例的图;现在失败并说出是哪一项(ADR 0116)。"""
+    adapter, graphs = _accepting()
+    result = adapter.submit(_context(input={"prompt": "a cat", "size": "1024x1024"}))
+    assert result.status == "failed"
+    assert result.error_code == "comfyui_parameter_unbound"
+    assert result.error_detail == "size"
+    assert graphs == []
+
+
+def test_submit_lets_a_single_image_through_without_a_count_binding():
+    adapter, graphs = _accepting()
+    config = _config()
+    del config["workflows"]["portrait"]["bindings"]["n"]
+    result = adapter.submit(_context(input={"prompt": "a cat", "n": 1}, config=config))
+    assert result.status == "pending", result.error_detail
+    assert graphs[0]["5"]["inputs"]["batch_size"] == 1
+
+
+def test_submit_translates_choices_into_node_values_and_rejects_others():
+    adapter, graphs = _accepting()
+    config = _config()
+    config["workflows"]["portrait"]["bindings"]["aspect_ratio"] = {
+        "path": "3.inputs.options.ratio", "choices": {"16:9": "16:9 (Widescreen)", "1:1": "1:1 (Square)"},
+    }
+    accepted = adapter.submit(_context(config=config))
+    rejected = adapter.submit(_context(input={"prompt": "a cat", "aspect_ratio": "5:4"}, config=config))
+
+    assert accepted.status == "pending", accepted.error_detail
+    assert graphs[0]["3"]["inputs"]["options"]["ratio"] == "16:9 (Widescreen)"
+    assert rejected.status == "failed"
+    assert rejected.error_code == "comfyui_parameter_value"
+    assert len(graphs) == 1
+
+
+def test_parameters_come_from_the_same_bindings_the_graph_is_written_with():
+    adapter = ComfyUIAdapter()
+    described = adapter.parameters("image", "portrait", _config())
+    assert described == {
+        "modes": ["text-to-image", "image-to-image"],
+        "parameter_keys": ["num_images", "aspect_ratio", "first_frame", "reference_image"],
+        "source_limits": {"first_frame": 1, "reference_image": 2},
+    }
+    assert adapter.parameters("image", "missing", _config()) is None
+    broken = _config()
+    broken["workflows"]["portrait"]["bindings"]["n"] = 5
+    assert adapter.parameters("image", "portrait", broken) is None
 
 
 def test_poll_returns_running_then_downloads_every_output_with_usage():

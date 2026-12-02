@@ -3,6 +3,18 @@
     "name": "ComfyUI 5080",
     "note": "官方 ComfyUI 工作流（RTX 5080）：Qwen Image 2.1 Turbo、Krea2 Turbo、MiniMax Music 3"
   },
+  "choices": {
+    "resolution-selector": {
+      "1:1": "1:1 (Square)",
+      "2:3": "2:3 (Portrait Photo)",
+      "3:2": "3:2 (Photo)",
+      "3:4": "3:4 (Portrait Standard)",
+      "4:3": "4:3 (Standard)",
+      "9:16": "9:16 (Portrait Widescreen)",
+      "16:9": "16:9 (Widescreen)",
+      "21:9": "21:9 (Ultrawide)"
+    }
+  },
   "models": [
     {
       "slug": "qwen-image-2-1-turbo",
@@ -62,8 +74,16 @@
       "seconds": null,
       "bindings": {
         "prompt": "5.inputs.text",
-        "n": "9.inputs.batch_size",
-        "seed": "900.inputs.value"
+        "n": {
+          "path": "9.inputs.batch_size",
+          "max": 4
+        },
+        "seed": "900.inputs.value",
+        "aspect_ratio": {
+          "path": "8.inputs.aspect_ratio",
+          "choices": "resolution-selector",
+          "default": "9:16"
+        }
       }
     },
     "krea2-turbo": {
@@ -71,8 +91,16 @@
       "seconds": null,
       "bindings": {
         "prompt": "30.inputs.value",
-        "n": "12.inputs.batch_size",
-        "seed": "900.inputs.value"
+        "n": {
+          "path": "12.inputs.batch_size",
+          "max": 4
+        },
+        "seed": "900.inputs.value",
+        "aspect_ratio": {
+          "path": "10.inputs.aspect_ratio",
+          "choices": "resolution-selector",
+          "default": "9:16"
+        }
       }
     },
     "audio-minimax-music3-5080": {
@@ -80,7 +108,12 @@
       "seconds": 120,
       "bindings": {
         "prompt": "44.inputs.caption",
-        "duration_seconds": "44.inputs.max_duration",
+        "duration_seconds": {
+          "path": "44.inputs.max_duration",
+          "min": 10,
+          "max": 60,
+          "default": 60
+        },
         "seed": "900.inputs.value"
       }
     }

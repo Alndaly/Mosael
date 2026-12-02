@@ -408,6 +408,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "The MosaelCloud relay is not set up on this deployment yet.",
         "zh": "这个部署还没有配置 MosaelCloud 官方中转。",
     },
+    "parameter_not_supported": {
+        "en": "This model does not take “{field}”. Refresh the model list in Mosael and try again.",
+        "zh": "这个模型不收「{field}」这一项。请在 Mosael 里刷新模型列表后再试。",
+    },
+    "parameter_value_invalid": {
+        "en": "This model does not accept that value for “{field}”.",
+        "zh": "这个模型的「{field}」不收这个值。",
+    },
     "gateway_model_unknown": {
         "en": "MosaelCloud does not offer that model, or it is not available right now.",
         "zh": "MosaelCloud 没有这个模型,或者它暂时不可用。",

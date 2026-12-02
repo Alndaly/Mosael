@@ -62,6 +62,8 @@ def sync(db: Session, user_id: str) -> Synced:
         if kind is not None:
             entries.append(provider_models.DeclaredModel(
                 model_id=one.id, display_name=one.name, capability_ids=[kind],
+                #: Cloud 说得出它收什么就照它的(ADR 0116),排在内置目录前面;说不上来走兜底。
+                capabilities={kind: one.parameters} if one.parameters is not None else {},
             ))
     provider_models.replace_declared_catalog(db, profile, entries, source=cloud_vendor.VENDOR)
     align_listed_pricing(

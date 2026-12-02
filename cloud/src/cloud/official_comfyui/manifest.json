@@ -3,6 +3,18 @@
     "name": "ComfyUI",
     "note": "官方 ComfyUI 工作流:音频、图片、文生视频、图生视频"
   },
+  "choices": {
+    "resolution-selector": {
+      "1:1": "1:1 (Square)",
+      "2:3": "2:3 (Portrait Photo)",
+      "3:2": "3:2 (Photo)",
+      "3:4": "3:4 (Portrait Standard)",
+      "4:3": "4:3 (Standard)",
+      "9:16": "9:16 (Portrait Widescreen)",
+      "16:9": "16:9 (Widescreen)",
+      "21:9": "21:9 (Ultrawide)"
+    }
+  },
   "models": [
     {
       "slug": "audio-minimax-music3",
@@ -147,7 +159,12 @@
       "seconds": 120,
       "bindings": {
         "prompt": "44.inputs.caption",
-        "duration_seconds": "44.inputs.max_duration"
+        "duration_seconds": {
+          "path": "44.inputs.max_duration",
+          "min": 10,
+          "max": 60,
+          "default": 60
+        }
       }
     },
     "image-flux3-klein-t2i": {
@@ -156,7 +173,15 @@
       "bindings": {
         "prompt": "18:17.inputs.value",
         "negative_prompt": "18:5.inputs.text",
-        "n": "18:6.inputs.batch_size"
+        "n": {
+          "path": "18:6.inputs.batch_size",
+          "max": 4
+        },
+        "aspect_ratio": {
+          "path": "19.inputs.aspect_ratio",
+          "choices": "resolution-selector",
+          "default": "1:1"
+        }
       }
     },
     "krea2-text-2-image": {
@@ -164,8 +189,21 @@
       "seconds": null,
       "bindings": {
         "prompt": "30.inputs.text",
-        "n": "12.inputs.batch_size",
-        "reference_images": ["32.inputs.image"]
+        "n": {
+          "path": "12.inputs.batch_size",
+          "max": 4
+        },
+        "reference_images": {
+          "paths": [
+            "32.inputs.image"
+          ],
+          "required": false
+        },
+        "aspect_ratio": {
+          "path": "10.inputs.aspect_ratio",
+          "choices": "resolution-selector",
+          "default": "9:16"
+        }
       }
     },
     "zimage-t2i": {
@@ -173,7 +211,15 @@
       "seconds": null,
       "bindings": {
         "prompt": "5.inputs.text",
-        "n": "7.inputs.batch_size"
+        "n": {
+          "path": "7.inputs.batch_size",
+          "max": 4
+        },
+        "aspect_ratio": {
+          "path": "10.inputs.aspect_ratio",
+          "choices": "resolution-selector",
+          "default": "2:3"
+        }
       }
     },
     "moss-image-t2i": {
@@ -182,7 +228,15 @@
       "bindings": {
         "prompt": "18:17.inputs.value",
         "negative_prompt": "18:5.inputs.text",
-        "n": "18:6.inputs.batch_size"
+        "n": {
+          "path": "18:6.inputs.batch_size",
+          "max": 4
+        },
+        "aspect_ratio": {
+          "path": "19.inputs.aspect_ratio",
+          "choices": "resolution-selector",
+          "default": "21:9"
+        }
       }
     },
     "qwen-image-t2i": {
@@ -190,7 +244,15 @@
       "seconds": null,
       "bindings": {
         "prompt": "5.inputs.text",
-        "n": "9.inputs.batch_size"
+        "n": {
+          "path": "9.inputs.batch_size",
+          "max": 4
+        },
+        "aspect_ratio": {
+          "path": "8.inputs.aspect_ratio",
+          "choices": "resolution-selector",
+          "default": "9:16"
+        }
       }
     },
     "qwen-image-edit": {
@@ -199,8 +261,16 @@
       "bindings": {
         "prompt": "11.inputs.prompt",
         "negative_prompt": "11.inputs.negative_prompt",
-        "reference_images": ["22.inputs.image"],
-        "n": "10.inputs.batch_size"
+        "reference_images": {
+          "paths": [
+            "22.inputs.image"
+          ],
+          "required": true
+        },
+        "n": {
+          "path": "10.inputs.batch_size",
+          "max": 4
+        }
       }
     },
     "video-minimax-h3-t2v": {
@@ -208,7 +278,17 @@
       "seconds": 5,
       "bindings": {
         "prompt": "105:104.inputs.prompt",
-        "duration_seconds": "105:111.inputs.value"
+        "duration_seconds": {
+          "path": "105:111.inputs.value",
+          "min": 5,
+          "max": 15,
+          "default": 5
+        },
+        "aspect_ratio": {
+          "path": "115.inputs.aspect_ratio",
+          "choices": "resolution-selector",
+          "default": "16:9"
+        }
       }
     },
     "video-minimax-h3-i2v": {
@@ -216,9 +296,19 @@
       "seconds": 5,
       "bindings": {
         "prompt": "105:104.inputs.prompt",
-        "duration_seconds": "105:111.inputs.value",
+        "duration_seconds": {
+          "path": "105:111.inputs.value",
+          "min": 5,
+          "max": 15,
+          "default": 5
+        },
         "first_frame": "127.inputs.image",
-        "last_frame": "128.inputs.image"
+        "last_frame": "128.inputs.image",
+        "aspect_ratio": {
+          "path": "115.inputs.aspect_ratio",
+          "choices": "resolution-selector",
+          "default": "2:3"
+        }
       }
     }
   }

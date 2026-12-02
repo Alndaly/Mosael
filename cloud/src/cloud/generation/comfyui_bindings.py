@@ -1,0 +1,210 @@
+"""ComfyUI 工作流的绑定:一张图能收哪几个输入、各写到哪一格、收什么值(ADR 0116)。
+
+绑定是这张工作流**参数面的唯一来源**:清单加载用它校验图、适配器用它写图、也用它推出给桌面端的描述符。
+三件事读同一份解析结果,所以「说能收」和「真的写进图」对不上的情况在结构上不存在。
+
+绑定的两种写法:
+
+- 字符串:一条路径,值原样写进去(`"30.inputs.text"`)。
+- 对象:`path`(参考图是 `paths`)加上这一格收什么 —— 张数 `max`、时长 `min` / `max`、枚举 `choices`(对外值 → 节点值)、
+  `default`;参考图可以 `required`。
+
+路径是 `<节点 id>.inputs.<输入名>[.<子键>…]`。
+"""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+#: 写的是图片:适配器先把 URL / data URI 传进 ComfyUI,再把返回的文件名写进这一格。
+IMAGE_KEYS = frozenset({"first_frame", "last_frame", "image"})
+REFERENCE_IMAGES = "reference_images"
+#: 能带取值约束的键,和各自允许的约束。其余键只收字符串路径。
+_CONSTRAINTS: dict[str, frozenset[str]] = {
+    "n": frozenset({"max"}),
+    "duration_seconds": frozenset({"min", "max", "default"}),
+    "aspect_ratio": frozenset({"choices", "default"}),
+}
+#: 素材角色(描述符里的名字)。参考图在任务输入里叫 `reference_images`,在描述符里叫 `reference_image`。
+_SOURCE_ROLES = {REFERENCE_IMAGES: "reference_image", "first_frame": "first_frame", "last_frame": "last_frame"}
+#: 不进描述符的:提示词必有;种子由 Cloud 每次随机,桌面端不发。
+_UNDECLARED = frozenset({"prompt", "seed"})
+
+
+class BindingError(ValueError):
+    """绑定写得不对,或和图对不上。清单加载时抛,整份清单不落库。"""
+
+
+@dataclass(frozen=True)
+class Binding:
+    key: str
+    paths: tuple[str, ...]
+    minimum: int | None = None
+    maximum: int | None = None
+    #: 对外值 → 节点值。空 = 不限取值,原样写。
+    choices: Mapping[str, object] = field(default_factory=dict)
+    default: object = None
+    required: bool = False
+
+    def node_value(self, value: object) -> object:
+        """对外值 → 写进图的值。枚举外的值抛 `BindingError`(适配器据此让任务失败,不静默换成别的)。"""
+        if not self.choices:
+            return value
+        if not isinstance(value, str) or value not in self.choices:
+            raise BindingError(f"`{self.key}` 不收 {value!r}")
+        return self.choices[value]
+
+
+@dataclass(frozen=True)
+class Bindings:
+    items: Mapping[str, Binding]
+
+    def get(self, key: str) -> Binding | None:
+        return self.items.get(key)
+
+    def check_graph(self, graph: Mapping[str, Any]) -> None:
+        """每条路径在这张 API 图里都解析得到。此前只在运行时写图那一刻才发现。"""
+        for binding in self.items.values():
+            for path in binding.paths:
+                _resolve_parent(graph, path)
+
+    def descriptor(self, kind: str) -> dict[str, object]:
+        """推给桌面端的参数描述符(ADR 0015 的形状)。**没绑定的就不声明。**"""
+        keys: list[str] = []
+        described: dict[str, object] = {}
+        limits: dict[str, int] = {}
+        required: list[list[str]] = []
+        for key, binding in self.items.items():
+            if key in _UNDECLARED:
+                continue
+            if key in _SOURCE_ROLES:
+                role = _SOURCE_ROLES[key]
+                keys.append(role)
+                limits[role] = len(binding.paths)
+                if binding.required:
+                    required.append([role])
+                continue
+            name = "num_images" if key == "n" else key
+            keys.append(name)
+            if key == "n" and binding.maximum is not None:
+                described["max_num_images"] = binding.maximum
+            elif key == "duration_seconds":
+                if binding.minimum is not None:
+                    described["min_duration_seconds"] = binding.minimum
+                if binding.maximum is not None:
+                    described["max_duration_seconds"] = binding.maximum
+                if binding.default is not None:
+                    described["default_duration_seconds"] = binding.default
+            elif key == "aspect_ratio" and binding.choices:
+                described["aspect_ratios"] = list(binding.choices)
+                if binding.default is not None:
+                    described["default_aspect_ratio"] = binding.default
+        descriptor: dict[str, object] = {"modes": _modes(kind, limits, required), "parameter_keys": keys, **described}
+        if limits:
+            descriptor["source_limits"] = limits
+        if required:
+            descriptor["requires_source"] = required
+        return descriptor
+
+
+def _modes(kind: str, limits: Mapping[str, int], required: list[list[str]]) -> list[str]:
+    if kind == "image":
+        if "reference_image" not in limits:
+            return ["text-to-image"]
+        return ["image-to-image"] if ["reference_image"] in required else ["text-to-image", "image-to-image"]
+    if kind == "video":
+        return ["text-to-video", "image-to-video"] if "first_frame" in limits else ["text-to-video"]
+    return [f"text-to-{kind}"]
+
+
+def parse(raw: object) -> Bindings:
+    """清单 / 供应商配置里的 `bindings` → `Bindings`。格式不对抛 `BindingError`。"""
+    if not isinstance(raw, Mapping):
+        raise BindingError("bindings 必须是对象")
+    if not isinstance(raw.get("prompt"), str):
+        raise BindingError("必须声明 prompt 绑定")
+    return Bindings({str(key): _binding(str(key), value) for key, value in raw.items()})
+
+
+def _binding(key: str, raw: object) -> Binding:
+    if isinstance(raw, str):
+        if key == REFERENCE_IMAGES:
+            raise BindingError("reference_images 绑定必须写 paths")
+        return Binding(key=key, paths=(_path(key, raw),))
+    if key == REFERENCE_IMAGES and isinstance(raw, list):
+        raise BindingError("reference_images 绑定要写成 {\"paths\": [...]}")
+    if not isinstance(raw, Mapping):
+        raise BindingError(f"`{key}` 绑定必须是路径或对象")
+    if key == REFERENCE_IMAGES:
+        paths = raw.get("paths")
+        if not isinstance(paths, list) or not paths:
+            raise BindingError("reference_images 绑定的 paths 必须是非空路径数组")
+        extra = set(raw) - {"paths", "required"}
+        if extra:
+            raise BindingError(f"reference_images 绑定不认识 {', '.join(sorted(extra))}")
+        required = raw.get("required", False)
+        if not isinstance(required, bool):
+            raise BindingError("reference_images 的 required 必须是布尔值")
+        return Binding(key=key, paths=tuple(_path(key, one) for one in paths), required=required)
+    allowed = _CONSTRAINTS.get(key)
+    if allowed is None:
+        raise BindingError(f"`{key}` 只能写成路径字符串")
+    extra = set(raw) - allowed - {"path"}
+    if extra:
+        raise BindingError(f"`{key}` 绑定不认识 {', '.join(sorted(extra))}")
+    path = _path(key, raw.get("path"))
+    minimum = _positive(key, "min", raw.get("min"))
+    maximum = _positive(key, "max", raw.get("max"))
+    if minimum is not None and maximum is not None and minimum > maximum:
+        raise BindingError(f"`{key}` 的 min 大于 max")
+    choices = raw.get("choices", {})
+    if not isinstance(choices, Mapping) or ("choices" in raw and not choices) or not all(
+        isinstance(name, str) and name for name in choices
+    ):
+        raise BindingError(f"`{key}` 的 choices 必须是非空的「对外值 → 节点值」表")
+    default = raw.get("default")
+    if default is not None:
+        if choices and default not in choices:
+            raise BindingError(f"`{key}` 的 default 不在 choices 里")
+        if minimum is not None or maximum is not None:
+            number = _positive(key, "default", default)
+            if (minimum is not None and number < minimum) or (maximum is not None and number > maximum):
+                raise BindingError(f"`{key}` 的 default 不在区间里")
+    return Binding(key=key, paths=(path,), minimum=minimum, maximum=maximum, choices=dict(choices), default=default)
+
+
+def _path(key: str, value: object) -> str:
+    if not isinstance(value, str):
+        raise BindingError(f"`{key}` 的路径必须是字符串")
+    parts = value.split(".")
+    if len(parts) < 3 or any(not part for part in parts) or parts[1] != "inputs":
+        raise BindingError(f"`{key}` 的路径不合法: {value}")
+    return value
+
+
+def _positive(key: str, name: str, value: object) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise BindingError(f"`{key}` 的 {name} 必须是正整数")
+    return value
+
+
+def _resolve_parent(graph: Mapping[str, Any], path: str) -> dict[str, Any]:
+    parts = path.split(".")
+    current: Any = graph
+    for part in parts[:-1]:
+        current = current.get(part) if isinstance(current, Mapping) else None
+        if not isinstance(current, dict):
+            raise BindingError(f"绑定在图里找不到: {path}")
+    if parts[-1] not in current:
+        raise BindingError(f"绑定在图里找不到: {path}")
+    return current
+
+
+def write(graph: dict[str, Any], path: str, value: object) -> None:
+    """把值写进图里那一格(那一格必须已经在图里)。"""
+    _resolve_parent(graph, path)[path.split(".")[-1]] = copy.deepcopy(value)

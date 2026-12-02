@@ -203,6 +203,8 @@ def cool_down(channel: CloudUpstreamChannel, *, at: datetime) -> None:
 class ListedModel:
     model: CloudGatewayModel
     price: CloudModelPrice
+    #: 此刻可试的通道(和任务路由同一个顺序);参数面由它们背后的适配器说(ADR 0116)。
+    routes: list[RoutedChannel]
 
 
 def listed_models(db: Session, *, at: datetime) -> list[ListedModel]:
@@ -215,9 +217,10 @@ def listed_models(db: Session, *, at: datetime) -> list[ListedModel]:
     ).all()
     for model in models:
         price = current_price(db, model.id, at=at)
-        if price is None or not channels_in_order(db, model.id, at=at):
+        routes = channels_in_order(db, model.id, at=at) if price is not None else []
+        if price is None or not routes:
             continue
-        listed.append(ListedModel(model=model, price=price))
+        listed.append(ListedModel(model=model, price=price, routes=routes))
     return listed
 
 

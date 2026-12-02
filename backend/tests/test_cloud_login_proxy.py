@@ -828,6 +828,31 @@ def test_gateway_job_models_become_generation_capabilities_with_component_prices
     ]
 
 
+def test_gateway_parameters_become_the_cloud_models_generation_descriptor(cloud: FakeCloud) -> None:
+    """Cloud 说得出这个模型收什么(ADR 0116),桌面就照它摆参数:比例是下拉、不摆尺寸;说不上来的照旧走兜底。"""
+    described = {"modes": ["text-to-image"], "parameter_keys": ["num_images", "aspect_ratio"],
+                 "max_num_images": 4, "aspect_ratios": ["9:16", "16:9"], "default_aspect_ratio": "9:16"}
+    models = {"object": "list", "data": [
+        {"id": "krea2", "object": "model", "name": "Krea2", "interaction": "job",
+         "capability": {"kind": "image", "reservation": {"image": 1}}, "parameters": described,
+         "pricing": {"currency": "CREDITS", "components": {"image": 2}}},
+        {"id": "other", "object": "model", "name": "Other", "interaction": "job",
+         "capability": {"kind": "image", "reservation": {"image": 1}}, "parameters": None,
+         "pricing": {"currency": "CREDITS", "components": {"image": 2}}},
+    ]}
+    client = fresh_client()
+    queue_successful_login(cloud, models=models)
+    assert client.post("/api/cloud/v1/login", json={"email": EMAIL, "password": PASSWORD}).status_code == 200
+
+    options = {one["model"]: one for one in client.get("/api/generation/options?kind=image").json()
+               if one["model"] in {"krea2", "other"}}
+    assert options["krea2"]["capabilities"]["aspect_ratios"] == ["9:16", "16:9"]
+    assert options["krea2"]["capabilities"]["parameter_keys"] == ["num_images", "aspect_ratio"]
+    assert options["krea2"]["capabilities_known"] is True
+    #: 说不上来的那个仍是「知道能发、不知道收什么」(ADR 0015),不是被冒充成 krea2 的样子
+    assert "aspect_ratios" not in options["other"]["capabilities"]
+
+
 def test_mosael_cloud_job_adapter_submits_polls_and_downloads(tmp_path, monkeypatch) -> None:
     import httpx
     from app.ai.providers.adapters.mosael_cloud import jobs as jobs_module
