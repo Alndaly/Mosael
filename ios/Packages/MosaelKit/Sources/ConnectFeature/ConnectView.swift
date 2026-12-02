@@ -27,29 +27,37 @@ public struct ConnectView: View {
 
     public init() {}
 
+    /// 一屏分上下两块:品牌在上三分之一,这一步要做的事(主按钮、输入)贴在下面、拇指够得着的地方 ——
+    /// 不再全挤在屏幕上半截、下面空一大片。品牌下面的空白是上面的两倍(两个弹簧);屏幕不够高(小屏、键盘弹起)时
+    /// 空白先收,再滚动。
     public var body: some View {
-        ScrollView {
-            VStack(spacing: 28) {
-                header
-                    .padding(.top, 64)
-                Group {
-                    switch session.phase {
-                    case .welcome, .signedIn: welcome
-                    case .enteringServer: serverStep
-                    case let .signingIn(server): signInStep(server)
-                    case let .cloudSignIn(cloud): cloudStep(cloud)
-                    case .cloudCode: codeStep
-                    case let .choosingHost(signedIn): hostStep(signedIn)
-                    case let .pairing(hostName, code): pairingStep(hostName: hostName, code: code)
-                    case let .joining(hostName): joiningStep(hostName: hostName)
+        GeometryReader { screen in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Spacer(minLength: Spacing.section)
+                    header
+                    Spacer(minLength: Spacing.section)
+                    Spacer(minLength: 0)
+                    Group {
+                        switch session.phase {
+                        case .welcome, .signedIn: welcome
+                        case .enteringServer: serverStep
+                        case let .signingIn(server): signInStep(server)
+                        case let .cloudSignIn(cloud): cloudStep(cloud)
+                        case .cloudCode: codeStep
+                        case let .choosingHost(signedIn): hostStep(signedIn)
+                        case let .pairing(hostName, code): pairingStep(hostName: hostName, code: code)
+                        case let .joining(hostName): joiningStep(hostName: hostName)
+                        }
                     }
+                    .transition(.opacity.combined(with: .move(edge: .trailing)))
                 }
-                .transition(.opacity.combined(with: .move(edge: .trailing)))
+                .padding(.horizontal, 24)
+                .padding(.bottom, Spacing.section)
+                .frame(maxWidth: 520, minHeight: screen.size.height)
+                .frame(maxWidth: .infinity)
+                .dismissesKeyboardOnBackgroundTap()
             }
-            .padding(.horizontal, 24)
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
-            .dismissesKeyboardOnBackgroundTap()
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color(.systemGroupedBackground))
