@@ -150,8 +150,8 @@ public final class SessionStore {
                                     deviceKey: .generate(), deviceName: deviceName)
         do {
             try await enter(link) { connection in
-                try await connection.pair { code in
-                    Task { @MainActor [weak self] in self?.phase = .pairing(hostName: host.name, code: code) }
+                try await connection.pair { [weak self] code in
+                    Task { @MainActor in self?.phase = .pairing(hostName: host.name, code: code) }
                 }
             }
         } catch {

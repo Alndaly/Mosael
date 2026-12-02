@@ -56,6 +56,18 @@ CLOUD_APNS_TOPIC=dev.mosael.ios
 
 不配时手机照样能登记令牌,事件只记一行日志。开发版 App 的令牌走 sandbox、正式版走 production,由手机登记时报上来。
 
+## 打洞直连(STUN)
+
+设备互连第 5 步(ADR 0115):手机和电脑不在同一个网里时,先各自问一次「我从外面看是哪个地址」,经控制通道交换一次,再直接打洞连上,
+打不穿才走中转。**Cloud 自己答 STUN**(不借第三方),在 lifespan 里开一个 UDP 口:
+
+```bash
+CLOUD_STUN_PORT=3478          # 0 = 不打洞,手机和电脑只走局域网和中转
+CLOUD_STUN_ADDRESS=           # 告诉设备去哪儿问;默认取 CLOUD_PUBLIC_URL 的主机名 + 端口。前面套了 CDN / 只代理 HTTP 时写明直达这台机器的地址
+```
+
+部署要放行 `3478/udp`(nginx 不经手,UDP 直接到容器)。口被占时只记一行警告,`GET /remote/traversal` 回 `null`,打洞随之关掉。
+
 ## 对象存储(Cloudflare R2)
 
 生产把输入素材和生成结果放 R2,用户上传拿**预签名 URL 直传**,Cloud 只签发/重定向,

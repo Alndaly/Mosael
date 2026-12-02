@@ -1,7 +1,7 @@
 """一条远程通道(ADR 0115 §3–§4):Noise 握手、放行、远程会话、把通道里的请求交给本进程的 API。
 
-**不管字节从哪条路来**:经 Cloud 中转(`relay.py`)和局域网直连(`lan.py`)拿到的都是一条 WebSocket,
-交给同一个 `Channel`;两条路不同的只有「谁能进来」,由各自的 `Gate` 决定。
+**不管字节从哪条路来**:经 Cloud 中转(`relay.py`)、局域网直连(`lan.py`)、打洞直连(`punch.py`)拿到的都是一条
+`Pipe`,交给同一个 `Channel`;几条路不同的只有「谁能进来」,由各自的 `Gate` 决定。
 
 **请求不出进程**:通道里的每条请求直接按 ASGI 调用交给后端自己的应用(和 uvicorn 调它是同一个入口),
 中间件、鉴权、权限一条不少;不走回环 HTTP,也就没有一条「本机回连」需要在出站闸上开口子,流式响应(SSE)天然就是流式。
@@ -21,15 +21,13 @@ from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import unquote
 
-from websockets.asyncio.connection import Connection
-from websockets.exceptions import ConnectionClosed
-
 from app.core.config import settings
 from app.core.noise import MAX_MESSAGE, KeyPair, NoiseError, Responder, Transport, pairing_code
 from app.core.security import mint_remote_session, revoke_session
 from app.core.unit_of_work import unit_of_work
 from app.domain.remote_access import host
 from app.domain.remote_access.frames import MAX_PAYLOAD, Frame, FrameError, FrameType, json_frame
+from app.domain.remote_access.pipe import Pipe, PipeClosed
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +37,7 @@ CLOSE_TIMEOUT = 4408
 CLOSE_PROTOCOL = 4400
 CLOSE_REVOKED = 4410
 
-#: 一条 WebSocket 消息的上限:一条 Noise 消息再留一点余量。**不开 permessage-deflate**(`compression=None`):
+#: 一条 WebSocket 消息的上限(中转、局域网口):一条 Noise 消息再留一点余量。**不开 permessage-deflate**(`compression=None`):
 #: 密文是随机字节,压不动,压缩反而让满帧变大、越过上限被对面以 1009 关掉(实测:65535 字节的帧压成 65698)。
 SOCKET_MAX_SIZE = MAX_MESSAGE + 1024
 
@@ -114,45 +112,46 @@ class Gate(Protocol):
 class Channel:
     """一条通道。`close()` 给撤销设备用:立刻断开,远程会话随之撤掉。"""
 
-    def __init__(self, app: AsgiApp, socket: Connection, gate: Gate) -> None:
+    def __init__(self, app: AsgiApp, pipe: Pipe, gate: Gate) -> None:
         self._app = app
-        self._socket = socket
+        self._pipe = pipe
         self._gate = gate
         self.user_id: str | None = None
         self.device_id: str | None = None
 
     async def close(self, code: int) -> None:
-        with contextlib.suppress(ConnectionClosed, OSError):
-            await self._socket.close(code)
+        await self._pipe.close(code)
 
     async def serve(self) -> None:
-        socket = self._socket
+        pipe = self._pipe
         try:
-            first = await asyncio.wait_for(socket.recv(), FIRST_MESSAGE_TIMEOUT)
+            first = await asyncio.wait_for(pipe.recv(), FIRST_MESSAGE_TIMEOUT)
         except TimeoutError:
-            await socket.close(CLOSE_TIMEOUT)
+            await pipe.close(CLOSE_TIMEOUT)
             return
-        if not isinstance(first, bytes):
-            await socket.close(CLOSE_PROTOCOL)
+        except PipeClosed:
             return
         candidates = await asyncio.to_thread(self._gate.candidates)
         opened = _read_first(first, candidates)
         if opened is None:
-            await socket.close(CLOSE_PROTOCOL)
+            await pipe.close(CLOSE_PROTOCOL)
             return
         knock, responder = opened
         self.user_id = knock.user_id
         try:
             device_id = await self._gate.admit(knock)
         except Refused as refused:
-            await socket.close(refused.code)
+            await pipe.close(refused.code)
             return
         self.device_id = device_id
         reply, transport = responder.write_message(b"")
-        await socket.send(reply)
+        try:
+            await pipe.send(reply)
+        except PipeClosed:
+            return
         token = await asyncio.to_thread(_open_session, knock.user_id, device_id)
         try:
-            await _Mux(self._app, socket, transport, token).run()
+            await _Mux(self._app, pipe, transport, token).run()
         finally:
             await asyncio.to_thread(_close_session, token)
 
@@ -207,9 +206,9 @@ class Channels:
 class _Mux:
     """通道里的多路复用:按流号把帧拼成一条条 ASGI 请求,把响应切回帧。"""
 
-    def __init__(self, app: AsgiApp, socket: Connection, transport: Transport, token: str) -> None:
+    def __init__(self, app: AsgiApp, pipe: Pipe, transport: Transport, token: str) -> None:
         self._app = app
-        self._socket = socket
+        self._pipe = pipe
         self._transport = transport
         self._token = token
         self._send_lock = asyncio.Lock()
@@ -219,16 +218,15 @@ class _Mux:
 
     async def run(self) -> None:
         try:
-            async for message in self._socket:
-                if not isinstance(message, bytes):
-                    continue
+            while True:
+                message = await self._pipe.recv()
                 try:
                     frame = Frame.decode(self._transport.decrypt(message))
                     self._accept(frame)
                 except (NoiseError, FrameError):
-                    await self._socket.close(CLOSE_PROTOCOL)
+                    await self._pipe.close(CLOSE_PROTOCOL)
                     return
-        except ConnectionClosed:
+        except PipeClosed:
             pass
         finally:
             for task in self._tasks.values():
@@ -260,7 +258,7 @@ class _Mux:
     async def _send(self, frame: Frame) -> None:
         #: 加密和发送必须在同一把锁里:Noise 的计数器按发出的顺序走,两条流交错加密会让对面解不开。
         async with self._send_lock:
-            await self._socket.send(self._transport.encrypt(frame.encode()))
+            await self._pipe.send(self._transport.encrypt(frame.encode()))
 
     async def _dispatch(self, stream: int, head: dict, body: asyncio.Queue[bytes | None]) -> None:
         try:
@@ -268,11 +266,11 @@ class _Mux:
                 await self._call_app(stream, head, body)
         except asyncio.CancelledError:
             raise
-        except ConnectionClosed:
+        except PipeClosed:
             pass
         except Exception:  # noqa: BLE001 —— 一条请求的意外不该拖垮整条通道;告诉设备这条流断了
             logger.exception("remote request on stream %d failed", stream)
-            with contextlib.suppress(ConnectionClosed):
+            with contextlib.suppress(PipeClosed):
                 await self._send(json_frame(FrameType.RESET, stream, {"reason": "internal_error"}))
         finally:
             self._bodies.pop(stream, None)

@@ -1,4 +1,4 @@
-"""设备互连的信令与转发(ADR 0115):主机的控制通道、一条条中转的配对与对接。
+"""设备互连的信令与转发(ADR 0115):主机的控制通道、一条条中转的配对与对接、打洞时的候选地址交换。
 
 **进程内**:Cloud 现在是单进程 uvicorn(`deploy/cloud/Dockerfile`),主机的控制连接和等待配对的中转都在这一个进程里。
 要多进程时换成共享总线(Redis pub/sub 之类),`RelayHub` 的方法签名不变。
@@ -29,6 +29,12 @@ CLOSE_UNAUTHORIZED = 4401
 
 #: 主机收到「有设备要连」之后,这么久内没接上就算超时。等「允许」发生在接上之后(握手里),不占这段时间。
 HOST_JOIN_TIMEOUT_SECONDS = 20.0
+#: 主机收到「打洞」之后,这么久内没交回自己的候选就算了:手机去走中转。主机要先问一次 STUN(≤ 0.8 秒)。
+PUNCH_ANSWER_TIMEOUT_SECONDS = 3.0
+
+
+class PunchTimedOut(Exception):
+    """主机在线,但没按时交回候选地址。"""
 
 
 @dataclass
@@ -43,6 +49,8 @@ class RelayHub:
     def __init__(self) -> None:
         self._hosts: dict[str, WebSocket] = {}
         self._relays: dict[str, _Relay] = {}
+        #: 等主机答的打洞:会话号 → (主机, 答案)。
+        self._punches: dict[str, tuple[str, asyncio.Future[list[str]]]] = {}
 
     # ------------------------------------------------------------ 控制通道
 
@@ -59,6 +67,34 @@ class RelayHub:
 
     def online(self, host_id: str) -> bool:
         return host_id in self._hosts
+
+    # ------------------------------------------------------------ 打洞
+
+    async def punch(self, host_id: str, device: dict[str, str], candidates: list[str]) -> list[str] | None:
+        """把设备的候选地址递给主机,等它交回自己的。主机不在线回 None;没按时答抛 `PunchTimedOut`。
+
+        Cloud 只递这两张纸条:之后两头直接打洞,通道里的字节不经过这里。"""
+        control = self._hosts.get(host_id)
+        if control is None:
+            return None
+        session = secrets.token_urlsafe(18)
+        answer: asyncio.Future[list[str]] = asyncio.get_running_loop().create_future()
+        self._punches[session] = (host_id, answer)
+        try:
+            await control.send_json({"type": "punch", "session": session, "device": device, "candidates": candidates})
+            return await asyncio.wait_for(answer, PUNCH_ANSWER_TIMEOUT_SECONDS)
+        except (RuntimeError, WebSocketDisconnect):
+            return None
+        except TimeoutError as error:
+            raise PunchTimedOut from error
+        finally:
+            self._punches.pop(session, None)
+
+    def answer_punch(self, host_id: str, session: str, candidates: list[str]) -> None:
+        """主机在控制通道上交回的候选。会话号不是问这台主机的、或已经过期,不理。"""
+        waiting = self._punches.get(session)
+        if waiting is not None and waiting[0] == host_id and not waiting[1].done():
+            waiting[1].set_result(candidates)
 
     # ------------------------------------------------------------ 中转
 

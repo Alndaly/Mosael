@@ -1,6 +1,6 @@
 # 0115 — 同一个 MosaelCloud 账号下的设备互相连接:账号绑定、端到端加密、直连优先、中转兜底
 
-- 状态:已采纳 —— 2026-12-02,待拍板四条均按推荐(见文末);第 1、2 步已实现(见「实现」)
+- 状态:已采纳 —— 2026-12-02,待拍板四条均按推荐(见文末);第 1–5 步已实现(见「实现」)
 - 日期:2026-12-02
 - 相关:ADR 0114 §2(iOS 怎么连到「我的 Mosael」)、ADR 0088(MosaelCloud 登录与设备令牌;那里的「中转」是模型接口的中转)、
   `backend/app/domain/cloud_binding.py`、`cloud/src/cloud/domain/device_tokens.py`
@@ -180,24 +180,70 @@ Bonjour 不走一遍服务解析:主机本机的 mDNS 守护进程只在回环�
 进度更新优先级 5、结束那一下 10(带 `dismissal-date` 30 秒),推完 end 删掉那枚活动令牌。APNs 说令牌失效(410、BadDeviceToken、
 Unregistered…)就删。没配 APNs 密钥的部署只记日志。
 
+## 协议(第 5 步:打洞直连)
+
+不在同一个网里、两头又都在 NAT 后面时,先试着打一个 UDP 洞直接连上,打不穿再走中转。打穿了的通道不经 Cloud、不吃中转额度,
+大文件(照片上传、成片下载)从此不绕一圈。**只给登录着 Cloud 的会话**:候选地址要靠控制通道交换。
+
+**问自己在外面长什么样(STUN)**:Cloud 自己在 UDP `3478`(`CLOUD_STUN_PORT`;`0` = 关掉打洞)上答 RFC 5389 的 Binding 请求,
+不借第三方 STUN 服务 —— 不让谁顺手记下每台设备的公网地址。两头都经 `GET /remote/traversal` 拿到该问的地址
+(`{"stun": "host:port"}`,关掉时是 `null`;默认取 `CLOUD_PUBLIC_URL` 的主机名,前面套了 CDN 时用 `CLOUD_STUN_ADDRESS` 写明)。
+
+**打洞口**:主机在开着远程访问时另开一个 UDP 口(`0.0.0.0:47615`,`MOSAEL_REMOTE_PUNCH_PORT`;被占就退到系统分配的),
+**同一个口**上做三件事,按每个数据报的第一个字节分(RFC 7983 的分法):
+
+| 第一个字节 | 是什么 | 怎么办 |
+| --- | --- | --- |
+| `0x00–0x03` 且第 4–8 字节是 STUN 魔数 | STUN 回复 | 交给正在等的那次询问 |
+| 第二高位(`0x40`)置位 | QUIC 包 | 交给 QUIC 服务端 |
+| 其余 | 打洞包(`00 00 "mosael-punch"`)、噪声 | 丢掉 |
+
+问 STUN 必须用这个口自己:NAT 给「这个口 → STUN」开的映射,就是之后给手机的那个公网地址。
+
+**交换候选地址**(手机 → Cloud → 主机,一来一回):
+
+1. 手机从自己的 UDP 口问一次 STUN(最多 0.8 秒;问不到就只报本机地址),`POST /remote/punch/{host_id}` `{"candidates": ["ip:端口", …]}`;
+2. Cloud 经控制通道转给主机 `{"type": "punch", "session", "candidates"}`;
+3. 主机从打洞口重新问一次 STUN(顺便把 NAT 映射续上),在控制通道上答 `{"type": "punch", "session", "candidates": [公网地址, 局域网地址…]}`,
+   **随即**每 100 毫秒朝手机的每个候选发一个打洞包,发 3 秒 —— 这一下在主机的 NAT 上给手机开了门;
+4. Cloud 把主机的候选回给手机(主机 3 秒没答 → 504、不在线 → 404、关掉打洞 → 409);
+5. 手机从**同一个 UDP 口**朝主机的每个候选各起一条 QUIC,谁先握上手用谁;QUIC 的 Initial 包重发本身就在手机的 NAT 上开门。
+
+候选最多 8 条,只收 IPv4 `ip:端口`。Cloud 不记、不转发通道里的任何字节 —— 它只在中间递了两张写着地址的纸条。
+
+**QUIC 上跑什么**:ALPN `mosael-remote/1`,手机开一条双向流,里面一条接一条是 `[长度 2 字节大端][Noise 消息]` —— 和 WebSocket
+里的一帧一一对应,握手、多路复用、远程会话**完全同一套**。关闭码不靠 QUIC 的应用错误码(两边的库读法不一),在流里带:
+长度写 0、后面跟 2 字节关闭码,然后收尾。空闲 60 秒断开,每 15 秒一个保活(NAT 映射通常一两分钟就过期)。
+
+主机每次启动现生成一张自签的 P-256 证书,**手机不验它**:QUIC 的 TLS 在这里只为满足协议,两头是谁由里面的 Noise 认。
+
+**打洞这条路上谁能进来**:和局域网口同一条规则(`DirectGate`)—— 只放行认得的公钥(或带有效扫码口令的),**从不弹「允许」**。
+第一次连接的那一下「允许」仍只在中转上问:手机在打洞路上收到 4403 就退到中转。
+
+**选路**:局域网和打洞**同时**起跑(局域网 3 秒、打洞 4 秒),谁先握上手用谁;都不成(或都被拒)才走中转。最坏情况比只试局域网多等 1 秒。
+「我的」页把这条路写成「点对点直连」。
+
+**打不穿的时候**:两头至少一头是对称 NAT(很多蜂窝网络的运营商级 NAT 就是)、或者 UDP 被防火墙拦了 —— 这时只能中转,
+这一步不尝试端口预测之类的花招。
+
 ## 实施顺序
 
 1. **主机登记 + 控制通道 + 手机登录 Cloud、列主机**(后端 `remote_access`、Cloud 主机目录、iOS 登录 Cloud)。
 2. **第一次连接的确认 + 远程设备会话 + 中转通道**:到这一步任何网络下都能用,是第一个可交付的版本。
 3. **局域网直连 + 扫码兜底**:同一 Wi‑Fi 时自动走直连;没有账号的人也能用。
 4. **推送**(实时活动后台更新、任务通知)。
-5. **打洞直连**:只在真有大文件传输的延迟 / 流量痛点时做。
+5. **打洞直连**:不在同一个网里时也直连(照片上传、成片下载不再绕 Cloud、不吃中转额度);打不穿回到中转。
 
 ## 实现
 
 | 层 | 位置 |
 | --- | --- |
 | 握手 | `backend/app/core/noise.py`、`ios/…/MosaelCore/Noise.swift`,对同一组向量 `backend/tests/fixtures/noise_ik_vector.json` |
-| Cloud | `cloud/src/cloud/domain/remote_hosts.py`(目录、额度)、`cloud/src/cloud/remote/hub.py`(控制通道、中转)、`cloud/src/cloud/api/remote.py` |
-| 主机 | `backend/app/domain/remote_access/`:`channel`(一条通道,不管字节从哪条路来 —— 握手、按 `Gate` 放行、远程会话、ASGI 分发)、`relay`(中转那条路与它的放行规则)、`lan`(局域网口、Bonjour 宣告与它的放行规则)、`pairing`(扫码口令)、`approvals`、`host`、`runtime`、`frames`;`/api/remote-access`(含 `POST /pairing`) |
+| Cloud | `cloud/src/cloud/domain/remote_hosts.py`(目录、额度)、`cloud/src/cloud/remote/hub.py`(控制通道、中转、打洞的候选交换)、`cloud/src/cloud/remote/stun.py`(STUN 应答,lifespan 里开)、`cloud/src/cloud/api/remote.py`(含 `GET /traversal`、`POST /punch/{host}`) |
+| 主机 | `backend/app/domain/remote_access/`:`channel`(一条通道,不管字节从哪条路来 —— 握手、按 `Gate` 放行、远程会话、ASGI 分发)、`pipe`(`Channel` 只认的「消息管子」与 WebSocket 那一种)、`relay`(中转那条路与它的放行规则)、`lan`(局域网口、Bonjour 宣告)、`punch`(打洞口:STUN、打洞包、QUIC 一个口分拣;`QuicPipe`)、`direct`(局域网与打洞共用的放行规则 `DirectGate`)、`pairing`(扫码口令)、`approvals`、`host`、`runtime`、`frames`;`/api/remote-access`(含 `POST /pairing`) |
 | 桌面界面 | 设置「连接手机」:`frontend/src/features/settings/RemoteAccessSection.tsx`(开关、二维码、已连接的设备)、`frontend/src/features/remoteAccess/RemoteApprovalHost.tsx` |
 | 推送 | 主机 `remote_access/notify.py`(flush 钩子、事件与两种语言的文案)、`runtime`(节流、确认卡宽限、经控制连接发);Cloud `domain/push_tokens.py`(令牌)、`remote/push.py`(事件 → 推送)、`remote/apns.py`(APNs 发送,`CLOUD_APNS_*`);手机 `MosaelCore/PushCenter`(权限、APNs 令牌、登记)、`MeFeature/LiveActivityPublisher`(活动的推送令牌)、App 委托(令牌回调、前台展示) |
-| 手机 | `MosaelCore/CloudAccount`(登录、双因素、主机列表)、`HostChannel`(选路:局域网 → 中转;握手 + 多路复用)、`LocalDiscovery`(Bonjour)、`PairingInvite`(二维码链接)、`HostTransport`、`Connection`;`ConnectFeature/QRScanner`(相机扫码,用不了相机时从剪贴板粘贴);App 登记 `mosael` URL scheme,系统相机扫到也能打开 |
+| 手机 | `MosaelCore/CloudAccount`(登录、双因素、主机列表)、`HostChannel`(选路:局域网与打洞同时起跑 → 中转;握手 + 多路复用)、`MessagePipe`(WebSocket / QUIC 两种管子)、`HolePunch`(问 STUN、交换候选、QUIC 竞速)、`Stun`、`NWConnection+Async`、`LocalDiscovery`(Bonjour)、`PairingInvite`(二维码链接)、`HostTransport`、`Connection`;`ConnectFeature/QRScanner`(相机扫码,用不了相机时从剪贴板粘贴);App 登记 `mosael` URL scheme,系统相机扫到也能打开 |
 
 实现时定下的几件细节:
 
@@ -207,12 +253,18 @@ Unregistered…)就删。没配 APNs 密钥的部署只记日志。
 - **App 在前台时任务通知只进通知中心**(进度本来就长在作品和实时活动上),确认卡照常弹横幅。
 - **「显示任务标题」还没做**:要把标题带进推送又不让 Cloud 看见,得由主机用手机公钥加密、手机上的通知服务扩展解开;等有人要再做。
 - **电脑不认这部手机了**(被撤销、二维码失效,局域网 4403 / 4410 且没有中转可退)手机回到连接页并说明原因,不再停在一片空白里。
+- **手机上的打洞用 `NWConnection`,不用 iOS 26 的 `NetworkConnection`**:后者的 QUIC 一旦固定本地口(打洞必须固定 —— 要从问 STUN 的那个口出去),
+  `openStream()` 就报 ENOTCONN(iOS 26.5 模拟器实测;不固定口正常,macOS 26 上固定口也正常)。同样的参数在 `NWConnection` 上正常。
+- **`Channel` 不认 WebSocket,只认 `Pipe`**:三条路的差别收在各自的管子里(WebSocket 一帧一条;QUIC 流里按长度分),握手、放行、多路复用一处实现。
+- **打洞包只发往允许的地址**:候选是手机经 Cloud 报来的,按「部署配的服务回给我们的地址」那一级看 —— 桌面版照发,多人共用的部署只发公网地址。
+- **真的 NAT 穿透在本机测不到**:测试和模拟器都在回环上(主机的公网候选就是 `127.0.0.1`),验到的是整条协议 —— STUN、候选交换、打洞包、
+  固定口的 QUIC、里面的 Noise 与多路复用;两头都在 NAT 后面时能不能打穿,要拿真机在蜂窝网络 / 别人家的 Wi‑Fi 上试。
 
 ## 后果
 
 - 本地后端第一次有了「本机以外的客户端」:一切仍走 `/api/*` 和本地会话鉴权,只是多了 Noise 通道这道门;
   明文 HTTP 仍然只在回环上。
-- Cloud 多了两样常驻的东西:主机的控制连接、中转流量。中转的带宽要按账号限流(见待拍板 3)。
+- Cloud 多了三样常驻的东西:主机的控制连接、中转流量、一个 UDP 口上的 STUN 应答(部署要放行 `3478/udp`)。中转的带宽要按账号限流(见待拍板 3)。
 - 绑定是领域能力,不是 iOS 专属:另一台电脑、平板以后走同一套。
 
 ## 拍板(2026-12-02,均按推荐)

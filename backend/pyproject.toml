@@ -52,6 +52,7 @@ dependencies = [
   # 远程访问的局域网直连(ADR 0115 §4):在本网段用 Bonjour 宣告 `_mosael._tcp`,手机换了 IP 也找得到这台电脑。
   # 纯 Python 实现(带可选的编译加速),三个平台的桌面版都不需要系统的 mDNS 守护进程。
   "zeroconf>=0.147",
+  "aioquic>=1.9",
 ]
 
 [dependency-groups]

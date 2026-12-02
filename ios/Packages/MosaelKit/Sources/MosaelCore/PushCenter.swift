@@ -68,7 +68,7 @@ public final class PushCenter {
     /// 退出登录 / 换了连接:从 Cloud 撤掉这台设备的通知令牌(尽力而为 —— 撤不掉,设备令牌被吊销时它也跟着没了)。
     public func deactivate() async {
         if let relay, status == .enabled {
-            try? await CloudAccount.send("DELETE", cloud: relay.cloud, deviceToken: relay.deviceToken, "/remote/push/alert")
+            _ = try? await CloudAccount.send("DELETE", cloud: relay.cloud, deviceToken: relay.deviceToken, "/remote/push/alert")
         }
         relay = nil
         status = .unavailable
@@ -77,7 +77,7 @@ public final class PushCenter {
     /// 一件实时活动的更新令牌:App 在后台时,电脑上的任务进度经它推到锁屏和灵动岛。
     public func registerActivity(jobID: String, token: Data, title: String, symbol: String) async {
         guard let relay else { return }
-        try? await CloudAccount.send("PUT", cloud: relay.cloud, deviceToken: relay.deviceToken, "/remote/push/activity", [
+        _ = try? await CloudAccount.send("PUT", cloud: relay.cloud, deviceToken: relay.deviceToken, "/remote/push/activity", [
             "job_id": jobID, "token": token.hexString, "environment": Self.environment, "title": title, "symbol": symbol,
         ])
     }

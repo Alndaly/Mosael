@@ -149,6 +149,11 @@ class CloudConfig:
     apns_team_id: str = ""
     apns_private_key: str = ""
     apns_topic: str = "dev.mosael.ios"
+    #: 打洞直连的 STUN(ADR 0115 第 5 步):Cloud 在这个 UDP 口上告诉设备「你从外面看是哪个地址」。**0 = 关掉打洞**,
+    #: 手机和电脑只走局域网和中转。部署(`from_env`)默认 3478;直接构造(测试)默认关,免得每个测试都去占这个口。
+    stun_port: int = 0
+    #: 告诉设备去哪儿问:默认是 `public_url` 的主机名加 `stun_port`;前面套了 CDN / 只代理 HTTP 时写明直达这台机器的地址。
+    stun_address: str = ""
     #: 对象存储(Cloudflare R2)。五项齐了才启用直传;否则退回本地磁盘。
     #: **密钥只从环境变量读**,不写进仓库;桶私有,公开访问走自定义域名。
     r2_account_id: str = ""
@@ -201,6 +206,13 @@ class CloudConfig:
             raise ValueError(
                 f"CLOUD_OFFICIAL_PASSWORD must be at least {self.password_min_length} characters"
             )
+
+    @property
+    def stun_endpoint(self) -> str | None:
+        """设备该去问的 STUN 地址(`host:port`);关掉打洞时是 None。"""
+        if not self.stun_port:
+            return None
+        return self.stun_address or f"{urlsplit(self.public_url).hostname}:{self.stun_port}"
 
     @property
     def apns_enabled(self) -> bool:
@@ -340,4 +352,6 @@ class CloudConfig:
             apns_team_id=os.environ.get("CLOUD_APNS_TEAM_ID", "").strip(),
             apns_private_key=os.environ.get("CLOUD_APNS_PRIVATE_KEY", "").strip(),
             apns_topic=os.environ.get("CLOUD_APNS_TOPIC", "dev.mosael.ios").strip(),
+            stun_port=int(os.environ.get("CLOUD_STUN_PORT", "3478")),
+            stun_address=os.environ.get("CLOUD_STUN_ADDRESS", "").strip(),
         )

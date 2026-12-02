@@ -364,6 +364,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "The computer name must be 1 to {max} characters.",
         "zh": "电脑名称要在 1 到 {max} 个字符之间。",
     },
+    "remote_punch_off": {
+        "en": "This server does not do peer-to-peer connections; use the relay.",
+        "zh": "这台服务器没有开点对点直连,请走中转。",
+    },
+    "remote_punch_timeout": {
+        "en": "The computer did not answer in time; use the relay.",
+        "zh": "电脑没有及时回应,请走中转。",
+    },
     "remote_host_not_found": {
         "en": "That computer is not in your account, or it has stopped accepting connections.",
         "zh": "你的账号下没有这台电脑，或者它已经关闭了「允许其他设备连接」。",

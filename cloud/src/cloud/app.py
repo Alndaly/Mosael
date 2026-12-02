@@ -7,7 +7,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import AsyncGenerator, Mapping
+from contextlib import asynccontextmanager
 from threading import Event, Thread
 from time import sleep
 from urllib.parse import urlsplit
@@ -30,6 +31,7 @@ from cloud.api.remote import router as remote_router
 from cloud.api.shares import router as shares_router
 from cloud.gateway.api import router as gateway_router
 from cloud.gateway.jobs_api import router as jobs_router
+from cloud.remote import stun
 from cloud.remote.apns import PushSender, sender_from_config
 from cloud.remote.hub import RelayHub
 from cloud.remote.push import PushRelay
@@ -125,17 +127,31 @@ def create_app(
     # 表结构只有一条来源:migrations/ 里的脚本。启动即升到 head,不另走 create_all。
     database.migrate()
 
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+        """进程级的常驻:STUN 应答(打洞直连用)。没开、或口被占时 `stun_address` 是 None,接口告诉设备「这里不打洞」。"""
+        responder = await stun.listen(resolved.stun_port) if resolved.stun_port else None
+        app.state.stun_address = resolved.stun_endpoint if responder is not None else None
+        try:
+            yield
+        finally:
+            if responder is not None:
+                responder.close()
+
     app = FastAPI(
         title="MosaelCloud",
         version="0.1.0",
         docs_url=None,
         redoc_url=None,
         openapi_url=f"{API_PREFIX}/openapi.json",
+        lifespan=lifespan,
     )
     app.state.config = resolved
     app.state.db = database
     #: 设备互连的信令与转发(ADR 0115):进程内,见 cloud/remote/hub.py。
     app.state.relay_hub = RelayHub()
+    #: 设备去哪儿问 STUN;lifespan 开起应答之后才有(没跑 lifespan 的测试里是 None)。
+    app.state.stun_address = None
     #: 主机报来的任务事件 → APNs(ADR 0115 §7)。没配 APNs 时只记日志,见 cloud/remote/apns.py。
     app.state.push_relay = PushRelay(database, push_sender or sender_from_config(resolved))
     app.state.code_sender = code_sender or SmtpCodeSender(resolved)

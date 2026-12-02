@@ -62,6 +62,16 @@
         }
       }
     },
+    "%@ · 点对点直连": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Peer-to-peer"
+          }
+        }
+      }
+    },
     "%@ · 经 MosaelCloud 中转": {
       "localizations": {
         "en": {

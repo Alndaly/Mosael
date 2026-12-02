@@ -92,6 +92,7 @@ extension MeView {
     private func routeLine(_ route: Route) -> String {
         switch via {
         case .localNetwork: String(localized: "\(route.display) · 局域网直连", bundle: .module)
+        case .direct: String(localized: "\(route.display) · 点对点直连", bundle: .module)
         case .relay: String(localized: "\(route.display) · 经 MosaelCloud 中转", bundle: .module)
         case nil: route.display
         }

@@ -33,6 +33,10 @@ xcodebuild -project Mosael.xcodeproj -scheme Mosael -destination 'platform=iOS S
   `xcrun simctl openurl booted 'mosael://pair?…'`。只能在同一个网里连。
 - **填服务器地址**:模拟器里填 `127.0.0.1:8800` 直连本机桌面版,或填团队服务器地址。
 
+经 Cloud 连电脑时,不在同一个网里也会先试**打洞直连**(ADR 0115 第 5 步:问 Cloud 的 STUN、交换候选、QUIC),打不穿才中转;
+「我的」页写「点对点直连」。本机开发的 Cloud 要开 STUN 才有这条路(`CLOUD_STUN_PORT`,见 `cloud/README.md`)。
+模拟器和电脑在同一台机器上,局域网总是先连上;想看打洞这条路,临时把 `HostChannel.openDirect` 里的局域网尝试去掉再跑(别提交)。
+
 推送(ADR 0115 §7)只在用 MosaelCloud 账号连过电脑时有:第一次进 App 会问通知权限,APNs 令牌交给 Cloud;之后走局域网直连也照样收得到
 (Cloud 按账号推,不看此刻走哪条路)。开发版连 APNs sandbox(`APS_ENVIRONMENT` 按构建配置给,见 `project.yml`)。
 

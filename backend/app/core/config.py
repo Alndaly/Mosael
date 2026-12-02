@@ -74,6 +74,8 @@ class Settings(BaseSettings):
     #: 远程访问的局域网直连口(ADR 0115 §4)。只在有人打开「允许我的其他设备连接」时监听,只接受 Noise 握手、不出明文 HTTP。
     #: 被占用就退到系统分配的端口 —— 手机靠 Bonjour 和 Cloud 登记的地址找它,不靠这个数字。
     remote_lan_port: int = 47615
+    #: 打洞直连的 UDP 口(ADR 0115 第 5 步):STUN、打洞包、QUIC 共用。同样被占就退到系统分配的 —— 手机拿到的是 STUN 问出来的公网地址。
+    remote_punch_port: int = 47615
 
     #: 额外允许的浏览器来源(逗号分隔),给**部署到服务器**用。
     #:

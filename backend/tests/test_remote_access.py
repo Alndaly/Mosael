@@ -7,6 +7,8 @@
 - **局域网**:直接连主机的局域网口。钉的是「局域网里从不弹允许」:认得的公钥直接进,带着扫码口令的新设备进一次,其余 4403。
 
 - **推送事件**:任务和确认卡的变化经控制连接报给 Cloud(假 Cloud 记下来),钉的是报什么、节流、文案只有种类和状态。
+- **打洞**(第 5 步):控制通道上收到 `punch` 就问 STUN(假 STUN)、交回候选、朝手机的候选发打洞包;手机用真的 QUIC(aioquic
+  客户端)连打洞口,里面是同一套 Noise 与分帧,放行规则和局域网口一样。真的 NAT 穿透在这里测不到(都在回环上)。
 
 Bonjour 换成记录下来的假宣告(不往网里发组播)。
 """
@@ -15,7 +17,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
 import json
+import ssl
+import struct
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -24,10 +29,13 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import websockets
+from aioquic.asyncio.client import connect as quic_connect
+from aioquic.quic.configuration import QuicConfiguration
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from app.core.config import settings
 from app.core.db import SessionLocal
+from app.core import stun
 from app.core.noise import Initiator, KeyPair, pairing_code
 from app.db.models import AuthSession, Job, ToolConfirmation, User
 from app.domain import cloud_binding
@@ -35,6 +43,7 @@ from app.domain.remote_access import host as remote_host
 from app.domain.remote_access import pairing
 from app.domain.remote_access import runtime as runtime_module
 from app.domain.remote_access.frames import MAX_PAYLOAD, Frame, FrameType, json_frame
+from app.domain.remote_access.punch import ALPN, PUNCH_PACKET
 from app.main import app
 from tests.util import free_port, fresh_client, until
 
@@ -109,6 +118,23 @@ class FakeAdvertiser:
         self.closed = True
 
 
+class FakeStun(asyncio.DatagramProtocol):
+    """假 STUN:回问的人它的来源地址(和 Cloud 的 `cloud/remote/stun.py` 同一种回复),并记下问过几次。"""
+
+    def __init__(self) -> None:
+        self.asked = 0
+
+    def connection_made(self, transport) -> None:
+        self.transport = transport
+
+    def datagram_received(self, data: bytes, addr) -> None:
+        self.asked += 1
+        port = addr[1] ^ (stun.MAGIC_COOKIE >> 16)
+        raw = (int(ipaddress.IPv4Address(addr[0])) ^ stun.MAGIC_COOKIE).to_bytes(4, "big")
+        attribute = struct.pack("!HHBBH4s", 0x0020, 8, 0, 1, port, raw)
+        self.transport.sendto(struct.pack("!HHI12s", 0x0101, len(attribute), stun.MAGIC_COOKIE, data[8:20]) + attribute, addr)
+
+
 @dataclass
 class World:
     loop: asyncio.AbstractEventLoop
@@ -116,6 +142,8 @@ class World:
     user_id: str
     lan_port: int
     advertiser: FakeAdvertiser
+    punch_port: int
+    stun: FakeStun
 
     def run(self, coroutine, timeout: float = 20):
         return asyncio.run_coroutine_threadsafe(coroutine, self.loop).result(timeout)
@@ -132,6 +160,8 @@ def world(monkeypatch) -> Iterator[tuple[World, object]]:
     monkeypatch.setattr(runtime_module, "_register", lambda registration, addresses: registered.append(addresses) or True)
     lan_port = free_port()
     monkeypatch.setattr(settings, "remote_lan_port", lan_port)
+    punch_port = free_port()
+    monkeypatch.setattr(settings, "remote_punch_port", punch_port)
     monkeypatch.setattr(runtime_module, "_unregister_quietly", lambda user_id: None)
 
     loop = asyncio.new_event_loop()
@@ -144,13 +174,20 @@ def world(monkeypatch) -> Iterator[tuple[World, object]]:
 
     server = asyncio.run_coroutine_threadsafe(serve(), loop).result(10)
 
+    async def serve_stun():
+        return await loop.create_datagram_endpoint(FakeStun, local_addr=("127.0.0.1", 0))
+
+    stun_transport, fake_stun = asyncio.run_coroutine_threadsafe(serve_stun(), loop).result(10)
+    stun_address = "127.0.0.1:%d" % stun_transport.get_extra_info("sockname")[1]
+    monkeypatch.setattr(runtime_module, "_stun_address", lambda registration: stun_address)
+
     with SessionLocal() as db:
         user_id = db.query(User).filter(User.username == "tester").one().id
         cloud_binding.save_login(db, user_id, email="alice@example.com",
                                  token=cloud_binding.DeviceToken(id="tok", secret="mct_test"))
         db.commit()
     advertiser = FakeAdvertiser()
-    state = World(loop, cloud, user_id, lan_port, advertiser)
+    state = World(loop, cloud, user_id, lan_port, advertiser, punch_port, fake_stun)
     state.run(runtime_module.runtime.start(app, advertiser=advertiser))
     assert client.put("/api/remote-access", json={"enabled": True}).json()["enabled"] is True
     assert until(lambda: cloud.control is not None, timeout=10), "控制连接没连上假 Cloud"
@@ -160,6 +197,7 @@ def world(monkeypatch) -> Iterator[tuple[World, object]]:
         yield state, client
     finally:
         state.run(runtime_module.runtime.stop())
+        stun_transport.close()
         server.close()
         state.run(server.wait_closed())
         # asyncio.to_thread 的线程池跟着这个循环:不收掉,它的线程会活过这条测试(见 conftest 的线程守卫)。
@@ -472,3 +510,152 @@ def test_推送事件__确认卡等几秒还待批才报__被放行的不打扰(
 def _remote_sessions() -> int:
     with SessionLocal() as db:
         return db.query(AuthSession).filter(AuthSession.kind == "remote").count()
+
+
+# ---------------------------------------------------------------- 打洞(第 5 步)
+
+class QuicPhone:
+    """经 QUIC 连打洞口的手机:一条双向流,`[长度 2 字节][Noise 消息]`;长度 0 后跟 2 字节关闭码。"""
+
+    def __init__(self, world: World, keys: KeyPair) -> None:
+        self.world, self.keys = world, keys
+        self.closed_with: int | None = None
+
+    def host_public(self) -> bytes:
+        with SessionLocal() as db:
+            return remote_host.host_keys(remote_host.host_of(db, self.world.user_id)).public
+
+    async def _recv(self) -> bytes | None:
+        length = int.from_bytes(await self.reader.readexactly(2), "big")
+        if length == 0:
+            self.closed_with = int.from_bytes(await self.reader.readexactly(2), "big")
+            return None
+        return await self.reader.readexactly(length)
+
+    def _send(self, message: bytes) -> None:
+        self.writer.write(len(message).to_bytes(2, "big") + message)
+
+    def connect(self) -> int | None:
+        """连上、握手。被拒回关闭码;握成了回 None。"""
+        async def go():
+            configuration = QuicConfiguration(is_client=True, alpn_protocols=[ALPN], verify_mode=ssl.CERT_NONE)
+            self._client = quic_connect("127.0.0.1", self.world.punch_port, configuration=configuration)
+            self.protocol = await self._client.__aenter__()
+            self.reader, self.writer = await self.protocol.create_stream()
+            initiator = Initiator(self.keys, self.host_public())
+            self._send(initiator.write_message(json.dumps({"name": "QUIC phone"}).encode()))
+            reply = await asyncio.wait_for(self._recv(), 10)
+            if reply is None:
+                return self.closed_with
+            _payload, self.transport = initiator.read_message(reply)
+            return None
+        return self.world.run(go())
+
+    def request(self, method: str, path: str, stream: int = 1, *, body: bytes = b"",
+                headers: list[list[str]] | None = None) -> tuple[int, bytes]:
+        async def go():
+            head = {"method": method, "path": path, "headers": headers or [["accept", "application/json"]]}
+            self._send(self.transport.encrypt(json_frame(FrameType.REQUEST_HEAD, stream, head).encode()))
+            for offset in range(0, len(body), MAX_PAYLOAD):
+                chunk = body[offset:offset + MAX_PAYLOAD]
+                self._send(self.transport.encrypt(Frame(FrameType.REQUEST_BODY, stream, chunk).encode()))
+                await self.writer.drain()
+            self._send(self.transport.encrypt(Frame(FrameType.REQUEST_END, stream).encode()))
+            status, received = 0, b""
+            while True:
+                frame = Frame.decode(self.transport.decrypt(await self._recv()))
+                if frame.type is FrameType.RESPONSE_HEAD:
+                    status = frame.json()["status"]
+                elif frame.type is FrameType.RESPONSE_BODY:
+                    received += frame.payload
+                elif frame.type is FrameType.RESPONSE_END:
+                    return status, received
+        return self.world.run(go())
+
+    def wait_closed(self) -> int | None:
+        async def go():
+            while await asyncio.wait_for(self._recv(), 10) is not None:
+                pass
+            return self.closed_with
+        return self.world.run(go())
+
+    def close(self) -> None:
+        self.world.run(self._client.__aexit__(None, None, None))
+
+
+def test_打洞__控制通道上收到_punch_就交回候选__并朝手机的候选发打洞包(world) -> None:
+    state, _client = world
+
+    class Phone(asyncio.DatagramProtocol):
+        def __init__(self) -> None:
+            self.received: list[bytes] = []
+
+        def datagram_received(self, data: bytes, addr) -> None:
+            self.received.append(data)
+
+    async def phone_socket():
+        return await state.loop.create_datagram_endpoint(Phone, local_addr=("127.0.0.1", 0))
+
+    transport, phone = state.run(phone_socket())
+    phone_address = "127.0.0.1:%d" % transport.get_extra_info("sockname")[1]
+    try:
+        state.run(state.cloud.control.send(json.dumps({
+            "type": "punch", "session": "p1", "device": {"name": "phone"},
+            "candidates": [phone_address, "not-an-address", "10.0.0.1:0"],
+        })))
+        assert until(lambda: any(event.get("type") == "punch" for event in state.cloud.events), timeout=5)
+        answer = next(event for event in state.cloud.events if event.get("type") == "punch")
+        assert answer["session"] == "p1"
+        assert answer["candidates"][0] == f"127.0.0.1:{state.punch_port}", \
+            "第一个候选是从打洞口自己问 STUN 问出来的地址(回环上就是它自己)"
+        assert state.stun.asked >= 1
+        assert until(lambda: PUNCH_PACKET in phone.received, timeout=5), "主机朝手机的候选发打洞包"
+    finally:
+        transport.close()
+
+
+def test_打洞口__认得的公钥经_QUIC_进来调_API__撤销就带_4410_断开(world) -> None:
+    state, client = world
+    keys = KeyPair.generate()
+    device_id = _approve(state, keys)
+    phone = QuicPhone(state, keys)
+    try:
+        assert phone.connect() is None
+        status, body = phone.request("GET", "/api/auth/me")
+        assert status == 200 and json.loads(body)["username"] == "tester"
+        assert client.delete(f"/api/remote-access/devices/{device_id}").status_code == 204
+        assert phone.wait_closed() == 4410, "关闭码在流里带给手机"
+    finally:
+        phone.close()
+
+
+def test_打洞口__没见过的公钥_4403__不弹允许(world) -> None:
+    state, client = world
+    phone = QuicPhone(state, KeyPair.generate())
+    try:
+        assert phone.connect() == 4403
+        assert _pending(client) == [], "打洞这条路和局域网一样,从不在桌面上弹「允许」"
+    finally:
+        phone.close()
+
+
+def test_打洞口__几MB的上传经_QUIC_分帧送到__之后通道还活着(world) -> None:
+    """QUIC 有自己的流量控制:几 MB 的照片切成几十帧连着写,主机那头按 drain 的节奏收,拼回来交给导入接口。"""
+    state, client = world
+    keys = KeyPair.generate()
+    _approve(state, keys)
+    workspace = client.post("/api/workspaces", json={"name": "打洞"}).json()["id"]
+    phone = QuicPhone(state, keys)
+    try:
+        assert phone.connect() is None
+        boundary = "mosaelboundary"
+        blob = bytes(range(256)) * (3 * 4096)  # 3 MB
+        body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"workspace_id\"\r\n\r\n{workspace}\r\n"
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"big.png\"\r\n"
+                "Content-Type: image/png\r\n\r\n").encode() + blob + f"\r\n--{boundary}--\r\n".encode()
+        status, reply = phone.request("POST", "/api/assets/import", body=body,
+                                      headers=[["content-type", f"multipart/form-data; boundary={boundary}"]])
+        assert status < 500, reply[:300]
+        assert phone.request("GET", "/api/auth/me", stream=3)[0] == 200
+    finally:
+        phone.close()

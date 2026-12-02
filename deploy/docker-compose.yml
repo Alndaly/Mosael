@@ -59,6 +59,9 @@ services:
       CLOUD_APNS_TEAM_ID: ${CLOUD_APNS_TEAM_ID:-}
       CLOUD_APNS_PRIVATE_KEY: ${CLOUD_APNS_PRIVATE_KEY:-}
       CLOUD_APNS_TOPIC: ${CLOUD_APNS_TOPIC:-dev.mosael.ios}
+      # 打洞直连的 STUN(ADR 0115 第 5 步):0 = 不打洞;CLOUD_STUN_ADDRESS 空 = 取 CLOUD_PUBLIC_URL 的主机名。
+      CLOUD_STUN_PORT: ${CLOUD_STUN_PORT:-3478}
+      CLOUD_STUN_ADDRESS: ${CLOUD_STUN_ADDRESS:-}
       CLOUD_SESSION_TTL_DAYS: ${CLOUD_SESSION_TTL_DAYS:-30}
       CLOUD_PASSWORD_MIN_LENGTH: ${CLOUD_PASSWORD_MIN_LENGTH:-8}
       CLOUD_OAUTH_STATE_TTL_SECONDS: ${CLOUD_OAUTH_STATE_TTL_SECONDS:-600}
@@ -111,6 +114,8 @@ services:
     # 只绑回环:宿主机 nginx 的 /api/cloud/ 指向 127.0.0.1:${CLOUD_PORT}。
     ports:
       - "127.0.0.1:${CLOUD_PORT:-8901}:8000"
+      # STUN 不经 nginx,对外直接开(和 CLOUD_STUN_PORT 同一个数)。
+      - "${CLOUD_STUN_PORT:-3478}:${CLOUD_STUN_PORT:-3478}/udp"
     depends_on:
       postgres:
         condition: service_healthy

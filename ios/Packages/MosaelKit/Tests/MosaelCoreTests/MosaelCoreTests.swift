@@ -166,3 +166,74 @@ struct PairingInviteTests {
         #expect(stored == link, "随会话存进 Keychain 再读回来是同一个")
     }
 }
+
+@Suite("打洞:STUN 编解码、地址、几条路一起跑谁先成用谁(ADR 0115 第 5 步)")
+struct HolePunchTests {
+    /// 按 RFC 5389 手写一份成功回复:XOR-MAPPED-ADDRESS 203.0.113.7:51820。
+    private func reply(to transaction: Data, ip: [UInt8] = [203, 0, 113, 7], port: Int = 51820) -> Data {
+        let cookie: [UInt8] = [0x21, 0x12, 0xA4, 0x42]
+        var bytes: [UInt8] = [0x01, 0x01, 0x00, 0x0C] + cookie + [UInt8](transaction)
+        let xport = port ^ 0x2112
+        bytes += [0x00, 0x20, 0x00, 0x08, 0x00, 0x01, UInt8(xport >> 8), UInt8(xport & 0xFF)]
+        bytes += zip(ip, cookie).map { $0 ^ $1 }
+        return Data(bytes)
+    }
+
+    @Test func bindingRequestIsTwentyBytesWithCookie() {
+        let (transaction, message) = Stun.bindingRequest()
+        #expect(message.count == 20 && transaction.count == 12)
+        #expect([UInt8](message.prefix(8)) == [0x00, 0x01, 0x00, 0x00, 0x21, 0x12, 0xA4, 0x42])
+        #expect(Data(message.suffix(12)) == transaction)
+    }
+
+    @Test func readsXorMappedAddress() {
+        let (transaction, _) = Stun.bindingRequest()
+        #expect(Stun.mappedAddress(in: reply(to: transaction), transaction: transaction) == "203.0.113.7:51820")
+        #expect(Stun.mappedAddress(in: reply(to: Stun.bindingRequest().transaction), transaction: transaction) == nil,
+                "别的事务的回复不认")
+        #expect(Stun.mappedAddress(in: Data("\u{0}\u{0}mosael-punch".utf8), transaction: transaction) == nil, "打洞包不是 STUN")
+    }
+
+    @Test func endpointsParse() {
+        #expect(HolePunch.endpoint("203.0.113.7:47615") != nil)
+        #expect(HolePunch.endpoint("203.0.113.7") == nil)
+        #expect(HolePunch.endpoint(":47615") == nil)
+        #expect(HolePunch.endpoint("203.0.113.7:99999") == nil)
+    }
+
+    /// 记下被关掉没有的假管子。
+    final class FakePipe: MessagePipe, @unchecked Sendable {
+        private let lock = NSLock()
+        private var closedFlag = false
+        var closed: Bool { lock.withLock { closedFlag } }
+        func send(_ message: Data) async throws {}
+        func receive() async throws -> Data { throw HostChannel.Failure.dropped }
+        func close() { lock.withLock { closedFlag = true } }
+    }
+
+    /// 竞速只看结论,不碰里面的密钥:一对空的就够。
+    private func transport() -> Noise.Transport {
+        Noise.Transport(send: Noise.CipherState(key: nil), receive: Noise.CipherState(key: nil))
+    }
+
+    @Test func firstConnectedWinsAndLateWinnerIsClosed() async {
+        let first = FakePipe(), late = FakePipe()
+        let made = transport()
+        let outcome = await HostChannel.race([
+            { .unreachable },
+            { try? await Task.sleep(for: .milliseconds(20)); return .connected(first, made, .direct) },
+            { try? await Task.sleep(for: .milliseconds(60)); return .connected(late, made, .localNetwork) },
+        ], within: .seconds(2))
+        guard case let .connected(pipe, _, via) = outcome else { Issue.record("应该连上"); return }
+        #expect((pipe as? FakePipe) === first && via == .direct)
+        #expect(!first.closed)
+        #expect(late.closed, "晚到的赢家关掉,不留一条没人用的连接")
+    }
+
+    @Test func refusedBeatsUnreachableWhenNothingConnects() async {
+        let outcome = await HostChannel.race([{ .unreachable }, { .refused }], within: .seconds(2))
+        #expect(outcome.isRefused)
+        let none = await HostChannel.race([{ try? await Task.sleep(for: .seconds(5)); return .unreachable }], within: .milliseconds(50))
+        #expect(!none.isRefused, "到点就收,不等慢的那个")
+    }
+}

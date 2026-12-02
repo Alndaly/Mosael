@@ -20,6 +20,7 @@ from app.domain.remote_access import approvals, host
 from app.domain.remote_access.channel import (
     CLOSE_DENIED, CLOSE_TIMEOUT, SOCKET_MAX_SIZE, AsgiApp, Channel, Channels, Knock, Refused,
 )
+from app.domain.remote_access.pipe import WebSocketPipe
 
 
 def cloud_websocket_url(path: str) -> str:
@@ -81,5 +82,5 @@ async def serve_invitation(app: AsgiApp, channels: Channels, user_id: str, invit
             url, additional_headers={"Authorization": f"Bearer {device_token}"}, proxy=issued.url,
             max_size=SOCKET_MAX_SIZE, compression=None, open_timeout=15, ping_interval=20,
         ) as socket:
-            with channels.tracking(Channel(app, socket, RelayGate(user_id, invitation))) as channel:
+            with channels.tracking(Channel(app, WebSocketPipe(socket), RelayGate(user_id, invitation))) as channel:
                 await channel.serve()

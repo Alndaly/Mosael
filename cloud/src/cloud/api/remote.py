@@ -1,4 +1,4 @@
-"""设备互连的接口(ADR 0115 §2、§4、§7):主机登记、主机列表、控制通道、中转、手机的推送令牌。
+"""设备互连的接口(ADR 0115 §2、§4、§7、第 5 步):主机登记、主机列表、控制通道、中转、打洞的地址交换、手机的推送令牌。
 
 一律只认设备令牌(`Authorization: Bearer mct_…`):主机和手机都是「登录了 Cloud 的设备」,浏览器会话在这里不算。
 WebSocket 不经 HTTP 中间件(同源闸、CSRF),认人在每个处理函数的开头自己做。
@@ -21,7 +21,7 @@ from cloud.domain import device_tokens, push_tokens, remote_hosts
 from cloud.gateway.deps import CurrentDevice
 from cloud.errors import CloudError
 from cloud.models import CloudDeviceToken, CloudUser
-from cloud.remote.hub import CLOSE_NOT_FOUND, CLOSE_QUOTA, CLOSE_TIMEOUT, CLOSE_UNAUTHORIZED, RelayHub
+from cloud.remote.hub import CLOSE_NOT_FOUND, CLOSE_QUOTA, CLOSE_TIMEOUT, CLOSE_UNAUTHORIZED, PunchTimedOut, RelayHub
 from cloud.remote.push import PushRelay
 
 logger = logging.getLogger(__name__)
@@ -98,6 +98,37 @@ def register_activity_token(body: ActivityTokenIn, device: CurrentDevice, db: Db
     return Response(status_code=204)
 
 
+class PunchIn(BaseModel):
+    #: 设备自己的候选地址(`ip:端口`):STUN 问出来的公网地址在前,本机地址在后。形状不对的条目丢掉。
+    candidates: list[str] = Field(max_length=32)
+
+
+@router.get("/traversal")
+def traversal(request: Request, _device: CurrentDevice) -> dict[str, object]:
+    """打洞时去哪儿问 STUN(`host:port`);这台 Cloud 没开打洞时是 null。"""
+    return {"stun": request.app.state.stun_address}
+
+
+@router.post("/punch/{host_id}")
+async def punch(host_id: str, body: PunchIn, request: Request, device: CurrentDevice, db: DbSession,
+                hub: Hub) -> dict[str, object]:
+    """把设备的候选地址递给主机、带回主机的(第 5 步)。之后两头直接打洞,打不穿的手机自己去走中转。
+
+    等主机答的那几秒不占数据库连接:查完「这台主机是不是它能连的」就关掉会话(用到的字段都已读出)。"""
+    if request.app.state.stun_address is None:
+        raise CloudError(409, "remote_punch_off")
+    remote_hosts.reachable_host(db, device.token, host_id)
+    device_view = {"id": device.token.id, "name": device.token.name}
+    db.close()
+    try:
+        answer = await hub.punch(host_id, device_view, remote_hosts.clean_addresses(body.candidates))
+    except PunchTimedOut as error:
+        raise CloudError(504, "remote_punch_timeout") from error
+    if answer is None:
+        raise CloudError(404, "remote_host_not_found")
+    return {"candidates": remote_hosts.clean_addresses(answer)}
+
+
 @router.get("/hosts")
 def list_hosts(device: CurrentDevice, db: DbSession, hub: Hub) -> dict[str, object]:
     return {"hosts": [remote_hosts.host_view(host, online=hub.online(host.id))
@@ -125,7 +156,8 @@ def _authenticate(socket: WebSocket) -> tuple[CloudDeviceToken, CloudUser] | Non
 async def host_control(socket: WebSocket) -> None:
     """主机的控制通道。连着就算在线;Cloud 经它下发 `{"type":"connect",…}`。
 
-    主机发来的文本是任务 / 确认卡事件(交给 `PushRelay` 推给同账号的手机);认不出的(心跳)只用来保活。
+    主机发来的文本:`punch` 是打洞时交回的候选地址(交给等着的那次 `POST /punch`);任务 / 确认卡事件交给 `PushRelay`
+    推给同账号的手机;认不出的(心跳)只用来保活。
     """
     identity = _authenticate(socket)
     if identity is None:
@@ -149,7 +181,13 @@ async def host_control(socket: WebSocket) -> None:
                 break
             if message.get("text"):
                 with contextlib.suppress(ValueError):
-                    await relay.handle(user_id=token.user_id, host_device=token.id, message=json.loads(message["text"]))
+                    event = json.loads(message["text"])
+                    if isinstance(event, dict) and event.get("type") == "punch":
+                        candidates = event.get("candidates")
+                        hub.answer_punch(host_id, str(event.get("session")),
+                                         [str(one) for one in candidates] if isinstance(candidates, list) else [])
+                    else:
+                        await relay.handle(user_id=token.user_id, host_device=token.id, message=event)
     except WebSocketDisconnect:
         pass
     finally:

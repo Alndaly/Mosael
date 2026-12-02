@@ -1,8 +1,8 @@
-"""远程访问的常驻部分(ADR 0115 §2、§4):局域网口,以及每个开着远程访问、登录着 Cloud 的人一条到 Cloud 的控制连接。
+"""远程访问的常驻部分(ADR 0115 §2、§4):局域网口、打洞口,以及每个开着远程访问、登录着 Cloud 的人一条到 Cloud 的控制连接。
 
-- 局域网口(`lan.LanListener`):本机有一个人开着远程访问就监听;
-- 控制连接:收到邀请就应邀接上中转(`relay.serve_invitation`);
-- 两条路上的通道都记在同一个 `Channels` 里,撤销设备时按设备 id 断开;
+- 局域网口(`lan.LanListener`)和打洞口(`punch.PunchPort`):本机有一个人开着远程访问就开;
+- 控制连接:收到 `connect` 就应邀接上中转(`relay.serve_invitation`),收到 `punch` 就交回打洞口的候选地址并开始打洞;
+- 几条路上的通道都记在同一个 `Channels` 里,撤销设备时按设备 id 断开;
 - 任务和确认卡的变化(`notify`)经控制连接报给 Cloud,Cloud 推给同账号的手机(ADR 0115 §7)。
 
 **全在后端的事件循环里**(`start` 在 lifespan 里被调用,记下那个循环)。路由在线程池里改了开关,经 `ensure` /
@@ -31,6 +31,7 @@ from app.domain import cloud_binding
 from app.domain.remote_access import host, notify
 from app.domain.remote_access.channel import AsgiApp, Channels
 from app.domain.remote_access.lan import Advertiser, LanListener
+from app.domain.remote_access.punch import MAX_CANDIDATES, PunchPort
 from app.domain.remote_access.relay import Invitation, cloud_websocket_url, serve_invitation
 
 logger = logging.getLogger(__name__)
@@ -64,10 +65,11 @@ class _Runtime:
         self._supervisors: dict[str, asyncio.Task] = {}
         self._channels = Channels()
         self._lan: LanListener | None = None
+        self._punch: PunchPort | None = None
         #: 局域网口此刻的 `ip:端口`(循环里写、路由线程里读;整份替换,不原地改)。
         self._lan_endpoints: tuple[str, ...] = ()
-        #: 两次开关挨得很近时,别让两次同步同时去开局域网口。
-        self._lan_lock = asyncio.Lock()
+        #: 两次开关挨得很近时,别让两次同步同时去开、关这两个口。
+        self._ports_lock = asyncio.Lock()
         self._state: dict[str, Connection] = {}
         #: 在线的控制连接(按本地用户)。flush 钩子在别的线程里只读「谁在线」,整份替换,不原地改。
         self._controls: dict[str, websockets.ClientConnection] = {}
@@ -81,8 +83,9 @@ class _Runtime:
         self._loop = asyncio.get_running_loop()
         self._app = app
         self._lan = LanListener(app, self._channels, advertiser)
+        self._punch = PunchPort(app, self._channels)
         notify.install(self)
-        await self._sync_lan()
+        await self._sync_ports()
         user_ids = await asyncio.to_thread(_cloud_host_user_ids)
         for user_id in user_ids:
             self._supervise_cloud(user_id)
@@ -100,6 +103,9 @@ class _Runtime:
             await self._lan.stop()
             self._lan = None
             self._lan_endpoints = ()
+        if self._punch is not None:
+            await self._punch.stop()
+            self._punch = None
         self._loop = None
 
     # ------------------------------------------------------------ 线程安全的入口(路由调用)
@@ -133,13 +139,15 @@ class _Runtime:
     # ------------------------------------------------------------ 循环里的实现
 
     async def _ensure(self, user_id: str) -> None:
-        await self._sync_lan()
+        await self._sync_ports()
         self._supervise_cloud(user_id)
 
-    async def _sync_lan(self) -> None:
-        assert self._lan is not None
-        async with self._lan_lock:
-            await self._lan.sync(await asyncio.to_thread(_enabled_public_keys))
+    async def _sync_ports(self) -> None:
+        assert self._lan is not None and self._punch is not None
+        async with self._ports_lock:
+            public_keys = await asyncio.to_thread(_enabled_public_keys)
+            await self._lan.sync(public_keys)
+            await self._punch.sync(bool(public_keys))
             self._lan_endpoints = tuple(self._lan.endpoints())
 
     def _supervise_cloud(self, user_id: str) -> None:
@@ -220,13 +228,32 @@ class _Runtime:
                                           ping_interval=20, compression=None) as control:
                 self._state[user_id] = Connection.ONLINE
                 self._controls = {**self._controls, user_id: control}
+                stun_address = await asyncio.to_thread(_stun_address, registration)
                 try:
                     async for message in control:
-                        invitation = _invitation(message)
-                        if invitation is not None:
-                            asyncio.create_task(self._open(user_id, invitation, registration.device_token))
+                        self._on_control(user_id, registration, stun_address, message)
                 finally:
                     self._controls = {key: value for key, value in self._controls.items() if key != user_id}
+
+    def _on_control(self, user_id: str, registration: host.Registration, stun_address: str | None,
+                    message: str | bytes) -> None:
+        """控制通道上 Cloud 发来的一条:`connect`(接中转)或 `punch`(打洞);别的不认。"""
+        value = _json_object(message)
+        if value is None or not isinstance(value.get("session"), str):
+            return
+        if value.get("type") == "connect":
+            device = value.get("device") if isinstance(value.get("device"), dict) else {}
+            invitation = Invitation(session=value["session"], device_name=str(device.get("name") or "")[:80])
+            asyncio.create_task(self._open(user_id, invitation, registration.device_token))
+        elif value.get("type") == "punch" and isinstance(value.get("candidates"), list):
+            asyncio.create_task(self._answer_punch(user_id, value["session"], stun_address,
+                                                   value["candidates"][:MAX_CANDIDATES]))
+
+    async def _answer_punch(self, user_id: str, session: str, stun_address: str | None, candidates: list) -> None:
+        if self._punch is None:
+            return
+        mine = await self._punch.answer(stun_address, [str(candidate) for candidate in candidates])
+        await self._send(user_id, {"type": "punch", "session": session, "candidates": mine})
 
     async def _open(self, user_id: str, invitation: Invitation, device_token: str) -> None:
         assert self._app is not None
@@ -238,15 +265,12 @@ class _Runtime:
             logger.exception("remote access channel failed")
 
 
-def _invitation(message: str | bytes) -> Invitation | None:
+def _json_object(message: str | bytes) -> dict | None:
     try:
         value = json.loads(message)
     except ValueError:
         return None
-    if not isinstance(value, dict) or value.get("type") != "connect" or not isinstance(value.get("session"), str):
-        return None
-    device = value.get("device") if isinstance(value.get("device"), dict) else {}
-    return Invitation(session=value["session"], device_name=str(device.get("name") or "")[:80])
+    return value if isinstance(value, dict) else None
 
 
 # ---------------------------------------------------------------- 同步的小用例(在线程里跑)
@@ -278,6 +302,16 @@ def _register(registration: host.Registration, addresses: list[str]) -> bool:
     if reply.status >= 400:
         raise cloud_binding.CloudUnavailable(f"remote host registration answered {reply.status}")
     return True
+
+
+def _stun_address(registration: host.Registration) -> str | None:
+    """Cloud 让打洞时问哪个 STUN(`GET /remote/traversal`)。Cloud 关掉了打洞、或问不到,回 None:只报局域网地址。"""
+    try:
+        reply = cloud_binding.request_json("GET", "/remote/traversal", device_token=registration.device_token)
+    except (cloud_binding.CloudUnavailable, cloud_binding.CloudBindingError):
+        return None
+    stun = reply.body.get("stun") if reply.status == 200 and isinstance(reply.body, dict) else None
+    return stun if isinstance(stun, str) and stun else None
 
 
 def _unregister_quietly(user_id: str) -> None:

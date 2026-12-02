@@ -75,9 +75,10 @@ public enum CloudAccount {
         return secret
     }
 
-    /// 带设备令牌的写请求(推送令牌的登记 / 撤销)。同源闸照样要 Origin / Referer。
+    /// 带设备令牌的请求(推送令牌、打洞的地址交换),回响应体。同源闸照样要 Origin / Referer。
+    @discardableResult
     static func send(_ method: String, cloud: ServerAddress, deviceToken: String, _ path: String,
-                     _ payload: [String: String]? = nil) async throws {
+                     _ payload: [String: Any]? = nil) async throws -> [String: Any] {
         var request = URLRequest(url: api(cloud, path))
         request.httpMethod = method
         request.setValue("Bearer \(deviceToken)", forHTTPHeaderField: "Authorization")
@@ -87,7 +88,18 @@ public enum CloudAccount {
         }
         sameOrigin(&request, cloud)
         let (data, response) = try await URLSession.shared.data(for: request)
-        _ = try check(data, response)
+        return try check(data, response)
+    }
+
+    /// 打洞时去哪儿问 STUN(`host:port`);这台 Cloud 没开打洞是 nil(ADR 0115 第 5 步)。
+    static func stunAddress(cloud: ServerAddress, deviceToken: String) async throws -> String? {
+        try await send("GET", cloud: cloud, deviceToken: deviceToken, "/remote/traversal")["stun"] as? String
+    }
+
+    /// 把这部手机的候选地址经 Cloud 递给电脑,带回电脑的。电脑那头随即开始朝这些地址发打洞包。
+    static func punch(cloud: ServerAddress, deviceToken: String, hostID: String, candidates: [String]) async throws -> [String] {
+        let body = try await send("POST", cloud: cloud, deviceToken: deviceToken, "/remote/punch/\(hostID)", ["candidates": candidates])
+        return body["candidates"] as? [String] ?? []
     }
 
     private static func sameOrigin(_ request: inout URLRequest, _ cloud: ServerAddress) {

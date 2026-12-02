@@ -2,11 +2,15 @@ import Foundation
 
 /// 连到自己电脑的那条通道(ADR 0115 §4):Noise 端到端加密,一条通道上并发跑多条请求。路按顺序试,同一时刻只用一条:
 ///
-/// 1. **局域网直连**:记下的地址(Cloud 目录 / 二维码给的)和 Bonjour 现找到的地址一起试,谁先握上手用谁,几秒内没有就放弃;
-/// 2. **经 MosaelCloud 中转**:登录着 Cloud 的才有这条。第一次连接时电脑上要点一次「允许」,期间 `onPairing` 报出配对码。
+/// 1. **直连**,两条一起起跑,谁先握上手用谁:
+///    - **局域网**:记下的地址(Cloud 目录 / 二维码给的)和 Bonjour 现找到的地址一起试,几秒内没有就放弃;
+///    - **打洞**(`HolePunch`,登录着 Cloud 的才有):经 Cloud 交换一次地址,打通一个 UDP 洞跑 QUIC;
+/// 2. **经 MosaelCloud 中转**:登录着 Cloud 的才有这条。第一次连接时电脑上要点一次「允许」(直连的两条路从不问),
+///    期间 `onPairing` 报出配对码。
 ///
-/// - 断了(换网络、锁屏回来)不用管:下一条请求自己重连,重新选路 —— 回到家里的 Wi‑Fi 就又是直连;
-/// - Cloud 只转发加密后的字节。主机那头把请求交给本机后端,身份是这条通道的远程会话 —— 手机上没有任何 bearer 令牌。
+/// - 不管走哪条路,字节都经一条 `MessagePipe`,里面是同一套握手、分帧、多路复用;
+/// - 断了(换网络、锁屏回来)不用管:下一条请求自己重连,重新选路 —— 回到家里的 Wi‑Fi 就又是局域网直连;
+/// - Cloud 只转发加密后的字节(或只递一次地址)。主机那头把请求交给本机后端,身份是这条通道的远程会话 —— 手机上没有任何 bearer 令牌。
 public actor HostChannel {
     /// 记住的那台电脑:它是谁(名字、公钥)、这部手机自己的私钥、去哪儿找它。随会话存 Keychain。
     public struct Link: Codable, Sendable, Equatable {
@@ -50,6 +54,8 @@ public actor HostChannel {
     /// 此刻走的是哪条路(「我的」页上写给人看)。
     public enum Via: Sendable, Equatable {
         case localNetwork
+        /// 打洞打通的点对点直连(不在同一个网里,也不经 Cloud)。
+        case direct
         case relay
     }
 
@@ -110,6 +116,8 @@ public actor HostChannel {
     static let approvalTimeout: Duration = .seconds(150)
     /// 局域网这条路一共试这么久;局域网里从不等「允许」,握手是即时的,几秒还没成就是不在同一个网里。
     static let localBudget: Duration = .seconds(3)
+    /// 打洞这条路一共试这么久(问 STUN、经 Cloud 交换地址、QUIC 握手);和局域网同时起跑,最坏比只试局域网多等一秒。
+    static let punchBudget: Duration = .seconds(4)
     /// Bonjour 找主机最多找这么久(要留出握手的时间)。
     static let discoveryBudget: Duration = .milliseconds(1800)
     /// 主机局域网口上的路径。
@@ -117,7 +125,7 @@ public actor HostChannel {
 
     public let link: Link
     private let urlSession: URLSession
-    private var socket: URLSessionWebSocketTask?
+    private var pipe: (any MessagePipe)?
     private var transport: Noise.Transport?
     private var connecting: Task<Void, Error>?
     private var outbox: AsyncStream<Data>.Continuation?
@@ -175,7 +183,7 @@ public actor HostChannel {
     }
 
     public func close() {
-        socket?.cancel(with: .normalClosure, reason: nil)
+        pipe?.close()
         tearDown(Failure.dropped)
     }
 
@@ -185,25 +193,25 @@ public actor HostChannel {
         guard let hostKey = Data(base64URL: link.hostPublicKey) else { throw Failure.protocolViolation }
         let handshake = Handshake(deviceKey: Noise.KeyPair(privateKey: link.devicePrivateKey), hostKey: hostKey,
                                   hello: Hello(name: link.deviceName, pair: pairSecret))
-        let local = await Self.openLocal(link: link, handshake: handshake, urlSession: urlSession)
-        if case let .connected(socket, transport) = local {
-            established(socket, transport, via: .localNetwork)
+        let direct = await Self.openDirect(link: link, handshake: handshake, urlSession: urlSession)
+        if case let .connected(pipe, transport, via) = direct {
+            established(pipe, transport, via: via)
             return
         }
-        //: 局域网里电脑不认这把公钥:经 Cloud 选中的电脑第一次连接正是这样(局域网里从不弹「允许」),退到中转去问;
+        //: 直连的路上电脑不认这把公钥:经 Cloud 选中的电脑第一次连接正是这样(直连从不弹「允许」),退到中转去问;
         //: 没有中转的(扫码加的),就是二维码失效或已被撤销。
         guard let relay = link.relay else {
-            throw local == .refused ? Failure.notRecognized : Failure.notOnLocalNetwork
+            throw direct.isRefused ? Failure.notRecognized : Failure.notOnLocalNetwork
         }
-        let (task, transport) = try await Self.openRelay(relay, handshake: handshake, urlSession: urlSession, onPairing: onPairing)
-        established(task, transport, via: .relay)
+        let (pipe, transport) = try await Self.openRelay(relay, handshake: handshake, urlSession: urlSession, onPairing: onPairing)
+        established(pipe, transport, via: .relay)
     }
 
-    private func established(_ task: URLSessionWebSocketTask, _ transport: Noise.Transport, via: Via) {
-        socket = task
+    private func established(_ pipe: any MessagePipe, _ transport: Noise.Transport, via: Via) {
+        self.pipe = pipe
         self.transport = transport
         self.via = via
-        startPumps(task)
+        startPumps(pipe)
     }
 
     /// 握手要的几样:两把公钥,和第一条消息里加密带过去的 `Hello`。
@@ -215,10 +223,10 @@ public actor HostChannel {
         var pairingCode: String { Noise.pairingCode(host: hostKey, device: deviceKey.publicKey) }
 
         /// 发第一条、收第二条,回握完的那一对。每次尝试现生成临时密钥(`Initiator` 自己做)。
-        func run(on task: URLSessionWebSocketTask, within limit: Duration) async throws -> Noise.Transport {
+        func run(on pipe: any MessagePipe, within limit: Duration) async throws -> Noise.Transport {
             var initiator = Noise.Initiator(local: deviceKey, remoteStatic: hostKey)
-            try await task.send(.data(try initiator.writeMessage(try JSONEncoder().encode(hello))))
-            let reply = try await HostChannel.receiveData(task, within: limit)
+            try await pipe.send(try initiator.writeMessage(try JSONEncoder().encode(hello)))
+            let reply = try await HostChannel.receive(pipe, within: limit)
             return try initiator.readMessage(reply).transport
         }
     }
@@ -229,104 +237,95 @@ public actor HostChannel {
         let pair: String?
     }
 
-    /// 一次局域网尝试的结果。
-    private enum LocalAttempt: Sendable {
-        case connected(URLSessionWebSocketTask, Noise.Transport)
+    /// 一条不经中转的路(或其中一个地址)试下来的结论。
+    enum DirectOutcome: Sendable {
+        case connected(any MessagePipe, Noise.Transport, Via)
         /// 连到了电脑,但它不认这把公钥(4403 / 4410)。
         case refused
-        case failed
-        case outOfTime
+        case unreachable
 
         var isRefused: Bool {
             if case .refused = self { true } else { false }
         }
     }
 
-    /// 局域网这条路的结论。
-    private enum LocalOutcome: Sendable, Equatable {
-        case connected(URLSessionWebSocketTask, Noise.Transport)
-        case refused
-        case unreachable
-
-        static func == (lhs: LocalOutcome, rhs: LocalOutcome) -> Bool {
-            switch (lhs, rhs) {
-            case (.refused, .refused), (.unreachable, .unreachable): true
-            case let (.connected(a, _), .connected(b, _)): a === b
-            default: false
-            }
-        }
-    }
-
-    /// 局域网这条路:记下的地址和 Bonjour 现找到的一起试,谁先握上手用谁;`localBudget` 内都不成就是连不上(或被拒)。
-    /// 输掉的尝试被取消,各自关掉自己的连接。
-    private static func openLocal(link: Link, handshake: Handshake, urlSession: URLSession) async -> LocalOutcome {
-        await withTaskGroup(of: LocalAttempt.self) { group in
-            for address in link.addresses {
-                group.addTask { await tryLocal(address, handshake: handshake, urlSession: urlSession) }
+    /// 几个尝试一起跑,第一个握上手的赢(其余取消,晚到的赢家关掉);`budget` 内都不成:有被拒的就是被拒,否则连不上。
+    static func race(_ attempts: [@Sendable () async -> DirectOutcome], within budget: Duration) async -> DirectOutcome {
+        guard !attempts.isEmpty else { return .unreachable }
+        return await withTaskGroup(of: DirectOutcome?.self) { group in
+            for attempt in attempts {
+                group.addTask { await attempt() }
             }
             group.addTask {
-                //: Bonjour 现找到的地址里,记下的那几个已经在试了;只试新的(换了 IP、或二维码里的地址过时了)。
-                let fresh = await LocalDiscovery.find(publicKey: link.hostPublicKey, within: discoveryBudget)
-                    .filter { !link.addresses.contains($0) }
-                return await firstLocal(fresh, handshake: handshake, urlSession: urlSession)
+                try? await Task.sleep(for: budget)
+                return nil  // 到点
             }
-            group.addTask {
-                try? await Task.sleep(for: localBudget)
-                return .outOfTime
-            }
-            let attempts = link.addresses.count + 1
-            var settled = 0
+            var winner: DirectOutcome?
             var refused = false
-            var winner: LocalOutcome?
+            var settled = 0
             for await outcome in group {
                 switch outcome {
-                case let .connected(socket, transport):
-                    if winner == nil { winner = .connected(socket, transport) } else { socket.cancel(with: .normalClosure, reason: nil) }
+                case nil:
                     group.cancelAll()
-                case .refused, .failed:
-                    refused = refused || outcome.isRefused
+                case let .connected(pipe, _, _)?:
+                    if winner == nil { winner = outcome } else { pipe.close() }
+                    group.cancelAll()
+                case .refused?:
+                    refused = true
                     settled += 1
-                    if settled == attempts { group.cancelAll() }
-                case .outOfTime:
-                    group.cancelAll()
+                case .unreachable?:
+                    settled += 1
                 }
+                if settled == attempts.count { group.cancelAll() }
             }
             return winner ?? (refused ? .refused : .unreachable)
         }
     }
 
-    /// 几个地址一起试,第一个握上手的赢,其余取消。
-    private static func firstLocal(_ addresses: [String], handshake: Handshake, urlSession: URLSession) async -> LocalAttempt {
-        guard !addresses.isEmpty else { return .failed }
-        return await withTaskGroup(of: LocalAttempt.self) { group in
-            for address in addresses {
-                group.addTask { await tryLocal(address, handshake: handshake, urlSession: urlSession) }
-            }
-            var winner = LocalAttempt.failed
-            for await outcome in group {
-                guard case let .connected(socket, _) = outcome else {
-                    if outcome.isRefused, case .failed = winner { winner = .refused }
-                    continue
-                }
-                if case .connected = winner { socket.cancel(with: .normalClosure, reason: nil) } else { winner = outcome }
-                group.cancelAll()
-            }
-            return winner
-        }
+    /// 被电脑认出来、但它不放行(4403 拒绝、4410 已撤销)。
+    static func isRefusal(_ error: Error) -> Bool {
+        guard let failure = error as? Failure else { return false }
+        return failure == .denied || failure == .revoked
     }
 
-    private static func tryLocal(_ address: String, handshake: Handshake, urlSession: URLSession) async -> LocalAttempt {
-        guard let url = URL(string: "ws://\(address)\(localPath)") else { return .failed }
+    /// 直连的两条路一起起跑:局域网(`localBudget`)和打洞(`punchBudget`,登录着 Cloud 的才有)。
+    private static func openDirect(link: Link, handshake: Handshake, urlSession: URLSession) async -> DirectOutcome {
+        var attempts: [@Sendable () async -> DirectOutcome] = [
+            { await openLocal(link: link, handshake: handshake, urlSession: urlSession) },
+        ]
+        if let relay = link.relay {
+            attempts.append { await HolePunch.open(relay, handshake: handshake, within: punchBudget) }
+        }
+        return await race(attempts, within: punchBudget)
+    }
+
+    /// 局域网这条路:记下的地址和 Bonjour 现找到的一起试,谁先握上手用谁。
+    private static func openLocal(link: Link, handshake: Handshake, urlSession: URLSession) async -> DirectOutcome {
+        var attempts: [@Sendable () async -> DirectOutcome] = link.addresses.map { address in
+            { await tryLocal(address, handshake: handshake, urlSession: urlSession) }
+        }
+        attempts.append {
+            //: Bonjour 现找到的地址里,记下的那几个已经在试了;只试新的(换了 IP、或二维码里的地址过时了)。
+            let fresh = await LocalDiscovery.find(publicKey: link.hostPublicKey, within: discoveryBudget)
+                .filter { !link.addresses.contains($0) }
+            return await race(fresh.map { address in { await tryLocal(address, handshake: handshake, urlSession: urlSession) } },
+                              within: localBudget)
+        }
+        return await race(attempts, within: localBudget)
+    }
+
+    private static func tryLocal(_ address: String, handshake: Handshake, urlSession: URLSession) async -> DirectOutcome {
+        guard let url = URL(string: "ws://\(address)\(localPath)") else { return .unreachable }
         let task = urlSession.webSocketTask(with: url)
         task.maximumMessageSize = Noise.maxMessage + 1024
+        let pipe = WebSocketPipe(task: task)
         return await withTaskCancellationHandler {
             task.resume()
             do {
-                return .connected(task, try await handshake.run(on: task, within: localBudget))
+                return .connected(pipe, try await handshake.run(on: pipe, within: localBudget), .localNetwork)
             } catch {
-                let refused = [4403, 4410].contains(task.closeCode.rawValue)
-                task.cancel(with: .normalClosure, reason: nil)
-                return refused ? .refused : .failed
+                pipe.close()
+                return isRefusal(error) ? .refused : .unreachable
             }
         } onCancel: {
             task.cancel(with: .goingAway, reason: nil)
@@ -335,33 +334,34 @@ public actor HostChannel {
 
     /// 中转这条路:接上 Cloud 的中转、等它说 ready,再握手。第一次连接要等电脑上点「允许」,期间报出配对码。
     private static func openRelay(_ relay: Link.Relay, handshake: Handshake, urlSession: URLSession,
-                                  onPairing: (@Sendable (String) -> Void)?) async throws -> (URLSessionWebSocketTask, Noise.Transport) {
+                                  onPairing: (@Sendable (String) -> Void)?) async throws -> (any MessagePipe, Noise.Transport) {
         var request = URLRequest(url: CloudAccount.websocket(relay.cloud, "/remote/relay/\(relay.hostID)"))
         request.setValue("Bearer \(relay.deviceToken)", forHTTPHeaderField: "Authorization")
         let task = urlSession.webSocketTask(with: request)
         task.maximumMessageSize = Noise.maxMessage + 1024
         task.resume()
+        let pipe = WebSocketPipe(task: task)
         do {
             guard case let .string(ready) = try await task.receive(), ready.contains("ready") else {
                 throw Failure.protocolViolation
             }
             onPairing?(handshake.pairingCode)
-            return (task, try await handshake.run(on: task, within: approvalTimeout))
+            return (pipe, try await handshake.run(on: pipe, within: approvalTimeout))
         } catch {
-            let failure = failure(of: task, error)
-            task.cancel(with: .normalClosure, reason: nil)
+            let failure = WebSocketPipe.failure(of: task, error)
+            pipe.close()
             throw failure
         }
     }
 
     /// 两个泵:一个按顺序发出队列里的密文,一个收下来解开、交给对应的流。
-    private func startPumps(_ task: URLSessionWebSocketTask) {
+    private func startPumps(_ pipe: any MessagePipe) {
         let (stream, continuation) = AsyncStream<Data>.makeStream()
         outbox = continuation
         Task { [weak self] in
             for await message in stream {
-                do { try await task.send(.data(message)) } catch {
-                    await self?.tearDown(Self.failure(of: task, error))
+                do { try await pipe.send(message) } catch {
+                    await self?.tearDown(error)
                     return
                 }
             }
@@ -369,11 +369,9 @@ public actor HostChannel {
         Task { [weak self] in
             while true {
                 do {
-                    let message = try await task.receive()
-                    guard case let .data(data) = message else { continue }
-                    try await self?.deliver(data)
+                    try await self?.deliver(try await pipe.receive())
                 } catch {
-                    await self?.tearDown(Self.failure(of: task, error))
+                    await self?.tearDown(error)
                     return
                 }
             }
@@ -415,19 +413,16 @@ public actor HostChannel {
         outbox?.finish()
         outbox = nil
         transport = nil
-        socket = nil
+        pipe = nil
         via = nil
         let waiting = pending
         pending = [:]
         for (_, one) in waiting { one.continuation.resume(throwing: failure) }
     }
 
-    static func receiveData(_ task: URLSessionWebSocketTask, within limit: Duration) async throws -> Data {
+    static func receive(_ pipe: any MessagePipe, within limit: Duration) async throws -> Data {
         try await withThrowingTaskGroup(of: Data.self) { group in
-            group.addTask {
-                guard case let .data(data) = try await task.receive() else { throw Failure.protocolViolation }
-                return data
-            }
+            group.addTask { try await pipe.receive() }
             group.addTask {
                 try await Task.sleep(for: limit)
                 throw Failure.approvalTimedOut
@@ -435,12 +430,6 @@ public actor HostChannel {
             defer { group.cancelAll() }
             return try await group.next()!
         }
-    }
-
-    private static func failure(of task: URLSessionWebSocketTask, _ error: Error) -> Error {
-        if error is Failure { return error }
-        let code = task.closeCode.rawValue
-        return code != 0 ? Failure(closeCode: code) : Failure.dropped
     }
 }
 
