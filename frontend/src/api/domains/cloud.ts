@@ -23,7 +23,13 @@ export function isMfaChallenge(value: CloudLoginResult): value is CloudMfaChalle
   return "mfa_required" in value && value.mfa_required === true;
 }
 
-export type CloudMfaStatus = { available: boolean; enabled: boolean; recovery_codes_remaining: number };
+export type CloudMfaStatus = {
+  available: boolean;
+  enabled: boolean;
+  /** 没设过密码的账号(验证码 / 手机号注册)开启时不验当前密码,界面也就不该要它。 */
+  has_password: boolean;
+  recovery_codes_remaining: number;
+};
 export type CloudMfaSetup = { secret: string; otpauth_uri: string };
 
 /** 一次云端失败的形状:后端给的人话 + 机器码 + 是不是"这个部署没接 Cloud"。 */

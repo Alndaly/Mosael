@@ -187,7 +187,7 @@ export const shell = {
   settingsCloudMfaLoading: "正在读取双因素状态…",
   settingsCloudMfaOn: "已开启",
   settingsCloudMfaOff: "未开启",
-  settingsCloudMfaCurrentPassword: "当前密码（邮箱/密码账号必填）",
+  settingsCloudMfaCurrentPassword: "当前密码（确认是你本人）",
   settingsCloudMfaEnable: "开启双因素认证",
   modelRemoved: "已删除。",
   modelRemoveTitle: "确认删除?",

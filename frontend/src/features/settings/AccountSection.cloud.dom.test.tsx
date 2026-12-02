@@ -56,7 +56,7 @@ function apiError(status: number, code: string, message: string): ApiError {
 beforeEach(() => {
   vi.clearAllMocks();
   api.loadCloudSession.mockResolvedValue(null);
-  api.getCloudMfaStatus.mockResolvedValue({ available: true, enabled: false, recovery_codes_remaining: 0 });
+  api.getCloudMfaStatus.mockResolvedValue({ available: true, enabled: false, has_password: true, recovery_codes_remaining: 0 });
 });
 
 afterEach(cleanup);
@@ -225,6 +225,25 @@ describe("MosaelCloud 账号", () => {
     fireEvent.click(screen.getByRole("button", { name: "更新密码" }));
 
     await waitFor(() => expect(api.changeCloudPassword).toHaveBeenCalledWith("", "Phone-Horse-9"));
+  });
+
+  it("开启双因素:有密码的账号要再输一次当前密码", async () => {
+    api.loadCloudSession.mockResolvedValueOnce({ email: "frank@example.com", has_password: true });
+    render(<CloudAccountSection />, { wrapper: WithQueryClient });
+
+    await screen.findByRole("button", { name: "开启双因素认证" });
+    expect(screen.getByLabelText("当前密码（确认是你本人）")).toBeInTheDocument();
+  });
+
+  it("开启双因素:没设过密码的账号(验证码注册)不出现当前密码框,直接开启", async () => {
+    api.loadCloudSession.mockResolvedValueOnce({ email: "+8613900139000", has_password: false });
+    api.getCloudMfaStatus.mockResolvedValueOnce({ available: true, enabled: false, has_password: false, recovery_codes_remaining: 0 });
+    api.setupCloudMfa.mockResolvedValueOnce({ secret: "ABC", otpauth_uri: "otpauth://totp/x?secret=ABC" });
+    render(<CloudAccountSection />, { wrapper: WithQueryClient });
+
+    fireEvent.click(await screen.findByRole("button", { name: "开启双因素认证" }));
+    expect(screen.queryByLabelText("当前密码（确认是你本人）")).not.toBeInTheDocument();
+    await waitFor(() => expect(api.setupCloudMfa).toHaveBeenCalledWith(""));
   });
 
   it("发验证码失败时标题是「验证码没有发出去」,不是笼统的登录失败", async () => {

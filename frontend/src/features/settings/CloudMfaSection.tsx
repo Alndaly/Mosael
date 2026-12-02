@@ -77,7 +77,7 @@ export function CloudMfaSection() {
     try {
       const result = await enableCloudMfa(code.trim());
       setCodes(result.recovery_codes);
-      setStatus((current) => ({ available: current?.available ?? true, enabled: true, recovery_codes_remaining: result.recovery_codes.length }));
+      setStatus((current) => current && { ...current, enabled: true, recovery_codes_remaining: result.recovery_codes.length });
       setSetup(null);
       setQr("");
       setCode("");
@@ -97,7 +97,7 @@ export function CloudMfaSection() {
     setBusy("disable");
     try {
       await disableCloudMfa(code.trim());
-      setStatus((current) => ({ available: current?.available ?? true, enabled: false, recovery_codes_remaining: 0 }));
+      setStatus((current) => current && { ...current, enabled: false, recovery_codes_remaining: 0 });
       setCodes([]);
       setCode("");
     } catch (error) {
@@ -140,15 +140,17 @@ export function CloudMfaSection() {
               </span>
               {!status?.enabled && !setup && status?.available === true && (
                 <>
-                  <Input
-                    type="password"
-                    aria-label={t("settingsCloudMfaCurrentPassword")}
-                    autoComplete="current-password"
-                    placeholder={t("settingsCloudMfaCurrentPassword")}
-                    className={`${SETTINGS_FIELD_WIDTH} shrink-0`}
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                  />
+                  {status.has_password && (
+                    <Input
+                      type="password"
+                      aria-label={t("settingsCloudMfaCurrentPassword")}
+                      autoComplete="current-password"
+                      placeholder={t("settingsCloudMfaCurrentPassword")}
+                      className={`${SETTINGS_FIELD_WIDTH} shrink-0`}
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                    />
+                  )}
                   <Button variant="outline" onClick={() => void startSetup()} loading={busy === "setup"}>
                     {t("settingsCloudMfaEnable")}
                   </Button>
