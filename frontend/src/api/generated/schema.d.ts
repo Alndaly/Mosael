@@ -19304,8 +19304,6 @@ export interface components {
             enabled: boolean;
             /** Auto Approve */
             auto_approve: boolean;
-            /** Cloud Signed In */
-            cloud_signed_in: boolean;
             /**
              * Connection
              * @enum {string}
@@ -19329,11 +19327,6 @@ export interface components {
             device_name: string;
             /** Code */
             code: string;
-            /**
-             * Requested At
-             * Format: date-time
-             */
-            requested_at: string;
         };
         /**
          * RemoteCopyFailureOut
@@ -19406,11 +19399,6 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-            /**
-             * Approved At
-             * Format: date-time
-             */
-            approved_at: string;
             /** Last Seen At */
             last_seen_at?: string | null;
         };

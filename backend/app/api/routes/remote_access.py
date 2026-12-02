@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Response
 from app.api.deps import DbSession
 from app.api.deps.auth import require_local_login
 from app.api.schemas.remote_access import RemoteAccessIn, RemoteAccessOut
-from app.db.models import RemoteHost, User
+from app.db.models import User
 from app.domain import cloud_binding
 from app.domain.remote_access import approvals, host
 from app.domain.remote_access.runtime import runtime
@@ -23,22 +23,14 @@ LocalUser = Annotated[User, Depends(require_local_login)]
 
 
 def _state(db, user: User) -> RemoteAccessOut:
-    #: 只读:没打开过远程访问的人没有主机那一行(密钥在第一次打开时才生成),按「关着」答。
-    row = db.get(RemoteHost, user.id)
+    switches = host.switches(db, user.id)
     return RemoteAccessOut(
-        enabled=bool(row and row.enabled),
-        auto_approve=bool(row and row.auto_approve),
-        cloud_signed_in=cloud_binding.load_login(db, user.id) is not None,
+        enabled=switches.enabled,
+        auto_approve=switches.auto_approve,
         connection=runtime.connection(user.id).value,
         host_name=cloud_binding.device_name(),
-        devices=[
-            {"id": one.id, "name": one.name, "approved_at": one.approved_at, "last_seen_at": one.last_seen_at}
-            for one in host.devices(db, user.id)
-        ],
-        pending=[
-            {"id": one.id, "device_name": one.device_name, "code": one.code, "requested_at": one.requested_at}
-            for one in approvals.pending_for(user.id)
-        ],
+        devices=[{"id": one.id, "name": one.name, "last_seen_at": one.last_seen_at} for one in host.devices(db, user.id)],
+        pending=[{"id": one.id, "device_name": one.device_name, "code": one.code} for one in approvals.pending_for(user.id)],
     )
 
 

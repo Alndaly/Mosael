@@ -85,6 +85,7 @@ from app.domain.voices.remote import RemoteConsentRequired
 from app.domain.jobs import register_external_kind
 from app.domain.restart import settle_previous_run
 from app.workers.scheduler import start_scheduler_loop, stop_scheduler_loop
+from app.domain.remote_access.runtime import runtime as remote_access
 
 
 
@@ -135,8 +136,6 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
     catalog_watch.start_watching()
     # 远程访问(ADR 0115):开着「允许我的其他设备连接」的人各连一条到 Cloud 的控制连接。通道里的请求按 ASGI 交回本应用。
-    from app.domain.remote_access.runtime import runtime as remote_access
-
     await remote_access.start(_app)
     # 「保持运行」的本机服务:Mosael 一启动就起,不等用到(后台起,起得慢的不拖慢启动)。
     local_services.start_kept_running()

@@ -45,6 +45,18 @@ def host_of(db: Session, user_id: str) -> RemoteHost:
     return row
 
 
+@dataclass(frozen=True)
+class Switches:
+    enabled: bool
+    auto_approve: bool
+
+
+def switches(db: Session, user_id: str) -> Switches:
+    """只读:没打开过远程访问的人没有主机那一行(密钥在第一次打开时才生成),按「关着」答。"""
+    row = db.get(RemoteHost, user_id)
+    return Switches(enabled=bool(row and row.enabled), auto_approve=bool(row and row.auto_approve))
+
+
 def host_keys(row: RemoteHost) -> KeyPair:
     return KeyPair.from_private(bytes.fromhex(row.private_key))
 

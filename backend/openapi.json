@@ -49368,10 +49368,6 @@
             "type": "boolean",
             "title": "Auto Approve"
           },
-          "cloud_signed_in": {
-            "type": "boolean",
-            "title": "Cloud Signed In"
-          },
           "connection": {
             "type": "string",
             "enum": [
@@ -49405,7 +49401,6 @@
         "required": [
           "enabled",
           "auto_approve",
-          "cloud_signed_in",
           "connection",
           "host_name",
           "devices",
@@ -49426,19 +49421,13 @@
           "code": {
             "type": "string",
             "title": "Code"
-          },
-          "requested_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Requested At"
           }
         },
         "type": "object",
         "required": [
           "id",
           "device_name",
-          "code",
-          "requested_at"
+          "code"
         ],
         "title": "RemoteApprovalOut",
         "description": "一台第一次连进来、正在等桌面上点「允许」的设备。"
@@ -49582,11 +49571,6 @@
             "type": "string",
             "title": "Name"
           },
-          "approved_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Approved At"
-          },
           "last_seen_at": {
             "anyOf": [
               {
@@ -49603,8 +49587,7 @@
         "type": "object",
         "required": [
           "id",
-          "name",
-          "approved_at"
+          "name"
         ],
         "title": "RemoteDeviceOut"
       },

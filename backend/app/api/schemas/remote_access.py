@@ -11,7 +11,6 @@ from app.api.schemas.base import ApiModel
 class RemoteDeviceOut(ApiModel):
     id: str
     name: str
-    approved_at: datetime
     last_seen_at: datetime | None = None
 
 
@@ -22,14 +21,11 @@ class RemoteApprovalOut(ApiModel):
     device_name: str
     #: 六位配对码(「123 456」),手机上同时显示同一串。
     code: str
-    requested_at: datetime
 
 
 class RemoteAccessOut(ApiModel):
     enabled: bool
     auto_approve: bool
-    #: 登录了 MosaelCloud 才能打开(手机靠同一个账号找到这台电脑)。
-    cloud_signed_in: bool
     #: 到 Cloud 的控制连接此刻的样子。
     connection: Literal["off", "connecting", "online", "signed_out"]
     #: 手机列表里显示的这台电脑的名字。

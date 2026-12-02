@@ -125,6 +125,8 @@ def world(monkeypatch) -> Iterator[tuple[World, object]]:
         state.run(runtime_module.runtime.stop())
         server.close()
         state.run(server.wait_closed())
+        # asyncio.to_thread 的线程池跟着这个循环:不收掉,它的线程会活过这条测试(见 conftest 的线程守卫)。
+        state.run(loop.shutdown_default_executor())
         loop.call_soon_threadsafe(loop.stop)
         thread.join(5)
 
