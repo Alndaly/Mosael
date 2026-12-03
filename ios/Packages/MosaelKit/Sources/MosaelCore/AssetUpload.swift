@@ -27,7 +27,7 @@ public enum AssetUpload {
         case let .ok(ok):
             let asset = try ok.body.json
             return AssetSummary(id: asset.id, kind: AssetSummary.Kind(rawValue: asset.kind), name: asset.name,
-                                aiGenerated: asset.aiGenerated == true)
+                                aiGenerated: asset.aiGenerated == true, createdAt: asset.createdAt)
         case let .undocumented(statusCode, payload):
             throw MosaelError.server(statusCode, detail: await payload.detail())
         default:

@@ -24,10 +24,23 @@ public struct AssetsView: View {
                     ForEach(library.assets) { asset in
                         AssetCell(asset: asset)
                             .previewOnTap(asset.kind == .image ? .asset(asset.id) : nil, gallery: imageGallery)
-                            .onAppear {
-                                //: 滚到最后一格就接着取下一页(后端按 next_cursor 分页),不一次拉全库。
-                                if asset.id == library.assets.last?.id { Task { await loadMore() } }
+                    }
+                }
+                //: 下一页的触发器和骨架都在网格底部:内容不够一屏会自动接着取,
+                //: 取的时候看到的是下一排格子,而不是一个不动的「到底了」。
+                if library.hasMore || library.loadingMore {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
+                        if library.loadingMore {
+                            ForEach(0..<6, id: \.self) { _ in
+                                SkeletonBlock(cornerRadius: 0).aspectRatio(1, contentMode: .fit)
                             }
+                        } else {
+                            Color.clear.frame(height: 1)
+                        }
+                    }
+                    .onAppear {
+                        guard !library.loadingMore else { return }
+                        Task { await loadMore() }
                     }
                 }
             }
@@ -82,7 +95,7 @@ public struct AssetsView: View {
             .onChange(of: picks) { _, items in importItems(items) }
         }
         .tint(.mosaelAccent)
-        .task(id: session.workspace?.id) { await refresh() }
+        .task(id: session.workspaces.map(\.id).joined(separator: ",")) { await refresh() }
         //: 输入时停 250ms 再问服务端;q 匹配名称 / 原始文件名 / 标签(后端 listing 的同一份)。
         .task(id: search) {
             let value = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -104,13 +117,13 @@ public struct AssetsView: View {
     }
 
     private func refresh() async {
-        guard let client = session.client, let workspace = session.workspace else { return }
-        await library.refresh(client: client, workspaceID: workspace.id)
+        guard let client = session.client, !session.workspaces.isEmpty else { return }
+        await library.refresh(client: client, workspaces: session.workspaces)
     }
 
     private func loadMore() async {
-        guard let client = session.client, let workspace = session.workspace else { return }
-        await library.loadMore(client: client, workspaceID: workspace.id)
+        guard let client = session.client, !session.workspaces.isEmpty else { return }
+        await library.loadMore(client: client, workspaces: session.workspaces)
     }
 
     /// 逐个传;传完说一声「导入了几个」(有失败的说失败的那句),不在页面上挂一行字。
@@ -130,6 +143,7 @@ public struct AssetsView: View {
                     lastFailure = error.userMessage
                 }
             }
+            if imported > 0 { await refresh() }
             if let lastFailure {
                 toasts.show(imported > 0 ? String(localized: "导入了 \(imported) 个,有的没传上去:\(lastFailure)", bundle: .module) : lastFailure,
                             style: .failure)
