@@ -96,6 +96,8 @@ public final class ChatStore {
     /// 每条会话各存一份消息 / 流 / 是否在回复。正在跟的一轮属于它自己的会话,
     /// 不能因为用户切到另一条对话,就把那一轮的过程画到当前这条上。
     private var conversations: [String: Conversation] = [:]
+    /// 正在后台跟流的会话(不是自己刚发消息那一条,那条由 `send` 自己跟)。
+    private var resuming: [String: Task<Void, Never>] = [:]
     /// 界面当前打开的那一条。所有 `messages / live / replying` 只读它。
     public private(set) var openedSession: String?
 
@@ -178,8 +180,40 @@ public final class ChatStore {
     /// 这一条的消息到过了(第一次打开时画几条骨架气泡)。
     public func open(client: Client, sessionID: String) async {
         openedSession = sessionID
-        if conversations[sessionID] == nil { conversations[sessionID] = Conversation() }
+        update(sessionID) { _ in }
         await load(client: client, sessionID: sessionID)
+    }
+
+    /// 打开一条已经在跑的会话(它可能是电脑上发起的,也可能是手机离开后又回来):
+    /// 接着跟它的 SSE;否则界面只能看到落库的半截消息,永远等不到正在流的这一段。
+    public func resume(connection: Connection, sessionID: String) async {
+        guard resuming[sessionID] == nil, conversations[sessionID]?.replying != true else { return }
+        guard let session = try? await connection.client.getAgentSessionApiAgentSessionsSessionIdGet(
+            path: .init(sessionId: sessionID)
+        ).ok.body.json, session.status == "running" else { return }
+
+        update(sessionID) {
+            $0.replying = true
+            if $0.live == nil { $0.live = LiveReply(segment: 0, text: "", steps: []) }
+        }
+        resuming[sessionID] = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.resuming[sessionID] = nil
+                self.update(sessionID) {
+                    $0.replying = false
+                    $0.live = nil
+                }
+            }
+            while !Task.isCancelled {
+                await self.follow(connection: connection, sessionID: sessionID)
+                await self.load(client: connection.client, sessionID: sessionID)
+                guard let current = try? await connection.client.getAgentSessionApiAgentSessionsSessionIdGet(
+                    path: .init(sessionId: sessionID)
+                ).ok.body.json, current.status == "running" else { break }
+                self.update(sessionID) { $0.live = LiveReply(segment: 0, text: "", steps: []) }
+            }
+        }
     }
 
     /// 只更新指定会话的落库消息,不改变当前打开的会话 —— 后台那一条在跑完 / 换段时
@@ -201,9 +235,13 @@ public final class ChatStore {
     }
 
     private func update(_ sessionID: String, _ body: (inout Conversation) -> Void) {
-        var state = conversations[sessionID] ?? Conversation()
+        //: 必须整体重新赋值,不能只做 `conversations[id] = state` 的下标写:
+        //: `@Observable` 记录的是这个存储属性的访问/替换,下标 in-place 写不会通知界面。
+        var next = conversations
+        var state = next[sessionID] ?? Conversation()
         body(&state)
-        conversations[sessionID] = state
+        next[sessionID] = state
+        conversations = next
     }
 
     /// 发一句(可带附件,见 `ChatAttachment`),逐字跟到会话停下来。

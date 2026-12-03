@@ -28,6 +28,10 @@ filter:
     - get_agent_session_api_agent_sessions__session_id__get
     # 对话:输入框里的听写(录音转文字,用完即弃)
     - dictate_api_asr_dictate_post
+    # 对话:审核卡(批准 / 拒绝一次工具调用)
+    - list_confirmations_api_confirmations_get
+    - approve_api_confirmations__confirmation_id__approve_post
+    - reject_api_confirmations__confirmation_id__reject_post
     # 任务中心
     - job_center_panel_api_jobs_center_get
     - list_job_kinds_api_jobs_kinds_get

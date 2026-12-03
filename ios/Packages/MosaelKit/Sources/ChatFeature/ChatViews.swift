@@ -163,6 +163,7 @@ struct ConversationView: View {
     /// 过程 / 步骤的展开状态放在这一层:消息列表用的是 `LazyVStack`,行被回收时
     /// 不能把用户刚点开的东西又收回去。
     @State private var expansion = ChatExpansion()
+    @State private var confirmations = ConfirmationStore()
     @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
@@ -176,6 +177,13 @@ struct ConversationView: View {
                     //: 正在回复的这一段:过程在上一行、结果在下一行;还没出字时结果是三个跳动的点。
                     if let live = chat.live {
                         LiveTurnView(live: live, expansion: expansion).id(Self.liveID)
+                    }
+                    if !confirmations.cards.isEmpty, let connection = session.connection, let workspaceID {
+                        PendingConfirmationsView(
+                            store: confirmations, connection: connection,
+                            workspaceID: workspaceID, sessionID: sessionID
+                        )
+                        .id(Self.confirmationsID)
                     }
                 }
                 .padding(Spacing.section)
@@ -218,6 +226,9 @@ struct ConversationView: View {
             .onChange(of: chat.live) { _, _ in
                 if followsBottom, !userScrolling { scrollToEnd(proxy, animated: false) }
             }
+            .onChange(of: confirmations.cards.count) { _, _ in
+                if followsBottom, !userScrolling { scrollToEnd(proxy, animated: true) }
+            }
             .onChange(of: scrollToLatestRequest) { _, _ in
                 followsBottom = true
                 scrollToEnd(proxy, animated: true)
@@ -247,9 +258,24 @@ struct ConversationView: View {
         .task {
             guard let client = session.client else { return }
             await chat.open(client: client, sessionID: sessionID)
+            if let connection = session.connection {
+                await chat.resume(connection: connection, sessionID: sessionID)
+            }
             followsBottom = true
             await Task.yield()
             scrollToLatestRequest += 1
+        }
+        .task(id: sessionID) {
+            guard let connection = session.connection, let workspaceID else { return }
+            while !Task.isCancelled {
+                await confirmations.refresh(connection: connection, workspaceID: workspaceID, sessionID: sessionID)
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+        .onChange(of: confirmations.failure) { _, message in
+            guard let message else { return }
+            toasts.show(message, style: .failure)
+            confirmations.takeFailure()
         }
         .onChange(of: dictation.transcript) { _, text in
             guard let text, !text.isEmpty else { return }
@@ -268,10 +294,21 @@ struct ConversationView: View {
     }
 
     private static let liveID = "live-reply"
+    private static let confirmationsID = "pending-confirmations"
+
+    private var workspaceID: String? {
+        chat.sessions.first { $0.id == sessionID }?.workspaceID ?? session.workspace?.id
+    }
 
     /// 新的一句、或逐字流又长了一截:贴着最底下。逐字流每帧都来,不做动画(否则一直在抖)。
     private func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool = true) {
-        let target: AnyHashable? = chat.live != nil ? AnyHashable(Self.liveID) : chat.transcript.last.map { AnyHashable($0.id) }
+        let target: AnyHashable? = if !confirmations.cards.isEmpty {
+            AnyHashable(Self.confirmationsID)
+        } else if chat.live != nil {
+            AnyHashable(Self.liveID)
+        } else {
+            chat.transcript.last.map { AnyHashable($0.id) }
+        }
         guard let target else { return }
         if animated {
             withAnimation { proxy.scrollTo(target, anchor: .bottom) }
@@ -315,6 +352,26 @@ struct ConversationView: View {
                     Spacer(minLength: 0)
                     AudioLevelBars(level: dictation.level)
                 }
+            }
+            if !confirmations.cards.isEmpty, !followsBottom {
+                Button {
+                    scrollToLatestRequest += 1
+                } label: {
+                    HStack(spacing: Spacing.inline) {
+                        Image(systemName: "exclamationmark.shield")
+                        Text(confirmations.cards.count == 1
+                             ? String(localized: "有 1 个操作待确认", bundle: .module)
+                             : String(localized: "有 \(confirmations.cards.count) 个操作待确认", bundle: .module))
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.caption2)
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, Spacing.block)
+                    .padding(.vertical, Spacing.inline)
+                    .background(.orange.opacity(0.12), in: .rect(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
             }
             HStack(alignment: .bottom, spacing: Spacing.block) {
                 Menu {
