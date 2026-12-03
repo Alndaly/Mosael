@@ -533,6 +533,28 @@ def test_admin_can_add_comfyui_without_a_key_and_must_declare_workflows(client):
     assert created.json()["provider"]["has_api_key"] is False
 
 
+def test_admin_previews_a_workflow_with_the_same_check_as_saving(client):
+    make_admin(client)
+    graph = {"6": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}},
+             "9": {"class_type": "SaveImage", "inputs": {"images": ["8", 0]}}}
+    ok = client.post(api("/admin/providers/workflow-preview"),
+                     json={"name": "txt2img", "workflow": {"prompt": graph, "bindings": {"prompt": "6.inputs.text"}}})
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["preview"] == {"kind": "image", "node_count": 2, "output": "SaveImage",
+                                    "parameters": {"modes": ["text-to-image"], "parameter_keys": []}}
+
+    bad = client.post(api("/admin/providers/workflow-preview"),
+                      json={"name": "txt2img", "workflow": {"prompt": graph, "bindings": {"prompt": "6.inputs.nope"}}})
+    assert bad.status_code == 422
+    assert "6.inputs.nope" in bad.json()["message"]["zh"]
+
+
+def test_workflow_preview_is_for_admins_only(client):
+    signup(client, email="member@example.com", password=PASSWORD)
+    assert client.post(api("/admin/providers/workflow-preview"),
+                       json={"name": "w", "workflow": {}}).status_code == 403
+
+
 def test_duplicate_model_names_get_stable_display_suffixes_and_channels_use_them(client):
     make_admin(client)
     client.app.state.config = replace(

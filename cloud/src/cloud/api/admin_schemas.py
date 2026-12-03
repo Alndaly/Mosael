@@ -65,6 +65,11 @@ class PriceIn(BaseModel):
     effective_from: datetime | None = None
 
 
+class WorkflowPreviewIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    workflow: dict[str, object]
+
+
 class ProviderIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     adapter: str = Field(default="openai", min_length=1, max_length=32)

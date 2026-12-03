@@ -7,14 +7,10 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogClose, DialogContent as RadixDialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Separator } from "@/components/ui/separator";
-import { CodeEditor } from "@/components/ui/code-editor";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem as RadixSelectItem, SelectValue } from "@/components/ui/select";
 import { Select as SelectPrimitive } from "radix-ui";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -25,7 +21,9 @@ import { toast } from "sonner";
 import { LocaleSwitch } from "@/components/locale-switch";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Activity, Ban, Boxes, Cable, ChevronDown, Copy, CreditCard, LayoutDashboard, Loader2, LogOut, Menu, Plus, ScrollText, Server, Trash2, Users } from "lucide-react";
+import { Activity, Ban, Boxes, Cable, ChevronDown, Copy, CreditCard, LayoutDashboard, LogOut, Menu, Plus, ScrollText, Server, Trash2, Users } from "lucide-react";
+import { ComfyWorkflowsEditor, configFromDrafts, draftsFromConfig } from "@/components/admin/comfyui-workflows";
+import { AButton, AInput, Field } from "@/components/admin/controls";
 import { reservationFromRows, rowsFromCapability, type ReservationRow } from "@/components/admin/model-reservation";
 import type { Locale } from "@/i18n/config";
 import type { Messages } from "@/i18n/messages";
@@ -239,24 +237,9 @@ function auditActionLabel(action: string, copy: Messages["admin"]): string {
   return labels[action] ?? action;
 }
 
-/** 管理台采用 shadcn 的标准密度（36px），不继承官网营销页的 48px 大字段。 */
-function AButton({ className, loading = false, disabled, children, ...props }: React.ComponentProps<typeof Button> & { loading?: boolean }) {
-  return (
-    <Button {...props} disabled={loading || disabled} className={cn("h-9 rounded-md px-3 text-sm", className)}>
-      {loading && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
-      {children}
-    </Button>
-  );
-}
-
-/** 管理台的输入控件沿用 shadcn 的 36px 标准密度，不继承官网营销页的 48px 大字段。 */
 /** 管理台的表单控件从 shadcn 标准形态直接起一份,不继承官网营销页的 h-12 / rounded-xl。 */
 const adminControlClass =
   "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
-
-function AInput({ className, ...props }: React.ComponentProps<"input">) {
-  return <Input density="compact" {...props} className={className} />;
-}
 
 function ASelectTrigger({ className, children, ...props }: React.ComponentProps<typeof SelectPrimitive.Trigger>) {
   return (
@@ -283,15 +266,6 @@ function ASelectItem({ className, ...props }: React.ComponentProps<typeof RadixS
 
 function ADialogContent({ className, ...props }: React.ComponentProps<typeof RadixDialogContent>) {
   return <RadixDialogContent {...props} className={cn("gap-4 rounded-lg shadow-lg", className)} />;
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-2">
-      <Label className="text-sm font-medium text-foreground">{label}</Label>
-      {children}
-    </div>
-  );
 }
 
 function Empty({ children }: { children: ReactNode }) {
@@ -454,7 +428,7 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
             ) : <Empty>{loading ? copy.loading : copy.noUsers}</Empty>)}
             {tab === "users" && <UsersPanel copy={copy} locale={locale} users={users} plans={plans} onChanged={() => invalidate(...adminInvalidation.user)} onFailure={notifyFailure} />}
             {tab === "models" && <ModelsPanel copy={copy} locale={locale} models={models} onChanged={() => invalidate(...adminInvalidation.model)} onFailure={notifyFailure} />}
-            {tab === "providers" && <ProvidersPanel copy={copy} providers={providers} onChanged={() => invalidate(...adminInvalidation.provider)} onFailure={notifyFailure} />}
+            {tab === "providers" && <ProvidersPanel copy={copy} locale={locale} providers={providers} onChanged={() => invalidate(...adminInvalidation.provider)} onFailure={notifyFailure} />}
             {tab === "channels" && <ChannelsPanel copy={copy} models={models} providers={providers} channels={channels} onChanged={() => invalidate(...adminInvalidation.channel)} onFailure={notifyFailure} />}
             {tab === "plans" && <PlansPanel copy={copy} plans={plans} onChanged={() => invalidate(...adminInvalidation.plan)} onFailure={notifyFailure} />}
             {tab === "ip-bans" && <IpBansPanel copy={copy} bans={ipBans} onChanged={() => invalidate(...adminInvalidation.ip)} onFailure={notifyFailure} />}
@@ -1155,8 +1129,8 @@ function PriceDialog({ copy, locale, model, onClose, onSaved, onFailure }: {
   );
 }
 
-function ProvidersPanel({ copy, providers, onChanged, onFailure }: {
-  copy: Messages["admin"]; providers: AdminProvider[]; onChanged: () => void; onFailure: (failure: unknown) => void;
+function ProvidersPanel({ copy, locale, providers, onChanged, onFailure }: {
+  copy: Messages["admin"]; locale: Locale; providers: AdminProvider[]; onChanged: () => void; onFailure: (failure: unknown) => void;
 }) {
   const [dialog, setDialog] = useState<{ provider: AdminProvider | null } | null>(null);
   const [deleting, setDeleting] = useState<AdminProvider | null>(null);
@@ -1217,7 +1191,7 @@ function ProvidersPanel({ copy, providers, onChanged, onFailure }: {
           {visible.length === 0 && <Empty>{copy.noProviders}</Empty>}
         </CardContent>
       </Card>
-      {dialog && <ProviderDialog copy={copy} provider={dialog.provider} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); onChanged(); }} onFailure={onFailure} />}
+      {dialog && <ProviderDialog copy={copy} locale={locale} provider={dialog.provider} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); onChanged(); }} onFailure={onFailure} />}
       {modelsFor && <UpstreamModelsDialog copy={copy} provider={modelsFor} onClose={() => setModelsFor(null)} onChanged={onChanged} onFailure={onFailure} />}
       {deleting && <DeleteResourceDialog copy={copy} title={copy.deleteProvider} description={copy.deleteProviderConfirm} busy={busy} onClose={() => setDeleting(null)} onConfirm={() => void remove()} />}
     </>
@@ -1324,42 +1298,30 @@ function UpstreamModelsDialog({ copy, provider, onClose, onChanged, onFailure }:
   );
 }
 
-const COMFYUI_PROVIDER_CONFIG = JSON.stringify({
-  workflows: {
-    "my-workflow": {
-      //: 能存下的最小一张:提示词那一格 + 恰好一个成品输出(后台保存时由 Cloud 核对,见 ADR 0116)。
-      prompt: {
-        "6": { class_type: "CLIPTextEncode", inputs: { text: "" } },
-        "9": { class_type: "SaveImage", inputs: { images: ["8", 0] } },
-      },
-      bindings: { prompt: "6.inputs.text" },
-    },
-  },
-}, null, 2);
-
-function ProviderDialog({ copy, provider, onClose, onSaved, onFailure }: {
-  copy: Messages["admin"]; provider: AdminProvider | null; onClose: () => void; onSaved: () => void; onFailure: (failure: unknown) => void;
+function ProviderDialog({ copy, locale, provider, onClose, onSaved, onFailure }: {
+  copy: Messages["admin"]; locale: Locale; provider: AdminProvider | null; onClose: () => void; onSaved: () => void; onFailure: (failure: unknown) => void;
 }) {
   const [name, setName] = useState(provider?.name ?? "");
   const [adapter, setAdapter] = useState(provider?.adapter ?? "openai");
-  const [adapterConfig, setAdapterConfig] = useState(JSON.stringify(provider?.config ?? {}, null, 2));
+  //: ComfyUI 的工作流在下面的列表里编辑(ADR 0116);别的适配器不读配置,原样带回去。
+  const [workflows, setWorkflows] = useState(() => draftsFromConfig(provider?.config ?? {}));
   const [base, setBase] = useState(provider?.base_url ?? "");
   const [key, setKey] = useState("");
   const [note, setNote] = useState(provider?.note ?? "");
   const [enabled, setEnabled] = useState(provider?.enabled ?? true);
   const [saving, setSaving] = useState(false);
-  const changeAdapter = (value: string) => {
-    setAdapter(value);
-    if (value === "comfyui" && adapterConfig.trim() === "{}") {
-      setAdapterConfig(COMFYUI_PROVIDER_CONFIG);
-    }
-  };
   const submit = async () => {
     setSaving(true);
     try {
-      let config: Record<string, unknown>;
-      try { config = JSON.parse(adapterConfig || "{}") as Record<string, unknown>; }
-      catch { throw new Error(copy.adapterConfig); }
+      let config: Record<string, unknown> = provider?.config ?? {};
+      if (adapter === "comfyui") {
+        const built = configFromDrafts(workflows, copy);
+        if ("problem" in built) {
+          toast.error(built.problem);
+          return;
+        }
+        config = built.config;
+      }
       if (provider) await cloudAdmin.updateProvider(provider.id, { name, adapter, config, note, enabled, api_key: key });
       else await cloudAdmin.createProvider({ name, adapter, config, base_url: base, api_key: key, note });
       onSaved();
@@ -1372,7 +1334,7 @@ function ProviderDialog({ copy, provider, onClose, onSaved, onFailure }: {
         <div className="grid gap-3">
           <Field label={copy.providerName}><AInput value={name} onChange={(event) => setName(event.target.value)} /></Field>
           <Field label={copy.adapter}>
-            <Select value={adapter} onValueChange={changeAdapter}>
+            <Select value={adapter} onValueChange={setAdapter}>
               <ASelectTrigger><SelectValue /></ASelectTrigger>
               <ASelectContent>
                 <ASelectItem value="openai">{copy.adapterOpenai}</ASelectItem>
@@ -1389,14 +1351,7 @@ function ProviderDialog({ copy, provider, onClose, onSaved, onFailure }: {
           <p className="m-0 text-xs text-muted-foreground">{adapter === "comfyui" ? copy.comfyuiApiKeyHint : copy.apiKeyHint}</p>
           {adapter === "kling" && <p className="m-0 text-xs text-muted-foreground">{copy.klingKeyHint}</p>}
           {adapter === "wan" && <p className="m-0 text-xs text-muted-foreground">{copy.wanHint}</p>}
-          {adapter === "comfyui" && (
-            <>
-              <Field label={copy.adapterConfig}>
-                <CodeEditor value={adapterConfig} onChange={setAdapterConfig} minHeight={224} />
-              </Field>
-              <p className="m-0 -mt-2 text-xs leading-5 text-muted-foreground">{copy.comfyuiConfigHint}</p>
-            </>
-          )}
+          {adapter === "comfyui" && <ComfyWorkflowsEditor copy={copy} locale={locale} drafts={workflows} onChange={setWorkflows} />}
           <Field label={copy.note}><AInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
           <div className="flex items-center justify-between gap-4 py-1">
             <span className="text-sm font-medium">{copy.enabled}</span>

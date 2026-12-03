@@ -104,7 +104,8 @@ test("② 业务源码里没有原生 select / option / textarea / label,<input>
   assert.deepEqual(nativeInputs, [], "还有非文件类型的原生 <input>");
   assert.deepEqual(
     inputs.filter(({ tag }) => /\btype="file"/.test(tag)).map(({ file }) => file),
-    ["src/components/community/upload-form.tsx"],
+    //: 两处真的要从磁盘选文件:社区上传作品,后台给 ComfyUI 工作流传「导出 (API)」的图(ADR 0116)。
+    ["src/components/admin/comfyui-workflows.tsx", "src/components/community/upload-form.tsx"],
     "文件选择之外不该再有原生 input",
   );
 });

@@ -22,6 +22,7 @@ from cloud.api.admin_schemas import (
     PlanIn,
     PlanPatch,
     PriceIn,
+    WorkflowPreviewIn,
     OrderRefundIn,
     ProviderIn,
     UserPatch,
@@ -317,6 +318,12 @@ def admin_update_provider(
                  detail={"enabled": body.enabled, "api_key_replaced": bool(body.api_key)})
     db.commit()
     return {"provider": provider}
+
+
+@router.post("/admin/providers/workflow-preview")
+def admin_preview_workflow(body: WorkflowPreviewIn, _user: CurrentAdmin) -> dict[str, object]:
+    """后台编辑 ComfyUI 工作流时的预览(ADR 0116):和保存走同一套核对,能存就说桌面端会看到哪些参数,不能存就说为什么。"""
+    return {"preview": admin_console.preview_comfyui_workflow(body.name, body.workflow)}
 
 
 @router.delete("/admin/providers/{provider_id}", status_code=204)

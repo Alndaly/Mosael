@@ -181,4 +181,8 @@
   `zimage_text_2_image`、`minimax-text-image-2-video` 两张),否则这份配置在新规则下改一项都存不回去;有通道在用的
   若不合规,迁移失败,不悄悄删。规则在迁移里冻结一份,不 import 适配器。
 - 价格、名字、上下架、通道优先级、工作流:**只有后台能改**,没有任何命令会再覆盖它们。
+- **后台的工作流编辑器**(`website/src/components/admin/comfyui-workflows.tsx`)替换原来那一整块 JSON:一行一张工作流,
+  上传 ComfyUI「导出 (API)」的文件、改绑定、填生成时长;每次改动交给 `POST /admin/providers/workflow-preview` 预览 ——
+  和保存同一套核对,能存就显示交出什么(按成品输出节点推图像 / 视频 / 音频)、桌面端会看到哪几项参数,不能存就显示
+  Cloud 的原因。规则只在 Cloud 一处,前端不重抄。
 

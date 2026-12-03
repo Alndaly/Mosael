@@ -21,6 +21,7 @@ from cloud.domain import orders as order_domain
 from cloud.domain.channel_keys import unseal
 from cloud.gateway import upstream
 from cloud.generation import adapters as generation_adapters
+from cloud.generation import comfyui
 from cloud.generation.adapters import AdapterConfigError
 from cloud.errors import CloudError
 from cloud.security import hash_password, new_token
@@ -626,6 +627,14 @@ def _validate_adapter_config(adapter: str, adapter_config: dict[str, object] | N
         return
     try:
         job_adapter.check_config(dict(adapter_config or {}))
+    except AdapterConfigError as exc:
+        raise CloudError(422, "provider_config_invalid", detail=str(exc)) from exc
+
+
+def preview_comfyui_workflow(name: str, workflow: dict[str, object]) -> dict[str, object]:
+    """后台编辑一张 ComfyUI 工作流时的预览:和保存同一套核对;能存就交回它交出什么、桌面端会看到哪些参数。"""
+    try:
+        return comfyui.preview_workflow(name, workflow)
     except AdapterConfigError as exc:
         raise CloudError(422, "provider_config_invalid", detail=str(exc)) from exc
 

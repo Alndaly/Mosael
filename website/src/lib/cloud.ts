@@ -568,6 +568,14 @@ export type AdminProvider = {
   has_api_key: boolean;
 };
 
+/** 后台编辑 ComfyUI 工作流时的预览(ADR 0116):这张图交出什么,桌面端会看到哪些参数(生成参数描述符)。 */
+export type AdminWorkflowPreview = {
+  kind: "image" | "video" | "audio";
+  node_count: number;
+  output: string;
+  parameters: Record<string, unknown> & { parameter_keys: string[] };
+};
+
 export type AdminChannel = {
   id: string;
   model_id: string;
@@ -763,6 +771,11 @@ export const cloudAdmin = {
     request<{ provider: AdminProvider }>(`/admin/providers/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify(body),
+    }),
+  previewWorkflow: (name: string, workflow: Record<string, unknown>) =>
+    request<{ preview: AdminWorkflowPreview }>("/admin/providers/workflow-preview", {
+      method: "POST",
+      body: JSON.stringify({ name, workflow }),
     }),
   deleteProvider: (id: string) =>
     request<void>(`/admin/providers/${encodeURIComponent(id)}`, { method: "DELETE" }),

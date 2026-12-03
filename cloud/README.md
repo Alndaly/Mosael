@@ -301,7 +301,8 @@ https://maas.qianwenaiapi.com
 **ComfyUI 工作流只在后台管**(ADR 0116):供应商(adapter = `comfyui`)的配置就是 `{"workflows": {"<名字>": {prompt, bindings, seconds?}}}`,
 `prompt` 是 ComfyUI 的 API 图,通道的「上游模型」写工作流的名字。价格、名字、上下架、优先级同样只在后台改 —— 仓库里没有清单、
 也没有会覆盖它们的种子命令。保存时适配器整份核对(`JobAdapter.check_config` → `comfyui.check_workflow`),不对就拒绝并说清
-是哪张图、哪一项。
+是哪张图、哪一项。后台的工作流编辑器边改边经 `POST /admin/providers/workflow-preview` 预览(同一套核对):能存就显示这张图
+交出什么、桌面端会看到哪几项参数。
 
 **速度**:Qwen Image 2.1 文生图 / 编辑都加载 `Qwen-Image-2.1-viggle-turbo-4step-lora-r64` 并降到 4 步、CFG 1;
 MOSS-Image 加载 `moss_image_sft_4_steps_lora_v2` 并降到 4 步、CFG 1、euler/simple,同时关掉提示词扩写与 skip guidance;

@@ -30,6 +30,11 @@ MEDIA_OUTPUT_TYPES = frozenset({
     "SaveVideo", "SaveWEBM", "SaveAnimatedWEBP", "SaveAnimatedPNG", "VHS_VideoCombine",
     "SaveAudio", "SaveAudioMP3", "SaveAudioOpus", "SaveAudioAdvanced", "PreviewAudio",
 })
+#: 成品输出节点 → 这张图交出什么。后台预览用它推参数面(视频 / 音频的模式和图像不同)。
+_OUTPUT_MEDIA = {
+    **{name: "video" for name in ("SaveVideo", "SaveWEBM", "SaveAnimatedWEBP", "SaveAnimatedPNG", "VHS_VideoCombine")},
+    **{name: "audio" for name in ("SaveAudio", "SaveAudioMP3", "SaveAudioOpus", "SaveAudioAdvanced", "PreviewAudio")},
+}
 #: 参数面许诺的值网关必须收得下,否则桌面端选得出、网关却拒(ADR 0116)。
 _GATEWAY_CAPS = {"n": MAX_IMAGES, "duration_seconds": MAX_DURATION_SECONDS}
 #: `SaveVideo` 把成片放在 `images` 里(和 `SaveImage` 同一个键),靠 `metadata.kind` 或扩展名区分。
@@ -67,6 +72,8 @@ def check_workflow(key: str, workflow: object) -> None:
     if not isinstance(workflow, dict):
         raise bad("必须是一个对象")
     graph = workflow.get("prompt")
+    if isinstance(graph, dict) and isinstance(graph.get("nodes"), list):
+        raise bad("这是 ComfyUI 界面格式的工作流;请在 ComfyUI 里用「导出 (API)」得到 API 图再传")
     if not isinstance(graph, dict) or not graph or not all(
         isinstance(node, dict) and isinstance(node.get("class_type"), str) and isinstance(node.get("inputs"), dict)
         for node in graph.values()
@@ -135,6 +142,17 @@ def _download_name(url: str, mime: str) -> str:
     if "." not in name:
         name += mimetypes.guess_extension(mime) or ".png"
     return name
+
+
+def preview_workflow(key: str, workflow: object) -> dict[str, object]:
+    """后台编辑时的预览:先过 `check_workflow`(不对就抛 `AdapterConfigError`),再说这张图交出什么、桌面端会看到哪些参数。"""
+    check_workflow(key, workflow)
+    assert isinstance(workflow, dict)
+    graph = workflow["prompt"]
+    output = next(node["class_type"] for node in graph.values() if node["class_type"] in MEDIA_OUTPUT_TYPES)
+    kind = _OUTPUT_MEDIA.get(output, "image")
+    return {"kind": kind, "node_count": len(graph), "output": output,
+            "parameters": bindings_of(workflow).descriptor(kind)}
 
 
 class ComfyUIAdapter:

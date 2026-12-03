@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from cloud.generation.adapters import AdapterConfigError
-from cloud.generation.comfyui import ADAPTER, check_workflow
+from cloud.generation.comfyui import ADAPTER, check_workflow, preview_workflow
 from cloud.generation.comfyui_bindings import BindingError, parse
 
 GRAPH = {
@@ -118,3 +118,25 @@ def test_a_broken_workflow_is_refused_with_its_name_and_reason(workflow, reason)
 def test_a_provider_needs_at_least_one_workflow():
     with pytest.raises(AdapterConfigError):
         ADAPTER.check_config({})
+
+
+def test_preview_says_what_the_workflow_makes_and_what_the_desktop_will_see():
+    preview = preview_workflow("krea", _workflow(
+        n={"path": "9.inputs.batch_size", "max": 4},
+        aspect_ratio={"path": "10.inputs.aspect_ratio", "choices": {"1:1": "1:1 (Square)"}, "default": "1:1"},
+    ))
+    assert preview["kind"] == "image" and preview["output"] == "SaveImage" and preview["node_count"] == 5
+    assert preview["parameters"]["aspect_ratios"] == ["1:1"]
+
+
+def test_preview_infers_video_and_audio_from_the_output_node():
+    video = {"prompt": {**GRAPH, "20": {"class_type": "VHS_VideoCombine", "inputs": {}}},
+             "bindings": {"prompt": "5.inputs.text", "first_frame": "22.inputs.image"}}
+    audio = {"prompt": {**GRAPH, "20": {"class_type": "SaveAudioMP3", "inputs": {}}}, "bindings": {"prompt": "5.inputs.text"}}
+    assert preview_workflow("v", video)["parameters"]["modes"] == ["text-to-video", "image-to-video"]
+    assert preview_workflow("a", audio)["parameters"]["modes"] == ["text-to-audio"]
+
+
+def test_a_ui_format_export_gets_told_to_use_the_api_export():
+    with pytest.raises(AdapterConfigError, match="导出 \\(API\\)"):
+        check_workflow("w", {"prompt": {"nodes": [], "links": []}, "bindings": {"prompt": "5.inputs.text"}})
