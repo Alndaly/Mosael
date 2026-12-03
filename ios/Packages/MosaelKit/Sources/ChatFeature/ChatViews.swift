@@ -10,6 +10,7 @@ public struct ChatListView: View {
     @Environment(ToastCenter.self) private var toasts
     @State private var chat = ChatStore()
     @State private var path: [String] = []
+    @Environment(\.scenePhase) private var scenePhase
 
     public init() {}
 
@@ -68,6 +69,11 @@ public struct ChatListView: View {
         //: 应该在这一次进入就看到。第一次出现由上面的 task 负责,不要重复请求。
         .onAppear {
             guard chat.sessionsLoaded else { return }
+            Task { await refresh() }
+        }
+        //: 从后台回来也同步一次:电脑上的对话可能是在 App 挂起期间新建 / 更新的。
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, chat.sessionsLoaded else { return }
             Task { await refresh() }
         }
         .onChange(of: chat.failure) { _, failure in

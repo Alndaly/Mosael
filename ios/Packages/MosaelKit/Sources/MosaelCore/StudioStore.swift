@@ -81,7 +81,10 @@ public final class StudioStore {
 
     public func start(client: Client, workspaceID: String) {
         loop?.cancel()
+        //: 换工作区 / 重新进页时先把旧的清掉,但**同时把 loaded 拉回 false**:
+        //: 否则 items 已经空了而 loaded 还是 true,界面会在新数据回来前先闪一下「还没有作品」。
         items = []
+        loaded = false
         loop = Task { [weak self] in
             await self?.loadModels(client: client)
             while !Task.isCancelled {
@@ -115,10 +118,11 @@ public final class StudioStore {
             jobIDs = Dictionary(rows.compactMap { row in row.jobId.map { (row.id, $0) } }, uniquingKeysWith: { first, _ in first })
             items = rows.compactMap(item).sorted { $0.createdAt > $1.createdAt }
             failure = nil
+            loaded = true
         } catch {
+            //: 第一次就没取到时不把 loaded 置真 —— 空列表在这里是「读取失败」,不是「真的没有」。
             failure = error.userMessage
         }
-        loaded = true
     }
 
     /// 下一单:提示词、模型、参考图(已经传进素材库的那几份)。

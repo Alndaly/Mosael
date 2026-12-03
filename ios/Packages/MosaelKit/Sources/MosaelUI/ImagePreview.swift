@@ -20,14 +20,16 @@ public enum PreviewImage: Hashable, Sendable {
 
 public extension View {
     /// 点这块内容打开大图;`image` 是 nil 时什么都不做(还没出图的作品)。
-    func previewOnTap(_ image: PreviewImage?) -> some View {
-        modifier(PreviewOnTap(image: image))
+    /// `gallery` 是同一份清单里的图:给了就支持全屏里上下滑切换,不给就是单张。
+    func previewOnTap(_ image: PreviewImage?, gallery: [PreviewImage] = []) -> some View {
+        modifier(PreviewOnTap(image: image, gallery: gallery))
     }
 }
 
 #if os(iOS)
 private struct PreviewOnTap: ViewModifier {
     let image: PreviewImage?
+    let gallery: [PreviewImage]
     @State private var presented = false
     @Namespace private var namespace
 
@@ -40,7 +42,7 @@ private struct PreviewOnTap: ViewModifier {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint(Text("查看大图", bundle: .module))
                 .fullScreenCover(isPresented: $presented) {
-                    ImageViewer(image: image)
+                    ImageViewer(image: image, gallery: gallery)
                         .navigationTransition(.zoom(sourceID: image, in: namespace))
                 }
         } else {
@@ -52,6 +54,7 @@ private struct PreviewOnTap: ViewModifier {
 /// 没有全屏盖层的平台(包的 macOS 测试构建):不加点按。
 private struct PreviewOnTap: ViewModifier {
     let image: PreviewImage?
+    let gallery: [PreviewImage]
     func body(content: Content) -> some View { content }
 }
 #endif
@@ -59,7 +62,8 @@ private struct PreviewOnTap: ViewModifier {
 #if canImport(UIKit)
 /// 全屏查看器。
 struct ImageViewer: View {
-    let image: PreviewImage
+    private let images: [PreviewImage]
+    @State private var index: Int
     @Environment(\.dismiss) private var dismiss
     @Environment(SessionStore.self) private var session
     @Environment(ToastCenter.self) private var toasts
@@ -71,11 +75,21 @@ struct ImageViewer: View {
     @State private var saving = false
     @State private var photosDenied = false
 
+    init(image: PreviewImage, gallery: [PreviewImage] = []) {
+        let all = gallery.contains(image) ? gallery : [image]
+        self.images = all
+        _index = State(initialValue: all.firstIndex(of: image) ?? 0)
+    }
+
+    private var image: PreviewImage { images[index] }
+
     var body: some View {
         ZStack {
             Color.black.opacity(1 - pull * 0.7).ignoresSafeArea()
             if let loaded {
-                ZoomableImage(image: loaded, pull: $pull) { dismiss() }
+                ZoomableImage(image: loaded, pull: $pull, onDismiss: { dismiss() },
+                              onSwipe: images.count > 1 ? { move($0) } : nil)
+                    .id(index)
                     .ignoresSafeArea()
             } else if broken {
                 ContentUnavailableView {
@@ -89,7 +103,7 @@ struct ImageViewer: View {
         .overlay(alignment: .top) { controls.opacity(1 - pull) }
         .toastHost(toasts)
         .statusBarHidden()
-        .task { await load() }
+        .task(id: index) { await load() }
         .alert(String(localized: "没有相册权限", bundle: .module), isPresented: $photosDenied) {
             Button(String(localized: "去设置", bundle: .module)) {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -127,16 +141,29 @@ struct ImageViewer: View {
     }
 
     private func load() async {
+        let target = image
+        loaded = nil
+        broken = false
+        pull = 0
         do {
-            let data = try await previewData()
+            let data = try await previewData(target)
+            guard target == image else { return }
             if let image = UIImage(data: data) { loaded = image } else { broken = true }
         } catch {
+            guard target == image else { return }
             broken = true
         }
     }
 
-    private func previewData() async throws -> Data {
-        switch image {
+    /// 上下滑:往里翻一张 / 上一张。到头就不动,不把「换图」误当成关闭。
+    private func move(_ direction: Int) {
+        let next = index + direction
+        guard images.indices.contains(next) else { return }
+        index = next
+    }
+
+    private func previewData(_ target: PreviewImage) async throws -> Data {
+        switch target {
         case let .asset(id):
             guard let connection = session.connection else { throw PhotoLibrary.Failure.failed("") }
             return try await AssetImageCache.shared.data(connection: connection, assetID: id, variant: .preview)
@@ -173,6 +200,8 @@ private struct ZoomableImage: UIViewRepresentable {
     let image: UIImage
     @Binding var pull: CGFloat
     let onDismiss: () -> Void
+    /// 有一组图时,没放大时的上下滑交给它翻页;没有就沿用「拖过一段距离关闭」。
+    let onSwipe: ((Int) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -240,6 +269,10 @@ private struct ZoomableImage: UIViewRepresentable {
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             guard scrollView.zoomScale <= 1.01 else { return }
+            guard parent.onSwipe == nil else {
+                parent.pull = 0
+                return
+            }
             let distance = abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
             parent.pull = min(1, distance / 240)
         }
@@ -247,8 +280,20 @@ private struct ZoomableImage: UIViewRepresentable {
         func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
                                        targetContentOffset: UnsafeMutablePointer<CGPoint>) {
             guard scrollView.zoomScale <= 1.01 else { return }
-            let distance = abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
-            if distance > 80 || abs(velocity.y) > 1.2 { parent.onDismiss() }
+            let delta = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+            if let onSwipe = parent.onSwipe {
+                let direction: Int
+                if abs(velocity.y) > 0.4 {
+                    direction = velocity.y > 0 ? 1 : -1
+                } else if abs(delta) > 60 {
+                    direction = delta > 0 ? 1 : -1
+                } else {
+                    return
+                }
+                onSwipe(direction)
+                return
+            }
+            if abs(delta) > 80 || abs(velocity.y) > 1.2 { parent.onDismiss() }
         }
 
         /// 图比屏幕小的那个方向居中(缩放后也是)。
@@ -275,7 +320,7 @@ private struct ZoomableImage: UIViewRepresentable {
 }
 #else
 struct ImageViewer: View {
-    let image: PreviewImage
+    init(image: PreviewImage, gallery: [PreviewImage] = []) {}
     var body: some View { EmptyView() }
 }
 #endif

@@ -22,7 +22,7 @@ public struct AssetsView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
                     ForEach(library.assets) { asset in
                         AssetCell(asset: asset)
-                            .previewOnTap(asset.kind == .image ? .asset(asset.id) : nil)
+                            .previewOnTap(asset.kind == .image ? .asset(asset.id) : nil, gallery: imageGallery)
                             .onAppear {
                                 //: 滚到最后一格就接着取下一页(后端按 next_cursor 分页),不一次拉全库。
                                 if asset.id == library.assets.last?.id { Task { await loadMore() } }
@@ -68,6 +68,11 @@ public struct AssetsView: View {
         .onChange(of: library.failure) { _, failure in
             if failure != nil, let message = library.takeFailure() { toasts.show(message, style: .failure) }
         }
+    }
+
+    /// 全屏里上下滑翻的是**眼下这份素材清单里的图片**,不是整个工作区。
+    private var imageGallery: [PreviewImage] {
+        library.assets.compactMap { $0.kind == .image ? .asset($0.id) : nil }
     }
 
     private func refresh() async {
