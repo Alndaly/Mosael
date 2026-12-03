@@ -162,20 +162,10 @@ struct ConversationView: View {
                     if chat.openedSession != sessionID {
                         ForEach(0..<4, id: \.self) { index in BubbleSkeleton(mine: index % 2 == 1) }
                     }
-                    ForEach(chat.transcript) { Bubble(message: $0).id($0.id) }
-                    //: 正在回复的这一段:还没出字是跳动的三个点,出字了就是一个边长边变长的气泡(逐字流)。
+                    ForEach(chat.transcript) { ChatTurnView(message: $0).id($0.id) }
+                    //: 正在回复的这一段:过程在上一行、结果在下一行;还没出字时结果是三个跳动的点。
                     if let live = chat.live {
-                        if !live.steps.isEmpty {
-                            ProcessTimelineView(steps: live.steps, live: true)
-                        }
-                        Group {
-                            if live.text.isEmpty {
-                                TypingBubble()
-                            } else {
-                                Bubble(text: live.text, mine: false)
-                            }
-                        }
-                        .id(Self.liveID)
+                        LiveTurnView(live: live).id(Self.liveID)
                     }
                 }
                 .padding(Spacing.section)
@@ -432,17 +422,54 @@ struct TypingBubble: View {
     }
 }
 
+/// 一条对话消息:助手的过程在上、正文气泡在下;用户消息只有气泡。
+///
+/// 过程不套进气泡的底色里 —— 它是「这一步做了什么」,不是回答本身(电脑端同一种排法)。
+struct ChatTurnView: View {
+    let message: ChatMessage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.block) {
+            if message.role == .assistant, !message.steps.isEmpty {
+                ProcessTimelineView(
+                    steps: message.steps,
+                    live: false,
+                    hasResult: !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    duration: message.durationSeconds
+                )
+            }
+            Bubble(message: message)
+        }
+    }
+}
+
+/// 正在流出来的这一轮:过程和结果都按同一个顺序摆,结果还没出字时先画跳动的点。
+struct LiveTurnView: View {
+    let live: LiveReply
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.block) {
+            if !live.steps.isEmpty {
+                ProcessTimelineView(steps: live.steps, live: true, hasResult: !live.text.isEmpty, duration: nil)
+            }
+            if live.text.isEmpty {
+                TypingBubble()
+            } else {
+                Bubble(text: live.text, mine: false)
+            }
+        }
+    }
+}
+
 struct Bubble: View {
     let text: String
     let error: String?
     let mine: Bool
-    let steps: [TurnStep]
 
     init(message: ChatMessage) {
         text = message.content
         error = message.error
         mine = message.role == .user
-        steps = message.steps
     }
 
     /// 正在逐字长出来的那一段:还没落库,只有正文。
@@ -450,45 +477,49 @@ struct Bubble: View {
         self.text = text
         error = nil
         self.mine = mine
-        steps = []
     }
 
     var body: some View {
-        HStack {
-            if mine { Spacer(minLength: 48) }
-            VStack(alignment: .leading, spacing: Spacing.inline) {
-                if !steps.isEmpty {
-                    ProcessTimelineView(steps: steps, live: false)
-                }
-                let parts = ChatAttachment.split(text)
-                if !parts.attachments.isEmpty {
-                    HStack(spacing: Spacing.inline) {
-                        ForEach(parts.attachments) { attachment in
-                            AttachmentTile(attachment: attachment, size: 88)
-                                .previewOnTap(attachment.kind == "image" ? .asset(attachment.assetID) : nil)
+        if showsBubble {
+            HStack {
+                if mine { Spacer(minLength: 48) }
+                VStack(alignment: .leading, spacing: Spacing.inline) {
+                    let parts = ChatAttachment.split(text)
+                    if !parts.attachments.isEmpty {
+                        HStack(spacing: Spacing.inline) {
+                            ForEach(parts.attachments) { attachment in
+                                AttachmentTile(attachment: attachment, size: 88)
+                                    .previewOnTap(attachment.kind == "image" ? .asset(attachment.assetID) : nil)
+                            }
                         }
                     }
-                }
-                //: 失败的那一轮,正文往往就是那句报错:同一句话只说一遍(红字)。
-                if !parts.text.isEmpty, parts.text != error {
-                    //: 助手的回复按 Markdown 画(和桌面端同一套 GFM);自己发的照原文,不把 `*`、`%` 当成格式。
-                    if mine {
-                        Text(verbatim: parts.text)
-                    } else {
-                        MarkdownView(parts.text)
+                    //: 失败的那一轮,正文往往就是那句报错:同一句话只说一遍(红字)。
+                    if !parts.text.isEmpty, parts.text != error {
+                        //: 助手的回复按 Markdown 画(和桌面端同一套 GFM);自己发的照原文,不把 `*`、`%` 当成格式。
+                        if mine {
+                            Text(verbatim: parts.text)
+                        } else {
+                            MarkdownView(parts.text)
+                        }
+                    }
+                    if let error {
+                        Text(error).font(.footnote).foregroundStyle(.red)
                     }
                 }
-                if let error {
-                    Text(error).font(.footnote).foregroundStyle(.red)
-                }
+                .padding(.horizontal, Spacing.section)
+                .padding(.vertical, Spacing.block)
+                .foregroundStyle(mine ? .white : .primary)
+                .background(mine ? AnyShapeStyle(Color.mosaelAccent) : AnyShapeStyle(.quaternary), in: .rect(cornerRadius: 18))
+                .textSelection(.enabled)
+                if !mine { Spacer(minLength: 48) }
             }
-            .padding(.horizontal, Spacing.section)
-            .padding(.vertical, Spacing.block)
-            .foregroundStyle(mine ? .white : .primary)
-            .background(mine ? AnyShapeStyle(Color.mosaelAccent) : AnyShapeStyle(.quaternary), in: .rect(cornerRadius: 18))
-            .textSelection(.enabled)
-            if !mine { Spacer(minLength: 48) }
         }
+    }
+
+    /// 只有过程、没有正文的那一轮:过程本身已经画在 `ChatTurnView` 里,不再补一个空气泡。
+    private var showsBubble: Bool {
+        let parts = ChatAttachment.split(text)
+        return !parts.attachments.isEmpty || !parts.text.isEmpty || error != nil
     }
 }
 
@@ -509,81 +540,203 @@ private struct AudioLevelBars: View {
     }
 }
 
-/// 一轮回复的过程:思考、工具调用、工具结果。实时时展开并带背景;落库后默认折叠,点开回看。
+/// 一轮回复的过程:思考、工具调用。**和正文分开** —— 实时展开、落库后收成一行摘要,点开回看。
+///
+/// 形制照着电脑端的 `AgentTurnContent` / `ThinkingBlock`:没有边框、没有底色、没有卡片,
+/// 摘要行是一行灰字 + 会转的箭头;展开的步骤从图标中线垂下来一条竖线。只有一段思考时
+/// 不再套「已处理 · 1 步」,那一行本身就是「已思考」。
 struct ProcessTimelineView: View {
     let steps: [TurnStep]
     let live: Bool
+    let duration: Double?
     @State private var expanded: Bool
 
-    init(steps: [TurnStep], live: Bool) {
+    /// 这一轮已经有结果(正文)时,过程完成后收起来;没有结果 / 失败时留着——
+    /// 收起来就什么都不剩了(电脑端 `AgentTurnContent` 同一条判断)。
+    init(steps: [TurnStep], live: Bool, hasResult: Bool, duration: Double? = nil) {
         self.steps = steps
         self.live = live
-        _expanded = State(initialValue: live)
+        self.duration = duration
+        _expanded = State(initialValue: live || !hasResult)
     }
 
-    private var working: Bool { steps.contains(where: \.running) }
+    private var thinkingStep: TurnStep? {
+        steps.count == 1 && steps[0].kind == .thinking ? steps[0] : nil
+    }
+
+    private var summary: String {
+        let count = live
+            ? String(localized: "处理中 · \(steps.count) 步", bundle: .module)
+            : String(localized: "已处理 · \(steps.count) 步", bundle: .module)
+        guard !live, let duration else { return count }
+        return count + " · " + Self.format(duration)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.inline) {
+        VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation(.snappy) { expanded.toggle() }
             } label: {
-                HStack(spacing: Spacing.inline) {
-                    if live, working {
-                        ProgressView().controlSize(.mini)
-                    } else {
-                        Image(systemName: live ? "ellipsis.circle" : "list.bullet.rectangle")
-                            .font(.caption)
+                if let step = thinkingStep {
+                    HStack(spacing: Spacing.inline) {
+                        if step.running {
+                            ProgressView().controlSize(.mini).frame(width: 16, height: 16)
+                        } else {
+                            Image(systemName: "brain")
+                                .font(.system(size: 12))
+                                .frame(width: 16, height: 16)
+                        }
+                        Text(step.running ? "思考中" : "已思考")
+                            .font(.footnote.weight(.medium))
+                        Spacer(minLength: Spacing.inline)
+                        if !step.running, let duration = step.duration {
+                            Text(Self.format(duration))
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.tertiary)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .rotationEffect(.degrees(expanded ? 90 : 0))
                     }
-                    Text(live ? "处理中" : String(localized: "过程 · \(steps.count) 步", bundle: .module))
-                        .font(.caption.weight(.medium))
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.down")
-                        .font(.caption2)
-                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                } else {
+                    HStack(spacing: Spacing.inline) {
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .rotationEffect(.degrees(expanded ? 90 : 0))
+                        Text(summary)
+                            .font(.footnote.weight(.medium))
+                    }
                 }
-                .foregroundStyle(.secondary)
-                .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .contentShape(.rect)
+            .padding(.vertical, Spacing.inline)
 
             if expanded {
-                VStack(alignment: .leading, spacing: Spacing.inline) {
-                    ForEach(steps) { step in
-                        HStack(alignment: .top, spacing: Spacing.inline) {
-                            Image(systemName: step.kind == .thinking ? "brain" : "wrench.and.screwdriver")
-                                .font(.caption)
-                                .foregroundStyle(step.running ? AnyShapeStyle(Color.mosaelAccent) : AnyShapeStyle(.secondary))
-                                .frame(width: 14)
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 4) {
-                                    Text(step.title).font(.caption.weight(.medium)).lineLimit(1)
-                                    if let duration = step.duration {
-                                        Text("· \(duration.formatted(.number.precision(.fractionLength(1))))s")
-                                            .font(.caption2.monospacedDigit())
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                }
-                                Text(step.detail)
-                                    .font(.caption2)
-                                    .foregroundStyle(step.detail == "失败" ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                                    .lineLimit(step.kind == .thinking ? 3 : 1)
+                ProcessDetailRail {
+                    if let step = thinkingStep {
+                        Text(step.detail)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        VStack(alignment: .leading, spacing: Spacing.block) {
+                            ForEach(steps) { step in
+                                ProcessStepRow(step: step)
                             }
-                            Spacer(minLength: 0)
                         }
                     }
                 }
             }
         }
-        .padding(live ? Spacing.inline : 0)
-        .background {
-            if live {
-                RoundedRectangle(cornerRadius: 12).fill(.quaternary)
+    }
+
+    fileprivate static func format(_ seconds: Double) -> String {
+        if seconds < 60 {
+            return "\(seconds.formatted(.number.precision(.fractionLength(seconds < 10 ? 1 : 0))))s"
+        }
+        let minutes = Int(seconds / 60)
+        let rest = Int(seconds.rounded()) % 60
+        return rest > 0 ? "\(minutes)m \(rest)s" : "\(minutes)m"
+    }
+}
+
+/// 展开的过程挂在一条从图标中线垂下来的竖线下;正文和上面的标题同一个起点。
+private struct ProcessDetailRail<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            Rectangle()
+                .fill(.separator)
+                .frame(width: 1)
+                .padding(.leading, 13)
+            content
+                .padding(.leading, Spacing.section)
+                .padding(.vertical, Spacing.inline)
+        }
+    }
+}
+
+private struct ProcessStepRow: View {
+    let step: TurnStep
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Spacing.inline + 2) {
+            marker
+                .frame(width: 16, height: 16)
+            if step.kind == .thinking {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: Spacing.inline) {
+                        Text(step.title)
+                            .font(.footnote.weight(.medium))
+                            .lineLimit(1)
+                        Spacer(minLength: Spacing.inline)
+                        if let duration = step.duration {
+                            Text(ProcessTimelineView.format(duration))
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    if !step.detail.isEmpty {
+                        Text(step.detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(4)
+                    }
+                }
+            } else {
+                HStack(spacing: Spacing.inline) {
+                    Text(step.title)
+                        .font(.system(.footnote, design: .monospaced).weight(.medium))
+                        .lineLimit(1)
+                    Spacer(minLength: Spacing.inline)
+                    if step.running {
+                        Text("正在运行", bundle: .module)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if step.failed {
+                        Text("失败", bundle: .module)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+                    if step.running || step.failed, step.duration != nil {
+                        Text("·").font(.caption2).foregroundStyle(.tertiary)
+                    }
+                    if let duration = step.duration {
+                        Text(ProcessTimelineView.format(duration))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                    }
+                }
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(live ? "处理中" : String(localized: "过程 · \(steps.count) 步", bundle: .module)))
     }
+
+    @ViewBuilder
+    private var marker: some View {
+        if step.running {
+            ProgressView().controlSize(.mini)
+        } else if step.kind == .thinking {
+            Image(systemName: "brain")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        } else if step.failed {
+            Image(systemName: "exclamationmark.circle")
+                .font(.system(size: 12))
+                .foregroundStyle(.red)
+        } else {
+            Image(systemName: "checkmark")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.green)
+        }
+    }
+
 }
 
 /// 打开一条对话、消息还没到时的几条骨架气泡(左右交替,和真气泡同一个形状)。

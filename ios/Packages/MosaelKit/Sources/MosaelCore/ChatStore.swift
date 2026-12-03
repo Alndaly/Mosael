@@ -29,7 +29,19 @@ public struct TurnStep: Identifiable, Hashable, Sendable {
     public let title: String
     public let detail: String
     public let running: Bool
+    public let failed: Bool
     public let duration: Double?
+
+    public init(id: String, kind: Kind, title: String, detail: String,
+                running: Bool, failed: Bool, duration: Double?) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.detail = detail
+        self.running = running
+        self.failed = failed
+        self.duration = duration
+    }
 }
 
 /// 对话里的一句。
@@ -45,6 +57,8 @@ public struct ChatMessage: Identifiable, Hashable, Sendable {
     public let createdAt: Date
     /// 这一轮的过程(工具调用 / 思考)。实时流里从 SSE 来,落库后从 payload.timeline 来。
     public let steps: [TurnStep]
+    /// 这一轮的总用时(`payload.usage.duration_seconds`),写进过程摘要。
+    public let durationSeconds: Double?
 
     /// 有东西可看:正文、过程、附件标记或报错。这一轮还在跑时,后端先落一行空的助手消息占位 —— 它不画成一个空气泡。
     public var hasContent: Bool {
@@ -146,7 +160,8 @@ public final class ChatStore {
             messages = rows.compactMap { row in
                 guard let role = ChatMessage.Role(rawValue: row.role), role == .user || role == .assistant else { return nil }
                 return ChatMessage(id: row.id, role: role, content: row.content, error: row.error,
-                                   createdAt: row.createdAt, steps: steps(from: row.payload))
+                                   createdAt: row.createdAt, steps: steps(from: row.payload),
+                                   durationSeconds: duration(from: row.payload))
             }
             failure = nil
         } catch {
@@ -200,6 +215,12 @@ public final class ChatStore {
         }
     }
 
+    /// 落库消息的 `payload.usage.duration_seconds` → 这一轮的总用时。
+    private func duration(from payload: Components.Schemas.AgentMessageOut.PayloadPayload) -> Double? {
+        guard let usage = payload.additionalProperties.value["usage"] as? [String: Any] else { return nil }
+        return usage["duration_seconds"] as? Double
+    }
+
     /// 落库消息的 `payload.timeline` → 过程步骤。payload 是任意 JSON,只取 UI 需要的三样。
     private func steps(from payload: Components.Schemas.AgentMessageOut.PayloadPayload) -> [TurnStep] {
         guard let timeline = payload.additionalProperties.value["timeline"] as? [[String: Any]] else { return [] }
@@ -210,7 +231,7 @@ public final class ChatStore {
                 guard !text.isEmpty else { return nil }
                 return TurnStep(id: "thinking-\(index)", kind: .thinking,
                                 title: (item["done"] as? Bool) == false ? "思考中" : "思考",
-                                detail: text, running: (item["done"] as? Bool) == false,
+                                detail: text, running: (item["done"] as? Bool) == false, failed: false,
                                 duration: item["duration_seconds"] as? Double)
             }
             guard type == "tool" || type == "subtool",
@@ -221,8 +242,8 @@ public final class ChatStore {
                 id: tool["id"] as? String ?? "tool-\(index)",
                 kind: .tool,
                 title: (tool["name"] as? String ?? "工具").replacingOccurrences(of: "_", with: " "),
-                detail: status == "running" ? "正在运行" : (status == "error" ? "失败" : "完成"),
-                running: status == "running",
+                detail: status == "running" ? "正在运行" : (status == "error" ? "失败" : ""),
+                running: status == "running", failed: status == "error",
                 duration: usage?["duration_seconds"] as? Double
             )
         }
@@ -270,7 +291,7 @@ public final class ChatStore {
             guard !text.isEmpty else { return nil }
             return TurnStep(id: "thinking-\(index)", kind: .thinking,
                             title: raw.done == false ? "思考中" : "思考",
-                            detail: text, running: raw.done == false, duration: raw.durationSeconds)
+                            detail: text, running: raw.done == false, failed: false, duration: raw.durationSeconds)
         }
         guard raw.type == "tool" || raw.type == "subtool", let tool = raw.tool else { return nil }
         let status = tool.status ?? "running"
@@ -278,8 +299,8 @@ public final class ChatStore {
             id: tool.id ?? "tool-\(index)",
             kind: .tool,
             title: (tool.name ?? "工具").replacingOccurrences(of: "_", with: " "),
-            detail: status == "running" ? "正在运行" : (status == "error" ? "失败" : "完成"),
-            running: status == "running",
+            detail: status == "running" ? "正在运行" : (status == "error" ? "失败" : ""),
+            running: status == "running", failed: status == "error",
             duration: tool.usage?.durationSeconds
         )
     }
