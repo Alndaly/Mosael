@@ -89,7 +89,6 @@ struct ImageViewer: View {
             if let loaded {
                 ZoomableImage(image: loaded, pull: $pull, onDismiss: { dismiss() },
                               onSwipe: images.count > 1 ? { move($0) } : nil)
-                    .id(index)
                     .ignoresSafeArea()
             } else if broken {
                 ContentUnavailableView {
@@ -267,6 +266,7 @@ private struct ZoomableImage: UIViewRepresentable {
 
     func updateUIView(_ scroll: UIScrollView, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.show(image, in: scroll)
     }
 
     /// 排版完成时报一声的 UIScrollView(SwiftUI 不会在尺寸定下来之后再调一次 updateUIView)。
@@ -286,6 +286,17 @@ private struct ZoomableImage: UIViewRepresentable {
 
         init(_ parent: ZoomableImage) {
             self.parent = parent
+        }
+
+        /// 换了一张图:在原位淡入淡出,不把整个查看器重建掉(重建会先闪一块空底)。
+        func show(_ image: UIImage, in scroll: UIScrollView) {
+            guard let imageView, imageView.image !== image else { return }
+            UIView.transition(with: imageView, duration: 0.22,
+                              options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                imageView.image = image
+            }
+            laidOutFor = .zero
+            layout(in: scroll)
         }
 
         /// 图按比例装进屏幕;尺寸变了(转屏)重新装。
