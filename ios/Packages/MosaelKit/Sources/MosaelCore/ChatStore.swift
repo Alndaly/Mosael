@@ -86,11 +86,31 @@ public struct LiveReply: Equatable, Sendable {
 @MainActor
 @Observable
 public final class ChatStore {
+    private struct Conversation {
+        var messages: [ChatMessage] = []
+        var live: LiveReply?
+        var replying = false
+    }
+
     public private(set) var sessions: [ChatSession] = []
-    public private(set) var messages: [ChatMessage] = []
-    public private(set) var replying = false
+    /// 每条会话各存一份消息 / 流 / 是否在回复。正在跟的一轮属于它自己的会话,
+    /// 不能因为用户切到另一条对话,就把那一轮的过程画到当前这条上。
+    private var conversations: [String: Conversation] = [:]
+    /// 界面当前打开的那一条。所有 `messages / live / replying` 只读它。
+    public private(set) var openedSession: String?
+
+    public var messages: [ChatMessage] {
+        openedSession.flatMap { conversations[$0]?.messages } ?? []
+    }
+
     /// 正在回复的那一段;不在回复时是 nil。
-    public private(set) var live: LiveReply?
+    public var live: LiveReply? {
+        openedSession.flatMap { conversations[$0]?.live }
+    }
+
+    public var replying: Bool {
+        openedSession.flatMap { conversations[$0]?.replying } ?? false
+    }
 
     /// 画出来的那几句:不含还在跑那一轮的空占位。
     public var transcript: [ChatMessage] { messages.filter(\.hasContent) }
@@ -156,23 +176,34 @@ public final class ChatStore {
     }
 
     /// 这一条的消息到过了(第一次打开时画几条骨架气泡)。
-    public private(set) var openedSession: String?
-
     public func open(client: Client, sessionID: String) async {
-        if openedSession != sessionID { messages = [] }
-        defer { openedSession = sessionID }
+        openedSession = sessionID
+        if conversations[sessionID] == nil { conversations[sessionID] = Conversation() }
+        await load(client: client, sessionID: sessionID)
+    }
+
+    /// 只更新指定会话的落库消息,不改变当前打开的会话 —— 后台那一条在跑完 / 换段时
+    /// 不能把用户正在看的另一条顶掉。
+    private func load(client: Client, sessionID: String) async {
         do {
             let rows = try await client.listAgentMessagesApiAgentSessionsSessionIdMessagesGet(path: .init(sessionId: sessionID)).ok.body.json
-            messages = rows.compactMap { row in
+            let loaded: [ChatMessage] = rows.compactMap { row in
                 guard let role = ChatMessage.Role(rawValue: row.role), role == .user || role == .assistant else { return nil }
                 return ChatMessage(id: row.id, role: role, content: row.content, error: row.error,
                                    createdAt: row.createdAt, steps: steps(from: row.payload),
                                    durationSeconds: duration(from: row.payload))
             }
+            update(sessionID) { $0.messages = loaded }
             failure = nil
         } catch {
             failure = error.userMessage
         }
+    }
+
+    private func update(_ sessionID: String, _ body: (inout Conversation) -> Void) {
+        var state = conversations[sessionID] ?? Conversation()
+        body(&state)
+        conversations[sessionID] = state
     }
 
     /// 发一句(可带附件,见 `ChatAttachment`),逐字跟到会话停下来。
@@ -187,19 +218,23 @@ public final class ChatStore {
             failure = error.userMessage
             return
         }
-        replying = true
-        live = LiveReply(segment: 0, text: "", steps: [])
-        defer {
-            replying = false
-            live = nil
+        update(sessionID) {
+            $0.replying = true
+            $0.live = LiveReply(segment: 0, text: "", steps: [])
         }
-        await open(client: client, sessionID: sessionID)
+        defer {
+            update(sessionID) {
+                $0.replying = false
+                $0.live = nil
+            }
+        }
+        await load(client: client, sessionID: sessionID)
         while !Task.isCancelled {
             await follow(connection: connection, sessionID: sessionID)
-            await open(client: client, sessionID: sessionID)
+            await load(client: client, sessionID: sessionID)
             guard let session = try? await client.getAgentSessionApiAgentSessionsSessionIdGet(path: .init(sessionId: sessionID)).ok.body.json,
                   session.status == "running" else { break }
-            live = LiveReply(segment: 0, text: "", steps: [])
+            update(sessionID) { $0.live = LiveReply(segment: 0, text: "", steps: []) }
         }
     }
 
@@ -208,11 +243,13 @@ public final class ChatStore {
         do {
             for try await data in try await connection.events(path: "api/agent/sessions/\(sessionID)/stream") {
                 guard let frame = try? JSONDecoder().decode(StreamFrame.self, from: data) else { continue }
-                if let current = live, frame.segment != current.segment {
-                    await open(client: connection.client, sessionID: sessionID)  // 上一段已经落库,从库里补上
+                if let current = conversations[sessionID]?.live, frame.segment != current.segment {
+                    await load(client: connection.client, sessionID: sessionID)  // 上一段已经落库,从库里补上
                 }
-                live = LiveReply(segment: frame.segment, text: frame.text,
-                                 steps: (frame.timeline ?? []).enumerated().compactMap { step(from: $1, index: $0) })
+                update(sessionID) {
+                    $0.live = LiveReply(segment: frame.segment, text: frame.text,
+                                        steps: (frame.timeline ?? []).enumerated().compactMap { step(from: $1, index: $0) })
+                }
                 if frame.done { return }
             }
         } catch {
