@@ -331,7 +331,12 @@ struct Bubble: View {
                 }
                 //: 失败的那一轮,正文往往就是那句报错:同一句话只说一遍(红字)。
                 if !parts.text.isEmpty, parts.text != error {
-                    Text(LocalizedStringKey(parts.text))
+                    //: 助手的回复按 Markdown 画(和桌面端同一套 GFM);自己发的照原文,不把 `*`、`%` 当成格式。
+                    if mine {
+                        Text(verbatim: parts.text)
+                    } else {
+                        MarkdownView(parts.text)
+                    }
                 }
                 if let error {
                     Text(error).font(.footnote).foregroundStyle(.red)

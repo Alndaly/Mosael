@@ -23,6 +23,7 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-openapi-runtime", from: "1.8.0"),
         .package(url: "https://github.com/apple/swift-openapi-urlsession", from: "1.1.0"),
         .package(url: "https://github.com/apple/swift-http-types", from: "1.3.0"),
+        .package(url: "https://github.com/swiftlang/swift-markdown", from: "0.9.0"),
     ],
     targets: [
         .target(
@@ -41,12 +42,17 @@ let package = Package(
             ],
             resources: [.process("Resources")]
         ),
-        .target(name: "MosaelUI", dependencies: ["MosaelActivities", "MosaelCore"], resources: [.process("Resources")]),
+        .target(
+            name: "MosaelUI",
+            dependencies: ["MosaelActivities", "MosaelCore", .product(name: "Markdown", package: "swift-markdown")],
+            resources: [.process("Resources")]
+        ),
         .target(name: "ConnectFeature", dependencies: ["MosaelCore", "MosaelUI"], resources: [.process("Resources")]),
         .target(name: "CreateFeature", dependencies: ["MosaelCore", "MosaelUI", "MosaelActivities"], resources: [.process("Resources")]),
         .target(name: "ChatFeature", dependencies: ["MosaelCore", "MosaelUI"], resources: [.process("Resources")]),
         .target(name: "AssetsFeature", dependencies: ["MosaelCore", "MosaelUI"], resources: [.process("Resources")]),
         .target(name: "MeFeature", dependencies: ["MosaelCore", "MosaelUI", "MosaelActivities"], resources: [.process("Resources")]),
         .testTarget(name: "MosaelCoreTests", dependencies: ["MosaelCore"]),
+        .testTarget(name: "MosaelUITests", dependencies: ["MosaelUI"]),
     ]
 )
