@@ -16,6 +16,8 @@ struct AssetReferenceView: View {
     @State private var detail: AssetDetail?
     @State private var mediaURL: URL?
     @State private var failed = false
+    @State private var imagePresented = false
+    @State private var videoPresented = false
 
     var body: some View {
         Group {
@@ -25,11 +27,16 @@ struct AssetReferenceView: View {
                     AssetImage(detail.id, variant: .preview, contentMode: .fit, placeholderAspectRatio: 4.0 / 3.0)
                         .frame(maxWidth: .infinity, maxHeight: 280)
                         .previewOnTap(.asset(detail.id))
+                        .overlay(alignment: .topTrailing) {
+                            expandButton(icon: "arrow.up.left.and.arrow.down.right") { imagePresented = true }
+                        }
                 case .video:
                     if let mediaURL {
-                        AssetVideo(url: mediaURL)
-                            .aspectRatio(detail.aspectRatio, contentMode: .fit)
-                            .frame(maxWidth: .infinity, maxHeight: 280)
+                        AssetVideoPoster(assetID: detail.id, title: detail.name) {
+                            videoPresented = true
+                        }
+                        .aspectRatio(detail.aspectRatio, contentMode: .fit)
+                        .frame(maxWidth: .infinity, maxHeight: 280)
                     } else if failed {
                         unavailable(detail.name)
                     } else {
@@ -55,7 +62,28 @@ struct AssetReferenceView: View {
             }
         }
         .clipShape(.rect(cornerRadius: 10))
+        .fullScreenCover(isPresented: $imagePresented) {
+            ImageViewer(image: .asset(assetID))
+        }
+        .fullScreenCover(isPresented: $videoPresented) {
+            if let mediaURL, let detail {
+                FullscreenVideoPlayer(url: mediaURL, title: detail.name)
+            }
+        }
         .task(id: assetID) { await load() }
+    }
+
+    private func expandButton(icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(.black.opacity(0.45), in: .circle)
+        }
+        .buttonStyle(.plain)
+        .padding(Spacing.block)
+        .accessibilityLabel(Text("全屏查看", bundle: .module))
     }
 
     private func skeleton(aspect: CGFloat) -> some View {
@@ -140,18 +168,86 @@ struct AssetReferenceView: View {
     }
 }
 
-private struct AssetVideo: View {
-    let url: URL
-    @State private var player: AVPlayer
+/// 视频在正文里先给一张带播放键的封面;点封面再进全屏播放器。
+/// 直接内嵌 `VideoPlayer` 会和聊天气泡抢点击,也没有明确的“放大看”手势。
+private struct AssetVideoPoster: View {
+    let assetID: String
+    let title: String
+    let action: () -> Void
 
-    init(url: URL) {
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                AssetImage(assetID, variant: .thumbnail, contentMode: .fill)
+                Color.black.opacity(0.18)
+                Image(systemName: "play.fill")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 52, height: 52)
+                    .background(.black.opacity(0.38), in: .circle)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("播放 \(title)", bundle: .module))
+    }
+}
+
+private struct FullscreenVideoPlayer: View {
+    let url: URL
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var player: AVPlayer
+    @State private var playing = true
+
+    init(url: URL, title: String) {
         self.url = url
+        self.title = title
         _player = State(initialValue: AVPlayer(url: url))
     }
 
     var body: some View {
-        VideoPlayer(player: player)
-            .onDisappear { player.pause() }
+        ZStack {
+            Color.black.ignoresSafeArea()
+            //: 原生控制条会盖住右上角的关闭键;这里的播放 / 暂停由下面两颗按钮负责。
+            VideoPlayer(player: player)
+                .allowsHitTesting(false)
+                .ignoresSafeArea()
+        }
+        .overlay(alignment: .topLeading) {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 40, height: 40)
+                    .foregroundStyle(.white)
+                    .background(.black.opacity(0.35), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .padding(Spacing.section)
+            .accessibilityLabel(Text("关闭", bundle: .module))
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Button {
+                if playing {
+                    player.pause()
+                } else {
+                    player.play()
+                }
+                playing.toggle()
+            } label: {
+                Image(systemName: playing ? "pause.fill" : "play.fill")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .foregroundStyle(.white)
+                    .background(.black.opacity(0.35), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .padding(Spacing.section)
+            .accessibilityLabel(Text(playing ? "暂停" : "播放", bundle: .module))
+        }
+        .statusBarHidden()
+        .onAppear { player.play() }
+        .onDisappear { player.pause() }
     }
 }
 
