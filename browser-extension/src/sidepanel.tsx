@@ -554,10 +554,9 @@ function App(): React.ReactElement {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 backdrop-blur-xl">
-        <picture className="block size-10 shrink-0" aria-hidden="true">
-          <source srcSet="mosael-icon-dark.png" media="(prefers-color-scheme: dark)" />
+        <span className="block size-10 shrink-0" aria-hidden="true">
           <img src="mosael-icon-light.png" alt="" className="size-full object-contain" draggable={false} />
-        </picture>
+        </span>
         <div className="min-w-0 flex-1 leading-tight">
           <div className="truncate text-sm font-bold">{t("brand")}</div>
           <div className="mt-1 truncate text-xs text-muted-foreground">{connection?.workspaceName || t("disconnected")}</div>

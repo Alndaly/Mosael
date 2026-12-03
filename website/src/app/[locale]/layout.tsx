@@ -91,8 +91,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     },
     icons: {
       icon: [
-        { url: "/brand/mosael-icon-light.png", media: "(prefers-color-scheme: light)" },
-        { url: "/brand/mosael-icon-dark.png", media: "(prefers-color-scheme: dark)" },
+        { url: "/brand/mosael-icon-light.png" },
       ],
       apple: "/brand/mosael-icon-light.png",
     },
