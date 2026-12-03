@@ -55,6 +55,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSSupportsLiveActivities: true
         NSPhotoLibraryAddUsageDescription: 把生成的作品存进你的相册。
+        NSMicrophoneUsageDescription: 把你说的话转成文字,填进对话输入框。
         NSLocalNetworkUsageDescription: 在同一个 Wi‑Fi 里直接连你的电脑(或团队服务器),不绕道 MosaelCloud。
         # 局域网直连(ADR 0115 §4):主机用 Bonjour 宣告这个服务,App 按公钥认出自己那台电脑。
         NSBonjourServices: [_mosael._tcp]

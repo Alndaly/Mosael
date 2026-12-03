@@ -26,6 +26,8 @@ filter:
     - list_agent_messages_api_agent_sessions__session_id__messages_get
     - post_agent_message_api_agent_sessions__session_id__messages_post
     - get_agent_session_api_agent_sessions__session_id__get
+    # 对话:输入框里的听写(录音转文字,用完即弃)
+    - dictate_api_asr_dictate_post
     # 任务中心
     - job_center_panel_api_jobs_center_get
     - list_job_kinds_api_jobs_kinds_get

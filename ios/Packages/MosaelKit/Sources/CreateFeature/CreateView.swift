@@ -13,6 +13,8 @@ public struct CreateView: View {
     @Environment(JobsFeed.self) private var jobs
     @State private var studio = StudioStore()
     @State private var creating = false
+    @State private var search = ""
+    @State private var kindFilter: GenerationKind?
     @Environment(ToastCenter.self) private var toasts
 
     public init() {}
@@ -47,15 +49,42 @@ public struct CreateView: View {
                 .padding(Spacing.section)
             }
             .overlay {
-                if studio.loaded, works.isEmpty {
+                if studio.loaded, studio.items.isEmpty {
                     ContentUnavailableView {
                         Label(String(localized: "写一句,出第一张", bundle: .module), systemImage: "sparkles")
                     } description: {
                         Text("点右下角的「创作」,描述你想要的画面、挑一个模型;做好的作品都会出现在这里。", bundle: .module)
                     }
+                } else if studio.loaded, works.isEmpty {
+                    ContentUnavailableView {
+                        Label(String(localized: "没有匹配的作品", bundle: .module), systemImage: "magnifyingglass")
+                    } description: {
+                        Text("换个词,或者切换作品类型。", bundle: .module)
+                    } actions: {
+                        Button(String(localized: "清除筛选", bundle: .module)) {
+                            search = ""
+                            kindFilter = nil
+                        }
+                    }
                 }
             }
             .navigationTitle(Text("创作", bundle: .module))
+            .searchable(text: $search, prompt: Text("搜索作品", bundle: .module))
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        Picker(String(localized: "作品类型", bundle: .module), selection: $kindFilter) {
+                            Text("全部", bundle: .module).tag(GenerationKind?.none)
+                            Text("图片", bundle: .module).tag(GenerationKind?.some(.image))
+                            Text("视频", bundle: .module).tag(GenerationKind?.some(.video))
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        Image(systemName: kindFilter == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                    }
+                    .accessibilityLabel(Text("筛选作品", bundle: .module))
+                }
+            }
             .navigationDestination(for: GenerationItem.self) { item in
                 WorkDetailView(item: item, studio: studio)
             }
@@ -87,7 +116,15 @@ public struct CreateView: View {
         .onDisappear { studio.stop() }
     }
 
-    private var works: [GenerationItem] { studio.items }
+    private var works: [GenerationItem] {
+        let needle = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return studio.items.filter { item in
+            (kindFilter == nil || item.kind == kindFilter)
+                && (needle.isEmpty
+                    || item.prompt.localizedCaseInsensitiveContains(needle)
+                    || item.modelLabel.localizedCaseInsensitiveContains(needle))
+        }
+    }
 
     /// 按顺序把作品分进两列:每件放进当前更矮的那一列(高度按卡片比例算,宽度两列一样)。
     static func columns(_ items: [GenerationItem]) -> [[GenerationItem]] {

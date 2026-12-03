@@ -10,6 +10,8 @@ public struct ChatListView: View {
     @Environment(ToastCenter.self) private var toasts
     @State private var chat = ChatStore()
     @State private var path: [String] = []
+    @State private var search = ""
+    @State private var runningOnly = false
     @Environment(\.scenePhase) private var scenePhase
 
     public init() {}
@@ -21,7 +23,7 @@ public struct ChatListView: View {
                     //: 第一页还没到:画几行将要出现的样子,不是一片空白。
                     ForEach(0..<8, id: \.self) { _ in SkeletonRow() }
                 }
-                ForEach(chat.sessions) { item in
+                ForEach(visibleSessions) { item in
                     NavigationLink(value: item.id) {
                         VStack(alignment: .leading, spacing: Spacing.inline / 2) {
                             HStack {
@@ -50,19 +52,43 @@ public struct ChatListView: View {
                     } actions: {
                         Button(String(localized: "新对话", bundle: .module)) { newChat() }.buttonStyle(.borderedProminent)
                     }
+                } else if chat.sessionsLoaded, visibleSessions.isEmpty {
+                    ContentUnavailableView {
+                        Label(String(localized: "没有匹配的对话", bundle: .module), systemImage: "magnifyingglass")
+                    } description: {
+                        Text("换个词,或者关掉「只看进行中」。", bundle: .module)
+                    } actions: {
+                        Button(String(localized: "清除筛选", bundle: .module)) {
+                            search = ""
+                            runningOnly = false
+                        }
+                    }
                 }
             }
             .navigationTitle(Text("对话", bundle: .module))
+            .searchable(text: $search, prompt: Text("搜索对话", bundle: .module))
             .navigationDestination(for: String.self) { id in
                 ConversationView(sessionID: id, chat: chat)
             }
             .toolbar {
-                Button {
-                    newChat()
-                } label: {
-                    Image(systemName: "square.and.pencil")
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        Toggle(isOn: $runningOnly) {
+                            Label(String(localized: "只看进行中", bundle: .module), systemImage: "bolt.horizontal.circle")
+                        }
+                    } label: {
+                        Image(systemName: runningOnly ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    }
+                    .accessibilityLabel(Text("筛选对话", bundle: .module))
                 }
-                .accessibilityLabel(Text("新对话", bundle: .module))
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        newChat()
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                    }
+                    .accessibilityLabel(Text("新对话", bundle: .module))
+                }
             }
             .refreshable { await refresh() }
         }
@@ -81,6 +107,17 @@ public struct ChatListView: View {
         }
         .onChange(of: chat.failure) { _, failure in
             if failure != nil, let message = chat.takeFailure() { toasts.show(message, style: .failure) }
+        }
+    }
+
+    private var visibleSessions: [ChatSession] {
+        let needle = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return chat.sessions.filter { item in
+            (!runningOnly || item.running)
+                && (needle.isEmpty
+                    || item.title.localizedCaseInsensitiveContains(needle)
+                    || item.place.localizedCaseInsensitiveContains(needle)
+                    || item.workspaceName.localizedCaseInsensitiveContains(needle))
         }
     }
 
@@ -115,6 +152,7 @@ struct ConversationView: View {
     @State private var choosingPhotos = false
     @State private var choosingFiles = false
     @State private var picks: [PhotosPickerItem] = []
+    @State private var dictation = ChatDictation()
     @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
@@ -127,6 +165,9 @@ struct ConversationView: View {
                     ForEach(chat.transcript) { Bubble(message: $0).id($0.id) }
                     //: 正在回复的这一段:还没出字是跳动的三个点,出字了就是一个边长边变长的气泡(逐字流)。
                     if let live = chat.live {
+                        if !live.steps.isEmpty {
+                            ProcessTimelineView(steps: live.steps, live: true)
+                        }
                         Group {
                             if live.text.isEmpty {
                                 TypingBubble()
@@ -160,6 +201,20 @@ struct ConversationView: View {
         .task {
             guard let client = session.client else { return }
             await chat.open(client: client, sessionID: sessionID)
+        }
+        .onChange(of: dictation.transcript) { _, text in
+            guard let text, !text.isEmpty else { return }
+            let separator = draft.isEmpty || draft.hasSuffix("\n") ? "" : " "
+            draft += separator + text
+            dictation.clearTranscript()
+        }
+        .onChange(of: dictation.failure) { _, message in
+            guard let message else { return }
+            toasts.show(message, style: .failure)
+            dictation.clearFailure()
+        }
+        .onDisappear {
+            if dictation.isRecording { dictation.cancel() }
         }
     }
 
@@ -202,6 +257,16 @@ struct ConversationView: View {
                     }
                 }
             }
+            if dictation.isRecording {
+                HStack(spacing: Spacing.inline) {
+                    Circle().fill(.red).frame(width: 6, height: 6)
+                    Text("正在听 \(dictation.elapsed)s / 120s · 再点一下麦克风结束", bundle: .module)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    AudioLevelBars(level: dictation.level)
+                }
+            }
             HStack(alignment: .bottom, spacing: Spacing.block) {
                 Menu {
                     Button { choosingPhotos = true } label: {
@@ -222,6 +287,7 @@ struct ConversationView: View {
                     .lineLimit(1...5)
                     .focused($typing)
                     .padding(.vertical, 6)
+                dictationButton
                 Button(action: send) {
                     Image(systemName: "arrow.up")
                         .font(.body.weight(.semibold))
@@ -239,8 +305,43 @@ struct ConversationView: View {
         .padding(.bottom, Spacing.block)
     }
 
+    /// 麦克风:空闲时开始录,录音中变成停止,转写时转圈。录音只走一次临时文件,不产生素材。
+    private var dictationButton: some View {
+        Button {
+            guard let connection = session.connection else { return }
+            Task {
+                await dictation.toggle { data in
+                    try await Dictation.transcribe(client: connection.client, audio: data)
+                }
+            }
+        } label: {
+            Group {
+                switch dictation.phase {
+                case .transcribing:
+                    ProgressView()
+                        .controlSize(.small)
+                case .recording:
+                    Image(systemName: "stop.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(Color.red, in: .circle)
+                case .idle:
+                    Image(systemName: "mic.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                        .background(.quaternary, in: .circle)
+                }
+            }
+            .frame(width: 32, height: 32)
+        }
+        .disabled(dictation.phase == .transcribing)
+        .accessibilityLabel(Text(dictation.isRecording ? "结束录音" : "语音输入", bundle: .module))
+    }
+
     private var canSend: Bool {
-        !chat.replying && uploading == 0
+        !chat.replying && uploading == 0 && dictation.phase == .idle
             && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
     }
 
@@ -335,11 +436,13 @@ struct Bubble: View {
     let text: String
     let error: String?
     let mine: Bool
+    let steps: [TurnStep]
 
     init(message: ChatMessage) {
         text = message.content
         error = message.error
         mine = message.role == .user
+        steps = message.steps
     }
 
     /// 正在逐字长出来的那一段:还没落库,只有正文。
@@ -347,12 +450,16 @@ struct Bubble: View {
         self.text = text
         error = nil
         self.mine = mine
+        steps = []
     }
 
     var body: some View {
         HStack {
             if mine { Spacer(minLength: 48) }
             VStack(alignment: .leading, spacing: Spacing.inline) {
+                if !steps.isEmpty {
+                    ProcessTimelineView(steps: steps, live: false)
+                }
                 let parts = ChatAttachment.split(text)
                 if !parts.attachments.isEmpty {
                     HStack(spacing: Spacing.inline) {
@@ -382,6 +489,100 @@ struct Bubble: View {
             .textSelection(.enabled)
             if !mine { Spacer(minLength: 48) }
         }
+    }
+}
+
+/// 三格电平:开口就动,静音或选错麦克风就一直是空的 —— 那正是要让人看见的事。
+private struct AudioLevelBars: View {
+    let level: Double
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 2) {
+            ForEach(Array([0.5, 0.78, 1.0].enumerated()), id: \.offset) { _, weight in
+                Capsule()
+                    .fill(Color.red)
+                    .frame(width: 2.5, height: max(2, 12 * level * weight))
+            }
+        }
+        .frame(width: 16, height: 12, alignment: .bottom)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 一轮回复的过程:思考、工具调用、工具结果。实时时展开并带背景;落库后默认折叠,点开回看。
+struct ProcessTimelineView: View {
+    let steps: [TurnStep]
+    let live: Bool
+    @State private var expanded: Bool
+
+    init(steps: [TurnStep], live: Bool) {
+        self.steps = steps
+        self.live = live
+        _expanded = State(initialValue: live)
+    }
+
+    private var working: Bool { steps.contains(where: \.running) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.inline) {
+            Button {
+                withAnimation(.snappy) { expanded.toggle() }
+            } label: {
+                HStack(spacing: Spacing.inline) {
+                    if live, working {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Image(systemName: live ? "ellipsis.circle" : "list.bullet.rectangle")
+                            .font(.caption)
+                    }
+                    Text(live ? "处理中" : String(localized: "过程 · \(steps.count) 步", bundle: .module))
+                        .font(.caption.weight(.medium))
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.down")
+                        .font(.caption2)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }
+                .foregroundStyle(.secondary)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+
+            if expanded {
+                VStack(alignment: .leading, spacing: Spacing.inline) {
+                    ForEach(steps) { step in
+                        HStack(alignment: .top, spacing: Spacing.inline) {
+                            Image(systemName: step.kind == .thinking ? "brain" : "wrench.and.screwdriver")
+                                .font(.caption)
+                                .foregroundStyle(step.running ? AnyShapeStyle(Color.mosaelAccent) : AnyShapeStyle(.secondary))
+                                .frame(width: 14)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 4) {
+                                    Text(step.title).font(.caption.weight(.medium)).lineLimit(1)
+                                    if let duration = step.duration {
+                                        Text("· \(duration.formatted(.number.precision(.fractionLength(1))))s")
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundStyle(.tertiary)
+                                    }
+                                }
+                                Text(step.detail)
+                                    .font(.caption2)
+                                    .foregroundStyle(step.detail == "失败" ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                                    .lineLimit(step.kind == .thinking ? 3 : 1)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(live ? Spacing.inline : 0)
+        .background {
+            if live {
+                RoundedRectangle(cornerRadius: 12).fill(.quaternary)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(live ? "处理中" : String(localized: "过程 · \(steps.count) 步", bundle: .module)))
     }
 }
 

@@ -105,6 +105,9 @@ struct ImageViewer: View {
         .overlay(alignment: .top) { controls.opacity(1 - pull) }
         .toastHost(toasts)
         .statusBarHidden()
+        //: 全屏盖层自己的交互式关闭会把**任意位置的左滑**当成「退出」,和相册式左右翻页冲突。
+        //: 关闭仍走 X 和上下拖(见下面 ZoomableImage 的 pull)。
+        .interactiveDismissDisabled()
         .task(id: index) { await load() }
         .alert(String(localized: "没有相册权限", bundle: .module), isPresented: $photosDenied) {
             Button(String(localized: "去设置", bundle: .module)) {
@@ -341,7 +344,11 @@ private struct ZoomableImage: UIViewRepresentable {
                                        targetContentOffset: UnsafeMutablePointer<CGPoint>) {
             guard scrollView.zoomScale <= 1.01 else { return }
             let delta = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
-            if abs(delta) > 80 || abs(velocity.y) > 1.2 { parent.onDismiss() }
+            //: 只有竖向意图才关闭。横向甩动是翻页,不是退出。
+            let horizontal = abs(velocity.x) > 1.2 && abs(velocity.x) > abs(velocity.y)
+            if !horizontal, abs(delta) > 80 || abs(velocity.y) > 1.2 {
+                parent.onDismiss()
+            }
         }
 
         /// 图比屏幕小的那个方向居中(缩放后也是)。

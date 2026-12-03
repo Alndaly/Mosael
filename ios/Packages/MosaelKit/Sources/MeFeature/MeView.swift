@@ -18,6 +18,8 @@ public struct MeView: View {
     /// 点开的那个任务(底部面板)。
     @State private var openedJob: String?
     @State private var confirmingSignOut = false
+    @State private var jobSearch = ""
+    @State private var jobFilter: TaskFilter = .all
 
     public init() {}
 
@@ -63,8 +65,12 @@ public struct MeView: View {
                         Text("没有任务。生成、导出、转写时,进度会出现在这里,也会出现在锁屏和灵动岛上。", bundle: .module)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                    } else if visibleJobs.isEmpty {
+                        Text("没有匹配的任务。换个词,或者切换筛选。", bundle: .module)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                    ForEach(feed.active + feed.finished) { job in
+                    ForEach(visibleActive + visibleFinished) { job in
                         Button { openedJob = job.id } label: { TaskRow(job: job, feed: feed) }
                             .buttonStyle(.plain)
                             .contentShape(.rect)
@@ -95,6 +101,22 @@ public struct MeView: View {
                 }
             }
             .navigationTitle(Text("我的", bundle: .module))
+            .searchable(text: $jobSearch, prompt: Text("搜索任务", bundle: .module))
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        Picker(String(localized: "任务筛选", bundle: .module), selection: $jobFilter) {
+                            ForEach(TaskFilter.allCases) { filter in
+                                Text(filter.title).tag(filter)
+                            }
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        Image(systemName: jobFilter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                    }
+                    .accessibilityLabel(Text("筛选任务", bundle: .module))
+                }
+            }
             .sheet(item: Binding(get: { openedJob.map(OpenedJob.init) }, set: { openedJob = $0?.id })) { opened in
                 TaskDetailView(jobID: opened.id, feed: feed)
                     .presentationDetents([.medium, .large])
@@ -107,6 +129,43 @@ public struct MeView: View {
             }
         }
         .tint(.mosaelAccent)
+    }
+
+    private var filteredJobs: [JobSnapshot] {
+        let needle = jobSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        return feed.jobs.filter { job in
+            guard jobFilter.accepts(job) else { return false }
+            guard !needle.isEmpty else { return true }
+            return feed.kind(job.kind).label.localizedCaseInsensitiveContains(needle)
+                || (job.message ?? "").localizedCaseInsensitiveContains(needle)
+        }
+    }
+
+    private var visibleActive: [JobSnapshot] { filteredJobs.filter(\.status.isActive) }
+    private var visibleFinished: [JobSnapshot] { filteredJobs.filter { !$0.status.isActive } }
+    private var visibleJobs: [JobSnapshot] { filteredJobs }
+}
+
+private enum TaskFilter: String, CaseIterable, Identifiable {
+    case all, active, finished, failed
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: String(localized: "全部任务", bundle: .module)
+        case .active: String(localized: "进行中", bundle: .module)
+        case .finished: String(localized: "已结束", bundle: .module)
+        case .failed: String(localized: "失败", bundle: .module)
+        }
+    }
+
+    func accepts(_ job: JobSnapshot) -> Bool {
+        switch self {
+        case .all: true
+        case .active: job.status.isActive
+        case .finished: !job.status.isActive
+        case .failed: job.status == .failed
+        }
     }
 }
 

@@ -26,6 +26,8 @@ public final class AssetLibrary {
     /// 第一页到过了(之前空着是「还在取」,画骨架)。换筛选时重新算。
     public private(set) var loaded = false
     public var kind: AssetSummary.Kind?
+    /// 服务端搜索词(名称、原始文件名、标签;见 domain/assets/listing)。和 kind 一起构成筛选。
+    public var query = ""
 
     public init() {}
 
@@ -63,7 +65,7 @@ public final class AssetLibrary {
     private func load(client: Client, workspaceID: String, cursor: String?) async {
         do {
             let page = try await client.listAssetsApiAssetsGet(
-                query: .init(workspaceId: workspaceID, kind: kind.map { [$0.rawValue] }, cursor: cursor)
+                query: .init(workspaceId: workspaceID, kind: kind.map { [$0.rawValue] }, q: query, cursor: cursor)
             ).ok.body.json
             let rows = page.items.map {
                 AssetSummary(id: $0.id, kind: AssetSummary.Kind(rawValue: $0.kind), name: $0.name, aiGenerated: $0.aiGenerated == true)

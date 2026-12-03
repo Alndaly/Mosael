@@ -18,6 +18,20 @@ public struct ChatSession: Identifiable, Hashable, Sendable {
     public let cursor: String
 }
 
+/// 一轮回复里的一个过程步骤(思考 / 工具调用)。实时流和落库后的 payload.timeline 用同一种形状。
+public struct TurnStep: Identifiable, Hashable, Sendable {
+    public enum Kind: String, Sendable {
+        case thinking, tool
+    }
+
+    public let id: String
+    public let kind: Kind
+    public let title: String
+    public let detail: String
+    public let running: Bool
+    public let duration: Double?
+}
+
 /// 对话里的一句。
 public struct ChatMessage: Identifiable, Hashable, Sendable {
     public enum Role: String, Sendable {
@@ -29,10 +43,12 @@ public struct ChatMessage: Identifiable, Hashable, Sendable {
     public let content: String
     public let error: String?
     public let createdAt: Date
+    /// 这一轮的过程(工具调用 / 思考)。实时流里从 SSE 来,落库后从 payload.timeline 来。
+    public let steps: [TurnStep]
 
-    /// 有东西可看:正文、附件标记或报错。这一轮还在跑时,后端先落一行空的助手消息占位 —— 它不画成一个空气泡。
+    /// 有东西可看:正文、过程、附件标记或报错。这一轮还在跑时,后端先落一行空的助手消息占位 —— 它不画成一个空气泡。
     public var hasContent: Bool {
-        !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || error != nil
+        !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || error != nil || !steps.isEmpty
     }
 }
 
@@ -40,6 +56,7 @@ public struct ChatMessage: Identifiable, Hashable, Sendable {
 public struct LiveReply: Equatable, Sendable {
     public let segment: Int
     public let text: String
+    public let steps: [TurnStep]
 }
 
 /// 对话(ADR 0114 §6 第 3 步):会话列表、一条会话的消息、发一句。和 AI Studio「对话」同一份数据(`/api/agent/*`)。
@@ -128,7 +145,8 @@ public final class ChatStore {
             let rows = try await client.listAgentMessagesApiAgentSessionsSessionIdMessagesGet(path: .init(sessionId: sessionID)).ok.body.json
             messages = rows.compactMap { row in
                 guard let role = ChatMessage.Role(rawValue: row.role), role == .user || role == .assistant else { return nil }
-                return ChatMessage(id: row.id, role: role, content: row.content, error: row.error, createdAt: row.createdAt)
+                return ChatMessage(id: row.id, role: role, content: row.content, error: row.error,
+                                   createdAt: row.createdAt, steps: steps(from: row.payload))
             }
             failure = nil
         } catch {
@@ -149,7 +167,7 @@ public final class ChatStore {
             return
         }
         replying = true
-        live = LiveReply(segment: 0, text: "")
+        live = LiveReply(segment: 0, text: "", steps: [])
         defer {
             replying = false
             live = nil
@@ -160,7 +178,7 @@ public final class ChatStore {
             await open(client: client, sessionID: sessionID)
             guard let session = try? await client.getAgentSessionApiAgentSessionsSessionIdGet(path: .init(sessionId: sessionID)).ok.body.json,
                   session.status == "running" else { break }
-            live = LiveReply(segment: 0, text: "")
+            live = LiveReply(segment: 0, text: "", steps: [])
         }
     }
 
@@ -172,7 +190,8 @@ public final class ChatStore {
                 if let current = live, frame.segment != current.segment {
                     await open(client: connection.client, sessionID: sessionID)  // 上一段已经落库,从库里补上
                 }
-                live = LiveReply(segment: frame.segment, text: frame.text)
+                live = LiveReply(segment: frame.segment, text: frame.text,
+                                 steps: (frame.timeline ?? []).enumerated().compactMap { step(from: $1, index: $0) })
                 if frame.done { return }
             }
         } catch {
@@ -181,10 +200,87 @@ public final class ChatStore {
         }
     }
 
+    /// 落库消息的 `payload.timeline` → 过程步骤。payload 是任意 JSON,只取 UI 需要的三样。
+    private func steps(from payload: Components.Schemas.AgentMessageOut.PayloadPayload) -> [TurnStep] {
+        guard let timeline = payload.additionalProperties.value["timeline"] as? [[String: Any]] else { return [] }
+        return timeline.enumerated().compactMap { index, item in
+            let type = item["type"] as? String ?? ""
+            if type == "thinking" {
+                let text = (item["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty else { return nil }
+                return TurnStep(id: "thinking-\(index)", kind: .thinking,
+                                title: (item["done"] as? Bool) == false ? "思考中" : "思考",
+                                detail: text, running: (item["done"] as? Bool) == false,
+                                duration: item["duration_seconds"] as? Double)
+            }
+            guard type == "tool" || type == "subtool",
+                  let tool = item["tool"] as? [String: Any] else { return nil }
+            let status = tool["status"] as? String ?? "running"
+            let usage = tool["usage"] as? [String: Any]
+            return TurnStep(
+                id: tool["id"] as? String ?? "tool-\(index)",
+                kind: .tool,
+                title: (tool["name"] as? String ?? "工具").replacingOccurrences(of: "_", with: " "),
+                detail: status == "running" ? "正在运行" : (status == "error" ? "失败" : "完成"),
+                running: status == "running",
+                duration: usage?["duration_seconds"] as? Double
+            )
+        }
+    }
+
     /// `/stream` 的一帧(后端 `AgentStreamEvent` 里要的那几格)。
     private struct StreamFrame: Decodable {
         let text: String
         let segment: Int
         let done: Bool
+        let timeline: [RawStep]?
+    }
+
+    private struct RawStep: Decodable {
+        let type: String
+        let text: String?
+        let done: Bool?
+        let durationSeconds: Double?
+        let tool: RawTool?
+
+        enum CodingKeys: String, CodingKey {
+            case type, text, done, tool
+            case durationSeconds = "duration_seconds"
+        }
+    }
+
+    private struct RawTool: Decodable {
+        let id: String?
+        let name: String?
+        let status: String?
+        let usage: RawUsage?
+    }
+
+    private struct RawUsage: Decodable {
+        let durationSeconds: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case durationSeconds = "duration_seconds"
+        }
+    }
+
+    private func step(from raw: RawStep, index: Int) -> TurnStep? {
+        if raw.type == "thinking" {
+            let text = (raw.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            return TurnStep(id: "thinking-\(index)", kind: .thinking,
+                            title: raw.done == false ? "思考中" : "思考",
+                            detail: text, running: raw.done == false, duration: raw.durationSeconds)
+        }
+        guard raw.type == "tool" || raw.type == "subtool", let tool = raw.tool else { return nil }
+        let status = tool.status ?? "running"
+        return TurnStep(
+            id: tool.id ?? "tool-\(index)",
+            kind: .tool,
+            title: (tool.name ?? "工具").replacingOccurrences(of: "_", with: " "),
+            detail: status == "running" ? "正在运行" : (status == "error" ? "失败" : "完成"),
+            running: status == "running",
+            duration: tool.usage?.durationSeconds
+        )
     }
 }

@@ -9,6 +9,7 @@ public struct AssetsView: View {
     @State private var library = AssetLibrary()
     @State private var picks: [PhotosPickerItem] = []
     @State private var importing = false
+    @State private var search = ""
     @Environment(ToastCenter.self) private var toasts
 
     public init() {}
@@ -32,14 +33,31 @@ public struct AssetsView: View {
             }
             .overlay {
                 if library.loaded, library.assets.isEmpty {
-                    ContentUnavailableView {
-                        Label(String(localized: "素材库是空的", bundle: .module), systemImage: "photo.on.rectangle")
-                    } description: {
-                        Text("从相册传几张进来,或者去创作页生成。", bundle: .module)
+                    if library.query.isEmpty, library.kind == nil {
+                        ContentUnavailableView {
+                            Label(String(localized: "素材库是空的", bundle: .module), systemImage: "photo.on.rectangle")
+                        } description: {
+                            Text("从相册传几张进来,或者去创作页生成。", bundle: .module)
+                        }
+                    } else {
+                        ContentUnavailableView {
+                            Label(String(localized: "没有匹配的素材", bundle: .module), systemImage: "magnifyingglass")
+                        } description: {
+                            Text("换个词,或者清除种类筛选。", bundle: .module)
+                        } actions: {
+                            Button(String(localized: "清除筛选", bundle: .module)) {
+                                search = ""
+                                library.query = ""
+                                library.kind = nil
+                                library.resetForFilter()
+                                Task { await refresh() }
+                            }
+                        }
                     }
                 }
             }
             .navigationTitle(Text("素材", bundle: .module))
+            .searchable(text: $search, prompt: Text("搜索素材", bundle: .module))
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Picker(selection: Binding(get: { library.kind }, set: { library.kind = $0; library.resetForFilter(); Task { await refresh() } })) {
@@ -65,6 +83,16 @@ public struct AssetsView: View {
         }
         .tint(.mosaelAccent)
         .task(id: session.workspace?.id) { await refresh() }
+        //: 输入时停 250ms 再问服务端;q 匹配名称 / 原始文件名 / 标签(后端 listing 的同一份)。
+        .task(id: search) {
+            let value = search.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard value != library.query else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            library.query = value
+            library.resetForFilter()
+            await refresh()
+        }
         .onChange(of: library.failure) { _, failure in
             if failure != nil, let message = library.takeFailure() { toasts.show(message, style: .failure) }
         }
