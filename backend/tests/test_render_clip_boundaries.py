@@ -84,7 +84,7 @@ def test_相邻两条字幕_交界帧只有后一条(tmp_path) -> None:
         ],
     )
     out = tmp_path / "out.mp4"
-    pngs = {"subtitles": [(first, 80, 20), (second, 40, 10)], "text_overlays": []}
+    pngs = {"subtitles": [(first, 80, 20, 0), (second, 40, 10, 0)], "text_overlays": []}
     layers = compose_text_layers(plan, pngs, tmp_path)
     subprocess.run(build_ffmpeg_command(plan, lambda key: tmp_path / key, out, force_software=True, text_layers=layers),
                    check=True, capture_output=True, timeout=60)

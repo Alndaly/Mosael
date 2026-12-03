@@ -15,6 +15,7 @@
   "migrate-publish-tasks-get-content-shape": "5fdb6a738dab692f",
   "migrate-shot-angle-replaces-camera-angle": "0b619d45093e6972",
   "migrate-speech-records-store-a-voice-ref": "e85b10b9990883f0",
+  "migrate-subtitle-style-becomes-text-look": "716bb94d6e6957b1",
   "migrate-tool-confirmations-feishu-message-id": "8449e28b6f789c21",
   "migrate-tool-confirmations-make-tool-calls-idempotent": "3caa4e9d573bd279",
   "migrate-tool-confirmations-turn-id": "f1e7079c7d900010",

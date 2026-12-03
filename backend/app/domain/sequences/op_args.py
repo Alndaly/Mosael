@@ -485,12 +485,46 @@ class SetClipTextsBatchArgs(OpArgs):
         return SetClipTextsBatch(texts=tuple((one.clip_id, one.text) for one in self.texts), actor_id=actor_id)
 
 
+#: 字幕的三个常用位置(和检查器那三颗按钮同值,前端 SUBTITLE_PLACES)。
+_SUBTITLE_PLACES = {"bottom": (0.0, 0.84, "bottom"), "center": (0.0, 0.0, "center"), "top": (0.0, -0.84, "top")}
+
+
 class SetSubtitleStyleArgs(OpArgs):
-    note = "font_size/color/bg_color/bg_opacity/position"
-    style: dict[str, Any]
+    """整条序列的字幕样式(ADR 0117 §3):外观(模板 / 单项,和花字同一套)、位置、每一框的入场 / 出场。只改给了的那几项。"""
+
+    preset: str | None = None
+    #: TextLook 的单项(font_size、color、stroke_width、shadow、gradient、box {color,opacity,radius,padding_x,padding_y}…;
+    #: box 给 null 是不要底框)
+    style: dict[str, Any] | None = None
+    #: 常用位置;或者用 x / y(半帧单位,y=1 是底边)+ anchor(这个点是框的哪条边)摆到任意处
+    place: Literal["bottom", "center", "top"] | None = None
+    x: float | None = Field(default=None, ge=-1, le=1)
+    y: float | None = Field(default=None, ge=-1, le=1)
+    anchor: Literal["bottom", "center", "top"] | None = None
+    #: 动效 id(入场 / 出场);"none" 去掉;不填不变
+    enter: str | None = None
+    exit: str | None = None
+    enter_duration: float | None = Field(default=None, ge=0.05, le=10)
+    exit_duration: float | None = Field(default=None, ge=0.05, le=10)
+
+    @classmethod
+    def note_text(cls) -> str:
+        return "subtitle look/position/animation for the whole sequence; " + _text_preset_note()
 
     def to_request(self, actor_id: str | None) -> SetSubtitleStyle:
-        return SetSubtitleStyle(actor_id=actor_id, **self.model_dump())
+        patch: dict[str, Any] = dict(_text_style_patch(self.preset, self.style))
+        if self.place is not None:
+            patch["x"], patch["y"], patch["anchor"] = _SUBTITLE_PLACES[self.place]
+        patch.update({key: value for key, value in (("x", self.x), ("y", self.y), ("anchor", self.anchor)) if value is not None})
+        animation: dict[str, Any] = {}
+        for slot, value, duration in (("in", self.enter, self.enter_duration), ("out", self.exit, self.exit_duration)):
+            if value is not None:
+                animation[slot] = None if value == "none" else {"id": value, **({"duration": duration} if duration else {})}
+        if animation:
+            patch["animation"] = animation
+        if not patch:
+            raise SequenceDomainError("seqErr_opsEmpty")
+        return SetSubtitleStyle(style=patch, actor_id=actor_id)
 
 
 class HistoryArgs(OpArgs):

@@ -11,7 +11,7 @@ import type { Transform } from "@/features/editor/TransformOverlay";
  * 字号 / 描边 / 阴影是原生帧像素;渐变角度是度;底框的圆角、内边距与字间距按字号(em)算,换字号不用重调。
  */
 export type TextGradient = { from: string; to: string; angle: number };
-export type TextBox = { color: string; opacity: number; radius: number; padding: number };
+export type TextBox = { color: string; opacity: number; radius: number; padding_x: number; padding_y: number };
 
 export type TextStyle = {
   font_size: number; // 原生帧像素;预览按 frame 宽度换算成 cqw
@@ -78,14 +78,18 @@ function readBox(raw: unknown): TextBox | null {
     color,
     opacity: clampNumber(r.opacity, 0, 1, 1),
     radius: clampNumber(r.radius, 0, 1, 0.2),
-    padding: clampNumber(r.padding, 0, 1, 0.3),
+    padding_x: clampNumber(r.padding_x, 0, 1, 0.3),
+    padding_y: clampNumber(r.padding_y, 0, 1, 0.15),
   };
 }
 
-/** clip.effects.text_style → 归一化后的样式,逐字段回落默认(与后端 _read_text_style 由 contracts/text-style-cases.json 钉住)。 */
-export function readTextStyle(raw: unknown): TextStyle {
+/**
+ * clip.effects.text_style → 归一化后的样式,逐字段回落 `defaults`(字幕传它自己的默认)。
+ * 与后端 _read_text_style 由 contracts/text-style-cases.json 钉住。
+ */
+export function readTextStyle(raw: unknown, defaults: TextStyle = DEFAULT_TEXT_STYLE): TextStyle {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const d = DEFAULT_TEXT_STYLE;
+  const d = defaults;
   const align = String(r.align ?? d.align);
   return {
     font_size: clampNumber(r.font_size, 4, 800, d.font_size),
@@ -98,10 +102,11 @@ export function readTextStyle(raw: unknown): TextStyle {
     italic: r.italic == null ? d.italic : Boolean(r.italic),
     align: align === "left" || align === "right" ? align : "center",
     letter_spacing: clampNumber(r.letter_spacing, -0.1, 0.5, d.letter_spacing),
-    gradient: readGradient(r.gradient),
-    box: readBox(r.box),
-    font_family: String(r.font_family ?? "").slice(0, 200),
-    font_id: String(r.font_id ?? "").slice(0, 64),
+    // 缺的回落默认;写成 null 是「不要」(没有渐变 / 不要底框)。
+    gradient: "gradient" in r ? readGradient(r.gradient) : d.gradient,
+    box: "box" in r ? readBox(r.box) : d.box,
+    font_family: String(r.font_family ?? d.font_family).slice(0, 200),
+    font_id: String(r.font_id ?? d.font_id).slice(0, 64),
   };
 }
 
@@ -181,7 +186,12 @@ export type TextLookCss = {
  * 向内的那半圈会盖住渐变、把字压细;垫在下面的那层只负责「字外一圈 + 投影」,填充层原样盖在上面。
  * 纯色字也走同一个结构,于是描边外圈、投影、渐变的组合都只有一种画法。
  */
-export function textLookCss(style: TextStyle, frameWidth: number): TextLookCss {
+/**
+ * 字幕独有的排版(ADR 0117 §3):字幕会折行 —— 框最宽多少(帧像素)、行高几倍。花字不折行,不给。
+ */
+export type TextLayout = { maxWidth: number; lineHeight: number };
+
+export function textLookCss(style: TextStyle, frameWidth: number, layout?: TextLayout): TextLookCss {
   const px = (value: number) => cqw(value, frameWidth);
   const shadowCss = (target: "text" | "box") =>
     target === "box"
@@ -190,11 +200,13 @@ export function textLookCss(style: TextStyle, frameWidth: number): TextLookCss {
   const outer = outerStrokePx(style);
   const box: React.CSSProperties = {
     fontSize: px(style.font_size),
-    lineHeight: 1.2,
+    lineHeight: layout?.lineHeight ?? 1.2,
+    // 按内容定宽、到最宽处折行(绝对定位的元素默认只拿到包含块剩下的宽度,长句会提前折行)。
+    ...(layout && { width: "max-content", maxWidth: px(layout.maxWidth) }),
     ...(style.box && {
       background: rgba(style.box.color, style.box.opacity),
       borderRadius: `${style.box.radius}em`,
-      padding: `${style.box.padding * 0.5}em ${style.box.padding}em`,
+      padding: `${style.box.padding_y}em ${style.box.padding_x}em`,
       boxShadow: style.shadow > 0 ? shadowCss("box") : undefined,
     }),
   };
@@ -204,7 +216,7 @@ export function textLookCss(style: TextStyle, frameWidth: number): TextLookCss {
     fontStyle: style.italic ? "italic" : "normal",
     fontFamily: style.font_family || undefined,
     textAlign: style.align,
-    whiteSpace: "pre",
+    whiteSpace: layout ? "pre-wrap" : "pre",
     letterSpacing: style.letter_spacing ? `${style.letter_spacing}em` : undefined,
   };
   const fill: React.CSSProperties = style.gradient

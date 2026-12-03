@@ -13,7 +13,11 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Hint } from "@/components/ui/tooltip";
 import { Truncate } from "@/components/ui/truncate";
-import { readSubtitleStyle, SUBTITLE_FONTS, TRANSLATE_LANGS, type SubtitleStyle } from "@/features/editor/subtitleStyle";
+import { Chip } from "@/components/ui/chip";
+import { readSubtitleStyle, subtitleLook, SUBTITLE_FONTS, SUBTITLE_DEFAULT_LOOK, SUBTITLE_PLACES, TRANSLATE_LANGS, type SubtitleStyle } from "@/features/editor/subtitleStyle";
+import { TextAnimationFields } from "@/features/editor/TextAnimationSection";
+import { TextPresetGrid } from "@/features/editor/TextPresetGrid";
+import { strokeSliderMax } from "@/features/editor/textStyle";
 import { uploadedFontStack } from "@/features/editor/FontFaces";
 import type { Font } from "@/api/client";
 
@@ -929,12 +933,18 @@ function SubtitleStyleSettings({
   // readout and the monitor both track the drag; only the release writes to the server.
   const preview = (next: Partial<SubtitleStyle>) => onPreviewStyle?.({ ...s, ...next });
   const fileRef = React.useRef<HTMLInputElement | null>(null);
+  //: 衬底的颜色 / 不透明度在没有框时也要有个起点(拉起不透明度就从它长出来)。
+  const box = s.box ?? { ...SUBTITLE_DEFAULT_LOOK.box!, opacity: 0 };
 
   return (
     // 每一行都是同一副骨架(见 StyleRow):标签列、控件列、读数列三列定宽,
     // 于是所有控件的左缘、右缘都落在同一条竖线上 —— 此前下拉、滑杆、色块各自决定
     // 自己在哪儿结束,一栏里有三条参差的右边线。
     <div className="grid gap-3">
+      {/* 模板:和花字同一份(ADR 0117 §3),只换外观,字体、字号留着。 */}
+      <StyleGroup label={t("textPresets")}>
+        <TextPresetGrid style={subtitleLook(s)} onApply={(look) => patch(look)} />
+      </StyleGroup>
       <StyleGroup label={t("subGroupText")}>
         <StyleRow label={t("subFont")}>
           <span className="col-span-2 flex min-w-0 items-center gap-1">
@@ -1022,10 +1032,40 @@ function SubtitleStyleSettings({
           onCommit={(v) => patch({ font_size: v })}
         />
         <StyleRow label={t("subColor")}>
-          <StyleColor label={t("subColor")} value={s.color} onPreview={(v) => preview({ color: v })} onCommit={(v) => patch({ color: v })} />
+          {/* 手动挑了颜色就是要纯色:模板带的渐变一并去掉(否则改了看不出变化)。 */}
+          <StyleColor
+            label={t("subColor")}
+            value={s.gradient?.from ?? s.color}
+            onPreview={(v) => preview({ color: v, gradient: null })}
+            onCommit={(v) => patch({ color: v, gradient: null })}
+          />
         </StyleRow>
-        {/* 加粗自成一行,用和花字面板同一种「按下 / 抬起」的切换键 —— 此前它是一个开关,
-            挤在颜色那一行的右端,读起来像是这块颜色的附属选项。 */}
+        <StyleSlider
+          label={t("textStroke")}
+          min={0}
+          max={strokeSliderMax(s.font_size)}
+          step={1}
+          value={Math.min(s.stroke_width, strokeSliderMax(s.font_size))}
+          format={(v) => String(Math.round(v))}
+          onPreview={(v) => preview({ stroke_width: v })}
+          onCommit={(v) => patch({ stroke_width: v })}
+        />
+        {s.stroke_width > 0 && (
+          <StyleRow label={t("textStrokeColor")}>
+            <StyleColor label={t("textStrokeColor")} value={s.stroke_color} onPreview={(v) => preview({ stroke_color: v })} onCommit={(v) => patch({ stroke_color: v })} />
+          </StyleRow>
+        )}
+        <StyleSlider
+          label={t("textShadow")}
+          min={0}
+          max={20}
+          step={1}
+          value={s.shadow}
+          format={(v) => String(Math.round(v))}
+          onPreview={(v) => preview({ shadow: v })}
+          onCommit={(v) => patch({ shadow: v })}
+        />
+        {/* 加粗自成一行,用和花字面板同一种「按下 / 抬起」的切换键。 */}
         <StyleRow label={t("subFontWeight")}>
           <span className="col-span-2 flex items-center">
             <button
@@ -1043,16 +1083,15 @@ function SubtitleStyleSettings({
         </StyleRow>
       </StyleGroup>
 
-      {/* 衬底自成一组:底色和它的不透明度是同一件东西的两个量,放在一起读。 */}
+      {/* 衬底:TextLook 的底框。不透明度拉到 0 就是没有框(存成 box: null)。 */}
       <StyleGroup label={t("subGroupBackplate")}>
         <StyleRow label={t("subBg")}>
           <StyleColor
             label={t("subBg")}
-            value={s.bg_color}
-            onPreview={(v) => preview({ bg_color: v })}
-            onCommit={(v) => patch({ bg_color: v })}
-            // 不透明度归零就是「没有衬底」—— 说出来,免得用户以为自己把颜色调错了。
-            note={s.bg_opacity <= 0.001 ? t("subBgNone") : undefined}
+            value={box.color}
+            onPreview={(v) => preview({ box: { ...box, color: v, opacity: Math.max(box.opacity, 0.05) } })}
+            onCommit={(v) => patch({ box: { ...box, color: v, opacity: Math.max(box.opacity, 0.05) } })}
+            note={!s.box ? t("subBgNone") : undefined}
           />
         </StyleRow>
         <StyleSlider
@@ -1060,44 +1099,46 @@ function SubtitleStyleSettings({
           min={0}
           max={1}
           step={0.05}
-          value={s.bg_opacity}
+          value={s.box?.opacity ?? 0}
           format={(v) => `${Math.round(v * 100)}%`}
-          onPreview={(v) => preview({ bg_opacity: v })}
-          onCommit={(v) => patch({ bg_opacity: v })}
+          onPreview={(v) => preview({ box: v > 0 ? { ...box, opacity: v } : null })}
+          onCommit={(v) => patch({ box: v > 0 ? { ...box, opacity: v } : null })}
         />
       </StyleGroup>
 
-      {/* 位置和边距是**同一件事的两半**(摆在哪儿、离边多远)。组名叫「布局」,不再叫「位置」——
-          此前组名和它底下的第一行同名,读出来是「位置 / 位置」。 */}
+      {/* 位置:三个常用位置一键摆好;要别的位置就在画面上直接拖(只改 x / y,锚点跟着最近的那个常用位置)。 */}
       <StyleGroup label={t("subGroupPlacement")}>
         <StyleRow label={t("subPosition")}>
-          <span className="col-span-2 flex min-w-0">
-            <Select value={s.position} onValueChange={(v) => patch({ position: v as SubtitleStyle["position"] })}>
-              <SelectTrigger aria-label={t("subPosition")} className={STYLE_FIELD}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="bottom">{t("subPosBottom")}</SelectItem>
-                <SelectItem value="center">{t("subPosCenter")}</SelectItem>
-                <SelectItem value="top">{t("subPosTop")}</SelectItem>
-              </SelectContent>
-            </Select>
+          <span className="col-span-2 flex min-w-0 gap-1">
+            {(["bottom", "center", "top"] as const).map((place) => {
+              const preset = SUBTITLE_PLACES[place];
+              const selected = s.anchor === preset.anchor && Math.abs(s.x - preset.x) < 0.01 && Math.abs(s.y - preset.y) < 0.01;
+              return (
+                <Chip key={place} selected={selected} onClick={() => patch(preset)}>
+                  {t(PLACE_LABEL[place])}
+                </Chip>
+              );
+            })}
           </span>
         </StyleRow>
-        <StyleSlider
-          label={t("subOffset")}
-          min={0}
-          max={45}
-          step={1}
-          value={s.offset}
-          format={(v) => `${Math.round(v)}%`}
-          onPreview={(v) => preview({ offset: v })}
-          onCommit={(v) => patch({ offset: v })}
+        <p className="m-0 pl-[64px] text-ui-xs leading-normal text-muted-foreground">{t("subDragHint")}</p>
+      </StyleGroup>
+
+      {/* 动画:每一框字幕出现 / 消失时都这样动(和花字同一份目录;字幕没有循环)。 */}
+      <StyleGroup label={t("textAnimation")}>
+        <TextAnimationFields
+          value={s.animation}
+          slots={["in", "out"]}
+          resetKey="subtitle"
+          columns="dialog"
+          onChange={(animation) => patch({ animation })}
         />
       </StyleGroup>
     </div>
   );
 }
+
+const PLACE_LABEL = { bottom: "subPosBottom", center: "subPosCenter", top: "subPosTop" } as const;
 
 //: 样式面板里下拉 / 字体选择器的尺寸:和同一栏的图标键、色块、切换键一样是 28px(工具栏那一档),
 //: 字号跟着高度降到 ui-xs。写一处,两个触发器不会一个 h-7 一个 h-8。

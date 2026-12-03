@@ -75,7 +75,7 @@ def test_文字走浏览器那条路时_不碰_libass_真跑得通(slim_ffmpeg, 
     plan = _plan_with_subtitle(src.name)
     out = tmp_path / "out.mp4"
     command = build_ffmpeg_command(plan, lambda key: tmp_path / key, out, force_software=True,
-                                   text_layers=compose_text_layers(plan, {"subtitles": [(png, 40, 10)]}, tmp_path))
+                                   text_layers=compose_text_layers(plan, {"subtitles": [(png, 40, 10, 0)]}, tmp_path))
     assert "subtitles=" not in " ".join(command)
     subprocess.run(command, check=True, capture_output=True, timeout=60)
     assert out.stat().st_size > 0

@@ -1,6 +1,6 @@
 {
  "contract": "text-style",
- "version": 1,
+ "version": 2,
  "description": "花字外观(ADR 0117 §2 的 TextLook)的读取:clip.effects.text_style → 归一化后的样式。前端 features/editor/textStyle.readTextStyle 与后端 render_plan._read_text_style(...).view() 跑同一份语料。",
  "cases": [
   {
@@ -158,7 +158,8 @@
      "color": "#000000",
      "opacity": 1,
      "radius": 0.2,
-     "padding": 0.3
+     "padding_x": 0.3,
+     "padding_y": 0.15
     },
     "font_family": "",
     "font_id": ""
@@ -220,7 +221,8 @@
      "color": "#ffd60a",
      "opacity": 1,
      "radius": 0.2,
-     "padding": 0.3
+     "padding_x": 0.3,
+     "padding_y": 0.15
     },
     "italic": true,
     "align": "left"
@@ -241,7 +243,8 @@
      "color": "#ffd60a",
      "opacity": 1,
      "radius": 0.2,
-     "padding": 0.3
+     "padding_x": 0.3,
+     "padding_y": 0.15
     },
     "font_family": "",
     "font_id": ""

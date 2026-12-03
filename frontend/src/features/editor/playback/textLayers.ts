@@ -1,4 +1,5 @@
 import type { Clip, Track } from "@/api/client";
+import { clipEnd } from "@/domain/timeline/geometry";
 
 /**
  * 画面上的文字层:字幕和花字。它们不进 sceneLayersAt(那里只有素材画面),由监视器单独画在最上面。
@@ -70,4 +71,48 @@ export function stackedSubtitleText(present: Clip[], lanes: Record<string, numbe
     .sort((a, b) => (lanes[a.id] ?? 0) - (lanes[b.id] ?? 0) || a.timeline_start - b.timeline_start || byId(a, b))
     .map(subtitleText)
     .join("\n");
+}
+
+/** 画面上那一框字不变的一段(导出按段烧,见后端 scene.subtitle_frames)。 */
+export interface SubtitleFrame {
+  start: number;
+  end: number;
+  text: string;
+}
+
+const micro = (value: number) => Math.round(value * 1e6) / 1e6;
+
+/**
+ * 把字幕切成「画面上那一框字不变」的几段,和导出侧 `scene.subtitle_frames` 同一套切法(contracts/text-layer-cases.json):
+ * 在场左闭右开,切点是各条字幕的起止(按微秒取整),相邻两段字一样就并成一段。
+ *
+ * 预览画字不靠它(每一刻用 stackedSubtitleText 合成);**字幕的入场 / 出场动效**要知道「这一框从哪一刻开始、到哪一刻结束」,
+ * 用它 —— 和导出按同一个时间窗动。
+ */
+export function subtitleFrames(subtitles: Clip[], lanes: Record<string, number>): SubtitleFrame[] {
+  const spans = subtitles
+    .filter((clip) => subtitleText(clip))
+    .map((clip) => ({ clip, start: micro(clip.timeline_start), end: micro(clipEnd(clip)) }))
+    .filter((span) => span.start < span.end);
+  const entering = new Map<number, number[]>();
+  const leaving = new Map<number, number[]>();
+  spans.forEach((span, index) => {
+    entering.set(span.start, [...(entering.get(span.start) ?? []), index]);
+    leaving.set(span.end, [...(leaving.get(span.end) ?? []), index]);
+  });
+  const cuts = [...new Set([...entering.keys(), ...leaving.keys()])].sort((a, b) => a - b);
+  const present = new Map<number, Clip>();
+  const frames: SubtitleFrame[] = [];
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const lo = cuts[i];
+    const hi = cuts[i + 1];
+    for (const index of leaving.get(lo) ?? []) present.delete(index);
+    for (const index of entering.get(lo) ?? []) present.set(index, spans[index].clip);
+    const text = stackedSubtitleText([...present.values()], lanes);
+    if (!text) continue;
+    const last = frames[frames.length - 1];
+    if (last && last.end === lo && last.text === text) last.end = hi;
+    else frames.push({ start: lo, end: hi, text });
+  }
+  return frames;
 }

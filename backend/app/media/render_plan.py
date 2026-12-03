@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 
 from dataclasses import asdict, dataclass, field, replace
+from typing import Any
 
 from app.core.i18n import tr
 from app.media import text_looks
@@ -229,33 +231,16 @@ class AudioItem:
 @dataclass(frozen=True)
 class SubtitleItem:
     """一框字幕,烧进成片:这段时间里各字幕轨上在场的字合成的那一框(见 scene.subtitle_frames)。
-    text 里一道一行;框整体按序列字幕样式定位,和一条字幕自己写了几行没有区别。"""
+    text 里一道一行;框整体按序列字幕样式定位,和一条字幕自己写了几行没有区别。
+
+    `shown`:打字机(ADR 0117 §3)这一步只画前几个字;`animation`:入场 / 出场动效(按这一框的时长收好),
+    有它的那一框不能并进静止的字幕轨,导出时单独一路、走元素变换管线。"""
 
     start: float
     duration: float
     text: str
-
-
-@dataclass(frozen=True)
-class SubtitleStyleSpec:
-    """Sequence-level subtitle appearance, mirroring the frontend SUBTITLE_DEFAULTS so burned-in
-    subs match the preview. font_size is native-frame pixels; offset is % of frame height."""
-
-    font_size: float = 32.0
-    color: str = "#ffffff"
-    bg_color: str = "#000000"
-    bg_opacity: float = 0.5
-    bold: bool = True
-    position: str = "bottom"  # bottom | center | top
-    offset: float = 8.0
-    # The frontend stores a CSS font stack; ASS wants one family. Resolved at burn time.
-    font_family: str = ""
-    # Directory holding an uploaded font file, handed to libass as fontsdir. Empty means the
-    # family must already be installed on the machine doing the render.
-    font_dir: str = ""
-
-
-DEFAULT_SUBTITLE_STYLE = SubtitleStyleSpec()
+    shown: int | None = None
+    animation: text_looks.AnimationPlan | None = None
 
 
 #: 花字外描边的上限:字形轮廓外那一圈最宽是字号的多少。描边画在字外,再粗字芯也还在;但过了
@@ -285,7 +270,7 @@ class TextStyleSpec:
     shadow_color: str = "#000000"
     letter_spacing: float = 0.0  # em
     gradient: tuple[str, str, float] | None = None  # (from, to, angle°)
-    box: tuple[str, float, float, float] | None = None  # (color, opacity, radius em, padding em)
+    box: tuple[str, float, float, float, float] | None = None  # (color, opacity, radius, padding_x, padding_y) —— 后三个是 em
 
     @property
     def fill_color(self) -> str:
@@ -299,8 +284,8 @@ class TextStyleSpec:
             "stroke_width": self.stroke_width, "shadow": self.shadow, "shadow_color": self.shadow_color,
             "bold": self.bold, "italic": self.italic, "align": self.align, "letter_spacing": self.letter_spacing,
             "gradient": {"from": self.gradient[0], "to": self.gradient[1], "angle": self.gradient[2]} if self.gradient else None,
-            "box": ({"color": self.box[0], "opacity": self.box[1], "radius": self.box[2], "padding": self.box[3]}
-                    if self.box else None),
+            "box": ({"color": self.box[0], "opacity": self.box[1], "radius": self.box[2], "padding_x": self.box[3],
+                     "padding_y": self.box[4]} if self.box else None),
             "font_family": self.font_family, "font_id": self.font_id,
         }
 
@@ -316,6 +301,45 @@ class TextStyleSpec:
 
 
 DEFAULT_TEXT_STYLE = TextStyleSpec()
+
+
+#: 字幕的默认字体栈(和前端 subtitleStyle.ts 的 SYSTEM_FONT_STACK 同一串,由 contracts/subtitle-cases.json 钉住):
+#: 字幕默认用系统黑体,和花字继承的应用字体不同。
+SUBTITLE_FONT_STACK = 'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif'
+#: 字幕框的排版:最宽占画面宽的 86%、行高 1.45 —— 字幕会折行,花字不会,这是字幕独有的两项。
+SUBTITLE_MAX_WIDTH_RATIO = 0.86
+SUBTITLE_LINE_HEIGHT = 1.45
+SUBTITLE_ANCHORS = ("bottom", "center", "top")
+
+
+@dataclass(frozen=True)
+class SubtitleStyleSpec:
+    """序列级字幕样式(ADR 0117 §3):外观是一份 TextLook(和花字同一个组件画),位置是锚点。
+
+    `x / y` 和 transform 同一套半帧单位(x=0 水平居中,y=1 画面底边);`anchor` 说这个点是框的哪条边 ——
+    底部字幕折成两行时要往上长、顶部的往下长,只给一个中心点做不到。`animation` 是每一框都用的入场 / 出场
+    (`(槽, id, 时长或 None)`;不含循环)。"""
+
+    look: TextStyleSpec
+    x: float = 0.0
+    y: float = 0.84
+    anchor: str = "bottom"
+    animation: tuple[tuple[str, str, float | None], ...] = ()
+
+    def animation_raw(self) -> dict[str, dict[str, Any]]:
+        return {slot: {"id": anim_id, **({"duration": duration} if duration is not None else {})}
+                for slot, anim_id, duration in self.animation}
+
+    def view(self) -> dict[str, Any]:
+        """和 sequence.subtitle_style 同一个形状(前端 readSubtitleStyle 读出来的也是它)。"""
+        return {**self.look.view(), "x": self.x, "y": self.y, "anchor": self.anchor, "animation": self.animation_raw()}
+
+
+#: 字幕的默认:外观和花字同一份 TextLook,只是默认不同 —— 32 号系统黑体、半透明黑底框,底部离边 8%。
+#: 读取时缺的、读不了的字段回落到这里(显式写了 `box: null` 是不要底框,不回落)。
+DEFAULT_SUBTITLE_STYLE = SubtitleStyleSpec(
+    look=TextStyleSpec(font_size=32.0, box=("#000000", 0.5, 0.33, 0.55, 0.16), font_family=SUBTITLE_FONT_STACK),
+)
 
 
 @dataclass(frozen=True)
@@ -564,9 +588,8 @@ def build_render_plan(
         _clip_timing(clip)
     lanes = {str(clip["id"]): int(clip.get("lane") or 0) for clip in drawn_subtitles}
     frames = subtitle_frames(drawn_subtitles, lanes)
-    subtitles = [
-        SubtitleItem(start=frame.start, duration=round(frame.end - frame.start, 6), text=frame.text) for frame in frames
-    ]
+    subtitle_style_spec = read_subtitle_style(subtitle_style)
+    subtitles = [item for frame in frames for item in _subtitle_items(frame, subtitle_style_spec)]
     duration = max([duration, *(frame.end for frame in frames)])
 
     # 花字:video 轨上无 asset 的文本元素,每条自带样式,用 transform 定位(与画面元素同一套)。
@@ -602,7 +625,7 @@ def build_render_plan(
         overlays=tuple(overlays),
         audio_overlays=tuple(audio_overlays),
         subtitles=tuple(subtitles),
-        subtitle_style=_scale_subtitle_style(_read_subtitle_style(subtitle_style), pixel_scale),
+        subtitle_style=_scale_subtitle_style(subtitle_style_spec, pixel_scale),
         text_overlays=tuple(text_items),
         ai_labels=_ai_label_items(ai_label, duration, width, height) if ai_label and duration > 0 else (),
         mute_base_audio=mute_base_audio,
@@ -698,7 +721,35 @@ def _duck_windows(
 # 导成 720,花字比预览大一半,投影糊成一片。读取函数(和前端对账的那几个)不动,缩放是读完之后单独一步。
 
 def _scale_subtitle_style(style: SubtitleStyleSpec, k: float) -> SubtitleStyleSpec:
-    return style if k == 1.0 else replace(style, font_size=round(style.font_size * k, 3))
+    return style if k == 1.0 else replace(style, look=_scale_text_style(style.look, k))
+
+
+def _subtitle_items(frame: Any, style: SubtitleStyleSpec) -> list[SubtitleItem]:
+    """一框字幕 → 渲染条目。每一框都用序列字幕样式里的入场 / 出场(ADR 0117 §3):打字机切成几条相邻的静止条目
+    (照样并进字幕轨);变换类的动效整框带着 `animation`,导出时单独一路走元素变换管线。"""
+    duration = round(frame.end - frame.start, 6)
+    plan = text_looks.read_animation(style.animation_raw(), duration)
+    if plan.reveals:
+        steps = text_looks.reveal_steps(frame.text, plan.entry_duration, duration)
+        moving = replace(plan, entry=None, entry_duration=0.0)
+        return [
+            SubtitleItem(start=round(frame.start + begin, 6), duration=round(end - begin, 6), text=frame.text,
+                         shown=shown if shown < len(frame.text) else None,
+                         #: 打字机那几条里只有最后一条带着出场(时间窗按它自己的算)
+                         animation=_window_plan(moving, duration, begin, end))
+            for begin, end, shown in steps
+            if end - begin > GAP_EPSILON
+        ]
+    moving = plan if any(spec is not None and spec.keys for spec in (plan.entry, plan.exit)) else None
+    return [SubtitleItem(start=frame.start, duration=duration, text=frame.text, animation=moving)]
+
+
+def _window_plan(plan: text_looks.AnimationPlan, total: float, begin: float, end: float) -> text_looks.AnimationPlan | None:
+    """打字机切开之后,出场动效只落在最后一段里:那一段够长就照用,否则按它的长度收。"""
+    if plan.exit is None or not plan.exit.keys or total - end > GAP_EPSILON:
+        return None
+    span = end - begin
+    return replace(plan, exit_duration=round(min(plan.exit_duration, span), 6))
 
 
 def _text_overlay_items(clip: dict, text: str, clip_duration: float, pixel_scale: float) -> list[TextOverlayItem]:
@@ -708,7 +759,7 @@ def _text_overlay_items(clip: dict, text: str, clip_duration: float, pixel_scale
     start = float(clip["timeline_start"])
     style = _scale_text_style(_read_text_style(effects.get("text_style")), pixel_scale)
     plan = text_looks.read_animation(effects.get("text_animation"), clip_duration)
-    transform = _animated_transform(_read_transform(clip), plan, clip_duration)
+    transform = bake_transform(_read_transform(clip), plan, clip_duration)
     if not plan.reveals:
         return [TextOverlayItem(start=start, duration=round(clip_duration, 6), text=text, style=style, transform=transform)]
     return [
@@ -722,7 +773,7 @@ def _text_overlay_items(clip: dict, text: str, clip_duration: float, pixel_scale
     ]
 
 
-def _animated_transform(transform: Transform, plan: text_looks.AnimationPlan, duration: float) -> Transform:
+def bake_transform(transform: Transform, plan: text_looks.AnimationPlan, duration: float) -> Transform:
     """把动效烘焙进 transform。烘焙后一直不变的属性收回成静态值,只把真在动的留成关键帧(表达式短、ASS 段少)。"""
     if not any(spec is not None and spec.keys for spec in (plan.entry, plan.exit, plan.loop)):
         return transform
@@ -777,53 +828,66 @@ def _scale_appearance(appearance: ClipAppearance, k: float) -> ClipAppearance:
                                               offset_x=round(shadow.offset_x * k, 3), offset_y=round(shadow.offset_y * k, 3)))
 
 
-def _read_subtitle_style(raw: dict | None) -> SubtitleStyleSpec:
-    """sequence.subtitle_style → a validated spec, falling back to defaults per field."""
-    if not isinstance(raw, dict):
-        return DEFAULT_SUBTITLE_STYLE
-    d = DEFAULT_SUBTITLE_STYLE
+def read_subtitle_style(raw: dict | None) -> SubtitleStyleSpec:
+    """sequence.subtitle_style → 校验过的字幕样式,逐字段回落默认。和前端 readSubtitleStyle 由 contracts/subtitle-cases.json 钉住;
+    外观部分就是 `_read_text_style`(缺的键先补字幕自己的默认值)。认不出的动效 id 当没有。"""
+    raw = raw if isinstance(raw, dict) else {}
+    look = _read_text_style(raw, DEFAULT_SUBTITLE_STYLE.look)
 
-    def num(key: str, default: float, lo: float, hi: float) -> float:
+    def coord(key: str, default: float) -> float:
+        got = raw.get(key, default)
         try:
-            return max(lo, min(hi, float(raw.get(key, default))))
+            value = float(got)
         except (TypeError, ValueError):
             return default
+        return default if isinstance(got, bool) or not math.isfinite(value) else max(-1.0, min(1.0, value))
 
-    def color(key: str, default: str) -> str:
-        value = str(raw.get(key, default)).strip()
-        return value if _HEX_RE.match(value) else default
-
-    position = str(raw.get("position", d.position))
+    anchor = str(raw.get("anchor", DEFAULT_SUBTITLE_STYLE.anchor))
+    animation: list[tuple[str, str, float | None]] = []
+    slots = raw.get("animation") if isinstance(raw.get("animation"), dict) else {}
+    for slot in ("in", "out"):
+        entry = slots.get(slot)
+        found = text_looks.animation(str(entry.get("id") or "")) if isinstance(entry, dict) else None
+        if found is None or found.kind != slot:
+            continue
+        try:
+            duration = None if entry.get("duration") is None else float(entry["duration"])
+        except (TypeError, ValueError):
+            duration = None
+        duration = None if duration is None or not math.isfinite(duration) else max(0.05, min(10.0, duration))
+        animation.append((slot, found.id, duration))
     return SubtitleStyleSpec(
-        font_size=num("font_size", d.font_size, 4.0, 400.0),
-        color=color("color", d.color),
-        bg_color=color("bg_color", d.bg_color),
-        bg_opacity=num("bg_opacity", d.bg_opacity, 0.0, 1.0),
-        bold=bool(raw.get("bold", d.bold)),
-        position=position if position in ("bottom", "center", "top") else d.position,
-        offset=num("offset", d.offset, 0.0, 100.0),
-        font_family=str(raw.get("font_family", d.font_family) or "")[:200],
-        font_dir=str(raw.get("font_dir", d.font_dir) or "")[:500],
+        look=look,
+        x=coord("x", DEFAULT_SUBTITLE_STYLE.x),
+        y=coord("y", DEFAULT_SUBTITLE_STYLE.y),
+        anchor=anchor if anchor in SUBTITLE_ANCHORS else DEFAULT_SUBTITLE_STYLE.anchor,
+        animation=tuple(animation),
     )
 
 
-def _read_text_style(raw: dict | None) -> TextStyleSpec:
-    """clip.effects.text_style → 校验过的花字样式,逐字段回落默认值。"""
+def _read_text_style(raw: dict | None, defaults: TextStyleSpec = DEFAULT_TEXT_STYLE) -> TextStyleSpec:
+    """clip.effects.text_style → 校验过的花字样式,逐字段回落 `defaults`(字幕传它自己的默认:32 号、底框、系统黑体)。
+    缺的、读不了的都回落;`gradient` / `box` 写成 null 是「不要」,不回落。"""
     if not isinstance(raw, dict):
-        return DEFAULT_TEXT_STYLE
-    d = DEFAULT_TEXT_STYLE
+        return defaults
+    d = defaults
 
     def num(key: str, default: float, lo: float, hi: float) -> float:
+        #: 非数字、布尔、非有限的都回落默认(NaN 过 min/max 会被「钳」成上限;前端 clampNumber 同一条)
+        got = raw.get(key, default)
         try:
-            return max(lo, min(hi, float(raw.get(key, default))))
+            value = float(got)
         except (TypeError, ValueError):
             return default
+        return default if isinstance(got, bool) or not math.isfinite(value) else max(lo, min(hi, value))
 
     def color(key: str, default: str) -> str:
         value = str(raw.get(key, default)).strip()
         return value if _HEX_RE.match(value) else default
 
     def gradient() -> tuple[str, str, float] | None:
+        if "gradient" not in raw:
+            return d.gradient
         value = raw.get("gradient")
         if not isinstance(value, dict):
             return None
@@ -831,12 +895,15 @@ def _read_text_style(raw: dict | None) -> TextStyleSpec:
         if not (_HEX_RE.match(start) and _HEX_RE.match(end)):
             return None
         try:
-            angle = max(0.0, min(360.0, float(value.get("angle", 90.0))))
+            angle = float(value.get("angle", 90.0))
         except (TypeError, ValueError):
             angle = 90.0
+        angle = max(0.0, min(360.0, angle)) if math.isfinite(angle) else 90.0
         return start, end, angle
 
-    def box() -> tuple[str, float, float, float] | None:
+    def box() -> tuple[str, float, float, float, float] | None:
+        if "box" not in raw:
+            return d.box
         value = raw.get("box")
         if not isinstance(value, dict) or not _HEX_RE.match(str(value.get("color", "")).strip()):
             return None
@@ -844,11 +911,13 @@ def _read_text_style(raw: dict | None) -> TextStyleSpec:
         def part(key: str, default: float) -> float:
             got = value.get(key, default)
             try:
-                return default if isinstance(got, bool) else max(0.0, min(1.0, float(got)))
+                number = float(got)
             except (TypeError, ValueError):
                 return default
+            return default if isinstance(got, bool) or not math.isfinite(number) else max(0.0, min(1.0, number))
 
-        return str(value["color"]).strip(), part("opacity", 1.0), part("radius", 0.2), part("padding", 0.3)
+        return (str(value["color"]).strip(), part("opacity", 1.0), part("radius", 0.2), part("padding_x", 0.3),
+                part("padding_y", 0.15))
 
     align = str(raw.get("align", d.align))
     return TextStyleSpec(

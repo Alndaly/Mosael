@@ -645,6 +645,10 @@ function Editor({ workspace, project }: { workspace: Workspace; project: Project
         <Monitor
           sequence={sequence}
           subtitleStyleOverride={styleDraft}
+          onSetSubtitleStyle={(style) => {
+            setStyleDraft(style);
+            subtitleStyleMutation.mutate(style);
+          }}
           assets={sequenceAssets}
           onSetTransform={(clipId, transform) => setTransformMutation.mutateAsync({ clipId, transform })}
           onSetText={(clipId, text) => setTextMutation.mutate({ clipId, text })}

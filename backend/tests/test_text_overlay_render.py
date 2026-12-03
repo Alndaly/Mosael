@@ -169,7 +169,7 @@ class TestHuaziBoxNotInheritedFromSubtitle:
             clips=[{"id": "c", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 3}],
             assets={"a": {"file_key": "/x.png"}},
             subtitle_clips=[{"id": "s1", "timeline_start": 0, "src_in": 0, "src_out": 3, "text_override": "字幕"}],
-            subtitle_style={"font_size": 40, "bg_opacity": 0.6, "color": "#ffffff"},
+            subtitle_style={"font_size": 40, "box": {"color": "#000000", "opacity": 0.6}, "color": "#ffffff"},
             text_overlays=[{"id": "t1", "timeline_start": 0, "src_in": 0, "src_out": 3, "text_override": "花字",
                             "effects": {"text_style": {"font_size": 72, "color": "#ffee00"}}}],
         )
@@ -225,7 +225,7 @@ def test_build_command_composites_text_pngs_instead_of_ass(tmp_path):
     sub_png, txt_png, moving_png = tmp_path / "sub.png", tmp_path / "txt.png", tmp_path / "moving.png"
     for png, size in ((sub_png, (300, 60)), (txt_png, (400, 90)), (moving_png, (500, 90))):
         Image.new("RGBA", size, (255, 255, 255, 255)).save(png)
-    pngs = {"subtitles": [(sub_png, 300, 60)], "text_overlays": [(txt_png, 400, 90), (moving_png, 500, 90)]}
+    pngs = {"subtitles": [(sub_png, 300, 60, 0)], "text_overlays": [(txt_png, 400, 90), (moving_png, 500, 90)]}
     cmd = build_ffmpeg_command(plan, lambda k: Path(k), tmp_path / "o.mp4",
                                text_layers=compose_text_layers(plan, pngs, tmp_path))
     joined = " ".join(cmd)
@@ -263,13 +263,13 @@ class TestLongSubtitleWrapsInsideTheFrame:
             clips=[{"id": "c", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 3}],
             assets={"a": {"file_key": "/x.png"}},
             subtitle_clips=[{"id": "s1", "timeline_start": 0, "src_in": 0, "src_out": 3, "text_override": self.NARRATION}],
-            subtitle_style={"font_size": 40, "bg_opacity": 0.6, "color": "#ffffff"},
+            subtitle_style={"font_size": 40, "box": {"color": "#000000", "opacity": 0.6}, "color": "#ffffff"},
         )
         return _build_ass(plan)
 
     def test_长句插好换行_字一个不少(self) -> None:
         line = next(ln for ln in self._ass().splitlines() if ln.startswith("Dialogue:") and ",Default," in ln)
-        text = line.split(",,", 1)[1].split(",,", 1)[1]
+        text = line.split(",,", 1)[1].split(",,", 1)[1].split("}", 1)[1]  # 去掉开头的 {\an2\pos(…)}
         assert "\\N" in text
         assert text.replace("\\N", "") == self.NARRATION
 

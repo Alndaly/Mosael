@@ -93,7 +93,7 @@ def test_typewriter_expands_into_adjacent_reveal_steps() -> None:
 def test_text_style_new_fields_reach_the_plan() -> None:
     item, = _plan({"text_style": {"gradient": {"from": "#ff7a59", "to": "#ffd166"}, "box": {"color": "#000000"}}}).text_overlays
     assert item.style.gradient == ("#ff7a59", "#ffd166", 90.0)
-    assert item.style.box == ("#000000", 1.0, 0.2, 0.3)
+    assert item.style.box == ("#000000", 1.0, 0.2, 0.3, 0.15)
     assert item.style.fill_color == "#ff7a59"
 
 

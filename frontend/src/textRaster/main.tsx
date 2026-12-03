@@ -1,6 +1,6 @@
 // 导出时把文字渲成透明 PNG 的那张页(frontend/text-raster.html,ADR 0117 §2)。后端的 TextRasterizer
 // (backend/app/media/text_render.py)用无头 Chromium 打开它,调 window.mosaelText.render(...),再截 #el。
-// 花字用的是监视器里那**同一个** TextLook 组件 —— 外观只有一份实现,导出和预览逐像素同源。
+// 花字和字幕用的都是监视器里那**同一个** TextLook 组件 —— 外观只有一份实现,导出和预览逐像素同源。
 import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 import "lxgw-wenkai-screen-webfont/lxgwwenkaigbscreen.css";
@@ -12,7 +12,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
 import { TextLook } from "@/features/editor/TextLook";
-import { rasterPadding, readTextStyle } from "@/features/editor/textStyle";
+import { rasterPadding, readTextStyle, type TextLayout } from "@/features/editor/textStyle";
 
 export type TextRasterSpec = {
   text: string;
@@ -21,13 +21,16 @@ export type TextRasterSpec = {
   /** 打字机:只画前几个字;null = 全部。 */
   shown: number | null;
   frameWidth: number;
+  /** 字幕的排版(最宽多少帧像素、行高);花字是 null。 */
+  layout: TextLayout | null;
 };
 
 declare global {
   interface Window {
     mosaelText?: {
-      render(spec: TextRasterSpec): Promise<void>;
-      /** 还没换成 TextLook 的那几种(字幕、AI 标识):后端给一段现成的 CSS。 */
+      /** 回截图四周留给描边 / 投影的那圈边宽(像素):按框定位的字幕要减掉它。 */
+      render(spec: TextRasterSpec): Promise<number>;
+      /** 不是 TextLook 的那一种(「AI 生成」标识):后端给一段现成的 CSS。 */
       renderCss(text: string, css: string): Promise<void>;
     };
   }
@@ -47,17 +50,19 @@ async function settle(): Promise<void> {
 window.mosaelText = {
   async render(spec) {
     const style = readTextStyle(spec.style);
+    const padding = rasterPadding(style);
     frame.style.width = `${spec.frameWidth}px`;
     flushSync(() =>
       root.render(
         // 两种画法各用各的 key:否则 React 复用同一个 #el,renderCss 留下的 cssText(连同会继承的
         // -webkit-text-stroke)会漏进下一条花字 —— 导出时字幕和花字正是交替着画的。
-        <div key="look" id="el" style={{ display: "inline-block", padding: rasterPadding(style) }}>
-          <TextLook style={style} frameWidth={spec.frameWidth} text={spec.text} shown={spec.shown} />
+        <div key="look" id="el" style={{ display: "inline-block", padding }}>
+          <TextLook style={style} frameWidth={spec.frameWidth} text={spec.text} shown={spec.shown} layout={spec.layout ?? undefined} />
         </div>,
       ),
     );
     await settle();
+    return padding;
   },
   async renderCss(text, css) {
     frame.style.width = "";

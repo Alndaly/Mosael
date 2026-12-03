@@ -19,10 +19,11 @@ from app.domain.sequences._timeline import (
     finite_number,
     too_short,
 )
-from app.domain.sequences.clip_properties import clean_effects, clean_transform
+from app.domain.sequences.clip_properties import clean_effects, clean_text_animation, clean_transform
 from app.domain.sequences.coverage import TrackCover, clear_range, clip_end, clips_on_track
 from app.domain.sequences.errors import SequenceDomainError
 from app.domain.sequences.journal import Journal
+from app.media.render_plan import read_subtitle_style
 
 
 @dataclass(frozen=True)
@@ -124,8 +125,6 @@ def _checked_cues(
 
     此前一条起点 1e9 秒的字幕照样 200 —— 时间线一下子变成三十年长,导出和缩放全部错乱。
     """
-    import math
-
     # 按库查每条轨的末尾(coverage.clips_on_track),不经 append.track_end:append 要 import 编辑算子,
     # 而这里就是编辑算子 —— 那是一个环。
     content_end = max(
@@ -254,49 +253,14 @@ def set_clip_texts_batch(db: Session, sequence_id: str, op: SetClipTextsBatch) -
     return sequence
 
 
-_SUBTITLE_POSITIONS = ("bottom", "center", "top")
-_SUBTITLE_DEFAULTS: dict[str, Any] = {
-    "font_size": 32.0,
-    "color": "#ffffff",
-    "bg_color": "#000000",
-    "bg_opacity": 0.5,
-    "bold": True,
-    "position": "bottom",
-    "offset": 8.0,  # % of frame height from the edge (or from center for position=center)
-    "show_speaker": False,
-    "font_family": "",
-    "font_id": "",
-}
-
-
 def clean_subtitle_style(raw: dict[str, Any]) -> dict[str, Any]:
-    """归一化字幕样式:补默认、钳制范围、白名单枚举(参考前身项目 SubtitleStyle)。"""
+    """归一化字幕样式(ADR 0117 §3):外观 + 锚点 + 动效,**就是渲染端读出来的那一份**(`read_subtitle_style(...).view()`)——
+    存下来的和预览、导出读到的一模一样,不另写一套范围。动效 id 写错的**拒**(和花字的 `text_animation` 同一条清洗,
+    只有入场 / 出场)。"""
     raw = raw or {}
-
-    def num(key: str, lo: float, hi: float) -> float:
-        try:
-            value = float(raw.get(key, _SUBTITLE_DEFAULTS[key]))
-        except (TypeError, ValueError):
-            return float(_SUBTITLE_DEFAULTS[key])
-        # NaN 过 min/max 会被钳成上限;非有限的和非数字一样回落默认。
-        return max(lo, min(hi, value)) if math.isfinite(value) else float(_SUBTITLE_DEFAULTS[key])
-
-    position = raw.get("position", "bottom")
-    return {
-        "font_size": num("font_size", 10, 160),
-        "color": str(raw.get("color", "#ffffff"))[:9],
-        "bg_color": str(raw.get("bg_color", "#000000"))[:9],
-        "bg_opacity": num("bg_opacity", 0, 1),
-        "bold": bool(raw.get("bold", True)),
-        "position": position if position in _SUBTITLE_POSITIONS else "bottom",
-        "offset": num("offset", 0, 45),
-        "show_speaker": bool(raw.get("show_speaker", False)),
-        # A CSS stack for the preview; export narrows it to the one family libass accepts.
-        "font_family": str(raw.get("font_family", "") or "")[:200],
-        # Set only when the family comes from an uploaded font — export needs the id to find
-        # the file, since an uploaded face is not installed on the rendering machine.
-        "font_id": str(raw.get("font_id", "") or "")[:64],
-    }
+    if raw.get("animation") is not None:
+        clean_text_animation("animation", raw["animation"], slots=("in", "out"))
+    return read_subtitle_style(raw).view()
 
 
 @dataclass(frozen=True)
@@ -305,11 +269,22 @@ class SetSubtitleStyle:
     actor_id: str | None = None
 
 
+def merge_subtitle_style(previous: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
+    """改几项就只改几项:合并进原来的样式(值为 None = 回到默认 / 去掉,比如 `box: None` 是不要底框)。
+    `animation` 再往里合并一层(某一类给 None 就去掉那一类)。界面每次给整份,结果一样;智能体常常只给要改的那几项。"""
+    merged = {**previous, **{key: value for key, value in patch.items() if key != "animation"}}
+    if "animation" in patch:
+        current = previous.get("animation") if isinstance(previous.get("animation"), dict) else {}
+        incoming = patch["animation"] if isinstance(patch["animation"], dict) else {}
+        merged["animation"] = {slot: value for slot, value in {**current, **incoming}.items() if value is not None}
+    return merged
+
+
 def set_subtitle_style(db: Session, sequence_id: str, op: SetSubtitleStyle) -> Sequence:
-    """字幕全局样式(字号/颜色/背景/位置等),存在序列上。"""
+    """字幕全局样式(外观、位置、动效),存在序列上。"""
     sequence = _require_sequence(db, sequence_id)
     previous = dict(sequence.subtitle_style or {})
-    sequence.subtitle_style = clean_subtitle_style(op.style)
+    sequence.subtitle_style = clean_subtitle_style(merge_subtitle_style(previous, op.style))
     _record_operation(
         db,
         sequence,

@@ -62,29 +62,19 @@
 
 ### `subtitle-cases.json` —— 字幕契约
 
-「同一份 `subtitle_style` 在同一画幅下,字幕框解析出来的几何与用色是什么、这个框放在画面的哪个像素上。」
+「同一份 `subtitle_style` 读出来是什么(外观 = TextLook,加锚点与动效),以及一个多大的字幕框放在画面的哪个像素上。」
 
 | 实现 | 位置 | 测试 |
 | --- | --- | --- |
-| 预览 | `frontend/src/features/editor/subtitleStyle.ts` | `subtitleStyle.parity.test.ts` |
-| 导出 | `backend/app/media/text_render.py` + `render_executor._subtitle_overlay_pos` | `backend/tests/test_subtitle_parity.py` |
+| 预览 | `frontend/src/features/editor/subtitleStyle.ts`(`readSubtitleStyle`、`subtitleBoxOrigin`、`subtitlePlacementCss`) | `subtitleStyle.parity.test.ts` |
+| 导出 | `backend/app/media/render_plan.py`(`read_subtitle_style`)+ `render_executor._subtitle_overlay_pos` | `backend/tests/test_subtitle_parity.py` |
 
-**为什么不共用一份实现**:同上 —— 预览要跟着显示尺寸缩放(字号用 `cqw`、定位用百分比,交给浏览器解析),
-导出要在原生帧上无头渲染(px 与 overlay 坐标)。两种写法**在画幅原生宽度上解析到同一个像素值**,
-所以语料记的是**解析后的结果**,不是 CSS 写法。
+**外观不再是两份**(ADR 0117 §3):字幕和花字一样由 `TextLook` 组件画,导出时无头 Chromium 打开 `text-raster.html` 用同一个组件
+渲 PNG —— 圆角、内边距、行高、最大宽这些数字只在前端写一次(外观字段的读取由 `text-style-cases.json` 钉住)。
+两侧仍各写一份的是**读样式**(补默认、钳范围、认锚点与动效)和**定位**:预览用 `left / top` 百分比加按锚点平移(交给浏览器解析),
+导出直接算 overlay 坐标。语料记两者在画幅原生尺寸上的共同结果;框的尺寸(几行、多宽)由浏览器排版决定,当作输入。
 
-**建立契约之前它是这样的**:圆角 `0.33em`、内边距 `0.16em 0.55em`、行高 `1.45`、最大宽 `86%`、投影 ——
-这六组数字在 `Monitor.tsx` 的 `className` 里和 `_subtitle_style_css` 里各手写一遍;竖直定位也是两份,
-后端那份的注释就写着「镜像预览 subtitleCss」。**"靠注释提醒对方"不是机制。** 建立契约时两侧恰好还是
-一致的,所以这次没有换来 bug —— 它防的是下一次。
-
-**多行的框(双语叠放)**:几条字幕轨同时有字时合成的是一框(见文字层契约),这里量的是整框的位置:
-底部样式下框的下沿留在一行字幕时的位置、多出来的行往上长,顶部样式上沿不动、往下长,居中以框的中心为准。
-框高是排版排出来的(行数 × 行高 1.45em + 上下内边距),语料把它当输入。预览是一个 DOM 元素、导出 PNG 是
-同一套 CSS 渲染的一张图,高度天然一致;libass 回落是一条 Dialogue 用 `\N` 连起来 —— 它的行高是 Fontsize
-(32px 时 44.8px)而不是 1.45em(46.4px),一条轨里写两行的字幕本来就差这一点。`backend/tests/
-test_bilingual_subtitle_lanes.py` 真渲两条导出路径量像素:分两条轨和一条轨写两行逐像素相同、原文在上,
-两条路径的行距差 ≤ 3px、贴边那一行的偏差与单行字幕相同。
+**改语义时**:先改语料,看着两侧一起红,再改两侧实现。
 
 ### `text-stroke-cases.json` —— 花字描边契约
 
@@ -103,6 +93,35 @@ libass 与 PNG 的外圈一不一样宽。只比 CSS 字符串验不出「字芯
 白芯只剩不到 1%,字整个变黑;libass 的 `\bord` 是**纯外**描边,同一个存储值画出来的外圈是 PNG
 路径的两倍。三份实现各自自洽,互不相识。现在统一成外描边,外圈取存储值的一半(正是居中描边向外
 伸出的那部分,已有花字的外轮廓不变,不用迁移),按字号封顶。
+
+### `text-style-cases.json` —— 文字外观(TextLook)契约
+
+「`clip.effects.text_style`(以及字幕样式的外观部分)读出来是什么」:渐变、底框、字间距、阴影颜色这些艺术字字段的补默认与钳范围
+(ADR 0117 §2)。
+
+| 实现 | 位置 | 测试 |
+| --- | --- | --- |
+| 预览 / 导出 PNG | `frontend/src/features/editor/textStyle.ts`(`readTextStyle`;导出时 `text-raster.html` 用同一个) | `textStyle.parity.test.ts` |
+| 导出计划 / libass 回落 | `backend/app/media/render_plan.py`(`_read_text_style(...).view()`) | `backend/tests/test_text_looks.py` |
+
+### `text-animation-cases.json` —— 文字动效烘焙契约
+
+「入场 / 出场 / 循环动效烘焙进关键帧轨的采样结果,和打字机按字数切的时间窗」(ADR 0117 §2)。目录取自
+`backend/app/media/catalog/text_animations.json`,改了用到的动效要重新生成语料。
+
+| 实现 | 位置 | 测试 |
+| --- | --- | --- |
+| 预览 | `frontend/src/features/editor/textAnimation.ts` | `textAnimation.parity.test.ts` |
+| 导出 | `backend/app/media/text_looks.py` | `backend/tests/test_text_looks.py` |
+
+### `look-intensity-cases.json` —— 滤镜强度契约
+
+「滤镜库的一条滤镜在某个强度下换算成的调色滑杆、曲线与颗粒」(ADR 0117 §1)。
+
+| 实现 | 位置 | 测试 |
+| --- | --- | --- |
+| 预览 | `frontend/src/features/editor/looks.ts` | `looks.parity.test.ts` |
+| 导出 | `backend/app/media/looks.py` | `backend/tests/test_filter_looks.py` |
 
 ### `transcript-sentence-cases.json` —— 断句契约
 

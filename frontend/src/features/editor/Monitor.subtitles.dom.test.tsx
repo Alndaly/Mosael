@@ -69,8 +69,9 @@ describe("预览里的双语字幕", () => {
     const stacked = screen.getAllByTestId("monitor-subtitle");
     expect(stacked).toHaveLength(1);
     expect(stacked[0].textContent).toBe("你好\nHello");
-    // 底部样式:框的下沿贴着 8%,第二行往上长 —— 不再有一行跑到画面顶上。
-    expect(stacked[0].style.bottom).toBe("8%");
+    // 底部锚点:框的下沿在 92% 处(top 是锚点、再向上平移一个框高),第二行往上长 —— 不再有一行跑到画面顶上。
+    expect(stacked[0].style.top).toBe("92%");
+    expect(stacked[0].style.transform).toContain("calc(-100% + 0cqw)");
     const twoTracksHtml = stacked[0].outerHTML;
     twoTracks.unmount();
 

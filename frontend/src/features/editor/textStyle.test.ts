@@ -32,7 +32,7 @@ describe("readTextStyle", () => {
   it("reads gradient / box only when their colors are valid", () => {
     expect(readTextStyle({ gradient: { from: "#ff0000", to: "#0000ff", angle: 720 } }).gradient).toEqual({ from: "#ff0000", to: "#0000ff", angle: 360 });
     expect(readTextStyle({ gradient: { from: "red", to: "#0000ff" } }).gradient).toBeNull();
-    expect(readTextStyle({ box: { color: "#000000", opacity: 2 } }).box).toEqual({ color: "#000000", opacity: 1, radius: 0.2, padding: 0.3 });
+    expect(readTextStyle({ box: { color: "#000000", opacity: 2 } }).box).toEqual({ color: "#000000", opacity: 1, radius: 0.2, padding_x: 0.3, padding_y: 0.15 });
   });
 
   it("keeps font_id for uploaded fonts", () => {

@@ -69,7 +69,7 @@ describe("艺术字(ADR 0117 §2)", () => {
     render(
       <TextLook
         data-testid="label"
-        style={{ ...DEFAULT_TEXT_STYLE, shadow: 4, box: { color: "#000000", opacity: 0.5, radius: 0.25, padding: 0.3 } }}
+        style={{ ...DEFAULT_TEXT_STYLE, shadow: 4, box: { color: "#000000", opacity: 0.5, radius: 0.25, padding_x: 0.3, padding_y: 0.15 } }}
         frameWidth={1920}
         text="标签"
       />,

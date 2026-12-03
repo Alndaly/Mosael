@@ -138,14 +138,14 @@ def test_plan_collects_subtitles_and_ass_burnin(tmp_path) -> None:
 
 
 def test_subtitle_style_flows_into_ass(tmp_path) -> None:
-    """subtitle_style → ASS Style line: font size, top alignment, opaque box, bold."""
+    """subtitle_style → libass 回落的 Style 行(字号、不透明底框、加粗)与每一句的锚点(顶部锚点、离上边 10%)。"""
     plan = build_render_plan(
         sequence_id="s", revision=1, width=1920, height=1080, fps=30,
         clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 4}],
         assets=ASSETS,
         subtitle_clips=[{"id": "t1", "asset_id": None, "timeline_start": 0, "src_in": 0, "src_out": 2, "text_override": "hi"}],
-        subtitle_style={"font_size": 48, "color": "#ff0000", "bg_color": "#000000",
-                        "bg_opacity": 1.0, "bold": True, "position": "top", "offset": 10},
+        subtitle_style={"font_size": 48, "color": "#ff0000", "box": {"color": "#000000", "opacity": 1.0},
+                        "bold": True, "anchor": "top", "y": -0.8},
     )
     build_ffmpeg_command(plan, lambda key: tmp_path / key, tmp_path / "out.mp4")
     ass = (tmp_path / "subtitles.ass").read_text(encoding="utf-8")  # 不给 workdir 时写在成片旁边
@@ -154,9 +154,11 @@ def test_subtitle_style_flows_into_ass(tmp_path) -> None:
     assert fields[2] == f"{48 * _ASS_FONTSIZE_SCALE:g}"  # Fontsize（ASS 回退按此系数放大以对齐浏览器视觉字号)
     assert fields[3] == "&H000000FF"  # PrimaryColour = red, opaque
     assert fields[7] == "-1"  # Bold
-    assert fields[15] == "3"  # BorderStyle = opaque box (bg_opacity 1.0)
-    assert fields[18] == "8"  # Alignment = top-centre
-    assert fields[21] == str(round(0.10 * 1080))  # MarginV = 108
+    assert fields[15] == "3"  # BorderStyle = 不透明底框(box.opacity 1.0)
+    assert fields[18] == "8"  # Alignment = 顶部居中
+    outline = round(48 * _ASS_FONTSIZE_SCALE * 0.12)
+    #: 锚点:水平居中、框的上沿在 10% 处(字比框往里收一个 outline)
+    assert f"{{\\an8\\pos(960.0,{0.1 * 1080 + outline:.1f})}}hi" in ass
 
 
 def test_look_in_plan_and_command_comes_before_the_manual_grade(tmp_path) -> None:

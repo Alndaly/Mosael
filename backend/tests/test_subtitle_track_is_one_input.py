@@ -20,6 +20,7 @@ from PIL import Image
 
 from app.core.config import settings
 from app.media import render_executor
+from app.media.text_render import Raster
 from app.media.render_executor import _subtitle_overlay_pos, build_ffmpeg_command, compose_text_layers
 from app.media.render_plan import build_render_plan
 
@@ -66,7 +67,7 @@ def _plan(subtitles, text_overlays=()):
 
 def test_字幕不管多少条_都只占一路输入一个叠加(tmp_path: Path) -> None:
     plan = _plan([(f"第{i}句", i * 0.1, 0.1) for i in range(50)])
-    pngs = {"subtitles": [_png(tmp_path / f"{i}.png", (40 + i, 10), (255, 255, 255, 255)) for i in range(50)]}
+    pngs = {"subtitles": [(*_png(tmp_path / f"{i}.png", (40 + i, 10), (255, 255, 255, 255)), 0) for i in range(50)]}
     command = build_ffmpeg_command(plan, lambda key: tmp_path / key, tmp_path / "o.mp4",
                                    text_layers=compose_text_layers(plan, pngs, tmp_path))
     graph = command[command.index("-filter_complex") + 1]
@@ -79,7 +80,7 @@ def test_字幕一路输入_出现消失的帧和逐条叠时一样(tmp_path: Pa
     plan = _plan([("红", 0.5, 1.0), ("绿", 1.5, 1.0), ("红", 3.5, 0.5)])
     red = _png(tmp_path / "red.png", (60, 20), (255, 0, 0, 255))
     green = _png(tmp_path / "green.png", (40, 10), (0, 255, 0, 255))
-    pngs = {"subtitles": [red, green, red]}
+    pngs = {"subtitles": [(*red, 0), (*green, 0), (*red, 0)]}
     command = build_ffmpeg_command(plan, lambda key: tmp_path / key, tmp_path / "o.mp4",
                                    text_layers=compose_text_layers(plan, pngs, tmp_path))
     assert command.count("-i") == 2, "字幕该只占一路输入(底轨一路 + 字幕轨一路)"
@@ -117,7 +118,7 @@ def test_带动画的花字压在它前面的静止花字上面_静止花字不�
     blue = _png(tmp_path / "blue.png", (80, 40), (0, 0, 255, 255))
     red = _png(tmp_path / "red.png", (40, 20), (255, 0, 0, 255))
     green = _png(tmp_path / "green.png", (40, 20), (0, 255, 0, 255))
-    pngs = {"subtitles": [sub], "text_overlays": [blue, red, green]}
+    pngs = {"subtitles": [(*sub, 0)], "text_overlays": [blue, red, green]}
     layers = compose_text_layers(plan, pngs, tmp_path)
     assert [k for k, *_ in layers.text_overlays] == [0, 1], "和带动画的那条重叠的静止花字不该并进轨"
 
@@ -145,11 +146,11 @@ def test_同一句字幕只渲一次(monkeypatch, tmp_path: Path) -> None:
         def __exit__(self, *exc):
             return None
 
-        def render_subtitle(self, text, style):
+        def render_subtitle(self, text, style, shown=None):
             drawn.append(text)
             path = tmp_path / f"draw{len(drawn)}.png"
             Image.new("RGBA", (30, 10), (255, 255, 255, 255)).save(path)
-            return path.read_bytes()
+            return Raster(path.read_bytes(), 0)
 
     monkeypatch.setattr(settings, "text_rasterize", True)
     monkeypatch.setattr("app.media.text_render.TextRasterizer", FakeRasterizer)
@@ -175,7 +176,7 @@ def test_起止不在帧格上_每一帧都按右开的边界出现消失(tmp_pa
     )
     white = _png(tmp_path / "white.png", (40, 10), (255, 255, 255, 255))
     out = tmp_path / "out.mp4"
-    layers = compose_text_layers(plan, {"subtitles": [white] * 3}, tmp_path)
+    layers = compose_text_layers(plan, {"subtitles": [(*white, 0)] * 3}, tmp_path)
     subprocess.run(build_ffmpeg_command(plan, lambda key: tmp_path / key, out, force_software=True, text_layers=layers),
                    check=True, capture_output=True, timeout=60)
     raw = subprocess.run([settings.ffmpeg, "-v", "error", "-i", str(out), "-f", "rawvideo", "-pix_fmt", "gray", "-"],

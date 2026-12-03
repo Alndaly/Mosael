@@ -108,15 +108,17 @@ def test_导出命令里是一框字幕_用序列的字幕样式定位(tmp_path:
     # 字幕合成一路轨叠上去(见 compose_text_layers),轨就是这一张图那么大;4:2:0 下 overlay 只落在偶数行,
     # 891 落在 890(单独叠的时候写 891,ffmpeg 也是落在 890)。
     Image.new("RGBA", (400, 103), (255, 255, 255, 255)).save(tmp_path / "s0.png")
-    layers = compose_text_layers(plan, {"subtitles": [(tmp_path / "s0.png", 400, 103)]}, tmp_path)
+    layers = compose_text_layers(plan, {"subtitles": [(tmp_path / "s0.png", 400, 103, 0)]}, tmp_path)
     graph = " ".join(build_ffmpeg_command(plan, lambda key: tmp_path / key, tmp_path / "o.mp4", text_layers=layers))
     assert re.findall(r"overlay=x=(\d+):y=(\d+)\[vtrack\]", graph) == [("760", str((1080 - 86 - 103) & ~1))], graph
 
-    # libass 回落那条路:一条 Dialogue,两行用 \N 连起来,沿用 Default 样式(没有换道用的 \an 覆盖)。
+    # libass 回落那条路:一条 Dialogue,两行用 \N 连起来,整框按字幕样式的锚点摆(底部锚点、框下沿在 92% 处,
+    # 字比底框往里收一个 outline)—— 不是每道一个 \an。
     build_ffmpeg_command(plan, lambda key: tmp_path / key, tmp_path / "o.mp4")
     ass = (tmp_path / "subtitles.ass").read_text(encoding="utf-8")  # 不给 workdir 时写在成片旁边
     dialogues = [line for line in ass.splitlines() if line.startswith("Dialogue:") and ",Default," in line]
-    assert dialogues == ["Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,你好\\NHello"]
+    assert len(dialogues) == 1 and dialogues[0].startswith("Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\\an2\\pos(960.0,")
+    assert dialogues[0].endswith("}你好\\NHello")
 
 
 # ───────────────────────────── 真渲:两条导出路径各量一帧 ─────────────────────────────

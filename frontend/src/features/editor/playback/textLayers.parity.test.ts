@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { Clip, Track } from "@/api/client";
 import { clipEnd } from "@/domain/timeline/geometry";
-import { stackedSubtitleText, textLayers } from "@/features/editor/playback/textLayers";
+import { subtitleFrames, stackedSubtitleText, textLayers } from "@/features/editor/playback/textLayers";
 
 /**
  * 文字层契约的前端一侧:跑 contracts/text-layer-cases.json —— 后端 tests/test_text_layer_parity.py
@@ -66,6 +66,8 @@ describe("text-layer contract", () => {
       expect(actual, testCase.why).toEqual(expected);
 
       const frames = testCase.expected.subtitle_frames;
+      //: 字幕动效按这几段的时间窗动:切法和导出一模一样。
+      expect(subtitleFrames(layers.subtitles, layers.subtitleLanes), testCase.why).toEqual(frames);
       for (const t of samples(frames)) {
         const frame = frames.find((one) => one.start <= t && t < one.end);
         expect(previewTextAt(layers.subtitles, layers.subtitleLanes, t), `${testCase.why}(t = ${t})`).toBe(frame?.text ?? "");

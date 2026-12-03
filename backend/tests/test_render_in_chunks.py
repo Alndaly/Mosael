@@ -86,7 +86,7 @@ def _rasterize(plan, workdir: Path) -> dict:
         Image.new("RGBA", size, rgba).save(workdir / name)
         return workdir / name, *size
 
-    return {"subtitles": [png(f"s{i}.png", (30 + 2 * i, 8), (255, 255, 255, 200)) for i in range(len(plan.subtitles))],
+    return {"subtitles": [(*png(f"s{i}.png", (30 + 2 * i, 8), (255, 255, 255, 200)), 0) for i in range(len(plan.subtitles))],
             "text_overlays": [], "ai_labels": []}
 
 

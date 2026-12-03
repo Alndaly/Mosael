@@ -1031,6 +1031,77 @@ def _migrate_clip_filter_becomes_look() -> None:
                                  {"value": json.dumps(value, ensure_ascii=False), "id": row_id})
 
 
+#: 旧字幕样式里那几项(ADR 0117 §3 之前):位置是「上 / 中 / 下 + 偏移」,底框是底色 + 不透明度。
+_LEGACY_SUBTITLE_KEYS = frozenset({"position", "offset", "bg_color", "bg_opacity", "show_speaker"})
+#: 这一版之前字幕的样子,迁移时换算用(和当时 subtitleStyle.ts 的 SUBTITLE_DEFAULTS / SUBTITLE_BOX 同值)。
+_LEGACY_SUBTITLE_FONT_STACK = 'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif'
+#: 旧字幕框一行高多少个字号:行高 1.45 + 上下内边距各 0.16。
+_LEGACY_SUBTITLE_LINE_EM = 1.45 + 2 * 0.16
+
+
+def _subtitle_style_becomes_text_look(style: Any, frame_height: float) -> bool:
+    """一份旧字幕样式 → 新形状(外观 + 锚点),原地改;不是旧形状的回 False。
+
+    - 位置:底部 offset% → 框的下沿在 (100 − offset)% 处(`anchor: bottom`);顶部 → 上沿在 offset% 处;居中的 offset
+      是框自己高度的百分比,按一行框高(1.77 个字号)换成画面坐标。
+    - 底框:不透明度大于 0 的换成 TextLook 的底框(圆角 0.33、内边距 0.55 / 0.16 em,和当时一样);透明的就是没有框,
+      当时字上那层淡阴影(0.055 em)换成字的投影。
+    - 空字体当时两边都按系统黑体画,写成那一串;`show_speaker` 没人读,去掉。
+    """
+    if not isinstance(style, dict) or not (_LEGACY_SUBTITLE_KEYS & set(style)):
+        return False
+    font_size = float(style.get("font_size") or 32.0)
+    position = str(style.pop("position", "bottom"))
+    offset = float(style.pop("offset", 8.0) or 0.0)
+    bg_color = str(style.pop("bg_color", "#000000"))
+    bg_opacity = float(style.pop("bg_opacity", 0.5) or 0.0)
+    style.pop("show_speaker", None)
+    if bg_opacity > 0:
+        style["box"] = {"color": bg_color, "opacity": bg_opacity, "radius": 0.33, "padding_x": 0.55, "padding_y": 0.16}
+    else:
+        style["box"] = None
+        style["shadow"] = round(0.055 * font_size, 2)
+    if not style.get("font_family"):
+        style["font_family"] = _LEGACY_SUBTITLE_FONT_STACK
+    style["x"] = 0.0
+    if position == "top":
+        style["anchor"], style["y"] = "top", round(offset / 50 - 1, 6)
+    elif position == "center":
+        shift = offset / 100 * _LEGACY_SUBTITLE_LINE_EM * font_size
+        style["anchor"], style["y"] = "center", round(shift * 2 / max(frame_height, 1.0), 6)
+    else:
+        style["anchor"], style["y"] = "bottom", round(1 - offset / 50, 6)
+    return True
+
+
+def _migrate_subtitle_style_becomes_text_look() -> None:
+    """序列的字幕样式换成 TextLook + 锚点(ADR 0117 §3),连同 `set_subtitle_style` 撤销记录里存的前后两份 ——
+    不改的话,撤销一步就把读不到的旧形状写回序列。居中位置要按画幅高换算,所以撤销记录按它那条序列的高度算。幂等。"""
+    with engine.begin() as conn:
+        tables = {row[0] for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))}
+        if "sequences" not in tables:
+            return
+        heights = {row_id: float(height or 1080) for row_id, height in conn.execute(text("SELECT id, height FROM sequences"))}
+        for row_id, raw in conn.execute(text("SELECT id, subtitle_style FROM sequences")).fetchall():
+            style = _json_value(raw)
+            if _subtitle_style_becomes_text_look(style, heights.get(row_id, 1080.0)):
+                conn.execute(text("UPDATE sequences SET subtitle_style = :value WHERE id = :id"),
+                             {"value": json.dumps(style, ensure_ascii=False), "id": row_id})
+        if "sequence_operations" not in tables:
+            return
+        for row_id, sequence_id, raw in conn.execute(text(
+            "SELECT id, sequence_id, payload FROM sequence_operations WHERE kind = 'set_subtitle_style'"
+        )).fetchall():
+            payload = _json_value(raw)
+            if not isinstance(payload, dict):
+                continue
+            height = heights.get(sequence_id, 1080.0)
+            changed = [_subtitle_style_becomes_text_look(payload.get(key), height) for key in ("style", "previous")]
+            if any(changed):
+                conn.execute(text("UPDATE sequence_operations SET payload = :value WHERE id = :id"),
+                             {"value": json.dumps(payload, ensure_ascii=False), "id": row_id})
+
+
 def _steps(phase: MigrationPhase, *operations: Any) -> tuple[MigrationStep, ...]:
     """Give private Python operations stable, log-friendly migration identities.
 
@@ -1109,6 +1180,8 @@ def migration_plan() -> MigrationPlan:
             _migrate_shot_angle_replaces_camera_angle,
             # ADR 0117:片段的旧滤镜预设换成滤镜库。
             _migrate_clip_filter_becomes_look,
+            # ADR 0117 §3:字幕样式换成 TextLook + 锚点。
+            _migrate_subtitle_style_becomes_text_look,
         ),
         *_recurring(
             MigrationPhase.AFTER_SCHEMA,

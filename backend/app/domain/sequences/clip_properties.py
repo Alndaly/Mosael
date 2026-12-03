@@ -338,12 +338,12 @@ def _clean_nested_style(key: str, value: Any) -> dict[str, Any]:
     return _finite_leaves(key, _effect_dict(key, value))
 
 
-def _clean_text_animation(key: str, value: Any) -> dict[str, Any]:
+def clean_text_animation(key: str, value: Any, slots: tuple[str, ...] = ("in", "out", "loop")) -> dict[str, Any]:
     """文字动效 `{in?: {id, duration?}, out?: …, loop?: {id}}`(ADR 0117 §2):id 必须是目录里对应那一类的,
-    时长 0.05–10 秒。写错的 id **拒**,报错里列出可用的 —— 智能体照着改就行。"""
+    时长 0.05–10 秒。写错的 id **拒**,报错里列出可用的 —— 智能体照着改就行。字幕的动效只有入场 / 出场(`slots`)。"""
     raw = _effect_dict(key, value)
     out: dict[str, Any] = {}
-    for slot in ("in", "out", "loop"):
+    for slot in slots:
         if raw.get(slot) is None:
             continue
         entry = _effect_dict(f"{key}.{slot}", raw[slot])
@@ -371,7 +371,7 @@ _EFFECT_CLEANERS: dict[str, Any] = {
     #: 把它们当成闪避的触发源会把配乐压掉约 10.5 dB,整段反而比原来更轻。
     "ambience": _clean_flag,
     "text_style": _clean_nested_style,
-    "text_animation": _clean_text_animation,
+    "text_animation": clean_text_animation,
     "appearance": _clean_nested_style,
 }
 

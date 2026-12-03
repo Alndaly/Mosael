@@ -485,12 +485,13 @@ describe("字幕样式弹窗", () => {
     await user.click(screen.getByRole("button", { name: "subtitleStyle" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("subtitleStyle")).toBeTruthy();
-    // 原样搬过来的七样设置 + 加粗那一切换键。
-    for (const label of ["subFont", "subFontSize", "subColor", "subBg", "subBgOpacity", "subPosition", "subOffset"]) {
+    // 字、衬底的设置 + 加粗那一切换键;位置是三颗常用位置(其余在画面上拖)。
+    for (const label of ["subFont", "subFontSize", "subColor", "textStroke", "textShadow", "subBg", "subBgOpacity"]) {
       expect(within(dialog).getByLabelText(label), label).toBeTruthy();
     }
     expect(within(dialog).getByRole("button", { name: "subBold" })).toBeTruthy();
-    expect(within(dialog).getAllByRole("group")).toHaveLength(3);
+    for (const place of ["subPosBottom", "subPosCenter", "subPosTop"]) expect(within(dialog).getByRole("button", { name: place })).toBeTruthy();
+    expect(within(dialog).getByText("subDragHint")).toBeTruthy();
   });
 
   it("关掉就没了", async () => {
@@ -540,9 +541,9 @@ describe("字幕样式设置(弹窗里)", () => {
     renderStyle();
     await userEvent.click(screen.getByRole("button", { name: /subtitleStyle/ }));
     // 设置搬进了弹窗(portal 到 body),所以按 document 找,不按 render 的容器找。
-    const groups = screen.getAllByRole("group");
-    expect(groups.map((group) => group.getAttribute("aria-labelledby") && document.getElementById(group.getAttribute("aria-labelledby")!)?.textContent))
-      .toEqual(["subGroupText", "subGroupBackplate", "subGroupPlacement"]);
+    const groups = screen.getAllByRole("group").filter((group) => group.hasAttribute("aria-labelledby"));
+    expect(groups.map((group) => document.getElementById(group.getAttribute("aria-labelledby")!)?.textContent))
+      .toEqual(["textPresets", "subGroupText", "subGroupBackplate", "subGroupPlacement", "textAnimation"]);
     for (const group of groups) {
       const name = document.getElementById(group.getAttribute("aria-labelledby")!)?.textContent;
       const rowLabels = [...group.querySelectorAll("[data-style-row] > span:first-child")].map((span) => span.textContent);
@@ -560,11 +561,12 @@ describe("字幕样式设置(弹窗里)", () => {
     renderStyle();
     await userEvent.click(screen.getByRole("button", { name: /subtitleStyle/ }));
     const rows = [...document.querySelectorAll("[data-style-row]")];
-    expect(rows).toHaveLength(8);
+    // 字体、字号、颜色、描边、投影、加粗、底色、不透明度、位置(描边为 0 时不出描边颜色那一行)
+    expect(rows).toHaveLength(9);
     for (const row of rows) expect(row.className).toContain("grid-cols-[56px_minmax(0,1fr)_36px]");
     // 滑杆的读数落在第三列,等宽数字。
     const readouts = [...document.querySelectorAll("[data-style-row] output")];
-    expect(readouts.map((one) => one.textContent)).toEqual(["32", "50%", "8%"]);
+    expect(readouts.map((one) => one.textContent)).toEqual(["32", "0", "0", "50%"]);
     for (const one of readouts) expect(one.className).toContain("timecode");
   });
 
@@ -599,6 +601,6 @@ describe("字幕样式设置(弹窗里)", () => {
     // 和颜色不在同一行。
     expect(bold.closest("[data-style-row]")).not.toBe(screen.getByLabelText("subColor").closest("[data-style-row]"));
     await userEvent.click(bold);
-    expect(onSetStyle).toHaveBeenLastCalledWith(expect.objectContaining({ bold: false, color: "#ffffff", position: "bottom" }));
+    expect(onSetStyle).toHaveBeenLastCalledWith(expect.objectContaining({ bold: false, color: "#ffffff", anchor: "bottom", y: 0.84 }));
   });
 });

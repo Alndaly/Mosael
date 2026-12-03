@@ -105,8 +105,8 @@ def test_一键生成字幕_非有限的起点或时长被拒(timeline) -> None:
 def test_字幕样式里的非有限数回落默认_而不是钳到上限(timeline) -> None:
     from app.domain.sequences.text import clean_subtitle_style
 
-    style = clean_subtitle_style({"font_size": NAN, "offset": INF})
-    assert style["font_size"] == 32.0 and style["offset"] == 8.0
+    style = clean_subtitle_style({"font_size": NAN, "y": INF, "stroke_width": INF})
+    assert style["font_size"] == 32.0 and style["y"] == 0.84 and style["stroke_width"] == 0.0
 
 
 @pytest.mark.parametrize(

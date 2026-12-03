@@ -1,314 +1,441 @@
 {
   "contract": "subtitle",
-  "version": 3,
+  "version": 4,
   "readme": "contracts/README.md",
-  "description": "预览与导出必须字面一致的字幕语义:同一份 subtitle_style 在同一画幅下,字幕框解析出来的几何与用色是什么、这个框放在画面的哪个像素上。后端 backend/tests/test_subtitle_parity.py 与前端 subtitleStyle.parity.test.ts 跑同一份语料。",
+  "description": "字幕(ADR 0117 §3):同一份 subtitle_style 读出来是什么(外观 = TextLook,加锚点与动效),以及一个多大的框放在画面的哪个像素上。后端 backend/tests/test_subtitle_parity.py 与前端 subtitleStyle.parity.test.ts 跑同一份语料。",
   "notes": [
-    "box 是**解析后**的值,不是 CSS 写法:预览按容器查询单位(cqw)写字号、导出按帧原生 px 写,两种写法在画幅原生宽度上解析到同一个像素值,所以语料记像素。",
-    "placement 给的是字幕框左上角在画面里的像素坐标。预览用 CSS 百分比表达(浏览器负责解析),导出直接算 overlay 坐标 —— 语料记两者共同的那个结果。",
-    "颜色一律写成无空格的 rgba(r,g,b,a);两侧都按这个格式产出,免得比较时还要各写一个解析器。",
-    "同一时刻几条字幕轨上的字合成**一框**(哪几行、什么顺序见 text-layer-cases 的 subtitle_frames),placement 量的是合成后的整框:底部样式下框的下沿留在一行字幕时的位置、多出来的行往上长;顶部样式上沿不动、往下长;居中以框的中心为准。框高(box_h)是浏览器排出来的(行数 × 行高 1.45em + 上下内边距),语料把它当输入。"
+    "expect_style 是两侧读取器的结果(后端 read_subtitle_style(...).view() / 前端 readSubtitleStyle)。缺的键先补字幕自己的默认值,显式写了 box: null 的不补。",
+    "placement 是字幕**框**左上角的像素位置(导出时 PNG 四周还有一圈留给描边投影的边,另减)。x 是框的水平中心,y 是 anchor 那条边;坐标是半帧单位。",
+    "box 是浏览器排出来的框的尺寸(几行、多宽由排版决定),语料把它当输入。",
+    "外观字段的细节(渐变、底框、字间距)由 contracts/text-style-cases.json 钉住,这里只保证字幕走的是同一套。"
   ],
   "cases": [
     {
       "name": "defaults-bottom-1080p",
-      "why": "最常见的一条:默认样式、默认底部位置。这些数字一动,所有既有工程的成片都跟着变。",
-      "frame": { "w": 1920, "h": 1080 },
-      "style": {
-        "font_size": 32,
+      "why": "空样式就是默认:32 号系统黑体、半透明黑底框、底部离边 8%。这几个数一动,所有工程的成片都跟着变。",
+      "frame": {
+        "w": 1920,
+        "h": 1080
+      },
+      "style": {},
+      "expect_style": {
+        "font_size": 32.0,
         "color": "#ffffff",
-        "bg_color": "#000000",
-        "bg_opacity": 0.5,
+        "stroke_color": "#000000",
+        "stroke_width": 0.0,
+        "shadow": 0.0,
+        "shadow_color": "#000000",
         "bold": true,
-        "position": "bottom",
-        "offset": 8,
-        "font_family": "",
-        "font_id": ""
+        "italic": false,
+        "align": "center",
+        "letter_spacing": 0.0,
+        "gradient": null,
+        "box": {
+          "color": "#000000",
+          "opacity": 0.5,
+          "radius": 0.33,
+          "padding_x": 0.55,
+          "padding_y": 0.16
+        },
+        "font_family": "system-ui, -apple-system, \"PingFang SC\", \"Microsoft YaHei\", \"Helvetica Neue\", sans-serif",
+        "font_id": "",
+        "x": 0.0,
+        "y": 0.84,
+        "anchor": "bottom",
+        "animation": {}
       },
       "box": {
-        "font_size_px": 32,
-        "color": "#ffffff",
-        "font_weight": 700,
-        "background": "rgba(0,0,0,0.5)",
-        "max_width_px": 1651,
-        "border_radius": "0.33em",
-        "padding": "0.16em 0.55em",
-        "line_height": "1.45",
-        "text_align": "center",
-        "text_shadow": "0 0.055em 0.11em rgba(0,0,0,0.7)",
-        "white_space": "pre-wrap"
+        "w": 220,
+        "h": 56
       },
-      "placement": { "box_w": 800, "box_h": 60, "x": 560, "y": 934 }
+      "placement": {
+        "x": 850,
+        "y": 938
+      }
     },
     {
-      "name": "transparent-background",
-      "why": "不透明度为 0 时必须是**真的没有框**。一侧画出一个黑底、另一侧没有,是最刺眼的那种不一致。",
-      "frame": { "w": 1920, "h": 1080 },
-      "style": {
-        "font_size": 32,
+      "name": "two-lines-grow-up-from-the-bottom",
+      "why": "底部锚点:框的下沿不动(和一行时同一个位置),多出来的行往上长。",
+      "frame": {
+        "w": 1920,
+        "h": 1080
+      },
+      "style": {},
+      "expect_style": {
+        "font_size": 32.0,
         "color": "#ffffff",
-        "bg_color": "#000000",
-        "bg_opacity": 0,
+        "stroke_color": "#000000",
+        "stroke_width": 0.0,
+        "shadow": 0.0,
+        "shadow_color": "#000000",
         "bold": true,
-        "position": "bottom",
-        "offset": 8,
-        "font_family": "",
-        "font_id": ""
+        "italic": false,
+        "align": "center",
+        "letter_spacing": 0.0,
+        "gradient": null,
+        "box": {
+          "color": "#000000",
+          "opacity": 0.5,
+          "radius": 0.33,
+          "padding_x": 0.55,
+          "padding_y": 0.16
+        },
+        "font_family": "system-ui, -apple-system, \"PingFang SC\", \"Microsoft YaHei\", \"Helvetica Neue\", sans-serif",
+        "font_id": "",
+        "x": 0.0,
+        "y": 0.84,
+        "anchor": "bottom",
+        "animation": {}
       },
       "box": {
-        "font_size_px": 32,
-        "color": "#ffffff",
-        "font_weight": 700,
-        "background": "transparent",
-        "max_width_px": 1651,
-        "border_radius": "0.33em",
-        "padding": "0.16em 0.55em",
-        "line_height": "1.45",
-        "text_align": "center",
-        "text_shadow": "0 0.055em 0.11em rgba(0,0,0,0.7)",
-        "white_space": "pre-wrap"
+        "w": 420,
+        "h": 103
       },
-      "placement": { "box_w": 800, "box_h": 60, "x": 560, "y": 934 }
+      "placement": {
+        "x": 750,
+        "y": 891
+      }
     },
     {
-      "name": "custom-colour-and-weight",
-      "why": "字号/颜色/粗细各走一遍非默认值:bold=false 必须解析成 400,而不是漏写一项、让某一侧继承别的默认。",
-      "frame": { "w": 1920, "h": 1080 },
+      "name": "top-anchor-grows-down",
+      "why": "顶部锚点:上沿在锚点上,往下长。",
+      "frame": {
+        "w": 1920,
+        "h": 1080
+      },
       "style": {
-        "font_size": 48,
-        "color": "#ffcc00",
-        "bg_color": "#1a2b3c",
-        "bg_opacity": 0.75,
-        "bold": false,
-        "position": "bottom",
-        "offset": 12,
-        "font_family": "",
-        "font_id": ""
+        "anchor": "top",
+        "y": -0.84
+      },
+      "expect_style": {
+        "font_size": 32.0,
+        "color": "#ffffff",
+        "stroke_color": "#000000",
+        "stroke_width": 0.0,
+        "shadow": 0.0,
+        "shadow_color": "#000000",
+        "bold": true,
+        "italic": false,
+        "align": "center",
+        "letter_spacing": 0.0,
+        "gradient": null,
+        "box": {
+          "color": "#000000",
+          "opacity": 0.5,
+          "radius": 0.33,
+          "padding_x": 0.55,
+          "padding_y": 0.16
+        },
+        "font_family": "system-ui, -apple-system, \"PingFang SC\", \"Microsoft YaHei\", \"Helvetica Neue\", sans-serif",
+        "font_id": "",
+        "x": 0.0,
+        "y": -0.84,
+        "anchor": "top",
+        "animation": {}
       },
       "box": {
-        "font_size_px": 48,
-        "color": "#ffcc00",
-        "font_weight": 400,
-        "background": "rgba(26,43,60,0.75)",
-        "max_width_px": 1651,
-        "border_radius": "0.33em",
-        "padding": "0.16em 0.55em",
-        "line_height": "1.45",
-        "text_align": "center",
-        "text_shadow": "0 0.055em 0.11em rgba(0,0,0,0.7)",
-        "white_space": "pre-wrap"
+        "w": 220,
+        "h": 103
       },
-      "placement": { "box_w": 900, "box_h": 90, "x": 510, "y": 860 }
+      "placement": {
+        "x": 850,
+        "y": 86
+      }
     },
     {
-      "name": "position-top",
-      "why": "顶部:offset 是**画幅高**的百分比,从上往下量。",
-      "frame": { "w": 1920, "h": 1080 },
+      "name": "center-anchor",
+      "why": "居中锚点:以框的中心为准,上下各长一半。",
+      "frame": {
+        "w": 1920,
+        "h": 1080
+      },
       "style": {
-        "font_size": 32,
+        "anchor": "center",
+        "y": 0
+      },
+      "expect_style": {
+        "font_size": 32.0,
         "color": "#ffffff",
-        "bg_color": "#000000",
-        "bg_opacity": 0.5,
+        "stroke_color": "#000000",
+        "stroke_width": 0.0,
+        "shadow": 0.0,
+        "shadow_color": "#000000",
         "bold": true,
-        "position": "top",
-        "offset": 8,
-        "font_family": "",
-        "font_id": ""
+        "italic": false,
+        "align": "center",
+        "letter_spacing": 0.0,
+        "gradient": null,
+        "box": {
+          "color": "#000000",
+          "opacity": 0.5,
+          "radius": 0.33,
+          "padding_x": 0.55,
+          "padding_y": 0.16
+        },
+        "font_family": "system-ui, -apple-system, \"PingFang SC\", \"Microsoft YaHei\", \"Helvetica Neue\", sans-serif",
+        "font_id": "",
+        "x": 0.0,
+        "y": 0.0,
+        "anchor": "center",
+        "animation": {}
       },
       "box": {
-        "font_size_px": 32,
-        "color": "#ffffff",
-        "font_weight": 700,
-        "background": "rgba(0,0,0,0.5)",
-        "max_width_px": 1651,
-        "border_radius": "0.33em",
-        "padding": "0.16em 0.55em",
-        "line_height": "1.45",
-        "text_align": "center",
-        "text_shadow": "0 0.055em 0.11em rgba(0,0,0,0.7)",
-        "white_space": "pre-wrap"
+        "w": 220,
+        "h": 103
       },
-      "placement": { "box_w": 800, "box_h": 60, "x": 560, "y": 86 }
+      "placement": {
+        "x": 850,
+        "y": 489
+      }
     },
     {
-      "name": "position-center",
-      "why": "居中是唯一一处 offset 的基准**不是画幅高而是元素自身高**(对齐前端 translate 的 % 语义)。抄错基准两侧就会差出一整个字幕高。",
-      "frame": { "w": 1920, "h": 1080 },
+      "name": "dragged-anywhere",
+      "why": "拖到任意位置:x / y 是半帧单位,和花字的 transform 同一套。",
+      "frame": {
+        "w": 1920,
+        "h": 1080
+      },
       "style": {
-        "font_size": 32,
+        "x": -0.5,
+        "y": 0.3,
+        "anchor": "bottom"
+      },
+      "expect_style": {
+        "font_size": 32.0,
         "color": "#ffffff",
-        "bg_color": "#000000",
-        "bg_opacity": 0.5,
+        "stroke_color": "#000000",
+        "stroke_width": 0.0,
+        "shadow": 0.0,
+        "shadow_color": "#000000",
         "bold": true,
-        "position": "center",
-        "offset": 8,
-        "font_family": "",
-        "font_id": ""
+        "italic": false,
+        "align": "center",
+        "letter_spacing": 0.0,
+        "gradient": null,
+        "box": {
+          "color": "#000000",
+          "opacity": 0.5,
+          "radius": 0.33,
+          "padding_x": 0.55,
+          "padding_y": 0.16
+        },
+        "font_family": "system-ui, -apple-system, \"PingFang SC\", \"Microsoft YaHei\", \"Helvetica Neue\", sans-serif",
+        "font_id": "",
+        "x": -0.5,
+        "y": 0.3,
+        "anchor": "bottom",
+        "animation": {}
       },
       "box": {
-        "font_size_px": 32,
-        "color": "#ffffff",
-        "font_weight": 700,
-        "background": "rgba(0,0,0,0.5)",
-        "max_width_px": 1651,
-        "border_radius": "0.33em",
-        "padding": "0.16em 0.55em",
-        "line_height": "1.45",
-        "text_align": "center",
-        "text_shadow": "0 0.055em 0.11em rgba(0,0,0,0.7)",
-        "white_space": "pre-wrap"
+        "w": 300,
+        "h": 56
       },
-      "placement": { "box_w": 800, "box_h": 60, "x": 560, "y": 515 }
+      "placement": {
+        "x": 330,
+        "y": 646
+      }
     },
     {
       "name": "vertical-1080x1920",
-      "why": "竖屏:最大宽度是**画幅宽**的比例,不是一个写死的像素数。",
-      "frame": { "w": 1080, "h": 1920 },
+      "why": "竖屏:坐标按各自的画宽 / 画高算。",
+      "frame": {
+        "w": 1080,
+        "h": 1920
+      },
       "style": {
-        "font_size": 40,
+        "font_size": 40
+      },
+      "expect_style": {
+        "font_size": 40.0,
         "color": "#ffffff",
-        "bg_color": "#000000",
-        "bg_opacity": 0.5,
+        "stroke_color": "#000000",
+        "stroke_width": 0.0,
+        "shadow": 0.0,
+        "shadow_color": "#000000",
         "bold": true,
-        "position": "bottom",
-        "offset": 10,
-        "font_family": "",
-        "font_id": ""
+        "italic": false,
+        "align": "center",
+        "letter_spacing": 0.0,
+        "gradient": null,
+        "box": {
+          "color": "#000000",
+          "opacity": 0.5,
+          "radius": 0.33,
+          "padding_x": 0.55,
+          "padding_y": 0.16
+        },
+        "font_family": "system-ui, -apple-system, \"PingFang SC\", \"Microsoft YaHei\", \"Helvetica Neue\", sans-serif",
+        "font_id": "",
+        "x": 0.0,
+        "y": 0.84,
+        "anchor": "bottom",
+        "animation": {}
       },
       "box": {
-        "font_size_px": 40,
-        "color": "#ffffff",
-        "font_weight": 700,
-        "background": "rgba(0,0,0,0.5)",
-        "max_width_px": 928,
-        "border_radius": "0.33em",
-        "padding": "0.16em 0.55em",
-        "line_height": "1.45",
-        "text_align": "center",
-        "text_shadow": "0 0.055em 0.11em rgba(0,0,0,0.7)",
-        "white_space": "pre-wrap"
+        "w": 500,
+        "h": 70
       },
-      "placement": { "box_w": 700, "box_h": 80, "x": 190, "y": 1648 }
+      "placement": {
+        "x": 290,
+        "y": 1696
+      }
     },
     {
-      "name": "stacked-box-grows-up-from-the-bottom",
-      "why": "双语两行(分两条字幕轨,或一条轨里写两行)合成一框:框的下沿留在一行字幕时的位置(和 defaults-bottom-1080p 一样是 994),多出来的那行往上长。此前第二条轨换到画面顶上。两行框高 103 = 2 × 46.4 + 2 × 5.12。",
-      "frame": { "w": 1920, "h": 1080 },
+      "name": "coordinates-clamp",
+      "why": "坐标钳在画面内(-1..1),认不出的锚点回到底部。",
+      "frame": {
+        "w": 1920,
+        "h": 1080
+      },
       "style": {
-        "font_size": 32,
+        "x": 5,
+        "y": "oops",
+        "anchor": "left"
+      },
+      "expect_style": {
+        "font_size": 32.0,
         "color": "#ffffff",
-        "bg_color": "#000000",
-        "bg_opacity": 0.5,
+        "stroke_color": "#000000",
+        "stroke_width": 0.0,
+        "shadow": 0.0,
+        "shadow_color": "#000000",
         "bold": true,
-        "position": "bottom",
-        "offset": 8,
-        "font_family": "",
-        "font_id": ""
+        "italic": false,
+        "align": "center",
+        "letter_spacing": 0.0,
+        "gradient": null,
+        "box": {
+          "color": "#000000",
+          "opacity": 0.5,
+          "radius": 0.33,
+          "padding_x": 0.55,
+          "padding_y": 0.16
+        },
+        "font_family": "system-ui, -apple-system, \"PingFang SC\", \"Microsoft YaHei\", \"Helvetica Neue\", sans-serif",
+        "font_id": "",
+        "x": 1.0,
+        "y": 0.84,
+        "anchor": "bottom",
+        "animation": {}
       },
       "box": {
-        "font_size_px": 32,
-        "color": "#ffffff",
-        "font_weight": 700,
-        "background": "rgba(0,0,0,0.5)",
-        "max_width_px": 1651,
-        "border_radius": "0.33em",
-        "padding": "0.16em 0.55em",
-        "line_height": "1.45",
-        "text_align": "center",
-        "text_shadow": "0 0.055em 0.11em rgba(0,0,0,0.7)",
-        "white_space": "pre-wrap"
+        "w": 220,
+        "h": 56
       },
-      "placement": { "box_w": 800, "box_h": 103, "x": 560, "y": 891 }
+      "placement": {
+        "x": 1810,
+        "y": 938
+      }
     },
     {
-      "name": "stacked-box-grows-down-from-the-top",
-      "why": "顶部样式:框的上沿不动(和 position-top 一样是 86),第二行往下长 —— 原文仍在上、译文在下,只是整框贴着顶边。",
-      "frame": { "w": 1920, "h": 1080 },
+      "name": "artistic-look-and-animation",
+      "why": "外观就是 TextLook:模板的渐变、描边、去掉底框;动效只认入场 / 出场。",
+      "frame": {
+        "w": 1920,
+        "h": 1080
+      },
       "style": {
-        "font_size": 32,
+        "gradient": {
+          "from": "#ff7a59",
+          "to": "#ffd166",
+          "angle": 90
+        },
+        "stroke_width": 4,
+        "stroke_color": "#5a1e00",
+        "box": null,
+        "animation": {
+          "in": {
+            "id": "pop"
+          },
+          "out": {
+            "id": "fade-out",
+            "duration": 0.3
+          }
+        }
+      },
+      "expect_style": {
+        "font_size": 32.0,
         "color": "#ffffff",
-        "bg_color": "#000000",
-        "bg_opacity": 0.5,
+        "stroke_color": "#5a1e00",
+        "stroke_width": 4.0,
+        "shadow": 0.0,
+        "shadow_color": "#000000",
         "bold": true,
-        "position": "top",
-        "offset": 8,
-        "font_family": "",
-        "font_id": ""
+        "italic": false,
+        "align": "center",
+        "letter_spacing": 0.0,
+        "gradient": {
+          "from": "#ff7a59",
+          "to": "#ffd166",
+          "angle": 90.0
+        },
+        "box": null,
+        "font_family": "system-ui, -apple-system, \"PingFang SC\", \"Microsoft YaHei\", \"Helvetica Neue\", sans-serif",
+        "font_id": "",
+        "x": 0.0,
+        "y": 0.84,
+        "anchor": "bottom",
+        "animation": {
+          "in": {
+            "id": "pop"
+          },
+          "out": {
+            "id": "fade-out",
+            "duration": 0.3
+          }
+        }
       },
       "box": {
-        "font_size_px": 32,
-        "color": "#ffffff",
-        "font_weight": 700,
-        "background": "rgba(0,0,0,0.5)",
-        "max_width_px": 1651,
-        "border_radius": "0.33em",
-        "padding": "0.16em 0.55em",
-        "line_height": "1.45",
-        "text_align": "center",
-        "text_shadow": "0 0.055em 0.11em rgba(0,0,0,0.7)",
-        "white_space": "pre-wrap"
+        "w": 260,
+        "h": 50
       },
-      "placement": { "box_w": 800, "box_h": 103, "x": 560, "y": 86 }
+      "placement": {
+        "x": 830,
+        "y": 944
+      }
     },
     {
-      "name": "three-stacked-lines-keep-the-bottom-edge",
-      "why": "三条字幕轨同时有字:三行一框,下沿仍是 994。",
-      "frame": { "w": 1920, "h": 1080 },
-      "style": {
-        "font_size": 32,
+      "name": "half-pixel-rounds-up",
+      "why": "半像素一律进位(两侧都按「.5 进位」取整,不是银行家舍入)。",
+      "frame": {
+        "w": 1921,
+        "h": 1081
+      },
+      "style": {},
+      "expect_style": {
+        "font_size": 32.0,
         "color": "#ffffff",
-        "bg_color": "#000000",
-        "bg_opacity": 0.5,
+        "stroke_color": "#000000",
+        "stroke_width": 0.0,
+        "shadow": 0.0,
+        "shadow_color": "#000000",
         "bold": true,
-        "position": "bottom",
-        "offset": 8,
-        "font_family": "",
-        "font_id": ""
+        "italic": false,
+        "align": "center",
+        "letter_spacing": 0.0,
+        "gradient": null,
+        "box": {
+          "color": "#000000",
+          "opacity": 0.5,
+          "radius": 0.33,
+          "padding_x": 0.55,
+          "padding_y": 0.16
+        },
+        "font_family": "system-ui, -apple-system, \"PingFang SC\", \"Microsoft YaHei\", \"Helvetica Neue\", sans-serif",
+        "font_id": "",
+        "x": 0.0,
+        "y": 0.84,
+        "anchor": "bottom",
+        "animation": {}
       },
       "box": {
-        "font_size_px": 32,
-        "color": "#ffffff",
-        "font_weight": 700,
-        "background": "rgba(0,0,0,0.5)",
-        "max_width_px": 1651,
-        "border_radius": "0.33em",
-        "padding": "0.16em 0.55em",
-        "line_height": "1.45",
-        "text_align": "center",
-        "text_shadow": "0 0.055em 0.11em rgba(0,0,0,0.7)",
-        "white_space": "pre-wrap"
+        "w": 220,
+        "h": 57
       },
-      "placement": { "box_w": 800, "box_h": 149, "x": 560, "y": 845 }
-    },
-    {
-      "name": "stacked-box-centered",
-      "why": "居中样式:以框的中心为准,上下各长一半;offset 的基准是框自身的高,所以框高一变,偏移也跟着变(0.08 × 103)。",
-      "frame": { "w": 1920, "h": 1080 },
-      "style": {
-        "font_size": 32,
-        "color": "#ffffff",
-        "bg_color": "#000000",
-        "bg_opacity": 0.5,
-        "bold": true,
-        "position": "center",
-        "offset": 8,
-        "font_family": "",
-        "font_id": ""
-      },
-      "box": {
-        "font_size_px": 32,
-        "color": "#ffffff",
-        "font_weight": 700,
-        "background": "rgba(0,0,0,0.5)",
-        "max_width_px": 1651,
-        "border_radius": "0.33em",
-        "padding": "0.16em 0.55em",
-        "line_height": "1.45",
-        "text_align": "center",
-        "text_shadow": "0 0.055em 0.11em rgba(0,0,0,0.7)",
-        "white_space": "pre-wrap"
-      },
-      "placement": { "box_w": 800, "box_h": 103, "x": 560, "y": 497 }
+      "placement": {
+        "x": 851,
+        "y": 938
+      }
     }
   ]
 }

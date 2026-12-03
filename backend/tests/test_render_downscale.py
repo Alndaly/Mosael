@@ -58,7 +58,7 @@ def test_导出_720p_时字号描边阴影都按比例缩() -> None:
         small = build_plan_for_sequence(db, sequence_id, {"resolution": "720p"})
     assert (small.output.width, small.output.height) == (720, 1280)
     k = 720 / 1080
-    assert small.subtitle_style.font_size == pytest.approx(48 * k, abs=0.01)
+    assert small.subtitle_style.look.font_size == pytest.approx(48 * k, abs=0.01)
     huazi = small.text_overlays[0].style
     assert (huazi.font_size, huazi.stroke_width, huazi.shadow) == pytest.approx((96 * k, 4 * k, 3 * k), abs=0.01)
     shadow = small.overlays[0].appearance.shadow

@@ -357,7 +357,7 @@ plain-text notice that says which switches to flip — it does not fail silently
 - `generate_subtitles(track_id, cues:[{text, timeline_start, duration}])`
 - `set_clip_text(clip_id, text)`
 - `set_clip_texts_batch(texts:[{clip_id, text}])`
-- `set_subtitle_style(style) — font_size/color/bg_color/bg_opacity/position`
+- `set_subtitle_style(preset?, style?, place?:bottom|center|top, x?, y?, anchor?:bottom|center|top, enter?, exit?, enter_duration?, exit_duration?) — subtitle look/position/animation for the whole sequence; presets: plain, outline, variety, shadow, candy, neon, sunset, ocean, gold, label-dark, label-yellow, label-red, bubble, cinema, retro; enter: fade-in, slide-up, slide-down, slide-left, slide-right, zoom-in, pop, drop, spin-in, typewriter; exit: fade-out, slide-up-out, slide-down-out, zoom-out, shrink; loop: pulse, float, shake, swing, blink`
 - `undo(expected_revision?) — refused if the revision moved`
 - `redo(expected_revision?) — refused if the revision moved`
 

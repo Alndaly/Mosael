@@ -186,14 +186,15 @@ def _pre_fix_render(tr: TextRasterizer, style: TextStyleSpec) -> bytes:
         f"font-family:{style.font_family}", "line-height:1.2", "white-space:pre",
         f"padding:{max(round(stroke), 6)}px", f"-webkit-text-stroke:{stroke:g}px {style.stroke_color}",
     ])
-    return tr._render_css(css, _SAMPLE)
+    tr._page.evaluate("([text, css]) => window.mosaelText.renderCss(text, css)", [_SAMPLE, css])
+    return tr._capture()
 
 
 def test_export_png_keeps_white_core_of_thin_font(rasterizer: TextRasterizer) -> None:
     """白字黑描边(「综艺」预设的 6),霞鹜文楷常规体:描边后的白芯像素 ≈ 不描边时的字形像素。
     修复前同一段字只剩不到 1% 的白 —— 字整个变成黑的。"""
-    plain = _bright(rasterizer.render_huazi(_SAMPLE, _wenkai(stroke_width=0)))
-    stroked = _bright(rasterizer.render_huazi(_SAMPLE, _wenkai(stroke_width=6)))
+    plain = _bright(rasterizer.render_huazi(_SAMPLE, _wenkai(stroke_width=0)).png)
+    stroked = _bright(rasterizer.render_huazi(_SAMPLE, _wenkai(stroke_width=6)).png)
     before = _bright(_pre_fix_render(rasterizer, _wenkai(stroke_width=6)))
     assert before < plain * 0.5, "对照组没有复现字芯被吃掉 —— 这条用例没有测到问题"
     assert stroked >= plain * 0.97, f"白芯只剩 {stroked}/{plain}"
@@ -203,7 +204,7 @@ def test_export_png_keeps_white_core_of_thin_font(rasterizer: TextRasterizer) ->
 def test_export_png_outer_contour_is_unchanged(rasterizer: TextRasterizer, stroke_width: float) -> None:
     """外轮廓与修复前一致:墨迹包围盒逐边差 ≤ 1px。已有花字的版式因此一个像素都不动。"""
     style = _wenkai(stroke_width=stroke_width)
-    after = rasterizer.render_huazi(_SAMPLE, style)
+    after = rasterizer.render_huazi(_SAMPLE, style).png
     before = _pre_fix_render(rasterizer, style)
     assert Image.open(io.BytesIO(after)).size == Image.open(io.BytesIO(before)).size
     assert max(abs(a - b) for a, b in zip(_bbox(_png_ink(after)), _bbox(_png_ink(before)))) <= 1
@@ -216,8 +217,8 @@ _BLOCK_OUTER = 6.0
 
 
 def _png_ring(tr: TextRasterizer, style: dict) -> tuple[float, float]:
-    stroked = _png_ink(tr.render_huazi(_BLOCK, _wenkai(**style)))
-    plain = _png_ink(tr.render_huazi(_BLOCK, _wenkai(**{**style, "stroke_width": 0.0})))
+    stroked = _png_ink(tr.render_huazi(_BLOCK, _wenkai(**style)).png)
+    plain = _png_ink(tr.render_huazi(_BLOCK, _wenkai(**{**style, "stroke_width": 0.0})).png)
     return _outer_ring(stroked, plain)
 
 

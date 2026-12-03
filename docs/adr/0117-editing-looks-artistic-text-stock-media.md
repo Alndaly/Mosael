@@ -75,10 +75,24 @@ rotation 的偏移或倍数)+ 默认时长。片段上 `effects.text_animation =
 
 ### 3. 字幕:任意位置 + 艺术外观 + 逐条动效
 
-- 序列字幕样式 `subtitle_style` 的外观部分换成 `TextLook`(和花字同一个生成器),位置从「上 / 中 / 下 + 偏移」换成**锚点坐标**
-  `x / y`(和 `transform` 同一套半帧单位),在监视器上可直接拖动;旧的 `position/offset` 由迁移换算成坐标。
-- `subtitle_style.animation` 给每条字幕同一套入场 / 出场动效(打字机也可用)。
-- 单条字幕要单独的样子 → 一键「转成花字」(已有的文字元素),不在字幕轨上再加一层逐条样式。
+- 序列字幕样式 `subtitle_style` 的外观部分就是 `TextLook`(和花字同一个组件画,导出也是);字幕只多两项排版:最宽占画面宽的 86%、
+  行高 1.45(会折行;`TextLook` 的 `layout`)。外观的默认值不同(32 号系统黑体、半透明黑底框),读取时缺的、读不了的字段回落到
+  字幕自己的默认(`_read_text_style` / `readTextStyle` 收一个 `defaults`)。
+- 位置从「上 / 中 / 下 + 偏移」换成**锚点**:`x / y`(和 `transform` 同一套半帧单位)加 `anchor`(这个点是框的哪条边)——
+  底部字幕折成两行时要往上长、顶部的往下长,只给一个中心点做不到。检查器给三个常用位置,其余在监视器上**直接拖**(只改 x / y)。
+  一个多大的框落在哪个像素上,由 `contracts/subtitle-cases.json` 钉住(后端 `_subtitle_overlay_pos`、前端 `subtitleBoxOrigin`
+  与监视器实际用的 CSS 三处同一个结果)。
+- `subtitle_style.animation = {in?, out?}`:每一框字幕(各字幕轨在场的字合成的那一框,切法同 `subtitle_frames`,前端
+  `textLayers.subtitleFrames` 由同一份契约钉住)出现 / 消失时的动效。打字机切成几条相邻的静止条目,照样并进字幕轨;
+  变换类的动效那一框不能并进静止的字幕轨,导出时单独一路、走和花字同一套元素变换(叠在字幕轨下面)—— **带动效的字幕框越多,
+  导出越慢**(每一路叠加每一帧都要走一遍),长片慎用。libass 回落只画纯色字、按锚点 `\an + \pos` 摆,动效不画。
+- 旧数据由迁移换算(`_migrate_subtitle_style_becomes_text_look`,连同 `set_subtitle_style` 撤销记录里的前后两份):底部 / 顶部
+  换成锚点与 y;居中的旧 offset 是框自身高度的百分比,按一行框高(1.77 个字号)换成画面坐标;底框换成 TextLook 的底框
+  (圆角 0.33、内边距 0.55 / 0.16 em,和当时一样),透明底换成没有框 + 当时那层淡阴影;空字体写成系统黑体那一串;
+  `show_speaker`(没人读)去掉。没改过样式的序列迁移前后是同一个画面。
+- 写入:`clean_subtitle_style` 就是渲染端读出来的那一份(`read_subtitle_style(...).view()`);`set_subtitle_style` 把给的那几项
+  **合并**进原样式(`animation` 再往里合并一层),智能体可以只改一项。
+- 单条字幕要单独的样子 → 一键「转成花字」:**还没做**(下一步)。
 
 ### 4. 网络素材(`backend/app/domain/stock/`)
 
@@ -99,7 +113,8 @@ rotation 的偏移或倍数)+ 默认时长。片段上 `effects.text_animation =
   - `set_text_style(clip_ids, preset?, style?)`:套模板 = 外观那几项整组换掉(字体、字号、对齐、斜体留着),单项覆盖在模板上;
   - `set_text_animation(clip_ids, enter?, exit?, loop?, enter_duration?, exit_duration?)`:`"none"` 去掉那一类,不填的不变
     (入参不叫 `in / out`:`in` 是 Python 关键字,存储里仍是 `{in, out, loop}`);
-  - `set_subtitle_style` 接受 `TextLook` 字段、`x / y` 与 `animation`。
+  - `set_subtitle_style(preset?, style?, place?, x?, y?, anchor?, enter?, exit?, …_duration?)`:模板 / 单项外观、常用位置或任意坐标、
+    每一框的入场 / 出场(没有循环);只改给了的那几项。
   算子说明从入参模型生成(现状),**可选的 id 列表从目录生成**,模型看到的就是界面里那些名字。
 - 新工具:`search_stock_media(query, kind?, orientation?, provider?)`(只读,直接跑)、
   `import_stock_media(provider, item_id, project_id?)`(写素材库,和 `import_media_from_url` 同一档:直接跑,返回任务)。
@@ -138,6 +153,8 @@ rotation 的偏移或倍数)+ 默认时长。片段上 `effects.text_animation =
 **进度**:第 1 步(滤镜库)、第 2 步(艺术字)已合进 main。第 2 步顺带修了两处既有问题:导出执行器里缩放与透明度同时打关键帧时,
 `geq`(透明度)排在 `scale=eval=frame` 之后、遇到逐帧变尺寸的帧一帧都出不来 —— 透明度改为先于缩放;Python 那份导出 CSS 的
 默认字体栈还写着霞鹜文楷,而应用的 `--font-sans` 早已不含它,导出的中文和预览不是同一个字体 —— 换成同一个组件后自然一致。
+第 3 步(字幕)已合进 main,「转成花字」留到下一步。顺带修了:取单帧导出时,落在两条叠层交界前半帧之内的时刻什么字都没有
+(`still_plan` 按闭区间挑叠层,而显示窗按「离哪个边界近就归哪段」算)—— 挑的时候两边各放宽半帧。
 
 ## 后果
 

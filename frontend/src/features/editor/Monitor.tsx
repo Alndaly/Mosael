@@ -17,8 +17,8 @@ import { audioProxyPending, buildAudioSources } from "@/features/editor/playback
 import { compositorSupported } from "@/features/editor/playback/compositorFlag";
 import { PreviewUnavailable } from "@/features/editor/playback/PreviewUnavailable";
 import { blockingPreviewState, resolvesOnItsOwn } from "@/features/editor/playback/previewReadiness";
-import { stackedSubtitleText, textLayers } from "@/features/editor/playback/textLayers";
-import { readSubtitleStyle, subtitleCss } from "@/features/editor/subtitleStyle";
+import { stackedSubtitleText, subtitleFrames, textLayers } from "@/features/editor/playback/textLayers";
+import { readSubtitleStyle, subtitleLayout, subtitleLook, subtitlePlacementCss } from "@/features/editor/subtitleStyle";
 import { animateTransform, readAnimation, revealedCount } from "@/features/editor/textAnimation";
 import { useTextCatalog } from "@/features/editor/textCatalog";
 import { TextLook } from "@/features/editor/TextLook";
@@ -26,6 +26,7 @@ import { readTextStyle, textLookCss, textPlacementCss } from "@/features/editor/
 import { applyTransformCommit, clipProgress, hasActiveKeyframes, sampleTransform } from "@/features/editor/keyframes";
 import { TransformOverlay, readTransform, type Transform } from "@/features/editor/TransformOverlay";
 import { useEditorStore } from "@/features/editor/editorStore";
+import { cn } from "@/lib/utils";
 import { isImeKeystroke } from "@/lib/shortcuts";
 
 /**
@@ -52,12 +53,15 @@ export function Monitor({
   subtitleStyleOverride,
   assets,
   onSetTransform,
+  onSetSubtitleStyle,
   onSetText,
   onRefreshAssets,
 }: {
   sequence: Sequence;
   /** In-progress style from the subtitle panel, so dragging a slider previews live. */
   subtitleStyleOverride?: Record<string, unknown> | null;
+  /** 在画面上把字幕拖到新位置后提交(ADR 0117 §3):整份字幕样式,只改了 x / y。 */
+  onSetSubtitleStyle?: (style: Record<string, unknown>) => void;
   assets: Asset[];
   /** 提交画布上拖出来的变换。回一个 Promise 的话,失败时监视器丢掉草稿、画面回到已保存的样子。 */
   onSetTransform?: (clipId: string, transform: Transform) => unknown;
@@ -212,6 +216,17 @@ export function Monitor({
     () => stackedSubtitleText(subtitleClips.filter((clip) => presentIds.has(clip.id)), subtitleLanes),
     [subtitleClips, subtitleLanes, presentIds],
   );
+  const subtitleStyle = readSubtitleStyle((subtitleStyleOverride ?? sequence.subtitle_style) as Record<string, unknown>);
+  //: 字幕的入场 / 出场按「这一框」的时间窗动(和导出同一套切法,textLayers.subtitleFrames)。
+  const subtitleAnimated = Boolean(subtitleStyle.animation.in || subtitleStyle.animation.out) && Boolean(activeSubtitleText);
+  const subtitleFrameList = React.useMemo(
+    () => (subtitleAnimated ? subtitleFrames(subtitleClips, subtitleLanes) : []),
+    [subtitleAnimated, subtitleClips, subtitleLanes],
+  );
+  //: 在画面上拖字幕:松手前的位置(松手后等新的序列到了再清,不闪回旧位置)。
+  const [subtitleDrag, setSubtitleDrag] = React.useState<{ x: number; y: number } | null>(null);
+  const subtitleDragStart = React.useRef<{ pointerX: number; pointerY: number; x: number; y: number; moved: boolean } | null>(null);
+  React.useEffect(() => setSubtitleDrag(null), [sequence.subtitle_style]);
   //: 画面上面的两层(暗角、胶片颗粒)按当前片段算 —— 调色和曲线本身在合成器里逐片段施加(CanvasCompositor)。
   const lookCatalog = useLookCatalog();
   const { vignette, grain } = React.useMemo(
@@ -230,6 +245,7 @@ export function Monitor({
   // 关键帧动画的花字、挂在动画片段上的变换手柄要逐帧跟播放头 —— 只有在场的片段里**真有**动画时才订阅,
   // 否则这个选择器恒为 0,不触发重渲。
   const animated =
+    subtitleAnimated ||
     animatedTexts.some(({ transform, plan }) => hasActiveKeyframes(transform) || plan.entry?.reveal) ||
     (selectedActive !== null && hasActiveKeyframes(readTransform(selectedActive.transform)));
   const animationPlayhead = useEditorStore((state) => (animated ? state.playhead : 0));
@@ -383,6 +399,76 @@ export function Monitor({
     setPlayhead(Math.max(0, Math.min(totalDuration, at)));
   };
   // Frame click toggles play — but not the click that just ended a transform drag.
+  /**
+   * 此刻那一框字幕:TextLook(和导出同一个组件)+ 字幕的排版,按锚点摆;入场 / 出场动效此刻的偏移叠在定位后面;
+   * 能拖的时候在画面上直接拖(只改 x / y,松手提交)。
+   */
+  function renderSubtitle() {
+    const style = subtitleDrag ? { ...subtitleStyle, ...subtitleDrag } : subtitleStyle;
+    let shown: number | null = null;
+    let extra: Parameters<typeof subtitlePlacementCss>[1];
+    const frame = subtitleAnimated
+      ? subtitleFrameList.find((one) => one.start <= animationPlayhead && animationPlayhead < one.end)
+      : undefined;
+    if (frame) {
+      const duration = frame.end - frame.start;
+      const plan = readAnimation(style.animation, duration, textAnimations);
+      const moving = sampleTransform(
+        animateTransform({ scale: 1, x: 0, y: 0, rotation: 0, opacity: 1 }, plan, duration),
+        (animationPlayhead - frame.start) / duration,
+      );
+      //: 半帧单位换成容器宽的 cqw:x 一个单位是半个画宽(50cqw),y 一个单位是半个画高(画高 = 宽 × 高宽比)。
+      extra = {
+        dx: `${moving.x * 50}cqw`,
+        dy: `${moving.y * 50 * (sequence.height / Math.max(sequence.width, 1))}cqw`,
+        scale: moving.scale,
+        rotation: moving.rotation,
+        opacity: moving.opacity,
+      };
+      if (plan.entry?.reveal) shown = revealedCount(frame.text, plan, animationPlayhead - frame.start, duration);
+    }
+    const draggable = Boolean(onSetSubtitleStyle) && !previewBlock;
+    return (
+      <TextLook
+        data-testid="monitor-subtitle"
+        // 定位 / 几何全部来自 subtitlePlacementCss 与 textLookCss(和导出同一套),类里不写定位类。
+        className={cn("absolute z-[3] touch-none", draggable ? "pointer-events-auto cursor-move select-none" : "pointer-events-none")}
+        style={subtitleLook(style)}
+        frameWidth={sequence.width}
+        text={activeSubtitleText}
+        shown={shown}
+        layout={subtitleLayout(sequence.width)}
+        containerStyle={subtitlePlacementCss(style, extra)}
+        onPointerDown={(event) => {
+          if (!draggable) return;
+          event.stopPropagation();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          subtitleDragStart.current = { pointerX: event.clientX, pointerY: event.clientY, x: style.x, y: style.y, moved: false };
+        }}
+        onPointerMove={(event) => {
+          const start = subtitleDragStart.current;
+          const stage = stageRef.current?.getBoundingClientRect();
+          if (!start || !stage) return;
+          const dx = event.clientX - start.pointerX;
+          const dy = event.clientY - start.pointerY;
+          if (!start.moved && Math.hypot(dx, dy) < 3) return;
+          start.moved = true;
+          tfInteractRef.current = performance.now();
+          //: 钳在画面内,存四位小数就够(一万分之一个半帧,不到一个像素)
+          const clamp = (value: number) => Math.round(Math.max(-1, Math.min(1, value)) * 1e4) / 1e4;
+          setSubtitleDrag({ x: clamp(start.x + (dx / stage.width) * 2), y: clamp(start.y + (dy / stage.height) * 2) });
+        }}
+        onPointerUp={() => {
+          const start = subtitleDragStart.current;
+          subtitleDragStart.current = null;
+          if (!start?.moved || !subtitleDrag) return;
+          tfInteractRef.current = performance.now();
+          onSetSubtitleStyle?.({ ...subtitleStyle, x: subtitleDrag.x, y: subtitleDrag.y });
+        }}
+      />
+    );
+  }
+
   const onFrameClick = () => {
     if (performance.now() - tfInteractRef.current < 300) return;
     playToggle();
@@ -443,24 +529,7 @@ export function Monitor({
             />
           )}
           {grain > 0 && <FilmGrain amount={grain} />}
-          {activeSubtitleText && (
-            // 定位(left/top/bottom/transform)全部来自 subtitleCss 的行内样式,类里不要再写
-            // 定位类:Tailwind v4 的 -translate-x-1/2 编译成独立的 translate 属性,会和行内
-            // transform 叠加成双重位移(字幕整体左偏半个画框宽,曾以此形态返场过一次)。
-            <div
-              data-testid="monitor-subtitle"
-              // 盒子几何(最大宽/圆角/内边距/行高/对齐/投影)**全部来自 subtitleCss**,
-              // 类里一个都不要写:它们是和导出侧的契约(contracts/subtitle-cases.json),
-              // 在这里重写一份就等于给同一个问题准备了第二个答案。
-              className="pointer-events-none absolute z-[3]"
-              style={subtitleCss(
-                readSubtitleStyle((subtitleStyleOverride ?? sequence.subtitle_style) as Record<string, unknown>),
-                sequence.width,
-              )}
-            >
-              {activeSubtitleText}
-            </div>
-          )}
+          {activeSubtitleText && renderSubtitle()}
           {/* 花字:每条按自身 transform 定位、随关键帧动画,DOM 叠加在视频之上(与导出的 ASS 一致)。 */}
           {/* 同上:画不出来时,文字片段的拖动/编辑层也不该在 —— 它是 z-[3] 且排在提示之后,
               正是压住那个按钮的另一层。 */}

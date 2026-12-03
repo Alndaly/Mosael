@@ -1,21 +1,26 @@
 import type React from "react";
 
+import { DEFAULT_TEXT_STYLE, readTextStyle, type TextLayout, type TextStyle } from "@/features/editor/textStyle";
+
 const SYSTEM_FONT_STACK =
   'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif';
 
-export type SubtitleStyle = {
-  font_size: number;
-  color: string;
-  bg_color: string;
-  bg_opacity: number;
-  bold: boolean;
-  position: "bottom" | "center" | "top";
-  offset: number;
-  font_family: string;
-  /** Set when the family comes from an uploaded workspace font; "" for the built-in stacks.
-      Export uses this to locate the file — the family name alone is not enough, since an
-      uploaded font is not installed on the machine doing the render. */
-  font_id: string;
+/**
+ * 序列级字幕样式(ADR 0117 §3):外观是一份 TextLook(和花字同一个组件画,导出也是),位置是锚点,每一框同一套入场 / 出场。
+ *
+ * - `x / y` 和 transform 同一套半帧单位(x=0 水平居中,y=1 画面底边);`anchor` 说这个点是框的哪条边 ——
+ *   底部字幕折成两行时要往上长、顶部的往下长,只给一个中心点做不到。在监视器上直接拖字幕改的就是这两个数。
+ * - 读取和后端 `render_plan.read_subtitle_style(...).view()` 由 contracts/subtitle-cases.json 钉住。
+ */
+export type SubtitleAnchor = "bottom" | "center" | "top";
+export type SubtitleAnimationSlot = { id: string; duration?: number };
+export type SubtitleAnimation = { in?: SubtitleAnimationSlot; out?: SubtitleAnimationSlot };
+
+export type SubtitleStyle = TextStyle & {
+  x: number;
+  y: number;
+  anchor: SubtitleAnchor;
+  animation: SubtitleAnimation;
 };
 
 /** Curated families rather than a free-text box. Two rules carried over from the predecessor project:
@@ -34,123 +39,97 @@ export const SUBTITLE_FONTS: { labelKey: string; value: string }[] = [
   { labelKey: "subFontMono", value: 'ui-monospace, "SFMono-Regular", Menlo, monospace' },
 ];
 
-export const SUBTITLE_DEFAULTS: SubtitleStyle = {
+/** 字幕外观的默认值:32 号系统黑体、半透明黑底框。缺的、读不了的字段回落到这里(显式 `box: null` 是不要底框)。 */
+export const SUBTITLE_DEFAULT_LOOK: TextStyle = {
+  ...DEFAULT_TEXT_STYLE,
   font_size: 32,
-  color: "#ffffff",
-  bg_color: "#000000",
-  bg_opacity: 0.5,
-  bold: true,
-  position: "bottom",
-  offset: 8,
+  box: { color: "#000000", opacity: 0.5, radius: 0.33, padding_x: 0.55, padding_y: 0.16 },
   font_family: SYSTEM_FONT_STACK,
-  font_id: "",
 };
 
+/** 三个常用位置(「位置」那三颗按钮):底部、居中、顶部 —— 离边都是画面高的 8%。 */
+export const SUBTITLE_PLACES: Record<SubtitleAnchor, Pick<SubtitleStyle, "x" | "y" | "anchor">> = {
+  bottom: { x: 0, y: 0.84, anchor: "bottom" },
+  center: { x: 0, y: 0, anchor: "center" },
+  top: { x: 0, y: -0.84, anchor: "top" },
+};
+
+/** 字幕框的排版:最宽占画面宽的 86%、行高 1.45(会折行;花字不折行)。和后端 SUBTITLE_MAX_WIDTH_RATIO / LINE_HEIGHT 同值。 */
+export const SUBTITLE_MAX_WIDTH_RATIO = 0.86;
+export const SUBTITLE_LINE_HEIGHT = 1.45;
+
+export function subtitleLayout(frameWidth: number): TextLayout {
+  return { maxWidth: frameWidth * SUBTITLE_MAX_WIDTH_RATIO, lineHeight: SUBTITLE_LINE_HEIGHT };
+}
+
+const clampCoord = (raw: unknown, fallback: number) => {
+  if (typeof raw === "boolean" || raw == null || raw === "") return fallback;
+  const value = Number(raw);
+  return Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : fallback;
+};
+
+function readAnimationSlots(raw: unknown): SubtitleAnimation {
+  if (!raw || typeof raw !== "object") return {};
+  const out: SubtitleAnimation = {};
+  for (const slot of ["in", "out"] as const) {
+    const entry = (raw as Record<string, unknown>)[slot];
+    if (!entry || typeof entry !== "object") continue;
+    const { id, duration } = entry as { id?: unknown; duration?: unknown };
+    if (typeof id !== "string" || !id) continue;
+    const seconds = Number(duration);
+    out[slot] = duration == null || !Number.isFinite(seconds) ? { id } : { id, duration: Math.max(0.05, Math.min(10, seconds)) };
+  }
+  return out;
+}
+
 export function readSubtitleStyle(raw: Record<string, unknown> | undefined | null): SubtitleStyle {
-  const s = (raw ?? {}) as Partial<SubtitleStyle>;
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const anchor = String(r.anchor ?? SUBTITLE_PLACES.bottom.anchor);
   return {
-    font_size: typeof s.font_size === "number" ? s.font_size : SUBTITLE_DEFAULTS.font_size,
-    color: s.color ?? SUBTITLE_DEFAULTS.color,
-    bg_color: s.bg_color ?? SUBTITLE_DEFAULTS.bg_color,
-    bg_opacity: typeof s.bg_opacity === "number" ? s.bg_opacity : SUBTITLE_DEFAULTS.bg_opacity,
-    bold: typeof s.bold === "boolean" ? s.bold : SUBTITLE_DEFAULTS.bold,
-    position: s.position ?? SUBTITLE_DEFAULTS.position,
-    offset: typeof s.offset === "number" ? s.offset : SUBTITLE_DEFAULTS.offset,
-    font_family: s.font_family || SUBTITLE_DEFAULTS.font_family,
-    font_id: s.font_id || "",
+    ...readTextStyle(r, SUBTITLE_DEFAULT_LOOK),
+    x: clampCoord(r.x, SUBTITLE_PLACES.bottom.x),
+    y: clampCoord(r.y, SUBTITLE_PLACES.bottom.y),
+    anchor: anchor === "top" || anchor === "center" ? anchor : "bottom",
+    animation: readAnimationSlots(r.animation),
   };
 }
 
-/** 无空格的 `rgba(r,g,b,a)` —— 导出侧(text_render)按这个格式产出,两边写法一致,契约里
-    就能直接比字符串,不必各写一个颜色解析器。 */
-function hexToRgba(hex: string, alpha: number): string {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return `rgba(0,0,0,${alpha})`;
-  const n = parseInt(m[1], 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+/** 只要外观那部分(交给 TextLook、模板格子)。 */
+export function subtitleLook(style: SubtitleStyle): TextStyle {
+  return readTextStyle(style, SUBTITLE_DEFAULT_LOOK);
 }
 
 /**
- * 字幕框的固定几何。**这几个数字是契约**(contracts/subtitle-cases.json)。
- *
- * 导出侧 `backend/app/media/text_render._subtitle_style_css` 有一份对应的 —— 它们决定
- * 预览里看到的和导出的成片是不是同一个画面,改一个必须两侧一起改,`subtitleStyle.parity.test.ts`
- * 与 `test_subtitle_parity.py` 会同时红。
- *
- * 用 em 而不是固定 px:预览按显示尺寸缩、导出按帧原生渲染,固定 px 会让框和文字的间距在两边对不上。
+ * 字幕框左上角在画面里的像素位置:`x` 是框的水平中心,`y` 是 `anchor` 那条边。和导出侧
+ * `render_executor._subtitle_overlay_pos` 同一个式子(contracts/subtitle-cases.json)。
  */
-export const SUBTITLE_BOX = {
-  maxWidthPct: 86,
-  borderRadius: "0.33em",
-  padding: "0.16em 0.55em",
-  lineHeight: "1.45",
-  textAlign: "center",
-  textShadow: "0 0.055em 0.11em rgba(0,0,0,0.7)",
-  whiteSpace: "pre-wrap",
-} as const;
-
-/** 解析后的字幕框 —— 契约比的就是这个形状(见 contracts/subtitle-cases.json)。
- *
- *  预览的 CSS 由它派生:字号写成 cqw 是为了跟着预览缩放,而在画幅**原生宽度**上
- *  `(font_size / frameWidth) * 100` cqw 正好解析成 `font_size` px,与导出侧相同。 */
-export function subtitleBox(style: SubtitleStyle, frameWidth: number) {
-  return {
-    font_size_px: style.font_size,
-    color: style.color,
-    font_weight: style.bold ? 700 : 400,
-    background: style.bg_opacity > 0 ? hexToRgba(style.bg_color, style.bg_opacity) : "transparent",
-    // 导出侧写的是 px(`int(frame_w * 0.86)`),预览写的是百分比 —— 同一个比例两种写法,
-    // 契约钉的是解析后的像素,所以这里按同样的截断取整。
-    max_width_px: Math.trunc((frameWidth * SUBTITLE_BOX.maxWidthPct) / 100),
-    border_radius: SUBTITLE_BOX.borderRadius,
-    padding: SUBTITLE_BOX.padding,
-    line_height: SUBTITLE_BOX.lineHeight,
-    text_align: SUBTITLE_BOX.textAlign,
-    text_shadow: SUBTITLE_BOX.textShadow,
-    white_space: SUBTITLE_BOX.whiteSpace,
-  };
+export function subtitleBoxOrigin(style: Pick<SubtitleStyle, "x" | "y" | "anchor">, boxWidth: number, boxHeight: number,
+  frameWidth: number, frameHeight: number): { x: number; y: number } {
+  const cx = (0.5 + style.x * 0.5) * frameWidth;
+  const ay = (0.5 + style.y * 0.5) * frameHeight;
+  const top = style.anchor === "bottom" ? ay - boxHeight : style.anchor === "center" ? ay - boxHeight / 2 : ay;
+  return { x: Math.round(cx - boxWidth / 2), y: Math.round(top) };
 }
 
-/** Inline CSS for the preview subtitle. Font size is expressed in cqw so it scales with the
- *  preview frame width — the frame is an `inline-size` container (a `size` container collapses
- *  its aspect-ratio-derived height to 0). frameWidth is the sequence's native width; since the
- *  frame keeps a fixed aspect ratio, scaling by width matches the intended height ratio. */
-export function subtitleCss(style: SubtitleStyle, frameWidth: number): React.CSSProperties {
-  const box = subtitleBox(style, frameWidth);
-  const css: React.CSSProperties = {
-    // 字号是唯一按预览尺寸缩放的一项(cqw);其余几何全部从 subtitleBox 派生,**不要再在
-    // className 里写一份** —— 那正是它和导出侧漂移的方式。
-    fontSize: `${(style.font_size / Math.max(frameWidth, 1)) * 100}cqw`,
-    color: box.color,
-    fontFamily: style.font_family,
-    fontWeight: box.font_weight,
-    background: box.background,
-    maxWidth: `${SUBTITLE_BOX.maxWidthPct}%`,
-    borderRadius: box.border_radius,
-    padding: box.padding,
-    lineHeight: box.line_height,
-    textAlign: box.text_align,
-    textShadow: box.text_shadow,
-    whiteSpace: box.white_space,
-    left: "50%",
-    // 绝对定位 + left:50% 的收缩适配宽度只有画框的一半,长句会提前折行;
-    // 按内容定宽(max-w 类仍封顶 86%),translateX(-50%) 再居中。
-    width: "max-content",
+/** 锚点那条边换成元素自己的平移:底部锚点往上挪一个框高,居中挪半个,顶部不挪。 */
+export const SUBTITLE_ANCHOR_SHIFT: Record<SubtitleAnchor, string> = { bottom: "-100%", center: "-50%", top: "0%" };
+
+/**
+ * 预览里字幕框的定位(和 subtitleBoxOrigin 同一件事的 CSS 写法):left / top 是锚点,再按锚点那条边平移自己。
+ * `extra` 是动效此刻的变换(位移已换成 cqw、缩放 / 旋转 / 透明度),叠在定位后面。
+ */
+export function subtitlePlacementCss(
+  style: Pick<SubtitleStyle, "x" | "y" | "anchor">,
+  extra: { dx: string; dy: string; scale: number; rotation: number; opacity: number } = { dx: "0cqw", dy: "0cqw", scale: 1, rotation: 0, opacity: 1 },
+): React.CSSProperties {
+  return {
+    position: "absolute",
+    left: `${(0.5 + style.x * 0.5) * 100}%`,
+    top: `${(0.5 + style.y * 0.5) * 100}%`,
+    transform: `translate(calc(-50% + ${extra.dx}), calc(${SUBTITLE_ANCHOR_SHIFT[style.anchor]} + ${extra.dy})) scale(${extra.scale}) rotate(${extra.rotation}deg)`,
+    transformOrigin: "center",
+    opacity: extra.opacity,
   };
-  if (style.position === "top") {
-    css.top = `${style.offset}%`;
-    css.bottom = "auto";
-    css.transform = "translateX(-50%)";
-  } else if (style.position === "center") {
-    css.top = "50%";
-    css.bottom = "auto";
-    css.transform = `translate(-50%, calc(-50% + ${style.offset}%))`;
-  } else {
-    css.bottom = `${style.offset}%`;
-    css.top = "auto";
-    css.transform = "translateX(-50%)";
-  }
-  return css;
 }
 
 

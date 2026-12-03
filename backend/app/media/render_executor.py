@@ -28,8 +28,10 @@ from app.media.render_plan import (
     RenderPlan,
     Segment,
     ShadowSpec,
+    SubtitleStyleSpec,
     TextOverlayItem,
     Transform,
+    bake_transform,
 )
 from app.media import line_breaks, text_render
 
@@ -393,6 +395,27 @@ def _element_transform(
     return filters, label, str(int(round(cx - ow / 2))), str(int(round(cy - oh / 2)))
 
 
+def _moving_png_overlay(
+    png: Path, start: float, duration: float, transform: Transform, *, index: int, below: str,
+    labels: tuple[str, str, str], width: int, height: int, fps: float,
+) -> tuple[list[str], list[str], str]:
+    """一张文字 PNG(花字、带动效的字幕框)当作一个自由元素叠上去:移到时间线上它的起点,再走元素变换管线施加动画,
+    以 PNG 中心对齐变换的 (x, y)。`element_sized` 让缩放 / 定位按 PNG 自然尺寸而不是画幅尺寸。
+    回 (输入参数, 滤镜, 叠完之后的画面标签);`labels` 是 (输入标签, 变换前缀, 输出标签)。"""
+    in_label, prefix, out_label = labels
+    args = ["-loop", "1", "-framerate", f"{fps:g}", "-t", f"{duration + 0.2:.6f}", "-i", str(png)]
+    filters = [f"[{index}:v]setpts=PTS-STARTPTS+{start}/TB[{in_label}]"]
+    tfilters, tlabel, tox, toy = _element_transform(
+        in_label, transform, width, height, prefix, start=start, duration=duration, element_sized=True,
+    )
+    filters += tfilters
+    filters.append(
+        f"{below}[{tlabel}]overlay=x='{tox}':y='{toy}':eof_action=repeat:"
+        f"enable='{_shown_during(start, start + duration, fps)}'{out_label}"
+    )
+    return args, filters, out_label
+
+
 def _is_free_element(appearance: ClipAppearance) -> bool:
     """有蒙版或投影的片段是「自由元素」:画幅那么大(铺满再裁到画幅),蒙版和投影画在这一块上 ——
     契约 contracts/clip-free-element-geometry.json。和预览 scenePaint 的 freeElement 同一条判据:
@@ -722,21 +745,30 @@ def _text_overlay_dialogues(item: "TextOverlayItem", w: int, h: int) -> list[str
 
 
 def _build_ass(plan: RenderPlan) -> str:
-    """A styled ASS subtitle file matching the preview's subtitle_style (font size in native
-    frame pixels, text/box colour + box opacity, bold, position, vertical offset)."""
+    """libass 回落的那份 ASS:字幕按序列字幕样式(外观的纯色那几项、锚点位置),花字与 AI 标识各自的 Dialogue。"""
     style = plan.subtitle_style
+    look = style.look
     w, h = plan.output.width, plan.output.height
-    align = {"bottom": 2, "center": 5, "top": 8}.get(style.position, 2)
-    scaled_fs = style.font_size * _ASS_FONTSIZE_SCALE  # 见 _ASS_FONTSIZE_SCALE:对齐浏览器视觉字号
-    box_alpha = round((1.0 - style.bg_opacity) * 255)
-    has_box = style.bg_opacity > 0
-    border_style = 3 if has_box else 1  # 3 = opaque box (BackColour), 1 = plain/outline
-    outline = round(scaled_fs * 0.12) if has_box else 0  # box padding
-    margin_v = 0 if style.position == "center" else round(style.offset / 100.0 * h)
-    primary = _ass_color(style.color)
-    back = _ass_color(style.bg_color, box_alpha)
-    bold = -1 if style.bold else 0
-    fontname = _resolve_font_stack(style.font_family)
+    align = {"bottom": 2, "center": 5, "top": 8}[style.anchor]
+    scaled_fs = look.font_size * _ASS_FONTSIZE_SCALE  # 见 _ASS_FONTSIZE_SCALE:对齐浏览器视觉字号
+    #: 回落只画得出纯色字:有底框就是 BorderStyle 3 的不透明框,没有就是描边(纯外描边,见 _ass_bord)+ 投影。
+    has_box = look.box is not None and look.box[1] > 0
+    border_style = 3 if has_box else 1
+    if has_box:
+        box_colour = _ass_color(look.box[0], round((1.0 - look.box[1]) * 255))
+        outline, outline_colour, back, shadow = round(scaled_fs * 0.12), box_colour, box_colour, 0
+    else:
+        outline = round(look.outer_stroke_px, 2)
+        outline_colour = _ass_color(look.stroke_color)
+        back, shadow = _ass_color(look.shadow_color, 0x59), look.shadow
+    primary = _ass_color(look.fill_color)
+    bold = -1 if look.bold else 0
+    italic = -1 if look.italic else 0
+    fontname = _resolve_font_stack(look.font_family)
+    #: 锚点(和浏览器那条路同一个点):框的水平中心、`anchor` 那条边;有底框时框比字多出 outline,锚点往里收这么多。
+    anchor_x = (0.5 + style.x * 0.5) * w
+    box_edge = outline if has_box else 0
+    anchor_y = (0.5 + style.y * 0.5) * h + {"bottom": -box_edge, "top": box_edge}.get(style.anchor, 0)
 
     header = (
         "[Script Info]\n"
@@ -750,8 +782,8 @@ def _build_ass(plan: RenderPlan) -> str:
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        f"Style: Default,{fontname},{scaled_fs:g},{primary},&H000000FF,{back},{back},{bold},"
-        f"0,0,0,100,100,0,0,{border_style},{outline},0,{align},40,40,{margin_v},1\n"
+        f"Style: Default,{fontname},{scaled_fs:g},{primary},&H000000FF,{outline_colour},{back},{bold},"
+        f"{italic},0,0,100,100,0,0,{border_style},{outline:g},{shadow:g},{align},40,40,0,1\n"
         # 花字专用样式:BorderStyle=1(仅描边/阴影,绝不画背景框)。花字自己没有背景,
         # 若沿用 Default 样式会连字幕的框一起继承(预览里没有),导出就凭空多一个黑框。
         # 字号/颜色/粗斜/描边/阴影/字体全部由每条 Dialogue 的 \\ 覆盖标签逐条给出;这里只定
@@ -767,10 +799,12 @@ def _build_ass(plan: RenderPlan) -> str:
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
-    width = _subtitle_line_columns(style.font_size, w, margin=40 + outline)
+    width = _subtitle_line_columns(look.font_size, w, margin=40 + outline)
+    place = "{" + f"\\an{align}\\pos({anchor_x:.1f},{anchor_y:.1f})" + "}"
     lines = [
         f"Dialogue: 0,{_ass_timestamp(item.start)},{_ass_timestamp(item.start + item.duration)},"
-        f"Default,,0,0,0,,{_ass_text(chr(10).join(line_breaks.wrap(item.text, width)))}"
+        #: 打字机在回落里只画已经出来的那几个字(占位不画的那半截 ASS 表达不了);入场 / 出场动效回落里不画。
+        f"Default,,0,0,0,,{place}{_ass_text(chr(10).join(line_breaks.wrap(item.text if item.shown is None else item.text[: item.shown], width)))}"
         for item in plan.subtitles
     ]
     lines += [line for item in plan.text_overlays for line in _text_overlay_dialogues(item, w, h)]
@@ -822,20 +856,17 @@ def _ai_label_position(label: AiLabelItem, pw: int, ph: int, w: int, h: int) -> 
     return int(round(label.margin)), int(round(label.margin))
 
 
-def _subtitle_overlay_pos(style, pw: int, ph: int, w: int, h: int) -> tuple[int, int]:
-    """字幕 PNG 左上角坐标:水平居中 + 按 position/offset 竖直定位(镜像预览 subtitleCss)。
+def _subtitle_overlay_pos(style: SubtitleStyleSpec, bw: float, bh: float, w: int, h: int) -> tuple[int, int]:
+    """字幕框左上角坐标(ADR 0117 §3):`x` 是框的水平中心,`y` 是 `anchor` 那条边 —— 底部锚点时框往上长、
+    顶部锚点往下长、居中上下各长一半。坐标和 transform 同一套半帧单位(镜像预览 subtitlePlacementCss)。
 
-    由 contracts/subtitle-cases.json 钉住,前端 subtitleStyle.parity.test.ts 跑同一份语料。
-    offset 是画幅高百分比;center 位置里 offset 是相对元素高(与前端 translate 的 % 语义一致)。"""
-    x = max(0, (w - pw) // 2)
-    off = style.offset / 100.0
-    if style.position == "top":
-        y = int(round(off * h))
-    elif style.position == "center":
-        y = int(round(h / 2 + off * ph - ph / 2))
-    else:  # bottom
-        y = int(round(h - off * h - ph))
-    return x, y
+    由 contracts/subtitle-cases.json 钉住,前端 subtitleStyle.parity.test.ts 跑同一份语料。`bw / bh` 是**框**的尺寸
+    (渲出来的 PNG 四周还有一圈留给描边投影的边,调用方自己减)。"""
+    cx = (0.5 + style.x * 0.5) * w
+    ay = (0.5 + style.y * 0.5) * h
+    top = {"bottom": ay - bh, "center": ay - bh / 2}.get(style.anchor, ay)
+    #: 四舍五入(.5 进位,和前端 Math.round 一致;Python 的 round 是银行家舍入)
+    return math.floor(cx - bw / 2 + 0.5), math.floor(top + 0.5)
 
 
 class TextTrack(NamedTuple):
@@ -848,12 +879,15 @@ class TextTrack(NamedTuple):
 
 
 class BurnedText(NamedTuple):
-    """浏览器那条路渲好的文字,按叠的次序分好层:最下面一路字幕轨(TextTrack),再往上是没并进轨的花字
+    """浏览器那条路渲好的文字,按叠的次序分好层:最下面是带动效的字幕框,再上一路字幕轨(TextTrack),再往上是没并进轨的花字
     (plan.text_overlays 里的下标 + PNG,一条一路,带动画的都在这里),最上面是 AI 标识(PNG)。"""
 
     track: TextTrack | None
     text_overlays: tuple[tuple[int, Path, int, int], ...]
     ai_labels: tuple[tuple[Path, int, int], ...]
+    #: 带入场 / 出场动效的字幕框(ADR 0117 §3):不能并进静止的字幕轨,一框一路、走元素变换管线,叠在字幕轨下面。
+    #: (plan.subtitles 里的下标、PNG、变换 —— 变换的中心就是这一框按字幕样式摆好的位置)
+    subtitle_overlays: tuple[tuple[int, Path, Transform], ...] = ()
 
 
 class _TrackLayer(NamedTuple):
@@ -907,8 +941,15 @@ def compose_text_layers(plan: RenderPlan, pngs: dict, workdir: Path) -> BurnedTe
         return switch_ms(start), switch_ms(start + duration)
 
     layers: list[_TrackLayer] = []
-    for item, (png, pw, ph) in zip(plan.subtitles, pngs.get("subtitles", [])):
-        sx, sy = _subtitle_overlay_pos(plan.subtitle_style, pw, ph, width, height)
+    moving_subtitles: list[tuple[int, Path, Transform]] = []
+    for index, (item, (png, pw, ph, pad)) in enumerate(zip(plan.subtitles, pngs.get("subtitles", []))):
+        bx, by = _subtitle_overlay_pos(plan.subtitle_style, pw - 2 * pad, ph - 2 * pad, width, height)
+        sx, sy = bx - pad, by - pad
+        if item.animation is not None:
+            #: 动效的偏移加在「摆好的那个位置」上:中心换成半帧单位,交给和花字同一套烘焙。
+            center = Transform(x=round((sx + pw / 2) / width * 2 - 1, 6), y=round((sy + ph / 2) / height * 2 - 1, 6))
+            moving_subtitles.append((index, png, bake_transform(center, item.animation, item.duration)))
+            continue
         layers.append(_TrackLayer(*window(item.start, item.duration), png, _overlay_xy(sx), _overlay_xy(sy), pw, ph))
     loose: list[tuple[int, Path, int, int]] = []
     for k, (item, (png, pw, ph)) in enumerate(zip(plan.text_overlays, pngs.get("text_overlays", []))):
@@ -924,7 +965,7 @@ def compose_text_layers(plan: RenderPlan, pngs: dict, workdir: Path) -> BurnedTe
         else:
             layers.append(_TrackLayer(on, off, png, *xy, pw, ph))
     track = _write_text_track(layers, workdir, width, height) if layers else None
-    return BurnedText(track, tuple(loose), tuple(pngs.get("ai_labels", [])))
+    return BurnedText(track, tuple(loose), tuple(pngs.get("ai_labels", [])), tuple(moving_subtitles))
 
 
 def _write_text_track(layers: list[_TrackLayer], workdir: Path, width: int, height: int) -> TextTrack | None:
@@ -1456,8 +1497,12 @@ def still_plan(plan: RenderPlan, at: float) -> RenderPlan:
             break
         start += segment.duration
 
+    #: 两边各放宽半帧:叠层的显示窗按「离哪个边界近就归哪段」算(_shown_during 把边界往前挪半帧),`at` 落在边界前
+    #: 半帧之内时,这一帧归的是**后一条** —— 只按闭区间挑,后一条会被筛掉,这一帧上什么字都没有(打字机一步才零点几秒,碰得上)。
+    half = 0.5 / max(plan.output.fps, 1e-6)
+
     def covers(item_start: float, duration: float) -> bool:
-        return item_start <= at <= item_start + duration
+        return item_start - half <= at <= item_start + duration + half
 
     return replace(
         plan,
@@ -1812,6 +1857,18 @@ def build_ffmpeg_command(
     # 关闭)时回落到下面的 ASS(libass)烧字。字幕(和能并的静止花字)合成一路轨叠一次,见 compose_text_layers;
     # 带动画的花字和 AI 标识各 -loop 成时间线上的一段,再叠加。
     if text_layers is not None:
+        #: 带动效的字幕框在字幕轨下面(字幕轨里同一时刻不会有另一框字幕,只有并进来的静止花字)。
+        for k, png, transform in text_layers.subtitle_overlays:
+            item = plan.subtitles[k]
+            if window is not None and not window.covers(item.start, item.duration):
+                continue
+            more_args, more_filters, video_label = _moving_png_overlay(
+                png, item.start, item.duration, transform, index=input_index, below=video_label,
+                labels=(f"stin{k}", f"st{k}", f"[vst{k}]"), width=width, height=height, fps=fps,
+            )
+            args += more_args
+            filters += more_filters
+            input_index += 1
         if text_layers.track is not None:
             args += ["-f", "concat", "-safe", "0", "-i", str(text_layers.track.script)]
             out_label = "[vtrack]"
@@ -1824,21 +1881,12 @@ def build_ffmpeg_command(
             item = plan.text_overlays[k]
             if window is not None and not window.covers(item.start, item.duration):
                 continue
-            args += ["-loop", "1", "-framerate", f"{fps:g}", "-t", f"{item.duration + 0.2:.6f}", "-i", str(png)]
-            # 花字 PNG 当作一个自由元素:移到时间线起点,再复用元素变换管线施加动画,以文字中心
-            # 对齐 (cx,cy)。element_sized=True 让缩放/定位按 PNG 自然尺寸而非画幅尺寸。
-            filters.append(f"[{input_index}:v]setpts=PTS-STARTPTS+{item.start}/TB[htin{k}]")
-            tfilters, tlabel, tox, toy = _element_transform(
-                f"htin{k}", item.transform, width, height, f"ht{k}",
-                start=item.start, duration=item.duration, element_sized=True,
+            more_args, more_filters, video_label = _moving_png_overlay(
+                png, item.start, item.duration, item.transform, index=input_index, below=video_label,
+                labels=(f"htin{k}", f"ht{k}", f"[vtx{k}]"), width=width, height=height, fps=fps,
             )
-            filters += tfilters
-            out_label = f"[vtx{k}]"
-            filters.append(
-                f"{video_label}[{tlabel}]overlay=x='{tox}':y='{toy}':eof_action=repeat:"
-                f"enable='{_shown_during(item.start, item.start + item.duration, fps)}'{out_label}"
-            )
-            video_label = out_label
+            args += more_args
+            filters += more_filters
             input_index += 1
         for k, (label, (png, pw, ph)) in enumerate(zip(plan.ai_labels, text_layers.ai_labels)):
             if window is not None and not window.covers(label.start, label.duration):
@@ -1864,7 +1912,7 @@ def build_ffmpeg_command(
         # fontsdir lets libass find a font that is uploaded rather than installed; without it the
         # family in the Style: line resolves to nothing and the burn silently uses a default face.
         # 字幕或任一花字用了上传字体都要给 fontsdir(都指向同一个 workspace 字体根,libass 递归扫描)。
-        fonts_dir = plan.subtitle_style.font_dir or next(
+        fonts_dir = plan.subtitle_style.look.font_dir or next(
             (item.style.font_dir for item in plan.text_overlays if item.style.font_dir), ""
         )
         fonts_arg = f":fontsdir='{_escape_filter_path(Path(fonts_dir))}'" if fonts_dir else ""
@@ -2077,39 +2125,42 @@ def _rasterize_text(plan: RenderPlan, workdir: Path) -> dict | None:
     if not _has_text(plan):
         return {"subtitles": [], "text_overlays": [], "ai_labels": []}
     try:
-        from app.media.text_render import TextRasterizer
+        from app.media.text_render import Raster, TextRasterizer
 
         tr = TextRasterizer(plan.output.width, plan.output.height)
         if not tr.available():
             logger.warning("frontend dist not found; text burn falls back to ASS")
             return None
-        rendered: dict[tuple, tuple[Path, int, int]] = {}
+        rendered: dict[tuple, tuple[Path, int, int, int]] = {}
 
-        def once(key: tuple, name: str, draw: Callable[[], bytes]) -> tuple[Path, int, int]:
+        def once(key: tuple, name: str, draw: Callable[[], Raster]) -> tuple[Path, int, int, int]:
+            """(PNG 路径, 宽, 高, 四周留给描边投影的那圈边宽)。"""
             if key not in rendered:
-                png = draw()
+                raster = draw()
                 path = workdir / name
-                path.write_bytes(png)
-                rendered[key] = (path, *_png_size(png))
+                path.write_bytes(raster.png)
+                rendered[key] = (path, *_png_size(raster.png), raster.pad)
             return rendered[key]
 
         result: dict = {"subtitles": [], "text_overlays": [], "ai_labels": []}
         with tr:
             for i, item in enumerate(plan.subtitles):
+                #: 字幕的 PNG 四周留了一圈给描边投影的边(宽度由渲染页按样式算):定位按框算,要知道这圈多宽。
                 result["subtitles"].append(once(
-                    ("subtitle", item.text), f"sub{i}.png",
-                    lambda item=item: tr.render_subtitle(item.text, plan.subtitle_style),
+                    ("subtitle", item.text, item.shown), f"sub{i}.png",
+                    lambda item=item: tr.render_subtitle(item.text, plan.subtitle_style, item.shown),
                 ))
+            #: 花字和标识按中心 / 外沿定位,四周那圈边对称,不用知道它多宽。
             for i, item in enumerate(plan.text_overlays):
                 result["text_overlays"].append(once(
                     ("huazi", item.text, item.style, item.shown), f"txt{i}.png",
                     lambda item=item: tr.render_huazi(item.text, item.style, item.shown),
-                ))
+                )[:3])
             for i, label in enumerate(plan.ai_labels):
                 result["ai_labels"].append(once(
                     ("label", label.text, label.font_size), f"label{i}.png",
                     lambda label=label: tr.render_label(label.text, label.font_size),
-                ))
+                )[:3])
         return result
     except Exception:
         logger.exception("text rasterization failed; falling back to ASS burn")

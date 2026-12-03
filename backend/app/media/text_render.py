@@ -6,7 +6,8 @@ libass 和浏览器对同一字体的字号/排版解释不同(见 render_execut
 
 **花字用的是监视器里同一个 `TextLook` 组件**(ADR 0117 §2):这里只把计划里的样式(`TextStyleSpec.view()`)交过去,
 外观在前端 `features/editor/textStyle.ts` 里只写一次。动画(缩放/位移/旋转/透明度)不在 PNG 里,由
-render_executor 的元素变换管线施加,PNG 只承载「静态外观」。字幕与 AI 标识还是这里给一段 CSS(字幕到 0117 第 3 步也换成 TextLook)。
+render_executor 的元素变换管线施加,PNG 只承载「静态外观」。字幕也是 TextLook(加上字幕自己的排版:最宽 86%、
+行高 1.45,会折行);只有「AI 生成」标识是这里给的一段固定 CSS。
 
 字体:渲染页和主窗口引同一套 @font-face(Inter Variable + 霞鹜文楷),字体环境与预览完全相同。
 """
@@ -18,16 +19,15 @@ import http.server
 import socketserver
 import threading
 from pathlib import Path
+from typing import NamedTuple
 
 from app.core.config import settings
+from app.media.render_plan import SUBTITLE_LINE_HEIGHT, SUBTITLE_MAX_WIDTH_RATIO
 
 #: 前端构建出的渲染页(vite.config.ts 的第三个入口)。
 RASTER_PAGE = "text-raster.html"
-# 字幕默认字体栈(前端 subtitleStyle.ts 的 SYSTEM_FONT_STACK):空 font_family 的字幕用系统黑体,
-# 和花字继承的 --font-sans(楷体)不同——不能混用,否则字幕字体和预览对不上。
-_SUBTITLE_FONT_STACK = (
-    'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif'
-)
+# 「AI 生成」标识的字体:系统黑体(和字幕默认同一串)。
+_LABEL_FONT_STACK = 'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif'
 
 
 def find_frontend_dist() -> Path | None:
@@ -45,29 +45,6 @@ def find_frontend_dist() -> Path | None:
     return None
 
 
-def _subtitle_style_css(style, frame_w: int) -> str:
-    """字幕盒子的内联样式(前端固定 className + subtitleCss 的合并结果)。"""
-    if style.bg_opacity > 0:
-        h = style.bg_color.lstrip("#")
-        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-        bg = f"rgba({r},{g},{b},{style.bg_opacity:g})"
-    else:
-        bg = "transparent"
-    # 背景框的内边距/圆角/投影用 em(随字号等比),和前端 Monitor 的字幕框保持一致——固定 px
-    # 会因为预览缩放而两边对不上。见 Monitor.tsx 同款注释。
-    parts = [
-        "display:inline-block", f"max-width:{int(frame_w * 0.86)}px", "white-space:pre-wrap",
-        "border-radius:0.33em", "padding:0.16em 0.55em", "text-align:center", "line-height:1.45",
-        f"font-size:{float(style.font_size):g}px",
-        f"color:{style.color}",
-        f"font-weight:{700 if style.bold else 400}",
-        f"font-family:{style.font_family or _SUBTITLE_FONT_STACK}",
-        f"background:{bg}",
-        "text-shadow:0 0.055em 0.11em rgba(0,0,0,0.7)",
-    ]
-    return ";".join(parts)
-
-
 def _label_css(font_size: float) -> str:
     """「AI 生成」标识:半透明深色底框 + 白字。和 render_executor 里 ASS 那条路的 Label 样式是同一个样子
     (底框 0.55 不透明的黑、四周多出 0.25 个字号)。
@@ -78,8 +55,15 @@ def _label_css(font_size: float) -> str:
         "position:absolute", "left:0", "top:0", "display:inline-block", "white-space:pre",
         f"font-size:{float(font_size):g}px", "line-height:1.2", "padding:0.12em 0.25em",
         "border-radius:0.25em", "background:rgba(0,0,0,0.55)", "color:#ffffff", "font-weight:700",
-        f"font-family:{_SUBTITLE_FONT_STACK}",
+        f"font-family:{_LABEL_FONT_STACK}",
     ])
+
+
+class Raster(NamedTuple):
+    """渲好的一张字:PNG,和四周留给描边 / 投影的那圈边有多宽(像素,四边相等;按框定位的字幕要减掉它)。"""
+
+    png: bytes
+    pad: int
 
 
 class TextRasterizer:
@@ -156,20 +140,22 @@ class TextRasterizer:
     def _capture(self) -> bytes:
         return self._page.query_selector("#el").screenshot(omit_background=True)
 
-    def render_huazi(self, text: str, style, shown: int | None = None) -> bytes:
+    def render_huazi(self, text: str, style, shown: int | None = None) -> Raster:
         """花字:交给前端 TextLook 画(`style` 是 TextStyleSpec,`shown` 是打字机这一步画几个字)。"""
-        self._page.evaluate(
+        return self._render_look(text, style.view(), shown, layout=None)
+
+    def render_subtitle(self, text: str, style, shown: int | None = None) -> Raster:
+        """一框字幕:同一个 TextLook,带上字幕的排版(最宽占画面的 86%、行高 1.45,会折行)。`style` 是 SubtitleStyleSpec。"""
+        layout = {"maxWidth": self.frame_w * SUBTITLE_MAX_WIDTH_RATIO, "lineHeight": SUBTITLE_LINE_HEIGHT}
+        return self._render_look(text, style.look.view(), shown, layout=layout)
+
+    def _render_look(self, text: str, style: dict, shown: int | None, layout: dict | None) -> Raster:
+        pad = self._page.evaluate(
             "spec => window.mosaelText.render(spec)",
-            {"text": text, "style": style.view(), "shown": shown, "frameWidth": self.frame_w},
+            {"text": text, "style": style, "shown": shown, "frameWidth": self.frame_w, "layout": layout},
         )
-        return self._capture()
+        return Raster(self._capture(), int(pad))
 
-    def _render_css(self, css: str, text: str) -> bytes:
-        self._page.evaluate("([text, css]) => window.mosaelText.renderCss(text, css)", [text, css])
-        return self._capture()
-
-    def render_label(self, text: str, font_size: float) -> bytes:
-        return self._render_css(_label_css(font_size), text)
-
-    def render_subtitle(self, text: str, style) -> bytes:
-        return self._render_css(_subtitle_style_css(style, self.frame_w), text)
+    def render_label(self, text: str, font_size: float) -> Raster:
+        self._page.evaluate("([text, css]) => window.mosaelText.renderCss(text, css)", [text, _label_css(font_size)])
+        return Raster(self._capture(), 0)
