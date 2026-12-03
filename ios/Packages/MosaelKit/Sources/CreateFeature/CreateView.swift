@@ -13,17 +13,25 @@ public struct CreateView: View {
     @Environment(JobsFeed.self) private var jobs
     @State private var studio = StudioStore()
     @State private var creating = false
+    @Environment(ToastCenter.self) private var toasts
 
     public init() {}
 
     public var body: some View {
         NavigationStack {
             ScrollView {
-                if let failure = studio.failure {
-                    Label(failure, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
-                        .foregroundStyle(.red)
-                        .padding(.horizontal, Spacing.section)
+                if !studio.loaded {
+                    //: 第一页还没到:两列高矮不一的骨架,和作品流同一个形状。
+                    HStack(alignment: .top, spacing: Spacing.block) {
+                        ForEach([[4.0 / 3, 16.0 / 9], [16.0 / 9, 4.0 / 3]], id: \.self) { column in
+                            VStack(spacing: Spacing.block) {
+                                ForEach(Array(column.enumerated()), id: \.offset) { _, ratio in
+                                    SkeletonBlock(cornerRadius: 14).aspectRatio(1 / ratio, contentMode: .fit)
+                                }
+                            }
+                        }
+                    }
+                    .padding(Spacing.section)
                 }
                 //: 瀑布流:图(3:4)和片(9:16)高矮不一,两列各自往下排,每件放进当前更矮的那一列 —— 不按行对齐,也就没有错位和留白。
                 HStack(alignment: .top, spacing: Spacing.block) {
@@ -39,7 +47,7 @@ public struct CreateView: View {
                 .padding(Spacing.section)
             }
             .overlay {
-                if works.isEmpty, studio.failure == nil {
+                if studio.loaded, works.isEmpty {
                     ContentUnavailableView {
                         Label(String(localized: "写一句,出第一张", bundle: .module), systemImage: "sparkles")
                     } description: {
@@ -73,6 +81,9 @@ public struct CreateView: View {
         }
         .task(id: session.workspace?.id) { start() }
         .onChange(of: jobs.jobs) { _, latest in studio.apply(jobs: latest) }
+        .onChange(of: studio.failure) { _, failure in
+            if failure != nil, let message = studio.takeFailure() { toasts.show(message, style: .failure) }
+        }
         .onDisappear { studio.stop() }
     }
 

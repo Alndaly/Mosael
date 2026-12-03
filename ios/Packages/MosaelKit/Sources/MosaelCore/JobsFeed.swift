@@ -17,6 +17,8 @@ public struct JobKindInfo: Sendable, Hashable {
 public final class JobsFeed {
     public private(set) var jobs: [JobSnapshot] = []
     public private(set) var failure: String?
+    /// 第一轮到过了(之前空着是「还在取」,画骨架)。
+    public private(set) var loaded = false
     /// 这一轮新结束、该说的那几条(下一轮会被覆盖):实时活动据此把那一件换成对勾 / 叹号。
     public private(set) var settledEvents: [JobSnapshot] = []
     private var kinds: [String: JobKindInfo] = [:]
@@ -36,6 +38,7 @@ public final class JobsFeed {
         loop?.cancel()
         transitions = JobTransitions()
         jobs = []
+        loaded = false
         loop = Task { [weak self] in
             await self?.loadKinds(client: client)
             while !Task.isCancelled {
@@ -70,6 +73,7 @@ public final class JobsFeed {
         } catch {
             failure = error.userMessage
         }
+        loaded = true
     }
 
     private func loadKinds(client: Client) async {

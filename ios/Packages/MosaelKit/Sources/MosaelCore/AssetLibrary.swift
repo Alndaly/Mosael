@@ -23,6 +23,8 @@ public struct AssetSummary: Identifiable, Hashable, Sendable {
 public final class AssetLibrary {
     public private(set) var assets: [AssetSummary] = []
     public private(set) var failure: String?
+    /// 第一页到过了(之前空着是「还在取」,画骨架)。换筛选时重新算。
+    public private(set) var loaded = false
     public var kind: AssetSummary.Kind?
 
     public init() {}
@@ -34,6 +36,20 @@ public final class AssetLibrary {
     /// 从头取第一页(换了筛选、下拉刷新时)。
     public func refresh(client: Client, workspaceID: String) async {
         await load(client: client, workspaceID: workspaceID, cursor: nil)
+        loaded = true
+    }
+
+    /// 换了筛选:旧的那一种先撤掉,画骨架等新的一页。
+    public func resetForFilter() {
+        assets = []
+        nextCursor = nil
+        loaded = false
+    }
+
+    /// 把这次失败交出去(界面弹一次轻提示)并清掉。
+    public func takeFailure() -> String? {
+        defer { failure = nil }
+        return failure
     }
 
     /// 滚到底时接着取下一页;已经在取、或者到底了就什么都不做。

@@ -1,0 +1,281 @@
+import MosaelCore
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
+
+/// 点图看大图(维护者:「移动端所有图片都没法点击放大预览」)。一个全屏查看器,各处的图挂同一个修饰符:
+/// 对话里的附件、助手回复里的图、作品、参考图、素材库。
+///
+/// - 从那张图「长出来」(系统的缩放转场),关掉时缩回去;
+/// - 双指缩放、双击放大到点按的位置,放大后拖动看细节;
+/// - 没放大时往下(或往上)拖就关掉,底色跟着变淡;
+/// - 右上角存进相册:存的是原文件,只有系统确认写进去才说成功(`PhotoLibrary`)。
+public enum PreviewImage: Hashable, Sendable {
+    /// 素材库里的一张(带登录态去取预览图;存相册时取原文件)。
+    case asset(String)
+    /// 一个网址(助手回复里引用的外链图)。
+    case url(URL)
+}
+
+public extension View {
+    /// 点这块内容打开大图;`image` 是 nil 时什么都不做(还没出图的作品)。
+    func previewOnTap(_ image: PreviewImage?) -> some View {
+        modifier(PreviewOnTap(image: image))
+    }
+}
+
+#if os(iOS)
+private struct PreviewOnTap: ViewModifier {
+    let image: PreviewImage?
+    @State private var presented = false
+    @Namespace private var namespace
+
+    func body(content: Content) -> some View {
+        if let image {
+            content
+                .contentShape(.rect)
+                .onTapGesture { presented = true }
+                .matchedTransitionSource(id: image, in: namespace)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(Text("查看大图", bundle: .module))
+                .fullScreenCover(isPresented: $presented) {
+                    ImageViewer(image: image)
+                        .navigationTransition(.zoom(sourceID: image, in: namespace))
+                }
+        } else {
+            content
+        }
+    }
+}
+#else
+/// 没有全屏盖层的平台(包的 macOS 测试构建):不加点按。
+private struct PreviewOnTap: ViewModifier {
+    let image: PreviewImage?
+    func body(content: Content) -> some View { content }
+}
+#endif
+
+#if canImport(UIKit)
+/// 全屏查看器。
+struct ImageViewer: View {
+    let image: PreviewImage
+    @Environment(\.dismiss) private var dismiss
+    @Environment(SessionStore.self) private var session
+    @Environment(ToastCenter.self) private var toasts
+    @Environment(\.openURL) private var openURL
+    @State private var loaded: UIImage?
+    @State private var broken = false
+    /// 没放大时拖了多远(0…1):底色跟着变淡,告诉人松手就关。
+    @State private var pull: CGFloat = 0
+    @State private var saving = false
+    @State private var photosDenied = false
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(1 - pull * 0.7).ignoresSafeArea()
+            if let loaded {
+                ZoomableImage(image: loaded, pull: $pull) { dismiss() }
+                    .ignoresSafeArea()
+            } else if broken {
+                ContentUnavailableView {
+                    Label(String(localized: "图片打不开", bundle: .module), systemImage: "photo.badge.exclamationmark")
+                }
+                .foregroundStyle(.white)
+            } else {
+                ProgressView().tint(.white)
+            }
+        }
+        .overlay(alignment: .top) { controls.opacity(1 - pull) }
+        .toastHost(toasts)
+        .statusBarHidden()
+        .task { await load() }
+        .alert(String(localized: "没有相册权限", bundle: .module), isPresented: $photosDenied) {
+            Button(String(localized: "去设置", bundle: .module)) {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            }
+            Button(String(localized: "取消", bundle: .module), role: .cancel) {}
+        } message: {
+            Text(PhotoLibrary.Failure.denied.localizedDescription)
+        }
+    }
+
+    private var controls: some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 40, height: 40)
+            }
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityLabel(Text("关闭", bundle: .module))
+            Spacer()
+            if loaded != nil {
+                Button { save() } label: {
+                    Group {
+                        if saving { ProgressView() } else { Image(systemName: "square.and.arrow.down") }
+                    }
+                    .font(.body.weight(.semibold))
+                    .frame(width: 40, height: 40)
+                }
+                .glassEffect(.regular.interactive(), in: .circle)
+                .disabled(saving)
+                .accessibilityLabel(Text("存到相册", bundle: .module))
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, Spacing.section)
+        .padding(.top, Spacing.block)
+    }
+
+    private func load() async {
+        do {
+            let data = try await previewData()
+            if let image = UIImage(data: data) { loaded = image } else { broken = true }
+        } catch {
+            broken = true
+        }
+    }
+
+    private func previewData() async throws -> Data {
+        switch image {
+        case let .asset(id):
+            guard let connection = session.connection else { throw PhotoLibrary.Failure.failed("") }
+            return try await AssetImageCache.shared.data(connection: connection, assetID: id, variant: .preview)
+        case let .url(url):
+            return try await URLSession.shared.data(from: url).0
+        }
+    }
+
+    /// 存原文件:素材取 `/file`(预览图是压过的),外链图就是下载到的那份。
+    private func save() {
+        guard let connection = session.connection else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                let data: Data = switch image {
+                case let .asset(id): try await connection.data(path: "api/assets/\(id)/file")
+                case let .url(url): try await URLSession.shared.data(from: url).0
+                }
+                try await PhotoLibrary.save(data, as: .photo)
+                toasts.show(String(localized: "已存到相册", bundle: .module), style: .success)
+            } catch PhotoLibrary.Failure.denied {
+                photosDenied = true
+            } catch {
+                toasts.show(error.userMessage, style: .failure)
+            }
+        }
+    }
+}
+
+/// 一张能缩放的图:`UIScrollView` 管缩放与拖动(双指、惯性、回弹都是系统的),双击在点按处放大 / 还原。
+/// 没放大时上下拖是「关掉」:拖过一段距离松手就走,拖的过程报给外面让底色变淡。
+private struct ZoomableImage: UIViewRepresentable {
+    let image: UIImage
+    @Binding var pull: CGFloat
+    let onDismiss: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UIScrollView {
+        let scroll = LayoutReportingScrollView()
+        //: 第一次 updateUIView 时还没有尺寸:等系统排好版(以及转屏后)再把图装进屏幕。
+        scroll.onLayout = { [weak coordinator = context.coordinator] scroll in coordinator?.layout(in: scroll) }
+        scroll.delegate = context.coordinator
+        scroll.minimumZoomScale = 1
+        scroll.maximumZoomScale = 4
+        scroll.alwaysBounceVertical = true
+        scroll.showsVerticalScrollIndicator = false
+        scroll.showsHorizontalScrollIndicator = false
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.backgroundColor = .clear
+        let view = UIImageView(image: image)
+        view.contentMode = .scaleAspectFit
+        view.isUserInteractionEnabled = true
+        scroll.addSubview(view)
+        context.coordinator.imageView = view
+        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.doubleTapped(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        scroll.addGestureRecognizer(doubleTap)
+        return scroll
+    }
+
+    func updateUIView(_ scroll: UIScrollView, context: Context) {
+        context.coordinator.parent = self
+    }
+
+    /// 排版完成时报一声的 UIScrollView(SwiftUI 不会在尺寸定下来之后再调一次 updateUIView)。
+    final class LayoutReportingScrollView: UIScrollView {
+        var onLayout: ((UIScrollView) -> Void)?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            onLayout?(self)
+        }
+    }
+
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        var parent: ZoomableImage
+        weak var imageView: UIImageView?
+        private var laidOutFor: CGSize = .zero
+
+        init(_ parent: ZoomableImage) {
+            self.parent = parent
+        }
+
+        /// 图按比例装进屏幕;尺寸变了(转屏)重新装。
+        func layout(in scroll: UIScrollView) {
+            guard let imageView, scroll.bounds.size != .zero, scroll.bounds.size != laidOutFor else { return }
+            laidOutFor = scroll.bounds.size
+            scroll.zoomScale = 1
+            let size = parent.image.size
+            let fit = min(scroll.bounds.width / max(size.width, 1), scroll.bounds.height / max(size.height, 1))
+            imageView.frame = CGRect(x: 0, y: 0, width: size.width * fit, height: size.height * fit)
+            scroll.contentSize = imageView.frame.size
+            center(scroll)
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+
+        func scrollViewDidZoom(_ scrollView: UIScrollView) { center(scrollView) }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            guard scrollView.zoomScale <= 1.01 else { return }
+            let distance = abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
+            parent.pull = min(1, distance / 240)
+        }
+
+        func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
+                                       targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+            guard scrollView.zoomScale <= 1.01 else { return }
+            let distance = abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
+            if distance > 80 || abs(velocity.y) > 1.2 { parent.onDismiss() }
+        }
+
+        /// 图比屏幕小的那个方向居中(缩放后也是)。
+        private func center(_ scroll: UIScrollView) {
+            guard let imageView else { return }
+            let x = max(0, (scroll.bounds.width - imageView.frame.width) / 2)
+            let y = max(0, (scroll.bounds.height - imageView.frame.height) / 2)
+            scroll.contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+        }
+
+        @objc func doubleTapped(_ gesture: UITapGestureRecognizer) {
+            guard let scroll = gesture.view as? UIScrollView, let imageView else { return }
+            if scroll.zoomScale > 1.01 {
+                scroll.setZoomScale(1, animated: true)
+            } else {
+                let point = gesture.location(in: imageView)
+                let scale: CGFloat = 2.5
+                let size = CGSize(width: scroll.bounds.width / scale, height: scroll.bounds.height / scale)
+                scroll.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2,
+                                       width: size.width, height: size.height), animated: true)
+            }
+        }
+    }
+}
+#else
+struct ImageViewer: View {
+    let image: PreviewImage
+    var body: some View { EmptyView() }
+}
+#endif

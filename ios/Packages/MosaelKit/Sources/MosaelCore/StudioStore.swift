@@ -57,6 +57,14 @@ public final class StudioStore {
     public private(set) var models: [GenerationModel] = []
     public private(set) var items: [GenerationItem] = []
     public private(set) var failure: String?
+    /// 作品流第一页到过了(之前空着是「还在取」,画骨架)。
+    public private(set) var loaded = false
+
+    /// 把这次失败交出去(界面弹一次轻提示)并清掉,不在作品流上面一直挂着。
+    public func takeFailure() -> String? {
+        defer { failure = nil }
+        return failure
+    }
     private var loop: Task<Void, Never>?
     private var progressByJob: [String: Double] = [:]
     private var labels: [String: String] = [:]
@@ -110,6 +118,7 @@ public final class StudioStore {
         } catch {
             failure = error.userMessage
         }
+        loaded = true
     }
 
     /// 下一单:提示词、模型、参考图(已经传进素材库的那几份)。

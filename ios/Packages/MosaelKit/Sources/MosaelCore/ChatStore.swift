@@ -10,6 +10,8 @@ public struct ChatSession: Identifiable, Hashable, Sendable {
     public let place: String
     public let running: Bool
     public let updatedAt: Date
+    /// 它在列表里的位置(后端给的游标):翻下一页时把这一页最后一段的它传回去。
+    public let cursor: String
 }
 
 /// 对话里的一句。
@@ -53,19 +55,58 @@ public final class ChatStore {
     public var transcript: [ChatMessage] { messages.filter(\.hasContent) }
     public private(set) var failure: String?
 
+    /// 第一页到过了:之前列表空着是「还在取」(画骨架),之后空着才是「真没有」。
+    public private(set) var sessionsLoaded = false
+    /// 还有更早的(上一页取满了)。
+    public private(set) var hasMoreSessions = false
+    private var loadingMore = false
+    /// 一页几条。后端以前一次最多给 50 条、没有下一页,手机上只看得到最近的 50 段。
+    static let pageSize = 50
+
     public init() {}
 
+    /// 从头取第一页(进页面、下拉刷新、新建之后)。
     public func refreshSessions(client: Client, workspaceID: String) async {
         do {
-            let rows = try await client.listAgentSessionsApiAgentSessionsGet(query: .init(workspaceId: workspaceID)).ok.body.json
-            sessions = rows.map {
-                ChatSession(id: $0.id, title: $0.title.isEmpty ? $0.homeName : $0.title, place: $0.homeName,
-                            running: $0.status == "running", updatedAt: $0.updatedAt)
-            }
+            let rows = try await page(client: client, workspaceID: workspaceID, before: nil)
+            sessions = rows
+            hasMoreSessions = rows.count == Self.pageSize
             failure = nil
         } catch {
             failure = error.userMessage
         }
+        sessionsLoaded = true
+    }
+
+    /// 滚到底时接着取更早的一页;已经在取、或到底了就不取。
+    public func loadMoreSessions(client: Client, workspaceID: String) async {
+        guard hasMoreSessions, !loadingMore, let last = sessions.last else { return }
+        loadingMore = true
+        defer { loadingMore = false }
+        do {
+            let rows = try await page(client: client, workspaceID: workspaceID, before: last.cursor)
+            sessions += rows.filter { row in !sessions.contains { $0.id == row.id } }
+            hasMoreSessions = rows.count == Self.pageSize
+            failure = nil
+        } catch {
+            failure = error.userMessage
+        }
+    }
+
+    private func page(client: Client, workspaceID: String, before: String?) async throws -> [ChatSession] {
+        let rows = try await client.listAgentSessionsApiAgentSessionsGet(
+            query: .init(workspaceId: workspaceID, before: before, limit: Self.pageSize)
+        ).ok.body.json
+        return rows.map {
+            ChatSession(id: $0.id, title: $0.title.isEmpty ? $0.homeName : $0.title, place: $0.homeName,
+                        running: $0.status == "running", updatedAt: $0.updatedAt, cursor: $0.cursor)
+        }
+    }
+
+    /// 把这次失败交出去(界面弹一次轻提示)并清掉,不在页面上一直挂着。
+    public func takeFailure() -> String? {
+        defer { failure = nil }
+        return failure
     }
 
     /// 新开一条 AI Studio 里的对话。
@@ -76,7 +117,12 @@ public final class ChatStore {
         return session.id
     }
 
+    /// 这一条的消息到过了(第一次打开时画几条骨架气泡)。
+    public private(set) var openedSession: String?
+
     public func open(client: Client, sessionID: String) async {
+        if openedSession != sessionID { messages = [] }
+        defer { openedSession = sessionID }
         do {
             let rows = try await client.listAgentMessagesApiAgentSessionsSessionIdMessagesGet(path: .init(sessionId: sessionID)).ok.body.json
             messages = rows.compactMap { row in

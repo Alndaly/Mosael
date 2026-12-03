@@ -208,6 +208,7 @@ struct HolePunchTests {
         var closed: Bool { lock.withLock { closedFlag } }
         func send(_ message: Data) async throws {}
         func receive() async throws -> Data { throw HostChannel.Failure.dropped }
+        func ping(within limit: Duration) async throws {}
         func close() { lock.withLock { closedFlag = true } }
     }
 
@@ -312,5 +313,29 @@ struct EventStreamTests {
         #expect(Connection.payload(of: ": keep-alive") == nil)
         #expect(Connection.payload(of: "") == nil)
         #expect(Connection.payload(of: "event: message") == nil)
+    }
+}
+
+@Suite("任务详情:结果里做出来的素材")
+struct JobDetailTests {
+    @Test func collectsAssetIDsInOrderWithoutDuplicates() {
+        let result: [String: (any Sendable)?] = [
+            "asset_id": "a1",
+            "asset_ids": ["a2", "a1", nil] as [(any Sendable)?],
+            "outputs": ["poster_asset_id": "a3", "note": "x"] as [String: (any Sendable)?],
+            "count": 3,
+        ]
+        #expect(JobDetail.assetIDs(in: result) == ["a1", "a2", "a3"])
+        #expect(JobDetail.assetIDs(in: ["message": "no assets"]).isEmpty)
+    }
+}
+
+@Suite("通道:断开时哪些请求自己重发")
+struct HostChannelRetryTests {
+    @Test func onlyReadsAreRetried() {
+        #expect(HostChannel.retriable("GET"))
+        #expect(HostChannel.retriable("head"))
+        #expect(!HostChannel.retriable("POST"))
+        #expect(!HostChannel.retriable("DELETE"))
     }
 }

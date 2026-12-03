@@ -206,7 +206,15 @@ private struct ImageBlock: View {
             }
         }
         .clipShape(.rect(cornerRadius: 10))
+        .previewOnTap(preview)
         .accessibilityLabel(image.alt)
+    }
+
+    private var preview: PreviewImage {
+        switch image.source {
+        case .asset(let id): .asset(id)
+        case .remote(let url): .url(url)
+        }
     }
 }
 

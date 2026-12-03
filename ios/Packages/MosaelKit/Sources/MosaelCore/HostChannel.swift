@@ -9,7 +9,9 @@ import Foundation
 ///    期间 `onPairing` 报出配对码。
 ///
 /// - 不管走哪条路,字节都经一条 `MessagePipe`,里面是同一套握手、分帧、多路复用;
-/// - 断了(换网络、锁屏回来)不用管:下一条请求自己重连,重新选路 —— 回到家里的 Wi‑Fi 就又是局域网直连;
+/// - 断了(换网络、锁屏回来)不用管:下一条请求自己重连,重新选路 —— 回到家里的 Wi‑Fi 就又是局域网直连。
+///   正好赶上断开的那条**读**请求(GET / HEAD,还没收到响应头)自己重连重发一次,不把「断开了」报给界面;
+///   App 回到前台时先 `checkAlive()`:后台期间电脑那头因为收不到 ping 已经关了连接,手机这边却还以为连着;
 /// - Cloud 只转发加密后的字节(或只递一次地址)。主机那头把请求交给本机后端,身份是这条通道的远程会话 —— 手机上没有任何 bearer 令牌。
 public actor HostChannel {
     /// 记住的那台电脑:它是谁(名字、公钥)、这部手机自己的私钥、去哪儿找它。随会话存 Keychain。
@@ -140,6 +142,8 @@ public actor HostChannel {
     private var outbox: AsyncStream<Data>.Continuation?
     private var nextStream: UInt32 = 1
     private var pending: [UInt32: Pending] = [:]
+    /// 第几条连接:泵只拆**自己那一条**。旧连接被关掉后它的收泵晚一点才报错,那时可能已经连上了新的。
+    private var generation = 0
     public private(set) var via: Via?
 
     /// 一条在途的请求:还在等响应头时 `head` 不为空;头到了之后只剩往响应体流里送字节。
@@ -161,7 +165,33 @@ public actor HostChannel {
 
     // MARK: - 请求
 
+    /// 后台回来、对面早就关了的连接,第一条请求会撞上「断开」。读请求没有副作用,重连后重发一次;写请求不重发 ——
+    /// 电脑可能已经收到并执行了,只是回应没回来,重发会做两遍。
     public func send(method: String, path: String, headers: [(String, String)], body: Data?) async throws -> Response {
+        do {
+            return try await sendOnce(method: method, path: path, headers: headers, body: body)
+        } catch Failure.dropped where Self.retriable(method) {
+            return try await sendOnce(method: method, path: path, headers: headers, body: body)
+        }
+    }
+
+    static func retriable(_ method: String) -> Bool {
+        ["GET", "HEAD", "OPTIONS"].contains(method.uppercased())
+    }
+
+    /// 连着就探一下(WebSocket ping,几秒内没回应算断):断了就拆掉,下一条请求重新选路连上。
+    /// 在途的请求这时也一定走不通了,让它们照常失败(读请求会自己重发)。
+    public func checkAlive(within limit: Duration = .seconds(3)) async {
+        guard transport != nil, let pipe else { return }
+        do {
+            try await pipe.ping(within: limit)
+        } catch {
+            pipe.close()
+            tearDown(Failure.dropped)
+        }
+    }
+
+    private func sendOnce(method: String, path: String, headers: [(String, String)], body: Data?) async throws -> Response {
         try await connect()
         let stream = nextStream
         nextStream += 1
@@ -237,7 +267,8 @@ public actor HostChannel {
         self.pipe = pipe
         self.transport = transport
         self.via = via
-        startPumps(pipe)
+        generation += 1
+        startPumps(pipe, generation: generation)
     }
 
     /// 握手要的几样:两把公钥,和第一条消息里加密带过去的 `Hello`。
@@ -381,13 +412,13 @@ public actor HostChannel {
     }
 
     /// 两个泵:一个按顺序发出队列里的密文,一个收下来解开、交给对应的流。
-    private func startPumps(_ pipe: any MessagePipe) {
+    private func startPumps(_ pipe: any MessagePipe, generation: Int) {
         let (stream, continuation) = AsyncStream<Data>.makeStream()
         outbox = continuation
         Task { [weak self] in
             for await message in stream {
                 do { try await pipe.send(message) } catch {
-                    await self?.tearDown(error)
+                    await self?.tearDown(error, generation: generation)
                     return
                 }
             }
@@ -397,7 +428,7 @@ public actor HostChannel {
                 do {
                     try await self?.deliver(try await pipe.receive())
                 } catch {
-                    await self?.tearDown(error)
+                    await self?.tearDown(error, generation: generation)
                     return
                 }
             }
@@ -437,6 +468,12 @@ public actor HostChannel {
         default:
             throw Failure.protocolViolation
         }
+    }
+
+    /// 某一条连接的泵报错:只有它还是当前那条才拆。
+    private func tearDown(_ failure: Error, generation: Int) {
+        guard generation == self.generation else { return }
+        tearDown(failure)
     }
 
     private func tearDown(_ failure: Error) {

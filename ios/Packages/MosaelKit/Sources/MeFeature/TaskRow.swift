@@ -10,14 +10,7 @@ struct TaskRow: View {
 
     var body: some View {
         HStack(spacing: Spacing.section) {
-            if job.status == .cancelled {
-                Image(systemName: "minus.circle")
-                    .resizable()
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
-            } else {
-                ActivityMark(LiveActivityContent(job: job, feed: feed))
-            }
+            TaskMark(job: job, feed: feed)
             VStack(alignment: .leading, spacing: Spacing.inline / 2) {
                 Text(feed.kind(job.kind).label).font(.body.weight(.medium))
                 if let message = job.message {
@@ -40,5 +33,22 @@ struct TaskRow: View {
             }
         }
         .padding(.vertical, Spacing.inline / 2)
+    }
+}
+
+/// 任务的记号:和实时活动同一个(进度环、对勾、叹号);被停下的是一个灰的减号 —— 是人自己按的,不算成也不算败。
+struct TaskMark: View {
+    let job: JobSnapshot
+    let feed: JobsFeed
+
+    var body: some View {
+        if job.status == .cancelled {
+            Image(systemName: "minus.circle")
+                .resizable()
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 28)
+        } else {
+            ActivityMark(LiveActivityContent(job: job, feed: feed))
+        }
     }
 }

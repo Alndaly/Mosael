@@ -9,20 +9,20 @@ public struct AssetsView: View {
     @State private var library = AssetLibrary()
     @State private var picks: [PhotosPickerItem] = []
     @State private var importing = false
-    @State private var importFailure: String?
+    @Environment(ToastCenter.self) private var toasts
 
     public init() {}
 
     public var body: some View {
         NavigationStack {
             ScrollView {
-                if let failure = library.failure ?? importFailure {
-                    Label(failure, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.red)
-                        .padding(.horizontal, Spacing.section)
+                if !library.loaded {
+                    SkeletonGrid()
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
                     ForEach(library.assets) { asset in
                         AssetCell(asset: asset)
+                            .previewOnTap(asset.kind == .image ? .asset(asset.id) : nil)
                             .onAppear {
                                 //: 滚到最后一格就接着取下一页(后端按 next_cursor 分页),不一次拉全库。
                                 if asset.id == library.assets.last?.id { Task { await loadMore() } }
@@ -31,7 +31,7 @@ public struct AssetsView: View {
                 }
             }
             .overlay {
-                if library.assets.isEmpty, library.failure == nil {
+                if library.loaded, library.assets.isEmpty {
                     ContentUnavailableView {
                         Label(String(localized: "素材库是空的", bundle: .module), systemImage: "photo.on.rectangle")
                     } description: {
@@ -42,7 +42,7 @@ public struct AssetsView: View {
             .navigationTitle(Text("素材", bundle: .module))
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Picker(selection: Binding(get: { library.kind }, set: { library.kind = $0; Task { await refresh() } })) {
+                    Picker(selection: Binding(get: { library.kind }, set: { library.kind = $0; library.resetForFilter(); Task { await refresh() } })) {
                         Text("全部", bundle: .module).tag(AssetSummary.Kind?.none)
                         Text("图片", bundle: .module).tag(AssetSummary.Kind?.some(.image))
                         Text("视频", bundle: .module).tag(AssetSummary.Kind?.some(.video))
@@ -65,6 +65,9 @@ public struct AssetsView: View {
         }
         .tint(.mosaelAccent)
         .task(id: session.workspace?.id) { await refresh() }
+        .onChange(of: library.failure) { _, failure in
+            if failure != nil, let message = library.takeFailure() { toasts.show(message, style: .failure) }
+        }
     }
 
     private func refresh() async {
@@ -77,18 +80,28 @@ public struct AssetsView: View {
         await library.loadMore(client: client, workspaceID: workspace.id)
     }
 
+    /// 逐个传;传完说一声「导入了几个」(有失败的说失败的那句),不在页面上挂一行字。
     private func importItems(_ items: [PhotosPickerItem]) {
         guard !items.isEmpty, let client = session.client, let workspace = session.workspace else { return }
         picks = []
         importing = true
         Task {
             defer { importing = false }
+            var imported = 0
+            var lastFailure: String?
             for item in await PickedFiles.items(from: items) {
                 do {
                     try await library.importFile(client: client, workspaceID: workspace.id, item: item)
+                    imported += 1
                 } catch {
-                    importFailure = error.userMessage
+                    lastFailure = error.userMessage
                 }
+            }
+            if let lastFailure {
+                toasts.show(imported > 0 ? String(localized: "导入了 \(imported) 个,有的没传上去:\(lastFailure)", bundle: .module) : lastFailure,
+                            style: .failure)
+            } else if imported > 0 {
+                toasts.show(String(localized: "已导入 \(imported) 个", bundle: .module), style: .success)
             }
         }
     }

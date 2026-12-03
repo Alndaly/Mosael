@@ -15,6 +15,9 @@ public struct MeView: View {
     @Environment(\.openURL) private var openURL
     /// 连电脑时此刻走的哪条路;通道断了重连会换路(回到家里的 Wi‑Fi 就又是直连),所以隔一会儿再看一眼。
     @State private var via: HostChannel.Via?
+    /// 点开的那个任务(底部面板)。
+    @State private var openedJob: String?
+    @State private var confirmingSignOut = false
 
     public init() {}
 
@@ -49,25 +52,39 @@ public struct MeView: View {
                         }
                     }
                 }
-                if let failure = feed.failure {
+                //: 轮询偶尔失败一次不说(下一轮自己会好,旧的列表照样能看);只有什么都没取到时才说为什么是空的。
+                if let failure = feed.failure, feed.jobs.isEmpty {
                     Label(failure, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.callout)
                 }
                 Section {
-                    if feed.jobs.isEmpty {
+                    if !feed.loaded {
+                        ForEach(0..<3, id: \.self) { _ in SkeletonRow(leading: 28) }
+                    } else if feed.jobs.isEmpty {
                         Text("没有任务。生成、导出、转写时,进度会出现在这里,也会出现在锁屏和灵动岛上。", bundle: .module)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(feed.active) { TaskRow(job: $0, feed: feed) }
-                    ForEach(feed.finished) { TaskRow(job: $0, feed: feed) }
+                    ForEach(feed.active + feed.finished) { job in
+                        Button { openedJob = job.id } label: { TaskRow(job: job, feed: feed) }
+                            .buttonStyle(.plain)
+                            .contentShape(.rect)
+                    }
                 } header: {
                     Text("任务", bundle: .module)
                 }
                 Section {
                     Button(role: .destructive) {
-                        Task { await session.signOut() }
+                        confirmingSignOut = true
                     } label: {
                         Label(String(localized: "退出登录", bundle: .module), systemImage: "rectangle.portrait.and.arrow.right")
+                    }
+                    .confirmationDialog(String(localized: "退出登录?", bundle: .module), isPresented: $confirmingSignOut,
+                                        titleVisibility: .visible) {
+                        Button(String(localized: "退出登录", bundle: .module), role: .destructive) {
+                            Task { await session.signOut() }
+                        }
+                    } message: {
+                        Text("退出后要重新连接这台电脑或服务器。", bundle: .module)
                     }
                 }
             }
@@ -78,6 +95,12 @@ public struct MeView: View {
                 }
             }
             .navigationTitle(Text("我的", bundle: .module))
+            .sheet(item: Binding(get: { openedJob.map(OpenedJob.init) }, set: { openedJob = $0?.id })) { opened in
+                TaskDetailView(jobID: opened.id, feed: feed)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+
             .refreshable {
                 guard let client = session.client, let workspace = session.workspace else { return }
                 await feed.refresh(client: client, workspaceID: workspace.id)
@@ -124,4 +147,9 @@ extension MeView {
             }
         }
     }
+}
+
+/// 底部面板要一个 Identifiable:点开的那个任务的 id。
+private struct OpenedJob: Identifiable {
+    let id: String
 }

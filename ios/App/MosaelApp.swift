@@ -5,6 +5,7 @@ import CreateFeature
 import MeFeature
 import MosaelActivities
 import MosaelCore
+import MosaelUI
 import SwiftUI
 import UserNotifications
 
@@ -14,13 +15,16 @@ struct MosaelApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var session = SessionStore()
     @State private var jobs = JobsFeed()
+    @State private var toasts = ToastCenter()
 
     var body: some Scene {
         WindowGroup {
             RootView(activities: delegate.activities)
                 .environment(session)
                 .environment(jobs)
+                .environment(toasts)
                 .environment(delegate.push)
+                .toastHost(toasts)
                 //: 系统相机扫了电脑上的二维码(`mosael://pair?…`):直接去连那台电脑。
                 .onOpenURL { url in
                     guard let invite = PairingInvite(url: url) else { return }
@@ -91,7 +95,11 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, let client = session.client, let workspace = session.workspace else { return }
-            Task { await jobs.refresh(client: client, workspaceID: workspace.id) }
+            //: 后台期间电脑那头收不到 ping 早把连接关了,手机还以为连着:先探一下,断了就拆,这一轮刷新自己重新连上。
+            Task {
+                await session.connection?.revalidate()
+                await jobs.refresh(client: client, workspaceID: workspace.id)
+            }
         }
     }
 

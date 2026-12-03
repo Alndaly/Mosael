@@ -10,6 +10,8 @@ import Network
 protocol MessagePipe: Sendable {
     func send(_ message: Data) async throws
     func receive() async throws -> Data
+    /// 看看对面还在不在(App 从后台回来时用):`limit` 内收不到回应就抛。
+    func ping(within limit: Duration) async throws
     /// 关掉:输掉的尝试、用户断开。
     func close()
 }
@@ -27,6 +29,24 @@ struct WebSocketPipe: MessagePipe {
             let message: URLSessionWebSocketTask.Message
             do { message = try await task.receive() } catch { throw Self.failure(of: task, error) }
             if case let .data(data) = message { return data }
+        }
+    }
+
+    func ping(within limit: Duration) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    task.sendPing { error in
+                        if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+                    }
+                }
+            }
+            group.addTask {
+                try await Task.sleep(for: limit)
+                throw HostChannel.Failure.dropped
+            }
+            defer { group.cancelAll() }
+            try await group.next()
         }
     }
 
@@ -67,6 +87,12 @@ struct QUICPipe: MessagePipe {
         } catch {
             throw HostChannel.Failure.dropped
         }
+    }
+
+    /// QUIC 自己有空闲超时与保活,连接死了 `NWConnection` 会进 failed、收发随即抛错 —— 不另发探测。
+    func ping(within limit: Duration) async throws {
+        if case .failed = connection.state { throw HostChannel.Failure.dropped }
+        if case .cancelled = connection.state { throw HostChannel.Failure.dropped }
     }
 
     func close() {

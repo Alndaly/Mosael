@@ -30,3 +30,5 @@ filter:
     - job_center_panel_api_jobs_center_get
     - list_job_kinds_api_jobs_kinds_get
     - get_job_api_jobs__job_id__get
+    - list_job_children_api_jobs__job_id__children_get
+    - cancel_job_route_api_jobs__job_id__cancel_post

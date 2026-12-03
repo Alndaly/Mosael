@@ -7,6 +7,7 @@ import SwiftUI
 /// 智能体在做的事(生成、导出)照常进任务中心、上灵动岛,这里只说话。
 public struct ChatListView: View {
     @Environment(SessionStore.self) private var session
+    @Environment(ToastCenter.self) private var toasts
     @State private var chat = ChatStore()
     @State private var path: [String] = []
 
@@ -14,28 +15,43 @@ public struct ChatListView: View {
 
     public var body: some View {
         NavigationStack(path: $path) {
-            List(chat.sessions) { item in
-                NavigationLink(value: item.id) {
-                    VStack(alignment: .leading, spacing: Spacing.inline / 2) {
-                        HStack {
-                            Text(item.title).font(.body.weight(.medium)).lineLimit(1)
-                            if item.running {
-                                ProgressView().controlSize(.mini)
+            List {
+                if !chat.sessionsLoaded {
+                    //: 第一页还没到:画几行将要出现的样子,不是一片空白。
+                    ForEach(0..<8, id: \.self) { _ in SkeletonRow() }
+                }
+                ForEach(chat.sessions) { item in
+                    NavigationLink(value: item.id) {
+                        VStack(alignment: .leading, spacing: Spacing.inline / 2) {
+                            HStack {
+                                Text(item.title).font(.body.weight(.medium)).lineLimit(1)
+                                if item.running {
+                                    ProgressView().controlSize(.mini)
+                                }
                             }
+                            Text([item.place, item.updatedAt.formatted(.relative(presentation: .named))]
+                                .filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                         }
-                        Text([item.place, item.updatedAt.formatted(.relative(presentation: .named))]
-                            .filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
                     }
+                    .onAppear {
+                        //: 滚到最后一段就接着取更早的(和电脑上同一份,不止最近的 50 段)。
+                        if item.id == chat.sessions.last?.id { Task { await loadMore() } }
+                    }
+                }
+                if chat.hasMoreSessions {
+                    HStack { Spacer(); ProgressView(); Spacer() }.listRowSeparator(.hidden)
                 }
             }
             .overlay {
-                if chat.sessions.isEmpty {
+                if chat.sessionsLoaded, chat.sessions.isEmpty {
                     ContentUnavailableView {
                         Label(String(localized: "还没有对话", bundle: .module), systemImage: "bubble.left.and.bubble.right")
                     } description: {
                         Text("让智能体替你找素材、写脚本、出图出片;它做的事会出现在任务里。", bundle: .module)
+                    } actions: {
+                        Button(String(localized: "新对话", bundle: .module)) { newChat() }.buttonStyle(.borderedProminent)
                     }
                 }
             }
@@ -55,6 +71,9 @@ public struct ChatListView: View {
         }
         .tint(.mosaelAccent)
         .task(id: session.workspace?.id) { await refresh() }
+        .onChange(of: chat.failure) { _, failure in
+            if failure != nil, let message = chat.takeFailure() { toasts.show(message, style: .failure) }
+        }
     }
 
     private func refresh() async {
@@ -62,11 +81,18 @@ public struct ChatListView: View {
         await chat.refreshSessions(client: client, workspaceID: workspace.id)
     }
 
+    private func loadMore() async {
+        guard let client = session.client, let workspace = session.workspace else { return }
+        await chat.loadMoreSessions(client: client, workspaceID: workspace.id)
+    }
+
     private func newChat() {
         guard let client = session.client, let workspace = session.workspace else { return }
         Task {
-            if let id = try? await chat.newSession(client: client, workspaceID: workspace.id) {
-                path.append(id)
+            do {
+                path.append(try await chat.newSession(client: client, workspaceID: workspace.id))
+            } catch {
+                toasts.show(error.userMessage, style: .failure)
             }
         }
     }
@@ -85,12 +111,15 @@ struct ConversationView: View {
     @State private var choosingPhotos = false
     @State private var choosingFiles = false
     @State private var picks: [PhotosPickerItem] = []
-    @State private var attachFailure: String?
+    @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: Spacing.block) {
+                    if chat.openedSession != sessionID {
+                        ForEach(0..<4, id: \.self) { index in BubbleSkeleton(mine: index % 2 == 1) }
+                    }
                     ForEach(chat.transcript) { Bubble(message: $0).id($0.id) }
                     //: 正在回复的这一段:还没出字是跳动的三个点,出字了就是一个边长边变长的气泡(逐字流)。
                     if let live = chat.live {
@@ -151,6 +180,7 @@ struct ConversationView: View {
                     HStack(spacing: Spacing.block) {
                         ForEach(attachments) { attachment in
                             AttachmentTile(attachment: attachment, size: 52)
+                                .previewOnTap(attachment.kind == "image" ? .asset(attachment.assetID) : nil)
                                 .overlay(alignment: .topTrailing) {
                                     Button {
                                         attachments.removeAll { $0.id == attachment.id }
@@ -167,9 +197,6 @@ struct ConversationView: View {
                         }
                     }
                 }
-            }
-            if let attachFailure {
-                Text(attachFailure).font(.footnote).foregroundStyle(.red)
             }
             HStack(alignment: .bottom, spacing: Spacing.block) {
                 Menu {
@@ -225,7 +252,6 @@ struct ConversationView: View {
     /// 挑好的文件逐个传进素材库;传好一个就排进附件一排。
     private func attach(_ items: [AssetUpload.Item]) {
         guard !items.isEmpty, let client = session.client, let workspace = session.workspace else { return }
-        attachFailure = nil
         uploading += items.count
         Task {
             for item in items {
@@ -234,7 +260,7 @@ struct ConversationView: View {
                     let asset = try await AssetUpload.upload(client: client, workspaceID: workspace.id, item: item)
                     attachments.append(ChatAttachment(asset: asset))
                 } catch {
-                    attachFailure = error.userMessage
+                    toasts.show(error.userMessage, style: .failure)
                 }
             }
         }
@@ -326,7 +352,10 @@ struct Bubble: View {
                 let parts = ChatAttachment.split(text)
                 if !parts.attachments.isEmpty {
                     HStack(spacing: Spacing.inline) {
-                        ForEach(parts.attachments) { AttachmentTile(attachment: $0, size: 88) }
+                        ForEach(parts.attachments) { attachment in
+                            AttachmentTile(attachment: attachment, size: 88)
+                                .previewOnTap(attachment.kind == "image" ? .asset(attachment.assetID) : nil)
+                        }
                     }
                 }
                 //: 失败的那一轮,正文往往就是那句报错:同一句话只说一遍(红字)。
@@ -349,5 +378,19 @@ struct Bubble: View {
             .textSelection(.enabled)
             if !mine { Spacer(minLength: 48) }
         }
+    }
+}
+
+/// 打开一条对话、消息还没到时的几条骨架气泡(左右交替,和真气泡同一个形状)。
+struct BubbleSkeleton: View {
+    let mine: Bool
+
+    var body: some View {
+        HStack {
+            if mine { Spacer(minLength: 96) }
+            SkeletonBlock(cornerRadius: 18).frame(height: mine ? 40 : 64)
+            if !mine { Spacer(minLength: 96) }
+        }
+        .accessibilityHidden(true)
     }
 }

@@ -57,6 +57,11 @@ public final class Connection: Sendable {
         try await channel?.connect(pairSecret: secret, onPairing: onPairing)
     }
 
+    /// App 回到前台时调:连电脑的通道探一下还在不在,断了就拆掉,下一条请求重新连(直连服务器什么都不做)。
+    public func revalidate() async {
+        await channel?.checkAlive()
+    }
+
     /// 连电脑时此刻走的是哪条路;直连服务器、或通道还没连上是 nil。
     public func via() async -> HostChannel.Via? {
         await channel?.via

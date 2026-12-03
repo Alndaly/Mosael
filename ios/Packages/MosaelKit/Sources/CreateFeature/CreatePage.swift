@@ -19,7 +19,7 @@ struct CreatePage: View {
     @State private var references: [AssetSummary] = []
     @State private var uploading = false
     @State private var sending = false
-    @State private var failure: String?
+    @Environment(ToastCenter.self) private var toasts
     @FocusState private var writing: Bool
 
     private var model: GenerationModel? {
@@ -38,12 +38,6 @@ struct CreatePage: View {
                 .pickerStyle(.segmented)
 
                 composeCard
-
-                if let failure {
-                    Label(failure, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                }
             }
             .padding(Spacing.section)
             .dismissesKeyboardOnBackgroundTap()
@@ -91,6 +85,7 @@ struct CreatePage: View {
                     AssetImage(reference.id)
                         .frame(width: 64, height: 64)
                         .clipShape(.rect(cornerRadius: 10))
+                        .previewOnTap(.asset(reference.id))
                         .overlay(alignment: .topTrailing) {
                             Button {
                                 references.removeAll { $0.id == reference.id }
@@ -172,7 +167,6 @@ struct CreatePage: View {
         guard let client = session.client, let workspace = session.workspace, let model else { return }
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         sending = true
-        failure = nil
         writing = false
         Task {
             defer { sending = false }
@@ -181,7 +175,7 @@ struct CreatePage: View {
                                           references: model.takesReferences ? references.map(\.id) : [])
                 dismiss()
             } catch {
-                failure = error.userMessage
+                toasts.show(error.userMessage, style: .failure)
             }
         }
     }
@@ -197,7 +191,7 @@ struct CreatePage: View {
                 do {
                     references.append(try await AssetUpload.upload(client: client, workspaceID: workspace.id, item: item))
                 } catch {
-                    failure = error.userMessage
+                    toasts.show(error.userMessage, style: .failure)
                 }
             }
         }

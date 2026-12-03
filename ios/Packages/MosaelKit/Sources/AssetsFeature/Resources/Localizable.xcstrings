@@ -91,6 +91,26 @@
           }
         }
       }
+    },
+    "导入了 %lld 个,有的没传上去:%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported %lld; some didn’t upload: %@"
+          }
+        }
+      }
+    },
+    "已导入 %lld 个": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported %lld"
+          }
+        }
+      }
     }
   }
 }
