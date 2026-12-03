@@ -35,8 +35,10 @@ public final class SessionStore {
         case cloudSignIn(ServerAddress)
         /// 这个 Cloud 账号开了双因素,等六位码。
         case cloudCode(ServerAddress, ticket: String)
-        /// Cloud 登录了,选一台电脑。
+        /// Cloud 登录了,选一台电脑(从连接页进来的临时步骤)。
         case choosingHost(CloudSignedIn)
+        /// 已登录 MosaelCloud,还没有绑定电脑:进 App 的设备 / 账号页,而不是停在连接页。
+        case cloudOnly(CloudLogin)
         /// 等电脑上点「允许」;两端都显示这串配对码。
         case pairing(hostName: String, code: String)
         /// 扫了电脑上的二维码,正在局域网里连它。
@@ -65,10 +67,13 @@ public final class SessionStore {
         self.sessions = sessions
         self.cloudLogins = cloudLogins
         self.urlSession = urlSession
-        cloudLogin = cloudLogins.load()
+        let savedCloud = cloudLogins.load()
+        cloudLogin = savedCloud
         if let stored = sessions.load() {
             phase = .signedIn(stored)
             connection = Connection(route: stored.route, urlSession: urlSession)
+        } else if let login = savedCloud {
+            phase = .cloudOnly(login)
         } else {
             phase = .welcome
         }
@@ -145,7 +150,10 @@ public final class SessionStore {
         _ = try? await CloudAccount.send("DELETE", cloud: cloudLogin.cloud, deviceToken: cloudLogin.deviceToken,
                                          "/device-tokens/current")
         forgetCloudLogin()
-        if case .choosingHost = phase { phase = .welcome }
+        switch phase {
+        case .choosingHost, .cloudOnly: phase = .welcome
+        default: break
+        }
     }
 
     private func forgetCloudLogin() {
@@ -233,7 +241,9 @@ public final class SessionStore {
     private func remember(_ login: CloudLogin) async throws {
         try cloudLogins.save(login)
         cloudLogin = login
-        try await showHosts(login)
+        //: 登录 Cloud 之后先进入 App 的「设备」页,而不是卡在「选一台电脑」。
+        //: 没有电脑也能看账号、刷新设备、之后再连;连接只是这里的一个动作。
+        phase = .cloudOnly(login)
     }
 
     private func showHosts(_ login: CloudLogin) async throws {
@@ -295,6 +305,8 @@ public final class SessionStore {
         workspace = nil
         if case let .signedIn(session) = previous, case let .server(server, _) = session.route {
             phase = .signingIn(server)
+        } else if let login = cloudLogin {
+            phase = .cloudOnly(login)
         } else {
             phase = .welcome
         }

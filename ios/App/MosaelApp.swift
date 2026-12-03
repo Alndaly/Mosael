@@ -71,9 +71,12 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if case .signedIn = session.phase {
+            switch session.phase {
+            case .signedIn:
                 MainTabs()
-            } else {
+            case .cloudOnly:
+                CloudTabs()
+            default:
                 ConnectView()
             }
         }
@@ -104,7 +107,22 @@ struct RootView: View {
     }
 
     private var signedInKey: String {
-        if case let .signedIn(stored) = session.phase { stored.route.display + stored.username } else { "" }
+        switch session.phase {
+        case let .signedIn(stored): stored.route.display + stored.username
+        case let .cloudOnly(login): "cloud:" + login.cloud.display
+        default: ""
+        }
+    }
+}
+
+/// 还没有电脑时的两个分区:设备、账号。连接电脑成功后换成正常的创作四分区。
+struct CloudTabs: View {
+    var body: some View {
+        TabView {
+            Tab(String(localized: "设备"), systemImage: "desktopcomputer") { CloudDevicesView() }
+            Tab(String(localized: "我的"), systemImage: "person.crop.circle") { CloudAccountView() }
+        }
+        .tint(.mosaelAccent)
     }
 }
 

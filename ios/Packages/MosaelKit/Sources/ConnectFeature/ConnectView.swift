@@ -59,7 +59,7 @@ public struct ConnectView: View {
                     Spacer(minLength: 0)
                     Group {
                         switch session.phase {
-                        case .welcome, .signedIn: welcome
+                        case .welcome, .signedIn, .cloudOnly: welcome
                         case .enteringServer: serverStep
                         case let .signingIn(server): signInStep(server)
                         case let .cloudSignIn(cloud): cloudStep(cloud)
@@ -530,7 +530,7 @@ private struct FieldRow<Content: View>: View {
 }
 
 /// 账号下的一台电脑:在线的可以点,不在线的说上次什么时候在。
-private struct HostRow: View {
+struct HostRow: View {
     let host: RemoteHost
 
     var body: some View {
