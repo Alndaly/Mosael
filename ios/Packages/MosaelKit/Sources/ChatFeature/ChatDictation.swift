@@ -65,12 +65,12 @@ final class ChatDictation {
             .appending(path: "mosael-dictation-\(UUID().uuidString).m4a")
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .spokenAudio)
+            try session.setCategory(.record, mode: .default)
             try session.setActive(true)
 
             let settings: [String: Any] = [
                 AVFormatIDKey: kAudioFormatMPEG4AAC,
-                AVSampleRateKey: 16_000,
+                AVSampleRateKey: 44_100,
                 AVNumberOfChannelsKey: 1,
                 AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
             ]
@@ -84,8 +84,11 @@ final class ChatDictation {
             phase = .recording
             armMeter(using: transcribe)
         } catch {
+            #if DEBUG
+            print("ChatDictation start failed:", error)
+            #endif
             try? FileManager.default.removeItem(at: url)
-            failure = error.userMessage
+            failure = String(localized: "麦克风没有开起来。确认没有别的 App 正在录音,再试一次。", bundle: .module)
             cancel()
         }
     }

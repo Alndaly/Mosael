@@ -621,7 +621,7 @@ struct ProcessTimelineView: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
-                        VStack(alignment: .leading, spacing: Spacing.block) {
+                        VStack(alignment: .leading, spacing: Spacing.inline) {
                             ForEach(steps) { step in
                                 ProcessStepRow(step: step)
                             }
@@ -665,11 +665,51 @@ private struct ProcessDetailRail<Content: View>: View {
 
 private struct ProcessStepRow: View {
     let step: TurnStep
+    @State private var expanded: Bool
+    /// 用户自己点过之后就不再按 step 的状态自动收起。
+    @State private var touched = false
+
+    init(step: TurnStep) {
+        self.step = step
+        // 思考在发生时展开,结束后收起(和电脑端 ThinkingBlock 一致);工具默认收起。
+        _expanded = State(initialValue: step.kind == .thinking && step.running)
+    }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                guard hasDetails else { return }
+                touched = true
+                withAnimation(.snappy) { expanded.toggle() }
+            } label: {
+                header
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(!hasDetails)
+
+            if expanded {
+                HStack(alignment: .top, spacing: 0) {
+                    Rectangle()
+                        .fill(.separator)
+                        .frame(width: 1)
+                        .padding(.leading, 7)
+                    details
+                        .padding(.leading, Spacing.section)
+                        .padding(.top, Spacing.inline)
+                }
+            }
+        }
+        .onChange(of: step.running) { wasRunning, running in
+            if wasRunning, !running, !touched { expanded = false }
+        }
+    }
+
+    private var header: some View {
         HStack(alignment: .top, spacing: Spacing.inline + 2) {
             marker
                 .frame(width: 16, height: 16)
+
             if step.kind == .thinking {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: Spacing.inline) {
@@ -682,12 +722,7 @@ private struct ProcessStepRow: View {
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.tertiary)
                         }
-                    }
-                    if !step.detail.isEmpty {
-                        Text(step.detail)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(4)
+                        if hasDetails { chevron }
                     }
                 }
             } else {
@@ -713,6 +748,39 @@ private struct ProcessStepRow: View {
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.tertiary)
                     }
+                    if hasDetails { chevron }
+                }
+            }
+        }
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.tertiary)
+            .rotationEffect(.degrees(expanded ? 90 : 0))
+    }
+
+    private var hasDetails: Bool {
+        step.kind == .thinking ? !step.detail.isEmpty : step.args != nil || step.result != nil
+    }
+
+    @ViewBuilder
+    private var details: some View {
+        if step.kind == .thinking {
+            Text(step.detail)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(6)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        } else {
+            VStack(alignment: .leading, spacing: Spacing.block) {
+                if let args = step.args {
+                    DetailSection(label: "输入", text: args)
+                }
+                if let result = step.result {
+                    DetailSection(label: "输出", text: result)
                 }
             }
         }
@@ -736,7 +804,23 @@ private struct ProcessStepRow: View {
                 .foregroundStyle(.green)
         }
     }
+}
 
+private struct DetailSection: View {
+    let label: LocalizedStringKey
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Text(text)
+                .font(.caption2.monospaced())
+                .lineLimit(10)
+                .textSelection(.enabled)
+        }
+    }
 }
 
 /// 打开一条对话、消息还没到时的几条骨架气泡(左右交替,和真气泡同一个形状)。

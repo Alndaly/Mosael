@@ -189,31 +189,22 @@ private struct ImageBlock: View {
     let image: MarkdownImage
 
     var body: some View {
-        Group {
-            switch image.source {
-            case .asset(let id):
-                AssetImage(id, variant: .preview, contentMode: .fit, placeholderAspectRatio: 4.0 / 3.0)
-                    .frame(maxWidth: .infinity, maxHeight: 280)
-            case .remote(let url):
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let picture): picture.resizable().scaledToFit()
-                    case .failure: Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary)
-                    default: Rectangle().fill(.quaternary).frame(height: 160)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: 280)
-            }
-        }
-        .clipShape(.rect(cornerRadius: 10))
-        .previewOnTap(preview)
-        .accessibilityLabel(image.alt)
-    }
-
-    private var preview: PreviewImage {
         switch image.source {
-        case .asset(let id): .asset(id)
-        case .remote(let url): .url(url)
+        case let .asset(id):
+            //: 素材不一定是图:视频出播放器、音频出音频条(电脑端 MediaPreview 同一条判断)。
+            AssetReferenceView(assetID: id, alt: image.alt)
+        case let .remote(url):
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let picture): picture.resizable().scaledToFit()
+                case .failure: Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary)
+                default: Rectangle().fill(.quaternary).frame(height: 160)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: 280)
+            .clipShape(.rect(cornerRadius: 10))
+            .previewOnTap(.url(url))
+            .accessibilityLabel(image.alt)
         }
     }
 }

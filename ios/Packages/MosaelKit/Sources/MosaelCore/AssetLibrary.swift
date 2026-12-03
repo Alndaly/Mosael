@@ -85,6 +85,14 @@ public final class AssetLibrary {
     }
 }
 
+/// 一份素材的详情(正文里引用素材时先认它是图 / 视频 / 音频,再画对应的东西)。
+public struct AssetDetail: Sendable, Equatable {
+    public let id: String
+    public let kind: AssetSummary.Kind?
+    public let name: String
+    public let filename: String
+}
+
 /// 素材的图(缩略图 / 预览)要带登录态:`AsyncImage` 带不了请求头,也走不了远程通道,所以经 `Connection` 取,按地址缓存。
 public actor AssetImageCache {
     public static let shared = AssetImageCache()
@@ -94,6 +102,14 @@ public actor AssetImageCache {
     }
 
     private let cache = NSCache<NSString, NSData>()
+    /// 视频 / 音频文件不能和图片一样无限缓存;这里只留最近几份,够翻回来看一眼。
+    private let fileCache: NSCache<NSString, NSData> = {
+        let cache = NSCache<NSString, NSData>()
+        cache.countLimit = 6
+        cache.totalCostLimit = 96 * 1024 * 1024
+        return cache
+    }()
+    private var details: [String: AssetDetail] = [:]
 
     public func data(connection: Connection, assetID: String, variant: Variant) async throws -> Data {
         let path = "api/assets/\(assetID)/\(variant.rawValue)"
@@ -103,6 +119,32 @@ public actor AssetImageCache {
         }
         let data = try await connection.data(path: path)
         cache.setObject(data as NSData, forKey: key)
+        return data
+    }
+
+    /// 正文里的 `mosael-asset:<id>` 先取详情:同一个 id 的图 / 视频 / 音频走三条渲染路。
+    public func detail(connection: Connection, assetID: String) async throws -> AssetDetail {
+        let key = "\(connection.route.display)/\(assetID)"
+        if let hit = details[key] { return hit }
+        let row = try await connection.client.getAssetApiAssetsAssetIdGet(path: .init(assetId: assetID)).ok.body.json
+        let detail = AssetDetail(
+            id: row.id,
+            kind: AssetSummary.Kind(rawValue: row.kind),
+            name: row.name,
+            filename: row.originalFilename
+        )
+        details[key] = detail
+        return detail
+    }
+
+    /// 取一份媒体文件(视频代理 / 音频代理 / 原文件)。调用方负责落临时文件后交给播放器。
+    public func file(connection: Connection, assetID: String, path: String) async throws -> Data {
+        let key = "\(connection.route.display)/\(path)" as NSString
+        if let hit = fileCache.object(forKey: key) {
+            return hit as Data
+        }
+        let data = try await connection.data(path: path)
+        fileCache.setObject(data as NSData, forKey: key, cost: data.count)
         return data
     }
 }

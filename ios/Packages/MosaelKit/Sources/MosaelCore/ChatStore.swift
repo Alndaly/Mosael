@@ -31,9 +31,13 @@ public struct TurnStep: Identifiable, Hashable, Sendable {
     public let running: Bool
     public let failed: Bool
     public let duration: Double?
+    /// 这次工具调用的输入 / 输出(展开时看)。思考步骤为空。
+    public let args: String?
+    public let result: String?
 
     public init(id: String, kind: Kind, title: String, detail: String,
-                running: Bool, failed: Bool, duration: Double?) {
+                running: Bool, failed: Bool, duration: Double?,
+                args: String? = nil, result: String? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -41,6 +45,8 @@ public struct TurnStep: Identifiable, Hashable, Sendable {
         self.running = running
         self.failed = failed
         self.duration = duration
+        self.args = args
+        self.result = result
     }
 }
 
@@ -215,6 +221,25 @@ public final class ChatStore {
         }
     }
 
+    /// 工具参数 / 结果 → 展开里可读的一段。太长的结果只留开头,不把一条消息撑成几屏。
+    private func pretty(_ value: Any?) -> String? {
+        guard let value else { return nil }
+        let object: Any
+        if let record = value as? [String: Any],
+           let details = record["details"] as? [String: Any],
+           let data = details["data"] {
+            object = data
+        } else {
+            object = value
+        }
+        guard JSONSerialization.isValidJSONObject(object) else { return nil }
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
+              var text = String(data: data, encoding: .utf8) else { return nil }
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.count > 4_000 { text = String(text.prefix(4_000)) + "\n…" }
+        return text.isEmpty ? nil : text
+    }
+
     /// 落库消息的 `payload.usage.duration_seconds` → 这一轮的总用时。
     private func duration(from payload: Components.Schemas.AgentMessageOut.PayloadPayload) -> Double? {
         guard let usage = payload.additionalProperties.value["usage"] as? [String: Any] else { return nil }
@@ -244,7 +269,8 @@ public final class ChatStore {
                 title: (tool["name"] as? String ?? "工具").replacingOccurrences(of: "_", with: " "),
                 detail: status == "running" ? "正在运行" : (status == "error" ? "失败" : ""),
                 running: status == "running", failed: status == "error",
-                duration: usage?["duration_seconds"] as? Double
+                duration: usage?["duration_seconds"] as? Double,
+                args: pretty(tool["args"]), result: pretty(tool["result"])
             )
         }
     }
@@ -275,6 +301,46 @@ public final class ChatStore {
         let name: String?
         let status: String?
         let usage: RawUsage?
+        let args: JSONValue?
+        let result: JSONValue?
+    }
+
+    /// 流里的工具参数 / 结果是任意 JSON;解成可再序列化的值,展开时和落库消息同一套显示。
+    private enum JSONValue: Decodable {
+        case object([String: JSONValue])
+        case array([JSONValue])
+        case string(String)
+        case number(Double)
+        case bool(Bool)
+        case null
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if container.decodeNil() {
+                self = .null
+            } else if let value = try? container.decode(Bool.self) {
+                self = .bool(value)
+            } else if let value = try? container.decode(Double.self) {
+                self = .number(value)
+            } else if let value = try? container.decode(String.self) {
+                self = .string(value)
+            } else if let value = try? container.decode([String: JSONValue].self) {
+                self = .object(value)
+            } else {
+                self = .array(try container.decode([JSONValue].self))
+            }
+        }
+
+        var any: Any {
+            switch self {
+            case let .object(value): value.mapValues(\.any)
+            case let .array(value): value.map(\.any)
+            case let .string(value): value
+            case let .number(value): value
+            case let .bool(value): value
+            case .null: NSNull()
+            }
+        }
     }
 
     private struct RawUsage: Decodable {
@@ -301,7 +367,8 @@ public final class ChatStore {
             title: (tool.name ?? "工具").replacingOccurrences(of: "_", with: " "),
             detail: status == "running" ? "正在运行" : (status == "error" ? "失败" : ""),
             running: status == "running", failed: status == "error",
-            duration: tool.usage?.durationSeconds
+            duration: tool.usage?.durationSeconds,
+            args: pretty(tool.args?.any), result: pretty(tool.result?.any)
         )
     }
 }
