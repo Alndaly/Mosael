@@ -159,16 +159,31 @@ def test_subtitle_style_flows_into_ass(tmp_path) -> None:
     assert fields[21] == str(round(0.10 * 1080))  # MarginV = 108
 
 
-def test_filter_preset_in_plan_and_command(tmp_path) -> None:
+def test_look_in_plan_and_command_comes_before_the_manual_grade(tmp_path) -> None:
+    """滤镜库那一级(ADR 0117 §1):按强度换算后进计划,命令里排在片段自己的调色之前;颗粒是一段 noise。"""
     plan = build_render_plan(
         sequence_id="s", revision=1, width=640, height=360, fps=30,
         clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 8,
-                "effects": {"filter": "bw"}}],
+                "effects": {"look": {"id": "bw-soft", "intensity": 0.5}, "color": {"brightness": 0.3}}}],
         assets=ASSETS,
     )
-    assert plan.video_segments[0].filter == "bw"
+    segment = plan.video_segments[0]
+    assert segment.look_grade == (("contrast", -0.075), ("fade", 0.075), ("saturation", -0.5))
+    assert segment.grain == 0.15
     command = " ".join(build_ffmpeg_command(plan, lambda key: tmp_path / key, tmp_path / "o.mp4"))
-    assert "hue=s=0" in command
+    assert "saturation=0.500" in command and "noise=alls=6:allf=t+u" in command
+    assert command.index("saturation=0.500") < command.index("noise=alls") < command.index("brightness=0.300")
+
+
+def test_zero_intensity_look_adds_nothing(tmp_path) -> None:
+    plan = build_render_plan(
+        sequence_id="s", revision=1, width=640, height=360, fps=30,
+        clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 8,
+                "effects": {"look": {"id": "film-kodak", "intensity": 0}}}],
+        assets=ASSETS,
+    )
+    segment = plan.video_segments[0]
+    assert (segment.look_grade, segment.look_curves, segment.grain) == ((), (), 0.0)
 
 
 def test_unknown_filter_preset_rejected() -> None:
@@ -180,7 +195,7 @@ def test_unknown_filter_preset_rejected() -> None:
         build_render_plan(
             sequence_id="s", revision=1, width=640, height=360, fps=30,
             clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 8,
-                    "effects": {"filter": "nope"}}],
+                    "effects": {"look": {"id": "nope"}}}],
             assets=ASSETS,
         )
 

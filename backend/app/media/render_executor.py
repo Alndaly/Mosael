@@ -24,7 +24,6 @@ from app.media.probe import guess_kind, probe_has_audio_many
 from app.media.tempo import atempo_filters
 from app.media.render_plan import (
     AiLabelItem,
-    FILTER_PRESETS,
     ClipAppearance,
     RenderPlan,
     Segment,
@@ -245,6 +244,16 @@ def _grade_filter(
     if lut_path:
         parts.append(f"lut3d=file='{lut_path}'")
     return ("," + ",".join(parts)) if parts else ""
+
+
+def _look_filter(grade: tuple[tuple[str, float], ...], curves: tuple[tuple[str, str], ...], grain: float) -> str:
+    """滤镜库那一级(ADR 0117 §1):和手动调色同一套公式(`_grade_filter`),再加胶片颗粒;排在手动调色之前。
+
+    颗粒用 `noise` 的时间变化噪声(`allf=t+u`):每帧不同、均匀分布,强度 0..1 → 0..40,和预览里叠的那层噪点同一个量级。"""
+    chain = _grade_filter(dict(grade), curves)
+    if grain > 0.005:
+        chain += f",noise=alls={max(1, round(grain * 40))}:allf=t+u"
+    return chain
 
 
 def _even(value: float) -> int:
@@ -1648,7 +1657,7 @@ def build_ffmpeg_command(
             setpts = _video_from(source.zero, segment.speed)
             # Picture fade (画面淡变, fade to/from black) is independent of the audio fade below.
             video_fades = _fade_filters(segment.video_fade_in, segment.video_fade_out, segment.duration, audio=False)
-            preset = f",{FILTER_PRESETS[segment.filter]}" if segment.filter else ""
+            preset = _look_filter(segment.look_grade, segment.look_curves, segment.grain)
             lut_path = _escape_filter_path(resolve(segment.lut)) if segment.lut else ""
             preset += _grade_filter(dict(segment.grade), segment.curves, lut_path)
             free = _is_free_element(segment.appearance)
@@ -1747,7 +1756,7 @@ def build_ffmpeg_command(
         seek, tin, tout = _seek_and_trim(src.src_in + skip * overlay.speed, src.src_out)
         zero = round(tin - skip * overlay.speed, 6)  # 这一段自己的 0 点在这一路输入里的位置
         args += _image_loop_args(path, tout) + seek + ["-i", str(path)]
-        preset = f",{FILTER_PRESETS[overlay.filter]}" if overlay.filter else ""
+        preset = _look_filter(overlay.look_grade, overlay.look_curves, overlay.grain)
         lut_path = _escape_filter_path(resolve(overlay.lut)) if overlay.lut else ""
         preset += _grade_filter(dict(overlay.grade), overlay.curves, lut_path)
         video_fades = _fade_filters(overlay.video_fade_in, overlay.video_fade_out, overlay.duration, audio=False)

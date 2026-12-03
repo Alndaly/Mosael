@@ -20,7 +20,7 @@ import { uploadedFontStack } from "@/features/editor/FontFaces";
 import { useEditorStore } from "@/features/editor/editorStore";
 import { CurveEditor } from "@/features/editor/CurveEditor";
 import type { ColorCurves } from "@/features/editor/colorCurves";
-import { COLOR_PRESETS, matchColorPreset, presetColorPayload } from "@/features/editor/colorPresets";
+import { LookLibrary } from "@/features/editor/LookLibrary";
 import { ClipAppearancePanel } from "@/features/editor/ClipAppearancePanel";
 import { InspectorSection } from "@/features/editor/InspectorSection";
 import { LutPicker } from "@/features/editor/LutPicker";
@@ -509,7 +509,7 @@ function ColorGradePanel({
   clip: Clip;
   workspaceId: string;
   targetName: string;
-  effects: { filter?: string; color?: Partial<Record<GradeKey, number>> };
+  effects: { look?: unknown; color?: Partial<Record<GradeKey, number>> };
   onSetEffects: (clipId: string, effects: Record<string, unknown>) => void;
 }) {
   const t = useI18n();
@@ -519,13 +519,9 @@ function ColorGradePanel({
   const curColor = (effects.color ?? {}) as Record<string, unknown>;
   const hasGrade =
     GRADE_KEYS.some((key) => grade[key]) ||
-    Boolean(effects.filter) ||
+    Boolean(effects.look) ||
     Boolean(curColor.curves) ||
     Boolean(curColor.lut);
-  // 预设高亮:滤镜与调色预设互斥,滤镜在时不高亮任一调色预设。
-  const activePreset = effects.filter ? null : matchColorPreset(curColor);
-  const isCleanColor =
-    !effects.filter && !curColor.curves && !curColor.lut && !GRADE_KEYS.some((key) => grade[key]);
 
   // 调色不再有自己的撤销栈,统一走时间线的 ⌘Z。
   //
@@ -533,17 +529,6 @@ function ColorGradePanel({
   // set_clip_effect —— 于是它撤销的动作本身又往全局栈里压了一条。实测三次试色 + 三次
   // 面板撤销 = 全局栈 6 条,用户想回到调色之前要按 6 次 ⌘Z,其中 3 次是在撤销自己的撤销。
   // 同一份状态上架两套栈就会这样;滑杆本来就是松手提交一次,全局栈的颗粒度已经够用。
-  const applyPreset = (payload: Record<string, unknown> | null) => {
-    const next = { ...clip.effects } as Record<string, unknown>;
-    delete next.filter; // 调色预设是唯一真源,清掉遗留的 CSS 滤镜
-    if (payload) {
-      // 预设换的是主校正(滑杆 + 曲线),保留用户已选的创意 LUT。
-      next.color = curColor.lut ? { ...payload, lut: curColor.lut } : payload;
-    } else {
-      delete next.color;
-    }
-    onSetEffects(clip.id, next);
-  };
   const applyGrade = (key: GradeKey, raw: string) => {
     const value = Math.max(-1, Math.min(1, Number(raw) / 100));
     // 从完整 color 展开,保住 curves 等非滑杆字段。
@@ -552,7 +537,7 @@ function ColorGradePanel({
   const resetAll = () => {
     const next = { ...clip.effects } as Record<string, unknown>;
     delete next.color;
-    delete next.filter;
+    delete next.look;
     onSetEffects(clip.id, next);
   };
   const setLut = (lutId: string | undefined) => {
@@ -577,29 +562,8 @@ function ColorGradePanel({
           )}
         </div>
       </div>
-      <InspectorSection title={t("stylePresets")}>
-        <div className="flex flex-wrap gap-1">
-          <Hint label={t("colorPresetHint")}>
-            <button
-              type="button"
-              className={cn("min-w-[34px] cursor-pointer rounded-md border border-border bg-control px-1.5 py-1 text-xs text-muted-foreground transition-[border-color,color,background-color] duration-100 hover:border-border-strong hover:text-foreground", isCleanColor && "border-primary bg-accent text-accent-foreground hover:border-primary hover:text-accent-foreground")}
-              onClick={() => applyPreset(null)}
-            >
-              {t("colorPreset_none")}
-            </button>
-          </Hint>
-          {COLOR_PRESETS.map((preset) => (
-            <Hint key={preset.key} label={t("colorPresetHint")}>
-              <button
-                type="button"
-                className={cn("min-w-[34px] cursor-pointer rounded-md border border-border bg-control px-1.5 py-1 text-xs text-muted-foreground transition-[border-color,color,background-color] duration-100 hover:border-border-strong hover:text-foreground", activePreset === preset.key && "border-primary bg-accent text-accent-foreground hover:border-primary hover:text-accent-foreground")}
-                onClick={() => applyPreset(presetColorPayload(preset))}
-              >
-                {t(`colorPreset_${preset.key}` as never)}
-              </button>
-            </Hint>
-          ))}
-        </div>
+      <InspectorSection title={t("lookLibrary")}>
+        <LookLibrary clip={clip} onSetEffects={onSetEffects} />
       </InspectorSection>
       {GRADE_GROUPS.map((group) => (
         <InspectorSection title={t(group.label as never)} key={group.label}>

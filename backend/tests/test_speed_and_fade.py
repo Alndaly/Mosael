@@ -161,7 +161,7 @@ def test_fill_mode_blur_has_blurred_background(monkeypatch) -> None:
 def test_upper_tracks_keep_speed_and_all_visual_effects(monkeypatch):
     monkeypatch.setattr("app.media.render_executor.probe_has_audio_many", lambda paths: {p: True for p in paths})
     clip = base_clip(id="upper", timeline_start=2, speed=2, effects={
-        "filter": "bw", "color": {"brightness": 0.3, "lut": "lut1"},
+        "look": {"id": "bw", "intensity": 1.0}, "color": {"brightness": 0.3, "lut": "lut1"},
         "video_fade_in": 0.5, "video_fade_out": 1,
     })
     plan = build_render_plan(sequence_id="s", revision=1, width=320, height=180, fps=30,
@@ -170,12 +170,14 @@ def test_upper_tracks_keep_speed_and_all_visual_effects(monkeypatch):
     upper = plan.overlays[0]
     assert upper.duration == plan.audio_overlays[0].duration == 4
     assert upper.speed == plan.audio_overlays[0].speed == 2
-    assert upper.filter == "bw" and upper.grade == (("brightness", 0.3),) and upper.lut == "test.cube"
+    assert upper.look_grade == (("contrast", 0.1), ("saturation", -1.0))
+    assert upper.grade == (("brightness", 0.3),) and upper.lut == "test.cube"
     assert plan.timeline_duration == 6
     cmd = build_ffmpeg_command(plan, lambda key: Path("/tmp") / key, Path("/tmp/o.mp4"), force_software=True)
     graph = cmd[cmd.index("-filter_complex") + 1]
     assert "(PTS-0.0/TB)/2.0" in graph and "atempo=2.0" in graph
-    assert "hue=s=0" in graph and "lut3d=" in graph
+    assert "saturation=0.000" in graph and "lut3d=" in graph
+    assert graph.index("saturation=0.000") < graph.index("brightness=0.300")
     assert "fade=t=out:st=3.0:d=1.0" in graph
     assert graph.index("fade=t=out:st=3.0:d=1.0") < graph.index("setpts=PTS+2.0/TB")
 

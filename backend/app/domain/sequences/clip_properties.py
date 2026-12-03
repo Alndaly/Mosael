@@ -24,13 +24,27 @@ from app.domain.sequences.errors import SequenceDomainError, SequenceNotFound
 from app.domain.sequences.journal import Journal
 from app.domain.sequences.links import new_link_group, with_links
 from app.domain.sequences.tracks import next_track_name
-from app.media.render_plan import FILTER_PRESETS, GRADE_FIELDS, TRANSFORM_BOUNDS, TRANSFORM_DEFAULTS
+from app.media import looks
+from app.media.looks import GRADE_FIELDS
+from app.media.render_plan import TRANSFORM_BOUNDS, TRANSFORM_DEFAULTS
 
 
 @dataclass(frozen=True)
 class SetClipEffects:
     clip_id: str
     effects: dict[str, Any]
+    actor_id: str | None = None
+
+
+@dataclass(frozen=True)
+class PatchClipEffects:
+    """一组片段的 effects 各改几个键(值为 None = 去掉这个键),记成**一条**操作、一步撤销。
+
+    滤镜库的套用 / 清除、花字的样式与动效(ADR 0117)都落在这里:它们改的都是 effects 里的某一个键,
+    整份覆盖(`SetClipEffects`)会让调用方先读再写,批量时还会变成 N 步撤销。"""
+
+    clip_ids: tuple[str, ...]
+    patch: dict[str, Any]
     actor_id: str | None = None
 
 
@@ -259,10 +273,14 @@ def _clean_flag(key: str, value: Any) -> bool:
     return value
 
 
-def _clean_filter(key: str, value: Any) -> str:
-    if not isinstance(value, str) or (value and value not in FILTER_PRESETS):
-        raise SequenceDomainError("seqErr_effectBadValue", effect=key)
-    return value
+def _clean_look(key: str, value: Any) -> dict[str, Any]:
+    """滤镜库(ADR 0117 §1):`{id, intensity}`,id 必须在目录里,强度 0..1(缺省 1)。"""
+    raw = _effect_dict(key, value)
+    look_id = raw.get("id")
+    if not isinstance(look_id, str) or looks.catalog().get(look_id) is None:
+        raise SequenceDomainError("seqErr_effectBadValue", effect=f"{key}.id")
+    intensity = _effect_number(f"{key}.intensity", raw.get("intensity", 1.0), 0.0, 1.0)
+    return {"id": look_id, "intensity": intensity}
 
 
 def _clean_curve(key: str, points: Any) -> list[list[float]]:
@@ -319,7 +337,7 @@ def _clean_nested_style(key: str, value: Any) -> dict[str, Any]:
 
 #: effects 里**认得的键** → 怎么清洗。渲染端(render_plan)和预览读的就是这些。
 _EFFECT_CLEANERS: dict[str, Any] = {
-    "filter": _clean_filter,
+    "look": _clean_look,
     "color": _clean_color,
     "fade_in": _clean_fade,
     "fade_out": _clean_fade,
@@ -366,6 +384,31 @@ def set_clip_effects(db: Session, sequence_id: str, op: SetClipEffects) -> Seque
         kind="set_clip_effect",
         payload={"clip_id": clip.id, "effects": effects, "previous": previous},
         summary={"operation": "set_clip_effect", "clip_id": clip.id},
+        actor_id=op.actor_id,
+    )
+    return sequence
+
+
+def patch_clip_effects(db: Session, sequence_id: str, op: PatchClipEffects) -> Sequence:
+    sequence = _require_sequence(db, sequence_id)
+    if not op.clip_ids:
+        raise SequenceDomainError("seqErr_opsEmpty")
+    entries = []
+    for clip_id in dict.fromkeys(op.clip_ids):
+        clip = _require_clip(db, sequence_id, clip_id)
+        previous = dict(clip.effects or {})
+        merged = {key: value for key, value in previous.items() if key not in op.patch}
+        merged.update({key: value for key, value in op.patch.items() if value is not None})
+        entries.append({"clip_id": clip.id, "effects": clean_effects(merged), "previous": previous})
+    #: 每一段都先清洗通过再落:半路一个坏值不该留下改了一半的一组片段。
+    for entry in entries:
+        _require_clip(db, sequence_id, entry["clip_id"]).effects = entry["effects"]
+    _record_operation(
+        db,
+        sequence,
+        kind="patch_clip_effects",
+        payload={"entries": entries},
+        summary={"operation": "patch_clip_effects", "keys": sorted(op.patch), "count": len(entries)},
         actor_id=op.actor_id,
     )
     return sequence

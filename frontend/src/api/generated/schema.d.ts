@@ -2782,6 +2782,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/editing/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Editing Catalog */
+        get: operations["editing_catalog_api_editing_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/luts": {
         parameters: {
             query?: never;
@@ -13925,6 +13942,10 @@ export interface components {
             /** Track Id */
             track_id?: string | null;
         };
+        /** EditingCatalogOut */
+        EditingCatalogOut: {
+            looks: components["schemas"]["LookCatalogOut"];
+        };
         /**
          * EntityCatalogOut
          * @description 资产的词表,按请求方的语言翻好:几种资产、参考图的角度、授权声明的选项、生成时挑图的先后。
@@ -16142,6 +16163,44 @@ export interface components {
              */
             unfinished: "" | "update" | "rollback";
             upstream?: components["schemas"]["LocalServiceUpstreamOut"];
+        };
+        /** LocalizedName */
+        LocalizedName: {
+            /** Zh */
+            zh: string;
+            /** En */
+            en: string;
+        };
+        /** LookCatalogOut */
+        LookCatalogOut: {
+            /** Categories */
+            categories: components["schemas"]["LookCategoryOut"][];
+            /** Looks */
+            looks: components["schemas"]["LookOut"][];
+        };
+        /** LookCategoryOut */
+        LookCategoryOut: {
+            /** Id */
+            id: string;
+            name: components["schemas"]["LocalizedName"];
+        };
+        /** LookOut */
+        LookOut: {
+            /** Id */
+            id: string;
+            /** Category */
+            category: string;
+            name: components["schemas"]["LocalizedName"];
+            /** Grade */
+            grade: {
+                [key: string]: number;
+            };
+            /** Curves */
+            curves: {
+                [key: string]: number[][];
+            };
+            /** Grain */
+            grain: number;
         };
         /** LutOut */
         LutOut: {
@@ -28354,6 +28413,35 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    editing_catalog_api_editing_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditingCatalogOut"];
                 };
             };
             /** @description Validation Error */

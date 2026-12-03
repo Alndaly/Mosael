@@ -7,6 +7,7 @@ import re
 from dataclasses import asdict, dataclass, field, replace
 
 from app.core.i18n import tr
+from app.media.looks import GRADE_FIELDS, apply as apply_look, read_look
 from app.media.scene import subtitle_frames, subtitle_text
 
 """
@@ -132,7 +133,10 @@ class Segment:
     # A video-track clip carries its own audio (like PR/DaVinci) — gain/mute mix it.
     gain: float = 1.0
     muted: bool = False
-    filter: str = ""  # one of FILTER_PRESETS or ""
+    # 滤镜库那一级(ADR 0117 §1),在手动调色之前施加:按强度换算好的滑杆值 / 曲线 / 颗粒。没套滤镜 = 三者皆空。
+    look_grade: tuple[tuple[str, float], ...] = ()
+    look_curves: tuple[tuple[str, str], ...] = ()
+    grain: float = 0.0
     # Manual grade: sorted (name, value) pairs, names from GRADE_FIELDS, values
     # clamped to [-1, 1] (0 entries dropped). Mirrors the predecessor project's color panel.
     grade: tuple[tuple[str, float], ...] = ()
@@ -189,7 +193,9 @@ class OverlayItem:
     transform: Transform = IDENTITY_TRANSFORM
     appearance: ClipAppearance = DEFAULT_APPEARANCE
     speed: float = 1.0
-    filter: str = ""
+    look_grade: tuple[tuple[str, float], ...] = ()
+    look_curves: tuple[tuple[str, str], ...] = ()
+    grain: float = 0.0
     grade: tuple[tuple[str, float], ...] = ()
     curves: tuple[tuple[str, str], ...] = ()
     lut: str = ""
@@ -376,40 +382,6 @@ GAP_EPSILON = 1e-6
 _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
-# Full manual-grade field set, ported from the predecessor project's color panel. All values
-# are normalized to [-1, 1] in clip effects.color; the executor maps them onto
-# the same FFmpeg formulas the old app used (eq/curves/hue/colortemperature/
-# vibrance/colorbalance/unsharp/vignette).
-GRADE_FIELDS = (
-    "exposure",
-    "brightness",
-    "contrast",
-    "gamma",
-    "highlights",
-    "shadows",
-    "whites",
-    "blacks",
-    "temperature",
-    "tint",
-    "saturation",
-    "vibrance",
-    "hue",
-    "fade",
-    "sharpen",
-    "vignette",
-)
-
-
-# Preset name → FFmpeg video filter chain. The plan stores only the name so it
-# stays pure; the executor appends the chain. Keep in sync with the frontend
-# CSS preview approximations.
-FILTER_PRESETS = {
-    "bw": "hue=s=0",
-    "warm": "eq=saturation=1.12:gamma_r=1.06:gamma_b=0.92",
-    "cool": "eq=saturation=1.08:gamma_r=0.94:gamma_b=1.08",
-    "vivid": "eq=saturation=1.35:contrast=1.08",
-    "fade": "eq=saturation=0.78:contrast=0.92:brightness=0.04",
-}
 
 
 X264_PRESETS = frozenset(
@@ -664,16 +636,23 @@ def _clip_timing(clip: dict) -> tuple[float, float]:
 
 def _visual_effects(clip: dict, duration: float, luts: dict[str, str] | None) -> dict:
     effects = clip.get("effects") or {}
-    preset = str(effects.get("filter") or "")
-    if preset and preset not in FILTER_PRESETS:
-        raise RenderPlanError(f"Clip {clip['id']} uses unknown filter preset {preset!r}")
+    try:
+        chosen = read_look(effects.get("look"))
+    except KeyError as exc:
+        raise RenderPlanError(f"Clip {clip['id']} uses an unknown look {exc.args[0]!r}") from None
+    applied = apply_look(*chosen) if chosen else None
     grade = effects.get("color") or {}
     lut_id = str(grade.get("lut") or "")
     lut_key = (luts or {}).get(lut_id, "")
     if lut_id and not lut_key:
         raise RenderPlanError(f"Clip {clip['id']} references an unknown LUT {lut_id!r}")
     fade_in, fade_out = _video_fades(clip, duration)
-    return dict(filter=preset, grade=tuple((name, _grade_value(grade, name)) for name in GRADE_FIELDS if _grade_value(grade, name)),
+    look = dict(
+        look_grade=tuple(sorted((name, value) for name, value in applied.grade.items())) if applied else (),
+        look_curves=_curve_specs({channel: list(points) for channel, points in applied.curves.items()}) if applied else (),
+        grain=applied.grain if applied else 0.0,
+    )
+    return dict(**look, grade=tuple((name, _grade_value(grade, name)) for name in GRADE_FIELDS if _grade_value(grade, name)),
                 curves=_curve_specs(grade.get("curves")), lut=lut_key,
                 video_fade_in=fade_in, video_fade_out=fade_out)
 

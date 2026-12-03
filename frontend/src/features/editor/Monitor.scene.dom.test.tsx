@@ -15,6 +15,8 @@ const seen = vi.hoisted(() => ({
   overlay: null as null | { onChange: (tf: unknown) => void; onCommit: (tf: unknown) => void },
 }));
 
+import { WithQueryClient } from "@/test/queryClient";
+
 vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key }));
 vi.mock("@/features/editor/playback/CanvasCompositor", () => ({
   CanvasCompositor: ({ layers }: { layers: SeenLayer[] }) => {
@@ -51,7 +53,7 @@ const assets = [{ id: "img", kind: "image", name: "still", media_info: {} }] as 
 
 function renderMonitor(tracks: Track[], fps = 30, props: Partial<React.ComponentProps<typeof Monitor>> = {}) {
   const sequence = { id: "s", name: "S", width: 1920, height: 1080, fps, tracks, reframe: {}, subtitle_style: {} } as unknown as Sequence;
-  return render(<Monitor sequence={sequence} assets={assets} {...props} />);
+  return render(<Monitor sequence={sequence} assets={assets} {...props} />, { wrapper: WithQueryClient });
 }
 
 beforeEach(() => {

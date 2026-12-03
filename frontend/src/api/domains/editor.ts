@@ -564,6 +564,15 @@ export function exportSequence(sequenceId: string, params?: ExportParams): Promi
 
 export type Lut = components["schemas"]["LutOut"];
 
+/** 剪辑的样式目录(ADR 0117):滤镜库。目录住在后端,预览 / 检查器 / 导出 / 智能体读同一份。 */
+export type EditingCatalog = components["schemas"]["EditingCatalogOut"];
+export type LookCatalog = components["schemas"]["LookCatalogOut"];
+export type Look = components["schemas"]["LookOut"];
+
+export function getEditingCatalog(): Promise<EditingCatalog> {
+  return api<EditingCatalog>("/api/editing/catalog");
+}
+
 export function listLuts(workspaceId: string): Promise<Lut[]> {
   return api<Lut[]>(`/api/luts?workspace_id=${workspaceId}`);
 }

@@ -117,7 +117,9 @@ def test_字幕样式里的非有限数回落默认_而不是钳到上限(timeli
         {"color": [1, 2]},
         {"color": {"brightness": "x"}},
         {"color": {"curves": {"luma": [[0, 0, 0]]}}},
-        {"filter": "nope"},
+        {"look": {"id": "nope"}},
+        {"look": {"id": "bw", "intensity": "strong"}},
+        {"look": "bw"},
         {"gain_keyframes": [{"t": 0}]},
         {"appearance": "round"},
     ],
@@ -140,7 +142,7 @@ def test_特效清洗_钳范围_丢掉不认得的键_认得的原样留下(time
         "gain_keyframes": [{"t": 1, "gain": 9}, {"t": -1, "gain": 0.5}],
         "text_style": {"font_size": 60, "color": "#ff0000"},
         "pip": {"x": 0.1},
-        "filter": "bw",
+        "look": {"id": "bw", "intensity": 1.0},
     }
     state = client.patch(f"/api/sequences/{seq}/clips/{clip}/effects", json={"effects": effects}).json()
     stored = next(t for t in state["tracks"] if t["kind"] == "video")["clips"][0]["effects"]
@@ -150,6 +152,6 @@ def test_特效清洗_钳范围_丢掉不认得的键_认得的原样留下(time
         "color": {"brightness": 1.0, "curves": {"luma": [[0.0, 0.1], [1.0, 1.0]]}},
         "gain_keyframes": [{"t": 0.0, "gain": 0.5}, {"t": 1.0, "gain": 4.0}],
         "text_style": {"font_size": 60, "color": "#ff0000"},
-        "filter": "bw",
+        "look": {"id": "bw", "intensity": 1.0},
     }
     assert all(math.isfinite(v) for v in (stored["fade_in"], stored["video_fade_out"]))

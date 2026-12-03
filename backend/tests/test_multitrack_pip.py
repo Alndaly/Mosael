@@ -422,7 +422,7 @@ def test_real_upper_video_speed_filter_and_fade(tmp_path):
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=red:s=64x64:r=20:d=2", "-f", "lavfi", "-i", "color=blue:s=64x64:r=20:d=2", "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0", str(upper)], check=True, timeout=30)
     plan = build_render_plan(sequence_id="s", revision=1, width=64, height=64, fps=20,
         clips=[{"id": "base", "asset_id": "base", "timeline_start": 0, "src_in": 0, "src_out": 4}],
-        overlay_clips=[{"id": "upper", "asset_id": "upper", "timeline_start": 1, "src_in": 0, "src_out": 4, "speed": 2, "effects": {"filter": "bw", "video_fade_out": 0.5}}],
+        overlay_clips=[{"id": "upper", "asset_id": "upper", "timeline_start": 1, "src_in": 0, "src_out": 4, "speed": 2, "effects": {"look": {"id": "bw", "intensity": 1.0}, "video_fade_out": 0.5}}],
         assets={"base": {"file_key": "base.mp4"}, "upper": {"file_key": "upper.mp4"}})
     subprocess.run(build_ffmpeg_command(plan, lambda key: tmp_path / key, output, force_software=True), check=True, capture_output=True, timeout=30)
     def rgb(at):

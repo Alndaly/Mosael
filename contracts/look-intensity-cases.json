@@ -1,0 +1,133 @@
+{
+  "description": "滤镜库的强度换算(ADR 0117 §1):滑杆值 × k,曲线点向对角线插值 y' = x + (y − x)·k,颗粒 × k。后端 app/media/looks.apply 与前端 features/editor/looks.applyLook 跑同一份语料。目录取自 backend/app/media/catalog/looks.json,改了目录里这几条要重新生成。",
+  "cases": [
+    {
+      "look": "vivid",
+      "intensity": 1.0,
+      "expect": {
+        "grade": {
+          "saturation": 0.3,
+          "vibrance": 0.35,
+          "contrast": 0.12
+        },
+        "curves": {},
+        "grain": 0.0
+      }
+    },
+    {
+      "look": "film-kodak",
+      "intensity": 0.5,
+      "expect": {
+        "grade": {
+          "temperature": 0.075,
+          "contrast": 0.05,
+          "saturation": 0.025,
+          "fade": 0.05
+        },
+        "curves": {
+          "r": [
+            [
+              0.0,
+              0.015
+            ],
+            [
+              0.5,
+              0.515
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ],
+          "b": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.5,
+              0.485
+            ],
+            [
+              1.0,
+              0.98
+            ]
+          ]
+        },
+        "grain": 0.175
+      }
+    },
+    {
+      "look": "cine-teal-orange",
+      "intensity": 0.25,
+      "expect": {
+        "grade": {
+          "saturation": 0.025,
+          "contrast": 0.0375
+        },
+        "curves": {
+          "r": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.25,
+              0.24
+            ],
+            [
+              0.75,
+              0.765
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ],
+          "b": [
+            [
+              0.0,
+              0.015
+            ],
+            [
+              0.25,
+              0.2625
+            ],
+            [
+              0.75,
+              0.7375
+            ],
+            [
+              1.0,
+              0.985
+            ]
+          ]
+        },
+        "grain": 0.0
+      }
+    },
+    {
+      "look": "bw-soft",
+      "intensity": 0.0,
+      "expect": {
+        "grade": {},
+        "curves": {},
+        "grain": 0.0
+      }
+    },
+    {
+      "look": "retro-sepia",
+      "intensity": 0.8,
+      "expect": {
+        "grade": {
+          "saturation": -0.6,
+          "temperature": 0.36,
+          "fade": 0.16,
+          "vignette": 0.32
+        },
+        "curves": {},
+        "grain": 0.4
+      }
+    }
+  ]
+}

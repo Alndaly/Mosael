@@ -32,7 +32,7 @@ def _audio_clips(state: dict) -> list[dict]:
 def test_分离出的音频带着淡入淡出和音量曲线_画面那一侧的留在视频上() -> None:
     client, _ws, seq, clip = _setup()
     effects = {"fade_in": 1.5, "fade_out": 2.0, "gain_keyframes": [{"t": 0, "gain": 0}, {"t": 1, "gain": 1}],
-               "video_fade_in": 1.0, "filter": "bw"}
+               "video_fade_in": 1.0, "look": {"id": "bw", "intensity": 1.0}}
     assert client.patch(f"/api/sequences/{seq}/clips/{clip}/effects", json={"effects": effects}).status_code == 200
     state = client.post(f"/api/sequences/{seq}/clips/{clip}/detach-audio").json()
     (audio,) = _audio_clips(state)

@@ -7,7 +7,9 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Slider } from "@/components/ui/slider";
 import { Hint } from "@/components/ui/tooltip";
 import { clipEnd, formatFrameTimecode, frameAt, frameTime, sequenceDuration, snapToFrame } from "@/domain/timeline/geometry";
-import { CURVES_FILTER_ID, colorCurvesTables, type ColorCurves } from "@/features/editor/colorCurves";
+import { computeFilters, type ClipEffects } from "@/features/editor/monitorFilters";
+import { useLookCatalog } from "@/features/editor/looks";
+import { FilmGrain } from "@/features/editor/FilmGrain";
 import { CanvasCompositor, type CompositorLayer } from "@/features/editor/playback/CanvasCompositor";
 import { sceneLayersAt } from "@/features/editor/playback/sceneModel";
 import { WebAudioMixer } from "@/features/editor/playback/WebAudioMixer";
@@ -42,15 +44,6 @@ function prewarmHorizon(asset: Asset | undefined): number {
   const duration = Number((asset?.media_info as { duration?: number } | undefined)?.duration) || 0;
   return PREWARM_BASE_SEC + Math.min(PREWARM_EXTRA_SEC_PER_HOUR, (duration / 3600) * PREWARM_EXTRA_SEC_PER_HOUR);
 }
-/** CSS approximations of the backend FFmpeg filter presets (render_plan.FILTER_PRESETS). */
-const FILTER_CSS: Record<string, string> = {
-  bw: "grayscale(1)",
-  warm: "sepia(0.22) saturate(1.15)",
-  cool: "hue-rotate(-8deg) saturate(1.1) brightness(1.02)",
-  vivid: "saturate(1.4) contrast(1.06)",
-  fade: "saturate(0.75) contrast(0.9) brightness(1.05)",
-};
-
 export function Monitor({
   sequence,
   subtitleStyleOverride,
@@ -205,35 +198,12 @@ export function Monitor({
     () => stackedSubtitleText(subtitleClips.filter((clip) => presentIds.has(clip.id)), subtitleLanes),
     [subtitleClips, subtitleLanes, presentIds],
   );
-  const activeEffects = (activeClip?.effects ?? {}) as {
-    filter?: string;
-    color?: Record<string, number> & { curves?: ColorCurves };
-  };
-  const { vignette, curveTables } = React.useMemo(() => {
-    const parts: string[] = [];
-    const preset = FILTER_CSS[String(activeEffects.filter ?? "")];
-    if (preset) parts.push(preset);
-    const grade = activeEffects.color ?? {};
-    const v = (key: string) => Math.max(-1, Math.min(1, Number(grade[key]) || 0));
-    // CSS 近似导出端的 FFmpeg 公式(色阶曲线/锐化无法用 CSS 表达,仅导出生效)。
-    const brightFactor = (1 + v("brightness")) * (1 + v("exposure") / 2);
-    if (Math.abs(brightFactor - 1) > 0.005) parts.push(`brightness(${brightFactor.toFixed(3)})`);
-    if (v("contrast")) parts.push(`contrast(${(1 + v("contrast") * 0.6).toFixed(3)})`);
-    if (v("gamma")) parts.push(`brightness(${(1 + v("gamma") * 0.25).toFixed(3)})`);
-    const sat = 1 + v("saturation") + v("vibrance") * 0.5;
-    if (Math.abs(sat - 1) > 0.005) parts.push(`saturate(${Math.max(0, sat).toFixed(3)})`);
-    if (v("hue")) parts.push(`hue-rotate(${(v("hue") * 180).toFixed(1)}deg)`);
-    const w = v("temperature");
-    if (w > 0) parts.push(`sepia(${(w * 0.25).toFixed(3)})`);
-    else if (w < 0) parts.push(`hue-rotate(${(w * 12).toFixed(1)}deg) saturate(${(1 - w * 0.08).toFixed(3)})`);
-    if (v("tint")) parts.push(`hue-rotate(${(v("tint") * -8).toFixed(1)}deg)`);
-    const fadeAmount = Math.max(0, v("fade"));
-    if (fadeAmount) parts.push(`contrast(${(1 - fadeAmount * 0.25).toFixed(3)}) brightness(${(1 + fadeAmount * 0.08).toFixed(3)})`);
-    // 色调曲线无法用 CSS filter 函数表达 → 引用一次性渲染的 SVG feComponentTransfer 滤镜精确查表。
-    const tables = colorCurvesTables(grade.curves);
-    if (tables) parts.push(`url(#${CURVES_FILTER_ID})`);
-    return { cssFilter: parts.join(" "), vignette: Math.max(0, v("vignette")), curveTables: tables };
-  }, [activeEffects.filter, activeEffects.color]);
+  //: 画面上面的两层(暗角、胶片颗粒)按当前片段算 —— 调色和曲线本身在合成器里逐片段施加(CanvasCompositor)。
+  const lookCatalog = useLookCatalog();
+  const { vignette, grain } = React.useMemo(
+    () => computeFilters((activeClip?.effects ?? {}) as ClipEffects, lookCatalog),
+    [activeClip?.effects, lookCatalog],
+  );
   
   // 画面引擎:WebCodecs 解代理 → 一张 canvas 合成全部活跃视频/图片片段。没有第二条路。
   const webCodecsOk = compositorSupported();
@@ -413,18 +383,6 @@ export function Monitor({
           曾经还有一条「每个活跃音频片段一个 <audio>」的元素路,随画面元素路一并删除——
           两条路并存时混音器与 <video> 会各放一遍,所以引擎选择必须是唯一且稳定的一个。 */}
       <WebAudioMixer sources={audioSources} totalDuration={totalDuration} />
-      {/* 曲线预览滤镜:逐通道 feComponentTransfer 查表,cssFilter 里以 url(#id) 引用。 */}
-      {curveTables && (
-        <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden>
-          <filter id={CURVES_FILTER_ID} colorInterpolationFilters="sRGB">
-            <feComponentTransfer>
-              <feFuncR type="table" tableValues={curveTables.r} />
-              <feFuncG type="table" tableValues={curveTables.g} />
-              <feFuncB type="table" tableValues={curveTables.b} />
-            </feComponentTransfer>
-          </filter>
-        </svg>
-      )}
       <div className="grid min-h-0 place-items-center p-3 [container-type:size]">
         <div className="relative aspect-video max-h-full max-w-full overflow-hidden rounded-sm bg-black [container-type:inline-size] w-[min(100cqw,calc(100cqh*var(--frame-ar,1.7778)))] [:fullscreen_&]:rounded-none" ref={stageRef} onClick={onFrameClick} style={frameStyle}>
           {/* fillMode=blur 的模糊背景由 paintScene 直接画在同一张 canvas 上(见 scenePaint),
@@ -470,6 +428,7 @@ export function Monitor({
               style={{ boxShadow: `inset 0 0 ${60 + vignette * 120}px ${vignette * 60}px rgba(0,0,0,${0.35 + vignette * 0.4})` }}
             />
           )}
+          {grain > 0 && <FilmGrain amount={grain} />}
           {activeSubtitleText && (
             // 定位(left/top/bottom/transform)全部来自 subtitleCss 的行内样式,类里不要再写
             // 定位类:Tailwind v4 的 -translate-x-1/2 编译成独立的 translate 属性,会和行内

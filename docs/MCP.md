@@ -326,7 +326,7 @@ plain-text notice that says which switches to flip — it does not fail silently
 
 <!-- BEGIN generated: timeline-ops -->
 
-`edit_timeline` 认 **27** 种算子(`?` 是可选参数;`*` 是默认带上同一链接组的片段,`linked: false` 只动点名的这一段):
+`edit_timeline` 认 **29** 种算子(`?` 是可选参数;`*` 是默认带上同一链接组的片段,`linked: false` 只动点名的这一段):
 
 - `insert_clip(track_id, asset_id, timeline_start, src_out, src_in?, ripple?, speed?)`
 - `move_clip*(clip_id, timeline_start, track_id?, ripple?)`
@@ -344,6 +344,8 @@ plain-text notice that says which switches to flip — it does not fail silently
 - `detach_clip_audio(clip_id)`
 - `replace_clip_media(clip_ids, asset_id) — keeps position, length and settings`
 - `set_clip_effects(clip_id, effects)`
+- `apply_look(clip_ids, look, intensity?) — filter library; look ids — basic: vivid, warm, cool, fade, clear; portrait: portrait-soft, portrait-fair, portrait-rosy; landscape: landscape-vivid, landscape-sky, landscape-golden; food: food-fresh, food-warm; film: film-kodak, film-fuji, film-portra; retro: retro-70s, retro-sepia, retro-hk; cinematic: cinematic, cine-teal-orange, cine-dark, cine-bleach; japanese: jp-airy, jp-mint, jp-forest; moody: moody-blue, moody-matte, moody-night; mono: bw, bw-high, bw-soft`
+- `clear_look(clip_ids) — removes the filter-library look; the clip's own grade stays`
 - `set_clip_transform(clip_id, transform) — scale/x/y/rotation/opacity`
 - `set_clip_speed*(clip_id, speed, ripple?) — 0.25–4; ripple: later clips follow`
 - `set_clip_gain(clip_id, gain?, muted?) — omitted = unchanged`

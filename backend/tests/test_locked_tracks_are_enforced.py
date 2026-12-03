@@ -51,7 +51,7 @@ def test_剪辑页的每种改法在锁定轨上都被拒_片段原样不动(loc
         client.post(f"/api/sequences/{seq}/clips/{clip}/split", json={"src_time": 5}),
         client.post(f"/api/sequences/{seq}/clips/{clip}/cut-range", json={"src_start": 2, "src_end": 3}),
         client.patch(f"/api/sequences/{seq}/clips/{clip}/gain", json={"gain": 0.2, "muted": True}),
-        client.patch(f"/api/sequences/{seq}/clips/{clip}/effects", json={"effects": {"filter": "bw"}}),
+        client.patch(f"/api/sequences/{seq}/clips/{clip}/effects", json={"effects": {"look": {"id": "bw", "intensity": 1.0}}}),
         client.post(f"/api/sequences/{seq}/clips/{clip}/detach-audio"),
         client.delete(f"/api/sequences/{seq}/clips/{clip}"),
         client.delete(f"/api/sequences/{seq}/clips/{clip}/ripple"),

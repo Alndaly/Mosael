@@ -1,5 +1,5 @@
 {
-  "version": 52,
+  "version": 53,
   "steps": [
     "migrate-agent-questions-feishu-message-id",
     "migrate-agent-sessions-plan-id",
@@ -10,6 +10,7 @@
     "migrate-bound-profiles-use-the-account-partition",
     "migrate-browser-profiles-pin-identity",
     "migrate-character-voices-become-voice-refs",
+    "migrate-clip-filter-becomes-look",
     "migrate-cloud-login-keeps-a-device-token",
     "migrate-dub-lines-use-the-voice-ref-identity",
     "migrate-jobs-list-recent-index",

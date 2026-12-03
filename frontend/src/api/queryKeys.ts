@@ -24,6 +24,11 @@ import type { AssetQuery } from "@/api/domains/assets";
  */
 
 /** 素材:按工作区,可选按项目细分。 */
+/** 剪辑的样式目录(ADR 0117):随后端版本走,一次会话里不变。 */
+export const editingKeys = {
+  catalog: () => ["editing-catalog"] as const,
+};
+
 export const assetKeys = {
   /** 失效用:这个工作区下的所有素材缓存(含按项目细分的那些)。 */
   all: (workspaceId: string) => ["assets", workspaceId] as const,
@@ -399,6 +404,7 @@ export const QUERY_FAMILIES = [
   "comments",
   "confirmations",
   "denoise-engines",
+  "editing-catalog",
   "entities",
   "entity-voice-engines",
   "f5-models",

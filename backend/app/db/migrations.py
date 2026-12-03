@@ -992,6 +992,45 @@ def _create_current_schema() -> None:
         index.create(engine, checkfirst=True)
 
 
+#: 滤镜库之前的 5 个字符串预设(`effects.filter`),在滤镜库里是同名条目(ADR 0117 §1)。
+_LEGACY_FILTER_PRESETS = frozenset({"bw", "warm", "cool", "vivid", "fade"})
+
+
+def _filter_becomes_look(node: Any) -> bool:
+    """递归把 `{"filter": "<旧预设>"}` 换成 `{"look": {"id": …, "intensity": 1}}`;空字符串的 filter 直接去掉。改了返回 True。"""
+    changed = False
+    if isinstance(node, dict):
+        value = node.get("filter")
+        if isinstance(value, str) and (value in _LEGACY_FILTER_PRESETS or value == ""):
+            node.pop("filter")
+            if value:
+                node.setdefault("look", {"id": value, "intensity": 1.0})
+            changed = True
+        for child in node.values():
+            changed = _filter_becomes_look(child) or changed
+    elif isinstance(node, list):
+        for child in node:
+            changed = _filter_becomes_look(child) or changed
+    return changed
+
+
+def _migrate_clip_filter_becomes_look() -> None:
+    """片段的旧滤镜预设 `effects.filter` → 滤镜库 `effects.look`(ADR 0117 §1),连同撤销记录里存的片段副本一起改 ——
+    不改的话,撤销一步就把读不到的旧键写回片段。幂等:已经没有旧键的行跳过。"""
+    with engine.begin() as conn:
+        tables = {row[0] for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))}
+        for table, column in (("clips", "effects"), ("sequence_operations", "payload")):
+            if table not in tables:
+                continue
+            for row_id, raw in conn.execute(
+                text(f"SELECT id, {column} FROM {table} WHERE {column} LIKE '%\"filter\"%'")
+            ).fetchall():
+                value = _json_value(raw)
+                if _filter_becomes_look(value):
+                    conn.execute(text(f"UPDATE {table} SET {column} = :value WHERE id = :id"),
+                                 {"value": json.dumps(value, ensure_ascii=False), "id": row_id})
+
+
 def _steps(phase: MigrationPhase, *operations: Any) -> tuple[MigrationStep, ...]:
     """Give private Python operations stable, log-friendly migration identities.
 
@@ -1068,6 +1107,8 @@ def migration_plan() -> MigrationPlan:
             _migrate_bound_profiles_use_the_account_partition,
             # ADR 0091:「这一镜的机位」统一叫 shot_angle(3D 场景的镜头、生成记录)。
             _migrate_shot_angle_replaces_camera_angle,
+            # ADR 0117:片段的旧滤镜预设换成滤镜库。
+            _migrate_clip_filter_becomes_look,
         ),
         *_recurring(
             MigrationPhase.AFTER_SCHEMA,

@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from app.core.i18n import fragment
 from app.db.models import Sequence, SequenceOperation, User
 from app.domain.sequences._timeline import _require_sequence
-from app.domain.sequences.clip_properties import SetClipEffects, SetClipGain, SetClipTransform
+from app.domain.sequences.clip_properties import PatchClipEffects, SetClipEffects, SetClipGain, SetClipTransform
 from app.domain.sequences.errors import SequenceDomainError, SequenceRevisionConflict
 from app.domain.sequences.media_swap import ReplaceClipMedia
 from app.domain.sequences.text import SetClipText, SetClipTextsBatch, SetSubtitleStyle
@@ -41,6 +41,7 @@ from app.domain.sequences.tracks import SetTrackState
 COORDINATE_FREE_REQUESTS: dict[type, str] = {
     SetClipGain: "set_clip_gain",
     SetClipEffects: "set_clip_effect",
+    PatchClipEffects: "patch_clip_effects",
     SetClipTransform: "set_clip_transform",
     SetClipText: "set_clip_text",
     SetClipTextsBatch: "set_clip_texts_batch",

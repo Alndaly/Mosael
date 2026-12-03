@@ -6924,6 +6924,37 @@
         }
       }
     },
+    "/api/editing/catalog": {
+      "get": {
+        "tags": [
+          "editing"
+        ],
+        "summary": "Editing Catalog",
+        "operationId": "editing_catalog_api_editing_catalog_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditingCatalogOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/luts": {
       "get": {
         "tags": [
@@ -36464,6 +36495,18 @@
         "title": "DuplicateClipsRequest",
         "description": "复制几段片段(复制粘贴、Alt 拖复制):位置之外的一切照原样,放下是覆盖,整批一步撤销。"
       },
+      "EditingCatalogOut": {
+        "properties": {
+          "looks": {
+            "$ref": "#/components/schemas/LookCatalogOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "looks"
+        ],
+        "title": "EditingCatalogOut"
+      },
       "EntityCatalogOut": {
         "properties": {
           "kinds": {
@@ -40437,6 +40480,114 @@
         "type": "object",
         "title": "LocalServiceVersionsOut",
         "description": "让 Mosael 装的那一份:装着哪个版本、内置表最新是哪个、上游最新是哪个、能更新到哪个(没有是空串)、能回到哪个\n(没有是空串)、有没有被打断没做完的(`update` 更新换到一半、`rollback` 回退时依赖还没装回去 —— 这时要先「换回」\n`previous`)。"
+      },
+      "LocalizedName": {
+        "properties": {
+          "zh": {
+            "type": "string",
+            "title": "Zh"
+          },
+          "en": {
+            "type": "string",
+            "title": "En"
+          }
+        },
+        "type": "object",
+        "required": [
+          "zh",
+          "en"
+        ],
+        "title": "LocalizedName"
+      },
+      "LookCatalogOut": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/LookCategoryOut"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "looks": {
+            "items": {
+              "$ref": "#/components/schemas/LookOut"
+            },
+            "type": "array",
+            "title": "Looks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "categories",
+          "looks"
+        ],
+        "title": "LookCatalogOut"
+      },
+      "LookCategoryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "$ref": "#/components/schemas/LocalizedName"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "LookCategoryOut"
+      },
+      "LookOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "name": {
+            "$ref": "#/components/schemas/LocalizedName"
+          },
+          "grade": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Grade"
+          },
+          "curves": {
+            "additionalProperties": {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Curves"
+          },
+          "grain": {
+            "type": "number",
+            "title": "Grain"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "category",
+          "name",
+          "grade",
+          "curves",
+          "grain"
+        ],
+        "title": "LookOut"
       },
       "LutOut": {
         "properties": {

@@ -89,7 +89,7 @@ const NATIVE_STOCK: Record<string, number> = {
   "features/editor/ClipAppearancePanel.tsx": 2,
   "features/editor/CurveEditor.tsx": 2,
   "features/editor/EditorView.tsx": 1,
-  "features/editor/Inspector.tsx": 11,
+  "features/editor/Inspector.tsx": 9,
   "features/editor/MediaPool.tsx": 1,
   "features/editor/Monitor.tsx": 1,
   "features/editor/SequenceSettings.tsx": 2,

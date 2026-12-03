@@ -1,0 +1,132 @@
+# 0117 — 剪辑补强:滤镜库、艺术字(任意位置 + 动效)、网络素材;三样都给智能体用
+
+- 状态:已采纳 —— 2026-12-03(维护者:「当前剪辑相关能力还是比较简单……请你补充,注意要让智能体也能接入」)
+- 日期:2026-12-03
+- 相关:ADR 0015(参数由 Adapter 说)、ADR 0026(效果词表)、`backend/app/media/render_plan.py` / `render_executor.py` /
+  `text_render.py`、`frontend/src/features/editor/{monitorFilters,textStyle,subtitleStyle,keyframes}.ts`、
+  `backend/app/domain/sequences/{operations,clip_properties}.py`、`backend/app/agent_tools/media.py`
+
+## 背景
+
+维护者:剪辑能力偏简单 —— 滤镜不够(参考剪映、Fotogear);字幕只能是底部那种固定的,剪映支持艺术字体、放在任意位置、
+甚至给字加动效;还要能自己上网找合适的素材。三样都要让智能体也能用。
+
+现状(2026-12-03 读代码):
+
+| 能力 | 有的 | 缺的 |
+| --- | --- | --- |
+| 滤镜 | 5 个预设(`bw/warm/cool/vivid/fade`,一串 ffmpeg `eq`)+ 16 个调色滑杆 + 曲线 + LUT;预览是 CSS 近似 | 风格化的「滤镜库」(分类、几十个、带强度);胶片颗粒这类画面特效;预设和预览是**两份手写**(`FILTER_PRESETS` ⇄ `FILTER_CSS`) |
+| 花字 | 视频轨上的文字元素:字体 / 颜色 / 描边 / 阴影 / 粗斜体 / 对齐,`transform` 任意定位 + 线性关键帧;导出走无头 Chromium 按预览 CSS 渲 PNG(`text_render`) | 渐变字、底框、字间距、彩色阴影;花字模板库只有 5 个;**入场 / 出场 / 循环动效**;PNG 的 CSS 在 Python 里又抄了一份(`_huazi_style_css` ⇄ `textStyleCss`,靠契约语料对齐) |
+| 字幕 | 序列级一套样式,位置只有 上 / 中 / 下 + 偏移 | 任意位置;和花字同一套艺术外观;逐条动效 |
+| 网络素材 | 网页搜索(DuckDuckGo)、从链接下载视频(yt-dlp) | 按关键词搜**可商用**的图片 / 视频 / 音乐,预览、带署名导入 |
+| 智能体 | `edit_timeline` 的 `set_clip_effects(clip_id, effects)`(不透明的 JSON,模型不知道能填什么)、`insert_text_clip`(只会插字幕) | 知道有哪些滤镜 / 花字模板 / 动效;插花字;套滤镜;搜素材、导素材 |
+
+## 决策
+
+### 0. 原则:一份目录,三处读
+
+滤镜、花字模板、文字动效都是**数据**,目录住在后端包里(`backend/app/media/catalog/looks.json` 等,随应用一起打包),经
+`GET /api/editing/catalog` 下发;后端渲染、前端预览与检查器、智能体工具说明读的是同一份,不再各写一份再靠测试对齐。
+界面和智能体都只用 id 引用目录里的条目,改一条外观 = 改目录一处。`contracts/` 下只放两端都要实现的**换算**的测试语料
+(强度换算、动效烘焙),不放目录本身 —— `contracts/` 不随应用打包,运行时读不到。
+
+### 1. 滤镜库(`backend/app/media/catalog/looks.json`)
+
+- 一条滤镜 =「一组调色参数」:`grade`(就是现有 `GRADE_FIELDS` 那 16 个,[-1, 1])+ 可选 `curves`(Luma/R/G/B)+ 可选画面特效
+  `grain`(胶片颗粒,0..1)。**不引入新的调色原语**:渲染端已经会把这些编成 ffmpeg(`eq/curves/colortemperature/…/vignette`),
+  预览端已经会把它们近似成 CSS / SVG。新滤镜只是这些旋钮的一组取值,所以预览和成片天然同源。
+- 分类和剪映对齐:常用、人像、风景、美食、胶片、复古、电影、日系、暗调、黑白;首批 32 条。原来的 5 个字符串预设和前端的
+  6 个「风格预设」(`colorPresets.ts`,套用时直接覆盖片段的手动调色)并成目录里的同名条目,不再有 `FILTER_PRESETS` /
+  `FILTER_CSS` / `COLOR_PRESETS` 三份手写表。强度换算由 `contracts/look-intensity-cases.json` 钉住两端。
+- 片段上:`effects.look = {id, intensity}`(强度 0..1,缺省 1)。强度按线性缩放:`grade × k`,曲线点向对角线插值
+  `y' = x + (y − x)·k`,颗粒 `× k`。滤镜在片段**自己的手动调色之前**施加(先套风格,再微调),和剪映一致。
+- `effects.filter`(旧的字符串预设)**迁移掉**:`{filter: "warm"}` → `{look: {id: "warm", intensity: 1}}`,不留读旧键的分支。
+
+### 2. 艺术字:外观、模板、动效(花字与字幕共用)
+
+**外观(`TextLook`)**:花字的 `text_style` 扩成一份「文字外观」,字幕的序列样式也用它(见 §3):
+现有字段 + 填充 `fill`(纯色 / 线性渐变两色 + 角度)、底框 `box`(颜色、不透明度、圆角、内边距)、字间距 `letter_spacing`、
+阴影颜色 `shadow_color`。
+
+**一份 CSS 生成器**:外观 → CSS 只在前端写一次(`textLookCss`)。导出用的 PNG 渲染不再在 Python 里拼 CSS:
+前端多一个构建入口 `text-raster.html`,把同一个函数挂到 `window.mosaelText.render(spec)`;`TextRasterizer` 打开这个页、
+传规格、截图。Python 那两份 `_huazi_style_css` / `_subtitle_style_css` 删掉。libass 回落(机器上没有 Chromium 时)只保留
+基础字段(颜色、描边、阴影、粗斜体、字号),新外观在回落里退化为纯色字 —— 回落本来就是「能出片」的兜底,不是第二条一等路径。
+
+**模板(目录下的 `text_presets.json`)**:一条模板 = 一份外观(不含字体、字号,方便套在任何字体上),首批约 16 个
+(描边、综艺黄、糖果、霓虹、渐变、标签底框、电影字幕……)。
+
+**动效(目录下的 `text_animations.json`)**:入场 / 出场 / 循环三类,每条是**归一化时间上的关键帧**(scale / x / y / opacity /
+rotation 的偏移或倍数)+ 默认时长。片段上 `effects.text_animation = {in?: {id, duration}, out?: {id, duration}, loop?: {id}}`。
+- 预览和导出都把动效**烘焙**进片段已有的关键帧轨:在动效窗口里按固定步长采样「用户关键帧 ∘ 动效」得到一条新轨,再交给
+  现有的插值 / ffmpeg 表达式编译。不改执行器,不新增第二套动画管线;烘焙函数两端各一份,由
+  `contracts/text-animation-cases.json` 钉住同一组采样值。
+- **打字机**(逐字出现)不是变换能表达的:导出时把这一条拆成 N 个前缀文字元素、各占一段时间窗(PNG 逐个渲),预览按进度截前缀。
+  同一套拆法写在契约里。
+
+### 3. 字幕:任意位置 + 艺术外观 + 逐条动效
+
+- 序列字幕样式 `subtitle_style` 的外观部分换成 `TextLook`(和花字同一个生成器),位置从「上 / 中 / 下 + 偏移」换成**锚点坐标**
+  `x / y`(和 `transform` 同一套半帧单位),在监视器上可直接拖动;旧的 `position/offset` 由迁移换算成坐标。
+- `subtitle_style.animation` 给每条字幕同一套入场 / 出场动效(打字机也可用)。
+- 单条字幕要单独的样子 → 一键「转成花字」(已有的文字元素),不在字幕轨上再加一层逐条样式。
+
+### 4. 网络素材(`backend/app/domain/stock/`)
+
+- `StockProvider` 适配器:`search(query, kind, page, orientation) → [StockItem]`、`resolve(item_id) → 下载地址 + 署名`。
+  `StockItem` 统一字段:id、provider、kind(image / video / audio)、标题、缩略图、预览地址、宽高 / 时长、作者、来源页、许可。
+- 首批三家:**Openverse**(CC 图片与音频,无需钥匙,开箱即用)、**Pexels**(图片 + 视频,免费钥匙)、**Pixabay**(图片 + 视频 + 音乐,
+  免费钥匙)。钥匙存在「设置 → 网络素材」,和其他供应商钥匙同一套加密存储;没配钥匙的那家在界面上说明怎么申请,不报错。
+- 导入 = 现有的「从链接导入」下载链路 + 一条素材来源记录(`source = "stock"`,署名、许可、来源页写进 `media_info.stock`),
+  导出时可据此生成署名清单。
+- 界面:素材面板多一个「网络素材」页:搜索框 + 种类 + 横竖 → 网格(悬停预览视频)→ 导入 / 直接拖到时间线。
+
+### 5. 智能体
+
+- `edit_timeline` 新增算子:
+  - `apply_look(clip_ids, look, intensity?)`、`clear_look(clip_ids)`;
+  - `insert_title(track_id, text, timeline_start, duration, x?, y?, preset?, style?, animation?)` —— 插花字(视频轨文字元素);
+  - `set_text_style(clip_ids, preset?, style?)`、`set_text_animation(clip_ids, in?, out?, loop?)`;
+  - `set_subtitle_style` 接受 `TextLook` 字段、`x / y` 与 `animation`。
+  算子说明从入参模型生成(现状),**可选的 id 列表从目录生成**,模型看到的就是界面里那些名字。
+- 新工具:`search_stock_media(query, kind?, orientation?, provider?)`(只读,直接跑)、
+  `import_stock_media(provider, item_id, project_id?)`(写素材库,和 `import_media_from_url` 同一档:直接跑,返回任务)。
+  提示词里写明:要配图 / 空镜 / 配乐又没有现成素材时,先搜、挑合适的再导,导入后用 `insert_clip` 放进时间线。
+
+### 6. 对照一份外部口播剪辑流程的补充(维护者 2026-12-03 提供)
+
+维护者贴了一份用别的智能体剪工厂口播的过程(美颜 → 滤镜 → 素材 → 字幕 → 声音 → 导出自检)。对照 Mosael 已有的:
+口误识别(`transcripts/fillers`)、收紧停顿(工作流 `tighten_pauses`)、响度测量(`media/loudness`)、降噪、配乐生成都有;
+上面 §1–§5 覆盖了滤镜、字卡、动效、素材。还缺、值得补的:
+
+- **人像美颜(局部)**:只在人脸肤色区域磨皮 / 提亮,不动五官。做成和降噪同一种「派生素材」任务(`beautify_video`):
+  人脸关键点检测(MediaPipe Face Landmarker,比 Haar 稳)→ 脸部多边形 ∩ 肤色范围 → 羽化蒙版 → 边缘保留平滑按强度混合 → 新素材,
+  `replace_clip_media` 换上,原素材不动。智能体工具同名。不做瘦脸 / 大眼 / 换脸。
+- **剪口去爆音**:相邻片段之间是硬切的,声音在切点上跳变会「啪」一声。渲染计划给每个**没有用户淡变**的音频边缘自动加
+  ~10 ms 的微淡入 / 淡出(不改片段数据,只在计划里加),预览混音器同一规则。
+- **字幕重点词**:`TextLook` 支持在字幕文字里用 `**词**` 标重点,重点词换高亮色(花字同样可用);字幕样式加「平台安全区」
+  开关(右侧按钮、底部说明栏的避让区域按画幅预设),拖动字幕时吸附到安全区内。
+- **示意素材的标注与署名**:网络素材导入时可选在画面角上加「场景示意」小字(花字模板之一);导出时可同时生成署名清单
+  (作者、来源页、许可),来自 `media_info.stock`。
+- **导出自检**:导出完成后跑一遍:完整解码、黑帧扫描(`blackdetect`)、成片响度与真峰值(`ebur128`)、时长与流信息;
+  结果写进导出任务的结论里(「检查通过 / 有 3 处黑场」),智能体导出后可直接读到,不用再自己探。
+
+## 实施顺序
+
+1. 滤镜库:目录、渲染(滤镜先于手动调色)、预览、检查器里的滤镜页(分类 + 缩略图 + 强度)、迁移 `filter` → `look`、`apply_look`。
+2. 艺术字:`TextLook` 扩字段、`text-raster.html` 入口与 `TextRasterizer` 改造、模板库、动效烘焙与打字机、检查器、算子。
+3. 字幕:外观换成 `TextLook`、坐标定位(监视器拖动)、逐条动效、迁移。
+4. 网络素材:三家适配器、设置钥匙、素材面板、两个智能体工具。
+5. 剪口去爆音、导出自检(小而独立)。
+6. 字幕重点词与安全区、示意标注与署名清单。
+7. 人像美颜派生任务(依赖人脸关键点模型的打包,单独评估体积)。
+
+每一步各自可发、各自有契约语料与真实界面自查。
+
+## 后果
+
+- 加一个滤镜 / 花字模板 / 动效 = 在目录里加一条;界面、成片、智能体同时出现,不用三处改。
+- 文字外观只有一个 CSS 生成器,预览与成片的一致性从「靠测试对齐两份代码」变成「同一份代码」。
+- 动效不新增执行管线,复杂度落在一个纯函数(烘焙)上,可测。
+- libass 回落画不出新外观:没有 Chromium 的机器导出时艺术字退化为纯色字(导出前在对话框里说明)。
+- 网络素材依赖第三方服务与钥匙;Openverse 免钥匙兜底,保证开箱能搜。

@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.domain.sequences.clip_properties import (
     DetachClipAudio,
+    PatchClipEffects,
     SetClipEffects,
     SetClipGain,
     SetClipSpeed,
@@ -45,6 +46,7 @@ from app.domain.sequences.placement import (
 )
 from app.domain.sequences.text import GenerateSubtitles, InsertTextClip, SetClipText, SetClipTextsBatch, SetSubtitleStyle
 from app.domain.sequences.tracks import AddTrack, RemoveTrack, SetTrackState
+from app.media.looks import catalog
 
 
 class _Args(BaseModel):
@@ -56,6 +58,11 @@ class _Args(BaseModel):
 class OpArgs(_Args):
     #: 说明里跟在签名后面的那半句(可空)。写给模型看,越短越好 —— 工具定义每轮重发。
     note: ClassVar[str] = ""
+
+    @classmethod
+    def note_text(cls) -> str:
+        """说明里的那半句。大多是常量 `note`;要随目录变的(滤镜 id 列表)覆盖这个方法。"""
+        return cls.note
 
     def to_request(self, actor_id: str | None) -> Any:  # pragma: no cover — 每个子类都覆盖
         raise NotImplementedError
@@ -244,6 +251,40 @@ class SetClipEffectsArgs(OpArgs):
         return SetClipEffects(actor_id=actor_id, **self.model_dump())
 
 
+def _look_note() -> str:
+    """滤镜 id 按分类列出来(ADR 0117 §1):模型看到的就是检查器里那些名字。"""
+    groups: dict[str, list[str]] = {}
+    for look in catalog().looks:
+        groups.setdefault(look.category, []).append(look.id)
+    return "filter library; look ids — " + "; ".join(f"{category}: {', '.join(ids)}" for category, ids in groups.items())
+
+
+class ApplyLookArgs(OpArgs):
+    clip_ids: list[str] = Field(min_length=1, max_length=2000)
+    look: str
+    #: 强度 0..1,缺省 1
+    intensity: float = Field(default=1.0, ge=0, le=1)
+
+    @classmethod
+    def note_text(cls) -> str:
+        return _look_note()
+
+    def to_request(self, actor_id: str | None) -> PatchClipEffects:
+        if catalog().get(self.look) is None:
+            raise SequenceDomainError("seqErr_unknownLook", look=self.look,
+                                      available=", ".join(look.id for look in catalog().looks))
+        return PatchClipEffects(clip_ids=tuple(self.clip_ids), patch={"look": {"id": self.look, "intensity": self.intensity}},
+                                actor_id=actor_id)
+
+
+class ClearLookArgs(OpArgs):
+    note = "removes the filter-library look; the clip's own grade stays"
+    clip_ids: list[str] = Field(min_length=1, max_length=2000)
+
+    def to_request(self, actor_id: str | None) -> PatchClipEffects:
+        return PatchClipEffects(clip_ids=tuple(self.clip_ids), patch={"look": None}, actor_id=actor_id)
+
+
 class SetClipTransformArgs(OpArgs):
     note = "scale/x/y/rotation/opacity"
     clip_id: str
@@ -349,7 +390,8 @@ def usage(kind: str, model: type[OpArgs]) -> str:
     作用于链接组的标 `*`(那个 `linked` 开关不逐条写,见 _Linked)。"""
     linked = issubclass(model, _Linked)
     text = f"{kind}{LINKED_MARK if linked else ''}({_fields(model, skip=('linked',) if linked else ())})"
-    return f"{text} — {model.note}" if model.note else text
+    note = model.note_text()
+    return f"{text} — {note}" if note else text
 
 
 def _fields(model: type[BaseModel], skip: tuple[str, ...] = ()) -> str:

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.sequences.clip_properties import (
     detach_clip_audio,
+    patch_clip_effects,
     set_clip_effects,
     set_clip_gain,
     set_clip_speed,
@@ -86,6 +87,9 @@ _EDIT_OPS: dict[str, tuple[type[op_args.OpArgs], Any]] = {
     #: 换素材而片段留在原地。删掉再插一份会把这一段上做过的调整全丢掉(见 media_swap)。
     "replace_clip_media": (op_args.ReplaceClipMediaArgs, replace_clip_media),
     "set_clip_effects": (op_args.SetClipEffectsArgs, set_clip_effects),
+    #: 滤镜库(ADR 0117 §1):套 / 清一组片段的滤镜,一步撤销;片段自己的调色不动。
+    "apply_look": (op_args.ApplyLookArgs, patch_clip_effects),
+    "clear_look": (op_args.ClearLookArgs, patch_clip_effects),
     "set_clip_transform": (op_args.SetClipTransformArgs, set_clip_transform),
     "set_clip_speed": (op_args.SetClipSpeedArgs, set_clip_speed),
     "set_clip_gain": (op_args.SetClipGainArgs, set_clip_gain),

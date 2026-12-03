@@ -374,6 +374,7 @@ MESSAGES: dict[str, dict[str, str]] = {
     },
     "sequenceCopyName": {"zh": "{name} 副本", "en": "{name} copy"},
     "seqErr_unknownOp": {"zh": "不认识的时间线操作: {kind}", "en": "Unknown timeline operation: {kind}"},
+    "seqErr_unknownLook": {"zh": "滤镜库里没有「{look}」;可用的有:{available}", "en": "No look named “{look}” in the filter library; available: {available}"},
     "seqErr_trimNoRoom": {
         "zh": "这里没有地方放下这一段:修剪会让它短到没有,或者两边都贴着别的片段",
         "en": "There's no room for this clip here: the trim would leave nothing, or it is boxed in by its neighbours.",

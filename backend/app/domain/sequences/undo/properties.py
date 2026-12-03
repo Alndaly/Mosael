@@ -25,6 +25,17 @@ class SetClipEffect:
         require_clip_row(db, payload["clip_id"]).effects = payload["effects"]
 
 
+@undoable("patch_clip_effects")
+class PatchClipEffects:
+    def inverse(db: Session, sequence: Sequence, payload: dict[str, Any]) -> None:
+        for entry in payload["entries"]:
+            require_clip_row(db, entry["clip_id"]).effects = entry["previous"]
+
+    def forward(db: Session, sequence: Sequence, payload: dict[str, Any]) -> None:
+        for entry in payload["entries"]:
+            require_clip_row(db, entry["clip_id"]).effects = entry["effects"]
+
+
 @undoable("set_clip_gain")
 class SetClipGain:
     def inverse(db: Session, sequence: Sequence, payload: dict[str, Any]) -> None:

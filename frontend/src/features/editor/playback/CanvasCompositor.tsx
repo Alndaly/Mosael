@@ -4,6 +4,7 @@ import { assetFileUrl, assetPreviewUrl, assetProxyUrl, type Asset, type Clip } f
 import { CURVES_FILTER_ID } from "@/features/editor/colorCurves";
 import { readClipAppearance } from "@/features/editor/clipAppearance";
 import { computeFilters, type ClipEffects } from "@/features/editor/monitorFilters";
+import { useLookCatalog } from "@/features/editor/looks";
 import type { ProxyVideoSource } from "@/features/editor/playback/ProxyVideoSource";
 import { paintScene, type ScenePaintLayer } from "@/features/editor/playback/scenePaint";
 import { VideoSourcePool, type WantedSource } from "@/features/editor/playback/videoSourcePool";
@@ -118,15 +119,17 @@ export function CanvasCompositor({
   }, []);
 
   // Per-clip filter strings; curve LUTs need an SVG feComponentTransfer rendered in the DOM.
+  //: 滤镜库那一级(ADR 0117)也要目录:还没到时先按没有滤镜画,到了重算一遍。
+  const lookCatalog = useLookCatalog();
   const filters = React.useMemo(
     () =>
       layers.map((layer) => {
-        const info = computeFilters((layer.clip.effects ?? {}) as ClipEffects);
+        const info = computeFilters((layer.clip.effects ?? {}) as ClipEffects, lookCatalog);
         const id = `${CURVES_FILTER_ID}-cmp-${layer.clip.id}`;
-        const filter = [info.cssFilter, info.curveTables ? `url(#${id})` : ""].filter(Boolean).join(" ");
-        return { clipId: layer.clip.id, id, filter, curveTables: info.curveTables };
+        const filter = [info.cssFilter, info.curveStages.length ? `url(#${id})` : ""].filter(Boolean).join(" ");
+        return { clipId: layer.clip.id, id, filter, curveStages: info.curveStages };
       }),
-    [layers],
+    [layers, lookCatalog],
   );
   const filtersRef = React.useRef(filters);
   filtersRef.current = filters;
@@ -320,17 +323,20 @@ export function CanvasCompositor({
 
   return (
     <>
-      {filters.some((f) => f.curveTables) && (
+      {filters.some((f) => f.curveStages.length) && (
         <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden>
           {filters.map(
             (f) =>
-              f.curveTables && (
+              f.curveStages.length > 0 && (
+                //: 一级一张查表,先滤镜后手动曲线(和导出同一个顺序)。
                 <filter key={f.id} id={f.id} colorInterpolationFilters="sRGB">
-                  <feComponentTransfer>
-                    <feFuncR type="table" tableValues={f.curveTables.r} />
-                    <feFuncG type="table" tableValues={f.curveTables.g} />
-                    <feFuncB type="table" tableValues={f.curveTables.b} />
-                  </feComponentTransfer>
+                  {f.curveStages.map((stage, index) => (
+                    <feComponentTransfer key={index}>
+                      <feFuncR type="table" tableValues={stage.r} />
+                      <feFuncG type="table" tableValues={stage.g} />
+                      <feFuncB type="table" tableValues={stage.b} />
+                    </feComponentTransfer>
+                  ))}
                 </filter>
               ),
           )}

@@ -34,6 +34,7 @@ from app.api.routes.entities import router as entities_router
 from app.api.routes.voices import router as voices_router
 from app.api.routes.translate import router as translate_router
 from app.api.routes.websearch import router as websearch_router
+from app.api.routes.editing import router as editing_router
 from app.api.routes.admin import router as admin_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.oauth import router as oauth_router
@@ -582,6 +583,7 @@ def create_app() -> FastAPI:
     app.include_router(voices_router, prefix="/api", dependencies=protected)
     app.include_router(translate_router, prefix="/api", dependencies=protected)
     app.include_router(websearch_router, prefix="/api", dependencies=protected)
+    app.include_router(editing_router, prefix="/api", dependencies=protected)
     app.include_router(luts_router, prefix="/api", dependencies=protected)
     app.include_router(fonts_router, prefix="/api", dependencies=protected)
     app.include_router(sequences_router, prefix="/api", dependencies=protected)

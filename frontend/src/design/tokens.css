@@ -136,6 +136,15 @@
       opacity: 0.25;
     }
   }
+  /* 胶片颗粒的预览(滤镜库 grain,ADR 0117):噪点纹理每 0.1s 跳一个偏移,像导出时逐帧不同的 noise。 */
+  --animate-film-grain: film-grain 0.4s steps(4) infinite;
+  @keyframes film-grain {
+    0% { background-position: 0 0; }
+    25% { background-position: -37px 23px; }
+    50% { background-position: 41px -19px; }
+    75% { background-position: -13px -47px; }
+    100% { background-position: 0 0; }
+  }
   /* 节日彩蛋的四种动作。keyframes 是 Tailwind 表达不了的少数东西之一,和上面几个一样留在这里,
      而不是回到手写全局 class 那条老路。 */
   --animate-holiday-fall: holiday-fall linear infinite;

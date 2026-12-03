@@ -27,7 +27,7 @@ def editor():
     video = next(t for t in state["tracks"] if t["id"] == tracks["video"])["clips"][0]["id"]
     client.patch(f"/api/sequences/{seq}/clips/{video}/speed", json={"speed": 2})
     client.patch(f"/api/sequences/{seq}/clips/{video}/gain", json={"gain": 0.4, "muted": True})
-    client.patch(f"/api/sequences/{seq}/clips/{video}/effects", json={"effects": {"filter": "bw", "fade_in": 0.5}})
+    client.patch(f"/api/sequences/{seq}/clips/{video}/effects", json={"effects": {"look": {"id": "bw", "intensity": 1.0}, "fade_in": 0.5}})
     client.patch(f"/api/sequences/{seq}/clips/{video}/transform",
                  json={"transform": {"scale": 1.5, "keyframes": [{"t": 0, "x": 0}, {"t": 1, "x": 0.2}]}})
     state = client.post(f"/api/sequences/{seq}/text-clips", json={
@@ -65,7 +65,7 @@ def test_复制到指定的位置和轨_撤销一步全部拿掉_重做再回来
     state = client.post(f"/api/sequences/{seq}/clips/duplicate",
                         json={"clip_ids": [video], "timeline_start": 20, "track_id": v2}).json()
     (copy,) = _clips(state, v2)
-    assert copy["timeline_start"] == 20 and copy["effects"]["filter"] == "bw"
+    assert copy["timeline_start"] == 20 and copy["effects"]["look"] == {"id": "bw", "intensity": 1.0}
 
     undone = client.post(f"/api/sequences/{seq}/undo").json()
     assert _clips(undone, v2) == [] and len(_clips(undone, tracks["video"])) == 1
@@ -77,9 +77,9 @@ def test_副本和原片互不影响(editor) -> None:
     client, seq, tracks, video, _subtitle = editor
     state = client.post(f"/api/sequences/{seq}/clips/duplicate", json={"clip_ids": [video]}).json()
     _original, copy = _clips(state, tracks["video"])
-    client.patch(f"/api/sequences/{seq}/clips/{copy['id']}/effects", json={"effects": {"filter": "warm"}})
+    client.patch(f"/api/sequences/{seq}/clips/{copy['id']}/effects", json={"effects": {"look": {"id": "warm", "intensity": 1.0}}})
     state = client.get(f"/api/sequences/{seq}").json()
-    assert _clips(state, tracks["video"])[0]["effects"]["filter"] == "bw"
+    assert _clips(state, tracks["video"])[0]["effects"]["look"] == {"id": "bw", "intensity": 1.0}
 
 
 def test_放不进的轨被拒(editor) -> None:
