@@ -9,7 +9,7 @@ import UIKit
 ///
 /// - 从那张图「长出来」(系统的缩放转场),关掉时缩回去;
 /// - 双指缩放、双击放大到点按的位置,放大后拖动看细节;
-/// - 没放大时往下(或往上)拖就关掉,底色跟着变淡;
+/// - 一组图时像系统相册一样左右滑翻页;没放大时上下拖仍是关闭,底色跟着变淡;
 /// - 右上角存进相册:存的是原文件,只有系统确认写进去才说成功(`PhotoLibrary`)。
 public enum PreviewImage: Hashable, Sendable {
     /// 素材库里的一张(带登录态去取预览图;存相册时取原文件)。
@@ -20,7 +20,7 @@ public enum PreviewImage: Hashable, Sendable {
 
 public extension View {
     /// 点这块内容打开大图;`image` 是 nil 时什么都不做(还没出图的作品)。
-    /// `gallery` 是同一份清单里的图:给了就支持全屏里上下滑切换,不给就是单张。
+    /// `gallery` 是同一份清单里的图:给了就支持全屏里左右滑切换,不给就是单张。
     func previewOnTap(_ image: PreviewImage?, gallery: [PreviewImage] = []) -> some View {
         modifier(PreviewOnTap(image: image, gallery: gallery))
     }
@@ -122,6 +122,12 @@ struct ImageViewer: View {
             .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel(Text("关闭", bundle: .module))
             Spacer()
+            if images.count > 1 {
+                Text(verbatim: "\(index + 1) / \(images.count)")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.72))
+            }
+            Spacer()
             if loaded != nil {
                 Button { save() } label: {
                     Group {
@@ -142,20 +148,41 @@ struct ImageViewer: View {
 
     private func load() async {
         let target = image
-        loaded = nil
         broken = false
         pull = 0
         do {
             let data = try await previewData(target)
             guard target == image else { return }
-            if let image = UIImage(data: data) { loaded = image } else { broken = true }
+            if let image = UIImage(data: data) {
+                loaded = image
+            } else {
+                loaded = nil
+                broken = true
+            }
+            prefetchNeighbors()
         } catch {
             guard target == image else { return }
+            loaded = nil
             broken = true
         }
     }
 
-    /// 上下滑:往里翻一张 / 上一张。到头就不动,不把「换图」误当成关闭。
+    /// 预先取相邻两张的预览字节。切图时缓存里已经有了,不会每滑一次都先看到一块骨架。
+    private func prefetchNeighbors() {
+        guard images.count > 1, let connection = session.connection else { return }
+        for offset in [-1, 1] {
+            let neighbor = index + offset
+            guard images.indices.contains(neighbor) else { continue }
+            switch images[neighbor] {
+            case let .asset(id):
+                Task { _ = try? await AssetImageCache.shared.data(connection: connection, assetID: id, variant: .preview) }
+            case .url:
+                continue
+            }
+        }
+    }
+
+    /// 左右滑:下一张 / 上一张。到头就不动,不把「换图」误当成关闭。
     private func move(_ direction: Int) {
         let next = index + direction
         guard images.indices.contains(next) else { return }
@@ -195,12 +222,12 @@ struct ImageViewer: View {
 }
 
 /// 一张能缩放的图:`UIScrollView` 管缩放与拖动(双指、惯性、回弹都是系统的),双击在点按处放大 / 还原。
-/// 没放大时上下拖是「关掉」:拖过一段距离松手就走,拖的过程报给外面让底色变淡。
+/// 没放大时上下拖是「关掉」:拖过一段距离松手就走,拖的过程报给外面让底色变淡。左右滑翻页。
 private struct ZoomableImage: UIViewRepresentable {
     let image: UIImage
     @Binding var pull: CGFloat
     let onDismiss: () -> Void
-    /// 有一组图时,没放大时的上下滑交给它翻页;没有就沿用「拖过一段距离关闭」。
+    /// 有一组图时,左右滑交给它翻页;上下拖仍走「拖过一段距离关闭」。
     let onSwipe: ((Int) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -225,6 +252,16 @@ private struct ZoomableImage: UIViewRepresentable {
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.doubleTapped(_:)))
         doubleTap.numberOfTapsRequired = 2
         scroll.addGestureRecognizer(doubleTap)
+        if onSwipe != nil {
+            //: 像系统相册:左右滑翻上一张 / 下一张。上下拖仍是关闭查看器。
+            for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
+                let swipe = UISwipeGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.swiped(_:)))
+                swipe.direction = direction
+                swipe.cancelsTouchesInView = false
+                swipe.delegate = context.coordinator
+                scroll.addGestureRecognizer(swipe)
+            }
+        }
         return scroll
     }
 
@@ -242,7 +279,7 @@ private struct ZoomableImage: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, UIScrollViewDelegate {
+    final class Coordinator: NSObject, UIScrollViewDelegate, UIGestureRecognizerDelegate {
         var parent: ZoomableImage
         weak var imageView: UIImageView?
         private var laidOutFor: CGSize = .zero
@@ -269,10 +306,6 @@ private struct ZoomableImage: UIViewRepresentable {
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             guard scrollView.zoomScale <= 1.01 else { return }
-            guard parent.onSwipe == nil else {
-                parent.pull = 0
-                return
-            }
             let distance = abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
             parent.pull = min(1, distance / 240)
         }
@@ -281,18 +314,6 @@ private struct ZoomableImage: UIViewRepresentable {
                                        targetContentOffset: UnsafeMutablePointer<CGPoint>) {
             guard scrollView.zoomScale <= 1.01 else { return }
             let delta = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
-            if let onSwipe = parent.onSwipe {
-                let direction: Int
-                if abs(velocity.y) > 0.4 {
-                    direction = velocity.y > 0 ? 1 : -1
-                } else if abs(delta) > 60 {
-                    direction = delta > 0 ? 1 : -1
-                } else {
-                    return
-                }
-                onSwipe(direction)
-                return
-            }
             if abs(delta) > 80 || abs(velocity.y) > 1.2 { parent.onDismiss() }
         }
 
@@ -302,6 +323,16 @@ private struct ZoomableImage: UIViewRepresentable {
             let x = max(0, (scroll.bounds.width - imageView.frame.width) / 2)
             let y = max(0, (scroll.bounds.height - imageView.frame.height) / 2)
             scroll.contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+        }
+
+        @objc func swiped(_ gesture: UISwipeGestureRecognizer) {
+            guard let scroll = gesture.view as? UIScrollView, scroll.zoomScale <= 1.01 else { return }
+            parent.onSwipe?(gesture.direction == .left ? 1 : -1)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
         }
 
         @objc func doubleTapped(_ gesture: UITapGestureRecognizer) {

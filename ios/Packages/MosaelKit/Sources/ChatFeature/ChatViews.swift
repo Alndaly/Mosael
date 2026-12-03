@@ -30,8 +30,11 @@ public struct ChatListView: View {
                                     ProgressView().controlSize(.mini)
                                 }
                             }
-                            Text([item.place, item.updatedAt.formatted(.relative(presentation: .named))]
-                                .filter { !$0.isEmpty }.joined(separator: " · "))
+                            Text([
+                                session.workspaces.count > 1 ? item.workspaceName : nil,
+                                item.place,
+                                item.updatedAt.formatted(.relative(presentation: .named)),
+                            ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
@@ -82,8 +85,8 @@ public struct ChatListView: View {
     }
 
     private func refresh() async {
-        guard let client = session.client, let workspace = session.workspace else { return }
-        await chat.refreshSessions(client: client, workspaceID: workspace.id)
+        guard let client = session.client, !session.workspaces.isEmpty else { return }
+        await chat.refreshSessions(client: client, workspaces: session.workspaces)
     }
 
     private func newChat() {
@@ -91,6 +94,7 @@ public struct ChatListView: View {
         Task {
             do {
                 path.append(try await chat.newSession(client: client, workspaceID: workspace.id))
+                await refresh()
             } catch {
                 toasts.show(error.userMessage, style: .failure)
             }

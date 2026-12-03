@@ -56,7 +56,11 @@ public struct SkeletonGrid: View {
     public var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: columns), spacing: spacing) {
             ForEach(0..<count, id: \.self) { _ in
-                Rectangle().fill(.quaternary).aspectRatio(1, contentMode: .fit).shimmering()
+                //: 和真正的 AssetCell 同一个定高方式:先由 aspectRatio 占出一格,再把骨架叠进去。
+                //: 直接给 Rectangle 加 aspectRatio,在 LazyVGrid 里没有可参照的高度时会塌成 0。
+                Color.clear
+                    .aspectRatio(1, contentMode: .fit)
+                    .overlay { SkeletonBlock(cornerRadius: 0) }
             }
         }
         .accessibilityHidden(true)

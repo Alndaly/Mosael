@@ -8,6 +8,10 @@ public struct ChatSession: Identifiable, Hashable, Sendable {
     public let title: String
     /// 它住在哪儿(AI Studio、某个项目、某块画板……,ADR 0044):列表上第二行。
     public let place: String
+    /// 这条对话属于哪个工作区。手机默认可能停在较新的工作区,而电脑的历史在另一个工作区;
+    /// 列表合并所有工作区时,这一行负责让人看出它来自哪儿。
+    public let workspaceID: String
+    public let workspaceName: String
     public let running: Bool
     public let updatedAt: Date
     /// 它在列表里的位置(后端给的游标):翻下一页时把这一页最后一段的它传回去。
@@ -63,36 +67,40 @@ public final class ChatStore {
 
     public init() {}
 
-    /// 从头取**全部**会话(进页面、下拉刷新、新建之后)。
+    /// 从头取**所有工作区**的全部会话(进页面、下拉刷新、新建之后)。
     ///
-    /// 以前只取第一页,滚到底才由列表尾行触发下一页;实际用起来常常停在 50 段,和电脑上的
-    /// 「所有历史」对不上。手机上这个列表没有别的筛选入口,直接翻到底更符合预期。
-    public func refreshSessions(client: Client, workspaceID: String) async {
+    /// 以前只取当前工作区第一页,滚到底才由列表尾行触发下一页。手机默认会停在较新的工作区,
+    /// 而电脑上的历史常在另一个工作区,于是看起来「只有手机上建的对话」。现在按 200/页把所有
+    /// 工作区的所有分页都取完,再按最近更新排一次;同一段被共享到多个工作区时按 id 去重。
+    public func refreshSessions(client: Client, workspaces: [Workspace]) async {
         var collected: [ChatSession] = []
-        var before: String?
-        do {
-            while true {
-                let rows = try await page(client: client, workspaceID: workspaceID, before: before)
-                collected += rows.filter { row in !collected.contains { $0.id == row.id } }
-                guard rows.count == Self.pageSize, let cursor = rows.last?.cursor else { break }
-                before = cursor
+        var lastFailure: String?
+        for workspace in workspaces {
+            var before: String?
+            do {
+                while true {
+                    let rows = try await page(client: client, workspace: workspace, before: before)
+                    collected += rows.filter { row in !collected.contains { $0.id == row.id } }
+                    guard rows.count == Self.pageSize, let cursor = rows.last?.cursor else { break }
+                    before = cursor
+                }
+            } catch {
+                //: 一个工作区取不到,不该把别的已经取到的整批丢掉。
+                lastFailure = error.userMessage
             }
-            sessions = collected
-            failure = nil
-        } catch {
-            //: 已经取到的几页先留着;失败原因交给界面弹一次,不要把列表清空。
-            if !collected.isEmpty { sessions = collected }
-            failure = error.userMessage
         }
+        sessions = collected.sorted { $0.updatedAt > $1.updatedAt }
+        if lastFailure == nil { failure = nil } else { failure = lastFailure }
         sessionsLoaded = true
     }
 
-    private func page(client: Client, workspaceID: String, before: String?) async throws -> [ChatSession] {
+    private func page(client: Client, workspace: Workspace, before: String?) async throws -> [ChatSession] {
         let rows = try await client.listAgentSessionsApiAgentSessionsGet(
-            query: .init(workspaceId: workspaceID, before: before, limit: Self.pageSize)
+            query: .init(workspaceId: workspace.id, before: before, limit: Self.pageSize)
         ).ok.body.json
         return rows.map {
             ChatSession(id: $0.id, title: $0.title.isEmpty ? $0.homeName : $0.title, place: $0.homeName,
+                        workspaceID: workspace.id, workspaceName: workspace.name,
                         running: $0.status == "running", updatedAt: $0.updatedAt, cursor: $0.cursor)
         }
     }
@@ -107,7 +115,6 @@ public final class ChatStore {
     public func newSession(client: Client, workspaceID: String) async throws -> String {
         let body = Components.Schemas.AgentSessionCreate(workspaceId: workspaceID, home: .init(kind: .studio))
         let session = try await client.createAgentSessionApiAgentSessionsPost(body: .json(body)).ok.body.json
-        await refreshSessions(client: client, workspaceID: workspaceID)
         return session.id
     }
 

@@ -192,7 +192,7 @@ private struct ImageBlock: View {
         Group {
             switch image.source {
             case .asset(let id):
-                AssetImage(id, variant: .preview, contentMode: .fit)
+                AssetImage(id, variant: .preview, contentMode: .fit, placeholderAspectRatio: 4.0 / 3.0)
                     .frame(maxWidth: .infinity, maxHeight: 280)
             case .remote(let url):
                 AsyncImage(url: url) { phase in
