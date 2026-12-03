@@ -199,6 +199,10 @@ private struct FullscreenVideoPlayer: View {
     @Environment(\.dismiss) private var dismiss
     @State private var player: AVPlayer
     @State private var playing = true
+    @State private var progress: Double = 0
+    @State private var duration: Double = 0
+    @State private var timeObserver: Any?
+    @State private var edgeDrag: CGFloat = 0
 
     init(url: URL, title: String) {
         self.url = url
@@ -209,45 +213,165 @@ private struct FullscreenVideoPlayer: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            //: 原生控制条会盖住右上角的关闭键;这里的播放 / 暂停由下面两颗按钮负责。
+            content
+                .offset(x: edgeDrag)
+        }
+        .background(Color.black)
+        .statusBarHidden()
+        .simultaneousGesture(edgeDismissGesture)
+        .onAppear {
+            //: 从聊天里进来是“看一段片”,不是录音 / 播放混在一起;先切到 playback。
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            try? AVAudioSession.sharedInstance().setActive(true)
+            player.play()
+            progress = 0
+            let initialDuration = player.currentItem?.duration.seconds ?? 0
+            duration = initialDuration.isFinite ? max(0, initialDuration) : 0
+            timeObserver = player.addPeriodicTimeObserver(
+                forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+                queue: .main
+            ) { time in
+                let seconds = time.seconds
+                if seconds.isFinite { progress = max(0, seconds) }
+                if let item = player.currentItem, item.duration.seconds.isFinite {
+                    duration = max(0, item.duration.seconds)
+                }
+            }
+        }
+        .onDisappear {
+            if let timeObserver {
+                player.removeTimeObserver(timeObserver)
+                self.timeObserver = nil
+            }
+            player.pause()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime, object: player.currentItem)) { _ in
+            playing = false
+            progress = duration
+        }
+        .accessibilityAction(.escape) { dismiss() }
+    }
+
+    private var content: some View {
+        ZStack {
             VideoPlayer(player: player)
                 .allowsHitTesting(false)
                 .ignoresSafeArea()
+
+            LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 130)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+
+            LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 180)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .allowsHitTesting(false)
         }
-        .overlay(alignment: .topLeading) {
+        .overlay(alignment: .top) { topBar }
+        .overlay(alignment: .bottom) { controls }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: Spacing.block) {
             Button { dismiss() } label: {
-                Image(systemName: "xmark")
+                Image(systemName: "chevron.left")
                     .font(.body.weight(.semibold))
                     .frame(width: 40, height: 40)
                     .foregroundStyle(.white)
                     .background(.black.opacity(0.35), in: .circle)
             }
             .buttonStyle(.plain)
-            .padding(Spacing.section)
-            .accessibilityLabel(Text("关闭", bundle: .module))
+            .accessibilityLabel(Text("返回", bundle: .module))
+
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Spacer(minLength: 0)
         }
-        .overlay(alignment: .bottomTrailing) {
-            Button {
-                if playing {
-                    player.pause()
-                } else {
-                    player.play()
+        .padding(.horizontal, Spacing.section)
+        .padding(.top, Spacing.block)
+    }
+
+    private var controls: some View {
+        VStack(spacing: Spacing.block) {
+            Slider(
+                value: Binding(
+                    get: { progress },
+                    set: { next in
+                        player.seek(to: CMTime(seconds: next, preferredTimescale: 600))
+                    }
+                ),
+                in: 0...max(duration, 0.1)
+            )
+            .tint(.white)
+
+            HStack(spacing: Spacing.block) {
+                Button { togglePlayback() } label: {
+                    Image(systemName: playing ? "pause.fill" : "play.fill")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 36, height: 36)
+                        .foregroundStyle(.white)
                 }
-                playing.toggle()
-            } label: {
-                Image(systemName: playing ? "pause.fill" : "play.fill")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
-                    .foregroundStyle(.white)
-                    .background(.black.opacity(0.35), in: .circle)
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(playing ? "暂停" : "播放", bundle: .module))
+
+                Text(time(progress))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.8))
+                Text("/", bundle: .module)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.4))
+                Text(time(duration))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.6))
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-            .padding(Spacing.section)
-            .accessibilityLabel(Text(playing ? "暂停" : "播放", bundle: .module))
         }
-        .statusBarHidden()
-        .onAppear { player.play() }
-        .onDisappear { player.pause() }
+        .padding(.horizontal, Spacing.section)
+        .padding(.bottom, Spacing.section)
+    }
+
+    private var edgeDismissGesture: some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { value in
+                guard value.startLocation.x < 20 else { return }
+                edgeDrag = max(0, value.translation.width)
+            }
+            .onEnded { value in
+                guard value.startLocation.x < 20 else {
+                    withAnimation(.snappy) { edgeDrag = 0 }
+                    return
+                }
+                let shouldDismiss = edgeDrag > 96 || value.predictedEndTranslation.width > 220
+                if shouldDismiss {
+                    dismiss()
+                } else {
+                    withAnimation(.snappy) { edgeDrag = 0 }
+                }
+            }
+    }
+
+    private func togglePlayback() {
+        if playing {
+            player.pause()
+            playing = false
+            return
+        }
+        if duration > 0, progress >= duration - 0.2 {
+            player.seek(to: .zero)
+            progress = 0
+        }
+        player.play()
+        playing = true
+    }
+
+    private func time(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
+        let total = Int(seconds.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }
 
