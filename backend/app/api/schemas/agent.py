@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, Literal
-from pydantic import Field, StrictBool, field_serializer, field_validator, model_validator
+from pydantic import Field, StrictBool, computed_field, field_serializer, field_validator, model_validator
 from app.api.schemas.base import ApiModel, OrmModel
 from app.domain.resources import Resource
 from app.api.schemas.failures import FailureReadout
 from app.core.i18n import get_current_locale, render_message
 from app.domain.agent.confirmable.registry import allowance_name, tool_spec
 from app.domain.agent.confirmations import card_parts
+from app.domain.agent.sessions import session_cursor
 from app.domain.failure_summary import detail_of, hint_of, summarize
 
 class AgentContextPart(ApiModel):
@@ -237,6 +238,12 @@ class AgentSessionOut(OrmModel):
     plan: list[dict] | None = None
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def cursor(self) -> str:
+        """这一段在列表里的位置:翻下一页时把这一页最后一段的它当 `before` 传回来(`GET /agent/sessions`)。"""
+        return session_cursor(self.updated_at, self.id)
 
 
 class AgentPlanUpdate(ApiModel):

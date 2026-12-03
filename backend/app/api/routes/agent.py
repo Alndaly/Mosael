@@ -108,11 +108,14 @@ def create_agent_session(body: AgentSessionCreate, db: Tx, user: CurrentUser) ->
 
 @router.get("/agent/sessions", response_model=list[AgentSessionOut])
 def list_agent_sessions(
-    workspace_id: str, db: DbSession, user: CurrentUser, home_kind: str = "", home_id: str = ""
+    workspace_id: str, db: DbSession, user: CurrentUser, home_kind: str = "", home_id: str = "",
+    before: str = "", limit: int = agent_use_cases.SESSION_LIST_LIMIT,
 ) -> list[AgentSession]:
-    """不带 `home_kind` 列全部(AI Studio);带了只列家在那里的(各处面板的「这里的对话」,ADR 0044 §2)。"""
+    """不带 `home_kind` 列全部(AI Studio);带了只列家在那里的(各处面板的「这里的对话」,ADR 0044 §2)。
+
+    分页:`before` 传上一页最后一段的 `cursor`,一页 `limit` 条(最多 200);回来的不满一页就是到底了。"""
     home = places.checked(home_kind, home_id) if home_kind else None
-    return agent_use_cases.list_sessions(db, user, workspace_id, home)
+    return agent_use_cases.list_sessions(db, user, workspace_id, home, before=before, limit=limit)
 
 
 @router.post("/agent/homes/move", response_model=AgentHomesMoved)

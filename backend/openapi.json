@@ -25268,7 +25268,7 @@
           "agent"
         ],
         "summary": "List Agent Sessions",
-        "description": "不带 `home_kind` 列全部(AI Studio);带了只列家在那里的(各处面板的「这里的对话」,ADR 0044 §2)。",
+        "description": "不带 `home_kind` 列全部(AI Studio);带了只列家在那里的(各处面板的「这里的对话」,ADR 0044 §2)。\n\n分页:`before` 传上一页最后一段的 `cursor`,一页 `limit` 条(最多 200);回来的不满一页就是到底了。",
         "operationId": "list_agent_sessions_api_agent_sessions_get",
         "parameters": [
           {
@@ -25298,6 +25298,26 @@
               "type": "string",
               "default": "",
               "title": "Home Id"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Before"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "title": "Limit"
             }
           }
         ],
@@ -32523,6 +32543,12 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "cursor": {
+            "type": "string",
+            "title": "Cursor",
+            "description": "这一段在列表里的位置:翻下一页时把这一页最后一段的它当 `before` 传回来(`GET /agent/sessions`)。",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -32538,7 +32564,8 @@
           "adapter",
           "status",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "cursor"
         ],
         "title": "AgentSessionOut"
       },

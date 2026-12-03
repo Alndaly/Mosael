@@ -60,6 +60,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "对话的家只能在同一台 ComfyUI 里挪。",
         "en": "A conversation's home can only move within the same ComfyUI.",
     },
+    "agentErr_badListCursor": {"zh": "对话列表的翻页位置读不懂,请刷新列表重试", "en": "The conversation list's page position is unreadable; refresh the list and try again."},
     "agentErr_placeOnlyComfyMoves": {
         "zh": "只有 ComfyUI 里开的对话会跟着工作流挪地方;Mosael 自己的东西按 id 认,不用挪。",
         "en": "Only conversations opened in ComfyUI follow their workflow when it moves; Mosael's own things are found by id and never move.",

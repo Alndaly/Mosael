@@ -9,11 +9,13 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
+from app.core.i18n import LocalizedError
 from app.core.security import find_session
 from app.db.models import AgentSession, User
 from app.domain import sharing
@@ -101,3 +103,20 @@ def _owned_session_seen_by(db: Session, session_id: str | None, actor_id: str | 
     if not sharing.may_use(db, SHARE_KIND, session, actor_id):
         raise NotVisible("Not found")
     return session
+
+
+class SessionListError(LocalizedError):
+    """对话列表的参数读不懂(翻页游标坏了)。"""
+
+
+def session_cursor(updated_at: datetime, session_id: str) -> str:
+    """一段对话在列表里的位置:`更新时间|id`(列表按这两个倒序)。翻下一页时把上一页最后一段的游标当 `before` 传回来。"""
+    return f"{updated_at.isoformat()}|{session_id}"
+
+
+def parse_session_cursor(cursor: str) -> tuple[datetime, str]:
+    stamp, _, session_id = cursor.partition("|")
+    try:
+        return datetime.fromisoformat(stamp), session_id
+    except ValueError as exc:
+        raise SessionListError("agentErr_badListCursor") from exc

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, defer
 
 from app.core.i18n import LocalizedError
@@ -38,13 +38,21 @@ from app.domain.agent import (
     origins,
 )
 from app.domain.agent.confirmations import decidable_filter
-from app.domain.agent.sessions import SHARE_KIND, ensure_reads_for, reads_for_filter, readable_session, writable_session
+from app.domain.agent.sessions import (
+    SHARE_KIND,
+    ensure_reads_for,
+    parse_session_cursor,
+    reads_for_filter,
+    readable_session,
+    writable_session,
+)
 from app.domain.permissions import NotVisible, ensure_workspace_access, ensure_workspace_perm
 from app.domain.voices import agent_voice
 from app.domain.voices.remote import RemoteConsentRequired
 
-#: 会话列表最多给多少条(最近活跃在前)。
+#: 会话列表一页默认几条、最多几条(最近活跃在前)。更早的按游标往下翻(`list_sessions` 的 `before`)。
 SESSION_LIST_LIMIT = 50
+SESSION_LIST_MAX = 200
 #: 确认卡列表一次最多给多少条。
 CONFIRMATION_LIST_LIMIT = 100
 
@@ -126,8 +134,14 @@ def start_session(
     return annotate(db, user, session)
 
 
-def list_sessions(db: Session, user: User, workspace_id: str, home: places.Place | None = None) -> list[AgentSession]:
-    """最近活跃在前,最多 SESSION_LIST_LIMIT 条。给了 `home` 就只列家在那里的(各处面板的「这里的对话」)。"""
+def list_sessions(
+    db: Session, user: User, workspace_id: str, home: places.Place | None = None, *,
+    before: str = "", limit: int = SESSION_LIST_LIMIT,
+) -> list[AgentSession]:
+    """最近活跃在前,一页 `limit` 条(最多 SESSION_LIST_MAX)。给了 `home` 就只列家在那里的(各处面板的「这里的对话」)。
+
+    `before` 是上一页最后一段的游标(`sessions.session_cursor`):按(更新时间, id)往后接着列 —— 翻页途中有对话被更新、
+    顶到最前面,也不会让后面的页漏掉或重复一段。一页不满 `limit` 条就是翻到底了。"""
     ensure_workspace_access(db, user, workspace_id)
     # 列表出参不含 adapter_state;单个会话的 pi 消息快照可达数百 KB,只在执行和详情路径读取。
     stmt = select(AgentSession).options(defer(AgentSession.adapter_state)).where(
@@ -137,7 +151,12 @@ def list_sessions(db: Session, user: User, workspace_id: str, home: places.Place
     )
     if home is not None:
         stmt = stmt.where(AgentSession.home_kind == home.kind, AgentSession.home_id == home.id)
-    stmt = stmt.order_by(AgentSession.updated_at.desc()).limit(SESSION_LIST_LIMIT)
+    if before:
+        stamp, last_id = parse_session_cursor(before)
+        stmt = stmt.where(or_(AgentSession.updated_at < stamp,
+                              and_(AgentSession.updated_at == stamp, AgentSession.id < last_id)))
+    size = max(1, min(SESSION_LIST_MAX, limit))
+    stmt = stmt.order_by(AgentSession.updated_at.desc(), AgentSession.id.desc()).limit(size)
     return annotate_many(db, user, list(db.scalars(stmt)), workspace_id)
 
 

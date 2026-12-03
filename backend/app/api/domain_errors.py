@@ -35,6 +35,7 @@ from app.domain.accounts import (
 from app.domain.agent.autopilot import PermissionModeError
 from app.domain.agent.host import HostError
 from app.domain.agent.places import PlaceError
+from app.domain.agent.sessions import SessionListError
 from app.domain.agent.questions import QuestionError
 from app.domain.agent.skills.catalog import SkillDomainError
 from app.domain.agent.use_cases import NothingToSay, SpeechFailed, UnknownConnection
@@ -161,6 +162,7 @@ STATUS_BY_ERROR: dict[type[Exception], int | None] = {
     NothingToSay: 422,
     PermissionModeError: 422,
     PlaceError: 422,
+    SessionListError: 422,
     PluginOAuthError: 422,
     PromptOptimizeError: 422,
     PublishDomainError: 422,

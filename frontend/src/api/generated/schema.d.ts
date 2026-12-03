@@ -8620,6 +8620,8 @@ export interface paths {
         /**
          * List Agent Sessions
          * @description 不带 `home_kind` 列全部(AI Studio);带了只列家在那里的(各处面板的「这里的对话」,ADR 0044 §2)。
+         *
+         *     分页:`before` 传上一页最后一段的 `cursor`,一页 `limit` 条(最多 200);回来的不满一页就是到底了。
          */
         get: operations["list_agent_sessions_api_agent_sessions_get"];
         put?: never;
@@ -11393,6 +11395,11 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * Cursor
+             * @description 这一段在列表里的位置:翻下一页时把这一页最后一段的它当 `before` 传回来(`GET /agent/sessions`)。
+             */
+            readonly cursor: string;
         };
         /** AgentSessionUpdate */
         AgentSessionUpdate: {
@@ -40314,6 +40321,8 @@ export interface operations {
                 workspace_id: string;
                 home_kind?: string;
                 home_id?: string;
+                before?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
