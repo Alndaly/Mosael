@@ -64,6 +64,8 @@ private struct PreviewOnTap: ViewModifier {
 struct ImageViewer: View {
     private let images: [PreviewImage]
     @State private var index: Int
+    /// 这次切换的方向:1 下一张(-右向左),-1 上一张。新图落到位时据此从对应一侧滑入。
+    @State private var slideDirection: Int = 0
     @Environment(\.dismiss) private var dismiss
     @Environment(SessionStore.self) private var session
     @Environment(ToastCenter.self) private var toasts
@@ -87,7 +89,8 @@ struct ImageViewer: View {
         ZStack {
             Color.black.opacity(1 - pull * 0.7).ignoresSafeArea()
             if let loaded {
-                ZoomableImage(image: loaded, pull: $pull, onDismiss: { dismiss() },
+                ZoomableImage(image: loaded, pull: $pull, slideDirection: slideDirection,
+                              onDismiss: { dismiss() },
                               onSwipe: images.count > 1 ? { move($0) } : nil)
                     .ignoresSafeArea()
             } else if broken {
@@ -185,6 +188,7 @@ struct ImageViewer: View {
     private func move(_ direction: Int) {
         let next = index + direction
         guard images.indices.contains(next) else { return }
+        slideDirection = direction
         index = next
     }
 
@@ -225,6 +229,7 @@ struct ImageViewer: View {
 private struct ZoomableImage: UIViewRepresentable {
     let image: UIImage
     @Binding var pull: CGFloat
+    let slideDirection: Int
     let onDismiss: () -> Void
     /// 有一组图时,左右滑交给它翻页;上下拖仍走「拖过一段距离关闭」。
     let onSwipe: ((Int) -> Void)?
@@ -291,12 +296,23 @@ private struct ZoomableImage: UIViewRepresentable {
         /// 换了一张图:在原位淡入淡出,不把整个查看器重建掉(重建会先闪一块空底)。
         func show(_ image: UIImage, in scroll: UIScrollView) {
             guard let imageView, imageView.image !== image else { return }
+            laidOutFor = .zero
+            layout(in: scroll)
+            if parent.slideDirection != 0 {
+                imageView.transform = CGAffineTransform(
+                    translationX: CGFloat(parent.slideDirection) * scroll.bounds.width * 0.16,
+                    y: 0
+                )
+            }
             UIView.transition(with: imageView, duration: 0.22,
                               options: [.transitionCrossDissolve, .allowUserInteraction]) {
                 imageView.image = image
             }
-            laidOutFor = .zero
-            layout(in: scroll)
+            if parent.slideDirection != 0 {
+                UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                    imageView.transform = .identity
+                }
+            }
         }
 
         /// 图按比例装进屏幕;尺寸变了(转屏)重新装。
