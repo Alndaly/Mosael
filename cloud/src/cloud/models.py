@@ -82,7 +82,7 @@ class CloudUser(Base):
     #: 账号角色。`member` 是普通用户;`admin` 可以进入 MosaelCloud 管理端。
     #: 只由 CLI / 管理端授予,注册与 `PUT /me` 都不读这个字段。
     role: Mapped[str] = mapped_column(String(16), nullable=False, default="member", server_default="member")
-    #: 官方账号标记。**只有部署脚本(`cloud.cli seed-official`)会把它写成 true**;
+    #: 官方账号标记。**只有部署脚本(`cloud.cli sync-official`)会把它写成 true**;
     #: 注册与 `PUT /me` 都不读这个字段。它是公开信息(`public_user()` 带出去),email 仍然不是。
     official: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()

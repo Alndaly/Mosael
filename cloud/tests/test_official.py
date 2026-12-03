@@ -85,11 +85,11 @@ OFFICIAL_EMAIL = "official@mosael.example"
 OFFICIAL_PASSWORD = "Official-Horse-9"
 
 
-def _seed_official_account(config, *, password: str = "") -> None:
+def _sync_official_account(config, *, password: str = "") -> None:
     """只建官方账号(空 bundle)。密码是"部署时配的那一个",不配就没有。"""
-    from cloud.official import seed_official
+    from cloud.official import sync_official
 
-    seed_official(
+    sync_official(
         config.resolved_database_url,
         {"plugins": [], "workflows": []},
         password=password,
@@ -98,7 +98,7 @@ def _seed_official_account(config, *, password: str = "") -> None:
 
 def test_official_account_with_a_configured_password_can_log_in(client, config, db_path):
     """② 有密码 → 官方号就是**普通登录账号**:密码登录 200、拿到会话、`/me` 是本人。"""
-    _seed_official_account(config, password=OFFICIAL_PASSWORD)
+    _sync_official_account(config, password=OFFICIAL_PASSWORD)
 
     response = client.post(
         api("/login"), json={"email": OFFICIAL_EMAIL, "password": OFFICIAL_PASSWORD}
@@ -118,7 +118,7 @@ def test_official_account_with_a_configured_password_can_log_in(client, config, 
 
 def test_official_account_with_a_configured_password_rejects_a_wrong_one(client, config, db_path):
     """② 可登录不等于免验证:密码错仍然是 401,不区分"官方号 / 密码错"。"""
-    _seed_official_account(config, password=OFFICIAL_PASSWORD)
+    _sync_official_account(config, password=OFFICIAL_PASSWORD)
 
     response = client.post(api("/login"), json={"email": OFFICIAL_EMAIL, "password": PASSWORD})
     assert response.status_code == 401, response.text
@@ -128,7 +128,7 @@ def test_official_account_with_a_configured_password_rejects_a_wrong_one(client,
 
 def test_official_account_without_a_password_is_401_not_403(client, config, db_path):
     """② 没设密码 → 密码登录 401（不是 403）:别在响应里暴露"这是官方号"。"""
-    _seed_official_account(config)
+    _sync_official_account(config)
 
     response = client.post(api("/login"), json={"email": OFFICIAL_EMAIL, "password": PASSWORD})
     assert response.status_code == 401, response.text
@@ -138,7 +138,7 @@ def test_official_account_without_a_password_is_401_not_403(client, config, db_p
 
 def test_official_login_code_is_delivered_and_signs_in(client, config, db_path, sender):
     """② 官方号的登录验证码**恢复投递**;码换会话不再被 `open_session` 403。"""
-    _seed_official_account(config, password=OFFICIAL_PASSWORD)
+    _sync_official_account(config, password=OFFICIAL_PASSWORD)
 
     response = client.post(api("/login/code"), json={"email": OFFICIAL_EMAIL})
     assert response.status_code == 200, response.text
@@ -157,7 +157,7 @@ def test_official_login_code_is_delivered_and_signs_in(client, config, db_path, 
 
 def test_official_login_codes_are_rate_limited_like_any_account(client, config, sender):
     """②④ 官方号没有限流后门:同一邮箱的 60 秒冷却对它同样生效。"""
-    _seed_official_account(config, password=OFFICIAL_PASSWORD)
+    _sync_official_account(config, password=OFFICIAL_PASSWORD)
 
     first = client.post(api("/login/code"), json={"email": OFFICIAL_EMAIL})
     assert first.status_code == 200, first.text

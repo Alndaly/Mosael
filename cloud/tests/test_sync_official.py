@@ -1,4 +1,4 @@
-"""`python -m cloud.cli seed-official --bundle …`:幂等、按语言各发一行、密码来自环境变量。
+"""`python -m cloud.cli sync-official --bundle …`:官方分享对齐到仓库,幂等、按语言各发一行、密码来自环境变量。
 
 这里走的是**真实命令行**(子进程 + 一个临时 `CLOUD_DATA_DIR`),因为部署脚本的契约就是那条
 命令;断言落在它写出来的 SQLite 行上。
@@ -73,7 +73,7 @@ def run_seed(
     if official_env:
         env.update(official_env)
     return subprocess.run(
-        [sys.executable, "-m", "cloud.cli", "seed-official", "--bundle", str(bundle)],
+        [sys.executable, "-m", "cloud.cli", "sync-official", "--bundle", str(bundle)],
         cwd=CLOUD_ROOT,
         env=env,
         capture_output=True,
@@ -105,7 +105,7 @@ def password_hash(data_dir: Path) -> str | None:
     return query(data_dir, "SELECT password_hash FROM cloud_users WHERE official = 1")[0][0]
 
 
-def test_seed_is_idempotent_and_creates_one_official_account(tmp_path):
+def test_sync_is_idempotent_and_creates_one_official_account(tmp_path):
     """③④ 跑两次只有一份;官方账号固定 handle / display_name / official=true / 默认无密码。"""
     bundle = write_bundle(tmp_path)
     data_dir = tmp_path / "data"
@@ -149,7 +149,7 @@ def test_seed_is_idempotent_and_creates_one_official_account(tmp_path):
     assert query(data_dir, "SELECT id FROM cloud_shares WHERE slug = ? ORDER BY locale", (PLUGIN_SLUG,)) == plugin_ids
 
 
-def test_seed_writes_the_configured_password_and_rotates_it_on_every_run(tmp_path):
+def test_sync_writes_the_configured_password_and_rotates_it_on_every_run(tmp_path):
     """②④ 设了 CLOUD_OFFICIAL_PASSWORD → 每次种子都写它;运营改环境变量就能改密码。"""
     from cloud.security import verify_password
 
@@ -182,7 +182,7 @@ def test_seed_writes_the_configured_password_and_rotates_it_on_every_run(tmp_pat
     assert password_hash(data_dir) == rotated
 
 
-def test_seed_reads_handle_and_email_from_the_environment_and_never_rewrites_them(tmp_path):
+def test_sync_reads_handle_and_email_from_the_environment_and_never_rewrites_them(tmp_path):
     """② 三个 CLOUD_OFFICIAL_* 的行为:建号时用环境变量;已存在时只有密码会被更新。"""
     bundle = write_bundle(tmp_path)
     data_dir = tmp_path / "data"
@@ -220,7 +220,7 @@ def test_seed_reads_handle_and_email_from_the_environment_and_never_rewrites_the
     assert verify_password(OTHER_OFFICIAL_PASSWORD, password_hash(data_dir))
 
 
-def test_seed_publishes_only_the_languages_a_bundle_actually_has(tmp_path):
+def test_sync_publishes_only_the_languages_a_bundle_actually_has(tmp_path):
     """③ 只给 zh 就只发 zh 一行 —— 不编造英文;只给 en 就只发 en。"""
     bundle = write_bundle(
         tmp_path,
@@ -249,19 +249,11 @@ def test_seed_publishes_only_the_languages_a_bundle_actually_has(tmp_path):
     ]
 
 
-def test_seed_only_fills_gaps_and_never_overwrites_edits_or_user_shares(tmp_path):
-    """③ 重复跑不改标题 / 简介 / payload,也不碰用户自己的分享;新条目只补它自己的语言。"""
-    bundle_path = write_bundle(tmp_path)
+def test_sync_updates_what_the_repo_changed_in_place_and_keeps_engagement(tmp_path):
+    """仓库里的插件升级了:分享原地改成新内容(同一个 id,下载数还在),没变的那一行不动;用户自己的分享从不碰。"""
     data_dir = tmp_path / "data"
-    assert run_seed(data_dir, bundle_path).returncode == 0
-
-    # 运营手改过的东西(中文那一行)+ 一个普通用户的分享(用户分享没有 locale 以外的新形状)。
-    execute(
-        data_dir,
-        "UPDATE cloud_shares SET title = 'Edited Title', summary = 'Edited Summary', payload = ? "
-        "WHERE slug = ? AND locale = 'zh-CN'",
-        (json.dumps({"edited": True}), PLUGIN_SLUG),
-    )
+    assert run_seed(data_dir, write_bundle(tmp_path)).returncode == 0
+    execute(data_dir, "UPDATE cloud_shares SET downloads = 7 WHERE slug = ? AND locale = 'zh-CN'", (PLUGIN_SLUG,))
     execute(
         data_dir,
         "INSERT INTO cloud_users (id, email, created_at) VALUES ('u1', 'alice@example.com', '2026-01-01 00:00:00.000000')",
@@ -272,39 +264,56 @@ def test_seed_only_fills_gaps_and_never_overwrites_edits_or_user_shares(tmp_path
         "created_at, updated_at) VALUES ('user-share', 'u1', 'workflow', 'User Share', '{}', 2, 'zh-CN', "
         "'listed', 0, '2026-01-01 00:00:00.000000', '2026-01-01 00:00:00.000000')",
     )
+    before = query(data_dir, "SELECT id, updated_at FROM cloud_shares WHERE slug = ? ORDER BY locale", (WORKFLOW_SLUG,))
+    ids = query(data_dir, "SELECT id FROM cloud_shares WHERE slug = ? ORDER BY locale", (PLUGIN_SLUG,))
 
-    assert run_seed(data_dir, bundle_path).returncode == 0
+    upgraded = sample_bundle()
+    upgraded["plugins"][0]["payload"] = {"version": 2, "manifest": {"id": PLUGIN_SLUG, "version": "1.30.1"}, "files": []}
+    upgraded["plugins"][0]["locales"]["zh-CN"]["title"] = "官方示例插件(新版)"
+    result = run_seed(data_dir, write_bundle(tmp_path, upgraded))
+    assert result.returncode == 0, result.stderr
+    assert "更新 2" in result.stdout
 
-    edited = query(
-        data_dir,
-        "SELECT title, summary, payload FROM cloud_shares WHERE slug = ? AND locale = 'zh-CN'",
-        (PLUGIN_SLUG,),
-    )
-    assert edited == [("Edited Title", "Edited Summary", json.dumps({"edited": True}))]
+    rows = query(data_dir, "SELECT id, title, payload, downloads FROM cloud_shares WHERE slug = ? ORDER BY locale", (PLUGIN_SLUG,))
+    assert [row[0] for row in rows] == [row[0] for row in ids]
+    assert [json.loads(row[2])["manifest"]["version"] for row in rows] == ["1.30.1", "1.30.1"]
+    assert rows[1][1] == "官方示例插件(新版)" and rows[1][3] == 7
+    #: 没变的工作流一行都没写
+    assert query(data_dir, "SELECT id, updated_at FROM cloud_shares WHERE slug = ? ORDER BY locale", (WORKFLOW_SLUG,)) == before
     assert query(data_dir, "SELECT title FROM cloud_shares WHERE id = 'user-share'") == [("User Share",)]
-    # 4 条种子行 + 1 条用户分享。
-    assert query(data_dir, "SELECT COUNT(*) FROM cloud_shares") == [(5,)]
 
-    # bundle 里新增一条:只补这一条(两种语言),旧的改动仍然不动。
+    again = run_seed(data_dir, write_bundle(tmp_path, upgraded))
+    assert "新增 0 / 更新 0" in again.stdout
+
+
+def test_sync_retires_what_the_repo_removed_and_leaves_official_takedowns_down(tmp_path):
+    """仓库里删掉的条目下架(软删,互动数据还在);官方账号在官网上自己下架的,同步不把它重新挂回去。"""
+    data_dir = tmp_path / "data"
+    assert run_seed(data_dir, write_bundle(tmp_path)).returncode == 0
+    execute(data_dir, "UPDATE cloud_shares SET status = 'removed' WHERE slug = ? AND locale = 'en-US'", (PLUGIN_SLUG,))
+
+    without_workflow = sample_bundle()
+    without_workflow["workflows"] = []
+    result = run_seed(data_dir, write_bundle(tmp_path, without_workflow))
+    assert result.returncode == 0, result.stderr
+    assert query(data_dir, "SELECT status FROM cloud_shares WHERE slug = ? ORDER BY locale", (WORKFLOW_SLUG,)) == [
+        ("removed",), ("removed",)
+    ]
+    assert query(data_dir, "SELECT status FROM cloud_shares WHERE slug = ? ORDER BY locale", (PLUGIN_SLUG,)) == [
+        ("removed",), ("listed",)
+    ]
+    assert f"{PLUGIN_SLUG}(en-US)" in result.stdout
+    #: 新加的条目照常发
     grown = sample_bundle()
-    grown["plugins"].append(
-        {
-            "slug": "mosael.official.second",
-            "locales": {
-                "zh-CN": {"title": "第二个官方插件"},
-                "en-US": {"title": "Second Official Plugin"},
-            },
-            "payload": {"version": 1, "files": []},
-        }
-    )
+    grown["plugins"].append({"slug": "mosael.official.second", "locales": {"zh-CN": {"title": "第二个官方插件"}},
+                             "payload": {"version": 1, "files": []}})
     assert run_seed(data_dir, write_bundle(tmp_path, grown)).returncode == 0
-    assert query(data_dir, "SELECT COUNT(*) FROM cloud_shares") == [(7,)]
-    assert query(
-        data_dir, "SELECT title FROM cloud_shares WHERE slug = ? AND locale = 'zh-CN'", (PLUGIN_SLUG,)
-    ) == [("Edited Title",)]
+    assert query(data_dir, "SELECT locale, status FROM cloud_shares WHERE slug = 'mosael.official.second'") == [
+        ("zh-CN", "listed")
+    ]
 
 
-def test_seed_rejects_a_malformed_bundle_without_writing_anything(tmp_path):
+def test_sync_rejects_a_malformed_bundle_without_writing_anything(tmp_path):
     """③ bundle 是外部输入:结构不对就整份拒绝,不建半个官方账号。"""
     data_dir = tmp_path / "data"
 
@@ -345,7 +354,7 @@ def test_seed_rejects_a_malformed_bundle_without_writing_anything(tmp_path):
     assert counts(data_dir) == (0, 0)
 
 
-def test_seed_refuses_a_short_official_password_before_writing_anything(tmp_path):
+def test_sync_refuses_a_short_official_password_before_writing_anything(tmp_path):
     """④ 密码短于 CLOUD_PASSWORD_MIN_LENGTH → 启动即报错(退出码 2),不静默降级。"""
     bundle = write_bundle(tmp_path)
     data_dir = tmp_path / "data"

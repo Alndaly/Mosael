@@ -217,18 +217,19 @@ SQL
 
 ## 官方内容 bundle(导出 + 种子)
 
-官方插件 / 工作流就是官方账号发布的分享。部署时从仓库导出 bundle,再喂给 `seed-official`(幂等):
+官方插件 / 工作流就是官方账号发布的分享,**唯一来源是仓库**。**发版时**从仓库导出 bundle,再交给 `sync-official`
+(缺的发、变了的原地改、仓库删掉的下架;幂等,没变化时什么都不写)。跟着发版走而不是跟着部署走:从分享导入的工作流由桌面端
+直接打开,内容要和用户手里那一版的应用对得上。
 
 ```bash
-# 仓库根:读 plugins/{bundled,examples}/*/mosael.plugin.json + website/public/workflows/
+# 服务器上(~/mosael 已 ff 到这次发版的提交):读 plugins/{bundled,examples}/*/mosael.plugin.json + website/public/workflows/
 python3 scripts/export_official_bundle.py          # → deploy/official-bundle.json
-
-cd cloud
-uv run python -m cloud.cli seed-official --bundle ../deploy/official-bundle.json
+cd deploy
+docker compose run --rm -v "$PWD/official-bundle.json:/tmp/official-bundle.json:ro" cloud \
+  python -m cloud.cli sync-official --bundle /tmp/official-bundle.json
 ```
 
-`deploy/official-bundle.json` 是**生成产物,不要入库**:它由仓库里的 manifest / catalog 导出,
-同一份仓库重跑逐字节一致;官方内容变了就重跑导出再 seed。工作流的每条只有一份 payload,
+`deploy/official-bundle.json` 是**生成产物,不要入库**:同一份仓库重跑逐字节一致。工作流的每条只有一份 payload,
 `--payload-locale`(缺省 `en`,和官网默认语言一致)选择用哪份 `.mosael-workflow.json`。
 
 ## 过期行清理

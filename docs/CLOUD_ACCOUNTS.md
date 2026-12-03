@@ -547,7 +547,7 @@ P1 的地基,接口契约由这一笔定死(逐条列在 `cloud/README.md` 的�
 - **`cloud_users.official`(0006)** 是公开标记:`public_user()` 带出 `official`,出现在列表 /
   详情 / 评论 / 通知的 `author` 里。`email` 仍然只出现在本人形状 `/me`。
 - **只有部署脚本能造官方号**:注册模型没有 `official` 字段(pydantic 忽略多余键),`PUT /me`
-  也不读它;唯一写入点是 `python -m cloud.cli seed-official`。测试直接钉住"注册请求里塞
+  也不读它;唯一写入点是 `python -m cloud.cli sync-official`。测试直接钉住"注册请求里塞
   `official: true` 之后库里的值仍是 0"。
 - **官方账号可以正常登录**:身份来自 `CLOUD_OFFICIAL_HANDLE` / `CLOUD_OFFICIAL_EMAIL`
   (有缺省,只在建号时用),密码来自 `CLOUD_OFFICIAL_PASSWORD`。原来的三道"登不上"的闸已拆:
@@ -558,10 +558,10 @@ P1 的地基,接口契约由这一笔定死(逐条列在 `cloud/README.md` 的�
 - **官方号没有登录后门**:验证码的 60 秒冷却、每邮箱 / 每 IP 每小时上限都照常生效;
   密码登录与普通账号同一条 `verify_password`。这一期仍然没有"密码登录失败限速"(见文末),
   但那是所有账号共同的状态,不是官方号的特权。
-- **种子幂等键是 `(官方账号, kind, slug, locale)`**,slug 来自外部 bundle,存在
-  `cloud_shares.slug`,四列唯一索引兜底。不用标题:标题会被运营改,按标题去重会在下次部署
-  多出一条。**只补缺**:已存在的行整行跳过,不覆盖标题 / 简介 / payload;用户分享的 slug 为
-  NULL,永远不会被碰到。**唯一例外是密码**,理由见 `cloud/src/cloud/official.py` 的注释。
+- **同步对齐键是 `(官方账号, kind, slug, locale)`**,slug 来自外部 bundle,存在
+  `cloud_shares.slug`,四列唯一索引兜底。**官方分享的唯一来源是仓库**:缺的发、变了的原地改
+  (互动数据留着)、仓库删掉的下架,官方账号自己下架的不复活;用户分享的 slug 为 NULL,永远不会被碰到。
+  密码每次按环境变量写回,理由见 `cloud/src/cloud/official.py` 的注释。
   bundle 格式(每条 `slug` + `locales: {zh-CN: {title, summary?}, en-US: {...}}`)与样例见
   `cloud/README.md` 的「官方内容」一节;bundle 缺一种语言就只发一条,不编造另一种语言的标题。
 - **回退**:`0005` 的 downgrade 把 CHECK 换回两个值;`0007` 的 downgrade 删 `locale` 并把

@@ -12,23 +12,25 @@
 官方账号**可以正常登录**:它是一个由部署方持有的运营账号,不是"内容占位符"。
 
 - handle / email 来自 `CLOUD_OFFICIAL_HANDLE` / `CLOUD_OFFICIAL_EMAIL`(有缺省),**只在建号时**使用;
-  已存在的账号不会被改写(和标题 / payload 一样守住"只补缺");
-- 密码来自 `CLOUD_OFFICIAL_PASSWORD`。设了就**每次种子都写成这个值** —— 这是对"只补缺"的
-  唯一例外,理由见 `_ensure_official_user`;没设就不动密码(新账号因此没有密码,密码登录 401,
+  已存在的账号不会被改写;
+- 密码来自 `CLOUD_OFFICIAL_PASSWORD`。设了就**每次同步都写成这个值**,理由见 `_ensure_official_user`;没设就不动密码(新账号因此没有密码,密码登录 401,
   这不是错误)。密码短于 `password_min_length` 会在配置构造时直接失败(见 `cloud.config`)。
 - 邮箱验证码对官方号**正常投递**,登录限流也照常生效;没有"官方号专用"的旁路。
 
-种子命令: `python -m cloud.cli seed-official --bundle <path.json>`
+同步命令: `python -m cloud.cli sync-official --bundle <path.json>`(发版时跑,见 docs/RELEASING.md)
 
-幂等键用 bundle 里的稳定 `slug` + 语言:
+**官方分享的唯一来源是仓库**(插件的 manifest、官网的工作流目录)。分享发出去之后没有编辑入口,所以库里那一行就该和仓库
+一致 —— 此前这里「只补缺、不覆盖」,一条发出去就再也不变:仓库里插件升到 1.30.1,分享里还是 1.23.5,从分享导入工作流拿到的
+是旧版,新加的条目也要有人记得再跑一次才出现(2026-12-03 查到 9 条过期、5 条从没发过)。
 
-- 标题是给人改的 —— 运营改一次标题,按标题去重就会在下一次部署产出第二条;
-- slug 是发布方的稳定标识,Git 里的 bundle 改了标题也不会变;
-- 同一条内容的 `zh-CN` / `en-US` 是**两行**,payload 相同、标题 / 简介各取自己的语言;
-- 唯一索引 `(owner_user_id, kind, slug, locale)` 让并发 / 重复执行在数据库层也最多一行。
+按 bundle 里的稳定 `slug` + 语言对齐(唯一索引 `(owner_user_id, kind, slug, locale)`):
 
-**只补缺,不覆盖**:已存在的行(按 owner + kind + slug + locale)整行跳过,标题 / 简介 / payload /
-许可都不动;用户自己的分享没有 slug,永远不会被种子碰到。
+- 没有的 → 发一行(和用户发布同一个 `create_share`);
+- 有、标题 / 简介 / 内容 / 许可和仓库不一样 → **原地改**(`revise_share`,同一套校验),点赞、收藏、评论、下载数留着;
+- 仓库里删掉了的 → 下架(`status='removed'`,软删,互动数据还在);
+- 官方账号自己在官网上下架的 → 不重新上架:那是有人明确做的决定,报告里列出来。
+
+同一条内容的 `zh-CN` / `en-US` 是两行,payload 相同、标题 / 简介各取自己的语言;用户自己的分享没有 slug,永远不会被碰到。
 """
 
 from __future__ import annotations
@@ -52,11 +54,14 @@ from cloud.domain.shares import (
     MAX_SUMMARY,
     MAX_TITLE,
     SHARE_LOCALES,
+    SHARE_STATUS_LISTED,
+    SHARE_STATUS_REMOVED,
     create_share,
+    revise_share,
     payload_bytes,
 )
 from cloud.errors import CloudError
-from cloud.models import CloudShare, CloudUser
+from cloud.models import CloudShare, CloudUser, now
 from cloud.security import hash_password
 
 #: 缺省短名。它在 `identity.RESERVED_HANDLES` 里,普通用户注册不到。
@@ -81,16 +86,20 @@ MAX_SLUG = 80
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
 
-class SeedError(ValueError):
+class SyncError(ValueError):
     """bundle 或落库出了人该看见的问题。CLI 把它变成 stderr + 退出码 2。"""
 
 
 @dataclass(frozen=True)
-class SeedReport:
+class SyncReport:
     account_created: bool
     handle: str = OFFICIAL_HANDLE
     created: dict[str, int] = field(default_factory=dict)
-    skipped: dict[str, int] = field(default_factory=dict)
+    updated: dict[str, int] = field(default_factory=dict)
+    unchanged: dict[str, int] = field(default_factory=dict)
+    retired: dict[str, int] = field(default_factory=dict)
+    #: 官方账号在官网上自己下架的(按 kind),不重新上架。
+    kept_down: dict[str, list[str]] = field(default_factory=dict)
 
     def summary(self) -> str:
         parts = [
@@ -98,9 +107,13 @@ class SeedReport:
             + ("已创建" if self.account_created else "已存在(补齐缺的字段)")
         ]
         for list_name, kind in BUNDLE_LISTS.items():
-            parts.append(
-                f"{list_name}: 新增 {self.created.get(kind, 0)} 行 / 已存在 {self.skipped.get(kind, 0)} 行"
+            line = (
+                f"{list_name}: 新增 {self.created.get(kind, 0)} / 更新 {self.updated.get(kind, 0)} / "
+                f"未变 {self.unchanged.get(kind, 0)} / 下架 {self.retired.get(kind, 0)} 行"
             )
+            if self.kept_down.get(kind):
+                line += f"(官方账号自己下架、未重新上架:{', '.join(self.kept_down[kind])})"
+            parts.append(line)
         return ";".join(parts)
 
 
@@ -110,103 +123,103 @@ def load_bundle(path: str | Path) -> dict[str, Any]:
     try:
         text = source.read_text(encoding="utf-8")
     except OSError as exc:
-        raise SeedError(f"读不到 bundle: {source}") from exc
+        raise SyncError(f"读不到 bundle: {source}") from exc
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise SeedError(f"bundle 不是合法 JSON: {exc}") from exc
+        raise SyncError(f"bundle 不是合法 JSON: {exc}") from exc
     check_bundle(data)
     return data
 
 
 def check_bundle(data: Any) -> None:
     if not isinstance(data, dict):
-        raise SeedError("bundle 顶层必须是一个 JSON 对象")
+        raise SyncError("bundle 顶层必须是一个 JSON 对象")
     unknown = sorted(set(data) - set(BUNDLE_LISTS))
     if unknown:
-        raise SeedError(f"bundle 顶层有不认识的键: {', '.join(unknown)}")
+        raise SyncError(f"bundle 顶层有不认识的键: {', '.join(unknown)}")
     for list_name in BUNDLE_LISTS:
         entries = data.get(list_name, [])
         if not isinstance(entries, list):
-            raise SeedError(f"`{list_name}` 必须是数组")
+            raise SyncError(f"`{list_name}` 必须是数组")
         seen: set[str] = set()
         for index, entry in enumerate(entries):
             where = f"{list_name}[{index}]"
             if not isinstance(entry, dict):
-                raise SeedError(f"{where} 必须是对象")
+                raise SyncError(f"{where} 必须是对象")
             unknown_keys = sorted(set(entry) - ENTRY_KEYS)
             if unknown_keys:
-                raise SeedError(
+                raise SyncError(
                     f"{where}: 不认识的键: {', '.join(unknown_keys)}"
                     "(标题 / 简介请放进 `locales`,旧格式不再接受)"
                 )
             slug = _clean_slug(entry.get("slug"), where)
             if slug in seen:
-                raise SeedError(f"{where}: `{list_name}` 里 slug 重复: {slug}")
+                raise SyncError(f"{where}: `{list_name}` 里 slug 重复: {slug}")
             seen.add(slug)
             _check_locales(entry.get("locales"), where)
             license_value = entry.get("license")
             if license_value is not None and not isinstance(license_value, str):
-                raise SeedError(f"{where}: `license` 必须是字符串或 null")
+                raise SyncError(f"{where}: `license` 必须是字符串或 null")
             if isinstance(license_value, str) and len(license_value.strip()) > MAX_LICENSE:
-                raise SeedError(f"{where}: `license` 超过 {MAX_LICENSE} 个字符")
+                raise SyncError(f"{where}: `license` 超过 {MAX_LICENSE} 个字符")
             if "payload" not in entry or entry["payload"] is None:
-                raise SeedError(f"{where}: `payload` 必填")
+                raise SyncError(f"{where}: `payload` 必填")
             try:
                 size = payload_bytes(entry["payload"])
             except CloudError as exc:
-                raise SeedError(f"{where}: `payload` 必须是一份 JSON") from exc
+                raise SyncError(f"{where}: `payload` 必须是一份 JSON") from exc
             if size > MAX_PAYLOAD_BYTES:
-                raise SeedError(f"{where}: `payload` 超过 {HUMAN_PAYLOAD_LIMIT}")
+                raise SyncError(f"{where}: `payload` 超过 {HUMAN_PAYLOAD_LIMIT}")
 
 
 def _check_locales(raw: Any, where: str) -> None:
     """`locales` 至少一种语言;只认 zh-CN / en-US;每种语言的标题必填、简介可选。"""
     if not isinstance(raw, dict) or not raw:
-        raise SeedError(f"{where}: `locales` 必填,且至少要有一种语言(zh-CN / en-US)")
+        raise SyncError(f"{where}: `locales` 必填,且至少要有一种语言(zh-CN / en-US)")
     unknown = sorted(set(raw) - set(BUNDLE_LOCALES))
     if unknown:
-        raise SeedError(f"{where}: 不支持的语言: {', '.join(unknown)}(只支持 zh-CN / en-US)")
+        raise SyncError(f"{where}: 不支持的语言: {', '.join(unknown)}(只支持 zh-CN / en-US)")
     for locale in BUNDLE_LOCALES:
         text = raw.get(locale)
         if text is None:
             continue
         place = f"{where}.locales[{locale}]"
         if not isinstance(text, dict):
-            raise SeedError(f"{place} 必须是对象")
+            raise SyncError(f"{place} 必须是对象")
         unknown_keys = sorted(set(text) - LOCALE_TEXT_KEYS)
         if unknown_keys:
-            raise SeedError(f"{place}: 不认识的键: {', '.join(unknown_keys)}")
+            raise SyncError(f"{place}: 不认识的键: {', '.join(unknown_keys)}")
         title = text.get("title")
         if not isinstance(title, str) or not title.strip():
-            raise SeedError(f"{place}: `title` 必须是非空字符串")
+            raise SyncError(f"{place}: `title` 必须是非空字符串")
         if len(title.strip()) > MAX_TITLE:
-            raise SeedError(f"{place}: `title` 超过 {MAX_TITLE} 个字符")
+            raise SyncError(f"{place}: `title` 超过 {MAX_TITLE} 个字符")
         summary = text.get("summary")
         if summary is not None and not isinstance(summary, str):
-            raise SeedError(f"{place}: `summary` 必须是字符串或 null")
+            raise SyncError(f"{place}: `summary` 必须是字符串或 null")
         if isinstance(summary, str) and len(summary.strip()) > MAX_SUMMARY:
-            raise SeedError(f"{place}: `summary` 超过 {MAX_SUMMARY} 个字符")
+            raise SyncError(f"{place}: `summary` 超过 {MAX_SUMMARY} 个字符")
 
 
 def _clean_slug(raw: Any, where: str) -> str:
     if not isinstance(raw, str) or not raw:
-        raise SeedError(f"{where}: `slug` 必填")
+        raise SyncError(f"{where}: `slug` 必填")
     value = raw.strip()
     if len(value) > MAX_SLUG or not SLUG_RE.fullmatch(value):
-        raise SeedError(f"{where}: `slug` 只能用小写字母、数字和 . _ -,最长 {MAX_SLUG},且以字母或数字开头")
+        raise SyncError(f"{where}: `slug` 只能用小写字母、数字和 . _ -,最长 {MAX_SLUG},且以字母或数字开头")
     return value
 
 
-def seed_official(
+def sync_official(
     database_url: str,
     bundle: Mapping[str, Any],
     *,
     handle: str = OFFICIAL_HANDLE,
     email: str = OFFICIAL_EMAIL,
     password: str = "",
-) -> SeedReport:
-    """把 bundle 里的官方插件 / 工作流补进分享表。**幂等**:重复跑不新增行、不覆盖改动。
+) -> SyncReport:
+    """把官方分享对齐到 bundle(即仓库):缺的发、变了的原地改、仓库删掉的下架。**幂等**:没变化时重复跑什么都不写。
 
     `handle` / `email` / `password` 来自 `CLOUD_OFFICIAL_*`(见 `cloud.cli`)。语言按 bundle
     里实际有的发:只给 zh 就只发 zh 一行,不编造英文。
@@ -215,9 +228,9 @@ def seed_official(
     chosen_handle = (handle or "").strip()
     chosen_email = (email or "").strip().lower()
     if not chosen_handle:
-        raise SeedError("官方账号的 handle 不能为空")
+        raise SyncError("官方账号的 handle 不能为空")
     if not chosen_email:
-        raise SeedError("官方账号的 email 不能为空")
+        raise SyncError("官方账号的 email 不能为空")
 
     database = Database(database_url)
     try:
@@ -226,9 +239,23 @@ def seed_official(
             user, account_created = _ensure_official_user(
                 session, handle=chosen_handle, email=chosen_email, password=password
             )
-            created = {kind: 0 for kind in BUNDLE_LISTS.values()}
-            skipped = {kind: 0 for kind in BUNDLE_LISTS.values()}
+            counts: dict[str, dict[str, int]] = {
+                name: {kind: 0 for kind in BUNDLE_LISTS.values()}
+                for name in ("created", "updated", "unchanged", "retired")
+            }
+            kept_down: dict[str, list[str]] = {}
             for list_name, kind in BUNDLE_LISTS.items():
+                existing = {
+                    (share.slug, share.locale): share
+                    for share in session.scalars(
+                        select(CloudShare).where(
+                            CloudShare.owner_user_id == user.id,
+                            CloudShare.kind == kind,
+                            CloudShare.slug.is_not(None),
+                        )
+                    )
+                }
+                wanted: set[tuple[str, str]] = set()
                 for entry in bundle.get(list_name, []):
                     slug = _clean_slug(entry["slug"], list_name)
                     for locale in BUNDLE_LOCALES:
@@ -236,28 +263,33 @@ def seed_official(
                         if text is None:
                             # 这种语言 bundle 里没有:只发有的那一行,不编造标题。
                             continue
-                        if _exists(session, user.id, kind, slug, locale):
-                            skipped[kind] += 1
+                        wanted.add((slug, locale))
+                        share = existing.get((slug, locale))
+                        if share is None:
+                            outcome = _create(session, user, kind=kind, slug=slug, locale=locale,
+                                              title=text["title"], summary=text.get("summary"), entry=entry)
+                            counts["created" if outcome else "unchanged"][kind] += 1
                             continue
-                        if _create(
-                            session,
-                            user,
-                            kind=kind,
-                            slug=slug,
-                            locale=locale,
-                            title=text["title"],
-                            summary=text.get("summary"),
-                            entry=entry,
-                        ):
-                            created[kind] += 1
-                        else:
-                            # 唯一索引撞了:另一个进程刚刚写了同一行。当作"已存在"。
-                            skipped[kind] += 1
-            return SeedReport(
+                        if share.status == SHARE_STATUS_REMOVED:
+                            kept_down.setdefault(kind, []).append(f"{slug}({locale})")
+                            continue
+                        outcome = _revise(session, share, kind=kind, slug=slug, locale=locale,
+                                          title=text["title"], summary=text.get("summary"), entry=entry)
+                        counts["updated" if outcome else "unchanged"][kind] += 1
+                for key, share in existing.items():
+                    if key not in wanted and share.status == SHARE_STATUS_LISTED:
+                        share.status = SHARE_STATUS_REMOVED
+                        share.updated_at = now()
+                        counts["retired"][kind] += 1
+                session.commit()
+            return SyncReport(
                 account_created=account_created,
                 handle=user.handle or chosen_handle,
-                created=created,
-                skipped=skipped,
+                created=counts["created"],
+                updated=counts["updated"],
+                unchanged=counts["unchanged"],
+                retired=counts["retired"],
+                kept_down=kept_down,
             )
         finally:
             session.close()
@@ -297,8 +329,7 @@ def _ensure_official_user(
             user.avatar_seed = OFFICIAL_AVATAR_SEED
             changed = True
         if password:
-            # **对"只补缺"的唯一例外。** 标题 / 简介 / payload / handle / email 都不覆盖:
-            # 它们是内容与身份,运营可能已经在库里手改过。密码不是内容,它只有一个来源 ——
+            # handle / email 是身份,建号后不覆盖。密码只有一个来源 ——
             # 部署环境变量。不每次写回,运营改环境变量就永远改不了密码,轮换也无法完成。
             # 每次都重新 hash(新盐):语义就是"库里这行的密码等于当前环境变量的值"。
             user.password_hash = hash_password(password)
@@ -321,25 +352,30 @@ def _ensure_official_user(
         session.commit()
     except IntegrityError as exc:
         session.rollback()
-        raise SeedError(
+        raise SyncError(
             f"{email} 或 @{handle} 已经被另一个账号占用;官方账号没有建出来。"
             "先人工确认那个账号是谁,再决定是否手工处理。"
         ) from exc
     return user, True
 
 
-def _exists(session: Session, owner_id: str, kind: str, slug: str, locale: str) -> bool:
-    return (
-        session.scalar(
-            select(CloudShare.id).where(
-                CloudShare.owner_user_id == owner_id,
-                CloudShare.kind == kind,
-                CloudShare.slug == slug,
-                CloudShare.locale == locale,
-            )
-        )
-        is not None
-    )
+def _revise(
+    session: Session,
+    share: CloudShare,
+    *,
+    kind: str,
+    slug: str,
+    locale: str,
+    title: str,
+    summary: str | None,
+    entry: Mapping[str, Any],
+) -> bool:
+    """已发的这一行改成仓库现在的样子(和发布同一套校验);没变返回 False。"""
+    try:
+        return revise_share(share, title=title, summary=summary, payload=entry["payload"], license=entry.get("license"))
+    except CloudError as exc:
+        session.rollback()
+        raise SyncError(f"{kind} `{slug}` ({locale}): {exc.code}") from exc
 
 
 def _create(
@@ -374,5 +410,5 @@ def _create(
         return False
     except CloudError as exc:
         session.rollback()
-        raise SeedError(f"{kind} `{slug}` ({locale}): {exc.code}") from exc
+        raise SyncError(f"{kind} `{slug}` ({locale}): {exc.code}") from exc
     return True

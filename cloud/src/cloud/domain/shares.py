@@ -147,6 +147,33 @@ def create_share(
     return _serialize_many(db, [share], user)[0]
 
 
+def revise_share(
+    share: CloudShare,
+    *,
+    title: str,
+    summary: str | None,
+    payload: Any,
+    license: str | None,
+) -> bool:
+    """把一条分享改成新的标题 / 简介 / 内容 / 许可,过和发布**同一套**校验;没变就不动。返回改没改。
+
+    只有官方内容的同步用它(`cloud.official.sync_official`):官方分享的唯一来源是仓库,仓库里的插件 / 工作流更新了,
+    分享跟着更新。点赞、收藏、评论、下载数挂在这一行上,所以是原地改,不是删了重发。调用方负责提交。
+    """
+    if payload is None:
+        raise CloudError(422, "invalid_payload")
+    size = payload_bytes(payload)
+    if size > MAX_PAYLOAD_BYTES:
+        raise CloudError(413, "payload_too_large", limit=HUMAN_PAYLOAD_LIMIT)
+    wanted = (_clean_title(title), _clean_summary(summary), payload, _clean_license(license))
+    if (share.title, share.summary, share.payload, share.license) == wanted:
+        return False
+    share.title, share.summary, share.payload, share.license = wanted
+    share.bytes = size
+    share.updated_at = now()
+    return True
+
+
 def get_share(db: Session, viewer: CloudUser | None, share_id: str) -> dict[str, object]:
     """详情。**不带 payload** —— 内容只在 `/payload` 与 `/download` 出。"""
     share = require_listed_share(db, share_id)

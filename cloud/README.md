@@ -4,7 +4,7 @@
 **GitHub / Google 第三方登录(授权码 + PKCE)**、HttpOnly cookie 会话,
 以及社区分享第①笔:**身份(昵称 / 短名 / 头像种子)+ 分享 + 点赞 / 收藏 / 评论**、
 第②笔:**评论 / 点赞 / 收藏的通知**,第③笔:**官方内容 = 官方账号发布的分享**
-(插件 / 工作流,`official` 公开标记 + `seed-official` 幂等种子命令),注册即登录。
+(插件 / 工作流,`official` 公开标记 + `sync-official` 同步命令),注册即登录。
 第④笔:**分享记下语言(`zh-CN` / `en-US`)**,官方内容按语言各发一条;
 **官方账号可以正常登录**,密码来自环境变量 `CLOUD_OFFICIAL_PASSWORD`。
 设计、部署与取舍见 [`docs/CLOUD_ACCOUNTS.md`](../docs/CLOUD_ACCOUNTS.md)。
@@ -159,7 +159,7 @@ POST   /notifications/read        body {ids?} → {marked,unread};不传 ids = �
   `official: true` 没有用")—— 这条不变。
 - 身份来自配置,有缺省:`handle=mosael`(`CLOUD_OFFICIAL_HANDLE`)、`display_name=Mosael 官方`、
   `email=official@mosael.example`(`CLOUD_OFFICIAL_EMAIL`,RFC 2606 保留域)。**handle / email
-  只在建号时使用**;已存在的官方账号不会被种子改写(见下面的"只补缺")。
+  只在建号时使用**;已存在的官方账号的 handle / email 不会被同步改写。
 - **它可以正常登录**:官方账号是一个由部署方持有的运营账号,密码来自
   `CLOUD_OFFICIAL_PASSWORD`。原来的三道"官方登不上"的闸**已经拆掉**:
   1. 种子不再固定"不设密码"—— 设了环境变量就 `hash_password` 写进去;
@@ -175,30 +175,28 @@ POST   /notifications/read        body {ids?} → {marked,unread};不传 ids = �
 - `kind=plugin` 与 `workflow` / `board` 并列;`POST /shares`、`GET /shares?kind=`、
   详情 / payload / 下载都认它,非法 kind 仍然 422。
 
-### 种子命令
+### 官方内容同步
 
 ```bash
 cd cloud
-uv run python -m cloud.cli seed-official --bundle ./official-bundle.json
+uv run python -m cloud.cli sync-official --bundle ./official-bundle.json
 ```
 
-它先把库升到 head(和 uvicorn 启动同一条迁移路径),再按 bundle 补官方账号与分享。
-**幂等键是 `(官方账号, kind, bundle 里的 slug, locale)`**,对应 0007 起
-`cloud_shares` 上的唯一索引 `(owner_user_id, kind, slug, locale)`。
+它先把库升到 head(和 uvicorn 启动同一条迁移路径),再把官方账号的分享**对齐到 bundle(即仓库)**。发版时跑,见 `docs/RELEASING.md`。
+对齐键是 `(官方账号, kind, bundle 里的 slug, locale)`,对应 0007 起 `cloud_shares` 上的唯一索引 `(owner_user_id, kind, slug, locale)`。
 
-**同一条内容按语言各发一行**:`zh-CN` 一行、`en-US` 一行,两行 **payload 相同**,标题 / 简介
-取各自语言。重复跑不新增。bundle 里**缺一种语言**(例如只有 `zh-CN`)时只发有的那一行 ——
-**不编造英文标题 / 简介**。
+**官方分享的唯一来源是仓库**:分享发出去之后没有编辑入口,所以库里那一行就该和仓库一致。
 
-为什么用 slug 而不是标题:标题是给人改的 —— 运营改一次标题,按标题去重就会在下一次部署
-产出第二条;slug 是发布方在 Git 里维护的稳定标识。**只补缺**:按这个键已经存在的行整行跳过
-(标题 / 简介 / payload / 许可都不动);用户自己的分享没有 slug,种子永远碰不到它们。
-bundle 里改标题也不会回写已有行 —— 要更新内容请在库里改,或者换一个新 slug 重新发布;
-已经被软删(`status='removed'`)的官方分享不会被下一次种子"复活",它按去重键仍算存在。
+- 没有的发一行;标题 / 简介 / 内容 / 许可和仓库不一样的**原地改**(同一套校验),点赞、收藏、评论、下载数留着;
+- 仓库里删掉的下架(`status='removed'`,软删);官方账号自己在官网上下架的不重新上架,报告里列出来;
+- **同一条内容按语言各发一行**,两行 payload 相同、标题 / 简介取各自语言;bundle 里缺一种语言就只发有的那一行,不编造;
+- 用户自己的分享没有 slug,同步永远碰不到。
 
-**唯一的例外是密码**:设了 `CLOUD_OFFICIAL_PASSWORD` 就每次种子都把它重新 hash 写回。
-标题 / payload 是"内容",运营可能在库里手改过,所以要保留;密码是"凭据",它只有一个来源 ——
-部署环境变量。不每次写回,运营改环境变量就永远改不了密码,轮换也无法完成。没设就不动密码。
+此前这里是「只补缺、不覆盖」的种子:一条发出去就再也不变,2026-12-03 查到线上 9 条过期(comfyui 插件分享停在 1.23.5,
+仓库已是 1.30.1;从分享导入的工作流是旧版)、5 条新条目从没发过。
+
+**密码**:设了 `CLOUD_OFFICIAL_PASSWORD` 就每次同步都把它重新 hash 写回。
+密码是"凭据",它只有一个来源 —— 部署环境变量。不每次写回,运营改环境变量就永远改不了密码,轮换也无法完成。没设就不动密码。
 
 bundle 是**外部输入**,cloud 不读仓库其它目录。格式:
 

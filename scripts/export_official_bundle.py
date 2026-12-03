@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""导出官方内容 bundle —— 部署时喂给 `cloud.cli seed-official`。
+"""导出官方内容 bundle —— 发版时交给 `cloud.cli sync-official`。
 
 **官方内容 = 官方账号发布的分享**:插件 / 工作流本身也是分享,所以这里不另造一套数据,
 只把仓库里已有的两份真源折成 cloud 认的 bundle 形状:
@@ -33,7 +33,7 @@
     # 产出 deploy/official-bundle.json
 
     cd cloud
-    uv run python -m cloud.cli seed-official --bundle ../deploy/official-bundle.json
+    uv run python -m cloud.cli sync-official --bundle ../deploy/official-bundle.json
 """
 
 from __future__ import annotations
@@ -246,7 +246,7 @@ def write_bundle(bundle: dict[str, Any], output: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python3 scripts/export_official_bundle.py",
-        description="把仓库里的官方插件 / 工作流导出成 cloud seed-official 的 bundle",
+        description="把仓库里的官方插件 / 工作流导出成 cloud sync-official 的 bundle",
     )
     parser.add_argument("--root", default=str(REPO_ROOT), help="仓库根(测试用,缺省是本脚本所在仓库)")
     parser.add_argument("--output", default="", help=f"输出路径,缺省 <root>/{DEFAULT_OUTPUT}")
