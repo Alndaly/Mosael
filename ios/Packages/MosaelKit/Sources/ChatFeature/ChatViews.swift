@@ -1,5 +1,6 @@
 import MosaelCore
 import MosaelUI
+import Observation
 import PhotosUI
 import SwiftUI
 
@@ -153,6 +154,15 @@ struct ConversationView: View {
     @State private var choosingFiles = false
     @State private var picks: [PhotosPickerItem] = []
     @State private var dictation = ChatDictation()
+    /// 是否贴着底部:流式输出每来一帧都 `scrollTo`,用户往上翻时会被一直拽回去。
+    @State private var followsBottom = true
+    /// 用户手指还在滚 / 惯性还没停时先不跟随,否则流式输出会和手势抢滚动。
+    @State private var userScrolling = false
+    /// 自己发消息时强制回到最新一次;用户往上翻时的流式输出不碰它。
+    @State private var scrollToLatestRequest = 0
+    /// 过程 / 步骤的展开状态放在这一层:消息列表用的是 `LazyVStack`,行被回收时
+    /// 不能把用户刚点开的东西又收回去。
+    @State private var expansion = ChatExpansion()
     @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
@@ -162,17 +172,56 @@ struct ConversationView: View {
                     if chat.openedSession != sessionID {
                         ForEach(0..<4, id: \.self) { index in BubbleSkeleton(mine: index % 2 == 1) }
                     }
-                    ForEach(chat.transcript) { ChatTurnView(message: $0).id($0.id) }
+                    ForEach(chat.transcript) { ChatTurnView(message: $0, expansion: expansion).id($0.id) }
                     //: 正在回复的这一段:过程在上一行、结果在下一行;还没出字时结果是三个跳动的点。
                     if let live = chat.live {
-                        LiveTurnView(live: live).id(Self.liveID)
+                        LiveTurnView(live: live, expansion: expansion).id(Self.liveID)
                     }
                 }
                 .padding(Spacing.section)
             }
             .dismissesKeyboard($typing)
-            .onChange(of: chat.transcript.count) { _, _ in scrollToEnd(proxy) }
-            .onChange(of: chat.live) { _, _ in scrollToEnd(proxy, animated: false) }
+            .onScrollPhaseChange { _, phase in
+                userScrolling = phase != .idle
+            }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                //: 留 160pt 的余量:新来一段字、长一行过程不算“离开了底部”;
+                //: 只有用户真的往上翻出这个范围,才停止自动跟随。
+                let distance = geometry.contentSize.height - geometry.contentOffset.y - geometry.containerSize.height
+                return distance < 160
+            } action: { _, atBottom in
+                followsBottom = atBottom
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !followsBottom {
+                    Button {
+                        followsBottom = true
+                        scrollToEnd(proxy, animated: true)
+                    } label: {
+                        Image(systemName: "arrow.down")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 40, height: 40)
+                            .foregroundStyle(.primary)
+                            .background(.regularMaterial, in: .circle)
+                            .overlay(Circle().strokeBorder(.separator, lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, Spacing.section)
+                    .padding(.bottom, Spacing.block)
+                    .accessibilityLabel(Text("回到最新", bundle: .module))
+                    .transition(.opacity)
+                }
+            }
+            .onChange(of: chat.transcript.count) { _, _ in
+                if followsBottom, !userScrolling { scrollToEnd(proxy) }
+            }
+            .onChange(of: chat.live) { _, _ in
+                if followsBottom, !userScrolling { scrollToEnd(proxy, animated: false) }
+            }
+            .onChange(of: scrollToLatestRequest) { _, _ in
+                followsBottom = true
+                scrollToEnd(proxy, animated: true)
+            }
         }
         .safeAreaInset(edge: .bottom) { composer }
         .photosPicker(isPresented: $choosingPhotos, selection: $picks, maxSelectionCount: 9, matching: .any(of: [.images, .videos]))
@@ -191,6 +240,9 @@ struct ConversationView: View {
         .task {
             guard let client = session.client else { return }
             await chat.open(client: client, sessionID: sessionID)
+            followsBottom = true
+            await Task.yield()
+            scrollToLatestRequest += 1
         }
         .onChange(of: dictation.transcript) { _, text in
             guard let text, !text.isEmpty else { return }
@@ -337,6 +389,7 @@ struct ConversationView: View {
 
     private func send() {
         guard let connection = session.connection else { return }
+        scrollToLatestRequest += 1
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let sending = attachments
         draft = ""
@@ -422,20 +475,47 @@ struct TypingBubble: View {
     }
 }
 
+/// 对话里过程 / 步骤的展开状态。放在 `LazyVStack` 外面,行被回收也不会把用户刚点开的又收回去。
+@MainActor
+@Observable
+final class ChatExpansion {
+    private var processes: [String: Bool] = [:]
+    private var steps: [String: Bool] = [:]
+
+    func process(_ key: String, default value: Bool) -> Bool {
+        processes[key] ?? value
+    }
+
+    func setProcess(_ key: String, _ value: Bool) {
+        processes[key] = value
+    }
+
+    func step(_ key: String, default value: Bool) -> Bool {
+        steps[key] ?? value
+    }
+
+    func setStep(_ key: String, _ value: Bool) {
+        steps[key] = value
+    }
+}
+
 /// 一条对话消息:助手的过程在上、正文气泡在下;用户消息只有气泡。
 ///
 /// 过程不套进气泡的底色里 —— 它是「这一步做了什么」,不是回答本身(电脑端同一种排法)。
 struct ChatTurnView: View {
     let message: ChatMessage
+    let expansion: ChatExpansion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.block) {
             if message.role == .assistant, !message.steps.isEmpty {
                 ProcessTimelineView(
+                    key: message.id,
                     steps: message.steps,
                     live: false,
                     hasResult: !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                    duration: message.durationSeconds
+                    duration: message.durationSeconds,
+                    expansion: expansion
                 )
             }
             Bubble(message: message)
@@ -446,11 +526,19 @@ struct ChatTurnView: View {
 /// 正在流出来的这一轮:过程和结果都按同一个顺序摆,结果还没出字时先画跳动的点。
 struct LiveTurnView: View {
     let live: LiveReply
+    let expansion: ChatExpansion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.block) {
             if !live.steps.isEmpty {
-                ProcessTimelineView(steps: live.steps, live: true, hasResult: !live.text.isEmpty, duration: nil)
+                ProcessTimelineView(
+                    key: "live",
+                    steps: live.steps,
+                    live: true,
+                    hasResult: !live.text.isEmpty,
+                    duration: nil,
+                    expansion: expansion
+                )
             }
             if live.text.isEmpty {
                 TypingBubble()
@@ -546,18 +634,27 @@ private struct AudioLevelBars: View {
 /// 摘要行是一行灰字 + 会转的箭头;展开的步骤从图标中线垂下来一条竖线。只有一段思考时
 /// 不再套「已处理 · 1 步」,那一行本身就是「已思考」。
 struct ProcessTimelineView: View {
+    let key: String
     let steps: [TurnStep]
     let live: Bool
     let duration: Double?
-    @State private var expanded: Bool
+    let expansion: ChatExpansion
 
     /// 这一轮已经有结果(正文)时,过程完成后收起来;没有结果 / 失败时留着——
     /// 收起来就什么都不剩了(电脑端 `AgentTurnContent` 同一条判断)。
-    init(steps: [TurnStep], live: Bool, hasResult: Bool, duration: Double? = nil) {
+    init(key: String, steps: [TurnStep], live: Bool, hasResult: Bool, duration: Double? = nil, expansion: ChatExpansion) {
+        self.key = key
         self.steps = steps
         self.live = live
         self.duration = duration
-        _expanded = State(initialValue: live || !hasResult)
+        self.expansion = expansion
+        self.defaultExpanded = live || !hasResult
+    }
+
+    private let defaultExpanded: Bool
+
+    private var expanded: Bool {
+        expansion.process(key, default: defaultExpanded)
     }
 
     private var thinkingStep: TurnStep? {
@@ -575,7 +672,7 @@ struct ProcessTimelineView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.snappy) { expanded.toggle() }
+                withAnimation(.snappy) { expansion.setProcess(key, !expanded) }
             } label: {
                 if let step = thinkingStep {
                     HStack(spacing: Spacing.inline) {
@@ -621,9 +718,9 @@ struct ProcessTimelineView: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
-                        VStack(alignment: .leading, spacing: Spacing.inline) {
+                        VStack(alignment: .leading, spacing: 0) {
                             ForEach(steps) { step in
-                                ProcessStepRow(step: step)
+                                ProcessStepRow(step: step, turnKey: key, expansion: expansion)
                             }
                         }
                     }
@@ -665,25 +762,23 @@ private struct ProcessDetailRail<Content: View>: View {
 
 private struct ProcessStepRow: View {
     let step: TurnStep
-    @State private var expanded: Bool
-    /// 用户自己点过之后就不再按 step 的状态自动收起。
-    @State private var touched = false
+    let turnKey: String
+    let expansion: ChatExpansion
 
-    init(step: TurnStep) {
-        self.step = step
-        // 思考在发生时展开,结束后收起(和电脑端 ThinkingBlock 一致);工具默认收起。
-        _expanded = State(initialValue: step.kind == .thinking && step.running)
-    }
+    private var key: String { "\(turnKey)#\(step.id)" }
+    /// 思考在发生时展开,结束后收起(和电脑端 ThinkingBlock 一致);工具默认收起。
+    private var defaultExpanded: Bool { step.kind == .thinking && step.running }
+    private var expanded: Bool { expansion.step(key, default: defaultExpanded) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 guard hasDetails else { return }
-                touched = true
-                withAnimation(.snappy) { expanded.toggle() }
+                withAnimation(.snappy) { expansion.setStep(key, !expanded) }
             } label: {
                 header
                     .contentShape(.rect)
+                    .padding(.vertical, Spacing.inline)
             }
             .buttonStyle(.plain)
             .disabled(!hasDetails)
@@ -699,9 +794,6 @@ private struct ProcessStepRow: View {
                         .padding(.top, Spacing.inline)
                 }
             }
-        }
-        .onChange(of: step.running) { wasRunning, running in
-            if wasRunning, !running, !touched { expanded = false }
         }
     }
 
@@ -761,8 +853,10 @@ private struct ProcessStepRow: View {
             .rotationEffect(.degrees(expanded ? 90 : 0))
     }
 
+    /// 思考行只在有正文时可展开;工具行始终可展开 —— 即便这一轮没留下参数 / 结果,
+    /// 也要让「这一步做了什么」有一个能点开的去处,而不是一个没有反馈的行。
     private var hasDetails: Bool {
-        step.kind == .thinking ? !step.detail.isEmpty : step.args != nil || step.result != nil
+        step.kind == .thinking ? !step.detail.isEmpty : true
     }
 
     @ViewBuilder
@@ -781,6 +875,11 @@ private struct ProcessStepRow: View {
                 }
                 if let result = step.result {
                     DetailSection(label: "输出", text: result)
+                }
+                if step.args == nil, step.result == nil {
+                    Text("这次调用没有留下输入或输出。", bundle: .module)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
