@@ -23,6 +23,7 @@ export const shell = {
   settingsSearchTermsProviders: "key API connection model Kimi OpenAI DeepSeek Claude Gemini Qwen Doubao Zhipu",
   settingsSearchTermsInvites: "invite code invite link sign up approve",
   settingsSearchTermsCapabilities: "public link object storage document parsing denoise vocal separation transcription",
+  settingsSearchTermsStock: "stock media Pexels Pixabay Openverse footage b-roll music bed API key commercial",
   settingsSearchTermsInstallSource: "mirror pip npm PyTorch GitHub",
   settingsSearchTermsModelSource: "mirror HuggingFace HF model weights download",
   settingsSearchTermsProxy: "proxy network retry",

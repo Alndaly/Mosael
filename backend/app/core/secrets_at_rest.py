@@ -54,6 +54,7 @@ ENCRYPTED_COLUMNS: frozenset[tuple[str, str]] = frozenset(
         ("provider_credentials", "oauth_credential"),
         ("provider_credentials", "secrets"),
         ("plugin_credentials", "value"),
+        ("stock_credentials", "api_key"),
         ("feishu_bots", "app_secret"),
         ("publish_accounts", "config"),
         #: 桌面端登录 MosaelCloud 之后存下的设备令牌 —— 云端长效凭据,绝不能明文落盘(ADR 0088)。

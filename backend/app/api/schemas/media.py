@@ -337,7 +337,7 @@ class UrlImportRequest(ApiModel):
     project_id: str | None = None
     items: list[UrlImportItem] = Field(min_length=1, max_length=50)
     #: 下画面还是只下声轨。**不是下完再抽** —— 只要声音的人不该为此付几百 MB 和一次转码。
-    kind: str = Field(default="video", pattern="^(video|audio)$")
+    kind: str = Field(default="video", pattern="^(video|audio|image)$")
     #: 借哪个浏览器池档案的登录态(会员视频、私享列表需要)。空 = 按公开内容下载。
     profile_id: str | None = None
     #: 画质上限(0 = 不限)。**上限而不是精确值**:同一批里每条能给的画质不一样。

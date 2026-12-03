@@ -38,7 +38,7 @@ from app.db.models import Job
 from app.domain.assets import web_capture, web_download, importer
 from app.domain.assets.importer import register_file_asset, AssetFileTypeError
 from app.domain.assets.source_url import remember_asset_source
-from app.domain.assets.web_capture import PAGE_VIDEO, WebSource, remember_web_source
+from app.domain.assets.web_capture import PAGE_VIDEO, WebCaptureError, WebSource, remember_web_source
 from app.domain.jobs import (
     create_job,
     detach_job_child,
@@ -67,7 +67,7 @@ def start_url_import(
     *,
     workspace_id: str,
     project_id: str | None,
-    items: list[dict[str, str]],
+    items: list[dict[str, Any]],
     kind: str,
     created_by: str | None,
     profile_id: str | None = None,
@@ -80,7 +80,7 @@ def start_url_import(
         raise UrlImportError("urlImportErr_noneSelected")
     if len(chosen) > MAX_ITEMS:
         raise UrlImportError("urlImportErr_tooMany", max=MAX_ITEMS)
-    if kind not in ("video", "audio"):
+    if kind not in ("video", "audio", "image"):
         raise UrlImportError("urlImportErr_badKind")
     for item in chosen:
         ensure_public_link(str(item["url"]))
@@ -114,7 +114,7 @@ def start_url_import(
     return job
 
 
-def _item(item: dict[str, Any]) -> dict[str, str]:
+def _item(item: dict[str, Any]) -> dict[str, Any]:
     """一条要下的:地址、标题,以及(从内嵌浏览器页面里下的)所在页面。页面地址只认 http(s)。"""
     page_url = str(item.get("page_url") or "").strip()
     if page_url:
@@ -128,6 +128,17 @@ def _item(item: dict[str, Any]) -> dict[str, str]:
     if page_url:
         chosen["page_url"] = page_url
         chosen["page_title"] = str(item.get("page_title") or "")[:300]
+    stock = item.get("stock")
+    if isinstance(stock, dict) and stock:
+        #: 只收已知字段:这个字典会原样进 `media_info.stock`,不能变成一个任意 JSON 的入口。
+        chosen["stock"] = {
+            key: str(stock.get(key) or "")[:2000]
+            for key in (
+                "provider", "item_id", "kind", "title", "creator", "creator_url",
+                "page_url", "license", "license_url",
+            )
+            if str(stock.get(key) or "").strip()
+        }
     return chosen
 
 
@@ -194,6 +205,21 @@ def _run(job_id: str) -> None:
                 resolved = _resolve(str(item["url"]))
                 download_url = resolved.url if resolved is not None else str(item["url"])
                 ensure_public_link(download_url)
+                if kind == "image":
+                    #: 网络素材的图片是普通直链,不需要 yt-dlp;走已有的图片导入,格式 / 大小 / 出站闸
+                    #: 与「贴一条图片直链」完全一致。
+                    with unit_of_work() as db:
+                        asset = import_image_url(
+                            db,
+                            workspace_id=workspace_id,
+                            project_id=project_id,
+                            url=download_url,
+                            name=title[:200],
+                        )
+                        remember_stock_source(asset, item)
+                    asset_ids.append(asset.id)
+                    done += 1
+                    continue
                 extra_headers: dict[str, str] = dict(resolved.headers) if resolved is not None else {}
                 resolved_referer = str(extra_headers.pop("Referer", extra_headers.pop("referer", "")) or "")
 
@@ -221,7 +247,7 @@ def _run(job_id: str) -> None:
                 )
             except ytdlp.YtdlpCancelled:
                 break
-            except (ytdlp.YtdlpError, UrlImportError) as exc:
+            except (ytdlp.YtdlpError, UrlImportError, WebCaptureError) as exc:
                 failed += 1
                 # 原因**本来就是现成的**:ytdlp.classify 已经把「HTTP Error 403」这类翻成了
                 # 「站点拒绝了匿名取流,请选择已登录的浏览器档案」。它此前只进日志,而用户看到的
@@ -244,6 +270,7 @@ def _run(job_id: str) -> None:
                     move=True,  # 下在这次自己的暂存目录里
                 )
                 remember_asset_source(asset, item["url"])
+                remember_stock_source(asset, item)
                 if page_url:
                     remember_web_source(asset, WebSource(
                         page_url=page_url,
@@ -287,6 +314,19 @@ def _run(job_id: str) -> None:
         # 只摘自己登记的这一个:派发处登记的取消开关由派发处摘(unregister 会把它一起摘掉)。
         detach_job_child(job_id, stop)
         shutil.rmtree(workdir, ignore_errors=True)
+
+
+def remember_stock_source(asset, item: dict[str, Any]) -> None:
+    """网络素材导入后把平台、作者、来源页与许可记进素材行(ADR 0117 §4)。
+
+    `source` 从「downloaded」改成「stock」:它回答的是这批字节从哪一类入口来 —— 素材库里据此
+    和普通的从链接下载区分开。署名留在 `media_info.stock`,导出时可以据此生成署名清单。
+    """
+    stock = item.get("stock")
+    if not isinstance(stock, dict) or not stock:
+        return
+    asset.source = "stock"
+    asset.media_info = {**(asset.media_info or {}), "stock": stock}
 
 
 def asset_name(item: dict[str, Any], path: Path) -> str:
@@ -342,6 +382,11 @@ def ensure_public_link(url: str) -> None:
         return
 
 
+#: 取图片直链时用的 UA。**不能省**:Flickr 的静态图床对 python-httpx 的默认 UA 回 502,
+#: 对浏览器 / curl 的 UA 回 200(Openverse 的图片大量落在 Flickr)。这不是伪装成浏览器,
+#: 只是不做那一类「只认常见客户端」的拒绝。
+_IMAGE_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36"
+
 #: 认得的图片格式 → 落盘扩展名(与 web_capture 那份同一组,那边是私有的 _EXTENSIONS)。
 _IMAGE_EXTENSIONS = {
     "image/png": ".png",
@@ -392,7 +437,7 @@ def import_image_url(
     target = workdir / "image"
     try:
         with RetryingClient(origin=Origin.GIVEN, follow_redirects=True, max_retries=2, timeout=30.0) as client:
-            with client.stream("GET", url, headers={"Accept": "image/*,*/*;q=0.8"}) as response:
+            with client.stream("GET", url, headers={"Accept": "image/*,*/*;q=0.8", "User-Agent": _IMAGE_UA}) as response:
                 response.raise_for_status()
                 content_type = str(response.headers.get("content-type") or "").split(";")[0].strip().lower()
                 #: 明摆着是网页 / JSON 的,不用把正文下完再拒;其余交给文件头 —— 有些图床给的是

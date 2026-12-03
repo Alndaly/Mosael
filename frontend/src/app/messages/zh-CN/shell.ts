@@ -25,6 +25,7 @@ export const shell = {
   settingsSearchTermsProviders: "密钥 API Key 连接 模型 Kimi OpenAI DeepSeek Claude Gemini 通义 千问 豆包 智谱",
   settingsSearchTermsInvites: "邀请码 邀请链接 注册 放行",
   settingsSearchTermsCapabilities: "外链 直链 对象存储 文档解析 降噪 分离人声 转写",
+  settingsSearchTermsStock: "网络素材 Pexels Pixabay Openverse 图库 空镜 配乐 API Key 可商用",
   settingsSearchTermsInstallSource: "镜像 加速 pip npm PyTorch GitHub",
   settingsSearchTermsModelSource: "镜像 HuggingFace HF 模型权重 下载",
   settingsSearchTermsProxy: "代理 网络 proxy 重试",

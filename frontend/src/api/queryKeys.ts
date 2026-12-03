@@ -362,6 +362,20 @@ export const modelLibraryKeys = {
  *
  * 新代码请用上面的工厂;内联写法由 queryKeyFamilies.test 只减不增地收着(见那里的清单)。
  */
+
+/** 网络素材:平台可用性 + 某一组筛选下的一页结果(搜索全在服务端做)。 */
+export const stockKeys = {
+  providers: () => ["stock-providers"] as const,
+  search: (params: {
+    workspaceId: string;
+    query: string;
+    kind: string;
+    orientation: string;
+    provider: string;
+    page: number;
+  }) => ["stock-search", params] as const,
+};
+
 export const QUERY_FAMILIES = [
   "activity",
   "admin",
@@ -467,6 +481,8 @@ export const QUERY_FAMILIES = [
   "provider-quota",
   "provider-vendors",
   "publish-accounts",
+  "stock-providers",
+  "stock-search",
   "publish-platforms",
   "publish-tasks",
   "publish-worker-status",

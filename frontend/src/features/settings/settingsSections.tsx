@@ -37,6 +37,7 @@ import { ProviderDefaultsSection } from "@/features/settings/ProviderDefaultsSec
 import { CapabilityProvidersSection } from "@/features/settings/CapabilityProvidersSection";
 import { ProviderProfilesSection } from "@/features/settings/ProviderProfilesSection";
 import { SidebarShortcutsSection } from "@/features/settings/SidebarShortcutsSection";
+import { StockSourcesSection } from "@/features/settings/StockSourcesSection";
 import { TeamSection } from "@/features/settings/TeamSection";
 import { VoiceLibrarySection } from "@/features/settings/VoiceLibrarySection";
 
@@ -303,6 +304,16 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
           render: () => <CapabilityProvidersSection />,
         },
         "capabilityProvidersPageDesc",
+      ),
+      // 网络素材的钥匙和模型连接不是一回事,但都属于「这项能力用哪一家」:单独一页,不混进 AI 供应商。
+      withPageHeader(
+        {
+          id: "stock-media",
+          label: "settingsStockTitle",
+          icon: <ImageIcon size={14} />,
+          render: () => <StockSourcesSection />,
+        },
+        "settingsStockPageDesc",
       ),
       {
         id: "backend",

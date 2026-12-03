@@ -79,6 +79,7 @@ from app.domain.scheduler.operations import SchedulerBusy
 from app.domain.sequences.errors import SequenceNotFound
 from app.domain.sharing import NotManageableError, NotUsableError, SharingError
 from app.domain.shots.breakdowns import ShotBreakdownError
+from app.domain.stock.errors import StockError
 from app.domain.translate import TranslateError
 from app.domain.triggers.use_cases import TriggerDomainError
 from app.domain.voices.agent_voice import AgentVoiceUnavailable
@@ -185,6 +186,8 @@ STATUS_BY_ERROR: dict[type[Exception], int | None] = {
     AssetTooLargeError: OWN_STATUS,
     AssetNotDeletable: OWN_STATUS,
     SkillDomainError: OWN_STATUS,
+    #: 网络素材的错误自己声明状态(缺钥匙 422 / 条目不存在 404 / 平台 502)。
+    StockError: OWN_STATUS,
     SceneDomainError: OWN_STATUS,
     EntityDomainError: OWN_STATUS,
     BlenderDomainError: OWN_STATUS,

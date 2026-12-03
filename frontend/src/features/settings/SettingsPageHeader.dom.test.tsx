@@ -44,6 +44,7 @@ vi.mock("@/features/settings/ProviderDefaultsSection", () => ({ ProviderDefaults
 vi.mock("@/features/settings/RemoteAccessSection", () => ({ RemoteAccessSection: () => null }));
 vi.mock("@/features/settings/ProviderProfilesSection", () => ({ ProviderProfilesSection: () => null }));
 vi.mock("@/features/settings/SidebarShortcutsSection", () => ({ SidebarShortcutsSection: () => null }));
+vi.mock("@/features/settings/StockSourcesSection", () => ({ StockSourcesSection: () => null }));
 vi.mock("@/features/settings/TeamSection", () => ({ TeamSection: () => null }));
 vi.mock("@/features/settings/VoiceLibrarySection", () => ({ VoiceLibrarySection: () => null }));
 

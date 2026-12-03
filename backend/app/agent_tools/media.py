@@ -30,6 +30,7 @@ from app.domain.analysis import use_cases as analysis_use_cases
 from app.domain.analysis.listening import listen_to_assets
 from app.domain.assets import use_cases as assets_use_cases
 from app.domain.assets.from_url import probe_url
+from app.domain import stock
 from app.domain.assets.listing import AssetScope, MAX_PAGE_SIZE
 from app.domain.projects import use_cases as projects_use_cases
 from app.domain.sequences import use_cases as sequences
@@ -871,6 +872,80 @@ def import_media_from_url(
     )
     return {"job": job, "queued": len(entries), "playlist": bool(listing.is_playlist),
             "truncated": bool(listing.truncated)}
+
+
+@tool(effect="reads")
+def search_stock_media(
+    query: str,
+    kind: str = "image",
+    orientation: str = "",
+    provider: str = "",
+    page: int = 1,
+    workspace_id: str = "",
+) -> dict[str, Any]:
+    """Read-only: search free, commercially usable stock images, video and audio.
+
+    Use when the user needs a photo / b-roll / music bed and there is no matching asset in
+    the library ("找一张雨夜街景""配一段轻音乐"). `kind` is image / video / audio;
+    `orientation` is landscape / portrait / square or empty for any. `provider` is
+    openverse / pexels / pixabay; leave it empty to use Openverse (no key) or the first
+    provider whose key is configured. Pexels does image + video; Pixabay does image + video;
+    Openverse does image + audio. Returns {items, page, has_more}; every item carries its
+    provider and id — pass those two to import_stock_media. Do not import yet: show the
+    choices first.
+    """
+    workspace_id = workspace_id or default_workspace_id()
+
+    def run(db, user) -> dict[str, Any]:
+        assets_use_cases.ensure_can_browse(db, user, workspace_id)
+        found = stock.search(
+            db,
+            user.id,
+            query=query,
+            kind=kind,
+            page=page,
+            orientation=orientation,
+            provider=provider,
+        )
+        return {"items": stock.list_items(found), "page": found.page, "has_more": found.has_more}
+
+    return use_case(run)
+
+
+@tool(effect="writes")
+def import_stock_media(
+    provider: str,
+    item_id: str,
+    kind: str = "",
+    project_id: str = "",
+    workspace_id: str = "",
+) -> dict[str, Any]:
+    """Runs directly: download a searched stock item into the asset library.
+
+    Pass the `provider` and `id` from search_stock_media. The download is a background job;
+    afterwards use insert_clip / edit_timeline to put the new asset on the timeline. The
+    asset keeps the author, source page and license under `media_info.stock` for credits.
+    `kind` is optional when the id is unambiguous; it avoids trying the other endpoint.
+    """
+    workspace_id = workspace_id or default_workspace_id()
+
+    def run(db, user) -> dict[str, Any]:
+        job = stock.import_item(
+            db,
+            user,
+            workspace_id=workspace_id,
+            project_id=project_id or None,
+            provider=provider,
+            item_id=item_id,
+            kind=kind,
+        )
+        return {
+            "job": JobOut.model_validate(job).model_dump(mode="json"),
+            "provider": provider,
+            "item_id": item_id,
+        }
+
+    return use_case(run)
 
 
 #: 一次最多回多少条转写片段。一小时的视频有几千段,连同逐词 token 全塞回去会把上下文吃干,

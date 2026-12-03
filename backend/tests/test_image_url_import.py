@@ -55,8 +55,9 @@ class _FakeResponse:
 
 
 class _FakeClient:
-    def __init__(self, response: _FakeResponse) -> None:
+    def __init__(self, response: _FakeResponse, seen: dict | None = None) -> None:
         self.response = response
+        self.seen = seen
 
     def __enter__(self) -> "_FakeClient":
         return self
@@ -65,11 +66,13 @@ class _FakeClient:
         return False
 
     def stream(self, method: str, url: str, **kwargs):
+        if self.seen is not None:
+            self.seen.update(kwargs)
         return self.response
 
 
-def _serve(monkeypatch: pytest.MonkeyPatch, response: _FakeResponse, *, public: bool = True) -> None:
-    monkeypatch.setattr(from_url, "RetryingClient", lambda **kwargs: _FakeClient(response))
+def _serve(monkeypatch: pytest.MonkeyPatch, response: _FakeResponse, *, public: bool = True, seen: dict | None = None) -> None:
+    monkeypatch.setattr(from_url, "RetryingClient", lambda **kwargs: _FakeClient(response, seen))
     if public:
         monkeypatch.setattr(from_url, "ensure_public_link", lambda url: None)
 
@@ -188,3 +191,14 @@ def test_取不到地址时说的不是网络成功(monkeypatch: pytest.MonkeyPa
     assert response.status_code == 422, response.text
     assert "urlImportErr_network" not in response.text
     assert "网络" in response.text or "reach" in response.text.lower()
+
+
+def test_图片直链带浏览器_UA_Flickr_才不把它当脚本(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Openverse 的图片大量落在 Flickr;Flickr 的静态图床对 python-httpx 默认 UA 回 502。"""
+    seen: dict = {}
+    _serve(monkeypatch, _FakeResponse([_png()]), seen=seen)
+    client = fresh_client()
+    workspace_id = _workspace(client)
+
+    assert _import_image(client, workspace_id, "https://cdn.example.com/rain.jpg").status_code == 200
+    assert seen["headers"]["User-Agent"].startswith("Mozilla/5.0")

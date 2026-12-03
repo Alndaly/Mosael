@@ -843,6 +843,63 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "这个浏览器档案属于别人且没有共享出来,只有主人和被共享到的人能用它的登录态。请主人在浏览器池里把它共享到这个工作区,或换一个自己的档案",
         "en": "This browser profile belongs to someone else and hasn't been shared, so only its owner and the people it's shared with can use its sign-ins. Ask the owner to share it to this workspace in the Browser pool, or pick a profile of your own.",
     },
+    # ---- 网络素材(ADR 0117 §4) ----
+    "stockErr_emptyQuery": {
+        "zh": "搜索词不能为空",
+        "en": "The search query can't be empty.",
+    },
+    "stockErr_missingKey": {
+        "zh": "{provider} 需要一把 API Key。请到「设置 → 网络素材」里填上,申请地址:{url}",
+        "en": "{provider} needs an API key. Add it under Settings → Stock media; apply here: {url}",
+    },
+    "stockErr_emptyKey": {
+        "zh": "API Key 不能为空",
+        "en": "The API key can't be empty.",
+    },
+    "stockErr_keyTooLong": {
+        "zh": "API Key 太长了(最多 300 个字符)",
+        "en": "That API key is too long (300 characters at most).",
+    },
+    "stockErr_noKeyNeeded": {
+        "zh": "{provider} 不需要 API Key",
+        "en": "{provider} doesn't need an API key.",
+    },
+    "stockErr_unknownProvider": {
+        "zh": "没有这家网络素材平台:{provider}",
+        "en": "Unknown stock media provider: {provider}",
+    },
+    "stockErr_badKind": {
+        "zh": "网络素材种类只能是 image、video 或 audio(收到 {kind})",
+        "en": "Stock media kind must be image, video or audio (got {kind}).",
+    },
+    "stockErr_badOrientation": {
+        "zh": "横竖筛选只能是 landscape、portrait、square 或留空(收到 {orientation})",
+        "en": "Orientation must be landscape, portrait, square or empty (got {orientation}).",
+    },
+    "stockErr_kindUnsupported": {
+        "zh": "{provider} 不支持搜索这种素材:{kind}",
+        "en": "{provider} doesn't support searching this kind of media: {kind}.",
+    },
+    "stockErr_itemNotFound": {
+        "zh": "{provider} 上找不到这条素材",
+        "en": "That item no longer exists on {provider}.",
+    },
+    "stockErr_network": {
+        "zh": "连不上 {provider},请稍后再试",
+        "en": "Couldn't reach {provider}; please try again.",
+    },
+    "stockErr_keyRejected": {
+        "zh": "{provider} 不认这把 API Key,请到「设置 → 网络素材」里换一把",
+        "en": "{provider} rejected this API key. Replace it under Settings → Stock media.",
+    },
+    "stockErr_rateLimited": {
+        "zh": "{provider} 的请求太频繁了,请稍后再搜",
+        "en": "{provider} is rate-limiting requests; please try again shortly.",
+    },
+    "stockErr_provider": {
+        "zh": "{provider} 这次没有正常回答({detail}),请稍后再试",
+        "en": "{provider} didn't answer properly ({detail}); please try again.",
+    },
     "webErr_emptyQuery": {
         "zh": "query 不能为空",
         "en": "query can't be empty.",

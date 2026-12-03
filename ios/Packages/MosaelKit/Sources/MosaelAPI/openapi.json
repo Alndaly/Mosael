@@ -4629,6 +4629,270 @@
         }
       }
     },
+    "/api/stock/providers": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "List Stock Providers",
+        "description": "每家平台、支持哪些素材、这个人配没配钥匙。Openverse 不需要钥匙,永远可用。",
+        "operationId": "list_stock_providers_api_stock_providers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StockProviderOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Stock Providers Api Stock Providers Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stock/search": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Search Stock Media",
+        "description": "按关键词搜可商用素材。权限按「能看这个工作区」判,不要求能导入。",
+        "operationId": "search_stock_media_api_stock_search_get",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Query"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(image|video|audio)$",
+              "default": "image",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "orientation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(|landscape|portrait|square)$",
+              "default": "",
+              "title": "Orientation"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "default": "",
+              "title": "Provider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockSearchPageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stock/import": {
+      "post": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Import Stock Media",
+        "description": "把一条网络素材下载进素材库。返回任务;素材的来源、署名与许可写进 `media_info.stock`。",
+        "operationId": "import_stock_media_api_stock_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/stock/{provider}": {
+      "put": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Put Stock Key",
+        "description": "保存我在这一家平台的钥匙。覆盖旧的;空值在领域层拒绝。",
+        "operationId": "put_stock_key_api_settings_stock__provider__put",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockKeyIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockKeyOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Delete Stock Key",
+        "description": "忘掉我在这一家平台的钥匙。平台和搜索结果不受影响。",
+        "operationId": "delete_stock_key_api_settings_stock__provider__delete",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/asr/models": {
       "get": {
         "tags": [
@@ -48385,6 +48649,229 @@
         ],
         "title": "StartOut"
       },
+      "StockImportRequest": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "title": "Workspace Id"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "provider": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Provider"
+          },
+          "item_id": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "kind": {
+            "type": "string",
+            "pattern": "^(image|video|audio|)$",
+            "title": "Kind",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "provider",
+          "item_id"
+        ],
+        "title": "StockImportRequest"
+      },
+      "StockItemOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "title": "Thumbnail Url",
+            "default": ""
+          },
+          "preview_url": {
+            "type": "string",
+            "title": "Preview Url",
+            "default": ""
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width",
+            "default": 0
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height",
+            "default": 0
+          },
+          "duration": {
+            "type": "number",
+            "title": "Duration",
+            "default": 0.0
+          },
+          "creator": {
+            "type": "string",
+            "title": "Creator",
+            "default": ""
+          },
+          "creator_url": {
+            "type": "string",
+            "title": "Creator Url",
+            "default": ""
+          },
+          "page_url": {
+            "type": "string",
+            "title": "Page Url",
+            "default": ""
+          },
+          "license": {
+            "type": "string",
+            "title": "License",
+            "default": ""
+          },
+          "license_url": {
+            "type": "string",
+            "title": "License Url",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "kind",
+          "title"
+        ],
+        "title": "StockItemOut",
+        "description": "搜索结果里的一条。**不含下载地址**:导入时按 id 在服务端重新解析。"
+      },
+      "StockKeyIn": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "StockKeyIn"
+      },
+      "StockKeyOut": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          },
+          "key_hint": {
+            "type": "string",
+            "title": "Key Hint",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "configured"
+        ],
+        "title": "StockKeyOut"
+      },
+      "StockProviderOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Kinds"
+          },
+          "requires_key": {
+            "type": "boolean",
+            "title": "Requires Key",
+            "default": false
+          },
+          "key_url": {
+            "type": "string",
+            "title": "Key Url",
+            "default": ""
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "Configured",
+            "default": false
+          },
+          "key_hint": {
+            "type": "string",
+            "title": "Key Hint",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "StockProviderOut",
+        "description": "一家平台当前对**这个人**是否可用。没配钥匙不是错误,界面据此说明怎么申请。"
+      },
+      "StockSearchPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StockItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "default": 1
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "StockSearchPageOut"
+      },
       "StorageOrphanDelete": {
         "properties": {
           "keys": {
@@ -49568,7 +50055,7 @@
           },
           "kind": {
             "type": "string",
-            "pattern": "^(video|audio)$",
+            "pattern": "^(video|audio|image)$",
             "title": "Kind",
             "default": "video"
           },

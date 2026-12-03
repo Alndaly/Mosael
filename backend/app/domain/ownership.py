@@ -70,6 +70,8 @@ TABLE_OWNERS: dict[str, tuple[str, ...]] = {
     "ResourceShare": ("app/domain/sharing/",),
     # 钥匙只归 provider_credentials 域写 —— 「谁的钥匙」这个问题只该有一处答案。
     "ProviderCredential": ("app/domain/providers/credentials.py", "app/domain/providers/auth.py"),
+    #: 网络素材平台的钥匙(ADR 0117 §4)只归 stock 域写 —— 每人每家一把。
+    "StockCredential": ("app/domain/stock/",),
     "ScheduledTask": ("app/domain/scheduler/",),
     "ScheduledTaskRun": ("app/domain/scheduler/",),
     "Workflow": ("app/domain/workflows/",),

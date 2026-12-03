@@ -22,6 +22,7 @@ vi.mock("@/features/settings/FeishuSection", () => ({ FeishuSection: () => null 
 vi.mock("@/features/settings/LocalAppSection", () => ({ LocalAppSection: () => null }));
 vi.mock("@/features/settings/ProviderDefaultsSection", () => ({ ProviderDefaultsSection: () => null }));
 vi.mock("@/features/settings/ProviderProfilesSection", () => ({ ProviderProfilesSection: () => null }));
+vi.mock("@/features/settings/StockSourcesSection", () => ({ StockSourcesSection: () => null }));
 vi.mock("@/features/settings/TeamSection", () => ({ TeamSection: () => null }));
 vi.mock("@/features/settings/VoiceLibrarySection", () => ({ VoiceLibrarySection: () => null }));
 
@@ -60,6 +61,7 @@ describe("设置页结构", () => {
       "agent-autopilot": [],
       feishu: [],
       capabilities: [],
+      "stock-media": ["settingsStockProviders", "stockKeySave", "stockKeyFree"],
       backend: ["settingsEndpoint", "serverSwitchLabel", "settingsWorkspace"],
       "local-app": ["settingsStartup", "settingsExternalOpen", "settingsVersion", "updateCheck"],
     };

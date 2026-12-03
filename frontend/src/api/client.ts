@@ -34,6 +34,7 @@ export * from "@/api/domains/sessions";
 export * from "@/api/domains/shares";
 export * from "@/api/domains/shots";
 export * from "@/api/domains/skills";
+export * from "@/api/domains/stock";
 export * from "@/api/domains/speech";
 export * from "@/api/domains/workflows";
 export * from "@/api/domains/workflowTriggers";

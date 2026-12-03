@@ -11,6 +11,7 @@ type Origin = Pick<Asset, "source" | "derived" | "ai_generated">;
  * 加工出来的(有出处,或是老的 generated 而不含 AI)写「加工」。
  */
 export function assetOriginKey(asset: Origin): MessageKey {
+  if (asset.source === "stock") return "mediaSourceStock";
   if (asset.source === "exported") return "mediaSourceExported";
   if (asset.derived || (asset.source === "generated" && !asset.ai_generated)) return "mediaSourceDerived";
   if (asset.ai_generated) return "mediaSourceGenerated";

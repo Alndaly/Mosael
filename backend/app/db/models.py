@@ -52,6 +52,7 @@ from app.db.model_slices.transcripts import ClipTranscriptRef, Transcript, Trans
 from app.db.model_slices.sequences import Clip, Sequence, SequenceOperation, SequenceRevision, Track  # noqa: E402,F401
 from app.db.model_slices.voices import AgentVoicePref, Voice, VoiceEnrollment  # noqa: E402,F401
 from app.db.model_slices.providers import GenerationCapabilityDeclaration, GenerationCapabilityProfile, ProviderCredential, ProviderDefault, ProviderModel, ProviderProfile  # noqa: E402,F401
+from app.db.model_slices.stock import StockCredential  # noqa: E402,F401
 from app.db.model_slices.usage import ProviderPricingRule, ProviderUsageEvent  # noqa: E402,F401
 from app.db.model_slices.runtime_config import AsrConfig, AiRuntimeConfig, DenoiseConfig, DeploymentConfig, MediaToolsConfig, NetworkConfig, TtsConfig, VoiceDefaultConfig  # noqa: E402,F401
 from app.db.model_slices.generation import GeneratedAsset, GenerationJob, GenerationSession  # noqa: E402,F401

@@ -1781,6 +1781,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stock/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Stock Providers
+         * @description 每家平台、支持哪些素材、这个人配没配钥匙。Openverse 不需要钥匙,永远可用。
+         */
+        get: operations["list_stock_providers_api_stock_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Stock Media
+         * @description 按关键词搜可商用素材。权限按「能看这个工作区」判,不要求能导入。
+         */
+        get: operations["search_stock_media_api_stock_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Stock Media
+         * @description 把一条网络素材下载进素材库。返回任务;素材的来源、署名与许可写进 `media_info.stock`。
+         */
+        post: operations["import_stock_media_api_stock_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/stock/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Stock Key
+         * @description 保存我在这一家平台的钥匙。覆盖旧的;空值在领域层拒绝。
+         */
+        put: operations["put_stock_key_api_settings_stock__provider__put"];
+        post?: never;
+        /**
+         * Delete Stock Key
+         * @description 忘掉我在这一家平台的钥匙。平台和搜索结果不受影响。
+         */
+        delete: operations["delete_stock_key_api_settings_stock__provider__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/asr/models": {
         parameters: {
             query?: never;
@@ -20641,6 +20725,150 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** StockImportRequest */
+        StockImportRequest: {
+            /** Workspace Id */
+            workspace_id: string;
+            /** Project Id */
+            project_id?: string | null;
+            /** Provider */
+            provider: string;
+            /** Item Id */
+            item_id: string;
+            /**
+             * Kind
+             * @default
+             */
+            kind: string;
+        };
+        /**
+         * StockItemOut
+         * @description 搜索结果里的一条。**不含下载地址**:导入时按 id 在服务端重新解析。
+         */
+        StockItemOut: {
+            /** Id */
+            id: string;
+            /** Provider */
+            provider: string;
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /**
+             * Thumbnail Url
+             * @default
+             */
+            thumbnail_url: string;
+            /**
+             * Preview Url
+             * @default
+             */
+            preview_url: string;
+            /**
+             * Width
+             * @default 0
+             */
+            width: number;
+            /**
+             * Height
+             * @default 0
+             */
+            height: number;
+            /**
+             * Duration
+             * @default 0
+             */
+            duration: number;
+            /**
+             * Creator
+             * @default
+             */
+            creator: string;
+            /**
+             * Creator Url
+             * @default
+             */
+            creator_url: string;
+            /**
+             * Page Url
+             * @default
+             */
+            page_url: string;
+            /**
+             * License
+             * @default
+             */
+            license: string;
+            /**
+             * License Url
+             * @default
+             */
+            license_url: string;
+        };
+        /** StockKeyIn */
+        StockKeyIn: {
+            /** Key */
+            key: string;
+        };
+        /** StockKeyOut */
+        StockKeyOut: {
+            /** Provider */
+            provider: string;
+            /** Configured */
+            configured: boolean;
+            /**
+             * Key Hint
+             * @default
+             */
+            key_hint: string;
+        };
+        /**
+         * StockProviderOut
+         * @description 一家平台当前对**这个人**是否可用。没配钥匙不是错误,界面据此说明怎么申请。
+         */
+        StockProviderOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Kinds */
+            kinds?: string[];
+            /**
+             * Requires Key
+             * @default false
+             */
+            requires_key: boolean;
+            /**
+             * Key Url
+             * @default
+             */
+            key_url: string;
+            /**
+             * Configured
+             * @default false
+             */
+            configured: boolean;
+            /**
+             * Key Hint
+             * @default
+             */
+            key_hint: string;
+        };
+        /** StockSearchPageOut */
+        StockSearchPageOut: {
+            /** Items */
+            items?: components["schemas"]["StockItemOut"][];
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Has More
+             * @default false
+             */
+            has_more: boolean;
+        };
         /** StorageOrphanDelete */
         StorageOrphanDelete: {
             /** Keys */
@@ -26839,6 +27067,168 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_stock_providers_api_stock_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockProviderOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_stock_media_api_stock_search_get: {
+        parameters: {
+            query: {
+                workspace_id: string;
+                query: string;
+                kind?: string;
+                page?: number;
+                orientation?: string;
+                provider?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockSearchPageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_stock_media_api_stock_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_stock_key_api_settings_stock__provider__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockKeyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockKeyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_stock_key_api_settings_stock__provider__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

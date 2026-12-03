@@ -38,6 +38,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   { id: "agent-autopilot", label: "autopilotTitle", keywords: [] },
   { id: "feishu", label: "feishuTitle", keywords: [] },
   { id: "capabilities", label: "capabilityProvidersTitle", keywords: [], terms: ["settingsSearchTermsCapabilities"] },
+  { id: "stock-media", label: "settingsStockTitle", keywords: ["settingsStockProviders", "stockKeySave", "stockKeyFree"], terms: ["settingsSearchTermsStock"] },
   { id: "backend", label: "settingsBackend", keywords: ["settingsEndpoint", "serverSwitchLabel", "settingsWorkspace"] },
   { id: "local-app", label: "settingsLocalAppTitle", keywords: ["settingsStartup", "settingsExternalOpen", "settingsVersion", "updateCheck"] },
 ];

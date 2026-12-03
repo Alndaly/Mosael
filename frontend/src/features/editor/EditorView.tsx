@@ -9,6 +9,9 @@ import { useRecorder } from "@/features/media/recordingContext";
 
 import {
   api,
+  getAsset,
+  getJob,
+  importStockMedia,
   listFonts,
   uploadFont,
   deleteFont,
@@ -17,8 +20,10 @@ import {
   type Clip,
   type Project,
   type Sequence,
+  type StockItem,
   type Workspace,
 } from "@/api/client";
+import { errorText } from "@/api/errorMessage";
 import { useSequenceAssets } from "@/lib/assetQueries";
 import { IconButton } from "@/components/ui/icon-button";
 import { formatCombo } from "@/lib/shortcuts";
@@ -55,12 +60,30 @@ import { TranscriptPanel } from "./TranscriptPanel";
 import { VoicePanel } from "./VoicePanel";
 import { Timeline, trackAcceptsAsset } from "./timeline/Timeline";
 import { cn } from "@/lib/utils";
-import { DndContext, DragOverlay, PointerSensor, pointerWithin, useSensor, useSensors, type DragStartEvent } from "@dnd-kit/core";
+import { DndContext, DragOverlay, PointerSensor, pointerWithin, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { useDndAccessibility } from "@/components/app/dndAccessibility";
 
 /** `#/editor?p=…&s=…` 里点名的那条时间线。 */
 function namedSequenceFromHash(): string | null {
   return new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("s");
+}
+
+/** 等一条网络素材导入任务落成素材。拖进时间线要等它,因为片段必须指向真实 asset_id。 */
+async function waitForStockAsset(jobId: string): Promise<string> {
+  const deadline = Date.now() + 10 * 60 * 1000;
+  while (Date.now() < deadline) {
+    const job = await getJob(jobId);
+    if (job.status === "succeeded") {
+      const assetId = (job.result as { asset_ids?: string[] } | null)?.asset_ids?.[0];
+      if (assetId) return assetId;
+      throw new Error(job.error || "The import finished without an asset.");
+    }
+    if (job.status === "failed" || job.status === "cancelled") {
+      throw new Error(job.error || job.message || "The import did not finish.");
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 1500));
+  }
+  throw new Error("The import took too long.");
 }
 
 /** 选中项目之后的剪辑台。没有项目时由 `app/pages.tsx` 渲染项目浏览器,这里不再有第二种空态。 */
@@ -351,6 +374,37 @@ function Editor({ workspace, project }: { workspace: Workspace; project: Project
     });
   };
 
+  /**
+   * 从网络素材页直接拖进时间线:先导入,等任务落成素材,再插一段。
+   *
+   * 网络素材不是素材行,拖过来时还没有 `asset_id`。这里不能先插一个空片段 —— 下载失败就会留下
+   * 一段没有文件的片段;等任务成功、取回真实素材再插,失败时只报错。
+   */
+  const dropStockOntoTimeline = async (item: StockItem) => {
+    if (!sequence || writeBlocked) return;
+    toast.info(t("stockImportQueued").replace("{title}", item.title));
+    try {
+      const job = await importStockMedia({
+        workspace_id: workspace.id,
+        project_id: project.id,
+        provider: item.provider,
+        item_id: item.id,
+        kind: item.kind as "image" | "video" | "audio",
+      });
+      const assetId = await waitForStockAsset(job.id);
+      const asset = await getAsset(assetId);
+      addAssetToTimeline(asset as unknown as AssetCard);
+      void qc.invalidateQueries({ queryKey: assetKeys.all(workspace.id) });
+    } catch (error) {
+      toast.error(errorText(error));
+    }
+  };
+  const onStockDragEnd = (event: DragEndEvent) => {
+    const item = event.active.data.current?.stock as StockItem | undefined;
+    onAssetDragStop();
+    if (item) void dropStockOntoTimeline(item);
+  };
+
   useEditorShortcuts(workbenchRef, sequence, {
     undo: () => undoMutation.mutate(),
     redo: () => redoMutation.mutate(),
@@ -438,7 +492,7 @@ function Editor({ workspace, project }: { workspace: Workspace; project: Project
       accessibility={dndAccessibility}
       collisionDetection={pointerWithin}
       onDragStart={onAssetDragStart}
-      onDragEnd={onAssetDragStop}
+      onDragEnd={onStockDragEnd}
       onDragCancel={onAssetDragStop}
     >
     <div ref={measureWorkbench} data-editor-root="" className="editor-workbench flex h-full min-h-0 flex-col overflow-hidden bg-workspace">
