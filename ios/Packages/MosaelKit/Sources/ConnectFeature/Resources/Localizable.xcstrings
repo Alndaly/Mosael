@@ -471,6 +471,136 @@
           }
         }
       }
+    },
+    "MosaelCloud": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MosaelCloud"
+          }
+        }
+      }
+    },
+    "MosaelCloud 账号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MosaelCloud account"
+          }
+        }
+      }
+    },
+    "刷新设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh devices"
+          }
+        }
+      }
+    },
+    "在电脑上打开 Mosael,进入「设置 → 连接手机」,打开「允许我的其他设备连接」。之后回到这里刷新。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Mosael on your computer, go to Settings → Connect phone, and turn on “Allow my other devices to connect”. Then come back and refresh."
+          }
+        }
+      }
+    },
+    "我的": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me"
+          }
+        }
+      }
+    },
+    "我的电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My computers"
+          }
+        }
+      }
+    },
+    "设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devices"
+          }
+        }
+      }
+    },
+    "还没有可连接的电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No computers to connect yet"
+          }
+        }
+      }
+    },
+    "连接服务器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to a server"
+          }
+        }
+      }
+    },
+    "连接电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect a computer"
+          }
+        }
+      }
+    },
+    "退出 Cloud 账号?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out of MosaelCloud?"
+          }
+        }
+      }
+    },
+    "退出后,这台手机不会再从云端发现你的电脑。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After signing out, this phone will no longer discover your computers from the cloud."
+          }
+        }
+      }
+    },
+    "选择一台在线的电脑,第一次连接要在电脑上点一次「允许」。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an online computer. The first connection needs an Allow tap on that computer."
+          }
+        }
+      }
     }
   }
 }

@@ -111,6 +111,46 @@
           }
         }
       }
+    },
+    "换个词,或者清除种类筛选。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try another word, or clear the type filter."
+          }
+        }
+      }
+    },
+    "搜索素材": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search assets"
+          }
+        }
+      }
+    },
+    "没有匹配的素材": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching assets"
+          }
+        }
+      }
+    },
+    "清除筛选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear filters"
+          }
+        }
+      }
     }
   }
 }
