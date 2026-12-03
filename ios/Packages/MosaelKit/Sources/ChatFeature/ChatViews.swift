@@ -180,7 +180,7 @@ struct ConversationView: View {
                 }
                 .padding(Spacing.section)
             }
-            .dismissesKeyboard($typing)
+            .dismissesKeyboard()
             .onScrollPhaseChange { _, phase in
                 userScrolling = phase != .idle
             }
@@ -237,6 +237,13 @@ struct ConversationView: View {
         .navigationTitle(chat.sessions.first { $0.id == sessionID }?.title ?? "")
         //: 进了一条对话就是在说话:底下是输入框,不该再有分区栏抢位置、引人跳走。返回键回列表。
         .toolbarVisibility(.hidden, for: .tabBar)
+        .toolbar {
+            //: 多行输入框回车是换行;键盘上的「完成」是收起键盘的显式出口。
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button(String(localized: "完成", bundle: .module)) { typing = false }
+            }
+        }
         .task {
             guard let client = session.client else { return }
             await chat.open(client: client, sessionID: sessionID)
@@ -584,10 +591,14 @@ struct Bubble: View {
                         Text(error).font(.footnote).foregroundStyle(.red)
                     }
                 }
-                .padding(.horizontal, Spacing.section)
-                .padding(.vertical, Spacing.block)
+                .padding(.horizontal, mine ? Spacing.section : 0)
+                .padding(.vertical, mine ? Spacing.block : 0)
                 .foregroundStyle(mine ? .white : .primary)
-                .background(mine ? AnyShapeStyle(Color.mosaelAccent) : AnyShapeStyle(.quaternary), in: .rect(cornerRadius: 18))
+                .background {
+                    if mine {
+                        RoundedRectangle(cornerRadius: 18).fill(Color.mosaelAccent)
+                    }
+                }
                 .textSelection(.enabled)
                 if !mine { Spacer(minLength: 48) }
             }
