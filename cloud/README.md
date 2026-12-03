@@ -298,36 +298,23 @@ https://maas.qianwenaiapi.com
 }
 ```
 
-官方音频 / 图片 / 视频工作流随 Cloud 发布在 `src/cloud/official_comfyui/`:清单 `manifest.json` 带着每个模型的
-slug、能力、价格、通道和工作流绑定,`seed-comfyui` 把它们补成一个 ComfyUI 供应商、模型、价格与通道(幂等):
-
-```bash
-uv run python -m cloud.cli seed-comfyui --base-url http://100.118.157.110:8188
-# 已有供应商时也可以按 id 指:
-uv run python -m cloud.cli seed-comfyui --provider <供应商 id>
-```
-
-`--base-url` 只在第一次建供应商时必填;重复跑只更新清单里的那几条,不动供应商上别的手工工作流。
-`workflows.*.seconds` 是这条图**自己生成多久**(音频 120 秒、视频 5 秒),客户端没给 `duration_seconds` 时按它记账,
-不再一律按 5 秒。
-
-当前生图清单:FLUX.3 Klein、Z-Image Turbo、MOSS-Image、Qwen Image 2.1 文生图、Qwen Image 2.1 图像编辑。
-`krea2-text-2-image` 是**已有 `krea2 image` 模型的替换图**,只更新供应商映射、不另建模型 ID,所以原来的历史任务和通道都保留。
+**ComfyUI 工作流只在后台管**(ADR 0116):供应商(adapter = `comfyui`)的配置就是 `{"workflows": {"<名字>": {prompt, bindings, seconds?}}}`,
+`prompt` 是 ComfyUI 的 API 图,通道的「上游模型」写工作流的名字。价格、名字、上下架、优先级同样只在后台改 —— 仓库里没有清单、
+也没有会覆盖它们的种子命令。保存时适配器整份核对(`JobAdapter.check_config` → `comfyui.check_workflow`),不对就拒绝并说清
+是哪张图、哪一项。
 
 **速度**:Qwen Image 2.1 文生图 / 编辑都加载 `Qwen-Image-2.1-viggle-turbo-4step-lora-r64` 并降到 4 步、CFG 1;
 MOSS-Image 加载 `moss_image_sft_4_steps_lora_v2` 并降到 4 步、CFG 1、euler/simple,同时关掉提示词扩写与 skip guidance;
 Z-Image 是 8 步 + 4 步放大,Krea2 是 8 步 + 4 步精修。FLUX.3 Klein 没有装到可信的加速 LoRA,保持 50 步。
 
-**每条官方工作流只能有一个媒体输出节点**(`SaveImage` / `SaveVideo` / `SaveAudioAdvanced` 等)。Cloud 一次任务
-回的是 `artifact_ids` 列表,桌面端会把每一项都当成结果;多一个保存节点,用户那边就多收到一个文件。`load_catalog`
-在落库前数一遍,不是恰好一个就拒绝整份清单。`PreviewAny` 这类只显示文字的节点不算媒体成品。
+**每张工作流只能有一个媒体输出节点**(`SaveImage` / `SaveVideo` / `SaveAudioAdvanced` 等)。Cloud 一次任务
+回的是 `artifact_ids` 列表,桌面端会把每一项都当成结果;多一个保存节点,用户那边就多收到一个文件。后台保存时数一遍,
+不是恰好一个就拒绝。`PreviewAny` 这类只显示文字的节点不算媒体成品。
 
 **绑定就是参数面**(ADR 0116,格式见 `src/cloud/generation/comfyui_bindings.py`):一项写成字符串是「路径,值原样写」;
-写成对象还说这一格收什么 —— 张数 `max`、时长 `min` / `max` / `default`、比例 `choices`(对外值 → 节点值,几张图共用的表放在清单顶层
-`choices` 里按名字引用)。ComfyUI 适配器从绑定推出描述符,网关在 `/gateway/v1/models` 每行的 `parameters` 里下发、收任务时在预占
+写成对象还说这一格收什么 —— 张数 `max`、时长 `min` / `max` / `default`、比例 `choices`(对外值 → 节点值)。ComfyUI 适配器从绑定推出描述符,网关在 `/gateway/v1/models` 每行的 `parameters` 里下发、收任务时在预占
 之前核对;桌面端据此只摆真能调的几项。**没绑定的输入不再被静默丢掉**:网关先拒(`parameter_not_supported`),漏到适配器的任务失败
-(`comfyui_parameter_unbound`)。改了清单要重跑 `seed-comfyui`,新绑定才进供应商配置;指向这些工作流的老模型(如 `krea2 image`)
-不用动,参数面跟着通道走。
+(`comfyui_parameter_unbound`)。在后台改了绑定,目录与校验当场跟着变,参数面跟着通道走。
 
 标量输入直接写入路径;图片 URL / data URI 先经 `/upload/image` 进入 ComfyUI 输入目录,再绑定返回的文件名。
 参考图多于绑定路径时任务直接失败，不会静默丢图。提交走 `/prompt`，轮询 `/history/{prompt_id}`，产物从

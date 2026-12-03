@@ -470,7 +470,11 @@ def test_comfyui_channel_test_uses_system_stats_and_never_sends_an_empty_bearer(
             api_key="",
             note="",
             adapter="comfyui",
-            adapter_config={"workflows": {"wf": {"prompt": {}, "bindings": {"prompt": "6.inputs.text"}}}},
+            adapter_config={"workflows": {"wf": {
+                "prompt": {"6": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}},
+                           "9": {"class_type": "SaveImage", "inputs": {"images": ["8", 0]}}},
+                "bindings": {"prompt": "6.inputs.text"},
+            }}},
         )
         channel = admin_console.create_channel(
             db, model_id="m-comfy", provider_id=provider["id"], upstream_model="wf", priority=0, note=""
@@ -511,10 +515,18 @@ def test_admin_can_add_comfyui_without_a_key_and_must_declare_workflows(client):
     invalid = client.post(api("/admin/providers"), json={**base, "config": {}})
     assert invalid.status_code == 422
 
+    graph = {"6": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}},
+             "9": {"class_type": "SaveImage", "inputs": {"images": ["8", 0]}}}
+    #: 规则在保存那一刻查(ADR 0116):坏配置存不进去,而且说清是哪张图、哪一项。
+    unbound = client.post(api("/admin/providers"), json={
+        **base, "config": {"workflows": {"txt2img": {"prompt": graph, "bindings": {"prompt": "6.inputs.prompt"}}}},
+    })
+    assert unbound.status_code == 422
+    assert unbound.json()["error"] == "provider_config_invalid"
+    assert "「txt2img」" in unbound.json()["message"]["zh"] and "6.inputs.prompt" in unbound.json()["message"]["zh"]
+
     created = client.post(api("/admin/providers"), json={
-        **base,
-        "config": {"workflows": {"txt2img": {"prompt": {"6": {"class_type": "CLIPTextEncode"}},
-                                               "bindings": {"prompt": "6.inputs.text"}}}},
+        **base, "config": {"workflows": {"txt2img": {"prompt": graph, "bindings": {"prompt": "6.inputs.text"}}}},
     })
     assert created.status_code == 201, created.text
     assert created.json()["provider"]["adapter"] == "comfyui"

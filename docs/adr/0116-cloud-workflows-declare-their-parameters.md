@@ -1,9 +1,9 @@
 # 0116 — MosaelCloud 的模型说出自己能调什么:参数面由通道背后的适配器说,随目录下发,网关按它拒
 
-- 状态:已采纳 —— 2026-12-03(维护者:「做,先写 ADR」「注意要保证架构合理且最优,避免耦合」)
+- 状态:已采纳 —— 2026-12-03(维护者:「做,先写 ADR」「注意要保证架构合理且最优,避免耦合」);同日修订:去掉清单,后台是工作流的唯一来源(见文末「修订」)
 - 日期:2026-12-03
 - 相关:ADR 0015(生成参数由 Adapter 说,不猜取值)、ADR 0020(连接自己声明描述符)、ADR 0088(MosaelCloud 中转与目录)、
-  ADR 0100(预占与定价契约)、`cloud/src/cloud/generation/`、`cloud/src/cloud/official_comfyui.py`、
+  ADR 0100(预占与定价契约)、`cloud/src/cloud/generation/`、`cloud/src/cloud/domain/admin_console.py`、
   `backend/app/domain/cloud_connection.py`
 
 ## 背景
@@ -38,7 +38,7 @@
 网关每次要用时去问那条通道的适配器,不在模型行上存一份会和绑定走散的副本。
 
 ```
- 清单 manifest.json ──load_catalog──▶ comfyui_bindings.parse ──▶ 供应商 config.workflows[*].bindings(自包含)
+ 后台保存供应商 ──JobAdapter.check_config──▶ 供应商 config.workflows[*](数据库,唯一来源)
                                               ▲
  ComfyUIAdapter.submit ── 写图 ───────────────┤
  ComfyUIAdapter.parameters ── 推描述符 ───────┘
@@ -58,7 +58,7 @@
 - **其余适配器**(OpenAI 图像、万相、可灵、Seedance):本 ADR 一律 `None` —— 它们的参数面依赖上游型号,硬写会重蹈「伪造第一款
   型号参数」的覆辙(ADR 0015)。要声明时各自实现这一问,网关和桌面端一行不改。
 
-适配器只看**传给它的** `config`,不认识清单、不认识模型行:它和 `submit` 看的是同一份东西,所以「说能收」和「真的写进图」
+适配器只看**传给它的** `config`,不认识模型行:它和 `submit` 看的是同一份东西,所以「说能收」和「真的写进图」
 不可能对不上。
 
 ### 2. 绑定的格式、校验、推导、写入收在一个模块:`generation/comfyui_bindings.py`
@@ -85,8 +85,8 @@
 
 | 方法 | 谁用 |
 | --- | --- |
-| `parse(raw)` → `Bindings`,格式不对抛 `BindingError` | 清单加载、适配器 |
-| `Bindings.check_graph(graph)`:每条路径在图里解析得到 | 清单加载(落库前) |
+| `parse(raw)` → `Bindings`,格式不对抛 `BindingError` | 后台保存时的核对、适配器 |
+| `Bindings.check_graph(graph)`:每条路径在图里解析得到 | 后台保存时的核对 |
 | `Bindings.descriptor(kind)` → 描述符 | 适配器的 `parameters` |
 | `Bindings.write(graph, key, value)`:翻译枚举值并写入 | 适配器的 `submit` |
 
@@ -105,8 +105,7 @@
 `modes` 由素材角色推:有参考图 → 加 `image-to-image`(必须给图时**只有**它);有首帧 → 加 `image-to-video`。
 **没绑定的就不声明**:尺寸这一项所有官方工作流都没有(它们用「比例 + 百万像素」定尺寸),桌面上那一格就不出现。
 
-清单那一侧(`official_comfyui`)只多一件事:几张图共用的 `choices` 表写在清单顶层、按名字引用(`"choices": "resolution-selector"`),
-**加载时展开**成完整的表再交给 `parse`。存进供应商配置的绑定是自包含的 —— 适配器不需要认识清单。
+存进供应商配置的绑定是自包含的:每张图的 `choices` 写完整的表(比例那八档在几张图里各写一份),不引用别处。
 
 ### 3. 网关:模型的参数面 = 各通道一致的答案(`generation/parameters.py`)
 
@@ -141,16 +140,15 @@
 - **MiniMax Music 3 时长**:节点收 0.04 秒起,网关上限 60 秒;取 `10–60`,默认 60。下限 10 是「短于它不成曲」的保守值。
 - **Qwen Image Edit**:参考图必填(编辑模型,没图无从编辑),比例跟着输入图走,不声明比例。
 
-清单加载额外核对:`default` 在 `choices` / 区间里;时长上限不超过网关 `MAX_DURATION_SECONDS`、张数上限不超过 `MAX_IMAGES`
+后台保存时额外核对(`comfyui.check_workflow`):恰好一个成品输出节点;`default` 在 `choices` / 区间里;时长上限不超过网关 `MAX_DURATION_SECONDS`、张数上限不超过 `MAX_IMAGES`
 (否则参数面许诺了网关会拒的值)。
 
 ## 实施顺序
 
-1. Cloud:`comfyui_bindings`、`JobAdapter.parameters`、`generation/parameters`、目录与 `create_job`;适配器不再静默跳过;
-   两份清单(`manifest.json`、`manifest-5080.json`)按上表补绑定。
+1. Cloud:`comfyui_bindings`、`JobAdapter.parameters`、`generation/parameters`、目录与 `create_job`;适配器不再静默跳过。
 2. 桌面后端:目录解析与同步存参数面。
-3. 部署 Cloud 后**重跑 `seed-comfyui`**:新格式的绑定写进供应商配置;模型行不需要动 —— 「krea2 image」这类指向清单工作流的
-   老模型自动拿到参数面。
+3. 线上工作流的绑定换成新格式(当时由一次 `seed-comfyui` 写进供应商配置,2026-12-03 已部署)。
+4. 去掉清单(见「修订」):`JobAdapter.check_config` 接管后台保存时的核对,迁移 0034 清掉存不回去的旧副本。
 
 ## 后果
 
@@ -159,3 +157,28 @@
 - 改一张工作流能调什么 = 改它的绑定一处;目录、桌面、网关校验都跟着变,管理员改通道也立刻反映,没有要同步的副本。
 - 给别的上游声明参数面 = 在它的适配器里实现 `parameters`;网关与桌面零改动。
 - 不在本 ADR:音乐预占 120 秒而网关时长上限 60 秒的定价口径(ADR 0100 的事);尺寸档位 / 百万像素作为参数开放。
+
+## 修订(2026-12-03):去掉清单,后台是工作流的唯一来源
+
+第一版沿用了已有的做法:官方工作流的图和绑定放在仓库的清单(`official_comfyui/manifest*.json`)里,由 `seed-comfyui`
+**复制**进数据库(供应商配置)。上线那次就出了事:为了把新绑定写进去重跑种子,它顺手按清单把 9 个模型的价格改回了
+1 积分(维护者 12-01 在后台调过),约 10 分钟后才恢复。它每次还会把模型名改回清单写法、把下架的模型和通道重新启用。
+
+维护者:「为何通过 manifest 来定义呢,不应该单纯用数据库吗」。对:运行时适配器读的本来就是数据库,后台本来就能编辑这份
+配置;清单只是一份要靠命令同步的初始数据。**同一份东西两个来源**,同步命令就成了冲掉后台设置的那只手。清单当初的理由
+(进 git 可审查、CI 能校验、新部署一键初始化)现在都不成立:校验挪到保存那一刻更早拦住坏配置;Cloud 只有一套线上,
+搬家导库即可;测试用自己的小样例。
+
+于是:
+
+- **删掉** `official_comfyui.py`、两份清单与工作流 JSON、`seed-comfyui` 命令及其测试。线上配置里已经是新格式、`choices`
+  已展开,数据不用改形状。
+- **`JobAdapter` 多一问 `check_config(config)`**:后台创建 / 修改供应商时由适配器核对,不对就 `422 provider_config_invalid`,
+  消息写明哪张工作流、哪一项。原来 `admin_console` 里按 `adapter == "comfyui"` 判断的那段删掉 —— 核心不认厂商名,
+  规则归适配器。ComfyUI 的规则(图的形状、恰好一个成品输出、绑定写对且都在图里、承诺的上限网关收得下、`seconds`)
+  收在 `comfyui.check_workflow`;其余适配器不读配置,什么都收。
+- **迁移 0034**:供应商配置里不止一个成品输出、又没有通道指着的旧副本删掉(线上是早年种子留下的
+  `zimage_text_2_image`、`minimax-text-image-2-video` 两张),否则这份配置在新规则下改一项都存不回去;有通道在用的
+  若不合规,迁移失败,不悄悄删。规则在迁移里冻结一份,不 import 适配器。
+- 价格、名字、上下架、通道优先级、工作流:**只有后台能改**,没有任何命令会再覆盖它们。
+

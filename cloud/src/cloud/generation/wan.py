@@ -157,6 +157,10 @@ class WanAdapter:
     def __init__(self, *, transport: httpx2.BaseTransport | None = None) -> None:
         self._transport = transport
 
+    def check_config(self, config: dict[str, object]) -> None:
+        #: 这个适配器不读供应商配置里的任何键。
+        return None
+
     def parameters(self, kind: str, upstream_model: str, config: dict[str, object]) -> dict[str, object] | None:
         #: 参数面依赖上游型号,硬写会伪造参数(ADR 0015);要声明时在这里按型号给(ADR 0116)。
         return None

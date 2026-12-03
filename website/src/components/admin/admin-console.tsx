@@ -1327,7 +1327,11 @@ function UpstreamModelsDialog({ copy, provider, onClose, onChanged, onFailure }:
 const COMFYUI_PROVIDER_CONFIG = JSON.stringify({
   workflows: {
     "my-workflow": {
-      prompt: {},
+      //: 能存下的最小一张:提示词那一格 + 恰好一个成品输出(后台保存时由 Cloud 核对,见 ADR 0116)。
+      prompt: {
+        "6": { class_type: "CLIPTextEncode", inputs: { text: "" } },
+        "9": { class_type: "SaveImage", inputs: { images: ["8", 0] } },
+      },
       bindings: { prompt: "6.inputs.text" },
     },
   },

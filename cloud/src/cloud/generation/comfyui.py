@@ -11,7 +11,7 @@ from urllib.parse import quote, unquote, unquote_to_bytes, urlparse
 
 import httpx2
 
-from cloud.generation.adapters import AdapterArtifact, AdapterResult, JobContext
+from cloud.generation.adapters import AdapterArtifact, AdapterConfigError, AdapterResult, JobContext
 from cloud.generation.comfyui_bindings import (
     IMAGE_KEYS,
     REFERENCE_IMAGES,
@@ -20,8 +20,18 @@ from cloud.generation.comfyui_bindings import (
     write,
 )
 from cloud.generation.comfyui_bindings import parse as parse_bindings
+from cloud.generation.validation import MAX_DURATION_SECONDS, MAX_IMAGES
 
 _OUTPUT_KINDS = ("images", "gifs", "videos", "audio")
+#: 一张工作流**只能有一个成品输出节点**。任务结果是一个 `artifact_ids` 列表,桌面端把每一项都当成这次生成的结果;
+#: 多放一个 `SaveImage` / `PreviewImage`,用户那边就多出一份文件。`PreviewAny` 这类只显示文字的不算。
+MEDIA_OUTPUT_TYPES = frozenset({
+    "SaveImage", "SaveImageAdvanced", "PreviewImage", "Image Save", "SaveImageWebsocket",
+    "SaveVideo", "SaveWEBM", "SaveAnimatedWEBP", "SaveAnimatedPNG", "VHS_VideoCombine",
+    "SaveAudio", "SaveAudioMP3", "SaveAudioOpus", "SaveAudioAdvanced", "PreviewAudio",
+})
+#: 参数面许诺的值网关必须收得下,否则桌面端选得出、网关却拒(ADR 0116)。
+_GATEWAY_CAPS = {"n": MAX_IMAGES, "duration_seconds": MAX_DURATION_SECONDS}
 #: `SaveVideo` 把成片放在 `images` 里(和 `SaveImage` 同一个键),靠 `metadata.kind` 或扩展名区分。
 _VIDEO_SUFFIXES = (".mp4", ".webm", ".mov", ".mkv", ".avi")
 _FAILED_STATUSES = {"error", "failed", "fail", "cancelled", "canceled"}
@@ -49,11 +59,42 @@ def bindings_of(workflow: dict[str, Any]) -> Bindings:
     return parse_bindings(workflow.get("bindings"))
 
 
+def check_workflow(key: str, workflow: object) -> None:
+    """一张工作流能不能用:API 图的形状、恰好一个成品输出、绑定写对且都在图里、承诺的上限网关收得下、`seconds` 合理。"""
+    def bad(reason: str) -> AdapterConfigError:
+        return AdapterConfigError(f"工作流「{key}」:{reason}")
+
+    if not isinstance(workflow, dict):
+        raise bad("必须是一个对象")
+    graph = workflow.get("prompt")
+    if not isinstance(graph, dict) or not graph or not all(
+        isinstance(node, dict) and isinstance(node.get("class_type"), str) and isinstance(node.get("inputs"), dict)
+        for node in graph.values()
+    ):
+        raise bad("`prompt` 必须是非空的 API 图(每个节点有 class_type 和 inputs)")
+    outputs = sorted(f"{node_id}:{node['class_type']}" for node_id, node in graph.items()
+                     if node["class_type"] in MEDIA_OUTPUT_TYPES)
+    if len(outputs) != 1:
+        raise bad(f"必须恰好有一个成品输出节点,现在有 {len(outputs)} 个({'、'.join(outputs) or '没有'})")
+    try:
+        bindings = bindings_of(workflow)
+        bindings.check_graph(graph)
+    except BindingError as exc:
+        raise bad(str(exc)) from exc
+    for binding in bindings.items.values():
+        cap = _GATEWAY_CAPS.get(binding.key)
+        if cap is not None and (binding.maximum is None or binding.maximum > cap):
+            raise bad(f"`{binding.key}` 必须声明 max,且不超过网关上限 {cap}")
+    seconds = workflow.get("seconds")
+    if seconds is not None and (isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= 3600):
+        raise bad("`seconds` 必须是 1–3600 的整数")
+
+
 def _default_seconds(job: JobContext) -> int:
     """没给 `duration_seconds` 时按工作流自己声明的长度记账。
 
     视频 / 音频工作流的图里都写死了一段长度;只按 5 秒算,一次 120 秒的歌就只收 5 秒的钱。
-    清单里的 `seconds` 是这条工作流**实际会生成**的缺省长度(见 `official_comfyui`)。
+    工作流配置里的 `seconds` 是这条图**实际会生成**的缺省长度(后台填,保存时由 `check_workflow` 核对)。
     """
     workflow = _workflow(job)
     raw = workflow.get("seconds") if workflow is not None else None
@@ -130,6 +171,15 @@ class ComfyUIAdapter:
         if not isinstance(body, dict) or not body.get("name"):
             raise ValueError("ComfyUI upload response has no input filename")
         return str(body["name"])
+
+    def check_config(self, config: dict[str, object]) -> None:
+        workflows = config.get("workflows")
+        if not isinstance(workflows, dict) or not workflows:
+            raise AdapterConfigError("至少要有一张工作流(`workflows`)")
+        for key, workflow in workflows.items():
+            if not isinstance(key, str) or not key.strip():
+                raise AdapterConfigError("工作流的名字不能为空")
+            check_workflow(key, workflow)
 
     def parameters(self, kind: str, upstream_model: str, config: dict[str, object]) -> dict[str, object] | None:
         """这张工作流收什么:由它的绑定推出来(ADR 0116)。没这张图、绑定坏了 → 说不上来。"""

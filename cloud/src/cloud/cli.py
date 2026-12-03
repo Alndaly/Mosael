@@ -6,7 +6,7 @@
     uv run python -m cloud.cli seed-official --bundle official-bundle.json   补官方账号的分享(幂等)
 
 官方中转 / 账号角色命令见 `cloud/cli_commands.py`(channel-key、mfa-key、admin-grant、admin-revoke、admin-list、
-plan-set、subscribe、gift、model-set、price-set、channel-add、channel-list、seed-comfyui、balance)。
+plan-set、subscribe、gift、model-set、price-set、channel-add、channel-list、balance)。
 
 配置从 `CLOUD_*` 环境变量读,和 uvicorn 启动时同一份(见 `cloud/config.py`)。
 """

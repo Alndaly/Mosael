@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 #: 迁移链的最新一条。加了迁移只改这一处。
-HEAD = "0033"
+HEAD = "0034"
 
 
 def _url(path: Path) -> str:
@@ -542,6 +542,56 @@ def test_0029_turns_the_stored_payment_page_into_form_data(tmp_path):
             "action": "https://openapi.alipay.com/gateway.do?app_id=1&sign=a%2Bb",
             "fields": {"biz_content": '{"qr_pay_mode":"4"}'},
         }
+
+
+def _comfy_db(tmp_path, *, used_broken: bool):
+    """0033 的库:一个 ComfyUI 供应商,三张工作流 —— 能用的、两个输出且没人用的、两个输出的(按参数决定有没有通道指着)。"""
+    import json
+
+    from cloud.schema import upgrade_database
+
+    path = tmp_path / "comfy.db"
+    upgrade_database(_url(path), "0033")
+    one = {"prompt": {"9": {"class_type": "SaveImage", "inputs": {}}}, "bindings": {"prompt": "9.inputs.x"}}
+    two = {"prompt": {"9": {"class_type": "SaveImage", "inputs": {}}, "10": {"class_type": "PreviewImage", "inputs": {}}},
+           "bindings": {"prompt": "9.inputs.x"}}
+    config = {"workflows": {"good": one, "legacy-copy": two, "broken": two}}
+    t0 = "2026-12-01 00:00:00.000000"
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO cloud_upstream_providers (id, name, protocol, adapter, config, base_url, api_key_encrypted, enabled, "
+            "note, created_at) VALUES ('p1', 'ComfyUI', 'openai', 'comfyui', ?, 'https://comfy.example', '', 1, '', ?)",
+            (json.dumps(config), t0),
+        )
+        connection.execute("INSERT INTO cloud_gateway_models (id, label, interaction, capability, kind, max_output_tokens, enabled, "
+                           "sort_order, created_at) VALUES ('m1', 'M', 'job', '{}', 'chat', 0, 1, 0, ?)", (t0,))
+        for index, upstream in enumerate(["good", "broken"] if used_broken else ["good"]):
+            connection.execute("INSERT INTO cloud_upstream_channels (id, model_id, provider_id, upstream_model, priority, enabled, "
+                               "note, created_at) VALUES (?, 'm1', 'p1', ?, 0, 0, '', ?)", (f"c{index}", upstream, t0))
+        connection.commit()
+    return path
+
+
+def test_0034_drops_unusable_workflows_nobody_routes_to(tmp_path):
+    """不止一个成品输出、又没有通道指着的副本删掉;能用的和配置里的其他键原样留着。"""
+    import json
+
+    from cloud.schema import upgrade_database
+
+    path = _comfy_db(tmp_path, used_broken=False)
+    upgrade_database(_url(path), "head")
+    with sqlite3.connect(path) as connection:
+        config = json.loads(connection.execute("SELECT config FROM cloud_upstream_providers").fetchone()[0])
+    assert sorted(config["workflows"]) == ["good"]
+
+
+def test_0034_refuses_when_a_routed_workflow_is_unusable(tmp_path):
+    """有通道(哪怕停用)指着的不合规工作流不悄悄删:迁移失败,让人先在后台改好。"""
+    from cloud.schema import upgrade_database
+
+    path = _comfy_db(tmp_path, used_broken=True)
+    with pytest.raises(RuntimeError, match="broken"):
+        upgrade_database(_url(path), "head")
 
 
 def test_models_and_migrations_do_not_drift(tmp_path):

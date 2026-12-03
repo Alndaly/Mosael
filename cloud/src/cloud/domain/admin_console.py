@@ -20,6 +20,8 @@ from cloud.domain import roles as role_admin
 from cloud.domain import orders as order_domain
 from cloud.domain.channel_keys import unseal
 from cloud.gateway import upstream
+from cloud.generation import adapters as generation_adapters
+from cloud.generation.adapters import AdapterConfigError
 from cloud.errors import CloudError
 from cloud.security import hash_password, new_token
 from cloud.models import (
@@ -618,22 +620,14 @@ def list_providers(db: Session) -> list[dict[str, object]]:
 
 
 def _validate_adapter_config(adapter: str, adapter_config: dict[str, object] | None) -> None:
-    if adapter != "comfyui":
+    """配置合不合这个适配器,由适配器自己说(`JobAdapter.check_config`);对话类供应商不在任务适配器里,没有要查的。"""
+    job_adapter = generation_adapters.get(adapter)
+    if job_adapter is None:
         return
-    workflows = (adapter_config or {}).get("workflows")
-    if not isinstance(workflows, dict) or not workflows:
-        raise CloudError(422, "provider_config_invalid")
-    for name, workflow in workflows.items():
-        if not isinstance(name, str) or not name or not isinstance(workflow, dict):
-            raise CloudError(422, "provider_config_invalid")
-        bindings = workflow.get("bindings")
-        if not isinstance(workflow.get("prompt"), dict) or not isinstance(bindings, dict) or "prompt" not in bindings:
-            raise CloudError(422, "provider_config_invalid")
-        seconds = workflow.get("seconds")
-        if seconds is not None and (
-            isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= 3600
-        ):
-            raise CloudError(422, "provider_config_invalid")
+    try:
+        job_adapter.check_config(dict(adapter_config or {}))
+    except AdapterConfigError as exc:
+        raise CloudError(422, "provider_config_invalid", detail=str(exc)) from exc
 
 
 def create_provider(

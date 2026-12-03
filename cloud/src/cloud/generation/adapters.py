@@ -37,8 +37,20 @@ class JobContext:
     config: dict[str, object]
 
 
+class AdapterConfigError(ValueError):
+    """供应商配置这个适配器用不了。消息说清是哪一项、为什么,管理后台原样给管理员看。"""
+
+
 class JobAdapter(Protocol):
     name: str
+
+    def check_config(self, config: dict[str, object]) -> None:
+        """后台保存供应商之前核对它的配置;不对就抛 `AdapterConfigError`。
+
+        配置只有一个来源 —— 后台(ADR 0116)。所以每条规则都要在保存那一刻查,坏配置根本存不进去,
+        而不是等到某次任务跑到一半才失败。
+        """
+        ...
 
     def parameters(self, kind: str, upstream_model: str, config: dict[str, object]) -> dict[str, object] | None:
         """这条通道(这个上游模型 + 供应商配置)收什么,ADR 0015 同形的描述符;说不上来回 None(ADR 0116)。

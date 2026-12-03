@@ -408,6 +408,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "The MosaelCloud relay is not set up on this deployment yet.",
         "zh": "这个部署还没有配置 MosaelCloud 官方中转。",
     },
+    "provider_config_invalid": {
+        "en": "This provider configuration cannot be used: {detail}",
+        "zh": "供应商配置用不了:{detail}",
+    },
     "parameter_not_supported": {
         "en": "This model does not take “{field}”. Refresh the model list in Mosael and try again.",
         "zh": "这个模型不收「{field}」这一项。请在 Mosael 里刷新模型列表后再试。",

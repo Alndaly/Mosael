@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from cloud.generation.adapters import AdapterConfigError
+from cloud.generation.comfyui import ADAPTER, check_workflow
 from cloud.generation.comfyui_bindings import BindingError, parse
-from cloud.official_comfyui import SeedError, load_catalog
 
 GRAPH = {
     "5": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}},
@@ -84,57 +85,36 @@ def test_video_with_keyframes_and_a_duration_range():
     }
 
 
-@pytest.mark.parametrize("manifest", ["manifest.json", "manifest-5080.json"])
-def test_every_official_workflow_states_honest_parameters(manifest):
-    """官方工作流都用「比例 + 百万像素」定尺寸:尺寸不出现;比例是八档对外值;默认就是图里写死的那一档。"""
-    catalog = load_catalog(manifest=manifest)
-    for workflow in catalog.workflows.values():
-        parsed = parse(workflow.bindings)
-        kind = "audio" if "audio" in workflow.key else "video" if "video" in workflow.key else "image"
-        descriptor = parsed.descriptor(kind)
-        assert "size" not in descriptor["parameter_keys"]
-        ratio = parsed.get("aspect_ratio")
-        if ratio is not None:
-            assert descriptor["aspect_ratios"] == ["1:1", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9", "21:9"]
-            node, _, name = ratio.paths[0].partition(".inputs.")
-            assert ratio.choices[descriptor["default_aspect_ratio"]] == workflow.prompt[node]["inputs"][name]
+def _workflow(**bindings: object) -> dict:
+    return {
+        "prompt": {**GRAPH, "11": {"class_type": "SaveImage", "inputs": {"images": ["8", 0]}}},
+        "bindings": {"prompt": "5.inputs.text", **bindings},
+    }
 
 
-def test_krea2_offers_ratio_and_optional_reference():
-    krea = load_catalog().workflows["krea2-text-2-image"]
-    descriptor = parse(krea.bindings).descriptor("image")
-    assert descriptor["modes"] == ["text-to-image", "image-to-image"]
-    assert descriptor["parameter_keys"] == ["num_images", "reference_image", "aspect_ratio"]
-    assert descriptor["default_aspect_ratio"] == "9:16"
+def test_a_workable_workflow_passes_the_save_check():
+    check_workflow("krea", _workflow(n={"path": "9.inputs.batch_size", "max": 4}))
+    ADAPTER.check_config({"workflows": {"krea": _workflow()}})
 
 
-def test_manifest_refers_to_a_shared_choices_table_that_must_exist(tmp_path):
-    (tmp_path / "graph.json").write_text(
-        '{"5": {"class_type": "SaveImage", "inputs": {"text": ""}},'
-        ' "10": {"class_type": "ResolutionSelector", "inputs": {"aspect_ratio": "1:1 (Square)"}}}',
-        encoding="utf-8",
-    )
-    (tmp_path / "manifest.json").write_text(
-        '{"provider": {"note": "x"}, "workflows": {"w": {"file": "graph.json", "bindings": {'
-        '"prompt": "5.inputs.text", "aspect_ratio": {"path": "10.inputs.aspect_ratio", "choices": "nope"}}}},'
-        ' "models": [{"slug": "m", "label": "M", "kind": "image", "workflow": "w",'
-        ' "capability": {"reservation": {"image": 1}}, "price": {"image": 1}}]}',
-        encoding="utf-8",
-    )
-    with pytest.raises(SeedError, match="nope"):
-        load_catalog(directory=tmp_path)
+@pytest.mark.parametrize(("workflow", "reason"), [
+    ({"prompt": {}, "bindings": {"prompt": "5.inputs.text"}}, "API 图"),
+    ({"prompt": GRAPH, "bindings": {"prompt": "5.inputs.text"}}, "现在有 0 个"),
+    ({"prompt": {**GRAPH, "11": {"class_type": "SaveImage", "inputs": {}},
+                 "12": {"class_type": "PreviewImage", "inputs": {}}}, "bindings": {"prompt": "5.inputs.text"}},
+     "11:SaveImage、12:PreviewImage"),
+    (_workflow(n="9.inputs.batch_size"), "必须声明 max"),
+    (_workflow(n={"path": "9.inputs.batch_size", "max": 99}), "网关上限 8"),
+    (_workflow(aspect_ratio={"path": "10.inputs.ratio", "choices": {"1:1": "1:1 (Square)"}}), "10.inputs.ratio"),
+    ({**_workflow(), "seconds": 0}, "seconds"),
+])
+def test_a_broken_workflow_is_refused_with_its_name_and_reason(workflow, reason):
+    with pytest.raises(AdapterConfigError) as raised:
+        check_workflow("krea", workflow)
+    assert "「krea」" in str(raised.value)
+    assert reason in str(raised.value)
 
 
-def test_manifest_cannot_promise_more_than_the_gateway_accepts(tmp_path):
-    (tmp_path / "graph.json").write_text(
-        '{"5": {"class_type": "SaveImage", "inputs": {"text": "", "batch_size": 1}}}', encoding="utf-8",
-    )
-    (tmp_path / "manifest.json").write_text(
-        '{"provider": {"note": "x"}, "workflows": {"w": {"file": "graph.json", "bindings": {'
-        '"prompt": "5.inputs.text", "n": {"path": "5.inputs.batch_size", "max": 99}}}},'
-        ' "models": [{"slug": "m", "label": "M", "kind": "image", "workflow": "w",'
-        ' "capability": {"reservation": {"image": 1}}, "price": {"image": 1}}]}',
-        encoding="utf-8",
-    )
-    with pytest.raises(SeedError, match="网关上限"):
-        load_catalog(directory=tmp_path)
+def test_a_provider_needs_at_least_one_workflow():
+    with pytest.raises(AdapterConfigError):
+        ADAPTER.check_config({})
