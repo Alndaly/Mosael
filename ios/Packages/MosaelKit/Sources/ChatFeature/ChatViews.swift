@@ -35,13 +35,6 @@ public struct ChatListView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .onAppear {
-                        //: 滚到最后一段就接着取更早的(和电脑上同一份,不止最近的 50 段)。
-                        if item.id == chat.sessions.last?.id { Task { await loadMore() } }
-                    }
-                }
-                if chat.hasMoreSessions {
-                    HStack { Spacer(); ProgressView(); Spacer() }.listRowSeparator(.hidden)
                 }
             }
             .overlay {
@@ -71,6 +64,12 @@ public struct ChatListView: View {
         }
         .tint(.mosaelAccent)
         .task(id: session.workspace?.id) { await refresh() }
+        //: 从别的分区切回来时再看一眼机器上的历史:这里没有缓存,桌面端刚新建 / 改过的对话
+        //: 应该在这一次进入就看到。第一次出现由上面的 task 负责,不要重复请求。
+        .onAppear {
+            guard chat.sessionsLoaded else { return }
+            Task { await refresh() }
+        }
         .onChange(of: chat.failure) { _, failure in
             if failure != nil, let message = chat.takeFailure() { toasts.show(message, style: .failure) }
         }
@@ -79,11 +78,6 @@ public struct ChatListView: View {
     private func refresh() async {
         guard let client = session.client, let workspace = session.workspace else { return }
         await chat.refreshSessions(client: client, workspaceID: workspace.id)
-    }
-
-    private func loadMore() async {
-        guard let client = session.client, let workspace = session.workspace else { return }
-        await chat.loadMoreSessions(client: client, workspaceID: workspace.id)
     }
 
     private func newChat() {

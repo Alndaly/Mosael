@@ -18,9 +18,14 @@ struct WorkDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.section) {
                 if let cover = item.coverAssetID {
-                    AssetImage(cover, variant: .preview, contentMode: .fit)
-                        .clipShape(.rect(cornerRadius: 14))
-                        .previewOnTap(item.kind == .image ? .asset(cover) : nil)
+                    AssetImage(
+                        cover,
+                        variant: .preview,
+                        contentMode: .fit,
+                        placeholderAspectRatio: WorkCard.aspectRatio(of: item.kind)
+                    )
+                    .clipShape(.rect(cornerRadius: 14))
+                    .previewOnTap(item.kind == .image ? .asset(cover) : nil)
                 } else if case .running = item.status {
                     //: 还在做:同一块流动的底,矮一些 —— 详情页的主角是那句提示词和进度,不是一大块空底。
                     WorkCard(item: item).frame(maxHeight: 280)

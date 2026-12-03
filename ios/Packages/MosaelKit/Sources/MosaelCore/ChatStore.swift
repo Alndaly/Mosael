@@ -55,42 +55,36 @@ public final class ChatStore {
     public var transcript: [ChatMessage] { messages.filter(\.hasContent) }
     public private(set) var failure: String?
 
-    /// 第一页到过了:之前列表空着是「还在取」(画骨架),之后空着才是「真没有」。
+    /// 列表到过了:之前空着是「还在取」(画骨架),之后空着才是「真没有」。
     public private(set) var sessionsLoaded = false
-    /// 还有更早的(上一页取满了)。
-    public private(set) var hasMoreSessions = false
-    private var loadingMore = false
-    /// 一页几条。后端以前一次最多给 50 条、没有下一页,手机上只看得到最近的 50 段。
-    static let pageSize = 50
+    /// 一页几条。后端单页最多 200;这里把**所有页**都取完,手机上的列表才是电脑上的全部历史,
+    /// 而不是「最近的 50 段」。200 是后端上限,页数因此最少。
+    static let pageSize = 200
 
     public init() {}
 
-    /// 从头取第一页(进页面、下拉刷新、新建之后)。
+    /// 从头取**全部**会话(进页面、下拉刷新、新建之后)。
+    ///
+    /// 以前只取第一页,滚到底才由列表尾行触发下一页;实际用起来常常停在 50 段,和电脑上的
+    /// 「所有历史」对不上。手机上这个列表没有别的筛选入口,直接翻到底更符合预期。
     public func refreshSessions(client: Client, workspaceID: String) async {
+        var collected: [ChatSession] = []
+        var before: String?
         do {
-            let rows = try await page(client: client, workspaceID: workspaceID, before: nil)
-            sessions = rows
-            hasMoreSessions = rows.count == Self.pageSize
+            while true {
+                let rows = try await page(client: client, workspaceID: workspaceID, before: before)
+                collected += rows.filter { row in !collected.contains { $0.id == row.id } }
+                guard rows.count == Self.pageSize, let cursor = rows.last?.cursor else { break }
+                before = cursor
+            }
+            sessions = collected
             failure = nil
         } catch {
+            //: 已经取到的几页先留着;失败原因交给界面弹一次,不要把列表清空。
+            if !collected.isEmpty { sessions = collected }
             failure = error.userMessage
         }
         sessionsLoaded = true
-    }
-
-    /// 滚到底时接着取更早的一页;已经在取、或到底了就不取。
-    public func loadMoreSessions(client: Client, workspaceID: String) async {
-        guard hasMoreSessions, !loadingMore, let last = sessions.last else { return }
-        loadingMore = true
-        defer { loadingMore = false }
-        do {
-            let rows = try await page(client: client, workspaceID: workspaceID, before: last.cursor)
-            sessions += rows.filter { row in !sessions.contains { $0.id == row.id } }
-            hasMoreSessions = rows.count == Self.pageSize
-            failure = nil
-        } catch {
-            failure = error.userMessage
-        }
     }
 
     private func page(client: Client, workspaceID: String, before: String?) async throws -> [ChatSession] {

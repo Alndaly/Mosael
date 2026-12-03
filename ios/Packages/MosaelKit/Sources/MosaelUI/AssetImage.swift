@@ -7,13 +7,22 @@ public struct AssetImage: View {
     private let assetID: String
     private let variant: AssetImageCache.Variant
     private let contentMode: ContentMode
+    /// 取到图之前占多大。详情页的大图没有别的固定尺寸,不给比例的话骨架会先塌成一条线,
+    /// 图到了再把版面撑开 —— 那一下跳动比多等半秒更明显。缩略图有父格子的尺寸,不用给。
+    private let placeholderAspectRatio: CGFloat?
     @State private var image: Image?
     @State private var broken = false
 
-    public init(_ assetID: String, variant: AssetImageCache.Variant = .thumbnail, contentMode: ContentMode = .fill) {
+    public init(
+        _ assetID: String,
+        variant: AssetImageCache.Variant = .thumbnail,
+        contentMode: ContentMode = .fill,
+        placeholderAspectRatio: CGFloat? = nil
+    ) {
         self.assetID = assetID
         self.variant = variant
         self.contentMode = contentMode
+        self.placeholderAspectRatio = placeholderAspectRatio
     }
 
     public var body: some View {
@@ -21,7 +30,12 @@ public struct AssetImage: View {
             if let image {
                 image.resizable().aspectRatio(contentMode: contentMode)
             } else {
-                Rectangle().fill(.quaternary)
+                if let placeholderAspectRatio {
+                    SkeletonBlock(cornerRadius: 0)
+                        .aspectRatio(placeholderAspectRatio, contentMode: .fit)
+                } else {
+                    SkeletonBlock(cornerRadius: 0)
+                }
                 if broken {
                     Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary)
                 }
