@@ -28,6 +28,7 @@ struct AssetReferenceView: View {
                 case .video:
                     if let mediaURL {
                         AssetVideo(url: mediaURL)
+                            .aspectRatio(detail.aspectRatio, contentMode: .fit)
                             .frame(maxWidth: .infinity, maxHeight: 280)
                     } else if failed {
                         unavailable(detail.name)
@@ -45,10 +46,12 @@ struct AssetReferenceView: View {
                 case .none:
                     unavailable(alt.isEmpty ? detail.name : alt)
                 }
-            } else if failed {
-                unavailable(alt.isEmpty ? String(localized: "素材打不开", bundle: .module) : alt)
             } else {
-                skeleton(aspect: 4.0 / 3.0)
+                //: 详情还没回来(或旧后端没有详情路由)时先按图片试:图片引用不依赖元数据,
+                //: 视频 / 音频的详情到了再换成播放器。
+                AssetImage(assetID, variant: .preview, contentMode: .fit, placeholderAspectRatio: 4.0 / 3.0)
+                    .frame(maxWidth: .infinity, maxHeight: 280)
+                    .previewOnTap(.asset(assetID))
             }
         }
         .clipShape(.rect(cornerRadius: 10))

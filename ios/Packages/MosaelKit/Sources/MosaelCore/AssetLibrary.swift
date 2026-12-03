@@ -91,6 +91,14 @@ public struct AssetDetail: Sendable, Equatable {
     public let kind: AssetSummary.Kind?
     public let name: String
     public let filename: String
+    public let width: Int?
+    public let height: Int?
+
+    /// 视频播放器的画面比例;旧素材没有探针信息时按横屏 16:9 兜底。
+    public var aspectRatio: CGFloat {
+        guard let width, let height, width > 0, height > 0 else { return 16.0 / 9.0 }
+        return CGFloat(width) / CGFloat(height)
+    }
 }
 
 /// 素材的图(缩略图 / 预览)要带登录态:`AsyncImage` 带不了请求头,也走不了远程通道,所以经 `Connection` 取,按地址缓存。
@@ -126,12 +134,22 @@ public actor AssetImageCache {
     public func detail(connection: Connection, assetID: String) async throws -> AssetDetail {
         let key = "\(connection.route.display)/\(assetID)"
         if let hit = details[key] { return hit }
-        let row = try await connection.client.getAssetApiAssetsAssetIdGet(path: .init(assetId: assetID)).ok.body.json
+        //: 只要四个字段:正文引用不需要整份 `AssetOut`(它包含会随后端演进的必填字段),
+        //: 用同一个 `/api/assets/{id}` 的 JSON 直接取,图片 / 视频 / 音频都走这一条。
+        let data = try await connection.data(path: "api/assets/\(assetID)")
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = json["id"] as? String,
+              let kind = json["kind"] as? String else {
+            throw MosaelError.server(422, detail: nil)
+        }
+        let media = json["media_info"] as? [String: Any]
         let detail = AssetDetail(
-            id: row.id,
-            kind: AssetSummary.Kind(rawValue: row.kind),
-            name: row.name,
-            filename: row.originalFilename
+            id: id,
+            kind: AssetSummary.Kind(rawValue: kind),
+            name: json["name"] as? String ?? "",
+            filename: json["original_filename"] as? String ?? "",
+            width: media?["width"] as? Int,
+            height: media?["height"] as? Int
         )
         details[key] = detail
         return detail
