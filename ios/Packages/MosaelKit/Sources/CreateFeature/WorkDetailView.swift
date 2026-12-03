@@ -9,7 +9,8 @@ struct WorkDetailView: View {
     let item: GenerationItem
     let studio: StudioStore
     @State private var working = false
-    @State private var note: String?
+    @State private var note: Note?
+    @Environment(\.openURL) private var openURL
     @State private var zoom: CGFloat = 1
 
     var body: some View {
@@ -46,7 +47,9 @@ struct WorkDetailView: View {
                     EmptyView()
                 }
                 if let note {
-                    Text(note).font(.footnote).foregroundStyle(.secondary)
+                    NoteLine(note: note) {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
                 }
             }
             .padding(Spacing.section)
@@ -82,27 +85,61 @@ struct WorkDetailView: View {
             defer { working = false }
             do {
                 try await studio.again(client: client, workspaceID: workspace.id, item: item)
-                note = String(localized: "已经发出去了,新的一张会出现在作品流里", bundle: .module)
+                note = .done(String(localized: "已经发出去了,新的一张会出现在作品流里", bundle: .module))
             } catch {
-                note = error.userMessage
+                note = .failed(error.userMessage)
             }
         }
     }
 
+    /// 存**原文件**(不是预览图):只有系统确认写进相册才说成功;没有权限就说清楚、给去「设置」的按钮。
     private func save(_ assetID: String) {
         guard let connection = session.connection else { return }
         working = true
+        note = nil
         Task {
             defer { working = false }
             do {
-                let data = try await AssetImageCache.shared.data(connection: connection, assetID: assetID, variant: .preview)
-                #if canImport(UIKit)
-                guard let image = UIImage(data: data) else { return }
-                UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-                note = String(localized: "已存到相册", bundle: .module)
-                #endif
+                let data = try await connection.data(path: "api/assets/\(assetID)/file")
+                try await PhotoLibrary.save(data, as: item.kind == .video ? .video : .photo)
+                note = .done(String(localized: "已存到相册", bundle: .module))
+            } catch PhotoLibrary.Failure.denied {
+                note = .photosDenied
             } catch {
-                note = error.userMessage
+                note = .failed(error.userMessage)
+            }
+        }
+    }
+}
+
+/// 详情页底部那一行说明:做成了、出错了、没有相册权限 —— 三种看起来不一样,不再都是一行灰字。
+private enum Note: Equatable {
+    case done(String)
+    case failed(String)
+    case photosDenied
+}
+
+private struct NoteLine: View {
+    let note: Note
+    let openSettings: () -> Void
+
+    var body: some View {
+        switch note {
+        case let .done(text):
+            Label(text, systemImage: "checkmark.circle.fill")
+                .font(.footnote)
+                .foregroundStyle(.green)
+        case let .failed(text):
+            Label(text, systemImage: "exclamationmark.circle.fill")
+                .font(.footnote)
+                .foregroundStyle(.red)
+        case .photosDenied:
+            VStack(alignment: .leading, spacing: Spacing.inline) {
+                Label(PhotoLibrary.Failure.denied.localizedDescription, systemImage: "exclamationmark.circle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                Button(String(localized: "去设置", bundle: .module), action: openSettings)
+                    .font(.footnote.weight(.semibold))
             }
         }
     }

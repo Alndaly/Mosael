@@ -52,6 +52,16 @@
         }
       }
     },
+    "没有相册权限,作品没有存进去。到「设置」里允许 Mosael 添加照片后再试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mosael can’t add photos, so nothing was saved. Allow Mosael to add photos in Settings, then try again."
+          }
+        }
+      }
+    },
     "进行中": {
       "localizations": {
         "en": {
