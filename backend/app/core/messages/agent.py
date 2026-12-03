@@ -375,6 +375,15 @@ MESSAGES: dict[str, dict[str, str]] = {
     "sequenceCopyName": {"zh": "{name} 副本", "en": "{name} copy"},
     "seqErr_unknownOp": {"zh": "不认识的时间线操作: {kind}", "en": "Unknown timeline operation: {kind}"},
     "seqErr_unknownLook": {"zh": "滤镜库里没有「{look}」;可用的有:{available}", "en": "No look named “{look}” in the filter library; available: {available}"},
+    "seqErr_unknownTextAnimation": {
+        "zh": "「{slot}」这一类文字动效里没有「{animation}」;可用的有:{available}",
+        "en": "No “{slot}” text animation named “{animation}”; available: {available}",
+    },
+    "seqErr_subtitleStyleIsShared": {
+        "zh": "字幕轨上的字跟着整条序列的字幕样式走,不能单独设外观或位置;要自由摆放的艺术字请放到视频轨上(花字)",
+        "en": "Subtitle-track text follows the sequence's subtitle style; to style or place text freely, put it on a video track as a title.",
+    },
+    "seqErr_unknownTextPreset": {"zh": "花字模板里没有「{preset}」;可用的有:{available}", "en": "No text preset named “{preset}”; available: {available}"},
     "seqErr_trimNoRoom": {
         "zh": "这里没有地方放下这一段:修剪会让它短到没有,或者两边都贴着别的片段",
         "en": "There's no room for this clip here: the trim would leave nothing, or it is boxed in by its neighbours.",

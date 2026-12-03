@@ -32,6 +32,6 @@ describe("预览不可用时的层级", () => {
   it("**画不出来时不渲染操作层** —— 光靠 z 不够:它们仍会吃掉滚轮与拖拽", () => {
     // 变换手柄与文字拖动层都必须挂上这个条件。
     expect(monitor).toContain("onSetTransform && !previewBlock");
-    expect(monitor).toContain("{!previewBlock &&\n            activeTextClips.map(");
+    expect(monitor).toContain("{!previewBlock &&\n            animatedTexts.map(");
   });
 });

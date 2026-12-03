@@ -4,20 +4,18 @@
  * 后端 `backend/tests/test_text_stroke_parity.py` 跑**同一份文件**,并且真渲导出 PNG 与 libass
  * 两条路径量像素(字芯在不在、外轮廓动没动、两条路径外圈一样不一样宽)。
  *
- * 预览这一侧画的是 DOM:`-webkit-text-stroke` 配 `paint-order: stroke fill` —— 先画描边、再画
- * 填充,描边向内的那一半被字本身盖回去,只剩字外一圈。修复前没有 paint-order,描边居中盖在
- * 字上面,细笔画字体(霞鹜文楷)的白芯几乎被吃光;导出 PNG 跑的是同一套 CSS,于是两边一起坏。
+ * 预览这一侧画的是 DOM(TextLook):描边单独一层垫在下面(`-webkit-text-stroke`,线宽是外圈的两倍),
+ * 填充层盖在上面,描边向内的那一半被字本身盖回去,只剩字外一圈。修复前描边居中盖在字上面,细笔画字体
+ * (霞鹜文楷)的白芯几乎被吃光。导出 PNG 用的是同一个组件(text-raster.html),于是两边一起对。
  *
  * 线宽写成 cqw(随预览缩放),这里在画幅原生宽度上解析回像素再和语料比。
  */
 import { describe, expect, it } from "vitest";
 
 import contract from "../../../../contracts/text-stroke-cases.json";
-import { DEFAULT_TEXT_STYLE, outerStrokePx, TEXT_STROKE_MAX_OUTER_RATIO, textStyleCss } from "@/features/editor/textStyle";
-import type { Transform } from "@/features/editor/TransformOverlay";
+import { DEFAULT_TEXT_STYLE, outerStrokePx, TEXT_STROKE_MAX_OUTER_RATIO, textLookCss } from "@/features/editor/textStyle";
 
 const FRAME_W = 1920;
-const IDENTITY: Transform = { scale: 1, x: 0, y: 0, rotation: 0, opacity: 1 };
 
 /** `12.5cqw` → 在画幅原生宽度上的像素(浏览器会做的那件事)。 */
 function cqwToPx(value: unknown): number {
@@ -42,15 +40,16 @@ describe("花字描边契约", () => {
       expect(outerStrokePx({ ...DEFAULT_TEXT_STYLE, ...c.style })).toBeCloseTo(c.expected.outer_px, 6);
     });
 
-    it(`${c.name}:预览先画描边、再画填充,线宽 = 外圈 × 2`, () => {
-      const css = textStyleCss({ ...DEFAULT_TEXT_STYLE, ...c.style }, IDENTITY, FRAME_W);
+    it(`${c.name}:描边垫在填充下面,线宽 = 外圈 × 2`, () => {
+      const css = textLookCss({ ...DEFAULT_TEXT_STYLE, ...c.style }, FRAME_W);
+      expect(css.fill.WebkitTextStrokeWidth).toBeUndefined();
       if (c.expected.css_stroke_width_px === 0) {
-        expect(css.WebkitTextStrokeWidth).toBeUndefined();
-        expect(css.paintOrder).toBeUndefined();
+        expect(css.under?.WebkitTextStrokeWidth).toBeUndefined();
         return;
       }
-      expect(css.paintOrder).toBe("stroke fill");
-      expect(cqwToPx(css.WebkitTextStrokeWidth)).toBeCloseTo(c.expected.css_stroke_width_px, 6);
+      expect(css.under?.position).toBe("absolute");
+      expect(css.fill.position).toBe("relative"); // 填充层排在后面、盖在描边层上
+      expect(cqwToPx(css.under?.WebkitTextStrokeWidth)).toBeCloseTo(c.expected.css_stroke_width_px, 6);
     });
   }
 });

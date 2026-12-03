@@ -19,7 +19,10 @@ import { PreviewUnavailable } from "@/features/editor/playback/PreviewUnavailabl
 import { blockingPreviewState, resolvesOnItsOwn } from "@/features/editor/playback/previewReadiness";
 import { stackedSubtitleText, textLayers } from "@/features/editor/playback/textLayers";
 import { readSubtitleStyle, subtitleCss } from "@/features/editor/subtitleStyle";
-import { readTextStyle, textStyleCss } from "@/features/editor/textStyle";
+import { animateTransform, readAnimation, revealedCount } from "@/features/editor/textAnimation";
+import { useTextCatalog } from "@/features/editor/textCatalog";
+import { TextLook } from "@/features/editor/TextLook";
+import { readTextStyle, textLookCss, textPlacementCss } from "@/features/editor/textStyle";
 import { applyTransformCommit, clipProgress, hasActiveKeyframes, sampleTransform } from "@/features/editor/keyframes";
 import { TransformOverlay, readTransform, type Transform } from "@/features/editor/TransformOverlay";
 import { useEditorStore } from "@/features/editor/editorStore";
@@ -145,6 +148,17 @@ export function Monitor({
     () => textOverlayClips.filter((clip) => presentIds.has(clip.id)),
     [textOverlayClips, presentIds],
   );
+  // 文字动效(ADR 0117 §2):烘焙进这条花字的关键帧轨,和导出(render_plan)同一套算法、同一份目录。
+  const textAnimations = useTextCatalog()?.animations;
+  const animatedTexts = React.useMemo(
+    () =>
+      activeTextClips.map((clip) => {
+        const duration = (clip.src_out - clip.src_in) / (clip.speed || 1);
+        const plan = readAnimation((clip.effects as { text_animation?: unknown } | undefined)?.text_animation, duration, textAnimations);
+        return { clip, plan, duration, transform: animateTransform(readTransform(clip.transform), plan, duration) };
+      }),
+    [activeTextClips, textAnimations],
+  );
   // 此刻画面上有哪些层、哪一层是底图:**只问 sceneLayersAt**(与导出侧 scene.py 跑同一份契约语料)。
   // 监视器此前自己判一遍 —— 把字面上最底下那条视频轨当底图,于是最底下是一条只有花字的轨时,
   // 真正的画面被降成叠加层;底图轨此刻空着时,画中画又被合成器当成底图去吃填充方式。
@@ -216,7 +230,7 @@ export function Monitor({
   // 关键帧动画的花字、挂在动画片段上的变换手柄要逐帧跟播放头 —— 只有在场的片段里**真有**动画时才订阅,
   // 否则这个选择器恒为 0,不触发重渲。
   const animated =
-    activeTextClips.some((clip) => hasActiveKeyframes(readTransform(clip.transform))) ||
+    animatedTexts.some(({ transform, plan }) => hasActiveKeyframes(transform) || plan.entry?.reveal) ||
     (selectedActive !== null && hasActiveKeyframes(readTransform(selectedActive.transform)));
   const animationPlayhead = useEditorStore((state) => (animated ? state.playhead : 0));
   // Drop the committed draft only once the fresh sequence has propagated (armed on commit), so the
@@ -451,17 +465,24 @@ export function Monitor({
           {/* 同上:画不出来时,文字片段的拖动/编辑层也不该在 —— 它是 z-[3] 且排在提示之后,
               正是压住那个按钮的另一层。 */}
           {!previewBlock &&
-            activeTextClips.map((clip) => {
-            // 拖外框(TransformOverlay)时 draft 实时驱动,花字与手柄同步动;否则按关键帧采样。
-            const tf = draftFor(clip.id) ?? sampleTransform(readTransform(clip.transform), clipProgress(clip, animationPlayhead));
-            const elStyle = textStyleCss(readTextStyle((clip.effects as { text_style?: unknown } | undefined)?.text_style), tf, sequence.width);
+            animatedTexts.map(({ clip, plan, duration, transform }) => {
+            // 拖外框(TransformOverlay)时 draft 实时驱动,花字与手柄同步动;否则按(烘焙过动效的)关键帧采样。
+            const tf = draftFor(clip.id) ?? sampleTransform(transform, clipProgress(clip, animationPlayhead));
+            const textStyle = readTextStyle((clip.effects as { text_style?: unknown } | undefined)?.text_style);
+            const text = clip.text_override ?? "";
             if (editingTextId === clip.id) {
               // 就地编辑:独立 key 重挂 + ref 一次性写入内容(无 React children),避免每帧重渲染覆盖输入。
+              // 只编辑填充那一层(底框照画);描边与投影在退出编辑后回来。
+              const look = textLookCss(textStyle, sequence.width);
               return (
                 <div
                   key={`${clip.id}-edit`}
                   className="pointer-events-auto absolute z-[5] cursor-text outline outline-2 outline-primary"
-                  style={elStyle}
+                  style={{ ...textPlacementCss(tf), ...look.box }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
+                <span
+                  style={look.fill}
                   contentEditable
                   suppressContentEditableWarning
                   ref={(el) => {
@@ -476,7 +497,6 @@ export function Monitor({
                       sel?.addRange(range);
                     }
                   }}
-                  onPointerDown={(event) => event.stopPropagation()}
                   onKeyDown={(event) => {
                     if (isImeKeystroke(event)) return;
                     if (event.key === "Escape") {
@@ -494,13 +514,18 @@ export function Monitor({
                     cancelEditRef.current = false;
                   }}
                 />
+                </div>
               );
             }
             return (
-              <div
+              <TextLook
                 key={clip.id}
                 className="pointer-events-auto absolute z-[3] cursor-move"
-                style={elStyle}
+                style={textStyle}
+                frameWidth={sequence.width}
+                text={text}
+                shown={plan.entry?.reveal ? revealedCount(text, plan, animationPlayhead - clip.timeline_start, duration) : null}
+                containerStyle={textPlacementCss(tf)}
                 onClick={(event) => {
                   event.stopPropagation();
                   useEditorStore.getState().selectClip(clip.id);
@@ -510,9 +535,7 @@ export function Monitor({
                   useEditorStore.getState().selectClip(clip.id);
                   setEditingTextId(clip.id);
                 }}
-              >
-                {clip.text_override}
-              </div>
+              />
             );
           })}
           {/* **画不出来时不给操作层。** 你没法去拖一个看不见的东西,而它们只会挡住那块提示上的

@@ -46,6 +46,7 @@ from app.domain.sequences.placement import (
 )
 from app.domain.sequences.text import GenerateSubtitles, InsertTextClip, SetClipText, SetClipTextsBatch, SetSubtitleStyle
 from app.domain.sequences.tracks import AddTrack, RemoveTrack, SetTrackState
+from app.media import text_looks
 from app.media.looks import catalog
 
 
@@ -321,6 +322,121 @@ class SetSequenceReframeArgs(OpArgs):
 
     def to_request(self, actor_id: str | None) -> SetSequenceReframe:
         return SetSequenceReframe(actor_id=actor_id, **self.model_dump())
+
+
+def _text_preset_note() -> str:
+    """模板 / 动效的 id 从目录生成(ADR 0117 §5):模型看到的就是检查器里那些名字。"""
+    by_kind: dict[str, list[str]] = {}
+    for one in text_looks.animations():
+        by_kind.setdefault(one.kind, []).append(one.id)
+    return (
+        f"presets: {', '.join(one.id for one in text_looks.presets())}; "
+        f"enter: {', '.join(by_kind.get('in', []))}; exit: {', '.join(by_kind.get('out', []))}; "
+        f"loop: {', '.join(by_kind.get('loop', []))}"
+    )
+
+
+def _text_style_patch(preset: str | None, style: dict[str, Any] | None) -> dict[str, Any]:
+    """模板(外观各键整组换掉)+ 单独改的几项(覆盖在模板上)→ 合并进 text_style 的那一份。"""
+    patch: dict[str, Any] = {}
+    if preset is not None:
+        found = text_looks.preset_patch(preset)
+        if found is None:
+            raise SequenceDomainError("seqErr_unknownTextPreset", preset=preset,
+                                      available=", ".join(one.id for one in text_looks.presets()))
+        patch.update(found)
+    patch.update(style or {})
+    return patch
+
+
+class _TextAnimationFields(_Args):
+    #: 动效 id(目录里对应那一类);"none" = 去掉这一类;不填 = 不变
+    enter: str | None = None
+    exit: str | None = None
+    loop: str | None = None
+    #: 入场 / 出场时长(秒),不填用目录默认
+    enter_duration: float | None = Field(default=None, ge=0.05, le=10)
+    exit_duration: float | None = Field(default=None, ge=0.05, le=10)
+
+    def animation_patch(self) -> dict[str, Any]:
+        patch: dict[str, Any] = {}
+        for slot, value, duration in (("in", self.enter, self.enter_duration), ("out", self.exit, self.exit_duration),
+                                      ("loop", self.loop, None)):
+            if value is None:
+                continue
+            patch[slot] = None if value == "none" else {"id": value, **({"duration": duration} if duration else {})}
+        return patch
+
+
+class InsertTitleArgs(_TextAnimationFields, OpArgs):
+    """一条艺术字(花字)放在视频轨上任意位置,可带模板、单项样式与动效 —— 一步、一次撤销。"""
+
+    track_id: str
+    text: str = Field(min_length=1, max_length=500)
+    timeline_start: float
+    duration: float = Field(gt=0)
+    preset: str | None = None
+    #: text_style 的单项(font_size、color、stroke_width、gradient {from,to,angle}、box {color,opacity,radius,padding}…)
+    style: dict[str, Any] | None = None
+    #: 中心位置,半帧单位:x=-1 左边缘、1 右边缘;y=-1 顶、1 底;0 居中
+    x: float = Field(default=0.0, ge=-2, le=2)
+    y: float = Field(default=0.0, ge=-2, le=2)
+    scale: float = Field(default=1.0, ge=0.1, le=4)
+    rotation: float = Field(default=0.0, ge=-180, le=180)
+
+    @classmethod
+    def note_text(cls) -> str:
+        return "an artistic title on a video track, placed anywhere; " + _text_preset_note()
+
+    def to_request(self, actor_id: str | None) -> InsertTextClip:
+        effects: dict[str, Any] = {}
+        style = {key: value for key, value in _text_style_patch(self.preset, self.style).items() if value is not None}
+        if style:
+            effects["text_style"] = style
+        animation = {slot: value for slot, value in self.animation_patch().items() if value is not None}
+        if animation:
+            effects["text_animation"] = animation
+        return InsertTextClip(
+            track_id=self.track_id, text=self.text, timeline_start=self.timeline_start, duration=self.duration,
+            effects=effects or None, transform={"x": self.x, "y": self.y, "scale": self.scale, "rotation": self.rotation},
+            actor_id=actor_id,
+        )
+
+
+class SetTextStyleArgs(OpArgs):
+    """改一组花字的外观:套模板(外观整组换掉,字体字号留着)和 / 或改单项;没提到的项不变。"""
+
+    clip_ids: list[str] = Field(min_length=1, max_length=2000)
+    preset: str | None = None
+    style: dict[str, Any] | None = None
+
+    @classmethod
+    def note_text(cls) -> str:
+        return "title look; " + _text_preset_note()
+
+    def to_request(self, actor_id: str | None) -> PatchClipEffects:
+        patch = _text_style_patch(self.preset, self.style)
+        if not patch:
+            raise SequenceDomainError("seqErr_opsEmpty")
+        return PatchClipEffects(clip_ids=tuple(self.clip_ids), patch={"text_style": patch},
+                                merge=frozenset({"text_style"}), actor_id=actor_id)
+
+
+class SetTextAnimationArgs(_TextAnimationFields, OpArgs):
+    """给一组花字设入场 / 出场 / 循环动效("none" 去掉;不填的那一类不变)。"""
+
+    clip_ids: list[str] = Field(min_length=1, max_length=2000)
+
+    @classmethod
+    def note_text(cls) -> str:
+        return "title animation; " + _text_preset_note()
+
+    def to_request(self, actor_id: str | None) -> PatchClipEffects:
+        patch = self.animation_patch()
+        if not patch:
+            raise SequenceDomainError("seqErr_opsEmpty")
+        return PatchClipEffects(clip_ids=tuple(self.clip_ids), patch={"text_animation": patch},
+                                merge=frozenset({"text_animation"}), actor_id=actor_id)
 
 
 class InsertTextClipArgs(OpArgs):

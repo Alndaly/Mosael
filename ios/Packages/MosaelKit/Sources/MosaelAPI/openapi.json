@@ -36499,11 +36499,15 @@
         "properties": {
           "looks": {
             "$ref": "#/components/schemas/LookCatalogOut"
+          },
+          "text": {
+            "$ref": "#/components/schemas/TextCatalogOut"
           }
         },
         "type": "object",
         "required": [
-          "looks"
+          "looks",
+          "text"
         ],
         "title": "EditingCatalogOut"
       },
@@ -48653,6 +48657,131 @@
           "created_at"
         ],
         "title": "TaskEventOut"
+      },
+      "TextAnimationKeyOut": {
+        "properties": {
+          "t": {
+            "type": "number",
+            "title": "T"
+          },
+          "scale": {
+            "type": "number",
+            "title": "Scale"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "rotation": {
+            "type": "number",
+            "title": "Rotation"
+          },
+          "opacity": {
+            "type": "number",
+            "title": "Opacity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "t"
+        ],
+        "title": "TextAnimationKeyOut"
+      },
+      "TextAnimationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "in",
+              "out",
+              "loop"
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "$ref": "#/components/schemas/LocalizedName"
+          },
+          "duration": {
+            "type": "number",
+            "title": "Duration"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/TextAnimationKeyOut"
+            },
+            "type": "array",
+            "title": "Keys"
+          },
+          "reveal": {
+            "type": "boolean",
+            "title": "Reveal"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "duration",
+          "keys",
+          "reveal"
+        ],
+        "title": "TextAnimationOut"
+      },
+      "TextCatalogOut": {
+        "properties": {
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/TextPresetOut"
+            },
+            "type": "array",
+            "title": "Presets"
+          },
+          "animations": {
+            "items": {
+              "$ref": "#/components/schemas/TextAnimationOut"
+            },
+            "type": "array",
+            "title": "Animations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "presets",
+          "animations"
+        ],
+        "title": "TextCatalogOut"
+      },
+      "TextPresetOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "$ref": "#/components/schemas/LocalizedName"
+          },
+          "style": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Style"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "style"
+        ],
+        "title": "TextPresetOut"
       },
       "ToolInvocation": {
         "properties": {

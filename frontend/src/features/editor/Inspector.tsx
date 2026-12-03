@@ -14,7 +14,9 @@ import { useI18n } from "@/app/preferences";
 import { clipEnd, formatFrameTimecode } from "@/domain/timeline/geometry";
 import { ColorSwatchInput } from "@/features/editor/ColorSwatchInput";
 import { clipProgress, hasActiveKeyframes, propTimes, sampleProp, togglePropKeyframe, upsertKeyframe, sampleGain, gainKeyTimes, toggleGainKeyframe, upsertGainKeyframe, type GainKeyframe, type Keyframe, type KfProp } from "@/features/editor/keyframes";
-import { readTextStyle, strokeSliderMax, TEXT_PRESETS, type TextStyle } from "@/features/editor/textStyle";
+import { readTextStyle, strokeSliderMax, type TextStyle } from "@/features/editor/textStyle";
+import { TextAnimationSection } from "@/features/editor/TextAnimationSection";
+import { TextPresetGrid } from "@/features/editor/TextPresetGrid";
 import { SUBTITLE_FONTS } from "@/features/editor/subtitleStyle";
 import { uploadedFontStack } from "@/features/editor/FontFaces";
 import { useEditorStore } from "@/features/editor/editorStore";
@@ -286,6 +288,7 @@ export function Inspector({
               uploadingFont={uploadingFont}
             />
           )}
+          {isTitleText && <TextAnimationSection clip={selectedClip} onSetEffects={onSetEffects} />}
           {!isTextClip && onSetSpeed && (
             <InspectorSection title={t("speed")}>
               <div className="flex flex-wrap gap-1">
@@ -607,7 +610,7 @@ const FONT_UPLOAD_PREFIX = "upload:";
 
 /**
  * 花字文字样式面板:字体(内置栈 + 上传字体,shadcn Select)、字号、颜色/描边、阴影、粗斜、对齐,
- * 以及一键花字预设。写入 clip.effects.text_style,与预览 textStyleCss、导出 ASS 锁步同一套字段。
+ * 以及花字模板(TextPresetGrid)。写入 clip.effects.text_style;预览与导出 PNG 都由 TextLook 画(ADR 0117 §2)。
  * 字体机制复用字幕:内置 SUBTITLE_FONTS + 工作区上传字体(font_id),预览由 FontFaces 注入 @font-face。
  */
 function TextStylePanel({
@@ -647,13 +650,7 @@ function TextStylePanel({
   ];
   return (
     <InspectorSection className="gap-2" title={t("textStyleTitle")}>
-      <div className="flex flex-wrap gap-1">
-        {TEXT_PRESETS.map((preset) => (
-          <button key={preset.key} type="button" className={iconBtn(false)} onClick={() => set(preset.style)}>
-            {t(preset.labelKey)}
-          </button>
-        ))}
-      </div>
+      <TextPresetGrid style={style} onApply={(next) => onSetEffects(clip.id, { ...clip.effects, text_style: next })} />
       <div className="grid grid-cols-[40px_1fr] items-center gap-2">
         <span className="text-ui-xs text-muted-foreground">{t("textFont")}</span>
         <OptionPicker
@@ -727,7 +724,8 @@ function TextStylePanel({
       <div className="grid grid-cols-2 gap-2">
         <label className="flex items-center justify-between gap-1.5 text-ui-xs text-muted-foreground">
           {t("textColor")}
-          <ColorSwatchInput className={swatch} value={style.color} onCommit={(color) => set({ color })} />
+          {/* 手动挑了颜色就是要纯色:渐变模板的渐变一并去掉(否则改了看不出变化)。 */}
+          <ColorSwatchInput className={swatch} value={style.gradient?.from ?? style.color} onCommit={(color) => set({ color, gradient: null })} />
         </label>
         <label className="flex items-center justify-between gap-1.5 text-ui-xs text-muted-foreground">
           {t("textStrokeColor")}

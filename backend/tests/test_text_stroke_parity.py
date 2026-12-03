@@ -3,7 +3,7 @@
 前端 `textStroke.parity.test.ts` 跑**同一份语料**。
 
 为什么需要契约:描边有三条路径 —— 预览(DOM 上的 `-webkit-text-stroke`)、导出 PNG(无头
-Chromium 跑同一套 CSS)、libass 回落(`\\bord`)。修复前三者语义各不相同:CSS 是**居中**描边,
+Chromium 打开 `text-raster.html`,用监视器里同一个 TextLook 组件画)、libass 回落(`\\bord`)。修复前三者语义各不相同:CSS 是**居中**描边,
 一半压进字里,霞鹜文楷这类细笔画字体的白芯几乎被吃光;libass 的 `\\bord` 是**纯外**描边,
 同一个数值画出来的外圈是 PNG 路径的两倍。三份实现各自自洽,互不相识。
 
@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import io
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -30,7 +29,7 @@ from PIL import Image
 from app.core.config import settings
 from app.media.render_executor import _build_ass, _text_style_tags
 from app.media.render_plan import TEXT_STROKE_MAX_OUTER_RATIO, TextStyleSpec, build_render_plan
-from app.media.text_render import TextRasterizer, _huazi_style_css
+from app.media.text_render import TextRasterizer, find_frontend_dist
 
 _REPO = Path(__file__).resolve().parents[2]
 _CONTRACT = _REPO / "contracts" / "text-stroke-cases.json"
@@ -79,19 +78,8 @@ def test_outer_stroke_resolves_per_contract(case: dict) -> None:
     assert style.outer_stroke_px == pytest.approx(case["expected"]["outer_px"], abs=1e-6)
 
 
-@pytest.mark.parametrize("case", _cases(), ids=_ids())
-def test_export_png_css_paints_stroke_under_fill(case: dict) -> None:
-    """导出 PNG 的 CSS:描边先画、填充后画盖住向内那一半,线宽 = 外圈 × 2。"""
-    css, _pad = _huazi_style_css(TextStyleSpec(**case["style"]), 1920)
-    decl = _declarations(css)
-    want = case["expected"]["css_stroke_width_px"]
-    if want == 0:
-        assert "-webkit-text-stroke" not in decl and "paint-order" not in decl
-        return
-    assert decl["paint-order"] == "stroke fill"
-    width, _, color = decl["-webkit-text-stroke"].partition(" ")
-    assert width.endswith("px") and float(width[:-2]) == pytest.approx(want, abs=1e-6)
-    assert color == "#000000"
+# 导出 PNG 的 CSS 就是预览那份(前端 textLookCss),由 frontend 的 textStroke.parity.test.ts 对着同一份语料断言;
+# 这里只量它真渲出来的像素(见下面的真渲用例)。
 
 
 @pytest.mark.parametrize("case", _cases(), ids=_ids())
@@ -169,22 +157,16 @@ def _chromium_ready() -> bool:
 
 
 @pytest.fixture(scope="module")
-def rasterizer(tmp_path_factory: pytest.TempPathFactory):
-    """真起导出用的那个 TextRasterizer。dist 用一份只装霞鹜文楷 @font-face 的最小目录顶上 ——
-    TextRasterizer 只要求 dist 里有 index.html 和 assets/*.css,字体按相对 URL 取。"""
+def rasterizer():
+    """真起导出用的那个 TextRasterizer,打开真构建出的 `text-raster.html`(花字由前端 TextLook 画)。"""
     if not (_WENKAI / "lxgwwenkaiscreen.css").is_file():
         pytest.skip("frontend 依赖没装(缺霞鹜文楷 webfont),先 pnpm install")
+    if find_frontend_dist() is None:
+        pytest.skip("前端没构建(缺 frontend/dist/text-raster.html),先 pnpm --dir frontend build")
     if not _chromium_ready():
         pytest.skip("Playwright Chromium 没装(uv run playwright install chromium)")
-    dist = tmp_path_factory.mktemp("dist")
-    (dist / "index.html").write_text("<!doctype html>", encoding="utf-8")
-    (dist / "assets").mkdir()
-    shutil.copy(_WENKAI / "lxgwwenkaiscreen.css", dist / "assets" / "app.css")
-    (dist / "assets" / "files").symlink_to(_WENKAI / "files", target_is_directory=True)
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(settings, "frontend_dist", str(dist))
-        with TextRasterizer(1920, 1080) as tr:
-            yield tr
+    with TextRasterizer(1920, 1080) as tr:
+        yield tr
 
 
 def _wenkai(**over) -> TextStyleSpec:
@@ -196,9 +178,15 @@ _SAMPLE = "霞鹜文楷 花字描边"
 
 
 def _pre_fix_render(tr: TextRasterizer, style: TextStyleSpec) -> bytes:
-    """修复前的画法:同样的线宽,不带 paint-order —— 描边居中、盖在填充上面。"""
-    css, _pad = _huazi_style_css(style, tr.frame_w)
-    return tr._screenshot(css.replace("paint-order:stroke fill", "paint-order:normal"), _SAMPLE)
+    """修复前的画法(对照组):同样的线宽与留边,不带 paint-order —— 描边居中、盖在填充上面。"""
+    stroke = style.outer_stroke_px * 2
+    css = ";".join([
+        "position:absolute", "left:0", "top:0", "display:inline-block", f"font-size:{style.font_size:g}px",
+        f"color:{style.color}", "font-weight:400", "font-style:normal", "text-align:center",
+        f"font-family:{style.font_family}", "line-height:1.2", "white-space:pre",
+        f"padding:{max(round(stroke), 6)}px", f"-webkit-text-stroke:{stroke:g}px {style.stroke_color}",
+    ])
+    return tr._render_css(css, _SAMPLE)
 
 
 def test_export_png_keeps_white_core_of_thin_font(rasterizer: TextRasterizer) -> None:

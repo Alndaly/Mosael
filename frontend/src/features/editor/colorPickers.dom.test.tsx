@@ -64,10 +64,15 @@ describe("各处的取色器", () => {
       id: "t1", asset_id: null, asset_kind: "", timeline_start: 0, src_in: 0, src_out: 3, speed: 1,
       gain: 1, muted: false, text_override: "Hi", effects: {}, transform: {},
     } as never;
-    render(<Inspector workspaceId="w1" selectedClip={clip} assets={[]} isTitleText onDeleteClip={vi.fn()} onSetEffects={onSetEffects} />);
+    // 花字面板里有模板格子和动画(读剪辑目录),要一个 QueryClient。
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Inspector workspaceId="w1" selectedClip={clip} assets={[]} isTitleText onDeleteClip={vi.fn()} onSetEffects={onSetEffects} />
+      </QueryClientProvider>,
+    );
     dragColor(screen.getByLabelText("textColor"), ["#100000", "#200000", "#300000"]);
     expect(onSetEffects).toHaveBeenCalledTimes(1);
-    expect(onSetEffects).toHaveBeenCalledWith("t1", { text_style: expect.objectContaining({ color: "#300000" }) });
+    expect(onSetEffects).toHaveBeenCalledWith("t1", { text_style: expect.objectContaining({ color: "#300000", gradient: null }) });
   });
 
   it("片段阴影颜色:拖动不写片段,松手写一次", () => {

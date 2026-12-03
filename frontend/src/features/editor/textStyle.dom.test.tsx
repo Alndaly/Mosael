@@ -1,9 +1,8 @@
 /** @vitest-environment jsdom */
 /**
- * 花字描边在 DOM 上的样子:预览不用 canvas 画字,是 Monitor 把 `textStyleCss` 的结果交给 React
- * 写成行内样式。所以「先画描边、再画填充」能不能生效,看的是**元素上真的有没有那条声明** ——
- * 属性名写错一个字母,React 照样渲染、浏览器静默丢掉,描边又回到盖在字上面,而只看返回对象的
- * 单测是绿的。
+ * 花字在 DOM 上的样子:预览不用 canvas 画字,是 Monitor 用 `TextLook` 把 `textLookCss` 的结果写成行内样式
+ * (导出时 text-raster.html 用的也是这个组件)。所以「描边垫在下面、填充盖在上面」能不能生效,看的是**元素上真的有没有
+ * 那条声明** —— 属性名写错一个字母,React 照样渲染、浏览器静默丢掉,而只看返回对象的单测是绿的。
  *
  * 另一半是检查器:描边按字号封顶之后,滑杆的上限要跟着字号走,存储值超出时要说明「按上限画」。
  */
@@ -11,9 +10,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_TEXT_STYLE, textStyleCss } from "@/features/editor/textStyle";
+import { TextLook } from "@/features/editor/TextLook";
+import { DEFAULT_TEXT_STYLE, type TextStyle } from "@/features/editor/textStyle";
 
-vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key }));
+vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key, usePreferences: () => ({ locale: "zh-CN" }) }));
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/client")>()),
   listLuts: vi.fn(async () => []),
@@ -27,31 +27,64 @@ vi.stubGlobal("ResizeObserver", class {
 import { Inspector } from "./Inspector";
 import { hoverHint } from "@/test/hint";
 
-const IDENTITY = { scale: 1, x: 0, y: 0, rotation: 0, opacity: 1 };
+/** 渲一条花字,返回 [描边层, 填充层](没有描边层时第一个是 null)。 */
+function layers(style: TextStyle, text = "花字", shown: number | null = null) {
+  const { container } = render(<TextLook data-testid="title" style={style} frameWidth={1920} text={text} shown={shown} />);
+  const spans = container.querySelectorAll<HTMLSpanElement>("[data-testid=title] > span > span");
+  return (spans.length === 2 ? [spans[0], spans[1]] : [null, spans[0]]) as [HTMLSpanElement | null, HTMLSpanElement];
+}
 
 describe("预览里的花字描边", () => {
-  it("元素上有 paint-order: stroke fill,线宽是外圈的两倍(随画幅缩放的 cqw)", () => {
-    const style = { ...DEFAULT_TEXT_STYLE, font_size: 96, stroke_width: 8, stroke_color: "#112233" };
-    render(<div data-testid="title" style={textStyleCss(style, IDENTITY, 1920)}>花字</div>);
-    const el = screen.getByTestId("title");
-    expect(el.style.getPropertyValue("paint-order")).toBe("stroke fill");
+  it("描边单独一层垫在下面,线宽是外圈的两倍(随画幅缩放的 cqw);填充层不带描边", () => {
+    const [under, fill] = layers({ ...DEFAULT_TEXT_STYLE, font_size: 96, stroke_width: 8, stroke_color: "#112233" });
+    expect(under?.getAttribute("aria-hidden")).toBe("true");
     // 外圈 4px(存储线宽 8 的一半)→ 线宽 8px → 8/1920 个画幅宽
-    expect(el.style.getPropertyValue("-webkit-text-stroke-width")).toBe(`${(8 / 1920) * 100}cqw`);
-    expect(el.style.getPropertyValue("-webkit-text-stroke-color")).toBe("rgb(17, 34, 51)");
+    expect(under?.style.getPropertyValue("-webkit-text-stroke-width")).toBe(`${(8 / 1920) * 100}cqw`);
+    expect(under?.style.getPropertyValue("-webkit-text-stroke-color")).toBe("rgb(17, 34, 51)");
+    expect(fill.style.getPropertyValue("-webkit-text-stroke-width")).toBe("");
   });
 
   it("超过字号上限时按上限画:字号 12、存储线宽 6 → 外圈 1.8px、线宽 3.6px", () => {
-    const style = { ...DEFAULT_TEXT_STYLE, font_size: 12, stroke_width: 6 };
-    render(<div data-testid="small" style={textStyleCss(style, IDENTITY, 1920)}>花字</div>);
-    const width = screen.getByTestId("small").style.getPropertyValue("-webkit-text-stroke-width");
+    const [under] = layers({ ...DEFAULT_TEXT_STYLE, font_size: 12, stroke_width: 6 });
+    const width = under?.style.getPropertyValue("-webkit-text-stroke-width") ?? "";
     expect((parseFloat(width) / 100) * 1920).toBeCloseTo(3.6, 6);
   });
 
-  it("没有描边就不留任何描边声明", () => {
-    render(<div data-testid="plain" style={textStyleCss(DEFAULT_TEXT_STYLE, IDENTITY, 1920)}>花字</div>);
-    const el = screen.getByTestId("plain");
-    expect(el.style.getPropertyValue("paint-order")).toBe("");
-    expect(el.style.getPropertyValue("-webkit-text-stroke-width")).toBe("");
+  it("没有描边也没有投影就只有填充那一层", () => {
+    const [under, fill] = layers(DEFAULT_TEXT_STYLE);
+    expect(under).toBeNull();
+    expect(fill.textContent).toBe("花字");
+  });
+});
+
+describe("艺术字(ADR 0117 §2)", () => {
+  it("渐变涂在填充层的字形里,描边层仍在下面", () => {
+    const [under, fill] = layers({ ...DEFAULT_TEXT_STYLE, stroke_width: 4, gradient: { from: "#ff7a59", to: "#ffd166", angle: 90 } });
+    expect(fill.style.getPropertyValue("background-image")).toContain("linear-gradient(90deg");
+    expect(fill.style.getPropertyValue("-webkit-text-fill-color")).toBe("transparent");
+    expect(under?.style.getPropertyValue("-webkit-text-stroke-width")).not.toBe("");
+  });
+
+  it("有底框时投影投在框上,字上不再叠一层", () => {
+    render(
+      <TextLook
+        data-testid="label"
+        style={{ ...DEFAULT_TEXT_STYLE, shadow: 4, box: { color: "#000000", opacity: 0.5, radius: 0.25, padding: 0.3 } }}
+        frameWidth={1920}
+        text="标签"
+      />,
+    );
+    const box = screen.getByTestId("label");
+    expect(box.style.getPropertyValue("background")).toContain("rgba(0, 0, 0, 0.5)");
+    expect(box.style.getPropertyValue("border-radius")).toBe("0.25em");
+    expect(box.style.getPropertyValue("box-shadow")).not.toBe("");
+    expect(box.querySelectorAll("[aria-hidden]")).toHaveLength(0);
+  });
+
+  it("打字机:没出来的字照样占位但看不见", () => {
+    const [, fill] = layers(DEFAULT_TEXT_STYLE, "你好世界", 2);
+    expect(fill.textContent).toBe("你好世界");
+    expect(fill.querySelector(".invisible")?.textContent).toBe("世界");
   });
 });
 

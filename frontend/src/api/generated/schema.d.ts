@@ -13945,6 +13945,7 @@ export interface components {
         /** EditingCatalogOut */
         EditingCatalogOut: {
             looks: components["schemas"]["LookCatalogOut"];
+            text: components["schemas"]["TextCatalogOut"];
         };
         /**
          * EntityCatalogOut
@@ -20776,6 +20777,55 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** TextAnimationKeyOut */
+        TextAnimationKeyOut: {
+            /** T */
+            t: number;
+            /** Scale */
+            scale?: number | null;
+            /** X */
+            x?: number | null;
+            /** Y */
+            y?: number | null;
+            /** Rotation */
+            rotation?: number | null;
+            /** Opacity */
+            opacity?: number | null;
+        };
+        /** TextAnimationOut */
+        TextAnimationOut: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "in" | "out" | "loop";
+            name: components["schemas"]["LocalizedName"];
+            /** Duration */
+            duration: number;
+            /** Keys */
+            keys: components["schemas"]["TextAnimationKeyOut"][];
+            /** Reveal */
+            reveal: boolean;
+        };
+        /** TextCatalogOut */
+        TextCatalogOut: {
+            /** Presets */
+            presets: components["schemas"]["TextPresetOut"][];
+            /** Animations */
+            animations: components["schemas"]["TextAnimationOut"][];
+        };
+        /** TextPresetOut */
+        TextPresetOut: {
+            /** Id */
+            id: string;
+            name: components["schemas"]["LocalizedName"];
+            /** Style */
+            style: {
+                [key: string]: unknown;
+            };
         };
         /** ToolInvocation */
         ToolInvocation: {

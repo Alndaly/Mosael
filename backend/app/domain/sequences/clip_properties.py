@@ -24,7 +24,7 @@ from app.domain.sequences.errors import SequenceDomainError, SequenceNotFound
 from app.domain.sequences.journal import Journal
 from app.domain.sequences.links import new_link_group, with_links
 from app.domain.sequences.tracks import next_track_name
-from app.media import looks
+from app.media import looks, text_looks
 from app.media.looks import GRADE_FIELDS
 from app.media.render_plan import TRANSFORM_BOUNDS, TRANSFORM_DEFAULTS
 
@@ -45,6 +45,9 @@ class PatchClipEffects:
 
     clip_ids: tuple[str, ...]
     patch: dict[str, Any]
+    #: 这些键的值是对象,**浅合并**进片段原来的那一份(子键为 None = 去掉这个子键),而不是整个换掉 ——
+    #: 改花字的颜色不该把它的字体、字号冲掉;套模板 = 外观那几个键先清掉再写模板的(text_looks.preset_patch)。
+    merge: frozenset[str] = frozenset()
     actor_id: str | None = None
 
 
@@ -335,6 +338,26 @@ def _clean_nested_style(key: str, value: Any) -> dict[str, Any]:
     return _finite_leaves(key, _effect_dict(key, value))
 
 
+def _clean_text_animation(key: str, value: Any) -> dict[str, Any]:
+    """文字动效 `{in?: {id, duration?}, out?: …, loop?: {id}}`(ADR 0117 §2):id 必须是目录里对应那一类的,
+    时长 0.05–10 秒。写错的 id **拒**,报错里列出可用的 —— 智能体照着改就行。"""
+    raw = _effect_dict(key, value)
+    out: dict[str, Any] = {}
+    for slot in ("in", "out", "loop"):
+        if raw.get(slot) is None:
+            continue
+        entry = _effect_dict(f"{key}.{slot}", raw[slot])
+        found = text_looks.animation(str(entry.get("id") or ""))
+        if found is None or found.kind != slot:
+            available = ", ".join(one.id for one in text_looks.animations() if one.kind == slot)
+            raise SequenceDomainError("seqErr_unknownTextAnimation", slot=slot, animation=str(entry.get("id")), available=available)
+        cleaned: dict[str, Any] = {"id": found.id}
+        if entry.get("duration") is not None and slot != "loop":
+            cleaned["duration"] = _effect_number(f"{key}.{slot}.duration", entry["duration"], 0.05, 10.0)
+        out[slot] = cleaned
+    return out
+
+
 #: effects 里**认得的键** → 怎么清洗。渲染端(render_plan)和预览读的就是这些。
 _EFFECT_CLEANERS: dict[str, Any] = {
     "look": _clean_look,
@@ -348,6 +371,7 @@ _EFFECT_CLEANERS: dict[str, Any] = {
     #: 把它们当成闪避的触发源会把配乐压掉约 10.5 dB,整段反而比原来更轻。
     "ambience": _clean_flag,
     "text_style": _clean_nested_style,
+    "text_animation": _clean_text_animation,
     "appearance": _clean_nested_style,
 }
 
@@ -398,7 +422,12 @@ def patch_clip_effects(db: Session, sequence_id: str, op: PatchClipEffects) -> S
         clip = _require_clip(db, sequence_id, clip_id)
         previous = dict(clip.effects or {})
         merged = {key: value for key, value in previous.items() if key not in op.patch}
-        merged.update({key: value for key, value in op.patch.items() if value is not None})
+        for key, value in op.patch.items():
+            if key in op.merge and isinstance(value, dict):
+                base = previous.get(key) if isinstance(previous.get(key), dict) else {}
+                value = {sub: item for sub, item in {**base, **value}.items() if item is not None} or None
+            if value is not None:
+                merged[key] = value
         entries.append({"clip_id": clip.id, "effects": clean_effects(merged), "previous": previous})
     #: 每一段都先清洗通过再落:半路一个坏值不该留下改了一半的一组片段。
     for entry in entries:

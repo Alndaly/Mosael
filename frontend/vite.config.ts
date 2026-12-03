@@ -82,6 +82,8 @@ export default defineConfig({
       input: {
         index: path.resolve(here, "index.html"),
         "float-layer": path.resolve(here, "float-layer.html"),
+        // 第三张:导出时无头 Chromium 打开它,用监视器里同一个 TextLook 把花字渲成透明 PNG(ADR 0117 §2)。
+        "text-raster": path.resolve(here, "text-raster.html"),
       },
     },
   },

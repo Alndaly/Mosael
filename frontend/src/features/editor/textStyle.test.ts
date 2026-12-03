@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_TEXT_STYLE, outerStrokePx, readTextStyle, strokeSliderMax, textStyleCss } from "@/features/editor/textStyle";
+import { applyTextPreset, DEFAULT_TEXT_STYLE, outerStrokePx, readTextStyle, strokeSliderMax, textLookCss, textPlacementCss } from "@/features/editor/textStyle";
 import type { Transform } from "@/features/editor/TransformOverlay";
 
 const tf = (over: Partial<Transform> = {}): Transform => ({ scale: 1, x: 0, y: 0, rotation: 0, opacity: 1, ...over });
@@ -29,32 +29,52 @@ describe("readTextStyle", () => {
     expect(st.align).toBe("left");
   });
 
+  it("reads gradient / box only when their colors are valid", () => {
+    expect(readTextStyle({ gradient: { from: "#ff0000", to: "#0000ff", angle: 720 } }).gradient).toEqual({ from: "#ff0000", to: "#0000ff", angle: 360 });
+    expect(readTextStyle({ gradient: { from: "red", to: "#0000ff" } }).gradient).toBeNull();
+    expect(readTextStyle({ box: { color: "#000000", opacity: 2 } }).box).toEqual({ color: "#000000", opacity: 1, radius: 0.2, padding: 0.3 });
+  });
+
   it("keeps font_id for uploaded fonts", () => {
     expect(readTextStyle({ font_id: "f123" }).font_id).toBe("f123");
     expect(readTextStyle({}).font_id).toBe("");
   });
 });
 
-describe("textStyleCss", () => {
+describe("textPlacementCss", () => {
   it("centers on transform position (matches backend \\pos)", () => {
-    expect(textStyleCss(DEFAULT_TEXT_STYLE, tf(), 1920)).toMatchObject({ left: "50%", top: "50%" });
-    expect(textStyleCss(DEFAULT_TEXT_STYLE, tf({ x: 1 }), 1920).left).toBe("100%");
-    expect(textStyleCss(DEFAULT_TEXT_STYLE, tf({ x: -1 }), 1920).left).toBe("0%");
-    expect(textStyleCss(DEFAULT_TEXT_STYLE, tf({ y: -1 }), 1920).top).toBe("0%");
+    expect(textPlacementCss(tf())).toMatchObject({ left: "50%", top: "50%" });
+    expect(textPlacementCss(tf({ x: 1 })).left).toBe("100%");
+    expect(textPlacementCss(tf({ x: -1 })).left).toBe("0%");
+    expect(textPlacementCss(tf({ y: -1 })).top).toBe("0%");
   });
 
-  it("maps scale/rotation/opacity and scales font by frame width", () => {
-    const css = textStyleCss({ ...DEFAULT_TEXT_STYLE, font_size: 96 }, tf({ scale: 2, rotation: 30, opacity: 0.5 }), 1920);
+  it("maps scale/rotation/opacity", () => {
+    const css = textPlacementCss(tf({ scale: 2, rotation: 30, opacity: 0.5 }));
     expect(css.transform).toBe("translate(-50%,-50%) scale(2) rotate(30deg)");
     expect(css.opacity).toBe(0.5);
-    expect(css.fontSize).toBe("5cqw"); // 96/1920*100
+  });
+});
+
+describe("textLookCss", () => {
+  it("scales font by frame width", () => {
+    expect(textLookCss({ ...DEFAULT_TEXT_STYLE, font_size: 96 }, 1920).box.fontSize).toBe("5cqw"); // 96/1920*100
   });
 
-  it("emits webkit text stroke only when stroke width > 0", () => {
-    expect(textStyleCss(DEFAULT_TEXT_STYLE, tf(), 1920).WebkitTextStrokeWidth).toBeUndefined();
-    expect(textStyleCss(DEFAULT_TEXT_STYLE, tf(), 1920).paintOrder).toBeUndefined();
-    const css = textStyleCss({ ...DEFAULT_TEXT_STYLE, stroke_width: 4, stroke_color: "#000000" }, tf(), 1920);
-    expect(css.WebkitTextStrokeColor).toBe("#000000");
+  it("emits the stroke layer only when there is a stroke or a text shadow", () => {
+    expect(textLookCss(DEFAULT_TEXT_STYLE, 1920).under).toBeNull();
+    expect(textLookCss({ ...DEFAULT_TEXT_STYLE, stroke_width: 4 }, 1920).under?.WebkitTextStrokeColor).toBe("#000000");
+    expect(textLookCss({ ...DEFAULT_TEXT_STYLE, shadow: 4, shadow_color: "#00d9ff" }, 1920).under?.filter).toContain("rgba(0,217,255,0.65)");
+  });
+});
+
+describe("花字模板", () => {
+  it("换的是外观:字体、字号、对齐、斜体留着,模板没写的外观回到默认", () => {
+    const mine = readTextStyle({ font_size: 120, font_family: "Serif", align: "left", italic: true, letter_spacing: 0.2, box: { color: "#ffffff" } });
+    const next = applyTextPreset(mine, { color: "#ffe14d", stroke_width: 6 });
+    expect(next).toMatchObject({ font_size: 120, font_family: "Serif", align: "left", italic: true, color: "#ffe14d", stroke_width: 6 });
+    expect(next.letter_spacing).toBe(0);
+    expect(next.box).toBeNull();
   });
 });
 

@@ -7,6 +7,7 @@ import re
 from dataclasses import asdict, dataclass, field, replace
 
 from app.core.i18n import tr
+from app.media import text_looks
 from app.media.looks import GRADE_FIELDS, apply as apply_look, read_look
 from app.media.scene import subtitle_frames, subtitle_text
 
@@ -280,6 +281,28 @@ class TextStyleSpec:
     font_family: str = ""
     font_id: str = ""  # 上传字体 id;导出侧据此解析真实字族名与 fontsdir
     font_dir: str = ""
+    #: ADR 0117 §2 的艺术字字段。PNG 路径由前端 TextLook 原样画出;libass 回落只用得上纯色那几项。
+    shadow_color: str = "#000000"
+    letter_spacing: float = 0.0  # em
+    gradient: tuple[str, str, float] | None = None  # (from, to, angle°)
+    box: tuple[str, float, float, float] | None = None  # (color, opacity, radius em, padding em)
+
+    @property
+    def fill_color(self) -> str:
+        """纯色填充(libass 回落):有渐变时取起点色。"""
+        return self.gradient[0] if self.gradient else self.color
+
+    def view(self) -> dict:
+        """交给前端 TextLook 的那份(和 clip.effects.text_style 同一个形状;导出缩放过的字号 / 描边 / 阴影已经乘进去)。"""
+        return {
+            "font_size": self.font_size, "color": self.color, "stroke_color": self.stroke_color,
+            "stroke_width": self.stroke_width, "shadow": self.shadow, "shadow_color": self.shadow_color,
+            "bold": self.bold, "italic": self.italic, "align": self.align, "letter_spacing": self.letter_spacing,
+            "gradient": {"from": self.gradient[0], "to": self.gradient[1], "angle": self.gradient[2]} if self.gradient else None,
+            "box": ({"color": self.box[0], "opacity": self.box[1], "radius": self.box[2], "padding": self.box[3]}
+                    if self.box else None),
+            "font_family": self.font_family, "font_id": self.font_id,
+        }
 
     @property
     def outer_stroke_px(self) -> float:
@@ -304,6 +327,8 @@ class TextOverlayItem:
     text: str
     style: TextStyleSpec = DEFAULT_TEXT_STYLE
     transform: Transform = field(default_factory=Transform)
+    #: 打字机(ADR 0117 §2):只画前几个字,其余的字占位不画;None = 全部。一条打字机花字展开成几条相邻的条目。
+    shown: int | None = None
 
 
 @dataclass(frozen=True)
@@ -551,15 +576,7 @@ def build_render_plan(
         if not text:
             continue
         speed, clip_duration = _clip_timing(clip)
-        text_items.append(
-            TextOverlayItem(
-                start=float(clip["timeline_start"]),
-                duration=round(clip_duration, 6),
-                text=text,
-                style=_scale_text_style(_read_text_style((clip.get("effects") or {}).get("text_style")), pixel_scale),
-                transform=_read_transform(clip),
-            )
-        )
+        text_items.extend(_text_overlay_items(clip, text, clip_duration, pixel_scale))
         duration = max(duration, float(clip["timeline_start"]) + clip_duration)
 
     # 底轨(base = 最底有片段的视频轨)若比上层视频/音频/字幕短,给画面补一段尾部黑场,
@@ -684,6 +701,67 @@ def _scale_subtitle_style(style: SubtitleStyleSpec, k: float) -> SubtitleStyleSp
     return style if k == 1.0 else replace(style, font_size=round(style.font_size * k, 3))
 
 
+def _text_overlay_items(clip: dict, text: str, clip_duration: float, pixel_scale: float) -> list[TextOverlayItem]:
+    """一条花字片段 → 渲染条目。文字动效(ADR 0117 §2)在这里烘焙进 transform 的关键帧(和预览 textAnimation 同一套);
+    打字机按字数切成几条相邻的条目,每条只画前几个字,关键帧按各自的时间窗切开。"""
+    effects = clip.get("effects") or {}
+    start = float(clip["timeline_start"])
+    style = _scale_text_style(_read_text_style(effects.get("text_style")), pixel_scale)
+    plan = text_looks.read_animation(effects.get("text_animation"), clip_duration)
+    transform = _animated_transform(_read_transform(clip), plan, clip_duration)
+    if not plan.reveals:
+        return [TextOverlayItem(start=start, duration=round(clip_duration, 6), text=text, style=style, transform=transform)]
+    return [
+        TextOverlayItem(
+            start=round(start + begin, 6), duration=round(end - begin, 6), text=text, style=style,
+            transform=_slice_transform(transform, begin / clip_duration, end / clip_duration),
+            shown=shown if shown < len(text) else None,
+        )
+        for begin, end, shown in text_looks.reveal_steps(text, plan.entry_duration, clip_duration)
+        if end - begin > GAP_EPSILON
+    ]
+
+
+def _animated_transform(transform: Transform, plan: text_looks.AnimationPlan, duration: float) -> Transform:
+    """把动效烘焙进 transform。烘焙后一直不变的属性收回成静态值,只把真在动的留成关键帧(表达式短、ASS 段少)。"""
+    if not any(spec is not None and spec.keys for spec in (plan.entry, plan.exit, plan.loop)):
+        return transform
+    by_time: dict[float, dict[str, float]] = {}
+    for t, prop, value in transform.keyframes:
+        by_time.setdefault(t, {"t": t})[prop] = value
+    base = {prop: getattr(transform, prop) for prop in text_looks.PROPS}
+    baked = text_looks.bake(base, [by_time[t] for t in sorted(by_time)], plan, duration)
+    statics: dict[str, float] = {}
+    keyframes: list[tuple[float, str, float]] = []
+    for prop in text_looks.PROPS:
+        values = {point[prop] for point in baked}
+        if len(values) == 1:
+            statics[prop] = values.pop()
+        else:
+            keyframes += [(point["t"], prop, point[prop]) for point in baked]
+    return replace(transform, keyframes=tuple(sorted(keyframes)), **statics)
+
+
+def _slice_transform(transform: Transform, t0: float, t1: float) -> Transform:
+    """关键帧轨的一段 [t0, t1] 重新归一化成 [0, 1](打字机每一条只占片段的一段时间)。这一段里不动的属性收回成静态值。"""
+    if not transform.keyframes or t1 - t0 <= 1e-9:
+        return transform
+    statics: dict[str, float] = {}
+    keyframes: list[tuple[float, str, float]] = []
+    for prop in text_looks.PROPS:
+        points = list(transform.keyed(prop))
+        if not points:
+            continue
+        inner = [((t - t0) / (t1 - t0), value) for t, value in points if t0 < t < t1]
+        edges = [(0.0, text_looks.sample_track(points, t0, 0.0)), *inner, (1.0, text_looks.sample_track(points, t1, 0.0))]
+        sliced = [(round(t, 6), prop, round(value, 6)) for t, value in edges]
+        if len({value for _t, _p, value in sliced}) == 1:
+            statics[prop] = sliced[0][2]
+        else:
+            keyframes += sliced
+    return replace(transform, keyframes=tuple(sorted(keyframes)), **statics)
+
+
 def _scale_text_style(style: TextStyleSpec, k: float) -> TextStyleSpec:
     if k == 1.0:
         return style
@@ -745,6 +823,33 @@ def _read_text_style(raw: dict | None) -> TextStyleSpec:
         value = str(raw.get(key, default)).strip()
         return value if _HEX_RE.match(value) else default
 
+    def gradient() -> tuple[str, str, float] | None:
+        value = raw.get("gradient")
+        if not isinstance(value, dict):
+            return None
+        start, end = str(value.get("from", "")).strip(), str(value.get("to", "")).strip()
+        if not (_HEX_RE.match(start) and _HEX_RE.match(end)):
+            return None
+        try:
+            angle = max(0.0, min(360.0, float(value.get("angle", 90.0))))
+        except (TypeError, ValueError):
+            angle = 90.0
+        return start, end, angle
+
+    def box() -> tuple[str, float, float, float] | None:
+        value = raw.get("box")
+        if not isinstance(value, dict) or not _HEX_RE.match(str(value.get("color", "")).strip()):
+            return None
+
+        def part(key: str, default: float) -> float:
+            got = value.get(key, default)
+            try:
+                return default if isinstance(got, bool) else max(0.0, min(1.0, float(got)))
+            except (TypeError, ValueError):
+                return default
+
+        return str(value["color"]).strip(), part("opacity", 1.0), part("radius", 0.2), part("padding", 0.3)
+
     align = str(raw.get("align", d.align))
     return TextStyleSpec(
         font_size=num("font_size", d.font_size, 4.0, 800.0),
@@ -752,12 +857,16 @@ def _read_text_style(raw: dict | None) -> TextStyleSpec:
         stroke_color=color("stroke_color", d.stroke_color),
         stroke_width=num("stroke_width", d.stroke_width, 0.0, 40.0),
         shadow=num("shadow", d.shadow, 0.0, 40.0),
-        bold=bool(raw.get("bold", d.bold)),
-        italic=bool(raw.get("italic", d.italic)),
+        bold=d.bold if raw.get("bold") is None else bool(raw["bold"]),
+        italic=d.italic if raw.get("italic") is None else bool(raw["italic"]),
         align=align if align in ("left", "center", "right") else d.align,
         font_family=str(raw.get("font_family", d.font_family) or "")[:200],
         font_id=str(raw.get("font_id", d.font_id) or "")[:64],
         font_dir=str(raw.get("font_dir", d.font_dir) or "")[:500],
+        shadow_color=color("shadow_color", d.shadow_color),
+        letter_spacing=num("letter_spacing", d.letter_spacing, -0.1, 0.5),
+        gradient=gradient(),
+        box=box(),
     )
 
 

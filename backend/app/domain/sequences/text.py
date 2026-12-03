@@ -19,6 +19,7 @@ from app.domain.sequences._timeline import (
     finite_number,
     too_short,
 )
+from app.domain.sequences.clip_properties import clean_effects, clean_transform
 from app.domain.sequences.coverage import TrackCover, clear_range, clip_end, clips_on_track
 from app.domain.sequences.errors import SequenceDomainError
 from app.domain.sequences.journal import Journal
@@ -26,12 +27,17 @@ from app.domain.sequences.journal import Journal
 
 @dataclass(frozen=True)
 class InsertTextClip:
-    """A subtitle/text clip: no asset, text lives in text_override."""
+    """A subtitle/text clip: no asset, text lives in text_override.
+
+    花字(video 轨)可以在插入时就带上外观、动效(`effects`)与位置(`transform`)—— 智能体的 insert_title
+    一步放好一条艺术字,撤销也只是一步(ADR 0117 §5)。字幕轨的字跟序列走统一样式,不收这两项。"""
 
     track_id: str
     text: str
     timeline_start: float
     duration: float
+    effects: dict[str, Any] | None = None
+    transform: dict[str, Any] | None = None
     actor_id: str | None = None
 
 
@@ -157,6 +163,8 @@ def insert_text_clip(db: Session, sequence_id: str, op: InsertTextClip) -> Seque
     if too_short(op.duration):
         raise SequenceDomainError("seqErr_clipTooShort", min=MIN_CUT_REMAINDER)
     _validate_clip_range(op.timeline_start, 0, op.duration)
+    if (op.effects or op.transform) and track.kind != "video":
+        raise SequenceDomainError("seqErr_subtitleStyleIsShared")
 
     journal = Journal(db, sequence)
     clip = journal.create(
@@ -169,6 +177,8 @@ def insert_text_clip(db: Session, sequence_id: str, op: InsertTextClip) -> Seque
             src_in=0,
             src_out=op.duration,
             text_override=op.text,
+            **({"effects": clean_effects(op.effects)} if op.effects else {}),
+            **({"transform": clean_transform(op.transform)} if op.transform else {}),
         )
     )
     # 覆盖:同轨落点上已有的字幕 / 花字被盖住的部分裁掉(见 coverage)。

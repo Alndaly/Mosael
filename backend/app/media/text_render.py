@@ -1,13 +1,14 @@
-"""字幕/花字的「按预览 CSS 渲染成透明 PNG」烧字方案。
+"""字幕/花字的「按预览渲染成透明 PNG」烧字方案。
 
 libass 和浏览器对同一字体的字号/排版解释不同(见 render_executor._ASS_FONTSIZE_SCALE 的历史),
-字幕背景框的圆角、内边距、投影 ASS 也画不出来——导出永远和预览对不齐。这里改用无头 Chromium
-(Playwright)**复用预览那一整套 CSS 和字体**把每条文字渲染成透明 PNG,再由 ffmpeg 叠加,
-从根上做到逐像素一致。动画(缩放/位移/旋转/透明度)不在 PNG 里,由 render_executor 的元素
-变换管线施加,PNG 只承载「静态外观」。
+字幕背景框的圆角、内边距、投影、花字的渐变 ASS 也画不出来——导出永远和预览对不齐。这里改用无头 Chromium
+(Playwright)打开前端构建出的 `text-raster.html`,把每条文字渲染成透明 PNG,再由 ffmpeg 叠加。
 
-字体是关键:app 自带 Inter Variable + 霞鹜文楷(打进 dist 的 @font-face 子集)。渲染页直接
-加载 app 构建出的 CSS,字体环境与预览完全相同。
+**花字用的是监视器里同一个 `TextLook` 组件**(ADR 0117 §2):这里只把计划里的样式(`TextStyleSpec.view()`)交过去,
+外观在前端 `features/editor/textStyle.ts` 里只写一次。动画(缩放/位移/旋转/透明度)不在 PNG 里,由
+render_executor 的元素变换管线施加,PNG 只承载「静态外观」。字幕与 AI 标识还是这里给一段 CSS(字幕到 0117 第 3 步也换成 TextLook)。
+
+字体:渲染页和主窗口引同一套 @font-face(Inter Variable + 霞鹜文楷),字体环境与预览完全相同。
 """
 
 from __future__ import annotations
@@ -20,11 +21,8 @@ from pathlib import Path
 
 from app.core.config import settings
 
-# app 根字体(design/tokens.css 的 --font-sans):空 font_family 的花字继承它(霞鹜文楷/楷体)。
-_APP_FONT_STACK = (
-    '"Inter Variable", "LXGW WenKai Screen", "LXGW WenKai", -apple-system, '
-    'BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif'
-)
+#: 前端构建出的渲染页(vite.config.ts 的第三个入口)。
+RASTER_PAGE = "text-raster.html"
 # 字幕默认字体栈(前端 subtitleStyle.ts 的 SYSTEM_FONT_STACK):空 font_family 的字幕用系统黑体,
 # 和花字继承的 --font-sans(楷体)不同——不能混用,否则字幕字体和预览对不上。
 _SUBTITLE_FONT_STACK = (
@@ -33,7 +31,7 @@ _SUBTITLE_FONT_STACK = (
 
 
 def find_frontend_dist() -> Path | None:
-    """定位构建好的前端 dist(含 index-*.css 里的 @font-face)。
+    """定位构建好的前端 dist(要有 `text-raster.html` 那张页)。
 
     MOSAEL_FRONTEND_DIST 覆盖;否则从后端相对仓库结构里找。打包版由 Electron 侧注入该路径。"""
     override = getattr(settings, "frontend_dist", "") or ""
@@ -42,41 +40,9 @@ def find_frontend_dist() -> Path | None:
     # backend/app/media/text_render.py → 仓库根/frontend/dist
     candidates.append(here.parents[3] / "frontend" / "dist")
     for cand in candidates:
-        if cand and (cand / "index.html").is_file() and any(cand.glob("assets/*.css")):
+        if cand and (cand / RASTER_PAGE).is_file():
             return cand
     return None
-
-
-def _app_css_href(dist: Path) -> str:
-    css = next(iter(sorted(dist.glob("assets/*.css"))), None)
-    return f"assets/{css.name}" if css else ""
-
-
-def _huazi_style_css(style, frame_w: int) -> tuple[str, int]:
-    """花字元素的内联样式(不含位置/变换/透明度——那些交给 ffmpeg)。返回 (css, padding)。"""
-    fs = float(style.font_size)
-    # 线宽是外圈的两倍:描边居中骑在轮廓上,paint-order 让填充后画、盖回向内的那一半,
-    # 只剩字外一圈(见 TextStyleSpec.outer_stroke_px,契约 contracts/text-stroke-cases.json)。
-    sw = style.outer_stroke_px * 2
-    sh = float(style.shadow)
-    pad = max(int(round(sh * 3)), int(round(sw)), 6)  # 给描边/投影留出溢出空间(对称,文字仍居中)
-    parts = [
-        "position:absolute", "left:0", "top:0", "display:inline-block",
-        f"font-size:{fs:g}px",
-        f"color:{style.color}",
-        f"font-weight:{700 if style.bold else 400}",
-        f"font-style:{'italic' if style.italic else 'normal'}",
-        f"text-align:{style.align}",
-        f"font-family:{style.font_family or _APP_FONT_STACK}",
-        "line-height:1.2", "white-space:pre",
-        f"padding:{pad}px",
-    ]
-    if sw > 0:
-        parts.append("paint-order:stroke fill")
-        parts.append(f"-webkit-text-stroke:{sw:g}px {style.stroke_color}")
-    if sh > 0:
-        parts.append(f"text-shadow:0 {sh:g}px {sh * 1.5:g}px rgba(0,0,0,0.65)")
-    return ";".join(parts), pad
 
 
 def _subtitle_style_css(style, frame_w: int) -> str:
@@ -165,15 +131,8 @@ class TextRasterizer:
         self._page = self._browser.new_page(
             viewport={"width": self.frame_w, "height": self.frame_h}, device_scale_factor=1
         )
-        css = _app_css_href(self._dist)
-        self._page.set_content(
-            f'<!doctype html><html><head><meta charset="utf-8">'
-            f'<base href="http://127.0.0.1:{port}/">'
-            f'<link rel="stylesheet" href="{css}">'
-            f'<style>html,body{{margin:0;padding:0;background:transparent}}</style></head>'
-            f'<body></body></html>',
-            wait_until="load",
-        )
+        self._page.goto(f"http://127.0.0.1:{port}/{RASTER_PAGE}", wait_until="load")
+        self._page.wait_for_function("() => window.mosaelText !== undefined")
         return self
 
     def __exit__(self, *exc) -> None:
@@ -194,24 +153,23 @@ class TextRasterizer:
                     #: shutdown 只停循环;监听的套接字要 server_close 才还回去。
                     httpd.server_close()
 
-    def _screenshot(self, css: str, text: str) -> bytes:
-        # 用 JS 直接设 cssText + textContent,而不是拼进 HTML 的 style="…" 属性——字体栈里的
-        # 双引号(如 "Inter Variable")会提前闭合属性,把 background 等后续声明整段吞掉。
-        page = self._page
-        page.evaluate(
-            "([css, text]) => { const el = document.createElement('div'); el.id = 'el';"
-            " el.style.cssText = css; el.textContent = text; document.body.replaceChildren(el); }",
-            [css, text],
-        )
-        page.evaluate("async () => { await document.fonts.ready; }")  # 等字体就绪,否则尺寸会错
-        return page.query_selector("#el").screenshot(omit_background=True)
+    def _capture(self) -> bytes:
+        return self._page.query_selector("#el").screenshot(omit_background=True)
 
-    def render_huazi(self, text: str, style) -> bytes:
-        css, _pad = _huazi_style_css(style, self.frame_w)
-        return self._screenshot(css, text)
+    def render_huazi(self, text: str, style, shown: int | None = None) -> bytes:
+        """花字:交给前端 TextLook 画(`style` 是 TextStyleSpec,`shown` 是打字机这一步画几个字)。"""
+        self._page.evaluate(
+            "spec => window.mosaelText.render(spec)",
+            {"text": text, "style": style.view(), "shown": shown, "frameWidth": self.frame_w},
+        )
+        return self._capture()
+
+    def _render_css(self, css: str, text: str) -> bytes:
+        self._page.evaluate("([text, css]) => window.mosaelText.renderCss(text, css)", [text, css])
+        return self._capture()
 
     def render_label(self, text: str, font_size: float) -> bytes:
-        return self._screenshot(_label_css(font_size), text)
+        return self._render_css(_label_css(font_size), text)
 
     def render_subtitle(self, text: str, style) -> bytes:
-        return self._screenshot(_subtitle_style_css(style, self.frame_w), text)
+        return self._render_css(_subtitle_style_css(style, self.frame_w), text)

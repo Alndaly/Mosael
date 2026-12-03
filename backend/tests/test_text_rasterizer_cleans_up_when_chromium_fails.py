@@ -33,7 +33,7 @@ class _Playwright:
     def _launch(self, **_kwargs):
         if not self.launches:
             raise RuntimeError("Executable doesn't exist at .../chromium_headless_shell")
-        page = types.SimpleNamespace(set_content=lambda *a, **kw: None)
+        page = types.SimpleNamespace(goto=lambda *a, **kw: None, wait_for_function=lambda *a, **kw: None)
         return types.SimpleNamespace(new_page=lambda **kw: page, close=lambda: None)
 
     def start(self) -> "_Playwright":
@@ -46,9 +46,8 @@ class _Playwright:
 @pytest.fixture
 def rigged(monkeypatch, tmp_path: Path):
     dist = tmp_path / "dist"
-    (dist / "assets").mkdir(parents=True)
-    (dist / "assets" / "index-abc.css").write_text("body{}", encoding="utf-8")
-    (dist / "index.html").write_text('<link rel="stylesheet" href="/assets/index-abc.css">', encoding="utf-8")
+    dist.mkdir()
+    (dist / text_render.RASTER_PAGE).write_text("<!doctype html>", encoding="utf-8")
     monkeypatch.setattr(text_render, "find_frontend_dist", lambda: dist)
     monkeypatch.setattr(text_render.socketserver, "TCPServer", _Recording)
     _Recording.made.clear()

@@ -1,0 +1,11 @@
+/* 导出截图用的那张页是透明的:截下来的 PNG 只有字本身(和投影、描边、底框)。 */
+html,
+body {
+  margin: 0;
+  background: transparent !important;
+}
+
+/* 帧宽的 container-query 容器:TextLook 的 cqw 在这里按导出画幅换算,和监视器里按预览画框换算是同一套。 */
+#frame {
+  container-type: inline-size;
+}

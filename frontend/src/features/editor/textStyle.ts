@@ -1,22 +1,31 @@
 import type React from "react";
 
-import type { MessageKey } from "@/app/messages";
 import type { Transform } from "@/features/editor/TransformOverlay";
 
 /**
- * 花字(独立文本元素)的逐条样式。区别于序列级统一、底部的字幕(SubtitleStyle):每条花字自带
- * 一套样式,并用 transform 任意定位/缩放/旋转/打关键帧。预览用 DOM 叠加渲染,与后端 ASS 烧录
- * (\pos/\frz/\fscx + \1c/\bord/\shad)锁步同一套定位与外观语义,保证所见即所得。
+ * 花字(独立文本元素)的逐条外观(ADR 0117 §2 的 TextLook)。区别于序列级统一、底部的字幕(SubtitleStyle):每条花字自带
+ * 一套样式,并用 transform 任意定位/缩放/旋转/打关键帧。
+ *
+ * **预览和导出画的是同一个组件**:监视器里是 `TextLook`,导出时无头 Chromium 打开 `text-raster.html`,
+ * 用同一个组件把每条字渲成透明 PNG(`backend/app/media/text_render.py`)。外观只在这一个文件里写一次。
+ * 字号 / 描边 / 阴影是原生帧像素;渐变角度是度;底框的圆角、内边距与字间距按字号(em)算,换字号不用重调。
  */
+export type TextGradient = { from: string; to: string; angle: number };
+export type TextBox = { color: string; opacity: number; radius: number; padding: number };
+
 export type TextStyle = {
   font_size: number; // 原生帧像素;预览按 frame 宽度换算成 cqw
   color: string;
   stroke_color: string;
   stroke_width: number;
   shadow: number;
+  shadow_color: string;
   bold: boolean;
   italic: boolean;
   align: "left" | "center" | "right";
+  letter_spacing: number; // em
+  gradient: TextGradient | null; // 有渐变时填充用它,color 只是兜底
+  box: TextBox | null; // 底框(标签 / 气泡);有底框时阴影投在框上
   font_family: string; // CSS 字体栈;上传字体时为 uploadedFontStack(family)
   font_id: string; // 上传字体 id;"" = 内置字体栈(与字幕 font_id 同源)
 };
@@ -27,49 +36,82 @@ export const DEFAULT_TEXT_STYLE: TextStyle = {
   stroke_color: "#000000",
   stroke_width: 0,
   shadow: 0,
+  shadow_color: "#000000",
   bold: true,
   italic: false,
   align: "center",
+  letter_spacing: 0,
+  gradient: null,
+  box: null,
   font_family: "",
   font_id: "",
 };
 
-/** 一键花字预设:只覆盖外观字段(颜色/描边/阴影/粗细),不动字体与字号,方便在任意字体上套风格。 */
-export const TEXT_PRESETS: Array<{ key: string; labelKey: MessageKey; style: Partial<TextStyle> }> = [
-  { key: "plain", labelKey: "textPresetPlain", style: { color: "#ffffff", stroke_width: 0, shadow: 0, bold: true } },
-  { key: "outline", labelKey: "textPresetOutline", style: { color: "#ffffff", stroke_color: "#000000", stroke_width: 4, shadow: 0, bold: true } },
-  { key: "variety", labelKey: "textPresetVariety", style: { color: "#ffe14d", stroke_color: "#3a2a00", stroke_width: 6, shadow: 3, bold: true } },
-  { key: "shadow", labelKey: "textPresetShadow", style: { color: "#ffffff", stroke_color: "#000000", stroke_width: 0, shadow: 6, bold: true } },
-  { key: "candy", labelKey: "textPresetCandy", style: { color: "#ff6fa5", stroke_color: "#ffffff", stroke_width: 4, shadow: 2, bold: true } },
-];
-
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
-/** clip.effects.text_style → 归一化后的样式,逐字段回落默认(与后端 _read_text_style 对齐)。 */
+function clampNumber(raw: unknown, lo: number, hi: number, fallback: number): number {
+  if (typeof raw === "boolean") return fallback;
+  const value = Number(raw);
+  return raw != null && raw !== "" && Number.isFinite(value) ? Math.max(lo, Math.min(hi, value)) : fallback;
+}
+
+function hexOr(raw: unknown, fallback: string): string {
+  const value = String(raw ?? "").trim();
+  return HEX.test(value) ? value : fallback;
+}
+
+function readGradient(raw: unknown): TextGradient | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const from = String(r.from ?? "").trim();
+  const to = String(r.to ?? "").trim();
+  if (!HEX.test(from) || !HEX.test(to)) return null;
+  return { from, to, angle: clampNumber(r.angle, 0, 360, 90) };
+}
+
+function readBox(raw: unknown): TextBox | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const color = String(r.color ?? "").trim();
+  if (!HEX.test(color)) return null;
+  return {
+    color,
+    opacity: clampNumber(r.opacity, 0, 1, 1),
+    radius: clampNumber(r.radius, 0, 1, 0.2),
+    padding: clampNumber(r.padding, 0, 1, 0.3),
+  };
+}
+
+/** clip.effects.text_style → 归一化后的样式,逐字段回落默认(与后端 _read_text_style 由 contracts/text-style-cases.json 钉住)。 */
 export function readTextStyle(raw: unknown): TextStyle {
-  const r = (raw ?? {}) as Record<string, unknown>;
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const d = DEFAULT_TEXT_STYLE;
-  const num = (key: keyof TextStyle, lo: number, hi: number): number => {
-    const v = Number(r[key]);
-    return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : (d[key] as number);
-  };
-  const color = (key: keyof TextStyle): string => {
-    const v = String(r[key] ?? "");
-    return HEX.test(v) ? v : (d[key] as string);
-  };
   const align = String(r.align ?? d.align);
   return {
-    font_size: num("font_size", 4, 800),
-    color: color("color"),
-    stroke_color: color("stroke_color"),
-    stroke_width: num("stroke_width", 0, 40),
-    shadow: num("shadow", 0, 40),
+    font_size: clampNumber(r.font_size, 4, 800, d.font_size),
+    color: hexOr(r.color, d.color),
+    stroke_color: hexOr(r.stroke_color, d.stroke_color),
+    stroke_width: clampNumber(r.stroke_width, 0, 40, d.stroke_width),
+    shadow: clampNumber(r.shadow, 0, 40, d.shadow),
+    shadow_color: hexOr(r.shadow_color, d.shadow_color),
     bold: r.bold == null ? d.bold : Boolean(r.bold),
-    italic: Boolean(r.italic ?? d.italic),
+    italic: r.italic == null ? d.italic : Boolean(r.italic),
     align: align === "left" || align === "right" ? align : "center",
-    font_family: String(r.font_family ?? "") || "",
-    font_id: String(r.font_id ?? "") || "",
+    letter_spacing: clampNumber(r.letter_spacing, -0.1, 0.5, d.letter_spacing),
+    gradient: readGradient(r.gradient),
+    box: readBox(r.box),
+    font_family: String(r.font_family ?? "").slice(0, 200),
+    font_id: String(r.font_id ?? "").slice(0, 64),
   };
+}
+
+/**
+ * 套一个花字模板(目录 `text_presets.json`):模板是一整份**外观**,字体、字号、对齐、斜体是这条字自己的,留着;
+ * 模板没写到的外观字段回到默认(否则上一个模板的底框、字间距会残留下来)。后端 `text_looks.apply_preset` 同义。
+ */
+export function applyTextPreset(style: TextStyle, preset: Record<string, unknown>): TextStyle {
+  const { font_size, font_family, font_id, align, italic } = style;
+  return readTextStyle({ ...preset, font_size, font_family, font_id, align, italic });
 }
 
 /**
@@ -102,33 +144,101 @@ function cqw(px: number, frameWidth: number): string {
   return `${(px / Math.max(frameWidth, 1)) * 100}cqw`;
 }
 
+function rgba(hex: string, alpha: number): string {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgba(${(value >> 16) & 255},${(value >> 8) & 255},${value & 255},${alpha})`;
+}
+
+/** 投影的透明度:历史上花字阴影就是 0.65 的黑。 */
+const SHADOW_ALPHA = 0.65;
+
 /**
- * 花字元素的行内样式:文字中心放到 transform 位置(与后端 \an5+\pos 一致),再叠加缩放/旋转/
- * 透明度与字号/颜色/描边/阴影。定位用 left/top 百分比 + translate(-50%,-50%) 做中心锚点。
+ * 花字的定位:文字中心放到 transform 位置(与后端 \an5+\pos 一致),再叠加缩放/旋转/透明度。
+ * 定位用 left/top 百分比 + translate(-50%,-50%) 做中心锚点。外观见 textLookCss。
  */
-export function textStyleCss(style: TextStyle, tf: Transform, frameWidth: number): React.CSSProperties {
-  const cx = (0.5 + tf.x * 0.5) * 100;
-  const cy = (0.5 + tf.y * 0.5) * 100;
-  // 描边居中骑在轮廓上,线宽给外圈的两倍;paint-order 让填充后画、盖回向内的那一半,只剩字外一圈。
-  const outer = outerStrokePx(style);
+export function textPlacementCss(tf: Transform): React.CSSProperties {
   return {
     position: "absolute",
-    left: `${cx}%`,
-    top: `${cy}%`,
+    left: `${(0.5 + tf.x * 0.5) * 100}%`,
+    top: `${(0.5 + tf.y * 0.5) * 100}%`,
     transform: `translate(-50%,-50%) scale(${tf.scale}) rotate(${tf.rotation}deg)`,
     transformOrigin: "center",
     opacity: tf.opacity,
-    fontSize: cqw(style.font_size, frameWidth),
+  };
+}
+
+export type TextLookCss = {
+  /** 最外层:字号(底框的 em 按它算)、底框的底色 / 圆角 / 内边距 / 投影。 */
+  box: React.CSSProperties;
+  /** 字形:排版 + 填充(纯色或渐变)。 */
+  fill: React.CSSProperties;
+  /** 垫在填充下面的同一串字:描边与投影。没有描边也没有字投影时为 null。 */
+  under: React.CSSProperties | null;
+};
+
+/**
+ * 花字外观 → 三层样式。**填充和描边分两层画**:渐变是 `background-clip: text` 涂在字形里,描边若和它画在同一层,
+ * 向内的那半圈会盖住渐变、把字压细;垫在下面的那层只负责「字外一圈 + 投影」,填充层原样盖在上面。
+ * 纯色字也走同一个结构,于是描边外圈、投影、渐变的组合都只有一种画法。
+ */
+export function textLookCss(style: TextStyle, frameWidth: number): TextLookCss {
+  const px = (value: number) => cqw(value, frameWidth);
+  const shadowCss = (target: "text" | "box") =>
+    target === "box"
+      ? `0 ${px(style.shadow)} ${px(style.shadow * 1.5)} ${rgba(style.shadow_color, SHADOW_ALPHA)}`
+      : `drop-shadow(0 ${px(style.shadow)} ${px(style.shadow * 1.5)} ${rgba(style.shadow_color, SHADOW_ALPHA)})`;
+  const outer = outerStrokePx(style);
+  const box: React.CSSProperties = {
+    fontSize: px(style.font_size),
     lineHeight: 1.2,
-    color: style.color,
+    ...(style.box && {
+      background: rgba(style.box.color, style.box.opacity),
+      borderRadius: `${style.box.radius}em`,
+      padding: `${style.box.padding * 0.5}em ${style.box.padding}em`,
+      boxShadow: style.shadow > 0 ? shadowCss("box") : undefined,
+    }),
+  };
+  const glyphs: React.CSSProperties = {
+    display: "block",
     fontWeight: style.bold ? 700 : 400,
     fontStyle: style.italic ? "italic" : "normal",
     fontFamily: style.font_family || undefined,
     textAlign: style.align,
     whiteSpace: "pre",
-    paintOrder: outer > 0 ? "stroke fill" : undefined,
-    WebkitTextStrokeWidth: outer > 0 ? cqw(outer * 2, frameWidth) : undefined,
-    WebkitTextStrokeColor: outer > 0 ? style.stroke_color : undefined,
-    textShadow: style.shadow > 0 ? `0 ${cqw(style.shadow, frameWidth)} ${cqw(style.shadow * 1.5, frameWidth)} rgba(0,0,0,0.65)` : undefined,
+    letterSpacing: style.letter_spacing ? `${style.letter_spacing}em` : undefined,
   };
+  const fill: React.CSSProperties = style.gradient
+    ? {
+        ...glyphs,
+        position: "relative",
+        color: style.gradient.from,
+        backgroundImage: `linear-gradient(${style.gradient.angle}deg, ${style.gradient.from}, ${style.gradient.to})`,
+        WebkitBackgroundClip: "text",
+        backgroundClip: "text",
+        WebkitTextFillColor: "transparent",
+      }
+    : { ...glyphs, position: "relative", color: style.color };
+  const textShadow = style.shadow > 0 && !style.box;
+  const under: React.CSSProperties | null =
+    outer > 0 || textShadow
+      ? {
+          ...glyphs,
+          position: "absolute",
+          inset: 0,
+          // 描边居中骑在轮廓上,线宽给外圈的两倍;填充层盖回向内的那一半,只剩字外一圈。
+          color: outer > 0 ? style.stroke_color : (style.gradient?.from ?? style.color),
+          WebkitTextStrokeWidth: outer > 0 ? px(outer * 2) : undefined,
+          WebkitTextStrokeColor: outer > 0 ? style.stroke_color : undefined,
+          filter: textShadow ? shadowCss("text") : undefined,
+        }
+      : null;
+  return { box, fill, under };
+}
+
+/**
+ * 导出 PNG 四周要留的边(帧像素):字外的描边、投影都画在排版盒子外面,截图要把它们框进来。
+ * 四边相等,文字中心仍在图片中心(导出按中心对位)。
+ */
+export function rasterPadding(style: TextStyle): number {
+  return Math.max(Math.round(style.shadow * 3), Math.round(outerStrokePx(style) * 2), 6);
 }

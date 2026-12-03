@@ -1,0 +1,251 @@
+{
+ "contract": "text-style",
+ "version": 1,
+ "description": "花字外观(ADR 0117 §2 的 TextLook)的读取:clip.effects.text_style → 归一化后的样式。前端 features/editor/textStyle.readTextStyle 与后端 render_plan._read_text_style(...).view() 跑同一份语料。",
+ "cases": [
+  {
+   "name": "empty falls back to defaults",
+   "raw": {},
+   "expect": {
+    "font_size": 48,
+    "color": "#ffffff",
+    "stroke_color": "#000000",
+    "stroke_width": 0,
+    "shadow": 0,
+    "shadow_color": "#000000",
+    "bold": true,
+    "italic": false,
+    "align": "center",
+    "letter_spacing": 0,
+    "gradient": null,
+    "box": null,
+    "font_family": "",
+    "font_id": ""
+   }
+  },
+  {
+   "name": "basic fields clamp",
+   "raw": {
+    "font_size": 9999,
+    "stroke_width": 99,
+    "shadow": -3,
+    "color": "nope",
+    "align": "sideways",
+    "bold": null
+   },
+   "expect": {
+    "font_size": 800,
+    "color": "#ffffff",
+    "stroke_color": "#000000",
+    "stroke_width": 40,
+    "shadow": 0,
+    "shadow_color": "#000000",
+    "bold": true,
+    "italic": false,
+    "align": "center",
+    "letter_spacing": 0,
+    "gradient": null,
+    "box": null,
+    "font_family": "",
+    "font_id": ""
+   }
+  },
+  {
+   "name": "gradient angle clamps",
+   "raw": {
+    "gradient": {
+     "from": "#ff7a59",
+     "to": "#ffd166",
+     "angle": 720
+    }
+   },
+   "expect": {
+    "font_size": 48,
+    "color": "#ffffff",
+    "stroke_color": "#000000",
+    "stroke_width": 0,
+    "shadow": 0,
+    "shadow_color": "#000000",
+    "bold": true,
+    "italic": false,
+    "align": "center",
+    "letter_spacing": 0,
+    "gradient": {
+     "from": "#ff7a59",
+     "to": "#ffd166",
+     "angle": 360
+    },
+    "box": null,
+    "font_family": "",
+    "font_id": ""
+   }
+  },
+  {
+   "name": "gradient default angle",
+   "raw": {
+    "gradient": {
+     "from": "#ff7a59",
+     "to": "#ffd166"
+    }
+   },
+   "expect": {
+    "font_size": 48,
+    "color": "#ffffff",
+    "stroke_color": "#000000",
+    "stroke_width": 0,
+    "shadow": 0,
+    "shadow_color": "#000000",
+    "bold": true,
+    "italic": false,
+    "align": "center",
+    "letter_spacing": 0,
+    "gradient": {
+     "from": "#ff7a59",
+     "to": "#ffd166",
+     "angle": 90
+    },
+    "box": null,
+    "font_family": "",
+    "font_id": ""
+   }
+  },
+  {
+   "name": "gradient with a bad color is dropped",
+   "raw": {
+    "gradient": {
+     "from": "red",
+     "to": "#ffd166"
+    }
+   },
+   "expect": {
+    "font_size": 48,
+    "color": "#ffffff",
+    "stroke_color": "#000000",
+    "stroke_width": 0,
+    "shadow": 0,
+    "shadow_color": "#000000",
+    "bold": true,
+    "italic": false,
+    "align": "center",
+    "letter_spacing": 0,
+    "gradient": null,
+    "box": null,
+    "font_family": "",
+    "font_id": ""
+   }
+  },
+  {
+   "name": "box fills defaults and clamps",
+   "raw": {
+    "box": {
+     "color": "#000000",
+     "opacity": 2
+    }
+   },
+   "expect": {
+    "font_size": 48,
+    "color": "#ffffff",
+    "stroke_color": "#000000",
+    "stroke_width": 0,
+    "shadow": 0,
+    "shadow_color": "#000000",
+    "bold": true,
+    "italic": false,
+    "align": "center",
+    "letter_spacing": 0,
+    "gradient": null,
+    "box": {
+     "color": "#000000",
+     "opacity": 1,
+     "radius": 0.2,
+     "padding": 0.3
+    },
+    "font_family": "",
+    "font_id": ""
+   }
+  },
+  {
+   "name": "box without a color is dropped",
+   "raw": {
+    "box": {
+     "opacity": 0.5
+    }
+   },
+   "expect": {
+    "font_size": 48,
+    "color": "#ffffff",
+    "stroke_color": "#000000",
+    "stroke_width": 0,
+    "shadow": 0,
+    "shadow_color": "#000000",
+    "bold": true,
+    "italic": false,
+    "align": "center",
+    "letter_spacing": 0,
+    "gradient": null,
+    "box": null,
+    "font_family": "",
+    "font_id": ""
+   }
+  },
+  {
+   "name": "letter spacing and shadow color",
+   "raw": {
+    "letter_spacing": 3,
+    "shadow_color": "#00d9ff",
+    "shadow": 10
+   },
+   "expect": {
+    "font_size": 48,
+    "color": "#ffffff",
+    "stroke_color": "#000000",
+    "stroke_width": 0,
+    "shadow": 10,
+    "shadow_color": "#00d9ff",
+    "bold": true,
+    "italic": false,
+    "align": "center",
+    "letter_spacing": 0.5,
+    "gradient": null,
+    "box": null,
+    "font_family": "",
+    "font_id": ""
+   }
+  },
+  {
+   "name": "label preset",
+   "raw": {
+    "color": "#111111",
+    "box": {
+     "color": "#ffd60a",
+     "opacity": 1,
+     "radius": 0.2,
+     "padding": 0.3
+    },
+    "italic": true,
+    "align": "left"
+   },
+   "expect": {
+    "font_size": 48,
+    "color": "#111111",
+    "stroke_color": "#000000",
+    "stroke_width": 0,
+    "shadow": 0,
+    "shadow_color": "#000000",
+    "bold": true,
+    "italic": true,
+    "align": "left",
+    "letter_spacing": 0,
+    "gradient": null,
+    "box": {
+     "color": "#ffd60a",
+     "opacity": 1,
+     "radius": 0.2,
+     "padding": 0.3
+    },
+    "font_family": "",
+    "font_id": ""
+   }
+  }
+ ]
+}

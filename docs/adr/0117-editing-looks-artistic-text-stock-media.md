@@ -45,13 +45,20 @@
 ### 2. 艺术字:外观、模板、动效(花字与字幕共用)
 
 **外观(`TextLook`)**:花字的 `text_style` 扩成一份「文字外观」,字幕的序列样式也用它(见 §3):
-现有字段 + 填充 `fill`(纯色 / 线性渐变两色 + 角度)、底框 `box`(颜色、不透明度、圆角、内边距)、字间距 `letter_spacing`、
-阴影颜色 `shadow_color`。
+现有字段 + 渐变 `gradient {from, to, angle}`(有它时填充用渐变,`color` 只是兜底)、底框 `box {color, opacity, radius, padding}`
+(圆角、内边距按字号 em 算)、字间距 `letter_spacing`(em)、阴影颜色 `shadow_color`。两端的读取由 `contracts/text-style-cases.json` 钉住。
 
-**一份 CSS 生成器**:外观 → CSS 只在前端写一次(`textLookCss`)。导出用的 PNG 渲染不再在 Python 里拼 CSS:
-前端多一个构建入口 `text-raster.html`,把同一个函数挂到 `window.mosaelText.render(spec)`;`TextRasterizer` 打开这个页、
-传规格、截图。Python 那两份 `_huazi_style_css` / `_subtitle_style_css` 删掉。libass 回落(机器上没有 Chromium 时)只保留
-基础字段(颜色、描边、阴影、粗斜体、字号),新外观在回落里退化为纯色字 —— 回落本来就是「能出片」的兜底,不是第二条一等路径。
+**一个组件,两处用**:外观只在前端写一次 —— `textLookCss` 生成样式,`TextLook` 组件画出来。监视器用它;导出用的 PNG 渲染也用它:
+前端多一个构建入口 `text-raster.html`(`src/textRaster/main.tsx`),挂出 `window.mosaelText.render({text, style, shown, frameWidth})`,
+`TextRasterizer` 打开这个页、把计划里的样式(`TextStyleSpec.view()`)交过去、截图。Python 里那份 `_huazi_style_css` 删掉;
+字幕和 AI 标识暂时还由后端给一段 CSS(`renderCss`),字幕到第 3 步换成 `TextLook`。
+
+`TextLook` 的结构是**两层字**:「描边 + 投影」那层垫在下面(`-webkit-text-stroke` 的线宽是外圈的两倍),填充层(纯色或
+`background-clip: text` 的渐变)盖在上面。描边若和渐变画在同一层,向内那半圈会盖住渐变、把字压细;分两层后纯色、渐变、描边、
+投影的组合只有一种画法。有底框时投影投在框上(`box-shadow`),字上不再叠一层。
+
+libass 回落(机器上没有 Chromium 时)只保留基础字段(颜色、描边、阴影、粗斜体、字号),渐变退化为起点色、底框不画 ——
+回落本来就是「能出片」的兜底,不是第二条一等路径。
 
 **模板(目录下的 `text_presets.json`)**:一条模板 = 一份外观(不含字体、字号,方便套在任何字体上),首批约 16 个
 (描边、综艺黄、糖果、霓虹、渐变、标签底框、电影字幕……)。
@@ -61,8 +68,10 @@ rotation 的偏移或倍数)+ 默认时长。片段上 `effects.text_animation =
 - 预览和导出都把动效**烘焙**进片段已有的关键帧轨:在动效窗口里按固定步长采样「用户关键帧 ∘ 动效」得到一条新轨,再交给
   现有的插值 / ffmpeg 表达式编译。不改执行器,不新增第二套动画管线;烘焙函数两端各一份,由
   `contracts/text-animation-cases.json` 钉住同一组采样值。
-- **打字机**(逐字出现)不是变换能表达的:导出时把这一条拆成 N 个前缀文字元素、各占一段时间窗(PNG 逐个渲),预览按进度截前缀。
-  同一套拆法写在契约里。
+- **打字机**(逐字出现)不是变换能表达的:按字数切成 N 个时间窗(字多于 60 个时几个字一组),第 k 个窗口画前 k 个字、
+  **其余的字照样占位但不画**(`visibility: hidden`)—— 已经出来的字不会随后面的字出现而挪动,底框一开始就是整句那么宽。
+  导出时这一条展开成 N 条相邻的渲染条目(`TextOverlayItem.shown`),关键帧按各自的时间窗切开;预览按播放进度算出画几个字。
+  同一套切法写在契约里。
 
 ### 3. 字幕:任意位置 + 艺术外观 + 逐条动效
 
@@ -85,8 +94,11 @@ rotation 的偏移或倍数)+ 默认时长。片段上 `effects.text_animation =
 
 - `edit_timeline` 新增算子:
   - `apply_look(clip_ids, look, intensity?)`、`clear_look(clip_ids)`;
-  - `insert_title(track_id, text, timeline_start, duration, x?, y?, preset?, style?, animation?)` —— 插花字(视频轨文字元素);
-  - `set_text_style(clip_ids, preset?, style?)`、`set_text_animation(clip_ids, in?, out?, loop?)`;
+  - `insert_title(track_id, text, timeline_start, duration, preset?, style?, x?, y?, scale?, rotation?, enter?, exit?, loop?)`
+    —— 一步插一条带外观、位置、动效的花字(视频轨文字元素),撤销也是一步;
+  - `set_text_style(clip_ids, preset?, style?)`:套模板 = 外观那几项整组换掉(字体、字号、对齐、斜体留着),单项覆盖在模板上;
+  - `set_text_animation(clip_ids, enter?, exit?, loop?, enter_duration?, exit_duration?)`:`"none"` 去掉那一类,不填的不变
+    (入参不叫 `in / out`:`in` 是 Python 关键字,存储里仍是 `{in, out, loop}`);
   - `set_subtitle_style` 接受 `TextLook` 字段、`x / y` 与 `animation`。
   算子说明从入参模型生成(现状),**可选的 id 列表从目录生成**,模型看到的就是界面里那些名字。
 - 新工具:`search_stock_media(query, kind?, orientation?, provider?)`(只读,直接跑)、
@@ -123,10 +135,14 @@ rotation 的偏移或倍数)+ 默认时长。片段上 `effects.text_animation =
 
 每一步各自可发、各自有契约语料与真实界面自查。
 
+**进度**:第 1 步(滤镜库)、第 2 步(艺术字)已合进 main。第 2 步顺带修了两处既有问题:导出执行器里缩放与透明度同时打关键帧时,
+`geq`(透明度)排在 `scale=eval=frame` 之后、遇到逐帧变尺寸的帧一帧都出不来 —— 透明度改为先于缩放;Python 那份导出 CSS 的
+默认字体栈还写着霞鹜文楷,而应用的 `--font-sans` 早已不含它,导出的中文和预览不是同一个字体 —— 换成同一个组件后自然一致。
+
 ## 后果
 
 - 加一个滤镜 / 花字模板 / 动效 = 在目录里加一条;界面、成片、智能体同时出现,不用三处改。
-- 文字外观只有一个 CSS 生成器,预览与成片的一致性从「靠测试对齐两份代码」变成「同一份代码」。
+- 文字外观只有一个组件(`TextLook`),预览与成片的一致性从「靠测试对齐两份代码」变成「同一份代码」。
 - 动效不新增执行管线,复杂度落在一个纯函数(烘焙)上,可测。
 - libass 回落画不出新外观:没有 Chromium 的机器导出时艺术字退化为纯色字(导出前在对话框里说明)。
 - 网络素材依赖第三方服务与钥匙;Openverse 免钥匙兜底,保证开箱能搜。

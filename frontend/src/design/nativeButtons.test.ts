@@ -89,7 +89,8 @@ const NATIVE_STOCK: Record<string, number> = {
   "features/editor/ClipAppearancePanel.tsx": 2,
   "features/editor/CurveEditor.tsx": 2,
   "features/editor/EditorView.tsx": 1,
-  "features/editor/Inspector.tsx": 9,
+  //: 9 → 8:花字模板换成 TextPresetGrid(IconButton 格子,带实际外观预览),那一排手写按钮没了。
+  "features/editor/Inspector.tsx": 8,
   "features/editor/MediaPool.tsx": 1,
   "features/editor/Monitor.tsx": 1,
   "features/editor/SequenceSettings.tsx": 2,

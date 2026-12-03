@@ -97,6 +97,9 @@ _EDIT_OPS: dict[str, tuple[type[op_args.OpArgs], Any]] = {
     # 字幕条就是一段没有素材的文本片段。它此前不在清单里,于是"给这个视频加字幕"在对话里
     # 根本做不到 —— 而那是这个应用最常被要求做的几件事之一。
     "insert_text_clip": (op_args.InsertTextClipArgs, insert_text_clip),
+    "insert_title": (op_args.InsertTitleArgs, insert_text_clip),
+    "set_text_style": (op_args.SetTextStyleArgs, patch_clip_effects),
+    "set_text_animation": (op_args.SetTextAnimationArgs, patch_clip_effects),
     #: 一整条字幕一次铺上去、一次改完文字:一条操作、一步撤销(逐条插 N 条就是 N 次撤销)。
     "generate_subtitles": (op_args.GenerateSubtitlesArgs, generate_subtitles),
     "set_clip_text": (op_args.SetClipTextArgs, set_clip_text),

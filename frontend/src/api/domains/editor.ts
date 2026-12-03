@@ -568,6 +568,9 @@ export type Lut = components["schemas"]["LutOut"];
 export type EditingCatalog = components["schemas"]["EditingCatalogOut"];
 export type LookCatalog = components["schemas"]["LookCatalogOut"];
 export type Look = components["schemas"]["LookOut"];
+export type TextCatalog = components["schemas"]["TextCatalogOut"];
+export type TextPreset = components["schemas"]["TextPresetOut"];
+export type TextAnimation = components["schemas"]["TextAnimationOut"];
 
 export function getEditingCatalog(): Promise<EditingCatalog> {
   return api<EditingCatalog>("/api/editing/catalog");

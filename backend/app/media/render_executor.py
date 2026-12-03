@@ -317,25 +317,17 @@ def _element_transform(
     prog_T = prog("T")  # geq exposes it as `T`
 
     filters: list[str] = []
-    scale_pts = tf.keyed("scale")
-    animate_scale = len(scale_pts) >= 2
-    if animate_scale:
-        s_expr = _kf_expr(scale_pts, prog_t)
-        # eval=frame re-evaluates w/h each frame; iw/ih are the cover-filled frame (WxH).
-        filters.append(f"[{in_label}]scale=w='iw*({s_expr})':h='ih*({s_expr})':eval=frame[{prefix}s]")
-    elif element_sized:
-        # element_sized(如花字 PNG):元素本就是自然尺寸,按 iw/ih 缩放,而不是套画幅尺寸。
-        filters.append(f"[{in_label}]scale=w='iw*{tf.scale:.5f}':h='ih*{tf.scale:.5f}'[{prefix}s]")
-    else:
-        scaled_w, scaled_h = max(2, _even(width * tf.scale)), max(2, _even(height * tf.scale))
-        filters.append(f"[{in_label}]scale={scaled_w}:{scaled_h}[{prefix}s]")
-    label = f"{prefix}s"
-
+    label = in_label
     op_pts = tf.keyed("opacity")
     animate_op = len(op_pts) >= 2
     rot_pts = tf.keyed("rotation")
     animate_rot = len(rot_pts) >= 2
+    scale_pts = tf.keyed("scale")
+    animate_scale = len(scale_pts) >= 2
 
+    # 透明度**先于缩放**:geq 不接受中途变尺寸的帧,而缩放打了关键帧时(scale=eval=frame)每一帧尺寸都在变 ——
+    # 缩放与透明度同时打关键帧(入场「弹出」「放大出现」就是这样)时整条链一帧都出不来。alpha 乘一个系数和重采样
+    # 可交换,先乘后缩画出来一样。
     needs_alpha = tf.opacity < 1.0 or animate_op or tf.rotation != 0 or animate_rot
     if needs_alpha:
         filters.append(f"[{label}]format=yuva420p[{prefix}a]")
@@ -350,6 +342,18 @@ def _element_transform(
     elif tf.opacity < 1.0:
         filters.append(f"[{label}]colorchannelmixer=aa={tf.opacity:.4f}[{prefix}o]")
         label = f"{prefix}o"
+
+    if animate_scale:
+        s_expr = _kf_expr(scale_pts, prog_t)
+        # eval=frame re-evaluates w/h each frame; iw/ih are the cover-filled frame (WxH).
+        filters.append(f"[{label}]scale=w='iw*({s_expr})':h='ih*({s_expr})':eval=frame[{prefix}s]")
+    elif element_sized:
+        # element_sized(如花字 PNG):元素本就是自然尺寸,按 iw/ih 缩放,而不是套画幅尺寸。
+        filters.append(f"[{label}]scale=w='iw*{tf.scale:.5f}':h='ih*{tf.scale:.5f}'[{prefix}s]")
+    else:
+        scaled_w, scaled_h = max(2, _even(width * tf.scale)), max(2, _even(height * tf.scale))
+        filters.append(f"[{label}]scale={scaled_w}:{scaled_h}[{prefix}s]")
+    label = f"{prefix}s"
 
     if tf.rotation != 0 or animate_rot:
         angle = f"(({_kf_expr(rot_pts, prog_t)})*PI/180)" if animate_rot else f"{math.radians(tf.rotation):.6f}"
@@ -623,7 +627,7 @@ def _ass_bord(st, scale: float) -> str:
 def _text_style_tags(st, scale: float = 1.0) -> list[str]:
     """花字外观标签(字号/颜色/描边/阴影/粗斜/字体),不含位置/缩放/旋转/透明度。
     scale 只用来换算描边(见 _ass_bord),缩放本身由调用方的 \\fscx 给。"""
-    tags = [f"\\fs{st.font_size * _ASS_FONTSIZE_SCALE:g}", f"\\1c{_ass_bgr(st.color)}"]
+    tags = [f"\\fs{st.font_size * _ASS_FONTSIZE_SCALE:g}", f"\\1c{_ass_bgr(st.fill_color)}"]
     if st.outer_stroke_px > 0:
         tags.append(f"{_ass_bord(st, scale)}\\3c{_ass_bgr(st.stroke_color)}")
     else:
@@ -663,7 +667,8 @@ def _text_overlay_dialogues(item: "TextOverlayItem", w: int, h: int) -> list[str
     tf, st = item.transform, item.style
     x_pts, y_pts = tf.keyed("x"), tf.keyed("y")
     s_pts, r_pts, o_pts = tf.keyed("scale"), tf.keyed("rotation"), tf.keyed("opacity")
-    text = _ass_text(item.text)
+    # 打字机在 libass 回落里只画已经出来的那几个字(占位不画的那半截 ASS 表达不了;PNG 路径是对齐的)。
+    text = _ass_text(item.text if item.shown is None else item.text[: item.shown])
 
     if not any(len(p) >= 2 for p in (x_pts, y_pts, s_pts, r_pts, o_pts)):
         cx, cy = (0.5 + tf.x * 0.5) * w, (0.5 + tf.y * 0.5) * h
@@ -2097,8 +2102,8 @@ def _rasterize_text(plan: RenderPlan, workdir: Path) -> dict | None:
                 ))
             for i, item in enumerate(plan.text_overlays):
                 result["text_overlays"].append(once(
-                    ("huazi", item.text, item.style), f"txt{i}.png",
-                    lambda item=item: tr.render_huazi(item.text, item.style),
+                    ("huazi", item.text, item.style, item.shown), f"txt{i}.png",
+                    lambda item=item: tr.render_huazi(item.text, item.style, item.shown),
                 ))
             for i, label in enumerate(plan.ai_labels):
                 result["ai_labels"].append(once(
