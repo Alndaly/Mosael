@@ -14,11 +14,15 @@ public struct MeView: View {
     @Environment(SessionStore.self) private var session
     @Environment(JobsFeed.self) private var feed
     @Environment(PushCenter.self) private var push
+    @Environment(ToastCenter.self) private var toasts
     @Environment(\.openURL) private var openURL
     /// 连电脑时此刻走的哪条路;通道断了重连会换路(回到家里的 Wi‑Fi 就又是直连),所以隔一会儿再看一眼。
     @State private var via: HostChannel.Via?
     /// 第一次读通道状态之前不把「还没连」说成「断开了」。
     @State private var readVia = false
+    /// 手动选择的连接方式;nil 表示还没读到(服务端直连没有这一层)。
+    @State private var transportPreference: HostChannel.TransportPreference?
+    @State private var switchingTransport = false
     /// 点开的那个任务(底部面板)。
     @State private var openedJob: String?
     @State private var confirmingSignOut = false
@@ -66,6 +70,7 @@ public struct MeView: View {
             .task {
                 while !Task.isCancelled {
                     via = await session.connection?.via()
+                    transportPreference = await session.connection?.transportPreference()
                     readVia = true
                     try? await Task.sleep(for: .seconds(5))
                 }
@@ -201,6 +206,35 @@ public struct MeView: View {
                     tint: status.tint
                 )
 
+                if case let .host(link) = stored.route {
+                    MeDivider()
+                    Menu {
+                        ForEach(HostChannel.TransportPreference.allCases, id: \.self) { choice in
+                            Button {
+                                Task { await switchTransport(choice) }
+                            } label: {
+                                if choice == (transportPreference ?? .automatic) {
+                                    Label(transportName(choice), systemImage: "checkmark")
+                                } else {
+                                    Text(transportName(choice))
+                                }
+                            }
+                            .disabled((choice == .direct || choice == .relay) && link.relay == nil)
+                        }
+                    } label: {
+                        MeRow(
+                            icon: "point.3.connected.trianglepath.dotted",
+                            title: String(localized: "连接方式", bundle: .module),
+                            subtitle: switchingTransport
+                                ? String(localized: "正在切换…", bundle: .module)
+                                : transportName(transportPreference ?? .automatic),
+                            chevron: true
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(switchingTransport)
+                }
+
                 if session.cloudLogin != nil {
                     MeDivider()
                     Button { showingDevices = true } label: {
@@ -235,7 +269,7 @@ public struct MeView: View {
                 }
             }
 
-            Text("同一 Wi‑Fi 优先局域网直连;不在同一网络时自动经 MosaelCloud 中转。", bundle: .module)
+            Text("同一 Wi‑Fi 优先局域网直连;不在同一网络时自动经 MosaelCloud 中转。点「连接方式」可以固定走其中一条。", bundle: .module)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, Spacing.inline)
@@ -261,6 +295,32 @@ public struct MeView: View {
         case .relay: String(localized: "经 MosaelCloud 中转", bundle: .module)
         }
         return (path, String(localized: "已连接", bundle: .module), .green)
+    }
+
+    private func transportName(_ choice: HostChannel.TransportPreference) -> String {
+        switch choice {
+        case .automatic: String(localized: "自动选择", bundle: .module)
+        case .localNetwork: String(localized: "仅局域网直连", bundle: .module)
+        case .direct: String(localized: "仅点对点直连", bundle: .module)
+        case .relay: String(localized: "仅中转", bundle: .module)
+        }
+    }
+
+    private func switchTransport(_ choice: HostChannel.TransportPreference) async {
+        guard let connection = session.connection else { return }
+        switchingTransport = true
+        defer { switchingTransport = false }
+        do {
+            try await connection.setTransportPreference(choice)
+            transportPreference = await connection.transportPreference()
+            via = await connection.via()
+            readVia = true
+        } catch {
+            transportPreference = await connection.transportPreference()
+            via = await connection.via()
+            readVia = true
+            toasts.show(error.userMessage, style: .failure)
+        }
     }
 
     // MARK: - Cloud 与设备

@@ -43,7 +43,8 @@ public final class Connection: Sendable {
                             transport: URLSessionTransport(configuration: .init(session: urlSession)),
                             middlewares: [HeadersMiddleware(token: token)])
         case let .host(link):
-            let channel = HostChannel(link: link, urlSession: urlSession)
+            let channel = HostChannel(link: link, urlSession: urlSession,
+                                      preference: HostChannel.savedTransportPreference(for: link.hostPublicKey))
             self.channel = channel
             //: 通道里的请求只认路径;这个根地址只是给生成的客户端拼路径用,不会被真的访问。
             client = Client(serverURL: URL(string: "https://remote.mosael.invalid")!, configuration: configuration,
@@ -65,6 +66,17 @@ public final class Connection: Sendable {
     /// 连电脑时此刻走的是哪条路;直连服务器、或通道还没连上是 nil。
     public func via() async -> HostChannel.Via? {
         await channel?.via
+    }
+
+    /// 手动连接方式;直连服务器没有这一层。
+    public func transportPreference() async -> HostChannel.TransportPreference? {
+        await channel?.transportPreference
+    }
+
+    /// 切到另一条路并立刻握手;失败时 `HostChannel` 会回到原来的方式。
+    public func setTransportPreference(_ preference: HostChannel.TransportPreference) async throws {
+        guard let channel else { return }
+        try await channel.setTransportPreference(preference)
     }
 
     /// GET 一条接口、交回原始字节(素材的缩略图 / 预览)。

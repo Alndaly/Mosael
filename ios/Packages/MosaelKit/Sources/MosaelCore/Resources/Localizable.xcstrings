@@ -2,6 +2,36 @@
   "sourceLanguage": "zh-Hans",
   "version": "1.0",
   "strings": {
+    "点对点直连要先登录 MosaelCloud:Cloud 只负责替两端交换一次地址,不转发内容": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct connection requires MosaelCloud sign-in. Cloud only exchanges addresses once; it does not relay content."
+          }
+        }
+      }
+    },
+    "这次没有打通点对点直连。确认两端都在线;不行就换回「自动选择」或「仅中转」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't establish a direct connection this time. Make sure both sides are online, or switch back to Automatic or Relay only."
+          }
+        }
+      }
+    },
+    "这台电脑没有 MosaelCloud 中转,换回「自动选择」或「仅局域网」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This computer has no MosaelCloud relay. Switch back to Automatic or LAN only."
+          }
+        }
+      }
+    },
     "收到的数据不完整或版本不一致。把手机 App 和电脑端都更新到最新版,再试一次。": {
       "localizations": {
         "en": {

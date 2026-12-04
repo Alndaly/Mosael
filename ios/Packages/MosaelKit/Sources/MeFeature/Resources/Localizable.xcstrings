@@ -2,6 +2,66 @@
   "sourceLanguage": "zh-Hans",
   "version": "1.0",
   "strings": {
+    "连接方式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection type"
+          }
+        }
+      }
+    },
+    "正在切换…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching…"
+          }
+        }
+      }
+    },
+    "自动选择": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic"
+          }
+        }
+      }
+    },
+    "仅局域网直连": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAN only"
+          }
+        }
+      }
+    },
+    "仅点对点直连": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct only"
+          }
+        }
+      }
+    },
+    "仅中转": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay only"
+          }
+        }
+      }
+    },
     "工作区": {
       "localizations": {
         "en": {

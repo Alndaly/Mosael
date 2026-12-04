@@ -53,6 +53,16 @@ public actor HostChannel {
         }
     }
 
+    /// 用户选的连接方式。`automatic` 是原来的行为:局域网和打洞一起试,打不通再走中转;
+    /// 其余三种是手动指定一条路,失败就报错,不再悄悄换路。
+    public enum TransportPreference: String, Codable, Sendable, CaseIterable {
+        case automatic
+        case localNetwork
+        /// 经 Cloud 只交换一次地址,之后走 UDP 打洞 + QUIC,不经过中转转发。
+        case direct
+        case relay
+    }
+
     /// 此刻走的是哪条路(「我的」页上写给人看)。
     public enum Via: Sendable, Equatable {
         case localNetwork
@@ -83,6 +93,12 @@ public actor HostChannel {
         case notOnLocalNetwork
         /// 局域网里找到了电脑,但它不认这部手机(二维码过期 / 用过了,或这部手机已被撤销),又没有中转可退。
         case notRecognized
+        /// 手动选了「点对点」,但这台电脑没有 Cloud 中转,没法交换打洞地址。
+        case directNeedsCloud
+        /// 手动选了「点对点」,两边都在线但这次没打通。
+        case directUnavailable
+        /// 手动选了「中转」,但这台电脑是扫码加的 / 没登录 Cloud,没有中转可走。
+        case relayUnavailable
 
         init(closeCode: Int) {
             switch closeCode {
@@ -119,6 +135,12 @@ public actor HostChannel {
                 String(localized: "找不到这台电脑:确认手机和它在同一个 Wi‑Fi,并且它开着「允许我的其他设备连接」", bundle: .module)
             case .notRecognized:
                 String(localized: "电脑没有认出这部手机:二维码过期了,或者这部手机已被撤销。在电脑上重新显示二维码再扫一次", bundle: .module)
+            case .directNeedsCloud:
+                String(localized: "点对点直连要先登录 MosaelCloud:Cloud 只负责替两端交换一次地址,不转发内容", bundle: .module)
+            case .directUnavailable:
+                String(localized: "这次没有打通点对点直连。确认两端都在线;不行就换回「自动选择」或「仅中转」", bundle: .module)
+            case .relayUnavailable:
+                String(localized: "这台电脑没有 MosaelCloud 中转,换回「自动选择」或「仅局域网」", bundle: .module)
             }
         }
     }
@@ -136,6 +158,7 @@ public actor HostChannel {
 
     public let link: Link
     private let urlSession: URLSession
+    private var preference: TransportPreference
     private var pipe: (any MessagePipe)?
     private var transport: Noise.Transport?
     private var connecting: Task<Void, Error>?
@@ -158,9 +181,45 @@ public actor HostChannel {
         }
     }
 
-    public init(link: Link, urlSession: URLSession = .shared) {
+    public init(link: Link, urlSession: URLSession = .shared,
+                preference: TransportPreference = .automatic) {
         self.link = link
         self.urlSession = urlSession
+        self.preference = preference
+    }
+
+    /// 用户选的连接方式(「我的」页的菜单读它)。
+    public var transportPreference: TransportPreference { preference }
+
+    /// 切换后立刻按新方式连一次;成功才记住这次选择,失败回到原来的方式并把错误交给调用方。
+    /// 这样选「仅局域网」而当前不在同一个网时,不会把用户永久锁在一个连不上的配置里。
+    public func setTransportPreference(_ next: TransportPreference) async throws {
+        guard next != preference else { return }
+        let previous = preference
+        preference = next
+        close()
+        do {
+            try await connect()
+            Self.saveTransportPreference(next, for: link.hostPublicKey)
+        } catch {
+            preference = previous
+            throw error
+        }
+    }
+
+    /// 连接方式是「这台手机连着这台电脑」的偏好,按主机公钥存在本机;不写进 Keychain 里的登录会话。
+    public static func savedTransportPreference(for hostPublicKey: String) -> TransportPreference {
+        guard let raw = UserDefaults.standard.string(forKey: preferenceKey(hostPublicKey)),
+              let value = TransportPreference(rawValue: raw) else { return .automatic }
+        return value
+    }
+
+    private static func saveTransportPreference(_ preference: TransportPreference, for hostPublicKey: String) {
+        UserDefaults.standard.set(preference.rawValue, forKey: preferenceKey(hostPublicKey))
+    }
+
+    private static func preferenceKey(_ hostPublicKey: String) -> String {
+        "mosael.host.transport.\(hostPublicKey)"
     }
 
     // MARK: - 请求
@@ -249,18 +308,41 @@ public actor HostChannel {
         guard let hostKey = Data(base64URL: link.hostPublicKey) else { throw Failure.protocolViolation }
         let handshake = Handshake(deviceKey: Noise.KeyPair(privateKey: link.devicePrivateKey), hostKey: hostKey,
                                   hello: Hello(name: link.deviceName, pair: pairSecret))
-        let direct = await Self.openDirect(link: link, handshake: handshake, urlSession: urlSession)
-        if case let .connected(pipe, transport, via) = direct {
-            established(pipe, transport, via: via)
-            return
+        switch preference {
+        case .automatic:
+            let direct = await Self.openDirect(link: link, handshake: handshake, urlSession: urlSession)
+            if establish(direct) { return }
+            //: 直连的路上电脑不认这把公钥:经 Cloud 选中的电脑第一次连接正是这样(直连从不弹「允许」),退到中转去问;
+            //: 没有中转的(扫码加的),就是二维码失效或已被撤销。
+            guard let relay = link.relay else {
+                throw direct.isRefused ? Failure.notRecognized : Failure.notOnLocalNetwork
+            }
+            let (pipe, transport) = try await Self.openRelay(relay, handshake: handshake, urlSession: urlSession, onPairing: onPairing)
+            established(pipe, transport, via: .relay)
+
+        case .localNetwork:
+            let local = await Self.openLocal(link: link, handshake: handshake, urlSession: urlSession)
+            if establish(local) { return }
+            throw local.isRefused ? Failure.notRecognized : Failure.notOnLocalNetwork
+
+        case .direct:
+            guard let relay = link.relay else { throw Failure.directNeedsCloud }
+            let punched = await HolePunch.open(relay, handshake: handshake, within: Self.punchBudget)
+            if establish(punched) { return }
+            throw punched.isRefused ? Failure.notRecognized : Failure.directUnavailable
+
+        case .relay:
+            guard let relay = link.relay else { throw Failure.relayUnavailable }
+            let (pipe, transport) = try await Self.openRelay(relay, handshake: handshake, urlSession: urlSession, onPairing: onPairing)
+            established(pipe, transport, via: .relay)
         }
-        //: 直连的路上电脑不认这把公钥:经 Cloud 选中的电脑第一次连接正是这样(直连从不弹「允许」),退到中转去问;
-        //: 没有中转的(扫码加的),就是二维码失效或已被撤销。
-        guard let relay = link.relay else {
-            throw direct.isRefused ? Failure.notRecognized : Failure.notOnLocalNetwork
-        }
-        let (pipe, transport) = try await Self.openRelay(relay, handshake: handshake, urlSession: urlSession, onPairing: onPairing)
-        established(pipe, transport, via: .relay)
+    }
+
+    /// 把一条直连尝试的结果接上;没接上就交给调用方决定报哪个错。
+    private func establish(_ outcome: DirectOutcome) -> Bool {
+        guard case let .connected(pipe, transport, via) = outcome else { return false }
+        established(pipe, transport, via: via)
+        return true
     }
 
     private func established(_ pipe: any MessagePipe, _ transport: Noise.Transport, via: Via) {
