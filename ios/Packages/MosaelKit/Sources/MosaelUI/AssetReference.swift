@@ -162,6 +162,8 @@ public struct FullscreenVideoPlayer: View {
     @State private var playing = true
     @State private var progress: Double = 0
     @State private var duration: Double = 0
+    /// 刚 seek 到的位置。播放器把旧时间再报回来时先忽略,等它真的落到附近,进度条才不会闪回去。
+    @State private var seekTarget: Double?
     @State private var timeObserver: Any?
     @State private var edgeDrag: CGFloat = 0
     @State private var controlsVisible = true
@@ -220,6 +222,7 @@ public struct FullscreenVideoPlayer: View {
         .onDisappear { stop() }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime, object: player.currentItem)) { _ in
             playing = false
+            seekTarget = nil
             progress = duration
             showControls()
         }
@@ -294,7 +297,16 @@ public struct FullscreenVideoPlayer: View {
             queue: .main
         ) { time in
             MainActor.assumeIsolated {
-                if time.seconds.isFinite { progress = max(0, time.seconds) }
+                if time.seconds.isFinite {
+                    if let target = seekTarget {
+                        if abs(time.seconds - target) <= 0.6 {
+                            seekTarget = nil
+                            progress = max(0, time.seconds)
+                        }
+                    } else {
+                        progress = max(0, time.seconds)
+                    }
+                }
                 if let item = player.currentItem, item.duration.seconds.isFinite {
                     duration = max(0, item.duration.seconds)
                 }
@@ -343,32 +355,29 @@ public struct FullscreenVideoPlayer: View {
             return
         }
         if isFinished {
-            player.seek(to: .zero)
-            progress = 0
+            seek(to: 0, tolerance: 0.25)
         }
         player.play()
         playing = true
         scheduleHide()
     }
 
-    private func seek(to seconds: Double) {
+    private func seek(to seconds: Double, tolerance: Double = 0) {
         let target = min(max(seconds, 0), duration > 0 ? duration : max(seconds, 0))
         progress = target
+        seekTarget = target
+        let slack = CMTime(seconds: tolerance, preferredTimescale: 600)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero)
+                    toleranceBefore: slack, toleranceAfter: slack)
     }
 
     private func skip(by seconds: Double) {
         //: 以播放器**此刻的真实时间**为基准,不用 0.25 秒抽样出来的 `progress`:
         //: 抽样还没跑到(或暂停时被 seek 改过)会让快退 / 快进都落回同一个旧位置,看起来像按钮没反应。
         let now = player.currentTime().seconds
-        let base = now.isFinite ? now : progress
-        let target = min(max(base + seconds, 0), duration > 0 ? duration : max(base + seconds, 0))
-        progress = target
+        let base = seekTarget ?? (now.isFinite ? now : progress)
         //: 压缩视频要精确到某一帧时,零容差可能等很久;给四分之一秒容差,跳转立即生效。
-        let tolerance = CMTime(seconds: 0.25, preferredTimescale: 600)
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
-                    toleranceBefore: tolerance, toleranceAfter: tolerance)
+        seek(to: base + seconds, tolerance: 0.25)
         showControls()
     }
 
@@ -459,6 +468,8 @@ public struct FullscreenAudioPlayer: View {
     @State private var playing = true
     @State private var progress: Double = 0
     @State private var duration: Double = 0
+    /// 和视频同一份:seek 落地前先忽略播放器报回来的旧时间。
+    @State private var seekTarget: Double?
     @State private var timeObserver: Any?
 
     public init(url: URL, title: String) {
@@ -517,6 +528,7 @@ public struct FullscreenAudioPlayer: View {
         .onDisappear { stop() }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime, object: player.currentItem)) { _ in
             playing = false
+            seekTarget = nil
             progress = duration
         }
         .accessibilityAction(.escape) { dismiss() }
@@ -588,7 +600,16 @@ public struct FullscreenAudioPlayer: View {
             queue: .main
         ) { time in
             MainActor.assumeIsolated {
-                if time.seconds.isFinite { progress = max(0, time.seconds) }
+                if time.seconds.isFinite {
+                    if let target = seekTarget {
+                        if abs(time.seconds - target) <= 0.6 {
+                            seekTarget = nil
+                            progress = max(0, time.seconds)
+                        }
+                    } else {
+                        progress = max(0, time.seconds)
+                    }
+                }
                 if let item = player.currentItem, item.duration.seconds.isFinite {
                     duration = max(0, item.duration.seconds)
                 }
@@ -609,29 +630,26 @@ public struct FullscreenAudioPlayer: View {
             return
         }
         if isFinished {
-            player.seek(to: .zero)
-            progress = 0
+            seek(to: 0, tolerance: 0.25)
         }
         player.play()
         playing = true
     }
 
-    private func seek(to seconds: Double) {
+    private func seek(to seconds: Double, tolerance: Double = 0) {
         let target = min(max(seconds, 0), duration > 0 ? duration : max(seconds, 0))
         progress = target
+        seekTarget = target
+        let slack = CMTime(seconds: tolerance, preferredTimescale: 600)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero)
+                    toleranceBefore: slack, toleranceAfter: slack)
     }
 
     private func skip(by seconds: Double) {
         //: 和视频同一份修法:相对跳转以播放器真实时间为准,并给压缩音频一点定位容差。
         let now = player.currentTime().seconds
-        let base = now.isFinite ? now : progress
-        let target = min(max(base + seconds, 0), duration > 0 ? duration : max(base + seconds, 0))
-        progress = target
-        let tolerance = CMTime(seconds: 0.25, preferredTimescale: 600)
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
-                    toleranceBefore: tolerance, toleranceAfter: tolerance)
+        let base = seekTarget ?? (now.isFinite ? now : progress)
+        seek(to: base + seconds, tolerance: 0.25)
     }
 }
 
