@@ -203,6 +203,8 @@ public actor HostChannel {
             Self.saveTransportPreference(next, for: link.hostPublicKey)
         } catch {
             preference = previous
+            //: 新路没通,回到原来的路重连一次 —— 用户切错选项时不该连原来好好的连接也断着。
+            try? await connect()
             throw error
         }
     }
