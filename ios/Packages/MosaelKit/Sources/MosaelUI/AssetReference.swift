@@ -3,6 +3,9 @@ import AVKit
 import Combine
 import MosaelCore
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// 助手正文里的 `![说明](mosael-asset:<id>)`:先认素材种类,再画图 / 视频 / 音频。
 ///
@@ -173,8 +176,9 @@ public struct FullscreenVideoPlayer: View {
     public var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            VideoPlayer(player: player)
-                .allowsHitTesting(false)
+            //: 不用 `VideoPlayer`:它会自带一层系统控制,和下面这套自定义进度 / 快进按钮叠在一起,
+            //: 那层系统控制收不到手势时,自定义按钮也一起像「点不了」。这里只铺 AVPlayerLayer,控制全归我们。
+            playerSurface
                 .ignoresSafeArea()
 
             if duration == 0 {
@@ -220,6 +224,17 @@ public struct FullscreenVideoPlayer: View {
             showControls()
         }
         .accessibilityAction(.escape) { dismiss() }
+    }
+
+    @ViewBuilder
+    private var playerSurface: some View {
+        #if canImport(UIKit)
+        PlayerSurface(player: player)
+            .allowsHitTesting(false)
+        #else
+        VideoPlayer(player: player)
+            .allowsHitTesting(false)
+        #endif
     }
 
     private var topBar: some View {
@@ -619,3 +634,35 @@ public struct FullscreenAudioPlayer: View {
                     toleranceBefore: tolerance, toleranceAfter: tolerance)
     }
 }
+
+
+#if canImport(UIKit)
+/// 只负责画 `AVPlayerLayer`;播放 / 暂停 / 进度全由上面的 SwiftUI 控制条驱动,不夹带系统控制层。
+private struct PlayerSurface: UIViewRepresentable {
+    let player: AVPlayer
+
+    func makeUIView(context: Context) -> PlayerLayerView {
+        let view = PlayerLayerView()
+        view.player = player
+        return view
+    }
+
+    func updateUIView(_ view: PlayerLayerView, context: Context) {
+        view.player = player
+    }
+}
+
+private final class PlayerLayerView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+
+    var player: AVPlayer? {
+        get { playerLayer.player }
+        set {
+            playerLayer.player = newValue
+            playerLayer.videoGravity = .resizeAspect
+        }
+    }
+}
+#endif
