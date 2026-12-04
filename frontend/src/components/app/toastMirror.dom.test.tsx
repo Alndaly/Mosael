@@ -70,6 +70,9 @@ beforeEach(() => {
 
 afterEach(async () => {
   act(() => void toast.dismiss());
+  //: 等提示条真的卸载再拆环境。sonner 的自动关闭定时器挂在 toast 的 effect 上；只 dismiss 就 cleanup，
+  //: 定时器可能在 jsdom 已经拆掉之后才触发，Vitest 会把它记成 `window is not defined` 的 unhandled error。
+  await waitFor(() => expect(document.querySelector("[data-sonner-toast]")).toBeNull(), { timeout: 2000 });
   cleanup();
   await settleNativeViewAside();
   resetNativeViewAside();
