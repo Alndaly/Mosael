@@ -1,0 +1,83 @@
+---
+title: Mobile
+description: Install Mosael on iPhone, connect to your computer through MosaelCloud, a QR code or a server address, and browse works, chats, media and boards.
+seo_title: Mosael Mobile: connect your iPhone to your own computer
+keywords: Mosael iOS, Mosael iPhone, TestFlight, connect computer, LAN direct, MosaelCloud relay
+order: 4
+updated: 2026-12-04
+version: 2.12.0
+---
+
+The Mosael iPhone app is distributed through **TestFlight**. It does not copy your data to a cloud account: it opens an encrypted channel to your own computer or team server, so you can browse works, continue a conversation, and view media and boards while the computer remains the home of the workspace and its data.
+
+> Mobile and desktop share one workspace, one media library and one conversation. A change made on the phone is there when you open the desktop app; media uploaded on the desktop is discovered by the phone library automatically.
+
+## Install
+
+1. Accept the TestFlight invitation and install Mosael.
+2. iOS 26 or later is required.
+3. The first launch opens the connection screen.
+
+## Connect to your computer
+
+### MosaelCloud account
+
+Recommended. Sign in with the same MosaelCloud account as the computer, choose the computer, and tap **Allow** once on the computer for the first connection.
+
+- On the same Wi‑Fi, Mosael prefers a LAN connection and does not relay through Cloud.
+- On another network, it tries a direct hole-punched connection first and falls back to the MosaelCloud relay.
+- On the computer, turn on **Allow my other devices to connect** under **Settings → Connect phone**.
+
+### Scan a QR code
+
+This works without a Cloud account and is intended for one local network. On the computer open **Settings → Connect phone → Show QR code** and scan it with the phone camera. The code carries the computer's public key, LAN address and a one-time secret, so you do not need to tap **Allow** afterwards.
+
+### Server address
+
+For a team server, choose **Enter a server address**, enter the backend URL, and sign in with the account on that server.
+
+## Choose a connection path manually
+
+After connecting, open **Me → Connection → Connection path**:
+
+| Path | When to use it |
+| --- | --- |
+| Automatic | Default. Tries LAN and hole punching together, then falls back to the relay |
+| LAN only | The phone and computer are definitely on the same Wi‑Fi / tailnet |
+| Direct only | Different networks, but both sides should connect directly without relaying content |
+| Relay only | Direct connections fail, or you only want MosaelCloud relay |
+
+Switching verifies the selected path immediately; the choice is remembered only after it succeeds. On failure Mosael returns to the previous path and reconnects there, so the phone is not locked into a configuration that cannot connect. Computers added by QR code, or without a Cloud relay, can only use Automatic or LAN only.
+
+## The four tabs
+
+- **Create**: works, running generation jobs and audio results; tap **Create** to enter a prompt, choose a model and reference images.
+- **Chat**: continue conversations from the desktop, with search, streamed replies, the process timeline, confirmation cards and dictation.
+- **Library**: media from every workspace, with full-screen image / video / audio preview, upload, and import from the system share sheet.
+- **Me**: account, workspace, connection status, Cloud, language, notifications, tasks and sign-out.
+
+## Preview and playback
+
+- Tap an image for the full-screen gallery: swipe between images, pinch to zoom, double-tap to zoom in, and save the original to Photos.
+- Video uses Mosael's own controls: 10-second rewind / forward, scrubbing, play / pause. Social UI baked into a screen recording (likes, comments, and so on) is video content, not an interactive Mosael control.
+- Audio has a full-screen player with relative seeking.
+
+## Share extension, notifications and Live Activities
+
+- Choose Mosael from the system share sheet to send a link, image, video or file to the media library.
+- When the connected computer is signed in to MosaelCloud, finished or failed jobs and pending confirmation cards can send notifications; Live Activities update while the app is in the background.
+- Notification permission is managed in System Settings; denying it does not affect connecting or running jobs.
+
+## Known limits
+
+- Publishing, the browser pool, the ComfyUI workbench and other desktop work still run on the computer. The phone views, chats and performs lightweight actions.
+- Some settings (local engines, plugin installation, shared folders and deployment administration) are desktop-only.
+- If the phone and computer expose different API versions, Mosael asks you to update both and retry. Updating only one side and reconnecting repeatedly will not help.
+- LAN connections need local-network permission; allow it on first use.
+
+## If it will not connect
+
+1. Make sure Mosael is open on the computer and **Allow my other devices to connect** is on.
+2. If the same Wi‑Fi still fails, switch **Connection path** to **Automatic** or **Relay only** and retry.
+3. If a QR connection fails, show a fresh QR code on the computer; the old one may have expired.
+4. Still failing: check the connection status on the **Me** tab, and update both the computer and the phone to the latest version.

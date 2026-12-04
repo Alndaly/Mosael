@@ -1,5 +1,21 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.12.0": {
+    zh: [
+      "**Mosael iPhone 客户端首次发布。** 通过 TestFlight 分发，账号先于电脑，支持 MosaelCloud、扫码与服务器地址；同一 Wi‑Fi 优先局域网直连，不在同一网络时先打洞、再走 Cloud 中转。",
+      "**连接路径可以手动固定。** 「我的 → 连接 → 连接路径」可在自动 / 仅局域网 / 仅点对点 / 仅中转之间切换；切换立即验证，失败恢复原连接。",
+      "**移动端工作流补齐。** 四个分区、逐字流式对话、过程时间线、确认卡、素材全屏预览、相册式图片查看、分享扩展、推送与实时活动；视频支持左右 10 秒快退 / 快进和拖动进度。",
+      "**剪辑与素材继续加厚。** 32 个分类滤镜、15 个艺术字模板与 20 个动效；字幕可放在任意位置，剪口去爆音、导出自检、字幕安全区；网络素材搜索与导入补齐。",
+      "**智能体插话与工具按需发送。** 只有模型真正读到插话才切段，pending steer 可撤回；移动端继续电脑对话时按工作台继承工具，ComfyUI 工作流工具按需出现。",
+    ],
+    en: [
+      "**The Mosael iPhone app is here.** Distributed through TestFlight, account-first, with MosaelCloud, QR code and server-address connections; the same Wi‑Fi prefers a LAN connection, while other networks try hole punching before falling back to the Cloud relay.",
+      "**Connection paths can be pinned.** Me → Connection → Connection path switches between Automatic, LAN only, Direct only and Relay only. A switch is verified immediately and failure restores the previous connection.",
+      "**The mobile workflow is complete.** Four tabs, streamed replies, the process timeline, confirmation cards, full-screen media, a photo-style image viewer, the share extension, notifications and Live Activities; video supports 10-second rewind / forward and scrubbing.",
+      "**Editing and media keep growing.** 32 categorized filters, 15 artistic-text templates and 20 entrance / exit / loop effects; subtitles anywhere on frame, cut de-click, export self-check and subtitle safe areas; stock-media search and import.",
+      "**Steering at the model boundary and on-demand tools.** An answer splits only when the model actually consumes a steer, and pending steers can be withdrawn; continuing a desktop conversation on the phone inherits the right toolset, with ComfyUI workflow tools loaded on demand.",
+    ],
+  },
   "v2.11.0": {
     zh: [
       "**MosaelCloud 接入 RTX 5080 官方 Workflow。** 新增 Qwen Image 2.1 Turbo、Krea2 Turbo 与 MiniMax Music 3；5080 使用独立清单，只包含这台机器实际能跑的节点和模型。",

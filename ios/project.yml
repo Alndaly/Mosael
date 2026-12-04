@@ -13,8 +13,8 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "3"
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
 packages:
   MosaelKit:
@@ -54,7 +54,11 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Mosael
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [en, zh-Hans]
+        #: 只用系统的 HTTPS / 端到端加密,不包含自研密码学;TestFlight 不再每次卡在出口合规问题。
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSSupportsLiveActivities: true
@@ -94,6 +98,8 @@ targets:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: Mosael
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [en, zh-Hans]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
