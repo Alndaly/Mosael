@@ -328,7 +328,7 @@ public struct FullscreenVideoPlayer: View {
         hideTask?.cancel()
         guard playing else { return }
         hideTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(3.5))
+            try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled, playing else { return }
             withAnimation(.easeInOut(duration: 0.2)) { controlsVisible = false }
         }

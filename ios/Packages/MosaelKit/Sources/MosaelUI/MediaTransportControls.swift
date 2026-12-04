@@ -77,7 +77,10 @@ struct MediaTransportControls: View {
             Image(systemName: symbol)
                 .font(.system(size: playDiameter * 0.28, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
+                //: 图标看起来只有 17pt,可点击区域给到 60×60:视频底部常压着画面里的社交 UI,
+                //: 40 出头的小圆点很难一下点中。用透明的外框扩大命中区,图标本身大小不变。
+                .frame(width: 60, height: 60)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(seconds < 0 ? "后退 \(Int(-seconds)) 秒" : "前进 \(Int(seconds)) 秒", bundle: .module))
