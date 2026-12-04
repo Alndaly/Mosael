@@ -253,6 +253,8 @@ struct ConversationView: View {
     @State private var isAtBottom = true
     /// 自己发消息时强制回到最新一次;用户往上翻时的流式输出不碰它。
     @State private var scrollToLatestRequest = 0
+    /// 进入会话后的第一次贴底不要动画:加载历史时逐条插入会触发多次贴底,动画看起来像「页面自己滑了一下」。
+    @State private var initialScrollDone = false
     /// 过程 / 步骤的展开状态放在这一层:消息列表用的是 `LazyVStack`,行被回收时
     /// 不能把用户刚点开的东西又收回去。
     @State private var expansion = ChatExpansion()
@@ -321,17 +323,19 @@ struct ConversationView: View {
                 }
             }
             .onChange(of: chat.transcript.count) { _, _ in
-                if followsBottom, !userScrolling { scrollToEnd(proxy) }
+                if followsBottom, !userScrolling { scrollToEnd(proxy, animated: initialScrollDone) }
             }
             .onChange(of: chat.live) { _, _ in
                 if followsBottom, !userScrolling { scrollToEnd(proxy, animated: false) }
             }
             .onChange(of: confirmations.cards.count) { _, _ in
-                if followsBottom, !userScrolling { scrollToEnd(proxy, animated: true) }
+                if followsBottom, !userScrolling { scrollToEnd(proxy, animated: initialScrollDone) }
             }
             .onChange(of: scrollToLatestRequest) { _, _ in
                 followsBottom = true
-                scrollToEnd(proxy, animated: true)
+                //: 进会话的第一次请求(历史刚加载完)直接落到底;之后的发送 / 键盘才用动画。
+                scrollToEnd(proxy, animated: initialScrollDone)
+                initialScrollDone = true
             }
             .onChange(of: typing) { _, focused in
                 //: 键盘弹起会把 ScrollView 和输入面板一起顶高;等键盘动画走完再贴底,
