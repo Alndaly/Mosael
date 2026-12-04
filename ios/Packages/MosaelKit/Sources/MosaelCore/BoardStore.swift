@@ -35,6 +35,16 @@ public struct BoardDocument: Identifiable, Sendable {
 public struct BoardCanvas: Decodable, Sendable {
     public let items: [BoardCanvasItem]
     public let edges: [BoardCanvasEdge]
+    /// 画布上的书签 / 章节标记。老画布没有这一项;只读画布有就画出来。
+    public let markers: [BoardMarker]?
+}
+
+public struct BoardMarker: Identifiable, Decodable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public let x: Double
+    public let y: Double
+    public let shortcut: String?
 }
 
 public struct BoardCanvasItem: Identifiable, Decodable, Hashable, Sendable {
