@@ -224,7 +224,7 @@ public struct MeView: View {
                     } label: {
                         MeRow(
                             icon: "point.3.connected.trianglepath.dotted",
-                            title: String(localized: "连接方式", bundle: .module),
+                            title: String(localized: "连接路径", bundle: .module),
                             subtitle: switchingTransport
                                 ? String(localized: "正在切换…", bundle: .module)
                                 : transportName(transportPreference ?? .automatic),
@@ -269,7 +269,7 @@ public struct MeView: View {
                 }
             }
 
-            Text("同一 Wi‑Fi 优先局域网直连;不在同一网络时自动经 MosaelCloud 中转。点「连接方式」可以固定走其中一条。", bundle: .module)
+            Text("同一 Wi‑Fi 优先局域网直连;不在同一网络时自动经 MosaelCloud 中转。点「连接路径」可以固定走其中一条。", bundle: .module)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, Spacing.inline)

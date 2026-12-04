@@ -2,12 +2,12 @@
   "sourceLanguage": "zh-Hans",
   "version": "1.0",
   "strings": {
-    "连接方式": {
+    "连接路径": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connection type"
+            "value": "Connection path"
           }
         }
       }
