@@ -254,6 +254,7 @@ private struct BoardCanvasView: View {
                 if zoomOrigin == nil { zoomOrigin = scale }
                 let base = zoomOrigin ?? scale
                 scale = min(2.5, max(0.12, base * value))
+                scale = min(2.5, max(0.04, base * value))
             }
             .onEnded { _ in zoomOrigin = nil }
     }
@@ -265,6 +266,7 @@ private struct BoardCanvasView: View {
         let next = min(
             1,
             max(0.12, min(
+            max(0.04, min(
                 (size.width - Spacing.section * 2) / contentWidth,
                 (size.height - Spacing.section * 2) / contentHeight
             ))
