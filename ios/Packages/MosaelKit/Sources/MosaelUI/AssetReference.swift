@@ -344,7 +344,16 @@ public struct FullscreenVideoPlayer: View {
     }
 
     private func skip(by seconds: Double) {
-        seek(to: progress + seconds)
+        //: 以播放器**此刻的真实时间**为基准,不用 0.25 秒抽样出来的 `progress`:
+        //: 抽样还没跑到(或暂停时被 seek 改过)会让快退 / 快进都落回同一个旧位置,看起来像按钮没反应。
+        let now = player.currentTime().seconds
+        let base = now.isFinite ? now : progress
+        let target = min(max(base + seconds, 0), duration > 0 ? duration : max(base + seconds, 0))
+        progress = target
+        //: 压缩视频要精确到某一帧时,零容差可能等很久;给四分之一秒容差,跳转立即生效。
+        let tolerance = CMTime(seconds: 0.25, preferredTimescale: 600)
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                    toleranceBefore: tolerance, toleranceAfter: tolerance)
         showControls()
     }
 
@@ -600,6 +609,13 @@ public struct FullscreenAudioPlayer: View {
     }
 
     private func skip(by seconds: Double) {
-        seek(to: progress + seconds)
+        //: 和视频同一份修法:相对跳转以播放器真实时间为准,并给压缩音频一点定位容差。
+        let now = player.currentTime().seconds
+        let base = now.isFinite ? now : progress
+        let target = min(max(base + seconds, 0), duration > 0 ? duration : max(base + seconds, 0))
+        progress = target
+        let tolerance = CMTime(seconds: 0.25, preferredTimescale: 600)
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                    toleranceBefore: tolerance, toleranceAfter: tolerance)
     }
 }
