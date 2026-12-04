@@ -102,6 +102,10 @@ ON_DEMAND_TOOLS = frozenset({"plugin_tools", "run_plugin_tool"})
 #: 改这组前缀时 sidecar/src/tools.ts 的 `ON_DEMAND_PREFIXES` 必须一起改。
 ON_DEMAND_TOOL_PREFIXES = ("computer_", "browser_")
 
+#: 一轮最多发多少个**插件**工具的完整定义。一个连接可能报上百个工具;它们默认经能力目录搜到再执行,
+#: 真被这一轮用上的才进工具表。超过上限的不静默丢弃:在能力目录里仍搜得到,并计入未暴露数量。
+MAX_EXPOSED_PLUGIN_TOOLS = 12
+
 
 @dataclass(frozen=True)
 class Turn:
@@ -247,6 +251,10 @@ def _plugin_tools(
         if turn is not None and _on_demand(tool, kit) and not _wanted(tool, name, turn):
             unlisted[tool["instance_name"]] = unlisted.get(tool["instance_name"], 0) + 1
             continue
+        # 一个连接可能报上百个工具。进工具表的完整定义有上限:超出的仍在能力目录里,模型先搜再调。
+        if turn is not None and len(specs) >= MAX_EXPOSED_PLUGIN_TOOLS:
+            unlisted[tool["instance_name"]] = unlisted.get(tool["instance_name"], 0) + 1
+            continue
         parameters, omitted = agent_parameters(tool["input_schema"] or {"type": "object", "properties": {}})
         # 有后果的插件工具(花钱、对外、在本机跑代码,见 domain/effects)调用时先开一张卡 ——
         # 和内置的确认类工具同一个标记、同一条等待协议(sidecar 据此阻塞轮询,见 _CONFIRMATION_PROTOCOL)。
@@ -340,21 +348,11 @@ def session_kits(db: Any, session_id: str) -> frozenset[str] | None:
     return frozenset(kits)
 
 
-def agent_tool_specs(db: Any, user_id: str | None = None, session: Any = None) -> list[ToolSpec]:
-    """同一份清单,不经 HTTP —— 上下文水位要按它算「工具定义占了多少」。
-
-    分成两个函数而不是让水位那边再列一遍:第二份清单会漂移,而漂移后的水位仍然看起来像
-    测量结果(这条路由的文档注释里记着上一次漂移的代价:子智能体静默少了十九个工具)。
-
-    `session`:这一轮属于哪段对话。按它认出这一轮在哪说的(places.turn_place),挑工具的那几份(`kits_for`);再按这段对话
-    挑只在用得上时才发的插件工具(`Turn`)。这一轮有没发的,`ON_DEMAND_TOOLS` 跟着发,`plugin_tools` 的说明里点出是哪几个连接的;
-    一个没发的都没有就不发那两个。没有对话的调用方(MCP 直连、界面拉工具清单)给 None —— 全给。
-    """
+def _builtin_specs(db: Any, user_id: str | None, kits: frozenset[str] | None) -> list[ToolSpec]:
+    """内置工具的完整定义,按这一轮的 kit 与这个人接到的能力裁。插件工具不在这里。"""
     tools = catalog.definitions()
     provided = _provided_capabilities(db, user_id)
-    turn = turn_of(db, session) if session is not None else None
-    kits = session_kits(db, session.id) if session is not None else None
-    specs = [
+    return [
         ToolSpec(
             name=tool.name,
             description=_describe(tool.description, tool.effect == "confirms", tool.awaits_answer),
@@ -369,6 +367,33 @@ def agent_tool_specs(db: Any, user_id: str | None = None, session: Any = None) -
         if (provided is None or tool.needs in provided)
         and (kits is None or tool.kit in (None, *kits))
     ]
+
+
+def all_agent_tool_specs(db: Any, user_id: str | None = None, session: Any = None) -> list[ToolSpec]:
+    """这个人在这一处**够得着的全部**工具(含没进本轮工具表的),给能力目录与按需加载用。
+
+    和 `agent_tool_specs` 的差别只在插件工具:这里不按「这一轮用不用得上」筛,也不发 `plugin_tools` /
+    `run_plugin_tool` 这两个旧元工具 —— 目录本身就是那条路。
+    """
+    kits = session_kits(db, session.id) if session is not None else None
+    plugin = _plugin_tools(db, user_id, kits, None)
+    specs = _builtin_specs(db, user_id, kits) + plugin.specs
+    return [spec for spec in specs if spec.name not in ON_DEMAND_TOOLS]
+
+
+def agent_tool_specs(db: Any, user_id: str | None = None, session: Any = None) -> list[ToolSpec]:
+    """同一份清单,不经 HTTP —— 上下文水位要按它算「工具定义占了多少」。
+
+    分成两个函数而不是让水位那边再列一遍:第二份清单会漂移,而漂移后的水位仍然看起来像
+    测量结果(这条路由的文档注释里记着上一次漂移的代价:子智能体静默少了十九个工具)。
+
+    `session`:这一轮属于哪段对话。按它认出这一轮在哪说的(places.turn_place),挑工具的那几份(`kits_for`);再按这段对话
+    挑只在用得上时才发的插件工具(`Turn`)。这一轮有没发的,`ON_DEMAND_TOOLS` 跟着发,`plugin_tools` 的说明里点出是哪几个连接的;
+    一个没发的都没有就不发那两个。没有对话的调用方(MCP 直连、界面拉工具清单)给 None —— 全给。
+    """
+    turn = turn_of(db, session) if session is not None else None
+    kits = session_kits(db, session.id) if session is not None else None
+    specs = _builtin_specs(db, user_id, kits)
     plugin = _plugin_tools(db, user_id, kits, turn)
     if turn is not None and not plugin.unlisted:
         specs = [spec for spec in specs if spec.name not in ON_DEMAND_TOOLS]
@@ -380,8 +405,12 @@ def agent_tool_specs(db: Any, user_id: str | None = None, session: Any = None) -
 
 
 def visible_tool_specs(specs: list[ToolSpec]) -> list[ToolSpec]:
-    """模型这一轮真正看得到的工具 —— 去掉 sidecar 按需搜索的那些族。"""
-    return [spec for spec in specs if not spec.name.startswith(ON_DEMAND_TOOL_PREFIXES)]
+    """模型这一轮真正看得到的工具 —— 去掉按需搜索的族和旧的后端元工具(3.0 起由能力目录统一)。"""
+    return [
+        spec
+        for spec in specs
+        if not spec.name.startswith(ON_DEMAND_TOOL_PREFIXES) and spec.name not in ON_DEMAND_TOOLS
+    ]
 
 
 def _provided_capabilities(db: Any, user_id: str | None) -> set[str] | None:

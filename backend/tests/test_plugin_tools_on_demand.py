@@ -130,10 +130,10 @@ def test_找_看全文和入参_查可选值(setup) -> None:
         {"type": "tool", "tool": {"name": names["explainer_voice"], "args": {}}}]})
     turn = _turn(setup["client"], session)
     sent = turn[names["explainer_scene_code"]]["description"]
-    assert len(sent.split(f"\n\n{_CONFIRMATION_PROTOCOL}")[0]) <= DESCRIPTION_CAP and "plugin_tools shows the full description" in sent, \
+    assert len(sent.split(f"\n\n{_CONFIRMATION_PROTOCOL}")[0]) <= DESCRIPTION_CAP and "capability_search with name shows the full description" in sent, \
         "发出去的那份说明有上限,说清全文在哪"
     sent_voice = turn[names["explainer_voice"]]["parameters"]["properties"]["voice"]
-    assert "enum" not in sent_voice and "200 options — plugin_tools lists them" in sent_voice["description"], \
+    assert "enum" not in sent_voice and "200 options — capability_search(name, input) lists them" in sent_voice["description"], \
         "通用插件工具和工作流工具同一套收紧"
 
 

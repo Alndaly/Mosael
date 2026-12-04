@@ -147,7 +147,7 @@ def test_发给智能体的入参收紧_插件页和工作流节点那份照旧�
     session = _session(bench, PLAIN[0])
     spec = _turn(bench, session)[bench["names"][PLAIN[0]]]
     lora = next(value for key, value in spec["parameters"]["properties"].items() if key.startswith("lora_name"))
-    assert "enum" not in lora and "349 options — plugin_tools lists them" in lora["description"]
+    assert "enum" not in lora and "349 options — capability_search(name, input) lists them" in lora["description"]
     sampler = next(value for key, value in spec["parameters"]["properties"].items() if key.startswith("sampler_name"))
     assert "enum" not in sampler and "45 options" in sampler["description"], f"多于 {ENUM_INLINE} 项的都换成一句"
     scheduler = next(value for key, value in spec["parameters"]["properties"].items() if key.startswith("scheduler"))
@@ -161,7 +161,7 @@ def test_发给智能体的入参收紧_插件页和工作流节点那份照旧�
 
     big = _turn(bench, _session(bench, BIG))[bench["names"][BIG]]
     assert len(json.dumps(big["parameters"], ensure_ascii=False)) <= SPEC_CAP
-    assert "more inputs (advanced) aren't listed here — plugin_tools shows them all" in big["description"]
+    assert "more inputs (advanced) aren't listed here — capability_search with name shows them all" in big["description"]
     assert "prompt" in big["parameters"]["properties"], "非高级的(提示词)排在前头,不会被挑掉"
 
 

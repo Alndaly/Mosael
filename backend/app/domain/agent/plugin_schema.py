@@ -27,7 +27,7 @@ SPEC_CAP = 4000
 #: docstring 写多长都有。和 SPEC_CAP、确认协议那一段、没列出几项那一句加起来,一个工具不过 6,000(预算测试的 PLUGIN_TOOL_CAP)。
 DESCRIPTION_CAP = 1500
 #: 查一个插件工具的完整说明、全部入参、某个下拉的可选值。
-LOOKUP_TOOL = "plugin_tools"
+LOOKUP_TOOL = "capability_search"
 #: 比这还大的上下限当没给(ComfyUI 的节点没写范围时,前端抄的是 64 位整数的边)。
 _UNBOUNDED = 1e15
 #: 截说明时,在这几个字符之后断。
@@ -39,7 +39,7 @@ def _plain(text: Any) -> str:
 
 
 def options_note(count: int) -> str:
-    return f"{count} options — {LOOKUP_TOOL} lists them"
+    return f"{count} options — {LOOKUP_TOOL}(name, input) lists them"
 
 
 def compact_property(spec: Any) -> Any:
@@ -97,14 +97,14 @@ def agent_description(text: str, *, cap: int = DESCRIPTION_CAP) -> str:
     """发给智能体的说明:不超过 `cap` 字符,截在 `cap` 以内最后一个句子或换行处(找不到就硬截),说一句全文在哪。"""
     if len(text) <= cap:
         return text
-    note = f" … ({LOOKUP_TOOL} shows the full description)"
+    note = f" … ({LOOKUP_TOOL} with name shows the full description)"
     head = text[: cap - len(note)]
     cut = max(head.rfind(mark) + len(mark) for mark in _BREAKS)
     return (head[:cut] if cut > len(head) // 2 else head).rstrip() + note
 
 
 def omitted_note(count: int) -> str:
-    return (f"{count} more inputs (advanced) aren't listed here — {LOOKUP_TOOL} shows them all; "
+    return (f"{count} more inputs (advanced) aren't listed here — {LOOKUP_TOOL} with name shows them all; "
             "they can still be passed.")
 
 

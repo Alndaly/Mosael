@@ -9590,6 +9590,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Agent Capabilities
+         * @description 轻量能力目录:本轮工具表之外的工具也能按关键词搜到。完整 schema 走下面那条按名取。
+         *
+         *     不带 query / connection 时返回**全量轻卡**(管理面板、水位与「还有多少可搜」用);搜索才受 limit 限制。
+         */
+        get: operations["list_agent_capabilities_api_agent_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/capabilities/{name}/inputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent Capability Inputs
+         * @description 插件工具的完整说明、全部入参、或某一格下拉的可选值。
+         */
+        get: operations["get_agent_capability_inputs_api_agent_capabilities__name__inputs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/capabilities/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent Capability
+         * @description 按精确名字取完整定义 —— 目录只给一句话,模型决定用它时才付 schema 的上下文成本。
+         */
+        get: operations["get_agent_capability_api_agent_capabilities__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/tools/{name}": {
         parameters: {
             query?: never;
@@ -13200,6 +13262,40 @@ export interface components {
             y: number;
             /** Node Id */
             node_id?: string | null;
+        };
+        /**
+         * CapabilityCard
+         * @description 目录里的一行。完整 JSON Schema 只在按名取详情时给 —— 100 个工具的入参不能每轮都背。
+         */
+        CapabilityCard: {
+            /** Name */
+            name: string;
+            /** Summary */
+            summary: string;
+            /** Source */
+            source: string;
+            /**
+             * Connection
+             * @default
+             */
+            connection: string;
+            /** Exposed */
+            exposed: boolean;
+            /**
+             * Confirmation
+             * @default false
+             */
+            confirmation: boolean;
+            /**
+             * Read Only
+             * @default false
+             */
+            read_only: boolean;
+            /**
+             * Awaits Answer
+             * @default false
+             */
+            awaits_answer: boolean;
         };
         /**
          * CapabilityChoicesOut
@@ -42659,6 +42755,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ToolSpec"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_agent_capabilities_api_agent_capabilities_get: {
+        parameters: {
+            query?: {
+                query?: string;
+                connection?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityCard"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_capability_inputs_api_agent_capabilities__name__inputs_get: {
+        parameters: {
+            query?: {
+                input?: string;
+                query?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_capability_api_agent_capabilities__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolSpec"];
                 };
             };
             /** @description Validation Error */

@@ -227,6 +227,81 @@ def test_量到的是真东西(everywhere, kind: str) -> None:
     assert parts["system"] > (MAX_PROMPT_CHARS * 0.9) / 3.5, "记忆没记满 —— 这条预算量的就不是带满记忆的那一种"
 
 
+def _turn_card_names(client, session_id: str) -> set[str]:
+    with SessionLocal() as db:
+        token = mint_service_session(db, user_id(), agent_session_id=session_id)
+        db.commit()
+    listed = client.get("/api/agent/capabilities", headers={"Authorization": f"Bearer {token}"})
+    assert listed.status_code == 200, listed.text
+    return {one["name"] for one in listed.json()}
+
+
+def test_能力目录里没进工具表的插件工具仍然搜得到_也拿得到完整定义(everywhere) -> None:
+    """工具表只为这一轮用得上的那几个付 schema 成本;其余留在目录里,模型先搜再取详情。"""
+    client, session = everywhere["client"], everywhere["sessions"]["studio"]
+    with SessionLocal() as db:
+        token = mint_service_session(db, user_id(), agent_session_id=session)
+        db.commit()
+    headers = {"Authorization": f"Bearer {token}"}
+
+    response = client.get("/api/agent/capabilities", headers=headers)
+    assert response.status_code == 200, response.text
+    cards = {one["name"]: one for one in response.json()}
+    assert set(everywhere["general"]) <= set(cards), "通用插件工具没进目录,模型就再也找不到它们"
+    assert all(cards[name]["exposed"] is False for name in everywhere["general"]), "它们这一轮不该在工具表里"
+
+    found = client.get("/api/agent/capabilities", params={"query": "explainer_voice"}, headers=headers).json()
+    assert found and found[0]["name"] in everywhere["general"]
+
+    screenshots = client.get("/api/agent/capabilities", params={"query": "截图"}, headers=headers).json()
+    assert any(one["name"].startswith("computer_") for one in screenshots), "中文检索词也要找得到桌面工具"
+
+    name = next(iter(everywhere["general"]))
+    detail = client.get(f"/api/agent/capabilities/{name}", headers=headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["name"] == name and "parameters" in detail.json()
+
+    voice = next(one for one in everywhere["general"] if one.endswith("__explainer_voice"))
+    options = client.get(
+        f"/api/agent/capabilities/{voice}/inputs", params={"input": "voice", "query": "19"}, headers=headers
+    )
+    assert options.status_code == 200, options.text
+    assert options.json()["total"] == 200 and options.json()["options"]
+
+
+def test_一个连接报一百个工具时_本轮只暴露预算内的几个() -> None:
+    """预算之外的不是丢掉:目录里仍在,并计入未暴露;工具表最多 `MAX_EXPOSED_PLUGIN_TOOLS` 个。"""
+    from app.domain.agent.tools import manifest
+
+    def many(_db, _user_id, _kits):
+        return [
+            (
+                {
+                    "name": f"tool_{index:03d}",
+                    "instance_id": "instance-1",
+                    "instance_name": "百工具连接",
+                    "description": "一段工具说明",
+                    "input_schema": {"type": "object", "properties": {}},
+                    "agent": True,
+                    "read_only": True,
+                    "effects": "none",
+                },
+                "plugins",
+            )
+            for index in range(100)
+        ]
+
+    original = manifest.agent_plugin_tools
+    manifest.agent_plugin_tools = many
+    try:
+        names = frozenset(manifest.agent_tool_name("instance-1", f"tool_{index:03d}") for index in range(100))
+        plugin = manifest._plugin_tools(None, None, frozenset({"plugins"}), manifest.Turn(place=None, called=names, said=""))
+        assert len(plugin.specs) == manifest.MAX_EXPOSED_PLUGIN_TOOLS
+        assert sum(plugin.unlisted.values()) == 100 - manifest.MAX_EXPOSED_PLUGIN_TOOLS
+    finally:
+        manifest.agent_plugin_tools = original
+
+
 @pytest.mark.parametrize("kind", PLACES)
 def test_comfy_工具在且只在工作台_画布那一份在且只在工作台以外(everywhere, kind: str) -> None:
     tools = _turn_tools(everywhere["client"], everywhere["sessions"][kind])

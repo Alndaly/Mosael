@@ -69,6 +69,7 @@ def test_放行的写只有那几条() -> None:
         ("POST", "/api/agent/provider-credentials/p1/renew"),
         ("POST", "/api/agent/provider-credentials/p1/release"),
         ("GET", "/api/agent/tools"),
+        ("GET", "/api/agent/capabilities"),
         ("GET", "/api/confirmations/c1"),
         ("GET", "/api/agent/questions/q1"),
     ]

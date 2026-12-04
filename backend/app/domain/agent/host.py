@@ -1459,7 +1459,7 @@ def _interrupt_orphaned_session(db: Session, session: AgentSession) -> None:
 _RECOVERY_GRACE_SECONDS = 3
 
 
-def recover_orphaned_agent_sessions() -> int:
+def recover_orphaned_agent_sessions(db: Session) -> int:
     """读写会话前自愈:没有活线程的 running 会话就地收尾,不等下一次进程启动。
 
     后端没重启、只是某一轮的 sidecar / 线程死了时,启动对账跑不到;会话就会一直显示
@@ -1467,28 +1467,27 @@ def recover_orphaned_agent_sessions() -> int:
     只收**本进程调度器里已经不活跃、且已经过了起轮窗口**的会话,正在跑的那一轮不会被误伤。
     """
     cutoff = now() - timedelta(seconds=_RECOVERY_GRACE_SECONDS)
-    with SessionLocal() as db:
-        stale = [
-            session
-            for session in db.scalars(
-                select(AgentSession).where(AgentSession.status == "running", AgentSession.updated_at < cutoff)
-            ).all()
-            if not turn_scheduler.active(session.id)
-        ]
-        if not stale:
-            return 0
-        for session in stale:
-            _interrupt_orphaned_session(db, session)
-        db.execute(
-            update(ToolConfirmation)
-            .where(
-                ToolConfirmation.session_id.in_([session.id for session in stale]),
-                ToolConfirmation.status == "pending",
-            )
-            .values(status=card_expiry.EXPIRED, error=card_expiry.EXPIRY_BACKEND_RESTARTED, resolved_at=now())
+    stale = [
+        session
+        for session in db.scalars(
+            select(AgentSession).where(AgentSession.status == "running", AgentSession.updated_at < cutoff)
+        ).all()
+        if not turn_scheduler.active(session.id)
+    ]
+    if not stale:
+        return 0
+    for session in stale:
+        _interrupt_orphaned_session(db, session)
+    db.execute(
+        update(ToolConfirmation)
+        .where(
+            ToolConfirmation.session_id.in_([session.id for session in stale]),
+            ToolConfirmation.status == "pending",
         )
-        db.commit()
-        return len(stale)
+        .values(status=card_expiry.EXPIRED, error=card_expiry.EXPIRY_BACKEND_RESTARTED, resolved_at=now())
+    )
+    #: **不提交**:这是域函数。读路径的路由用 `Tx`,请求正常返回时统一提交。
+    return len(stale)
 
 
 def reconcile_orphaned_agent_sessions(db: Session) -> int:

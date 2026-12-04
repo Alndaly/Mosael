@@ -1,6 +1,6 @@
 # 0112 工具按需检索:主工具表只放常用项,桌面 / 浏览器由 tool_search + run_tool 够到
 
-- 状态：已采纳
+- 状态：被 [ADR 0119](0119-capability-catalog-and-progressive-disclosure.md) 取代（能力目录统一了入口）
 - 日期：2026-11-25
 - 相关：ADR 0044（工具跟着地点走）、ADR 0084（插话边界）、`agent-sidecar/src/tools.ts`、`domain/agent/tools/manifest.py`
 

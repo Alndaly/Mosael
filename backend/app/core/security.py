@@ -146,6 +146,7 @@ def mint_remote_session(db, user_id: str) -> str:
 #: 工具体在后端进程里直接调领域用例,不再回连本 API,所以没有第二种令牌。
 SERVICE_PATH_PREFIXES = (
     "/api/agent/tools",
+    "/api/agent/capabilities",
     "/api/confirmations",
     "/api/agent/questions/",
     "/api/agent/provider-credentials",

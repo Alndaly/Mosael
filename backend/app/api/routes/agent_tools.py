@@ -30,6 +30,13 @@ from app.core.security import find_session
 # 清单本身在领域层 —— 上下文水位也要按它算"工具定义占了多少",而那段代码在 api 层之下。
 from app.agent_tools.registry import ImageContent, TextContent, calling_as, confirmation_reply
 from app.domain.agent.tools import catalog
+from app.domain.agent.tools.capabilities import (
+    CapabilityCard,
+    capability_cards,
+    capability_inputs,
+    capability_spec,
+    search_capabilities,
+)
 from app.domain.agent.tools.manifest import PLUGIN_TOOL_PREFIX, ToolSpec, agent_tool_specs
 from app.domain.agent.autopilot import session_for_token
 from app.domain.agent.confirmable.plugin_tools import exposed_tool
@@ -177,6 +184,47 @@ def _invoke_plugin_tool(
     if invocation.status != "succeeded":
         return {"error": (invocation.error or tr("routeErr_pluginCallFailed"))[:500]}
     return {"result": invocation.output}
+
+
+@router.get("/agent/capabilities", response_model=list[CapabilityCard])
+def list_agent_capabilities(
+    db: DbSession,
+    user: CurrentUser,
+    token: PresentedToken,
+    query: str = "",
+    connection: str = "",
+    limit: int = 200,
+) -> list[CapabilityCard]:
+    """轻量能力目录:本轮工具表之外的工具也能按关键词搜到。完整 schema 走下面那条按名取。
+
+    不带 query / connection 时返回**全量轻卡**(管理面板、水位与「还有多少可搜」用);搜索才受 limit 限制。
+    """
+    session = session_of_token(db, token)
+    if not query.strip() and not connection.strip() and limit >= 100:
+        return capability_cards(db, user.id, session)
+    return search_capabilities(db, user.id, session, query, limit=limit, connection=connection)
+
+
+@router.get("/agent/capabilities/{name}/inputs")
+def get_agent_capability_inputs(
+    name: str,
+    db: DbSession,
+    user: CurrentUser,
+    token: PresentedToken,
+    input: str = "",
+    query: str = "",
+) -> dict[str, Any]:
+    """插件工具的完整说明、全部入参、或某一格下拉的可选值。"""
+    return capability_inputs(db, user, session_of_token(db, token), name, input_name=input, query=query)
+
+
+@router.get("/agent/capabilities/{name}", response_model=ToolSpec)
+def get_agent_capability(name: str, db: DbSession, user: CurrentUser, token: PresentedToken) -> ToolSpec:
+    """按精确名字取完整定义 —— 目录只给一句话,模型决定用它时才付 schema 的上下文成本。"""
+    spec = capability_spec(db, user.id, session_of_token(db, token), name)
+    if spec is None:
+        raise HTTPException(status_code=404, detail=_missing_tool_message(name))
+    return spec
 
 
 @router.post("/agent/tools/{name}")

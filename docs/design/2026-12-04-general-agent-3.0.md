@@ -281,6 +281,9 @@ MCP 连接混在一起。
 
 ### 3.0.1：能力目录与渐进披露
 
+> 状态：已实现（ADR 0119）。`capability_search` / `run_capability` 统一入口，插件工具完整定义每轮最多 12 个，
+> 其余留在能力目录里按名取详情；旧 `plugin_tools` / `run_plugin_tool` 不再发给模型。
+
 目标：工具多也不崩。
 
 - 统一能力目录；

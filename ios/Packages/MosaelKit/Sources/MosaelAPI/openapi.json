@@ -27832,6 +27832,182 @@
         }
       }
     },
+    "/api/agent/capabilities": {
+      "get": {
+        "tags": [
+          "agent-tools"
+        ],
+        "summary": "List Agent Capabilities",
+        "description": "轻量能力目录:本轮工具表之外的工具也能按关键词搜到。完整 schema 走下面那条按名取。\n\n不带 query / connection 时返回**全量轻卡**(管理面板、水位与「还有多少可搜」用);搜索才受 limit 限制。",
+        "operationId": "list_agent_capabilities_api_agent_capabilities_get",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Query"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Connection"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CapabilityCard"
+                  },
+                  "title": "Response List Agent Capabilities Api Agent Capabilities Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/capabilities/{name}/inputs": {
+      "get": {
+        "tags": [
+          "agent-tools"
+        ],
+        "summary": "Get Agent Capability Inputs",
+        "description": "插件工具的完整说明、全部入参、或某一格下拉的可选值。",
+        "operationId": "get_agent_capability_inputs_api_agent_capabilities__name__inputs_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "input",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Input"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Query"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Agent Capability Inputs Api Agent Capabilities  Name  Inputs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/capabilities/{name}": {
+      "get": {
+        "tags": [
+          "agent-tools"
+        ],
+        "summary": "Get Agent Capability",
+        "description": "按精确名字取完整定义 —— 目录只给一句话,模型决定用它时才付 schema 的上下文成本。",
+        "operationId": "get_agent_capability_api_agent_capabilities__name__get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolSpec"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agent/tools/{name}": {
       "post": {
         "tags": [
@@ -35213,6 +35389,55 @@
         ],
         "title": "CanvasCommentAnchor",
         "description": "Stable flow-space location for feedback attached to a board."
+      },
+      "CapabilityCard": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "connection": {
+            "type": "string",
+            "title": "Connection",
+            "default": ""
+          },
+          "exposed": {
+            "type": "boolean",
+            "title": "Exposed"
+          },
+          "confirmation": {
+            "type": "boolean",
+            "title": "Confirmation",
+            "default": false
+          },
+          "read_only": {
+            "type": "boolean",
+            "title": "Read Only",
+            "default": false
+          },
+          "awaits_answer": {
+            "type": "boolean",
+            "title": "Awaits Answer",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "summary",
+          "source",
+          "exposed"
+        ],
+        "title": "CapabilityCard",
+        "description": "目录里的一行。完整 JSON Schema 只在按名取详情时给 —— 100 个工具的入参不能每轮都背。"
       },
       "CapabilityChoicesOut": {
         "properties": {

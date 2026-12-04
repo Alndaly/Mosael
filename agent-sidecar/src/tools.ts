@@ -38,14 +38,11 @@ import { log } from "./protocol.js";
  */
 const TOOL_CALL_TIMEOUT_MS = 180_000;
 
-/** 这些工具不进主工具表;由 tool_search 找到、run_tool 执行。 */
+/** 这些工具不进主工具表;由 capability_search 找到、run_capability 执行。 */
 const ON_DEMAND_PREFIXES = ["computer_", "browser_"];
 
-/** 模型用中文问「截图」「点击」时,英文描述匹配不到;给两族补一组检索词。 */
-const ON_DEMAND_HINTS: Record<string, string> = {
-  computer_: "桌面 电脑 鼠标 键盘 点击 输入 截图 窗口 应用 desktop computer mouse keyboard click screenshot window",
-  browser_: "浏览器 网页 页面 链接 点击 输入 截图 browser web page link click type screenshot",
-};
+/** 旧的后端元工具:能力目录已经接管「搜 + 调」,不再把它们发给模型。 */
+const LEGACY_META_TOOLS = new Set(["plugin_tools", "run_plugin_tool"]);
 
 /**
  * 一张卡最多等多久(人走开了,这一轮不能无限期挂着)。
@@ -393,8 +390,9 @@ export interface ToolHooks {
 
 /** A turn's tools, generated from the backend manifest.
  *
- * 主工具表只放每轮真用得上的那一份;桌面控制 / 浏览器这些按需工具由 `tool_search` 找到、
- * `run_tool` 执行(子智能体用 `run_read_tool`,只放只读的)。这样 43 个定义不必每轮占上下文,
+ * 主工具表只放每轮真用得上的那一份;桌面控制 / 浏览器、被预算挡下的插件工具都由
+ * `capability_search` 找到、`run_capability` 执行(子智能体用 `run_read_capability`,只放只读的)。
+ * 目录由后端从同一份工具注册表派生,sidecar 不再维护第二份候选名单。
  * 需要时又够得着。 */
 export async function buildAllTools(
   apiBase: string,
@@ -415,7 +413,7 @@ export async function buildAllTools(
     specs.filter((spec) => Boolean(spec?.name)).map((spec) => [spec.name, spec] as const),
   );
 
-  //: 模型不直接背这些工具的完整定义;它们由 tool_search 找到、run_tool 执行。
+  //: 模型不直接背这些工具的完整定义;它们由 capability_search 找到、run_capability 执行。
   //: 这样桌面控制 / 浏览器那 60 多个定义不必每轮占着上下文,而需要时又够得着。
   const onDemand = (name: string) => ON_DEMAND_PREFIXES.some((prefix) => name.startsWith(prefix));
 
@@ -462,7 +460,7 @@ export async function buildAllTools(
   }
 
   const tools: AgentTool[] = specs
-    .filter((spec) => Boolean(spec?.name) && !onDemand(spec.name))
+    .filter((spec) => Boolean(spec?.name) && !onDemand(spec.name) && !LEGACY_META_TOOLS.has(spec.name))
     .map((spec) => ({
       name: spec.name,
       label: TOOL_LABELS[spec.name] ?? spec.name,
@@ -480,95 +478,118 @@ export async function buildAllTools(
         executeSpec(spec, rawParams, toolCallId, signal),
     }));
 
-  const searchTool = {
-    name: "tool_search",
-    label: "搜索工具",
+  /** 按精确名字取完整定义:目录里只有一句话,决定用哪一把时才把 JSON Schema 拉下来。 */
+  const capabilityDetails = new Map<string, ToolSpec>();
+  async function capabilitySpec(name: string): Promise<ToolSpec> {
+    const cached = capabilityDetails.get(name);
+    if (cached) return cached;
+    const spec = (await apiGet(
+      apiBase,
+      token,
+      `/api/agent/capabilities/${encodeURIComponent(name)}`,
+    )) as ToolSpec;
+    capabilityDetails.set(name, spec);
+    return spec;
+  }
+
+  const capabilitySearch = {
+    name: "capability_search",
+    label: "搜索能力",
     readOnly: true,
     description:
-      "Read-only: search on-demand tools that are not in your current list " +
-      "(desktop control, browser). Returns exact name, description and argument schema. " +
-      "Call this before run_tool when you need one of those capabilities.",
+      "Read-only: search the full capability catalog when the tool you need is not in your current list. " +
+      "Returns exact names, one-line summaries and whether the capability is already exposed. " +
+      "Pass `name` to get that capability's full argument schema before run_capability; add `input` to inspect one input's options.",
     parameters: {
       type: "object",
       properties: {
-        query: { type: "string", description: "What you want to do, e.g. browser, desktop, screenshot." },
+        query: { type: "string", description: "What you want to do, e.g. 配音, screenshot, OpenAPI, 抖音." },
+        name: { type: "string", description: "Exact capability name to get its full argument schema." },
+        input: { type: "string", description: "With name: inspect this input's full description / options." },
+        connection: { type: "string", description: "Optional: only this connection / plugin instance." },
       },
-      required: ["query"],
     } as never,
     execute: (async (_toolCallId: string, rawParams: unknown) => {
-      const query = String((rawParams as { query?: unknown } | null)?.query ?? "").trim().toLowerCase();
-      const matches = [...byName.values()]
-        .filter((spec) => onDemand(spec.name))
-        .map((spec) => {
-          const hint = ON_DEMAND_PREFIXES.find((prefix) => spec.name.startsWith(prefix));
-          const haystack = `${spec.name} ${spec.description ?? ""} ${hint ? ON_DEMAND_HINTS[hint] : ""}`.toLowerCase();
-          const score = query && haystack.includes(query) ? 2 : query.split(/\s+/).filter(Boolean).some((word) => haystack.includes(word)) ? 1 : 0;
-          return { spec, score };
-        })
-        .filter((item) => item.score > 0)
-        .sort((a, b) => b.score - a.score || a.spec.name.localeCompare(b.spec.name))
-        .slice(0, 8)
-        .map(({ spec }) => ({
-          name: spec.name,
-          description: spec.description,
-          parameters: spec.parameters,
-          confirmation: Boolean(spec.confirmation),
-          awaits_answer: Boolean(spec.awaits_answer),
-          read_only: Boolean(spec.read_only),
+      const body = (rawParams ?? {}) as { query?: unknown; name?: unknown; input?: unknown; connection?: unknown };
+      const name = String(body.name ?? "").trim();
+      const input = String(body.input ?? "").trim();
+      if (name && input) {
+        return jsonResult(await apiGet(apiBase, token, `/api/agent/capabilities/${encodeURIComponent(name)}/inputs`, {
+          input,
+          query: String(body.query ?? "").trim(),
         }));
-      return jsonResult({ query, tools: matches });
+      }
+      if (name) {
+        const spec = await capabilitySpec(name);
+        if (!name.startsWith("plugin__")) return jsonResult({ tool: spec });
+        // 插件工具的完整说明 / 全部入参不在收紧过的 ToolSpec 里;目录只在这时付这份成本。
+        const full = await apiGet(apiBase, token, `/api/agent/capabilities/${encodeURIComponent(name)}/inputs`, {
+          input: "",
+          query: "",
+        });
+        return jsonResult({ tool: spec, full });
+      }
+      const cards = (await apiGet(apiBase, token, "/api/agent/capabilities", {
+        query: String(body.query ?? "").trim(),
+        connection: String(body.connection ?? "").trim(),
+        limit: 8,
+      })) as Array<Record<string, unknown>>;
+      return jsonResult({
+        tools: cards,
+        note: "Pass name to capability_search for the full schema, then call run_capability.",
+      });
     }) as AgentTool["execute"],
   };
 
-  const runTool: AgentTool = {
-    name: "run_tool",
-    label: "运行工具",
+  const runCapability: AgentTool = {
+    name: "run_capability",
+    label: "运行能力",
     description:
-      "Run an on-demand tool returned by tool_search. Pass its exact name and an arguments object. " +
+      "Run a capability from capability_search. Pass its exact name and an arguments object. " +
       "Confirmation-gated tools block until the user decides; their result is the executed result.",
     parameters: {
       type: "object",
       properties: {
-        name: { type: "string", description: "Exact tool name from tool_search." },
-        arguments: { type: "object", description: "Arguments for that tool.", additionalProperties: true },
+        name: { type: "string", description: "Exact capability name from capability_search." },
+        arguments: { type: "object", description: "Arguments for that capability.", additionalProperties: true },
       },
       required: ["name", "arguments"],
     } as never,
     execute: (async (toolCallId: string, rawParams: unknown, signal?: AbortSignal) => {
       const body = (rawParams ?? {}) as { name?: unknown; arguments?: unknown };
       const name = String(body.name ?? "").trim();
-      if (!name) throw new Error("run_tool 需要 name(先调用 tool_search 拿准确名字)");
-      if (name === "run_tool" || name === "tool_search") throw new Error("run_tool 不能递归调用自己");
-      const target = byName.get(name);
-      if (!target) throw new Error(`Unknown tool ${name}. Call tool_search first.`);
+      if (!name) throw new Error("run_capability 需要 name(先调用 capability_search 拿准确名字)");
+      if (name === "run_capability" || name === "run_read_capability" || name === "capability_search") {
+        throw new Error("run_capability 不能递归调用自己");
+      }
+      const target = byName.get(name) ?? (await capabilitySpec(name));
       return executeSpec(target, body.arguments ?? {}, toolCallId, signal);
     }) as AgentTool["execute"],
   };
 
-  const runReadTool = {
-    name: "run_read_tool",
-    label: "运行只读工具",
+  const runReadCapability = {
+    name: "run_read_capability",
+    label: "运行只读能力",
     readOnly: true,
     description:
-      "Run an on-demand tool returned by tool_search, ONLY when it is read-only. " +
+      "Run a capability from capability_search, ONLY when it is read-only. " +
       "This is the subagent-safe variant: it cannot perform writes, generation or external actions.",
     parameters: {
       type: "object",
       properties: {
-        name: { type: "string", description: "Exact tool name from tool_search." },
-        arguments: { type: "object", description: "Arguments for that tool.", additionalProperties: true },
+        name: { type: "string", description: "Exact capability name from capability_search." },
+        arguments: { type: "object", description: "Arguments for that capability.", additionalProperties: true },
       },
       required: ["name", "arguments"],
     } as never,
     execute: (async (toolCallId: string, rawParams: unknown, signal?: AbortSignal) => {
       const body = (rawParams ?? {}) as { name?: unknown; arguments?: unknown };
       const name = String(body.name ?? "").trim();
-      const target = byName.get(name);
-      if (!target) throw new Error(`Unknown tool ${name}. Call tool_search first.`);
+      const target = byName.get(name) ?? (await capabilitySpec(name));
       if (!target.read_only) throw new Error(`${name} is not read-only; the subagent cannot run it.`);
       return executeSpec(target, body.arguments ?? {}, toolCallId, signal);
     }) as AgentTool["execute"],
   };
 
-  return [...tools, searchTool, runReadTool, runTool];
+  return [...tools, capabilitySearch, runReadCapability, runCapability];
 }
