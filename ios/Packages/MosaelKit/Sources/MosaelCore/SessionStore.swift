@@ -205,6 +205,8 @@ public final class SessionStore {
         case .signedIn:
             guard let login = cloudLogin else { return }
             signedIn = CloudSignedIn(login: login, hosts: [host])
+        case let .cloudOnly(login):
+            signedIn = CloudSignedIn(login: login, hosts: [host])
         default:
             return
         }
