@@ -11,13 +11,18 @@ struct WorkDetailView: View {
     let studio: StudioStore
     @State private var working = false
     @State private var photosDenied = false
+    @State private var audioURL: URL?
+    @State private var audioFailed = false
+    @State private var showingAudio = false
     @Environment(\.openURL) private var openURL
     @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.section) {
-                if let cover = item.coverAssetID {
+                if item.kind == .audio, let cover = item.coverAssetID {
+                    audioPlayer(cover: cover)
+                } else if let cover = item.coverAssetID {
                     AssetImage(
                         cover,
                         variant: .preview,
@@ -63,6 +68,11 @@ struct WorkDetailView: View {
             Text(PhotoLibrary.Failure.denied.localizedDescription)
         }
         //: 看一件作品时满屏给它;底栏换成这件作品自己的动作(再来一次、存到相册),不和分区栏叠两层。
+        .sheet(isPresented: $showingAudio) {
+            if let audioURL {
+                FullscreenAudioPlayer(url: audioURL, title: item.prompt.isEmpty ? String(localized: "音频", bundle: .module) : item.prompt)
+            }
+        }
         .toolbarVisibility(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .bottomBar) {
@@ -82,6 +92,52 @@ struct WorkDetailView: View {
                     .disabled(working)
                 }
             }
+        }
+    }
+
+    /// 音频作品:用和作品卡同一块「这是一段声音」的脸,点播放再取音频代理进全屏播放器。
+    private func audioPlayer(cover: String) -> some View {
+        AudioArtwork(prompt: item.prompt, modelLabel: item.modelLabel)
+            .aspectRatio(1, contentMode: .fit)
+            .clipShape(.rect(cornerRadius: 14))
+            .overlay {
+                Button {
+                    if audioURL != nil {
+                        showingAudio = true
+                    } else {
+                        Task { await prepareAudio(cover) }
+                    }
+                } label: {
+                    Image(systemName: audioURL == nil ? "arrow.down.circle" : "play.fill")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 56, height: 56)
+                        .background(.black.opacity(0.34), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("播放音频", bundle: .module))
+            }
+            .overlay(alignment: .bottom) {
+                if audioFailed {
+                    Text("音频暂时打不开", bundle: .module)
+                        .font(.caption)
+                        .foregroundStyle(.white)
+                        .padding(Spacing.inline)
+                        .background(.black.opacity(0.45), in: .capsule)
+                        .padding(Spacing.block)
+                }
+            }
+            .task(id: cover) { await prepareAudio(cover) }
+    }
+
+    private func prepareAudio(_ assetID: String) async {
+        guard audioURL == nil, let connection = session.connection else { return }
+        do {
+            let detail = try await AssetImageCache.shared.detail(connection: connection, assetID: assetID)
+            audioURL = try await AssetImageCache.shared.mediaFile(connection: connection, assetID: assetID, detail: detail)
+            audioFailed = false
+        } catch {
+            audioFailed = true
         }
     }
 

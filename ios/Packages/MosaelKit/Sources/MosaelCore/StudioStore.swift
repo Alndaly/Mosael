@@ -19,7 +19,7 @@ public struct GenerationModel: Identifiable, Hashable, Sendable {
 }
 
 public enum GenerationKind: String, CaseIterable, Identifiable, Sendable {
-    case image, video
+    case image, video, audio
     public var id: String { rawValue }
 }
 

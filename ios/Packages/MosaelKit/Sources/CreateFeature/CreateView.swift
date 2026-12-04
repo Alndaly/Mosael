@@ -149,6 +149,7 @@ public struct CreateView: View {
                 kindChip(String(localized: "全部", bundle: .module), kind: nil)
                 kindChip(String(localized: "图片", bundle: .module), kind: .image)
                 kindChip(String(localized: "视频", bundle: .module), kind: .video)
+                kindChip(String(localized: "音频", bundle: .module), kind: .audio)
             }
         }
         .padding(.horizontal, Spacing.section)
@@ -227,7 +228,11 @@ struct WorkCard: View {
     })
 
     static func aspectRatio(of kind: GenerationKind) -> Double {
-        kind == .image ? 3.0 / 4.0 : 9.0 / 16.0
+        switch kind {
+        case .image: 3.0 / 4.0
+        case .video: 9.0 / 16.0
+        case .audio: 1.0
+        }
     }
 
     var body: some View {
@@ -244,7 +249,9 @@ struct WorkCard: View {
     @ViewBuilder private var content: some View {
         switch item.status {
         case .done:
-            if let cover = item.coverAssetID {
+            if item.kind == .audio, item.coverAssetID != nil {
+                AudioArtwork(prompt: item.prompt, modelLabel: item.modelLabel)
+            } else if let cover = item.coverAssetID {
                 AssetImage(cover)
                     .overlay(alignment: .topTrailing) {
                         if item.kind == .video {
@@ -269,6 +276,38 @@ struct WorkCard: View {
                       title: String(localized: "已停止", bundle: .module), detail: item.prompt)
                 .background(.quaternary)
         }
+    }
+}
+
+/// 音频作品的一格:没有可看的静帧,用一块品牌色 + 波形给「这是一段声音」一个明确的脸。
+/// 播放留给详情页(素材代理要下载),这里不要把一张图假装成音频封面。
+struct AudioArtwork: View {
+    let prompt: String
+    let modelLabel: String
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(
+                colors: [Color.mosaelAccent.opacity(0.85), Color(red: 0.76, green: 0.50, blue: 0.94)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+            Image(systemName: "waveform")
+                .font(.system(size: 54, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.28))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(alignment: .leading, spacing: Spacing.inline) {
+                Text(prompt.isEmpty ? String(localized: "音频", bundle: .module) : prompt)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(3)
+                Text(modelLabel)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.72))
+                    .lineLimit(1)
+            }
+            .padding(Spacing.block)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

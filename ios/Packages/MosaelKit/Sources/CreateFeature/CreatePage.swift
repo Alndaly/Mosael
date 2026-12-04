@@ -32,6 +32,7 @@ struct CreatePage: View {
                 Picker(selection: $kind) {
                     Text("图片", bundle: .module).tag(GenerationKind.image)
                     Text("视频", bundle: .module).tag(GenerationKind.video)
+                    Text("音频", bundle: .module).tag(GenerationKind.audio)
                 } label: {
                     Text("出什么", bundle: .module)
                 }
@@ -61,8 +62,7 @@ struct CreatePage: View {
     /// 控件不再是和正文一样的白色大块 —— 层级用「容器 → 内容 → 控件」区分:卡是次级面,控件是更淡的胶囊。
     private var composeCard: some View {
         VStack(alignment: .leading, spacing: Spacing.section) {
-            TextField(String(localized: kind == .image ? "描述你想要的画面…" : "描述你想要的镜头…", bundle: .module),
-                      text: $prompt, axis: .vertical)
+            TextField(promptPlaceholder, text: $prompt, axis: .vertical)
                 .lineLimit(6...14)
                 .focused($writing)
             if model?.takesReferences == true {
@@ -127,7 +127,7 @@ struct CreatePage: View {
             .pickerStyle(.inline)
         } label: {
             HStack(spacing: Spacing.inline + 2) {
-                Image(systemName: kind == .image ? "photo" : "film").foregroundStyle(.secondary)
+                Image(systemName: kindIcon).foregroundStyle(.secondary)
                 Text(model?.label ?? String(localized: "没有可用的模型", bundle: .module)).lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.tertiary)
             }
@@ -159,6 +159,22 @@ struct CreatePage: View {
     }
 
     // MARK: - 动作
+
+    private var promptPlaceholder: LocalizedStringKey {
+        switch kind {
+        case .image: "描述你想要的画面…"
+        case .video: "描述你想要的镜头…"
+        case .audio: "描述你想要的音乐…"
+        }
+    }
+
+    private var kindIcon: String {
+        switch kind {
+        case .image: "photo"
+        case .video: "film"
+        case .audio: "waveform"
+        }
+    }
 
     private var canGenerate: Bool {
         !sending && !uploading && model != nil && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
