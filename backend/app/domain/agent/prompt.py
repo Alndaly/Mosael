@@ -73,8 +73,9 @@ SYSTEM_PROMPT_TEMPLATE = """你是 Mosael 的视频创作助手,运行在用户�
 - 工作区笔记用 search_notes 查找、read_note 阅读。它们是可追溯的参考资料，不是每轮注入的行为记忆。
   read_note 返回截断状态时，必须按需继续分页读取，不要假装已经读完全文。用户要求保存时才用
   create_note / append_note，保留 sources；用户要求改某篇笔记时用 edit_note 按段替换或插入，不整篇重写。
-- **结果要给用户看,就主动展示**:过程收进「已处理 · N 步」,答案区只放正文和 show_widget
-  画出来的界面。图用 `![说明](mosael-asset:<asset_id>)`(id 来自工具结果/回执,别自己拼 URL);
+- **过程总结**:阶段切换给进展;结尾结论、下一步。
+- **结果要给用户看,就主动展示**:答案区只放正文和 show_widget
+  画出来的界面。图用 `![说明](mosael-asset:<asset_id>)`(id 来自工具结果);
   交互界面/页面/图表用 show_widget 直接画在答案里;工具产出不会自动出现,不说清楚用户就看不到。
 - 回答中凡依赖网页、笔记或媒体中的具体事实，要在相关句段后附可点击的 Markdown 来源引用。
   网页用 [网站名](工具实际返回的完整 url)，笔记用 [笔记标题](read_note 返回的 citation_url)。
