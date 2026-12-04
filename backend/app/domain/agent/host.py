@@ -37,7 +37,6 @@ from app.domain.agent.stream import (
     _stream_tool_event,
     _stream_turn_id,
     _timeline_for_payload,
-    settled_tool,
 )
 from app.domain.agent import card_expiry, computer_use, origins, titles, turn_scheduler
 from app.domain.agent.places import STUDIO_PLACE, Place
@@ -820,14 +819,14 @@ def _mark_steer_applied(session_id: str, steer_id: str) -> bool:
         return True
 
 
-def _failed_turn_timeline(session_id: str) -> dict:
+def _failed_turn_timeline(session_id: str, text: str = "") -> dict:
     """失败那一轮已经发生过的过程,整理成和成功轮同一种形状。
 
     **取不到也不能让收尾崩掉** —— 这里已经在 except 里了,再抛一次就没人写那条失败消息,
     会话会永远卡在 running。所以整段兜住,取不到就当这一轮没有过程。
     """
     try:
-        timeline = _timeline_for_payload(get_stream_state(session_id), "")
+        timeline = _timeline_for_payload(get_stream_state(session_id), text)
     except Exception:  # noqa: BLE001 —— 收尾路径:有记录更好,没有也不能连累错误消息落库
         logger.exception("failed to capture the timeline of a failed turn")
         return {}
@@ -1207,7 +1206,7 @@ def _persist_turn(run: _TurnRun) -> None:
                     # 真的发生过 —— 记忆回存了,而给人看的记录此前没有:一次跑了三分钟、调了十来次
                     # 工具的对话,只要最后一步断线,用户看到的就只剩一句「执行失败」。模型知道自己
                     # 做过什么,用户不知道,这是最糟的一种不对称。
-                    **_failed_turn_timeline(run.session_id),
+                    **_failed_turn_timeline(run.session_id, str(run.draft_buffer["text"])),
                     **({"context": exc.context} if getattr(exc, "context", None) else {}),
                 },
             )
@@ -1244,7 +1243,7 @@ def _persist_turn(run: _TurnRun) -> None:
                 payload={
                     "usage": usage,
                     **({"failure_text": crashed} if streamed else {}),
-                    **_failed_turn_timeline(run.session_id),
+                    **_failed_turn_timeline(run.session_id, str(run.draft_buffer["text"])),
                 },
             )
             if run.provider_vendor or run.provider_model:
@@ -1405,7 +1404,7 @@ def _drain_queue_locked(session_id: str) -> None:
             raise
 
 
-def _interrupted_turn_payload(db: Session, session_id: str) -> dict:
+def _interrupted_turn_payload(db: Session, session_id: str, *, text: str = "") -> dict:
     """被重启打断的那一轮已经落库的过程 → 中断消息 payload 里 `timeline` 的形状。
 
     **这条路径此前没有过程。** 正常失败那一轮会把内存里的时间线收进 payload(见
@@ -1417,10 +1416,8 @@ def _interrupted_turn_payload(db: Session, session_id: str) -> dict:
     取不到不能让重启收尾崩掉 —— 它在启动路径上,崩了后端就起不来。
     """
     try:
-        timeline = [
-            {**item, "tool": settled_tool(item["tool"])} if isinstance(item.get("tool"), dict) else item
-            for item in timeline_for_session(db, session_id)
-        ]
+        raw = timeline_for_session(db, session_id)
+        timeline = _timeline_for_payload({"timeline": raw}, text)
         turn_id = latest_turn_id(db, session_id)
     except Exception:  # noqa: BLE001 —— 启动路径:有过程更好,没有也不能连累后端起来
         logger.exception("failed to capture the persisted steps of interrupted session %s", session_id)
@@ -1456,11 +1453,13 @@ def reconcile_orphaned_agent_sessions(db: Session) -> int:
         #: 最后一条是「已送的终态回执」时把它重新标成待送,提交之后 drain 一次,让下一轮真的读到它。
         if _redeliver_receipt_if_unread(db, session):
             redeliver.append(session.id)
-        interrupted = _interrupted_turn_payload(db, session.id)
         draft = _streaming_draft(db, session.id)
+        kept = (draft.content or "").strip() if draft is not None else ""
+        # 重启死在收尾之前:草稿里的正文还在,但时间线里只有工具事件。把正文并回时间线末尾,
+        # 否则打开会话时那几十张卡会聚成一坨,正文只能靠前端回退另画一块。
+        interrupted = _interrupted_turn_payload(db, session.id, text=kept)
         if draft is not None:
             # **草稿还在:已经说过的话留着**,中断说明单独进 payload,不混进正文。
-            kept = (draft.content or "").strip()
             draft.content = kept or INTERRUPTED_NOTICE
             draft.error = "backend restarted mid-turn"
             draft.payload = {**interrupted, **({"failure_text": INTERRUPTED_NOTICE} if kept else {})}

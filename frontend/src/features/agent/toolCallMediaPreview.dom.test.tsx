@@ -32,7 +32,7 @@ afterEach(() => {
 
 function renderResult() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  return render(
     <QueryClientProvider client={client}>
       {/* 工具行明细和结果区共用这一块(工具行的素材要点开明细才看得到,见 ToolCallCard 的 revealResult)。 */}
       <MediaPreviewGrid assetIds={["img-1", "vid-1"]} />
@@ -44,6 +44,16 @@ const batch = [
   { src: assetPreviewUrl("img-1"), title: "素材 img-1", video: false, assetId: "img-1" },
   { src: assetFileUrl("vid-1"), title: "素材 vid-1", video: true, assetId: "vid-1" },
 ];
+
+it("一批预览横向排列并可滚动，图片和音视频卡同高", async () => {
+  const { container } = renderResult();
+  await screen.findByRole("button", { name: "素材 img-1" });
+  const grid = container.querySelector("[data-media-preview-grid]");
+  expect(grid?.className).toContain("overflow-x-auto");
+  expect(grid?.className).toContain("flex");
+  expect(container.querySelector('img[alt="素材 img-1"]')?.className).toContain("h-[135px]");
+  expect(container.querySelector('img[alt="素材 img-1"]')?.className).toContain("object-contain");
+});
 
 it("视频的「全屏」开同一个灯箱,和同一批的图一起翻", async () => {
   renderResult();

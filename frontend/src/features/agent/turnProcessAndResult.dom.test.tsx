@@ -40,7 +40,6 @@ vi.mock("@/lib/deepLink", async (importOriginal) => ({
 import type { Confirmation } from "@/api/client";
 import { DecisionsContext, type Decisions } from "@/features/agent/decisionsContext";
 import { AgentTurnContent, splitTurn, turnBlocks, type AgentTimelineItem } from "@/features/agent/ToolCalls";
-import { formatElapsedSeconds } from "@/lib/time";
 
 afterEach(() => {
   cleanup();
@@ -76,11 +75,12 @@ describe("过程和结果的分界", () => {
 });
 
 describe("一轮回答", () => {
-  it("跑完了:过程收成一行摘要(几步、多久),答案区只有那段正文(不再往里摆图)", async () => {
-    renderTurn({ durationSeconds: 32 });
-    const summary = screen.getByRole("button", { name: `agentProcessDone · ${formatElapsedSeconds(32)}` });
+  it("跑完了:步骤收成一段摘要,旁白与结果仍然摊着", async () => {
+    renderTurn({});
+    const summary = screen.getByRole("button", { name: "agentProcessDone" });
+    expect(screen.getByText("我先查一下素材")).toBeTruthy();
     expect(summary.getAttribute("aria-expanded")).toBe("false");
-    // 「{n}」由调用处替换;这里 t 原样回 key,所以只看到 key —— 步数另外核:思考 1 + 工具 2。
+    // 「{n}」由调用处替换;这里 t 原样回 key,所以只看到 key。
     expect(processRow()).toBeNull();
     expect(screen.getByText("图片已生成")).toBeTruthy();
     const result = document.querySelector("[data-turn-result]");
@@ -119,7 +119,7 @@ describe("一轮回答", () => {
   it("有卡在等人拍板:过程不收,卡挂在发起它的那一行下面", () => {
     const pending = { id: "c1", tool_call_id: "t1", status: "pending" } as unknown as Confirmation;
     renderTurn(
-      { durationSeconds: 5 },
+      {},
       { sessionId: "s", readOnly: true, byToolCall: new Map([["t1", pending]]), pending: [pending], actionsFor: () => null },
     );
     expect(processRow()?.querySelector("[data-pending-card]")).not.toBeNull();

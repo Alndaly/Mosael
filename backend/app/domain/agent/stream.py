@@ -126,6 +126,21 @@ def _close_open_thinking(state: dict) -> None:
             timeline[-1]["duration_seconds"] = round(max(0.0, time.monotonic() - started), 1)
 
 
+def _checkpoint_text(state: dict) -> tuple[int, dict] | None:
+    """把当前这段已经说出的正文写成一个事件，**只在它被工具/思考切开时**。
+
+    不写逐 token：检查点只为了重启后还能把「说明 → 工具 → 说明」按原位置排回去。
+    """
+    timeline = state.get("timeline") or []
+    if not timeline or timeline[-1].get("type") != "text":
+        return None
+    text = str(timeline[-1].get("text") or "")
+    if not text.strip():
+        return None
+    state["seq"] = int(state.get("seq") or 0) + 1
+    return state["seq"], {"type": "text", "text": text}
+
+
 def _stream_tool_event(session_id: str, event: dict) -> None:
     """pi 工具事件 → 流里的工具卡:tool_start 建卡(running),tool_end 更新(done/error)。
 
@@ -140,12 +155,18 @@ def _stream_tool_event(session_id: str, event: dict) -> None:
         state = _streams.get(session_id)
         if state is None:
             return
+        starts = event.get("type") in {"tool_start", "subagent_result"} or (
+            event.get("type") == "subtool" and event.get("phase") == "start"
+        )
+        checkpoint = _checkpoint_text(state) if starts else None
         snapshot = _apply_tool_event(state, event)
         state["seq"] += 1
-        if snapshot is None:
-            return
         turn_id = str(state.get("turn_id") or "")
         seq = int(state["seq"])
+    if checkpoint is not None:
+        _record_turn_event(session_id=session_id, turn_id=turn_id, seq=checkpoint[0], kind="text", payload=checkpoint[1])
+    if snapshot is None:
+        return
     _record_turn_event(
         session_id=session_id,
         turn_id=turn_id,
@@ -276,8 +297,12 @@ def _stream_thinking(session_id: str, event: dict) -> None:
             if timeline and timeline[-1].get("type") == "thinking" and not timeline[-1].get("done"):
                 timeline[-1]["text"] = str(timeline[-1].get("text", "")) + delta
             else:
+                checkpoint = _checkpoint_text(state)
                 timeline.append({"type": "thinking", "text": delta, "done": False})
                 state["thinking_started"] = time.monotonic()
+                if checkpoint is not None:
+                    turn_id = str(state.get("turn_id") or "")
+                    _record_turn_event(session_id=session_id, turn_id=turn_id, seq=checkpoint[0], kind="text", payload=checkpoint[1])
         state["seq"] += 1
 
 

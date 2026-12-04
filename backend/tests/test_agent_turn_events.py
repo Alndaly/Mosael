@@ -79,7 +79,7 @@ def test_中断的那一轮把工具与子代理做到哪一步附在中断消�
         rows = turn_events(db, session_id)
         kinds = [row["kind"] for row in rows]
         assert kinds == [
-            "tool_start", "tool_end", "tool_start", "subtool", "subtool", "subagent_result",
+            "text", "tool_start", "tool_end", "tool_start", "subtool", "subtool", "subagent_result",
         ], kinds
         turn_id = latest_turn_id(db, session_id)
         assert turn_id

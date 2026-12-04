@@ -27,4 +27,8 @@ describe("subagent UI ownership", () => {
   it("子智能体来源不冒充父回答的引用", () => {
     expect(collectCitations(timeline).size).toBe(0);
   });
+
+  it("只有空白的正文块不占高度，也不把后面的工具挤成答案", () => {
+    expect(turnBlocks([...timeline, { type: "text", text: "\n\n  \n" }])).toEqual([{ type: "tools", tools: [parentTool] }]);
+  });
 });

@@ -506,7 +506,6 @@ export function CanvasAgentChat({
                   <AgentTurnContent
                     timeline={payload?.timeline}
                     failed={Boolean(message.error)}
-                    durationSeconds={duration}
                     foldedReceipts={folded.get(message.id)}
                   />
                   {message.error && (

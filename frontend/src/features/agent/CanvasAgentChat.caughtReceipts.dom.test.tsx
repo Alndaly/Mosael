@@ -141,12 +141,7 @@ it("被接住的回执不单独渲染:收进那一轮的步骤里,默认收起�
   await screen.findByText("配音 1 已经好了");
   //: 回执单独那一条已经不在了 —— 对话里留的是结论(智能体那句话)。
   await waitFor(() => expect(container.querySelectorAll("[data-job-receipt]")).toHaveLength(0));
-  //: 收进过程摘要里,默认收起:收起时连那一行都不在 DOM 里。
-  const summary = screen.getByRole("button", { name: /agentProcessDone/ });
-  expect(summary.getAttribute("aria-expanded")).toBe("false");
-  expect(container.querySelector("[data-receipt-step]")).toBeNull();
-
-  fireEvent.click(summary);
+  //: 回执作为这一轮的一行按顺序出现，不再藏进「已处理」。
   const step = container.querySelector<HTMLElement>("[data-receipt-step='j1']");
   expect(step).toBeTruthy();
   expect(step?.textContent).toContain("配音");

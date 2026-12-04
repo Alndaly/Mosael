@@ -9,9 +9,9 @@
 不只落在写:读的人也要重新解析越来越大的 payload。这里是一次 append 一小行;收尾时照旧把折叠好的
 时间线写进消息 payload(形状不变,UI 不用改),然后把这一轮的行删掉。
 
-**写多少。** 只写工具卡 / 子代理的每一步(工具开始、工具结束、子智能体内部一步、后台子智能体的存档回填),
-不写正文和思考的增量 —— 那是逐 token 的,一次对话就能写出几万行,而重启之后要回答的问题不是
-「它当时吐了哪些字」,是「它做到哪一步」。正文/思考照旧随轮次收尾落进消息 payload。
+**写多少。** 写工具卡 / 子代理的每一步(工具开始、工具结束、子智能体内部一步、后台子智能体的存档回填),
+并在正文段被工具/思考切开时写一次**正文检查点**。不写逐 token 的正文和思考增量 —— 一次对话能写出几万行;
+检查点只写已经成段的文本,重启后仍能按原来的位置把「说明 → 工具 → 说明」排回去。
 
 **顺序与幂等。** `(turn_id, seq)` 唯一。`seq` 沿用流状态里那个每改一次就加一的计数,所以事件在
 库里的先后就是它们发生的先后;同一个 `(turn_id, seq)` 被重写一次是覆盖,不是多一行。
@@ -117,6 +117,11 @@ def collapse_timeline(items: list[dict]) -> list[dict]:
         tool = item.get("tool")
         kind = str(item.get("type") or "")
         tool_id = str(tool.get("id") or "") if isinstance(tool, dict) else ""
+        if kind == "text":
+            text = str(item.get("text") or "")
+            if text.strip():
+                collapsed.append({"type": "text", "text": text})
+            continue
         if kind not in {"tool", "subtool"} or not tool_id:
             continue
         key = (kind, tool_id)

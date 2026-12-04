@@ -70,17 +70,11 @@ function mount(timeline: Parameters<typeof AgentTurnContent>[0]["timeline"], fol
   );
 }
 
-it("接住了的回执收进「已处理 · N 步」,默认收起;展开才看得到,且不另画一张回执卡", async () => {
+it("接住了的回执作为这一轮的一行保留在正文旁边,不另画一张回执卡", async () => {
   const { container } = mount([{ type: "text", text: "配音 1 已经好了" }]);
 
-  const summary = screen.getByRole("button", { name: /agentProcessDone/ });
-  expect(summary.getAttribute("aria-expanded")).toBe("false");
-  //: 收起时回执那一行不在 DOM 里 —— 对话里只看得到结论。
-  expect(container.querySelector("[data-receipt-step]")).toBeNull();
-  //: 不是独立的一条回执消息(那会带 data-job-receipt)。
+  //: 回执是这一轮的由头，和旁白一起按顺序出现；不再藏进「已处理」里。
   expect(container.querySelector("[data-job-receipt]")).toBeNull();
-
-  fireEvent.click(summary);
   const step = container.querySelector<HTMLElement>("[data-receipt-step='j1']");
   expect(step).toBeTruthy();
   expect(step?.textContent).toContain("chatJobsTitle");
@@ -91,7 +85,6 @@ it("接住了的回执收进「已处理 · N 步」,默认收起;展开才看�
 
 it("点那一行看详情:现取这条任务,打开任务详情", async () => {
   const { container } = mount([{ type: "text", text: "配音 1 已经好了" }]);
-  fireEvent.click(screen.getByRole("button", { name: /agentProcessDone/ }));
   fireEvent.click(container.querySelector<HTMLElement>("[data-receipt-step='j1']")!);
   await waitFor(() => expect(h.getJob).toHaveBeenCalledWith("j1"));
   await waitFor(() => expect(screen.getByTestId("job-detail").textContent).toBe("j1"));
@@ -119,7 +112,5 @@ it("气泡把收进来的回执转给这一轮(折叠项挂在回答里,不在�
       <ChatBubble message={message} usageEvents={[]} workspaceId="w1" foldedReceipts={[receipt]} />
     </QueryClientProvider>,
   );
-  expect(container.querySelector("[data-receipt-step]")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /agentProcessDone/ }));
   expect(container.querySelector("[data-receipt-step='j1']")).toBeTruthy();
 });

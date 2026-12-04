@@ -223,17 +223,18 @@ export const ChatBubble = React.memo(function ChatBubble({
            只画错误卡 —— 一次跑了三分钟、调了十来次工具的对话,最后一步断线,用户看到的就只剩
            一句「执行失败」。过程在上、失败原因在下,顺序本身就说明了"跑到哪儿断的"。 */
         <>
+          {/* 时间线是正文的主要来源，但它可能只有工具（失败、重启、旧数据）。这时 `content`
+              是唯一还留着的回答；而且它讲的是“这一轮做了什么”，先于下面那一串步骤出现，
+              读起来才是「消息 + 它对应的任务卡」，不是先看一墙卡片再去找解释。 */}
+          {message.content.trim()
+          && !payload?.timeline?.some((item) => item.type === "text" && item.text.trim()) ? (
+            <div className={AGENT_TEXT_BLOCK_CLASS}><AgentMarkdown>{message.content}</AgentMarkdown></div>
+          ) : null}
           <AgentTurnContent
             timeline={payload?.timeline}
             failed={Boolean(message.error)}
-            durationSeconds={payload?.usage?.duration_seconds}
             foldedReceipts={foldedReceipts}
           />
-          {(payload as { failure_text?: string } | null)?.failure_text
-          && message.content.trim()
-          && !payload?.timeline?.some((item) => item.type === "text") ? (
-            <div className={AGENT_TEXT_BLOCK_CLASS}><AgentMarkdown>{message.content}</AgentMarkdown></div>
-          ) : null}
           {message.error && (
             <div className={payload?.timeline?.length ? "mt-2" : undefined}>
               <AgentErrorCard

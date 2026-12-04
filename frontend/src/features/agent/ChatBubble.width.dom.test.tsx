@@ -65,6 +65,22 @@ it("成功的后台任务回执不常驻在对话里:交给右侧「后台任务
   expect(container.querySelectorAll("button")).toHaveLength(0);
 });
 
+it("时间线只有工具时,消息正文仍然会画出来", () => {
+  const message = {
+    id: "m5",
+    role: "assistant",
+    content: "这是这一轮最后的回答。",
+    payload: { timeline: [{ type: "tool", tool: { id: "t1", name: "sleep", status: "done" } }] },
+    created_at: "2026-12-04T15:00:00Z",
+  } as unknown as Parameters<typeof ChatBubble>[0]["message"];
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ChatBubble message={message} usageEvents={[]} workspaceId="w1" />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText("这是这一轮最后的回答。")).toBeTruthy();
+});
+
 it("失败回合:正文照常渲染,错误卡只承担失败原因", () => {
   //: 用户截图:一整段已经写好的回答被塞进红色错误卡,看起来像「所有回答都没了」。
   //: 后端现在把正文与 failure_text 分开存,气泡必须把正文按普通 Markdown 画出来。

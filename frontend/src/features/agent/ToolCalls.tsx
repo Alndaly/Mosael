@@ -701,7 +701,7 @@ export function turnBlocks(timeline: AgentTimelineItem[] | undefined): TurnBlock
       else blocks.push({ type: "tools", tools: [item.tool] });
     } else if (item.type === "thinking") {
       blocks.push({ type: "thinking", text: item.text, done: item.done, duration_seconds: item.duration_seconds });
-    } else if (item.type === "text" && item.text) {
+    } else if (item.type === "text" && item.text.trim()) {
       blocks.push({ type: "text", text: item.text });
     }
   }
@@ -801,7 +801,7 @@ export function resultDocument(blocks: TurnBlock[]): ResultDocItem[] {
   const doc: ResultDocItem[] = [];
   for (const block of blocks) {
     if (block.type === "text") {
-      if (result.includes(block) && block.text) doc.push({ kind: "text", text: block.text });
+      if (result.includes(block) && block.text.trim()) doc.push({ kind: "text", text: block.text });
     } else if (block.type === "tools") {
       for (const tool of block.tools) {
         const widget = widgetOfTool(tool);
@@ -810,22 +810,6 @@ export function resultDocument(blocks: TurnBlock[]): ResultDocItem[] {
     }
   }
   return doc;
-}
-
-/** 过程有几步:每次工具调用、每段思考、每条被接住的回执各算一步。中途的旁白不算 —— 它不是一步动作。 */
-function processSteps(process: TurnBlock[]): number {
-  return process.reduce(
-    (sum, block) =>
-      sum +
-      (block.type === "tools"
-        ? block.tools.length
-        : block.type === "thinking"
-          ? 1
-          : block.type === "receipts"
-            ? block.receipts.length
-            : 0),
-    0,
-  );
 }
 
 /**
@@ -921,7 +905,7 @@ function TurnBlockView({ block, index }: { block: TurnBlock; index: number }) {
     return <ThinkingBlock text={block.text} done={block.done} durationSeconds={block.duration_seconds} />;
   }
   // 补上和标记行同一份上下内缩(见 AGENT_TEXT_BLOCK_CLASS):不然"一个空行"会有三种宽度。
-  return block.text ? (
+  return block.text.trim() ? (
     <div className={AGENT_TEXT_BLOCK_CLASS}>
       <AgentMarkdown>{decodeByteFallback(block.text)}</AgentMarkdown>
     </div>
@@ -930,8 +914,57 @@ function TurnBlockView({ block, index }: { block: TurnBlock; index: number }) {
 
 const NO_RECEIPTS: readonly FoldedReceipt[] = [];
 
+/** 一段连续工具最多几张卡一折。33 步不折就是一墙；8 步一折还能看出这一段在做什么。 */
+const STEP_GROUP_SIZE = 8;
+
 /**
- * 一轮回答:**过程在上、可以收起;结果在下、一直摊着**(和 ChatGPT / Codex 同一个形态)。
+ * 一段连续工具。**折叠的是卡片明细，不是旁白**：旁白由外层按时间线直接摊开，
+ * 这个组件只负责把一串工具收成「已处理 · N 步」。单张工具不折，保持一行直达。
+ */
+function ToolStepGroup({
+  tools,
+  index,
+  running,
+  failed,
+  pending,
+  last,
+}: {
+  tools: ToolCall[];
+  index: number;
+  running: boolean;
+  failed: boolean;
+  pending: boolean;
+  last: boolean;
+}) {
+  const t = useI18n();
+  const [chosenOpen, setChosenOpen] = React.useState<boolean | null>(null);
+  const open = chosenOpen ?? (pending || (running && last) || (failed && last));
+  if (tools.length === 1 && !pending && !(running && last) && !(failed && last)) {
+    return <ToolCalls tools={tools} />;
+  }
+  const total = tools.reduce((sum, tool) => sum + (typeof tool.usage?.duration_seconds === "number" ? tool.usage.duration_seconds : 0), 0);
+  const summary = [
+    (running || pending ? t("agentProcessRunning") : t("agentProcessDone")).replace("{n}", String(tools.length)),
+    !running && total > 0 ? formatElapsedSeconds(total) : null,
+  ].filter(Boolean).join(" · ");
+  return (
+    <Disclosure
+      label={summary}
+      open={open}
+      onOpenChange={setChosenOpen}
+      className="min-w-0"
+      triggerClassName="px-1.5 py-1"
+      contentClassName="ml-[13px] mt-1 border-l border-border pl-1.5"
+    >
+      <div className={AGENT_TURN_BLOCKS_CLASS} data-turn-process="">
+        <ToolCalls tools={tools} />
+      </div>
+    </Disclosure>
+  );
+}
+
+/**
+ * 一轮回答：**旁白始终摊着，步骤按段折叠，结果留在最后**。
  *
  * 此前过程和结果是同一串块:一次调了十来个工具的回答,答案被挤在一屏工具行下面,要往下翻才找得到;
  * 生成的图挂在 `get_job` 那一行的明细里,和「查了一下任务」混在一起。
@@ -952,7 +985,6 @@ export function AgentTurnContent({
   timeline,
   running = false,
   failed = false,
-  durationSeconds,
   foldedReceipts = NO_RECEIPTS,
 }: {
   timeline?: AgentTimelineItem[];
@@ -960,8 +992,6 @@ export function AgentTurnContent({
   running?: boolean;
   /** 这一轮以失败收场(消息带 error)。 */
   failed?: boolean;
-  /** 这一轮的总用时(`payload.usage.duration_seconds`),写进过程摘要。 */
-  durationSeconds?: number;
   /** 被智能体接住的后台任务回执(见 ChatBubble.receiptWasCaught)。它们收进过程摘要里,不单独占一条消息。
    *  调用方要给稳定的数组:气泡是 memo 的。 */
   foldedReceipts?: readonly FoldedReceipt[];
@@ -979,23 +1009,19 @@ export function AgentTurnContent({
   /** 答案文档:正文和「做出来的素材」按时间线顺序交织 —— 结果在产出它的位置,不在末尾另起一块(见 resultDocument)。 */
   const doc = React.useMemo(() => resultDocument(ordered), [ordered]);
   const decisions = React.useContext(DecisionsContext);
-  const awaitingDecision = process.some(
-    (block) => block.type === "tools" && block.tools.some((tool) => decisions?.byToolCall.get(tool.id)?.status === "pending"),
-  );
   const hasResult = doc.length > 0;
-  const settled = !running && !failed && hasResult;
-  //: 用户亲手开合过就听他的(null = 没碰过,跟着状态走)。不用 effect 去"在跑完那一刻收起":
-  //: 跟着状态算出来的开合,跑完自然就是收着的,而他点过的那一下也不会被下一次渲染抹掉。
-  const [chosenOpen, setChosenOpen] = React.useState<boolean | null>(null);
-  const processOpen = awaitingDecision || (chosenOpen ?? !settled);
-  const steps = processSteps(process);
-  const onlyThinking = process.length === 1 && process[0].type === "thinking";
-  const summary = [
-    (running ? t("agentProcessRunning") : t("agentProcessDone")).replace("{n}", String(steps)),
-    !running && typeof durationSeconds === "number" ? formatElapsedSeconds(durationSeconds) : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const toolGroups = React.useMemo(
+    () => process.map((block, index) => ({
+      block,
+      index,
+      groups: block.type === "tools"
+        ? Array.from({ length: Math.ceil(block.tools.length / STEP_GROUP_SIZE) }, (_, start) =>
+            block.tools.slice(start * STEP_GROUP_SIZE, (start + 1) * STEP_GROUP_SIZE))
+        : [],
+    })),
+    [process],
+  );
+  const lastToolBlock = [...toolGroups].reverse().find((entry) => entry.groups.length > 0);
 
   return (
     // **间距由容器统一给**。此前每种块自带下外边距(思考 10px、工具卡 8px),而正文的
@@ -1010,26 +1036,24 @@ export function AgentTurnContent({
     // grid 里的其它块(思考、正文)跟着一起变宽**,看起来像"整条消息比别的宽"。子项自己的
     // truncate 救不了:truncate 要父级先有确定宽度,而这里父级宽度正是由它的内容定的。
     <CitationContext.Provider value={citations}><div className={AGENT_TURN_BLOCKS_CLASS}>
-      {process.length > 0 && (onlyThinking ? (
-        <TurnBlockView block={process[0]} index={0} />
-      ) : (
-        <Disclosure
-          label={summary}
-          open={processOpen}
-          onOpenChange={setChosenOpen}
-          className="min-w-0"
-          triggerClassName="px-1.5 py-1"
-          //: 摊开的步骤挂在一条竖线下 —— 和工具行明细同一种"从这一行垂下来"的读法,
-          //: 一眼分得清哪些是过程、从哪儿起是答案。
-          contentClassName="ml-[13px] mt-1 border-l border-border pl-1.5"
-        >
-          <div className={AGENT_TURN_BLOCKS_CLASS} data-turn-process="">
-            {process.map((block, index) => (
-              <TurnBlockView key={`${block.type}-${index}`} block={block} index={index} />
-            ))}
-          </div>
-        </Disclosure>
-      ))}
+      {toolGroups.map(({ block, index, groups }) => {
+        if (block.type !== "tools") return <TurnBlockView key={`${block.type}-${index}`} block={block} index={index} />;
+        const lastBlock = lastToolBlock?.index === index;
+        return groups.map((tools, groupIndex) => {
+          const pending = tools.some((tool) => decisions?.byToolCall.get(tool.id)?.status === "pending");
+          return (
+            <ToolStepGroup
+              key={`tools-${tools[0]?.id ?? index}-${groupIndex}`}
+              tools={tools}
+              index={index}
+              running={running}
+              failed={failed}
+              pending={pending}
+              last={lastBlock && groupIndex === groups.length - 1}
+            />
+          );
+        });
+      })}
       {hasResult && (
         <div className={AGENT_TURN_BLOCKS_CLASS} data-turn-result="">
           {doc.map((item, index) =>

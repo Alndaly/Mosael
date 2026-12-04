@@ -41,13 +41,13 @@ export function MediaPreview({ assetId, gallery, reveal = false }: { assetId: st
   if (asset.isError || !asset.data) return null;
   const src = asset.data.kind === "image" ? assetPreviewUrl(asset.data.id) : assetFileUrl(asset.data.id);
   return (
-    <figure className="group/media relative m-0 flex max-w-[240px] flex-col gap-1" data-media-preview={asset.data.id}>
+    <figure className="group/media relative m-0 flex max-w-[240px] shrink-0 flex-col gap-1" data-media-preview={asset.data.id}>
       {asset.data.kind === "image" ? (
         <MediaImageButton
           asset={asset.data}
           src={src}
           onOpen={() => openImagePreview({ src, title: asset.data.name, assetId: asset.data.id, gallery })}
-          imgClassName="max-h-[200px] w-full"
+          imgClassName="h-[135px] w-[240px] object-contain"
         />
       ) : asset.data.kind === "video" ? (
         //: 不用原生 controls —— 全站共享的 VideoPlayer(画板节点、大图灯箱同一副面孔)。
@@ -138,12 +138,12 @@ export function MediaPreviewGrid({
   const missing = queries.filter((query) => query.isError).length;
   if (resolved.length === 0 && missing === 0) return null;
   return (
-    <div className={cn("flex flex-wrap items-center gap-2", className)}>
+    <div data-media-preview-grid="" className={cn("flex min-w-0 items-start gap-2 overflow-x-auto pb-1", className)}>
       {resolved.map((id) => (
         <MediaPreview key={id} assetId={id} gallery={gallery} reveal={reveal} />
       ))}
       {missing > 0 && (
-        <span className="flex items-center gap-1 text-ui-xs text-muted-foreground">
+        <span className="flex shrink-0 items-center gap-1 text-ui-xs text-muted-foreground">
           <FileWarning size={12} /> {t("agentMediaDeleted").replace("{n}", String(missing))}
         </span>
       )}
