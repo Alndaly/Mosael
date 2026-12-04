@@ -16,6 +16,7 @@ struct MosaelApp: App {
     @State private var session = SessionStore()
     @State private var jobs = JobsFeed()
     @State private var toasts = ToastCenter()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -26,10 +27,31 @@ struct MosaelApp: App {
                 .environment(delegate.push)
                 .toastHost(toasts)
                 //: 系统相机扫了电脑上的二维码(`mosael://pair?…`):直接去连那台电脑。
+                //: 分享扩展用 `mosael://share-import` 打开 App,让主 App 消费 App Group 里的素材。
                 .onOpenURL { url in
+                    if url.host == "share-import" {
+                        Task { await importShared() }
+                        return
+                    }
                     guard let invite = PairingInvite(url: url) else { return }
                     Task { await session.join(invite, deviceName: ThisDevice.name) }
                 }
+                .task(id: session.workspace?.id) { await importShared() }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { Task { await importShared() } }
+                }
+        }
+    }
+
+    @MainActor
+    private func importShared() async {
+        guard let report = await SharedInbox.importPending(session: session) else { return }
+        let imported = report.imported + report.importedURLs
+        if imported > 0 {
+            toasts.show(String(format: String(localized: "已从分享导入 %lld 个素材", bundle: .main), imported), style: .success)
+        }
+        if report.failed > 0 {
+            toasts.show(String(format: String(localized: "有 %lld 个分享项没能导入", bundle: .main), report.failed), style: .failure)
         }
     }
 }

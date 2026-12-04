@@ -43,11 +43,13 @@ targets:
       - package: MosaelKit
         product: MeFeature
       - target: MosaelWidgets
+      - target: MosaelShare
     # 推送(ADR 0115 §7):开发版连 APNs sandbox,正式版连 production,由 APS_ENVIRONMENT 按构建配置给。
     entitlements:
       path: App/Mosael.entitlements
       properties:
         aps-environment: $(APS_ENVIRONMENT)
+        com.apple.security.application-groups: [group.dev.mosael.ios]
     info:
       path: App/Info.plist
       properties:
@@ -99,3 +101,38 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.mosael.ios.widgets
         TARGETED_DEVICE_FAMILY: "1"
+
+  MosaelShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ShareExtension
+    dependencies:
+      - package: MosaelKit
+        product: MosaelCore
+    entitlements:
+      path: ShareExtension/ShareExtension.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.mosael.ios]
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Mosael
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, zh-Hans]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 20
+              NSExtensionActivationSupportsMovieWithMaxCount: 20
+              NSExtensionActivationSupportsFileWithMaxCount: 20
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.mosael.ios.share
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+

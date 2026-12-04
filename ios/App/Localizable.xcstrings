@@ -41,6 +41,26 @@
           }
         }
       }
+    },
+    "已从分享导入 %lld 个素材": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported %lld items from Share"
+          }
+        }
+      }
+    },
+    "有 %lld 个分享项没能导入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld shared items couldn't be imported"
+          }
+        }
+      }
     }
   }
 }

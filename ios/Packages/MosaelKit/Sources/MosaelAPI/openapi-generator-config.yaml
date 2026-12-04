@@ -20,9 +20,10 @@ filter:
     # 画板:只读列表与整张画布
     - list_all_api_boards_get
     - read_api_boards__board_id__get
-    # 素材:列表、从相册导入
+    # 素材:列表、从相册导入、分享链接入队
     - list_assets_api_assets_get
     - import_asset_api_assets_import_post
+    - import_from_url_api_assets_import_url_post
     # 对话:会话、消息
     - list_agent_sessions_api_agent_sessions_get
     - create_agent_session_api_agent_sessions_post
