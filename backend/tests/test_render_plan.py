@@ -218,3 +218,34 @@ def test_no_trailing_pad_when_base_longest():
     )
     assert plan.timeline_duration == 8
     assert [s.kind for s in plan.video_segments] == ["clip"]  # 无尾部 gap
+
+
+def test_相邻有声片段自动补十毫秒微淡变_有用户淡变和空档时不补() -> None:
+    from app.media.render_plan import MICRO_FADE
+
+    plan = build_render_plan(
+        sequence_id="s", revision=1, width=320, height=180, fps=25,
+        clips=[
+            {"id": "a", "asset_id": "v", "timeline_start": 0, "src_in": 0, "src_out": 1, "has_audio": True},
+            {"id": "b", "asset_id": "v", "timeline_start": 1, "src_in": 0, "src_out": 1, "has_audio": True},
+            {"id": "c", "asset_id": "v", "timeline_start": 2.5, "src_in": 0, "src_out": 1, "has_audio": True,
+             "effects": {"fade_in": 0.2}},
+        ],
+        assets={"v": {"file_key": "v.mp4"}},
+    )
+    first, second, third = [segment for segment in plan.video_segments if segment.kind == "clip"]
+    assert (first.fade_out, second.fade_in) == (MICRO_FADE, MICRO_FADE)
+    # 第三段前面隔着空档,而且自己有用户淡入:两种都不补。
+    assert third.fade_in == 0.2
+
+    plan = build_render_plan(
+        sequence_id="s", revision=1, width=320, height=180, fps=25,
+        clips=[
+            {"id": "a", "asset_id": "v", "timeline_start": 0, "src_in": 0, "src_out": 1, "has_audio": True,
+             "effects": {"fade_out": 0.3}},
+            {"id": "b", "asset_id": "v", "timeline_start": 1, "src_in": 0, "src_out": 1, "has_audio": True},
+        ],
+        assets={"v": {"file_key": "v.mp4"}},
+    )
+    assert plan.video_segments[0].fade_out == 0.3
+    assert plan.video_segments[1].fade_in == MICRO_FADE

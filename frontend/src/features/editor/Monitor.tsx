@@ -18,11 +18,11 @@ import { compositorSupported } from "@/features/editor/playback/compositorFlag";
 import { PreviewUnavailable } from "@/features/editor/playback/PreviewUnavailable";
 import { blockingPreviewState, resolvesOnItsOwn } from "@/features/editor/playback/previewReadiness";
 import { stackedSubtitleText, subtitleFrames, textLayers } from "@/features/editor/playback/textLayers";
-import { readSubtitleStyle, subtitleLayout, subtitleLook, subtitlePlacementCss } from "@/features/editor/subtitleStyle";
+import { readSubtitleStyle, subtitleLayout, subtitleLook, subtitlePlacementCss, subtitleSafeInsets } from "@/features/editor/subtitleStyle";
 import { animateTransform, readAnimation, revealedCount } from "@/features/editor/textAnimation";
 import { useTextCatalog } from "@/features/editor/textCatalog";
 import { TextLook } from "@/features/editor/TextLook";
-import { readTextStyle, textLookCss, textPlacementCss } from "@/features/editor/textStyle";
+import { emphasisVisibleText, readTextStyle, textLookCss, textPlacementCss } from "@/features/editor/textStyle";
 import { applyTransformCommit, clipProgress, hasActiveKeyframes, sampleTransform } from "@/features/editor/keyframes";
 import { TransformOverlay, readTransform, type Transform } from "@/features/editor/TransformOverlay";
 import { useEditorStore } from "@/features/editor/editorStore";
@@ -225,7 +225,16 @@ export function Monitor({
   );
   //: 在画面上拖字幕:松手前的位置(松手后等新的序列到了再清,不闪回旧位置)。
   const [subtitleDrag, setSubtitleDrag] = React.useState<{ x: number; y: number } | null>(null);
-  const subtitleDragStart = React.useRef<{ pointerX: number; pointerY: number; x: number; y: number; moved: boolean } | null>(null);
+  const subtitleDragStart = React.useRef<{
+    pointerX: number;
+    pointerY: number;
+    x: number;
+    y: number;
+    moved: boolean;
+    /** 开始拖时字幕框与画幅的实际矩形(安全区按它们算,不按百分比估)。 */
+    box: { left: number; top: number; right: number; bottom: number } | null;
+    stage: { left: number; top: number; width: number; height: number } | null;
+  } | null>(null);
   React.useEffect(() => setSubtitleDrag(null), [sequence.subtitle_style]);
   //: 画面上面的两层(暗角、胶片颗粒)按当前片段算 —— 调色和曲线本身在合成器里逐片段施加(CanvasCompositor)。
   const lookCatalog = useLookCatalog();
@@ -425,7 +434,7 @@ export function Monitor({
         rotation: moving.rotation,
         opacity: moving.opacity,
       };
-      if (plan.entry?.reveal) shown = revealedCount(frame.text, plan, animationPlayhead - frame.start, duration);
+      if (plan.entry?.reveal) shown = revealedCount(emphasisVisibleText(frame.text), plan, animationPlayhead - frame.start, duration);
     }
     const draggable = Boolean(onSetSubtitleStyle) && !previewBlock;
     return (
@@ -443,20 +452,47 @@ export function Monitor({
           if (!draggable) return;
           event.stopPropagation();
           event.currentTarget.setPointerCapture(event.pointerId);
-          subtitleDragStart.current = { pointerX: event.clientX, pointerY: event.clientY, x: style.x, y: style.y, moved: false };
+          const stage = stageRef.current?.getBoundingClientRect();
+          const box = event.currentTarget.getBoundingClientRect();
+          subtitleDragStart.current = {
+            pointerX: event.clientX,
+            pointerY: event.clientY,
+            x: style.x,
+            y: style.y,
+            moved: false,
+            stage: stage ? { left: stage.left, top: stage.top, width: stage.width, height: stage.height } : null,
+            box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
+          };
         }}
         onPointerMove={(event) => {
           const start = subtitleDragStart.current;
-          const stage = stageRef.current?.getBoundingClientRect();
-          if (!start || !stage) return;
+          if (!start?.stage) return;
           const dx = event.clientX - start.pointerX;
           const dy = event.clientY - start.pointerY;
           if (!start.moved && Math.hypot(dx, dy) < 3) return;
           start.moved = true;
           tfInteractRef.current = performance.now();
-          //: 钳在画面内,存四位小数就够(一万分之一个半帧,不到一个像素)
+          let movedX = dx;
+          let movedY = dy;
+          //: 开了安全区:按**实际渲出来的框**和画幅矩形钳位移,框整个留在右侧按钮 / 底部说明栏之外。
+          if (subtitleStyle.safe_area && start.box) {
+            const stage = start.stage;
+            const box = start.box;
+            const insets = subtitleSafeInsets(stage.width, stage.height);
+            const safeLeft = stage.left + insets.left * stage.width;
+            const safeRight = stage.left + stage.width - insets.right * stage.width;
+            const safeTop = stage.top + insets.top * stage.height;
+            const safeBottom = stage.top + stage.height - insets.bottom * stage.height;
+            //: 框比安全区还宽 / 高时贴住安全区的左上角,不反向钳。
+            movedX = Math.max(safeLeft - box.left, Math.min(safeRight - box.right, dx));
+            movedY = Math.max(safeTop - box.top, Math.min(safeBottom - box.bottom, dy));
+          }
+          //: 再钳在画面内,存四位小数就够(一万分之一个半帧,不到一个像素)
           const clamp = (value: number) => Math.round(Math.max(-1, Math.min(1, value)) * 1e4) / 1e4;
-          setSubtitleDrag({ x: clamp(start.x + (dx / stage.width) * 2), y: clamp(start.y + (dy / stage.height) * 2) });
+          setSubtitleDrag({
+            x: clamp(start.x + (movedX / start.stage.width) * 2),
+            y: clamp(start.y + (movedY / start.stage.height) * 2),
+          });
         }}
         onPointerUp={() => {
           const start = subtitleDragStart.current;
@@ -593,7 +629,7 @@ export function Monitor({
                 style={textStyle}
                 frameWidth={sequence.width}
                 text={text}
-                shown={plan.entry?.reveal ? revealedCount(text, plan, animationPlayhead - clip.timeline_start, duration) : null}
+                shown={plan.entry?.reveal ? revealedCount(emphasisVisibleText(text), plan, animationPlayhead - clip.timeline_start, duration) : null}
                 containerStyle={textPlacementCss(tf)}
                 onClick={(event) => {
                   event.stopPropagation();

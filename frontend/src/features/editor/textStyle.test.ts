@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyTextPreset, DEFAULT_TEXT_STYLE, outerStrokePx, readTextStyle, strokeSliderMax, textLookCss, textPlacementCss } from "@/features/editor/textStyle";
+import { applyTextPreset, DEFAULT_TEXT_STYLE, emphasisSegments, emphasisVisibleText, outerStrokePx, readTextStyle, strokeSliderMax, textLookCss, textPlacementCss } from "@/features/editor/textStyle";
 import type { Transform } from "@/features/editor/TransformOverlay";
 
 const tf = (over: Partial<Transform> = {}): Transform => ({ scale: 1, x: 0, y: 0, rotation: 0, opacity: 1, ...over });
@@ -38,6 +38,27 @@ describe("readTextStyle", () => {
   it("keeps font_id for uploaded fonts", () => {
     expect(readTextStyle({ font_id: "f123" }).font_id).toBe("f123");
     expect(readTextStyle({}).font_id).toBe("");
+  });
+});
+
+describe("重点词(ADR 0117 §6)", () => {
+  it("只切出重点段,标记本身不进可见文字", () => {
+    expect(emphasisSegments("今天**真的**很好")).toEqual([
+      { text: "今天", emphasis: false },
+      { text: "真的", emphasis: true },
+      { text: "很好", emphasis: false },
+    ]);
+    expect(emphasisVisibleText("今天**真的**很好")).toBe("今天真的很好");
+  });
+
+  it("没有配对的 ** 和空的 **** 按普通文字留着", () => {
+    expect(emphasisSegments("2**3=6")).toEqual([{ text: "2**3=6", emphasis: false }]);
+    expect(emphasisSegments("****")).toEqual([{ text: "****", emphasis: false }]);
+    expect(emphasisVisibleText("****")).toBe("****");
+  });
+
+  it("连续的几段重点都认(相邻同色段并成一段)", () => {
+    expect(emphasisSegments("**一****二**")).toEqual([{ text: "一二", emphasis: true }]);
   });
 });
 

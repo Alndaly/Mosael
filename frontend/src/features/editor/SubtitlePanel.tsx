@@ -1122,6 +1122,13 @@ function SubtitleStyleSettings({
           </span>
         </StyleRow>
         <p className="m-0 pl-[64px] text-ui-xs leading-normal text-muted-foreground">{t("subDragHint")}</p>
+        {/* 安全区:同一张画面在手机上的右侧按钮、底部说明栏会压住字幕;开着的拖放会吸回避让区内(ADR 0117 §6)。 */}
+        <StyleRow label={t("subSafeArea")}>
+          <span className="col-span-2 flex justify-end">
+            <Switch aria-label={t("subSafeArea")} checked={s.safe_area} onCheckedChange={(next) => patch({ safe_area: next })} />
+          </span>
+        </StyleRow>
+        <p className="m-0 pl-[64px] text-ui-xs leading-normal text-muted-foreground">{t("subSafeAreaHint")}</p>
       </StyleGroup>
 
       {/* 动画:每一框字幕出现 / 消失时都这样动(和花字同一份目录;字幕没有循环)。 */}

@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from app.media.render_executor import _subtitle_overlay_pos
-from app.media.render_plan import DEFAULT_SUBTITLE_STYLE, read_subtitle_style
+from app.media.render_executor import _build_ass, _subtitle_overlay_pos
+from app.media.render_plan import DEFAULT_SUBTITLE_STYLE, build_render_plan, emphasis_segments, read_subtitle_style
 
 _CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "subtitle-cases.json"
 _CASES = json.loads(_CONTRACT.read_text(encoding="utf-8"))["cases"]
@@ -25,7 +25,7 @@ _CASES = json.loads(_CONTRACT.read_text(encoding="utf-8"))["cases"]
 
 def test_contract_is_present_and_versioned() -> None:
     data = json.loads(_CONTRACT.read_text(encoding="utf-8"))
-    assert data["contract"] == "subtitle" and data["version"] >= 4 and data["cases"]
+    assert data["contract"] == "subtitle" and data["version"] >= 5 and data["cases"]
 
 
 @pytest.mark.parametrize("case", _CASES, ids=[case["name"] for case in _CASES])
@@ -42,3 +42,35 @@ def test_box_lands_on_the_same_pixel(case: dict) -> None:
 
 def test_the_empty_style_is_the_default() -> None:
     assert read_subtitle_style({}) == DEFAULT_SUBTITLE_STYLE
+
+
+def test_safe_area_clamps_a_landscape_subtitle_above_the_caption_bar() -> None:
+    style = read_subtitle_style({"safe_area": True})
+    #: 横屏画面 1080 高、底部说明栏 12%(129.6):默认框的顶边从 938 拉到 894。
+    assert _subtitle_overlay_pos(style, 220, 56, 1920, 1080) == (850, 894)
+
+
+def test_safe_area_clamps_a_portrait_subtitle_off_the_side_buttons_and_bottom() -> None:
+    style = read_subtitle_style({"x": 0.6, "y": 0.9, "anchor": "center", "safe_area": True})
+    #: 竖屏 1080 宽右侧按钮 15%(162)、1920 高底部说明栏 20%(384):左 614→418,上 1789→1466。
+    assert _subtitle_overlay_pos(style, 500, 70, 1080, 1920) == (418, 1466)
+
+
+def test_disabled_safe_area_leaves_a_saved_position_outside_it() -> None:
+    style = read_subtitle_style({"safe_area": False})
+    assert _subtitle_overlay_pos(style, 220, 56, 1920, 1080) == (850, 938)
+
+
+def test_ass_fallback_strips_emphasis_markers_and_colours_the_run() -> None:
+    plan = build_render_plan(
+        sequence_id="s", revision=1, width=1920, height=1080, fps=30,
+        clips=[{"id": "c", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 2}],
+        assets={"a": {"file_key": "/x.png"}},
+        subtitle_clips=[{"id": "s1", "asset_id": None, "timeline_start": 0, "src_in": 0, "src_out": 2,
+                         "text_override": "今天**真的**很好"}],
+    )
+    ass = _build_ass(plan)
+    assert "**" not in ass
+    #: 默认字幕填充白(#ffffff → &HFFFFFF&),重点词暖金(#ffd166 → &H66D1FF&),段尾切回白色。
+    assert "{\\1c&H66D1FF&}真的{\\1c&HFFFFFF&}" in ass
+    assert emphasis_segments("2**3=6") == [("2**3=6", False)]

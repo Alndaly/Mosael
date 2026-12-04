@@ -16,6 +16,7 @@ export type TextBox = { color: string; opacity: number; radius: number; padding_
 export type TextStyle = {
   font_size: number; // 原生帧像素;预览按 frame 宽度换算成 cqw
   color: string;
+  emphasis_color: string; // 文字里 **词** 标出的重点词换这个颜色(ADR 0117 §6)
   stroke_color: string;
   stroke_width: number;
   shadow: number;
@@ -33,6 +34,7 @@ export type TextStyle = {
 export const DEFAULT_TEXT_STYLE: TextStyle = {
   font_size: 48,
   color: "#ffffff",
+  emphasis_color: "#ffd166",
   stroke_color: "#000000",
   stroke_width: 0,
   shadow: 0,
@@ -83,6 +85,55 @@ function readBox(raw: unknown): TextBox | null {
   };
 }
 
+/** 一段可见文字,`emphasis` 说明它是不是 `**词**` 标出的重点词。 */
+export type EmphasisSegment = { text: string; emphasis: boolean };
+
+/**
+ * 字幕 / 花字文字里的重点词(ADR 0117 §6):`**词**` 只换颜色,**标记本身不显示**、也不占排版。
+ * 没有配对的 `**` 按普通文字原样留着(用户写星号就是星号);`****` 这种空内容同样按普通文字。
+ * 后端 libass 回落有同一套切法(render_plan.emphasis_segments)。
+ */
+export function emphasisSegments(text: string): EmphasisSegment[] {
+  const out: EmphasisSegment[] = [];
+  const push = (value: string, emphasis: boolean) => {
+    if (!value) return;
+    const last = out[out.length - 1];
+    if (last && last.emphasis === emphasis) {
+      last.text += value;
+      return;
+    }
+    out.push({ text: value, emphasis });
+  };
+  let cursor = 0;
+  while (cursor < text.length) {
+    const open = text.indexOf("**", cursor);
+    if (open < 0) {
+      push(text.slice(cursor), false);
+      break;
+    }
+    push(text.slice(cursor, open), false);
+    const close = text.indexOf("**", open + 2);
+    if (close < 0) {
+      push(text.slice(open), false);
+      break;
+    }
+    if (close === open + 2) {
+      // 中间一个字都没有:这对标记是字面星号,不是重点。
+      push("**", false);
+      cursor = open + 2;
+      continue;
+    }
+    push(text.slice(open + 2, close), true);
+    cursor = close + 2;
+  }
+  return out;
+}
+
+/** 去掉重点标记之后的可见文字(打字机按可见字计数,导出 ASS 的断行也按它量宽)。 */
+export function emphasisVisibleText(text: string): string {
+  return emphasisSegments(text).map((segment) => segment.text).join("");
+}
+
 /**
  * clip.effects.text_style → 归一化后的样式,逐字段回落 `defaults`(字幕传它自己的默认)。
  * 与后端 _read_text_style 由 contracts/text-style-cases.json 钉住。
@@ -94,6 +145,7 @@ export function readTextStyle(raw: unknown, defaults: TextStyle = DEFAULT_TEXT_S
   return {
     font_size: clampNumber(r.font_size, 4, 800, d.font_size),
     color: hexOr(r.color, d.color),
+    emphasis_color: hexOr(r.emphasis_color, d.emphasis_color),
     stroke_color: hexOr(r.stroke_color, d.stroke_color),
     stroke_width: clampNumber(r.stroke_width, 0, 40, d.stroke_width),
     shadow: clampNumber(r.shadow, 0, 40, d.shadow),

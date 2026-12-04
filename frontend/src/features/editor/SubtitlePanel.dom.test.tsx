@@ -492,6 +492,8 @@ describe("字幕样式弹窗", () => {
     expect(within(dialog).getByRole("button", { name: "subBold" })).toBeTruthy();
     for (const place of ["subPosBottom", "subPosCenter", "subPosTop"]) expect(within(dialog).getByRole("button", { name: place })).toBeTruthy();
     expect(within(dialog).getByText("subDragHint")).toBeTruthy();
+    expect(within(dialog).getByRole("switch", { name: "subSafeArea" })).toBeTruthy();
+    expect(within(dialog).getByText("subSafeAreaHint")).toBeTruthy();
   });
 
   it("关掉就没了", async () => {
@@ -561,13 +563,21 @@ describe("字幕样式设置(弹窗里)", () => {
     renderStyle();
     await userEvent.click(screen.getByRole("button", { name: /subtitleStyle/ }));
     const rows = [...document.querySelectorAll("[data-style-row]")];
-    // 字体、字号、颜色、描边、投影、加粗、底色、不透明度、位置(描边为 0 时不出描边颜色那一行)
-    expect(rows).toHaveLength(9);
+    // 字体、字号、颜色、描边、投影、加粗、底色、不透明度、位置、安全区(描边为 0 时不出描边颜色那一行)
+    expect(rows).toHaveLength(10);
     for (const row of rows) expect(row.className).toContain("grid-cols-[56px_minmax(0,1fr)_36px]");
     // 滑杆的读数落在第三列,等宽数字。
     const readouts = [...document.querySelectorAll("[data-style-row] output")];
     expect(readouts.map((one) => one.textContent)).toEqual(["32", "0", "0", "50%"]);
     for (const one of readouts) expect(one.className).toContain("timecode");
+  });
+
+  it("打开平台安全区立刻写回 safe_area", async () => {
+    const user = userEvent.setup();
+    const { onSetStyle } = renderStyle();
+    await user.click(screen.getByRole("button", { name: /subtitleStyle/ }));
+    await user.click(screen.getByRole("switch", { name: "subSafeArea" }));
+    expect(onSetStyle).toHaveBeenLastCalledWith(expect.objectContaining({ safe_area: true }));
   });
 
   it("颜色是紧凑色块 + 十六进制读数,不再是铺满整行的长条", async () => {

@@ -23,6 +23,10 @@ export interface AudioSourceSpec {
   ambience?: boolean;
   fadeIn?: number;
   fadeOut?: number;
+  /** 剪口去爆音(ADR 0117 §5):同轨相邻片段没有用户淡变时,各补 10 ms 微淡变。 */
+  microFadeIn?: boolean;
+  microFadeOut?: boolean;
+  trackId?: string;
 }
 const duration = (s: AudioSourceSpec) => Math.max(0, (s.srcOut - s.srcIn) / (s.speed || 1));
 const silent = (s: AudioSourceSpec) => s.muted || s.trackMuted || s.soloMuted;
@@ -41,20 +45,32 @@ export function audioProxyPending(asset: Asset | undefined): boolean {
 
 export function buildAudioSources(tracks: Track[], assets: Map<string, Asset>): AudioSourceSpec[] {
   const soloActive = tracks.some(t => t.solo);
-  return tracks.filter(t => t.kind === "video" || t.kind === "audio").flatMap(track =>
-    (track.clips ?? []).filter(c => c.asset_id && (track.kind === "audio" || assets.get(c.asset_id)?.kind === "video")).map(c => {
-      const effects = c.effects as { gain_keyframes?: GainKeyframe[]; fade_in?: number; fade_out?: number;
-        ambience?: boolean } | undefined;
-      return {
-        key: c.id, assetId: c.asset_id!, audioProxy: audioProxyKey(assets.get(c.asset_id!)),
-        srcIn: c.src_in, srcOut: c.src_out,
-        timelineStart: c.timeline_start, speed: c.speed || 1, gain: c.gain ?? 1,
-        gainKeyframes: effects?.gain_keyframes, fadeIn: effects?.fade_in, fadeOut: effects?.fade_out,
-        muted: Boolean(c.muted), trackMuted: Boolean(track.muted), soloMuted: soloActive && !track.solo,
-        duck: Boolean(track.duck), ambience: Boolean(effects?.ambience),
-      };
-    }),
-  );
+  return tracks.filter(t => t.kind === "video" || t.kind === "audio").flatMap(track => {
+    const sources: AudioSourceSpec[] = (track.clips ?? [])
+      .filter(c => c.asset_id && (track.kind === "audio" || assets.get(c.asset_id)?.kind === "video"))
+      .map(c => {
+        const effects = c.effects as { gain_keyframes?: GainKeyframe[]; fade_in?: number; fade_out?: number;
+          ambience?: boolean } | undefined;
+        return {
+          key: c.id, assetId: c.asset_id!, audioProxy: audioProxyKey(assets.get(c.asset_id!)),
+          srcIn: c.src_in, srcOut: c.src_out,
+          timelineStart: c.timeline_start, speed: c.speed || 1, gain: c.gain ?? 1,
+          gainKeyframes: effects?.gain_keyframes, fadeIn: effects?.fade_in, fadeOut: effects?.fade_out,
+          muted: Boolean(c.muted), trackMuted: Boolean(track.muted), soloMuted: soloActive && !track.solo,
+          duck: Boolean(track.duck), ambience: Boolean(effects?.ambience),
+          trackId: track.id,
+        };
+      });
+    // 同一轨、首尾相接、两边都有声且没有用户淡变:补 10 ms 微淡入 / 淡出。和 render_plan.MICRO_FADE 同值。
+    sources.sort((a, b) => a.timelineStart - b.timelineStart);
+    for (let i = 1; i < sources.length; i++) {
+      const left = sources[i - 1], right = sources[i];
+      if (silent(left) || silent(right) || Math.abs(left.timelineStart + duration(left) - right.timelineStart) > 1e-6) continue;
+      if (!(Number(left.fadeOut) > 0)) left.microFadeOut = true;
+      if (!(Number(right.fadeIn) > 0)) right.microFadeIn = true;
+    }
+    return sources;
+  });
 }
 
 /**
@@ -72,7 +88,8 @@ export function audioGainAt(s: AudioSourceSpec, sources: AudioSourceSpec[], time
     .map(k => ({ t: clamp(k.t, 1), gain: clamp(k.gain, 4) }));
   // Export treats a single point as static clip gain.
   let gain = points.length >= 2 ? sampleGain(points, s.gain, local / dur) : s.gain;
-  let fi = Math.max(0, Number(s.fadeIn) || 0), fo = Math.max(0, Number(s.fadeOut) || 0);
+  let fi = Math.max(0, Number(s.fadeIn) || (s.microFadeIn ? 0.01 : 0));
+  let fo = Math.max(0, Number(s.fadeOut) || (s.microFadeOut ? 0.01 : 0));
   if (fi + fo > dur) { const ratio = dur / (fi + fo); fi *= ratio; fo *= ratio; }
   fi = Math.round(fi * 1e6) / 1e6; fo = Math.round(fo * 1e6) / 1e6;
   gain = clamp(gain, 4) * (fi > 0 ? Math.min(1, local / fi) : 1) * (fo > 0 ? Math.min(1, (dur - local) / fo) : 1);

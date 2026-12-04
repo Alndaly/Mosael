@@ -20,3 +20,22 @@ for (const c of contract.cases) {
     }
   });
 }
+
+it("同轨相邻有声片段各补十毫秒微淡变,空档和用户淡变不补", () => {
+  const tracks = [{
+    id: "audio-track", kind: "audio", solo: false, duck: false,
+    clips: [
+      { id: "a", asset_id: "a", timeline_start: 0, src_in: 0, src_out: 1, speed: 1, gain: 1 },
+      { id: "b", asset_id: "a", timeline_start: 1, src_in: 0, src_out: 1, speed: 1, gain: 1 },
+      { id: "c", asset_id: "a", timeline_start: 3, src_in: 0, src_out: 1, speed: 1, gain: 1,
+        effects: { fade_in: 0.2 } },
+    ],
+  }] as unknown as Track[];
+  const sources = buildAudioSources(tracks, assets);
+  const [a, b, c] = sources;
+  expect(a.microFadeOut).toBe(true);
+  expect(b.microFadeIn).toBe(true);
+  expect(c.microFadeIn).toBeUndefined();
+  expect(audioGainAt(a, sources, 0.9999)).toBeCloseTo(0.01, 2);
+  expect(audioGainAt(b, sources, 1.0001)).toBeCloseTo(0.01, 2);
+});

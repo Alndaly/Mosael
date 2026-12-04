@@ -32,6 +32,8 @@ from app.media.render_plan import (
     TextOverlayItem,
     Transform,
     bake_transform,
+    emphasis_segments,
+    subtitle_safe_insets,
 )
 from app.media import line_breaks, text_render
 
@@ -599,6 +601,60 @@ def _ass_text(text: str) -> str:
     return text.replace("\\", "\\\\").replace("{", "(").replace("}", ")").replace("\n", "\\N")
 
 
+def _ass_coloured_runs(text: str, flags: list[bool], emphasis_color: str, base_color: str) -> str:
+    """一行**去掉标记之后**的文字 + 每个字是否重点 → 带行内 `\\1c` 标签的 ASS 文本。
+
+    重点段换成 `emphasis_color`,到段尾再切回基础色(字幕 PrimaryColour / 花字 `\\1c` 已经是它)。
+    括号在外面先转义过,这里插进去的只有我们自己写的覆盖标签。"""
+    if not text:
+        return ""
+    out: list[str] = []
+    start = 0
+    for index in range(1, len(text) + 1):
+        if index < len(text) and flags[index] == flags[start]:
+            continue
+        chunk = _ass_text(text[start:index])
+        if flags[start]:
+            out.append(f"{{\\1c{_ass_bgr(emphasis_color)}}}{chunk}{{\\1c{_ass_bgr(base_color)}}}")
+        else:
+            out.append(chunk)
+        start = index
+    return "".join(out)
+
+
+def _ass_emphasis(text: str, emphasis_color: str, base_color: str, shown: int | None = None) -> str:
+    """一段(可能带换行的)文字 → ASS 文本:重点标记不出现,重点段带颜色标签。打字机 `shown` 按可见字算。"""
+    segments = emphasis_segments(text)
+    visible = "".join(chunk for chunk, _ in segments)
+    flags = [emphasis for chunk, emphasis in segments for _ in chunk]
+    if shown is not None:
+        visible, flags = visible[:shown], flags[:shown]
+    return _ass_coloured_runs(visible, flags, emphasis_color, base_color)
+
+
+def _ass_subtitle_line(text: str, width: int, emphasis_color: str, base_color: str, shown: int | None = None) -> str:
+    """字幕的一框 → 插好 `\\N` 的 ASS 文本。断行按**可见文字**量宽(标记不占栏),重点段再按位置套颜色。
+
+    `line_breaks.wrap` 会去掉行首尾空格,所以每行按顺序在可见文字里找它的起点,再把重点标记的布尔数组切给这一行。"""
+    segments = emphasis_segments(text)
+    visible = "".join(chunk for chunk, _ in segments)
+    flags = [emphasis for chunk, emphasis in segments for _ in chunk]
+    if shown is not None:
+        visible, flags = visible[:shown], flags[:shown]
+    lines: list[str] = []
+    cursor = 0
+    for line in line_breaks.wrap(visible, width):
+        if not line:
+            lines.append("")
+            continue
+        start = visible.find(line, cursor)
+        if start < 0:
+            start = cursor
+        cursor = start + len(line)
+        lines.append(_ass_coloured_runs(line, flags[start:start + len(line)], emphasis_color, base_color))
+    return "\\N".join(lines)
+
+
 _CSS_GENERIC_FONTS = frozenset(
     {"system-ui", "-apple-system", "ui-sans-serif", "ui-serif", "ui-monospace", "ui-rounded",
      "sans-serif", "serif", "monospace", "cursive", "fantasy"}
@@ -691,7 +747,8 @@ def _text_overlay_dialogues(item: "TextOverlayItem", w: int, h: int) -> list[str
     x_pts, y_pts = tf.keyed("x"), tf.keyed("y")
     s_pts, r_pts, o_pts = tf.keyed("scale"), tf.keyed("rotation"), tf.keyed("opacity")
     # 打字机在 libass 回落里只画已经出来的那几个字(占位不画的那半截 ASS 表达不了;PNG 路径是对齐的)。
-    text = _ass_text(item.text if item.shown is None else item.text[: item.shown])
+    # 重点词 `**…**` 在这里换成行内颜色标签,标记本身不进成片(ADR 0117 §6)。
+    text = _ass_emphasis(item.text, st.emphasis_color, st.fill_color, item.shown)
 
     if not any(len(p) >= 2 for p in (x_pts, y_pts, s_pts, r_pts, o_pts)):
         cx, cy = (0.5 + tf.x * 0.5) * w, (0.5 + tf.y * 0.5) * h
@@ -803,8 +860,8 @@ def _build_ass(plan: RenderPlan) -> str:
     place = "{" + f"\\an{align}\\pos({anchor_x:.1f},{anchor_y:.1f})" + "}"
     lines = [
         f"Dialogue: 0,{_ass_timestamp(item.start)},{_ass_timestamp(item.start + item.duration)},"
-        #: 打字机在回落里只画已经出来的那几个字(占位不画的那半截 ASS 表达不了);入场 / 出场动效回落里不画。
-        f"Default,,0,0,0,,{place}{_ass_text(chr(10).join(line_breaks.wrap(item.text if item.shown is None else item.text[: item.shown], width)))}"
+        #: 打字机在回落里只画已经出来的那几个字;重点词的标记在这里换成行内颜色标签(ADR 0117 §6)。
+        f"Default,,0,0,0,,{place}{_ass_subtitle_line(item.text, width, look.emphasis_color, look.fill_color, item.shown)}"
         for item in plan.subtitles
     ]
     lines += [line for item in plan.text_overlays for line in _text_overlay_dialogues(item, w, h)]
@@ -860,13 +917,22 @@ def _subtitle_overlay_pos(style: SubtitleStyleSpec, bw: float, bh: float, w: int
     """字幕框左上角坐标(ADR 0117 §3):`x` 是框的水平中心,`y` 是 `anchor` 那条边 —— 底部锚点时框往上长、
     顶部锚点往下长、居中上下各长一半。坐标和 transform 同一套半帧单位(镜像预览 subtitlePlacementCss)。
 
+    开了平台安全区(ADR 0117 §6)时再整体拉进避让区以内 —— 先算、后钳,最后才四舍五入;预览拖放用同一组
+    比例按实际框矩形吸回去,`subtitleBoxOrigin` 这里是同一个式子。
+
     由 contracts/subtitle-cases.json 钉住,前端 subtitleStyle.parity.test.ts 跑同一份语料。`bw / bh` 是**框**的尺寸
     (渲出来的 PNG 四周还有一圈留给描边投影的边,调用方自己减)。"""
     cx = (0.5 + style.x * 0.5) * w
     ay = (0.5 + style.y * 0.5) * h
+    left = cx - bw / 2
     top = {"bottom": ay - bh, "center": ay - bh / 2}.get(style.anchor, ay)
+    if style.safe_area:
+        top_inset, right_inset, bottom_inset, left_inset = subtitle_safe_insets(w, h)
+        #: 框比安全区还宽 / 高时贴住安全区的左上角,不反向钳。
+        left = max(left_inset * w, min(w - right_inset * w - bw, left))
+        top = max(top_inset * h, min(h - bottom_inset * h - bh, top))
     #: 四舍五入(.5 进位,和前端 Math.round 一致;Python 的 round 是银行家舍入)
-    return math.floor(cx - bw / 2 + 0.5), math.floor(top + 0.5)
+    return math.floor(left + 0.5), math.floor(top + 0.5)
 
 
 class TextTrack(NamedTuple):

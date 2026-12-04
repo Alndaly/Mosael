@@ -21,7 +21,7 @@ function resolvePlacement(css: React.CSSProperties, box: { w: number; h: number 
 describe("字幕契约", () => {
   it("语料在,且带版本号", () => {
     expect(contract.contract).toBe("subtitle");
-    expect(contract.version).toBeGreaterThanOrEqual(4);
+    expect(contract.version).toBeGreaterThanOrEqual(5);
   });
 
   for (const testCase of contract.cases) {
@@ -32,9 +32,12 @@ describe("字幕契约", () => {
     it(`${testCase.name}:框落在同一个像素上`, () => {
       const style = readSubtitleStyle(testCase.style as Record<string, unknown>);
       const { box, frame } = testCase;
+      //: 导出框的位置:开了安全区时这里是吸回后的点。
       expect(subtitleBoxOrigin(style, box.w, box.h, frame.w, frame.h), testCase.why).toEqual(testCase.placement);
-      //: 监视器真正用的是 CSS:解析回像素也得是同一个点。
-      expect(resolvePlacement(subtitlePlacementCss(style), box, frame), testCase.why).toEqual(testCase.placement);
+      //: 监视器真正用的是 CSS,画的是**存下来**的位置 —— 没开安全区(或本来就在里面)和上面同一个点;
+      //: 开着的框可以停在安全区外,拖动时才吸回去(subtitleBoxOrigin 那一侧则永远在安全区内)。
+      const saved = "placement_raw" in testCase ? testCase.placement_raw : testCase.placement;
+      expect(resolvePlacement(subtitlePlacementCss(style), box, frame), testCase.why).toEqual(saved);
     });
   }
 });

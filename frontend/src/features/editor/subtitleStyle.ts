@@ -20,6 +20,8 @@ export type SubtitleStyle = TextStyle & {
   x: number;
   y: number;
   anchor: SubtitleAnchor;
+  /** 平台安全区(ADR 0117 §6):开启时拖到 / 导出到避让区外的框会被拉回安全区内;关着时位置一字不改。 */
+  safe_area: boolean;
   animation: SubtitleAnimation;
 };
 
@@ -62,6 +64,23 @@ export function subtitleLayout(frameWidth: number): TextLayout {
   return { maxWidth: frameWidth * SUBTITLE_MAX_WIDTH_RATIO, lineHeight: SUBTITLE_LINE_HEIGHT };
 }
 
+/**
+ * 平台安全区(ADR 0117 §6):右侧按钮、底部说明栏压住画面的那一圈。按画幅朝向给两组比例
+ * (竖屏右侧按钮更宽、底部说明栏更高),导出 `_subtitle_overlay_pos` 是同一组数 / 同一个式子,
+ * 由 contracts/subtitle-cases.json 钉住。
+ */
+export type SafeInsets = { top: number; right: number; bottom: number; left: number };
+
+export const SUBTITLE_SAFE_INSETS: { portrait: SafeInsets; landscape: SafeInsets } = {
+  portrait: { top: 0.08, right: 0.15, bottom: 0.2, left: 0.05 },
+  landscape: { top: 0.08, right: 0.08, bottom: 0.12, left: 0.08 },
+};
+
+/** 画幅朝上为竖屏(高 > 宽);方形按横屏算。 */
+export function subtitleSafeInsets(frameWidth: number, frameHeight: number): SafeInsets {
+  return frameHeight > frameWidth ? SUBTITLE_SAFE_INSETS.portrait : SUBTITLE_SAFE_INSETS.landscape;
+}
+
 const clampCoord = (raw: unknown, fallback: number) => {
   if (typeof raw === "boolean" || raw == null || raw === "") return fallback;
   const value = Number(raw);
@@ -90,6 +109,7 @@ export function readSubtitleStyle(raw: Record<string, unknown> | undefined | nul
     x: clampCoord(r.x, SUBTITLE_PLACES.bottom.x),
     y: clampCoord(r.y, SUBTITLE_PLACES.bottom.y),
     anchor: anchor === "top" || anchor === "center" ? anchor : "bottom",
+    safe_area: r.safe_area == null ? false : Boolean(r.safe_area),
     animation: readAnimationSlots(r.animation),
   };
 }
@@ -102,13 +122,21 @@ export function subtitleLook(style: SubtitleStyle): TextStyle {
 /**
  * 字幕框左上角在画面里的像素位置:`x` 是框的水平中心,`y` 是 `anchor` 那条边。和导出侧
  * `render_executor._subtitle_overlay_pos` 同一个式子(contracts/subtitle-cases.json)。
+ * 开了安全区时再把框整体拉进避让区以内(先算、后钳,再按 .5 进位取整,两侧同一顺序)。
  */
-export function subtitleBoxOrigin(style: Pick<SubtitleStyle, "x" | "y" | "anchor">, boxWidth: number, boxHeight: number,
+export function subtitleBoxOrigin(style: Pick<SubtitleStyle, "x" | "y" | "anchor" | "safe_area">, boxWidth: number, boxHeight: number,
   frameWidth: number, frameHeight: number): { x: number; y: number } {
   const cx = (0.5 + style.x * 0.5) * frameWidth;
   const ay = (0.5 + style.y * 0.5) * frameHeight;
-  const top = style.anchor === "bottom" ? ay - boxHeight : style.anchor === "center" ? ay - boxHeight / 2 : ay;
-  return { x: Math.round(cx - boxWidth / 2), y: Math.round(top) };
+  let left = cx - boxWidth / 2;
+  let top = style.anchor === "bottom" ? ay - boxHeight : style.anchor === "center" ? ay - boxHeight / 2 : ay;
+  if (style.safe_area) {
+    const insets = subtitleSafeInsets(frameWidth, frameHeight);
+    //: 框比安全区还宽 / 高时贴住安全区的左上角,不反向钳。
+    left = Math.max(insets.left * frameWidth, Math.min(frameWidth - insets.right * frameWidth - boxWidth, left));
+    top = Math.max(insets.top * frameHeight, Math.min(frameHeight - insets.bottom * frameHeight - boxHeight, top));
+  }
+  return { x: Math.round(left), y: Math.round(top) };
 }
 
 /** 锚点那条边换成元素自己的平移:底部锚点往上挪一个框高,居中挪半个,顶部不挪。 */

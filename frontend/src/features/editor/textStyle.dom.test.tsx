@@ -137,3 +137,27 @@ describe("检查器的描边滑杆", () => {
     expect(screen.getByText("textStrokeCapped")).toBeTruthy();
   });
 });
+
+describe("预览里的重点词(ADR 0117 §6)", () => {
+  it("**词** 只换高亮色,标记不画;打字机按可见字计数,没到的那截仍占位", () => {
+    const { container } = render(
+      <TextLook data-testid="title" style={DEFAULT_TEXT_STYLE} frameWidth={1920} text="好**的**" shown={1} />,
+    );
+    const fill = container.querySelector<HTMLElement>("[data-testid=title] > span > span")!;
+    expect(fill.textContent).toBe("好的");
+    expect(fill.textContent).not.toContain("*");
+    expect(container.querySelector(".invisible")?.textContent).toBe("的");
+    const emphasized = [...container.querySelectorAll<HTMLElement>("span")].filter(
+      (span) => span.style.color === "rgb(255, 209, 102)",
+    );
+    expect(emphasized.map((span) => span.textContent)).toContain("的");
+  });
+
+  it("渐变填充时重点词仍用高亮色", () => {
+    const style = { ...DEFAULT_TEXT_STYLE, gradient: { from: "#ff7a59", to: "#ffd166", angle: 90 } };
+    const { container } = render(<TextLook data-testid="title" style={style} frameWidth={1920} text="**重点**" />);
+    const span = container.querySelector<HTMLElement>("[data-testid=title] > span > span > span");
+    expect(span?.textContent).toBe("重点");
+    expect(span?.style.color).toBe("rgb(255, 209, 102)");
+  });
+});

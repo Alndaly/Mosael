@@ -128,6 +128,8 @@ class Segment:
     kind: str  # "clip" | "gap"
     duration: float
     source: ClipSource | None = None
+    #: 这一段在成片里有没有声音(图片 / 静音片段不算);剪口微淡变只加在有声的相邻段上。
+    has_audio: bool = False
     speed: float = 1.0
     fade_in: float = 0.0
     fade_out: float = 0.0
@@ -226,6 +228,8 @@ class AudioItem:
     optional: bool = False
     # 音量关键帧:(t, gain) 归一化时间点,让这条音频的增益随时间插值(volume 时间表达式)。
     gain_keyframes: tuple[tuple[float, float], ...] = ()
+    #: 哪条轨道上的声音:剪口微淡变只加在同一轨道的相邻片段之间。
+    track_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -250,6 +254,47 @@ class SubtitleItem:
 TEXT_STROKE_MAX_OUTER_RATIO = 0.15
 
 
+def emphasis_segments(text: str) -> list[tuple[str, bool]]:
+    """字幕 / 花字里的重点词(ADR 0117 §6):`**词**` 返回 `[(可见文字, 是否重点), ...]`,标记本身不出现。
+
+    没有配对的 `**` 按普通文字原样留着;`****`(空内容)同样按普通文字。前端 textStyle.emphasisSegments
+    是同一套切法(预览与导出 PNG 由 TextLook 画,libass 回落用这一份换成行内颜色标签)。"""
+    out: list[tuple[str, bool]] = []
+
+    def push(value: str, emphasis: bool) -> None:
+        if not value:
+            return
+        if out and out[-1][1] == emphasis:
+            out[-1] = (out[-1][0] + value, emphasis)
+            return
+        out.append((value, emphasis))
+
+    cursor = 0
+    while cursor < len(text):
+        opened = text.find("**", cursor)
+        if opened < 0:
+            push(text[cursor:], False)
+            break
+        push(text[cursor:opened], False)
+        closed = text.find("**", opened + 2)
+        if closed < 0:
+            push(text[opened:], False)
+            break
+        if closed == opened + 2:
+            #: 中间一个字都没有:这对标记是字面星号,不是重点。
+            push("**", False)
+            cursor = opened + 2
+            continue
+        push(text[opened + 2:closed], True)
+        cursor = closed + 2
+    return out
+
+
+def emphasis_visible_text(text: str) -> str:
+    """去掉重点标记之后的可见文字(打字机按可见字计数,ASS 断行按它量宽)。"""
+    return "".join(chunk for chunk, _ in emphasis_segments(text))
+
+
 @dataclass(frozen=True)
 class TextStyleSpec:
     """花字(独立文本元素)的逐条外观:每条自带一套样式,区别于序列级统一的 SubtitleStyleSpec。
@@ -257,6 +302,9 @@ class TextStyleSpec:
 
     font_size: float = 48.0
     color: str = "#ffffff"
+    #: 文字里 `**词**` 标出的重点词换这个颜色(ADR 0117 §6);预览 / 导出 PNG 由 TextLook 画,
+    #: libass 回落换成行内 \1c 标签。默认暖金,压在深色底上仍然可读。
+    emphasis_color: str = "#ffd166"
     stroke_color: str = "#000000"
     stroke_width: float = 0.0
     shadow: float = 0.0
@@ -281,6 +329,7 @@ class TextStyleSpec:
         """交给前端 TextLook 的那份(和 clip.effects.text_style 同一个形状;导出缩放过的字号 / 描边 / 阴影已经乘进去)。"""
         return {
             "font_size": self.font_size, "color": self.color, "stroke_color": self.stroke_color,
+            "emphasis_color": self.emphasis_color,
             "stroke_width": self.stroke_width, "shadow": self.shadow, "shadow_color": self.shadow_color,
             "bold": self.bold, "italic": self.italic, "align": self.align, "letter_spacing": self.letter_spacing,
             "gradient": {"from": self.gradient[0], "to": self.gradient[1], "angle": self.gradient[2]} if self.gradient else None,
@@ -311,6 +360,19 @@ SUBTITLE_MAX_WIDTH_RATIO = 0.86
 SUBTITLE_LINE_HEIGHT = 1.45
 SUBTITLE_ANCHORS = ("bottom", "center", "top")
 
+#: 平台安全区(ADR 0117 §6):右侧按钮、底部说明栏压住画面的那一圈。(top, right, bottom, left) 是画幅比例。
+#: 竖屏的右侧按钮更宽、底部说明栏更高。前端 subtitleStyle.ts 的 SUBTITLE_SAFE_INSETS 是同一组数,
+#: 由 contracts/subtitle-cases.json 钉住。
+SUBTITLE_SAFE_INSETS = {
+    "portrait": (0.08, 0.15, 0.20, 0.05),
+    "landscape": (0.08, 0.08, 0.12, 0.08),
+}
+
+
+def subtitle_safe_insets(width: float, height: float) -> tuple[float, float, float, float]:
+    """画幅朝上为竖屏(高 > 宽);方形按横屏算。"""
+    return SUBTITLE_SAFE_INSETS["portrait" if height > width else "landscape"]
+
 
 @dataclass(frozen=True)
 class SubtitleStyleSpec:
@@ -324,6 +386,8 @@ class SubtitleStyleSpec:
     x: float = 0.0
     y: float = 0.84
     anchor: str = "bottom"
+    #: 平台安全区开关:开着的导出把框拉进避让区内;关着一字不改(ADR 0117 §6)。
+    safe_area: bool = False
     animation: tuple[tuple[str, str, float | None], ...] = ()
 
     def animation_raw(self) -> dict[str, dict[str, Any]]:
@@ -332,7 +396,8 @@ class SubtitleStyleSpec:
 
     def view(self) -> dict[str, Any]:
         """和 sequence.subtitle_style 同一个形状(前端 readSubtitleStyle 读出来的也是它)。"""
-        return {**self.look.view(), "x": self.x, "y": self.y, "anchor": self.anchor, "animation": self.animation_raw()}
+        return {**self.look.view(), "x": self.x, "y": self.y, "anchor": self.anchor,
+                "safe_area": self.safe_area, "animation": self.animation_raw()}
 
 
 #: 字幕的默认:外观和花字同一份 TextLook,只是默认不同 —— 32 号系统黑体、半透明黑底框,底部离边 8%。
@@ -427,6 +492,9 @@ class RenderPlanError(ValueError):
 
 
 GAP_EPSILON = 1e-6
+#: 剪口去爆音(ADR 0117 §5):相邻两段声音都没有用户淡变时,各加 10 ms 微淡入 / 淡出。
+#: 只改计划,不改片段;预览 audioMix 用同一个数,两边听起来一致。
+MICRO_FADE = 0.010
 
 _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -511,6 +579,7 @@ def build_render_plan(
                 gain=float(clip.get("gain", 1.0)),
                 gain_keyframes=_read_gain_keyframes(effects),
                 muted=bool(clip.get("muted")),
+                has_audio=bool(clip.get("has_audio")) and not bool(clip.get("muted")),
                 **_visual_effects(clip, duration, luts),
                 transform=_read_transform(clip),
                 appearance=_scale_appearance(_read_appearance(effects), pixel_scale),
@@ -577,6 +646,7 @@ def build_render_plan(
                 fade_out=fade_out,
                 duck_windows=windows,
                 optional=bool(clip.get("optional")),
+                track_id=str(clip.get("track_id") or ""),
             )
         )
         duration = max(duration, start + clip_duration)
@@ -609,6 +679,8 @@ def build_render_plan(
         raise RenderPlanError(tr("renderErr_nothingToExport"))
     if cursor < duration - GAP_EPSILON:
         segments.append(Segment(kind="gap", duration=round(duration - cursor, 6)))
+    segments = _apply_micro_fades(segments)
+    audio_overlays = _apply_audio_micro_fades(audio_overlays)
 
     plan = RenderPlan(
         sequence_id=sequence_id,
@@ -729,12 +801,13 @@ def _subtitle_items(frame: Any, style: SubtitleStyleSpec) -> list[SubtitleItem]:
     (照样并进字幕轨);变换类的动效整框带着 `animation`,导出时单独一路走元素变换管线。"""
     duration = round(frame.end - frame.start, 6)
     plan = text_looks.read_animation(style.animation_raw(), duration)
+    visible = emphasis_visible_text(frame.text)
     if plan.reveals:
-        steps = text_looks.reveal_steps(frame.text, plan.entry_duration, duration)
+        steps = text_looks.reveal_steps(visible, plan.entry_duration, duration)
         moving = replace(plan, entry=None, entry_duration=0.0)
         return [
             SubtitleItem(start=round(frame.start + begin, 6), duration=round(end - begin, 6), text=frame.text,
-                         shown=shown if shown < len(frame.text) else None,
+                         shown=shown if shown < len(visible) else None,
                          #: 打字机那几条里只有最后一条带着出场(时间窗按它自己的算)
                          animation=_window_plan(moving, duration, begin, end))
             for begin, end, shown in steps
@@ -762,13 +835,14 @@ def _text_overlay_items(clip: dict, text: str, clip_duration: float, pixel_scale
     transform = bake_transform(_read_transform(clip), plan, clip_duration)
     if not plan.reveals:
         return [TextOverlayItem(start=start, duration=round(clip_duration, 6), text=text, style=style, transform=transform)]
+    visible = emphasis_visible_text(text)
     return [
         TextOverlayItem(
             start=round(start + begin, 6), duration=round(end - begin, 6), text=text, style=style,
             transform=_slice_transform(transform, begin / clip_duration, end / clip_duration),
-            shown=shown if shown < len(text) else None,
+            shown=shown if shown < len(visible) else None,
         )
-        for begin, end, shown in text_looks.reveal_steps(text, plan.entry_duration, clip_duration)
+        for begin, end, shown in text_looks.reveal_steps(visible, plan.entry_duration, clip_duration)
         if end - begin > GAP_EPSILON
     ]
 
@@ -861,6 +935,7 @@ def read_subtitle_style(raw: dict | None) -> SubtitleStyleSpec:
         x=coord("x", DEFAULT_SUBTITLE_STYLE.x),
         y=coord("y", DEFAULT_SUBTITLE_STYLE.y),
         anchor=anchor if anchor in SUBTITLE_ANCHORS else DEFAULT_SUBTITLE_STYLE.anchor,
+        safe_area=bool(raw["safe_area"]) if raw.get("safe_area") is not None else DEFAULT_SUBTITLE_STYLE.safe_area,
         animation=tuple(animation),
     )
 
@@ -923,6 +998,7 @@ def _read_text_style(raw: dict | None, defaults: TextStyleSpec = DEFAULT_TEXT_ST
     return TextStyleSpec(
         font_size=num("font_size", d.font_size, 4.0, 800.0),
         color=color("color", d.color),
+        emphasis_color=color("emphasis_color", d.emphasis_color),
         stroke_color=color("stroke_color", d.stroke_color),
         stroke_width=num("stroke_width", d.stroke_width, 0.0, 40.0),
         shadow=num("shadow", d.shadow, 0.0, 40.0),
@@ -1133,6 +1209,60 @@ def _clip_fades(clip: dict, duration: float) -> tuple[float, float]:
 def _video_fades(clip: dict, duration: float) -> tuple[float, float]:
     """Picture fade lengths (fade to/from black) — the inspector's 画面淡变, independent of audio."""
     return _fades(clip, duration, "video_fade_in", "video_fade_out")
+
+
+def _apply_micro_fades(segments: list[Segment]) -> list[Segment]:
+    """相邻两段都有声音、又都没有用户淡变时,各补 10 ms 淡入 / 淡出(ADR 0117 §5)。
+
+    只在同一块画面轨的相邻片段之间加:中间隔着黑场 / 静音的空档,切点本来就是静音,不需要。
+    片段很短时按它的一半收,避免淡变比这一段还长(和用户淡变「总长不超过片段」同一条)。
+    """
+    if len(segments) < 2:
+        return segments
+    starts: list[float] = []
+    at = 0.0
+    for segment in segments:
+        starts.append(round(at, 6))
+        at += segment.duration
+    out = list(segments)
+    for index in range(1, len(out)):
+        left, right = out[index - 1], out[index]
+        if left.kind != "clip" or right.kind != "clip" or not left.has_audio or not right.has_audio:
+            continue
+        if abs(starts[index - 1] + left.duration - starts[index]) > GAP_EPSILON:
+            continue
+        fade = min(MICRO_FADE, left.duration / 2, right.duration / 2)
+        if fade <= 0:
+            continue
+        if left.fade_out <= 0:
+            out[index - 1] = replace(left, fade_out=round(fade, 6))
+        if right.fade_in <= 0:
+            out[index] = replace(right, fade_in=round(fade, 6))
+    return out
+
+
+def _apply_audio_micro_fades(items: list[AudioItem]) -> list[AudioItem]:
+    """音频轨 / 上层视频轨的相邻片段:同一轨道、首尾相接、没有用户淡变,才加微淡变。"""
+    if len(items) < 2:
+        return items
+    grouped: dict[str, list[int]] = {}
+    for index, item in enumerate(items):
+        grouped.setdefault(item.track_id, []).append(index)
+    out = list(items)
+    for indices in grouped.values():
+        indices.sort(key=lambda index: out[index].start)
+        for previous, current in zip(indices, indices[1:]):
+            left, right = out[previous], out[current]
+            if abs(left.start + left.duration - right.start) > GAP_EPSILON:
+                continue
+            fade = min(MICRO_FADE, left.duration / 2, right.duration / 2)
+            if fade <= 0:
+                continue
+            if left.fade_out <= 0:
+                out[previous] = replace(left, fade_out=round(fade, 6))
+            if right.fade_in <= 0:
+                out[current] = replace(right, fade_in=round(fade, 6))
+    return out
 
 
 def _require_source(assets: dict[str, dict], clip: dict) -> ClipSource:

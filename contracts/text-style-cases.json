@@ -1,6 +1,6 @@
 {
  "contract": "text-style",
- "version": 2,
+ "version": 3,
  "description": "花字外观(ADR 0117 §2 的 TextLook)的读取:clip.effects.text_style → 归一化后的样式。前端 features/editor/textStyle.readTextStyle 与后端 render_plan._read_text_style(...).view() 跑同一份语料。",
  "cases": [
   {
@@ -9,6 +9,7 @@
    "expect": {
     "font_size": 48,
     "color": "#ffffff",
+    "emphasis_color": "#ffd166",
     "stroke_color": "#000000",
     "stroke_width": 0,
     "shadow": 0,
@@ -36,6 +37,7 @@
    "expect": {
     "font_size": 800,
     "color": "#ffffff",
+    "emphasis_color": "#ffd166",
     "stroke_color": "#000000",
     "stroke_width": 40,
     "shadow": 0,
@@ -62,6 +64,7 @@
    "expect": {
     "font_size": 48,
     "color": "#ffffff",
+    "emphasis_color": "#ffd166",
     "stroke_color": "#000000",
     "stroke_width": 0,
     "shadow": 0,
@@ -91,6 +94,7 @@
    "expect": {
     "font_size": 48,
     "color": "#ffffff",
+    "emphasis_color": "#ffd166",
     "stroke_color": "#000000",
     "stroke_width": 0,
     "shadow": 0,
@@ -120,6 +124,7 @@
    "expect": {
     "font_size": 48,
     "color": "#ffffff",
+    "emphasis_color": "#ffd166",
     "stroke_color": "#000000",
     "stroke_width": 0,
     "shadow": 0,
@@ -145,6 +150,7 @@
    "expect": {
     "font_size": 48,
     "color": "#ffffff",
+    "emphasis_color": "#ffd166",
     "stroke_color": "#000000",
     "stroke_width": 0,
     "shadow": 0,
@@ -175,6 +181,7 @@
    "expect": {
     "font_size": 48,
     "color": "#ffffff",
+    "emphasis_color": "#ffd166",
     "stroke_color": "#000000",
     "stroke_width": 0,
     "shadow": 0,
@@ -199,6 +206,7 @@
    "expect": {
     "font_size": 48,
     "color": "#ffffff",
+    "emphasis_color": "#ffd166",
     "stroke_color": "#000000",
     "stroke_width": 0,
     "shadow": 10,
@@ -230,6 +238,7 @@
    "expect": {
     "font_size": 48,
     "color": "#111111",
+    "emphasis_color": "#ffd166",
     "stroke_color": "#000000",
     "stroke_width": 0,
     "shadow": 0,

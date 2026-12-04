@@ -30,6 +30,8 @@ from app.domain.assets.lineage import EXPORT, FRAME, derived
 from app.domain.export_presets import QUALITY_PRESETS, RESOLUTION_PRESETS
 from app.media.paths import resolve_key
 from app.media.scratch import EXPORT as EXPORT_SCRATCH, scratch_dir
+from app.media.credits import stock_credits
+from app.media.export_checks import check_export
 from app.media.render_executor import (
     PHASE_ENCODE,
     PHASE_FALLBACK,
@@ -199,13 +201,13 @@ def build_plan_for_sequence(db: Session, sequence_id: str, export_params: dict |
     # 静音在**音频侧**才生效(画面侧见上)。overlay_tracks 已是 bottom→top,不要再反转。
     audible_overlay_tracks = [track for track in overlay_tracks if not track.muted]
     audio_clips = [
-        {**clip_dict(clip), "solo": track.solo, "duck": track.duck}
+        {**clip_dict(clip), "solo": track.solo, "duck": track.duck, "track_id": track.id}
         for track in audio_tracks
         for clip in track.clips
     ] + [
         # 只有视频片段有声音可混。图片片段此前也进了这张表:执行时探不到音轨会跳过它,但在那之前
         # 它已经被算成闪避的触发源 —— 成片里音乐在一张静图底下被压低,预览里却没有。
-        {**clip_dict(clip), "solo": track.solo, "duck": track.duck, "optional": True}
+        {**clip_dict(clip), "solo": track.solo, "duck": track.duck, "optional": True, "track_id": track.id}
         for track in audible_overlay_tracks
         for clip in media_clips(track)
         if carries_sound(clip)
@@ -590,6 +592,15 @@ def _run_export_body(job_id: str, plan: RenderPlan) -> None:
             # 「封装 / 入库中」先落库再登记(探测、缩略图、波形要几秒),这期间不攥着写锁。
             db.commit()
             sequence = db.get(Sequence, plan.sequence_id)
+            try:
+                check = check_export(output_path, audio_only=plan.output.audio_only).as_result()
+            except Exception as exc:  # 自检是结论,不是导出的一部分:它自己坏了不能把成片判失败
+                check = {"decode_ok": False, "summary": "自检没跑起来", "error": str(exc)[:300]}
+                logger.warning("export self-check failed for %s: %s", output_path, exc)
+            credit_assets = db.scalars(
+                select(Asset).where(Asset.id.in_(list(dict.fromkeys(_export_sources(plan)))))
+            )
+            credits = stock_credits(credit_assets)
             asset = register_file_asset(
                 db,
                 workspace_id=job.workspace_id,
@@ -608,7 +619,7 @@ def _run_export_body(job_id: str, plan: RenderPlan) -> None:
                 status="succeeded",
                 progress=1.0,
                 message="jobMsg_renderDone",
-                result={"asset_id": asset.id},
+                result={"asset_id": asset.id, "check": check, **({"credits": credits} if credits else {})},
             ):
                 emit_job_event(db, job.id, "job.succeeded", {"asset_id": asset.id})
                 size_mb = (asset.media_info or {}).get("size", 0) / 1_048_576

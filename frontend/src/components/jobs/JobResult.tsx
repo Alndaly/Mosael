@@ -52,6 +52,13 @@ export function JobResult({ job }: { job: Job }) {
   const t = useI18n();
   const { openImagePreview } = useImagePreview();
   const outputs = jobOutputs(job);
+  const result = job.result as Record<string, unknown> | null | undefined;
+  const check = result?.check && typeof result.check === "object" ? result.check as {
+    decode_ok?: boolean; black_spans?: unknown[]; error?: string;
+  } : null;
+  const credits = Array.isArray(result?.credits)
+    ? (result.credits as Record<string, unknown>[]).filter((one) => one && typeof one === "object")
+    : [];
   const assetIds = outputs.flatMap((one) => (one.type === "asset" ? [one.asset_id] : []));
   //: 只取这次任务交出来的那几份(按 id 走详情缓存),不为了认出三张图把整个素材库拉回来。
   const { byId } = useAssetDetails(assetIds);
@@ -68,6 +75,36 @@ export function JobResult({ job }: { job: Job }) {
   return (
     <div className="grid min-w-0 gap-1.5 border-t border-border pt-2" data-job-result="">
       <span className="text-ui-xs font-semibold text-muted-foreground">{t("jobDetailResult")}</span>
+      {check && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-ui-xs text-muted-foreground" data-job-check="">
+          <span className="font-medium text-foreground">{t("jobDetailExportCheck")}</span>
+          <span className={check.decode_ok === false ? "text-destructive" : undefined}>
+            {check.decode_ok === false
+              ? t("jobDetailExportFailed")
+              : (check.black_spans?.length ?? 0) > 0
+                ? t("jobDetailExportBlackSpans").replace("{count}", String(check.black_spans!.length))
+                : t("jobDetailExportCheckPassed")}
+          </span>
+        </div>
+      )}
+      {credits.length > 0 && (
+        <div className="grid gap-1 rounded-md bg-secondary/40 px-2.5 py-2 text-ui-xs" data-job-credits="">
+          <span className="font-medium text-foreground">{t("jobDetailCredits")}</span>
+          {credits.map((one, index) => {
+            const title = String(one.title || one.asset_name || one.provider || "");
+            const creator = String(one.creator || "");
+            const license = String(one.license || "");
+            const href = typeof one.page_url === "string" ? one.page_url : "";
+            return (
+              <div key={`${String(one.provider)}-${String(one.item_id)}-${index}`} className="flex min-w-0 flex-wrap gap-x-1.5 text-muted-foreground">
+                {href ? <a href={href} target="_blank" rel="noreferrer" className="truncate text-primary hover:underline">{title}</a> : <span className="truncate">{title}</span>}
+                {creator && <span>· {creator}</span>}
+                {license && <span>· {license}</span>}
+              </div>
+            );
+          })}
+        </div>
+      )}
       {visual.length > 0 && (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-1.5">
           {visual.map((id, index) => {
