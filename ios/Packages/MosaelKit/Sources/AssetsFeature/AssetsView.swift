@@ -23,6 +23,8 @@ public struct AssetsView: View {
                     controls
                     grid
                 }
+                //: PageHeader 自己有一档顶部留白;这里再补同档容器留白,和创作 / 对话 / 我的保持同一条顶线。
+                .padding(.top, Spacing.block)
                 .padding(.bottom, 72)
             }
             .background(Color.mosaelPageBackground.ignoresSafeArea())

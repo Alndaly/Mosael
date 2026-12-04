@@ -75,6 +75,7 @@ public struct CloudAccountView: View {
                 }
             }
             .navigationTitle(Text("我的", bundle: .module))
+            .navigationBarTitleDisplayMode(.inline)
         }
         .tint(.mosaelAccent)
     }

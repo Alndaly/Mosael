@@ -91,6 +91,8 @@ public struct CloudDevicesView: View {
                 }
             }
             .navigationTitle(Text("设备", bundle: .module))
+            //: Cloud-only 页也是 App 内页面:用 inline 标题,不要 List 默认的大标题把首行往下推一截。
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if showsClose {
                     ToolbarItem(placement: .topBarLeading) {
