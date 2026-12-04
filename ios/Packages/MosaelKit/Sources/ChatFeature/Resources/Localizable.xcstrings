@@ -401,6 +401,26 @@
           }
         }
       }
+    },
+    "全部": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        }
+      }
+    },
+    "和智能体接着聊": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep talking with the agent"
+          }
+        }
+      }
     }
   }
 }

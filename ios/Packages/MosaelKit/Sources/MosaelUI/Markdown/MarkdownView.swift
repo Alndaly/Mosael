@@ -201,7 +201,7 @@ private struct ImageBlock: View {
                 default: Rectangle().fill(.quaternary).frame(height: 160)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: 280)
+            .frame(maxWidth: .infinity, maxHeight: 320, alignment: .leading)
             .clipShape(.rect(cornerRadius: 10))
             .previewOnTap(.url(url))
             .accessibilityLabel(image.alt)

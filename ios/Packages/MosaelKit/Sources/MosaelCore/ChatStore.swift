@@ -65,6 +65,13 @@ public struct ChatMessage: Identifiable, Hashable, Sendable {
     public let steps: [TurnStep]
     /// 这一轮的总用时(`payload.usage.duration_seconds`),写进过程摘要。
     public let durationSeconds: Double?
+    /// 这一轮的计量:总数与输入 / 输出拆分,来自 `payload.usage.metering`。
+    public let inputTokens: Int?
+    public let outputTokens: Int?
+    public let totalTokens: Int?
+    /// 这一轮的花费(`payload.usage.cost`);未定价 / 免费时为空。
+    public let costMicros: Int?
+    public let currency: String?
 
     /// 有东西可看:正文、过程、附件标记或报错。这一轮还在跑时,后端先落一行空的助手消息占位 —— 它不画成一个空气泡。
     public var hasContent: Bool {
@@ -223,9 +230,12 @@ public final class ChatStore {
             let rows = try await client.listAgentMessagesApiAgentSessionsSessionIdMessagesGet(path: .init(sessionId: sessionID)).ok.body.json
             let loaded: [ChatMessage] = rows.compactMap { row in
                 guard let role = ChatMessage.Role(rawValue: row.role), role == .user || role == .assistant else { return nil }
+                let usage = usage(from: row.payload)
                 return ChatMessage(id: row.id, role: role, content: row.content, error: row.error,
                                    createdAt: row.createdAt, steps: steps(from: row.payload),
-                                   durationSeconds: duration(from: row.payload))
+                                   durationSeconds: usage.duration, inputTokens: usage.inputTokens,
+                                   outputTokens: usage.outputTokens, totalTokens: usage.totalTokens,
+                                   costMicros: usage.costMicros, currency: usage.currency)
             }
             update(sessionID) { $0.messages = loaded }
             failure = nil
@@ -315,10 +325,33 @@ public final class ChatStore {
         return text.isEmpty ? nil : text
     }
 
-    /// 落库消息的 `payload.usage.duration_seconds` → 这一轮的总用时。
-    private func duration(from payload: Components.Schemas.AgentMessageOut.PayloadPayload) -> Double? {
-        guard let usage = payload.additionalProperties.value["usage"] as? [String: Any] else { return nil }
-        return usage["duration_seconds"] as? Double
+    private struct MessageUsage {
+        var duration: Double?
+        var inputTokens: Int?
+        var outputTokens: Int?
+        var totalTokens: Int?
+        var costMicros: Int?
+        var currency: String?
+    }
+
+    /// 落库消息的 `payload.usage`:耗时、metering 的 token 拆分、以及算出来的花费。
+    private func usage(from payload: Components.Schemas.AgentMessageOut.PayloadPayload) -> MessageUsage {
+        guard let usage = payload.additionalProperties.value["usage"] as? [String: Any] else {
+            return MessageUsage()
+        }
+        let metering = usage["metering"] as? [String: Any] ?? [:]
+        let input = (metering["input_tokens"] as? NSNumber)?.intValue
+        let output = (metering["output_tokens"] as? NSNumber)?.intValue
+        let total = (metering["total_tokens"] as? NSNumber)?.intValue ?? input.flatMap { i in output.map { i + $0 } }
+        let cost = usage["cost"] as? [String: Any]
+        return MessageUsage(
+            duration: usage["duration_seconds"] as? Double,
+            inputTokens: input,
+            outputTokens: output,
+            totalTokens: total,
+            costMicros: (cost?["cost_micros"] as? NSNumber)?.intValue,
+            currency: cost?["currency"] as? String
+        )
     }
 
     /// 落库消息的 `payload.timeline` → 过程步骤。payload 是任意 JSON,只取 UI 需要的三样。

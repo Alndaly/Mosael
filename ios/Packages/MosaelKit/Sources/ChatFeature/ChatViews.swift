@@ -19,77 +19,41 @@ public struct ChatListView: View {
 
     public var body: some View {
         NavigationStack(path: $path) {
-            List {
-                if !chat.sessionsLoaded {
-                    //: 第一页还没到:画几行将要出现的样子,不是一片空白。
-                    ForEach(0..<8, id: \.self) { _ in SkeletonRow() }
-                }
-                ForEach(visibleSessions) { item in
-                    NavigationLink(value: item.id) {
-                        VStack(alignment: .leading, spacing: Spacing.inline / 2) {
-                            HStack {
-                                Text(item.title).font(.body.weight(.medium)).lineLimit(1)
-                                if item.running {
-                                    ProgressView().controlSize(.mini)
-                                }
-                            }
-                            Text([
-                                session.workspaces.count > 1 ? item.workspaceName : nil,
-                                item.place,
-                                item.updatedAt.formatted(.relative(presentation: .named)),
-                            ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: Spacing.section) {
+                    PageHeader(String(localized: "对话", bundle: .module),
+                               subtitle: String(localized: "和智能体接着聊", bundle: .module))
+                    if chat.sessionsLoaded, !chat.sessions.isEmpty {
+                        searchControls
+                    }
+
+                    ChatPanel {
+                        sessionContent
                     }
                 }
+                .padding(.horizontal, Spacing.section)
+                .padding(.top, Spacing.block)
+                .padding(.bottom, 72)
             }
-            .overlay {
-                if chat.sessionsLoaded, chat.sessions.isEmpty {
-                    ContentUnavailableView {
-                        Label(String(localized: "还没有对话", bundle: .module), systemImage: "bubble.left.and.bubble.right")
-                    } description: {
-                        Text("让智能体替你找素材、写脚本、出图出片;它做的事会出现在任务里。", bundle: .module)
-                    } actions: {
-                        Button(String(localized: "新对话", bundle: .module)) { newChat() }.buttonStyle(.borderedProminent)
-                    }
-                } else if chat.sessionsLoaded, visibleSessions.isEmpty {
-                    ContentUnavailableView {
-                        Label(String(localized: "没有匹配的对话", bundle: .module), systemImage: "magnifyingglass")
-                    } description: {
-                        Text("换个词,或者关掉「只看进行中」。", bundle: .module)
-                    } actions: {
-                        Button(String(localized: "清除筛选", bundle: .module)) {
-                            search = ""
-                            runningOnly = false
-                        }
-                    }
-                }
-            }
-            .navigationTitle(Text("对话", bundle: .module))
-            .searchable(text: $search, prompt: Text("搜索对话", bundle: .module))
+            .background(Color.mosaelPageBackground.ignoresSafeArea())
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { id in
                 ConversationView(sessionID: id, chat: chat)
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Toggle(isOn: $runningOnly) {
-                            Label(String(localized: "只看进行中", bundle: .module), systemImage: "bolt.horizontal.circle")
-                        }
-                    } label: {
-                        Image(systemName: runningOnly ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            .safeAreaInset(edge: .bottom) {
+                HStack {
+                    Spacer()
+                    Button { newChat() } label: {
+                        Label(String(localized: "新对话", bundle: .module), systemImage: "square.and.pencil")
+                            .font(.headline)
+                            .padding(.horizontal, Spacing.inline)
+                            .frame(height: 44)
                     }
-                    .accessibilityLabel(Text("筛选对话", bundle: .module))
+                    .buttonStyle(.glassProminent)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        newChat()
-                    } label: {
-                        Image(systemName: "square.and.pencil")
-                    }
-                    .accessibilityLabel(Text("新对话", bundle: .module))
-                }
+                .padding(.horizontal, Spacing.section)
+                .padding(.bottom, Spacing.block)
             }
             .refreshable { await refresh() }
         }
@@ -120,6 +84,10 @@ public struct ChatListView: View {
                     || item.place.localizedCaseInsensitiveContains(needle)
                     || item.workspaceName.localizedCaseInsensitiveContains(needle))
         }
+        .sorted { lhs, rhs in
+            if lhs.running != rhs.running { return lhs.running }
+            return lhs.updatedAt > rhs.updatedAt
+        }
     }
 
     private func refresh() async {
@@ -137,6 +105,129 @@ public struct ChatListView: View {
                 toasts.show(error.userMessage, style: .failure)
             }
         }
+    }
+
+    private var searchControls: some View {
+        VStack(alignment: .leading, spacing: Spacing.block) {
+            SearchField(String(localized: "搜索对话", bundle: .module), text: $search)
+            HStack(spacing: Spacing.block) {
+                FilterChip(String(localized: "全部", bundle: .module), isSelected: !runningOnly) {
+                    runningOnly = false
+                }
+                FilterChip(String(localized: "进行中", bundle: .module), isSelected: runningOnly) {
+                    runningOnly = true
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var sessionContent: some View {
+        if !chat.sessionsLoaded {
+            ForEach(0..<8, id: \.self) { index in
+                SkeletonRow()
+                    .padding(.horizontal, Spacing.section)
+                    .padding(.vertical, Spacing.block)
+                if index < 7 { ChatDivider() }
+            }
+        } else if chat.sessions.isEmpty {
+            chatEmpty(
+                icon: "bubble.left.and.bubble.right",
+                title: String(localized: "还没有对话", bundle: .module),
+                detail: String(localized: "点右下角「新对话」,让智能体替你找素材、写脚本、出图出片。", bundle: .module)
+            )
+        } else if visibleSessions.isEmpty {
+            chatEmpty(
+                icon: "magnifyingglass",
+                title: String(localized: "没有匹配的对话", bundle: .module),
+                detail: String(localized: "换个词,或者关掉「进行中」。", bundle: .module)
+            )
+        } else {
+            ForEach(Array(visibleSessions.enumerated()), id: \.element.id) { index, item in
+                NavigationLink(value: item.id) {
+                    ChatSessionRow(item: item, showsWorkspace: session.workspaces.count > 1)
+                }
+                .buttonStyle(.plain)
+                if index < visibleSessions.count - 1 { ChatDivider() }
+            }
+        }
+    }
+
+    private func chatEmpty(icon: String, title: String, detail: String) -> some View {
+        VStack(spacing: Spacing.block) {
+            Image(systemName: icon).font(.title2).foregroundStyle(.tertiary)
+            Text(title).font(.headline)
+            Text(detail)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, Spacing.section + 8)
+        .padding(.vertical, 32)
+    }
+
+}
+
+private struct ChatPanel<Content: View>: View {
+    @ViewBuilder let content: Content
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(panelColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var panelColor: Color { .mosaelPanelBackground }
+}
+
+private struct ChatDivider: View {
+    var body: some View { Divider().padding(.leading, 58) }
+}
+
+private struct ChatSessionRow: View {
+    let item: ChatSession
+    let showsWorkspace: Bool
+
+    var body: some View {
+        HStack(spacing: Spacing.section) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.mosaelAccent.opacity(0.14))
+                Image(systemName: "bubble.left.and.bubble.right.fill")
+                    .font(.body)
+                    .foregroundStyle(Color.mosaelAccent)
+            }
+            .frame(width: 40, height: 40)
+
+            VStack(alignment: .leading, spacing: Spacing.inline) {
+                HStack(spacing: Spacing.block) {
+                    Text(item.title)
+                        .font(.body.weight(.medium))
+                        .lineLimit(1)
+                    if item.running {
+                        ProgressView().controlSize(.mini)
+                    }
+                }
+                Text([
+                    showsWorkspace ? item.workspaceName : nil,
+                    item.place,
+                    item.updatedAt.formatted(.relative(presentation: .named)),
+                ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: Spacing.block)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, Spacing.section)
+        .padding(.vertical, Spacing.block + 2)
+        .frame(minHeight: 64)
+        .contentShape(.rect)
     }
 }
 
@@ -158,6 +249,8 @@ struct ConversationView: View {
     @State private var followsBottom = true
     /// 用户手指还在滚 / 惯性还没停时先不跟随,否则流式输出会和手势抢滚动。
     @State private var userScrolling = false
+    /// 几何读数是否在底部(距底 48pt 内)。箭头只看这个和 `followsBottom`,不再拿过期读数。
+    @State private var isAtBottom = true
     /// 自己发消息时强制回到最新一次;用户往上翻时的流式输出不碰它。
     @State private var scrollToLatestRequest = 0
     /// 过程 / 步骤的展开状态放在这一层:消息列表用的是 `LazyVStack`,行被回收时
@@ -190,18 +283,25 @@ struct ConversationView: View {
             }
             .dismissesKeyboard()
             .onScrollPhaseChange { _, phase in
-                userScrolling = phase != .idle
+                //: `.animating` 是程序化滚动(包括键盘顶高时系统补的滚动),不能当成用户往上翻。
+                userScrolling = phase == .interacting || phase == .decelerating
             }
             .onScrollGeometryChange(for: Bool.self) { geometry in
-                //: 留 160pt 的余量:新来一段字、长一行过程不算“离开了底部”;
-                //: 只有用户真的往上翻出这个范围,才停止自动跟随。
-                let distance = geometry.contentSize.height - geometry.contentOffset.y - geometry.containerSize.height
-                return distance < 160
+                //: 用 visibleRect 算可见区域底边到内容底边的距离;containerSize 不扣安全区,
+                //: 有输入面板 / 键盘时会把「已经到底」算成还差一截。
+                let distance = max(0, geometry.contentSize.height - geometry.visibleRect.maxY)
+                return distance <= 48
             } action: { _, atBottom in
-                followsBottom = atBottom
+                isAtBottom = atBottom
+                //: 到底就恢复跟随;离开底部只在用户自己滚动时解除。
+                if atBottom {
+                    followsBottom = true
+                } else if userScrolling {
+                    followsBottom = false
+                }
             }
             .overlay(alignment: .bottomTrailing) {
-                if !followsBottom {
+                if !isAtBottom, !followsBottom {
                     Button {
                         followsBottom = true
                         scrollToEnd(proxy, animated: true)
@@ -233,6 +333,15 @@ struct ConversationView: View {
                 followsBottom = true
                 scrollToEnd(proxy, animated: true)
             }
+            .onChange(of: typing) { _, focused in
+                //: 键盘弹起会把 ScrollView 和输入面板一起顶高;等键盘动画走完再贴底,
+                //: 否则滚动按旧的可视高度算,最后一行会被键盘或输入面板盖住。
+                guard focused, followsBottom else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    if followsBottom { scrollToLatestRequest += 1 }
+                }
+            }
         }
         .safeAreaInset(edge: .bottom) { composer }
         .photosPicker(isPresented: $choosingPhotos, selection: $picks, maxSelectionCount: 9, matching: .any(of: [.images, .videos]))
@@ -246,15 +355,9 @@ struct ConversationView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .navigationTitle(chat.sessions.first { $0.id == sessionID }?.title ?? "")
+        .toolbar(.visible, for: .navigationBar)
         //: 进了一条对话就是在说话:底下是输入框,不该再有分区栏抢位置、引人跳走。返回键回列表。
         .toolbarVisibility(.hidden, for: .tabBar)
-        .toolbar {
-            //: 多行输入框回车是换行;键盘上的「完成」是收起键盘的显式出口。
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button(String(localized: "完成", bundle: .module)) { typing = false }
-            }
-        }
         .task {
             guard let client = session.client else { return }
             await chat.open(client: client, sessionID: sessionID)
@@ -373,7 +476,15 @@ struct ConversationView: View {
                 }
                 .buttonStyle(.plain)
             }
-            HStack(alignment: .bottom, spacing: Spacing.block) {
+            //: 输入区按 ChatGPT 移动端分两行:上面整行写字,下面一行放附件 / 语音 / 发送。
+            //: 写长句时输入框自己长高,不会把动作按钮挤到屏幕外。
+            TextField(String(localized: "说点什么…", bundle: .module), text: $draft, axis: .vertical)
+                .lineLimit(1...6)
+                .focused($typing)
+                .padding(.horizontal, Spacing.inline)
+                .padding(.vertical, 2)
+
+            HStack(spacing: Spacing.block) {
                 Menu {
                     Button { choosingPhotos = true } label: {
                         Label(String(localized: "照片或视频", bundle: .module), systemImage: "photo.on.rectangle")
@@ -389,11 +500,9 @@ struct ConversationView: View {
                         .background(.quaternary, in: .circle)
                 }
                 .accessibilityLabel(Text("添加附件", bundle: .module))
-                TextField(String(localized: "说点什么…", bundle: .module), text: $draft, axis: .vertical)
-                    .lineLimit(1...5)
-                    .focused($typing)
-                    .padding(.vertical, 6)
+
                 dictationButton
+                Spacer(minLength: 0)
                 Button(action: send) {
                     Image(systemName: "arrow.up")
                         .font(.body.weight(.semibold))
@@ -453,6 +562,7 @@ struct ConversationView: View {
 
     private func send() {
         guard let connection = session.connection else { return }
+        followsBottom = true
         scrollToLatestRequest += 1
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let sending = attachments
@@ -574,7 +684,65 @@ struct ChatTurnView: View {
                 )
             }
             Bubble(message: message)
+            MessageMetaFooter(message: message)
         }
+    }
+}
+
+/// 一条消息的脚注:两侧都有,长得一样。助手这边是相对时间 / 耗时 / tokens / 花费,
+/// 用户这边只有发出的时间。电脑端在 `messageUsage.tsx` 里也是这个顺序。
+private struct MessageMetaFooter: View {
+    let message: ChatMessage
+
+    var body: some View {
+        HStack(spacing: Spacing.block) {
+            if message.role == .user { Spacer(minLength: 48) }
+            HStack(spacing: Spacing.inline + 1) {
+                Text(message.createdAt, style: .relative)
+                    .accessibilityLabel(message.createdAt.formatted(date: .abbreviated, time: .shortened))
+                if message.role == .assistant {
+                    if let duration = message.durationSeconds {
+                        Text("·")
+                        Text(durationLabel(duration))
+                    }
+                    if let tokens = message.totalTokens, tokens > 0 {
+                        Text("·")
+                        Text("\(tokens.formatted()) tokens")
+                            .accessibilityLabel(tokensAccessibility(tokens))
+                    }
+                    if let cost = costLabel {
+                        Text("·")
+                        Text(cost)
+                    }
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            if message.role != .user { Spacer(minLength: 48) }
+        }
+        .font(.caption2)
+        .foregroundStyle(.tertiary)
+        .padding(.horizontal, Spacing.inline)
+    }
+
+    private func durationLabel(_ seconds: Double) -> String {
+        if seconds < 60 { return String(format: "%.1fs", seconds) }
+        let total = Int(seconds.rounded())
+        return "\(total / 60)m \(total % 60)s"
+    }
+
+    private func tokensAccessibility(_ total: Int) -> String {
+        if let input = message.inputTokens, let output = message.outputTokens {
+            return "\(total.formatted()) tokens, \(input.formatted()) in, \(output.formatted()) out"
+        }
+        return "\(total.formatted()) tokens"
+    }
+
+    private var costLabel: String? {
+        guard let micros = message.costMicros, micros > 0, let currency = message.currency else { return nil }
+        return (Double(micros) / 1_000_000).formatted(
+            .currency(code: currency).precision(.fractionLength(4))
+        )
     }
 }
 
