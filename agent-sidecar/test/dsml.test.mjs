@@ -26,6 +26,20 @@ const C = `<｜｜​DSML｜｜ calls>
 </｜｜​DSML｜｜ invoke>
 </｜｜​DSML｜｜ calls>`;
 
+
+// OMP 同款修复覆盖的两种坏形状:只有 invoke、没有 calls 外壳;V4 的 `tool_calls` 外壳。
+const BARE = `<｜｜​DSML｜｜ invoke name="read">
+<｜｜​DSML｜｜ parameter name="path" string="true">/tmp/a.md</｜｜​DSML｜｜ parameter>
+</｜｜​DSML｜｜ invoke>`;
+const bare = parseDsml(BARE);
+assert.equal(bare.calls.length, 1);
+assert.equal(bare.calls[0].name, "read");
+assert.equal(bare.calls[0].arguments.path, "/tmp/a.md");
+const toolCalls = parseDsml(`<｜｜​DSML｜｜ tool_calls>${BARE}</｜｜​DSML｜｜ tool_calls>`);
+assert.equal(toolCalls.calls.length, 1);
+const bareFilter = new DsmlTextFilter();
+assert.equal(bareFilter.push(`前${BARE}后`) + bareFilter.flush(), "前后");
+
 const parsed = parseDsml(`先说一句。\n${C}\n最后一句。`);
 assert.equal(parsed.calls.length, 2);
 assert.equal(parsed.calls[0].name, "analyze_asset");

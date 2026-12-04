@@ -26,17 +26,18 @@ const ZW = "\\u200b";
 const BAR = "[｜|]";
 /** `<｜｜​DSML｜｜ calls>` / `<｜​DSML｜function_calls>` / `<| | DSML | | invoke>` 都认。 */
 const START = new RegExp(`<[\\s${ZW}]*${BAR}[\\s${ZW}]*${BAR}?[\\s${ZW}]*DSML`, "i");
-const BLOCK_END = new RegExp(`<\\/[^>]*DSML[^>]*?(?:calls|function_calls)[\\s${ZW}]*>`, "i");
+const BLOCK_END = new RegExp(`<\\/[^>]*DSML[^>]*?(?:tool_calls|calls|function_calls)[\\s${ZW}]*>`, "i");
+const INVOKE_END = new RegExp(`<\\/[^>]*DSML[^>]*?invoke[\\s${ZW}]*>`, "i");
 const BLOCK = new RegExp(
-  `<[\\s${ZW}]*${BAR}[\\s${ZW}]*${BAR}?[\\s${ZW}]*DSML[^>]*?(?:calls|function_calls)[\\s${ZW}]*>[\\s\\S]*?<\\/[^>]*DSML[^>]*?(?:calls|function_calls)[\\s${ZW}]*>`,
+  `<[\\s${ZW}]*${BAR}[\\s${ZW}]*${BAR}?[\\s${ZW}]*DSML[^>]*?(?:tool_calls|calls|function_calls)[\\s${ZW}]*>[\\s\\S]*?<\\/[^>]*DSML[^>]*?(?:tool_calls|calls|function_calls)[\\s${ZW}]*>`,
   "gi",
 );
 const INVOKE = new RegExp(
-  `<[\\s${ZW}]*${BAR}[\\s${ZW}]*${BAR}?[\\s${ZW}]*DSML[^>]*?invoke\\s+name="([^"]+)"[^>]*>([\\s\\S]*?)<\\/[^>]*DSML[^>]*?invoke[\\s${ZW}]*>`,
+  `<[\\s${ZW}]*${BAR}[\\s${ZW}]*${BAR}?[\\s${ZW}]*DSML[^>]*?invoke\\s+name=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/[^>]*DSML[^>]*?invoke[\\s${ZW}]*>`,
   "gi",
 );
 const PARAM = new RegExp(
-  `<[\\s${ZW}]*${BAR}[\\s${ZW}]*${BAR}?[\\s${ZW}]*DSML[^>]*?parameter\\s+name="([^"]+)"([^>]*)>([\\s\\S]*?)<\\/[^>]*DSML[^>]*?parameter[\\s${ZW}]*>`,
+  `<[\\s${ZW}]*${BAR}[\\s${ZW}]*${BAR}?[\\s${ZW}]*DSML[^>]*?parameter\\s+name=["']([^"']+)["']([^>]*)>([\\s\\S]*?)<\\/[^>]*DSML[^>]*?parameter[\\s${ZW}]*>`,
   "gi",
 );
 
@@ -62,19 +63,17 @@ type Parsed = { text: string; calls: ToolCall[] };
 
 /** 按原文顺序拆:文字、调用、文字…… 工具卡必须留在它出现的位置,不能全堆到段尾。 */
 export function parseDsmlParts(text: string): ParsedPart[] {
-  const blocks = [...text.matchAll(BLOCK)];
-  if (blocks.length === 0) return [{ type: "text", text }];
+  const invokes = [...text.matchAll(INVOKE)];
+  if (invokes.length === 0) return [{ type: "text", text: cleanMarkup(text) }];
   const parts: ParsedPart[] = [];
   let cursor = 0;
   let index = 0;
-  for (const block of blocks) {
-    const startIndex = block.index ?? 0;
-    const before = text.slice(cursor, startIndex);
-    if (before) parts.push({ type: "text", text: before });
-    INVOKE.lastIndex = 0;
-    for (const invoke of block[0].matchAll(INVOKE)) {
-      const name = (invoke[1] ?? "").trim();
-      if (!name) continue;
+  for (const invoke of invokes) {
+    const startIndex = invoke.index ?? 0;
+    const before = cleanMarkup(text.slice(cursor, startIndex));
+    if (before.trim()) parts.push({ type: "text", text: before });
+    const name = (invoke[1] ?? "").trim();
+    if (name) {
       const args: Record<string, unknown> = {};
       PARAM.lastIndex = 0;
       for (const param of invoke[2].matchAll(PARAM)) args[param[1]] = valueOf(param[3], param[2]);
@@ -84,11 +83,16 @@ export function parseDsmlParts(text: string): ParsedPart[] {
       });
       index += 1;
     }
-    cursor = startIndex + block[0].length;
+    cursor = startIndex + invoke[0].length;
   }
-  const after = text.slice(cursor);
-  if (after) parts.push({ type: "text", text: after });
+  const after = cleanMarkup(text.slice(cursor));
+  if (after.trim()) parts.push({ type: "text", text: after });
   return parts;
+}
+
+/** 去掉包裹 / 孤立的 DSML 标记,只留下普通文字。 */
+function cleanMarkup(text: string): string {
+  return text.replace(/<[^>]*DSML[^>]*>/gi, "");
 }
 
 /** 把一段正文拆成「普通文字」和「DSML 工具调用」。解析不了的标记按原文留着,不吞内容。 */
@@ -102,7 +106,7 @@ export function parseDsml(text: string): Parsed {
 
 /** 只去掉正文里的 DSML,不执行(流式过滤和兜底清洗共用)。 */
 export function stripDsml(text: string): string {
-  return text.replace(BLOCK, "").replace(/<[^>]*DSML[^>]*>/gi, "");
+  return cleanMarkup(text.replace(INVOKE, "").replace(BLOCK, ""));
 }
 
 /**
@@ -125,12 +129,14 @@ export class DsmlTextFilter {
       }
       out += this.buffered.slice(0, start);
       const tail = this.buffered.slice(start);
-      const end = tail.search(BLOCK_END);
+      const opener = tail.slice(0, tail.indexOf(">") + 1);
+      const closing = /invoke/i.test(opener) ? INVOKE_END : BLOCK_END;
+      const end = tail.search(closing);
       if (end < 0) {
         this.buffered = tail;
         return out;
       }
-      const match = tail.match(BLOCK_END);
+      const match = tail.match(closing);
       this.buffered = tail.slice(end + (match?.[0].length ?? 0));
     }
   }
