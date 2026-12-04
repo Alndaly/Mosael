@@ -37,17 +37,7 @@ public struct CreateView: View {
                     }
                     .padding(.horizontal, Spacing.section)
                     if !studio.loaded {
-                        //: 第一页还没到:两列高矮不一的骨架,和作品流同一个形状。
-                        HStack(alignment: .top, spacing: Spacing.block) {
-                            ForEach([[4.0 / 3, 16.0 / 9], [16.0 / 9, 4.0 / 3]], id: \.self) { column in
-                                VStack(spacing: Spacing.block) {
-                                    ForEach(Array(column.enumerated()), id: \.offset) { _, ratio in
-                                        SkeletonBlock(cornerRadius: 14).aspectRatio(1 / ratio, contentMode: .fit)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.horizontal, Spacing.section)
+                        skeleton
                     } else if studio.items.isEmpty {
                         createEmpty(
                             icon: "sparkles",
@@ -140,6 +130,24 @@ public struct CreateView: View {
             if failure != nil, let message = studio.takeFailure() { toasts.show(message, style: .failure) }
         }
         .onDisappear { studio.stop() }
+    }
+
+    /// 第一页还没到:两列高矮不一的骨架,和作品流同一个形状。单独拆出来,避免整个 body 的类型检查被这组
+    /// 嵌套 ForEach 拖到超时(iOS CI 上编译器会直接放弃这个表达式)。
+    private static let skeletonColumns: [[CGFloat]] = [[4.0 / 3, 16.0 / 9], [16.0 / 9, 4.0 / 3]]
+
+    private var skeleton: some View {
+        HStack(alignment: .top, spacing: Spacing.block) {
+            ForEach(Array(Self.skeletonColumns.enumerated()), id: \.offset) { _, column in
+                VStack(spacing: Spacing.block) {
+                    ForEach(Array(column.enumerated()), id: \.offset) { _, ratio in
+                        SkeletonBlock(cornerRadius: 14)
+                            .aspectRatio(1 / ratio, contentMode: .fit)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, Spacing.section)
     }
 
     private var controls: some View {
