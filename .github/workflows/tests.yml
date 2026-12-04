@@ -310,3 +310,45 @@ jobs:
           node-version: 24
       - name: Build native island helper
         run: node scripts/build-macos-island.mjs
+
+  # iOS App 的编译门禁(ADR 0114 定下的下一步就是「xcodebuild 进 CI」)。
+  # 此前 iOS 只在发版打包时被编译,Swift 的编译错误要等打 tag 才暴露;主干上每次提交
+  # 都必须先在这里红,而不是等到发版前才发现拼不起来。
+  # 工程由 XcodeGen 现场生成(Mosael.xcodeproj 不进仓库,见 ios/project.yml);不签名,
+  # 只验证工程生成与编译,所以不需要任何证书、描述文件或 secret。
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # 用 Homebrew 装 XcodeGen:formula 随 runner 的 brew 自动更新,这里不钉版本;
+      # 工程文件本身由 project.yml 决定,升级 XcodeGen 只会影响生成器行为,失败会立刻在这里红。
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      # 只缓存 SwiftPM 的依赖仓库;DerivedData 放过一次就不再复用(编译产物与 Xcode 版本强绑定,
+      # 缓存它带来的命中率不足以抵消体积)。key 跟着 Package.resolved 走,依赖变了自然失效。
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: swiftpm-${{ runner.os }}-${{ hashFiles('ios/Packages/MosaelKit/Package.resolved') }}
+          restore-keys: swiftpm-${{ runner.os }}-
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      # `generic/platform=iOS Simulator` 会让 SwiftPM 把 OpenAPI 生成器的宿主库按 iOS 目标去编,
+      # `_OpenAPIGeneratorCore` 会直接以 #error 拒绝(iOS 不能作为插件宿主)。挑一台实际存在的
+      # 模拟器作为 destination,并跳过插件信任提示;名字按 runner 的 Xcode 版本依次回退。
+      - name: Build for iOS Simulator
+        run: |
+          device=$(xcrun simctl list devices available | awk '/iPhone/ {print; exit}' | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          test -n "$device" || { echo "::error::No iPhone simulator available on this runner"; exit 1; }
+          xcodebuild -project Mosael.xcodeproj -scheme Mosael \
+            -destination "id=$device" -derivedDataPath build/ci \
+            -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO build

@@ -1,6 +1,6 @@
 # 0114 — iOS App 是 Mosael 后端的原生客户端:SwiftUI + 生成式 API + 实时活动
 
-- 状态:已采纳(第一步:工程骨架,「连服务器 → 登录 → 创作 / 对话 / 素材 / 我的」四个分区跑通)
+- 状态:已采纳(工程骨架与四个分区跑通;2026-12-04 起 `xcodebuild` 编译门禁已进 CI)
 - 日期:2026-12-02
 - 相关:ADR 0111(灵动岛的活动模型)、ADR 0115(设备连接)、ADR 0088(MosaelCloud —— 那里的「中转」是**模型接口**的中转,和本文 §2 的**设备通道**是两件事)、
   `docs/ARCHITECTURE.md`「Chrome Side Panel 扩展:受认证的外部客户端」「服务器切换(团队模式)」
@@ -106,6 +106,6 @@ ios/
 
 - 骨架在模拟器里连本机后端跑通四个分区;真机要等 ADR 0115 的第 2 步(或填团队服务器地址)。
 - `backend/openapi.json` 多了一个消费者;iOS 那份规整过的 spec 由 `export_openapi.py --check` 守着新鲜度。
-  CI 加一道 `xcodebuild build`(macOS runner)放在下一步。
+  CI 已加 `xcodebuild build`(macOS runner,不签名;XcodeGen 现场生成工程)。
 - §2 的后端、Cloud 工作量与实施顺序见 ADR 0115;绑定是领域能力,另一台电脑、平板也走同一套。
 - 签名:App 与 Widget 扩展各要一个 App ID(`dev.mosael.ios`、`dev.mosael.ios.widgets`),团队仍是 `27W3D2ZUT9`;上架前补。
