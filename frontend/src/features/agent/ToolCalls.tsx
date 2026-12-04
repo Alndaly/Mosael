@@ -448,10 +448,11 @@ function ToolCallCard({ tool }: { tool: ToolCall }) {
   const hasOutput = Boolean(resultText || richShape || hasPageCard || failure || outputAssetIds.length > 0 || replay);
   const hasBody = Boolean(hasInput || hasOutput);
   // 页面专用结果和失败原因原先作为工具行的兄弟卡一直摊开,看起来像第二条消息。
-  // 现在它们进这次调用的明细,结果刚到或失败时自动展开,仍然不会把重要回包藏起来。
-  //: 做出来的素材不自动摊开这一行(也不进答案区,见 resultDocument):碰过的素材点开明细照样看得到;
+  // 现在它们进这次调用的明细,**只有失败 / 这一页认得的可操作结果**自动展开 —— 不藏住需要处理的东西。
+  //: 做出来的素材不自动摊开这一行(也不进答案区,见 resultDocument):一条长对话里每一步的
+  //: 产出都自动展开,历史就会被一墙成品卡填满;碰过的素材点开明细照样看得到,
   //: `show_widget` 的小界面同理,在明细里,不抢正文的位置。
-  const revealResult = hasPageCard || Boolean(failure) || jobAssetIds.length > 0;
+  const revealResult = hasPageCard || Boolean(failure);
   React.useEffect(() => {
     if (revealResult) setOpen(true);
   }, [revealResult]);

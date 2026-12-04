@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, waitFor } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ getJob: vi.fn(), getAsset: vi.fn() }));
@@ -118,6 +118,9 @@ describe("异步工具的任务状态", () => {
       </QueryClientProvider>,
     );
 
+    //: 历史里的后台产物不自动摊开:一条长对话每一步都展开会变成一墙成品卡。
+    expect(container.querySelector('[data-media-preview="a1"]')).toBeNull();
+    fireEvent.click(container.querySelector<HTMLElement>("[data-tool-call] button")!);
     await waitFor(() => expect(container.querySelector('[data-media-preview="a1"]')).not.toBeNull());
     expect(container.textContent).toContain("片头音乐.mp3");
     expect(container.querySelector('[data-tool-section="input"]')).not.toBeNull();
