@@ -139,12 +139,10 @@ private struct BoardReadOnlyView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                //: 工具栏本身已经是一层玻璃;这里不再套胶囊 / 底色,否则会出现第二圈边线。
                 Text("只读", bundle: .module)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, Spacing.block)
-                    .padding(.vertical, Spacing.inline)
-                    .background(.quaternary, in: .capsule)
             }
         }
         .task(id: board.id) {
