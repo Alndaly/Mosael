@@ -52,6 +52,43 @@ describe("异步工具的任务状态", () => {
     expect(container.textContent).toContain("任务失败:上游拒绝");
   });
 
+  it("工具直接交回 job 记录时按排队状态显示，而不是成功", async () => {
+    mocks.getJob.mockResolvedValue({
+      id: "j4",
+      status: "queued",
+      message: "转写排队中",
+      progress: 0,
+      error: null,
+      error_summary: null,
+      error_detail: null,
+      error_hint: null,
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <ToolCalls
+          tools={[{
+            id: "t4",
+            name: "transcribe_asset",
+            status: "done",
+            result: {
+              id: "j4",
+              kind: "transcribe",
+              status: "queued",
+              progress: 0,
+              created_at: "2026-12-04T14:03:54Z",
+              updated_at: "2026-12-04T14:03:54Z",
+            },
+          }]}
+        />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(container.querySelector("[data-tool-call]")?.getAttribute("data-tool-status")).toBe("running"));
+    expect(container.textContent).toContain("排队中");
+    expect(container.textContent).not.toContain("已完成");
+  });
+
   it("任务完成后把产物接进媒体预览", async () => {
     mocks.getJob.mockResolvedValue({
       id: "j2",

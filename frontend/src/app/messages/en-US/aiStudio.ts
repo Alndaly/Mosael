@@ -165,6 +165,7 @@ export const aiStudio = {
   wfCollapseErrStart: "The start node can’t go inside a subgraph — deselect it",
   wfCollapseErrNotConvex: "The selection skips over unselected nodes in between, which would create a cycle; select those middle nodes too",
   wfCollapseErrCondition: "A condition node’s branch leads outside the selection; collapsing would lose the true/false branch — include the branch targets too",
+  toolQueued: "Queued",
   toolRunning: "Running",
   toolJobSubmitted: "Submitted",
   toolJobCancelled: "Cancelled",

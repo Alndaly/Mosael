@@ -168,6 +168,7 @@ export const aiStudio = {
   wfCollapseErrStart: "开始节点不能折叠进子图,请取消选中它",
   wfCollapseErrNotConvex: "选区中间隔着未选中的节点,折叠后会成环;请把中间的节点也一起选中",
   wfCollapseErrCondition: "条件节点的分支连到了选区外部,折叠会丢失 true/false 分支;请把分支目标也选进来",
+  toolQueued: "排队中",
   toolRunning: "运行中",
   toolJobSubmitted: "已提交",
   toolJobCancelled: "已取消",

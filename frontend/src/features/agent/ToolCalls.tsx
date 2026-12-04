@@ -267,20 +267,38 @@ function toolMarker(
   }
   if (job?.status === "failed") return { icon: CircleAlert, className: "text-destructive" };
   if (job?.status === "cancelled") return { icon: X };
-  if (tool.status === "running" || job?.status === "queued" || job?.status === "running") return { icon: Loader2 };
+  if (job?.status === "queued") return { icon: Clock };
+  if (tool.status === "running" || job?.status === "running") return { icon: Loader2 };
   if (tool.status === "error") return { icon: CircleAlert, className: "text-destructive" };
   if (job === null) return { icon: Clock };
   return { icon: Check, className: "text-success" };
 }
 
-/** 异步工具的结果里通常只有一个 job_id；它是「任务已提交」，不是「任务成功」。 */
+const JOB_STATUSES = new Set(["queued", "running", "succeeded", "failed", "cancelled"]);
+
+/**
+ * 异步工具的结果通常是 `{ job_id }`；有些工具（例如 `transcribe_asset`）直接把完整的 job 记录
+ * 交回来，只有 `id`，没有 `job_id`。两者都是「任务已提交」，不是「任务成功」：必须拿 id 去轮询，
+ * 否则一个 `status: queued` 的结果会被画成绿色勾。
+ *
+ * 只认带 job 形状的 `id`：有 `kind`、有 job 状态，并且带 `progress` / `created_at` / `updated_at`
+ * 之一。普通的 `{id, kind}` 实体不会被误当成 job。
+ */
 function jobIdOf(value: unknown): string | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
   const one = typeof record.job_id === "string" ? record.job_id.trim() : "";
   if (one) return one;
   const many = Array.isArray(record.job_ids) ? record.job_ids.find((id) => typeof id === "string" && id.trim()) : null;
-  return typeof many === "string" ? many.trim() : null;
+  if (typeof many === "string") return many.trim();
+  const id = typeof record.id === "string" ? record.id.trim() : "";
+  const shaped =
+    Boolean(id)
+    && typeof record.kind === "string"
+    && typeof record.status === "string"
+    && JOB_STATUSES.has(record.status)
+    && ("progress" in record || "created_at" in record || "updated_at" in record);
+  return shaped ? id : null;
 }
 
 /** 工具明细里的一个区:标题一行,内容一组。输入和输出因此有同一套层级,而不是一串无名块。 */
@@ -394,11 +412,13 @@ function ToolCallCard({ tool }: { tool: ToolCall }) {
       ? null
       : jobCancelled
         ? t("toolJobCancelled")
-        : jobActive
-          ? t("toolRunning")
-          : job.data
-            ? null
-            : t("toolJobSubmitted")
+        : jobStatus === "queued"
+          ? t("toolQueued")
+          : jobStatus === "running"
+            ? t("toolRunning")
+            : job.data
+              ? null
+              : t("toolJobSubmitted")
     : null;
   const statusWord = jobId
     ? jobStatusText
