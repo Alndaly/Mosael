@@ -16,7 +16,7 @@ from app.domain.sequences import operations as seq_ops
 from app.domain.sequences.errors import SequenceDomainError
 from app.ai.providers.contracts.denoise import DenoiseError, checked_strength
 from app.domain import render
-from app.domain.assets import denoise, video_gif
+from app.domain.assets import denoise, video_gif, beautify
 from app.domain.assets.denoise import DENOISABLE_KINDS
 from app.domain.assets.frames import AssetFrameError, last_frame_time, save_frame_as_asset
 from app.domain.assets.from_url import UrlImportError, start_url_import
@@ -339,6 +339,49 @@ def _execute_denoise_audio(db: Session, confirmation: Any, actor: str | None) ->
         strength=str(payload.get("strength") or ""),
     )
     return {"job_id": job.id}
+
+
+def _validate_beautify_video(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:
+
+    asset = db.get(Asset, str(payload.get("asset_id") or ""))
+    if asset is None or asset.workspace_id != workspace_id:
+        raise ConfirmationError("confirmErr_assetNotInWorkspace")
+    if asset.kind != "video":
+        raise ConfirmationError("confirmErr_beautifyNeedsVideo")
+    # 档位在开卡之前判:批准一张注定失败的卡,只是把同一句话推迟到点完之后。
+    try:
+        payload["strength"] = beautify.checked_strength(str(payload.get("strength") or ""))
+    except beautify.BeautifyError as exc:
+        raise ConfirmationError(str(exc)) from exc
+
+
+#: 强度档的文案 key。值是 key 不是文案 —— 这张表本身也会被读到界面上。
+_BEAUTIFY_STRENGTH = {
+    "light": "confirm_beautifyLight",
+    "medium": "confirm_beautifyMedium",
+    "strong": "confirm_beautifyStrong",
+}
+
+
+def _summarize_beautify_video(db: Session, payload: dict[str, Any]) -> Summary:
+    level_key = _BEAUTIFY_STRENGTH.get(str(payload.get("strength")), "")
+    level = fragment(level_key) if level_key else fragment("confirm_beautifyMedium")
+    return "confirm_beautifyVideo", {"strength": fragment("confirm_beautifyStrength", level=level)}
+
+
+def _execute_beautify_video(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
+    payload = confirmation.payload
+
+    asset = db.get(Asset, str(payload["asset_id"]))
+    if asset is None or asset.workspace_id != confirmation.workspace_id:
+        raise ConfirmationError("confirmErr_assetNotFound")
+    job = beautify.start_beautify_job(
+        db,
+        asset=asset,
+        created_by=actor,
+        strength=str(payload.get("strength") or ""),
+    )
+    return {"job_id": job.id, "source_asset_id": asset.id}
 
 
 def _validate_convert_video_to_gif(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:
@@ -793,6 +836,26 @@ confirmable_tool(ConfirmableTool(
     summarize=_summarize_denoise_audio,
     execute=_execute_denoise_audio,
     validate=_validate_denoise_audio,
+))
+
+
+class BeautifyVideoRequest(CardRequest):
+    """`beautify_video` 这张卡收的参数(和工具那侧拼的一致,见 tests/test_card_requests)。"""
+
+    asset_id: str
+    strength: str | None = None
+
+
+confirmable_tool(ConfirmableTool(
+    name="beautify_video",
+    request=BeautifyVideoRequest,
+    permission="render-cost",
+    cost="render",
+    #: 只起任务
+    writes=(),
+    summarize=_summarize_beautify_video,
+    execute=_execute_beautify_video,
+    validate=_validate_beautify_video,
 ))
 
 

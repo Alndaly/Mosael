@@ -2,11 +2,12 @@ import React from "react";
 import { assetKeys, jobKeys, stockKeys } from "@/api/queryKeys";
 import type { WriteBlock } from "@/components/layout/useWriteBlocked";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AudioWaveform, ChevronLeft, ChevronRight, CircleDot, Download, FileAudio, FileImage, FileVideo, Globe2, ImagePlus, ListPlus, Loader2, Pencil, Plus, Scissors, Tag, Trash2 } from "lucide-react";
+import { AudioWaveform, ChevronLeft, ChevronRight, CircleDot, Download, FileAudio, FileImage, FileVideo, Globe2, ImagePlus, ListPlus, Loader2, Pencil, Plus, Scissors, Sparkles, Tag, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
   assetThumbnailUrl,
+  beautifyAsset,
   deleteAsset,
   importStockMedia,
   listStockProviders,
@@ -169,6 +170,12 @@ function AssetPool({
   };
   // 两个对话框都在 onSettled 里关,不在 onSuccess 里:失败时对话框停在那儿、确认键又能点,
   // 于是连点就是连发请求(素材库那边踩过同一下)。失败原因由全局兜底报出来。
+  const beautify = useMutation({
+    mutationFn: (assetId: string) => beautifyAsset(assetId, { strength: "medium" }),
+    onSuccess: () => toast.success(t("beautifyQueued")),
+    onError: (error) => toast.error(errorText(error)),
+  });
+
   const rename = useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) => renameAsset(id, name),
     onSuccess: () => void qc.invalidateQueries({ queryKey: assetKeys.everywhere() }),
@@ -264,6 +271,11 @@ function AssetPool({
               <ContextMenuItem disabled={Boolean(writeBlocked)} onSelect={() => setEditingTags(asset)}>
                 <MenuItemBody icon={<Tag />} label={t("editTags")} description={writeBlocked?.brief} />
               </ContextMenuItem>
+              {asset.kind === "video" && (
+                <ContextMenuItem disabled={beautify.isPending || Boolean(writeBlocked)} onSelect={() => beautify.mutate(asset.id)}>
+                  <MenuItemBody icon={beautify.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />} label={t("beautifyAction")} description={writeBlocked?.brief} />
+                </ContextMenuItem>
+              )}
               {kindHasSound(asset.kind) && (
                 <ContextMenuItem disabled={Boolean(writeBlocked)} onSelect={() => audioActions.denoise(asset.id)}>
                   <MenuItemBody icon={<AudioWaveform />} label={t("denoiseAction")} description={writeBlocked?.brief} />

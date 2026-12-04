@@ -605,6 +605,18 @@ MESSAGES: dict[str, dict[str, str]] = {
     "gifErr_noLocalFile": {"zh": "视频素材没有本地文件", "en": "The video asset has no local file."},
     "gifErr_badParams": {"zh": "GIF 参数超出允许范围", "en": "The GIF settings are out of the allowed range."},
     "gifErr_fileMissing": {"zh": "视频素材文件不存在", "en": "The video file is missing."},
+    #: 人像局部美颜(ADR 0117 §6)。
+    "beautifyErr_notVideo": {"zh": "只有视频素材可以做局部美颜", "en": "Only video assets can be beautified."},
+    "beautifyErr_noLocalFile": {"zh": "视频素材没有本地文件", "en": "The video asset has no local file."},
+    "beautifyErr_fileMissing": {"zh": "视频素材文件不存在", "en": "The video file is missing."},
+    "beautifyErr_badStrength": {
+        "zh": "美颜强度只能是 {strengths}",
+        "en": "Beautify strength must be one of {strengths}.",
+    },
+    "beautifyErr_sampleFailed": {"zh": "读不出这段视频的画面,没法找人脸", "en": "The video's frames couldn't be read, so faces couldn't be found."},
+    "beautifyErr_maskFailed": {"zh": "美颜蒙版没能生成", "en": "The beautify mask couldn't be produced."},
+    "beautifyErr_failed": {"zh": "美颜处理失败", "en": "Beautifying failed."},
+    "beautifyErr_noOutput": {"zh": "美颜没有产出可用的视频", "en": "Beautifying produced no usable video."},
     #: 清除元数据(ADR 0062)。
     "scrubErr_notVideo": {"zh": "只有视频素材可以清除元数据", "en": "Only video assets can have their metadata stripped."},
     "scrubErr_noLocalFile": {"zh": "视频素材没有本地文件", "en": "The video asset has no local file."},

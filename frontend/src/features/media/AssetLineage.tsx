@@ -13,6 +13,7 @@ const OP_LABELS: Record<string, MessageKey> = {
   grid_split: "assetLineageOpGridSplit",
   gif: "assetLineageOpGif",
   denoise: "assetLineageOpDenoise",
+  beautify: "assetLineageOpBeautify",
   separate: "assetLineageOpSeparate",
   export: "assetLineageOpExport",
   concat: "assetLineageOpConcat",

@@ -97,6 +97,7 @@ export const mediaLibrary = {
   assetLineageOpGridSplit: "grid split",
   assetLineageOpGif: "to GIF",
   assetLineageOpDenoise: "denoised",
+  assetLineageOpBeautify: "beautified",
   assetLineageOpSeparate: "separated",
   assetLineageOpExport: "export",
   assetLineageOpConcat: "joined",

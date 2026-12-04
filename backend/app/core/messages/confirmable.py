@@ -206,6 +206,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "只有音频或视频素材可以降噪",
         "en": "Only audio or video assets can have noise reduced.",
     },
+    "confirmErr_beautifyNeedsVideo": {
+        "zh": "只有视频素材可以做局部美颜",
+        "en": "Only video assets can be beautified.",
+    },
     "confirmErr_videoNotInWorkspace": {
         "zh": "这个工作区里没有这份视频素材",
         "en": "This workspace has no such video asset.",

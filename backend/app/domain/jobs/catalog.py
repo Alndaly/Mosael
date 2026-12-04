@@ -57,6 +57,8 @@ JOB_KINDS: dict[str, JobKind] = {
         JobKind("url_import", "always", ("assets",), view="media"),
         JobKind("video_to_gif", "always", ("assets",), view="media"),
         JobKind("denoise_audio", "always", ("assets",), view="media"),
+        #: 人像局部美颜(ADR 0117 §6):抽帧 + 重编码,几十秒到几分钟;产出进素材库。
+        JobKind("beautify_video", "always", ("assets",), view="media"),
         JobKind("separate_audio", "always", ("assets",), view="media"),
         # 剪辑台上对片段做声音处理:产出进素材库,并直接换到时间线上(voices/clip_audio)。
         JobKind("clip_audio", "always", ("assets", "sequences"), view="editor"),

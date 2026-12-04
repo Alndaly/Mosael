@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import { renameAsset, separateAssetAudio, type AssetCard, type AssetQuery } from "@/api/client";
+import { beautifyAsset, renameAsset, separateAssetAudio, type AssetCard, type AssetQuery } from "@/api/client";
 import { MediaPool } from "./MediaPool";
 import { hoverHint } from "@/test/hint";
 
@@ -51,6 +51,7 @@ vi.mock("@/api/client", async (original) => ({
   ...(await original<typeof import("@/api/client")>()),
   renameAsset: vi.fn(async () => Promise.reject(new Error("name taken"))),
   separateAssetAudio: vi.fn(async () => ({ id: "job-1" })),
+  beautifyAsset: vi.fn(async () => ({ id: "job-2" })),
   listDenoiseEngines: vi.fn(async () => []),
   listAssetPage: vi.fn(async (query: AssetQuery) => serve(query)),
   getAssetFacets: vi.fn(async () => ({
@@ -164,6 +165,19 @@ it("重命名失败:对话框收起,不留一个能反复点的确认键", async
 const openRowMenu = (id: string) =>
   fireEvent.contextMenu(document.querySelector(`[data-pool-item='${id}']`)!, { button: 2, clientX: 10, clientY: 10 });
 const menuItems = () => screen.getAllByRole("menuitem").map((item) => item.textContent?.trim());
+
+it("视频右键能做人像美颜;图片没有这一项", async () => {
+  const user = userEvent.setup();
+  await renderPool();
+  openRowMenu("pier");
+  await screen.findByRole("menuitem", { name: "rename" });
+  expect(menuItems()).not.toContain("beautifyAction");
+  await user.keyboard("{Escape}");
+
+  openRowMenu("beach");
+  await user.click(await screen.findByRole("menuitem", { name: "beautifyAction" }));
+  await waitFor(() => expect(beautifyAsset).toHaveBeenCalledWith("beach", { strength: "medium" }));
+});
 
 it("有声音的素材:右键能分离人声与背景音(排任务)、能降噪(开对话框);图片没有这两项", async () => {
   const user = userEvent.setup();

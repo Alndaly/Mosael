@@ -56,6 +56,7 @@ export const JOB_KIND_ICONS: Record<string, LucideIcon> = {
   url_import: LinkIcon,
   video_to_gif: Film,
   denoise_audio: AudioWaveform,
+  beautify_video: Sparkles,
   separate_audio: Split,
   clip_audio: AudioWaveform,
   document_parse: FileText,

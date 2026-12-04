@@ -302,6 +302,11 @@ export function denoiseAsset(assetId: string, body: { engine?: string; strength?
   return api<Job>(`/api/assets/${assetId}/denoise`, { method: "POST", body: JSON.stringify(body) });
 }
 
+/** 人像局部美颜(ADR 0117 §6):只在人脸肤色区磨皮,产出一份**新**素材;原视频不动。排成任务。 */
+export function beautifyAsset(assetId: string, body: { strength?: "light" | "medium" | "strong" } = {}): Promise<Job> {
+  return api<Job>(`/api/assets/${assetId}/beautify`, { method: "POST", body: JSON.stringify(body) });
+}
+
 /** 清除元数据任务的那一种(后端 `domain/assets/scrub/task.JOB_KIND`)。按它列任务就能查「这份素材还在清吗」。 */
 export const SCRUB_JOB_KIND = "scrub_metadata";
 

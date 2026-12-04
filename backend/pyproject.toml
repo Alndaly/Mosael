@@ -53,6 +53,8 @@ dependencies = [
   # 纯 Python 实现(带可选的编译加速),三个平台的桌面版都不需要系统的 mDNS 守护进程。
   "zeroconf>=0.147",
   "aioquic>=1.9",
+  # 人像局部美颜(ADR 0117 §6):OpenCV 自带 Haar 正脸级联,不必另下模型;headless 版不带 GUI。
+  "opencv-python-headless>=5.1.0.95",
 ]
 
 [dependency-groups]

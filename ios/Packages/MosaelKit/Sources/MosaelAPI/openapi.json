@@ -4138,6 +4138,59 @@
         }
       }
     },
+    "/api/assets/{asset_id}/beautify": {
+      "post": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Beautify Asset Video",
+        "description": "人像局部美颜:只在人脸肤色区磨皮,产出一份**新**素材;原视频不动(ADR 0117 §6)。",
+        "operationId": "beautify_asset_video_api_assets__asset_id__beautify_post",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeautifyAssetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/assets/{asset_id}/file": {
       "get": {
         "tags": [
@@ -33683,6 +33736,19 @@
         ],
         "title": "AwaitingApprovalOut",
         "description": "等谁认可的那一版:哪条工作流的第几版(和失败现场里的 `attest` 同一个形状,见 domain/authority.Voucher)。"
+      },
+      "BeautifyAssetRequest": {
+        "properties": {
+          "strength": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Strength",
+            "default": "medium"
+          }
+        },
+        "type": "object",
+        "title": "BeautifyAssetRequest",
+        "description": "给一段人像视频做局部美颜。档位的合法值由领域判(报 422);原视频不动。"
       },
       "BlenderImportRequest": {
         "properties": {

@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db.models import Asset, Board, Clip, Job, Project, Sequence, Transcript, User, Workflow
-from app.domain.assets import listing, denoise, video_gif
+from app.domain.assets import listing, beautify, denoise, video_gif
 from app.domain.assets.deletion import Deleted, delete_asset as _delete
 from app.domain.assets.listing import DEFAULT_PAGE_SIZE, AssetFacets, AssetPage, AssetScope
 from app.domain.assets.project_scope import asset_project
@@ -465,6 +465,13 @@ def start_denoise(db: Session, user: User, asset_id: str, *, engine: str, streng
 
     asset = require_asset(db, user, asset_id, perm="edit")
     return denoise.start_denoise_job(db, asset=asset, created_by=user.id, engine=engine, strength=strength)
+
+
+def start_beautify(db: Session, user: User, asset_id: str, *, strength: Any) -> Job:
+    """排一条人像局部美颜后台任务(ADR 0117 §6)。产出是一份**新**素材,原视频一个字节不动。"""
+
+    asset = require_asset(db, user, asset_id, perm="edit")
+    return beautify.start_beautify_job(db, asset=asset, created_by=user.id, strength=strength)
 
 
 def regenerate_proxy(db: Session, user: User, asset_id: str) -> Job | None:

@@ -98,6 +98,7 @@ export const mediaLibrary = {
   assetLineageOpGridSplit: "切宫格",
   assetLineageOpGif: "转 GIF",
   assetLineageOpDenoise: "降噪",
+  assetLineageOpBeautify: "美颜",
   assetLineageOpSeparate: "分离",
   assetLineageOpExport: "导出成片",
   assetLineageOpConcat: "拼接",

@@ -42,6 +42,7 @@ from app.domain.agent.use_cases import NothingToSay, SpeechFailed, UnknownConnec
 from app.domain.remote_access.errors import RemoteAccessError
 from app.domain.analysis.service import AnalysisError
 from app.domain.asr import AsrModelNotInstalled, UnknownAsrModel
+from app.domain.assets.beautify import BeautifyDomainError
 from app.domain.assets.deletion import AssetNotDeletable
 from app.domain.assets.frames import AssetFrameError
 from app.domain.assets.from_url import UrlImportError
@@ -152,6 +153,7 @@ STATUS_BY_ERROR: dict[type[Exception], int | None] = {
     ClipAudioError: 422,
     ConnectionConfigError: 422,
     DenoiseError: 422,
+    BeautifyDomainError: 422,
     DubError: 422,
     FeishuError: 422,
     FfmpegPathError: 422,

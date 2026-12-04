@@ -291,6 +291,33 @@ def denoise_audio(asset_id: str, strength: str = "medium", engine: str = "", wor
 
 
 @tool(effect="confirms")
+def beautify_video(asset_id: str, strength: str = "medium", workspace_id: str = "") -> dict[str, Any]:
+    """Confirmation required: smooth skin in a VIDEO asset and save the result as a NEW asset.
+
+    Only the face's skin area is softened — a feathered mask is built from detected faces
+    intersected with skin colour, and eyes, eyebrows and mouth are explicitly excluded.
+    It is not a face reshape, a filter or a beauty preset: no slimming, no enlarging eyes,
+    no face swap. Audio is kept as-is. The source video is never changed.
+
+    `strength` is light / medium / strong; medium suits most talking-head footage.
+    When no face is found the job still produces an unchanged copy of the video and reports
+    faces_detected = 0, so the outcome is predictable.
+
+    Returns a job id once approved; the beautified asset (named "<name> · 美颜") appears in
+    the media library with lineage back to the source when the job finishes.
+    """
+    confirmation = open_card(
+        {
+            "workspace_id": workspace_id or default_workspace_id(),
+            "tool": "beautify_video",
+            "requested_by": REQUESTED_BY.get(),
+            "payload": {"asset_id": asset_id, "strength": strength},
+        },
+    )
+    return confirmation_reply(confirmation)
+
+
+@tool(effect="confirms")
 def grab_video_frame(asset_id: str, at: float | None = None, workspace_id: str = "") -> dict[str, Any]:
     """Confirmation required: save one frame of an EXISTING video asset as a NEW image asset.
 

@@ -10,7 +10,7 @@ from app.api.responses import file_response
 
 from app.core.i18n import tr, get_current_locale, t
 from app.api.deps import CurrentUser, DbSession, Tx
-from app.api.schemas import AssetCardOut, AssetFrameRequest, AnalyzeAssetRequest, AnalyzeAssetResponse, AssetFacetsOut, AssetLineageOut, AssetOut, AssetPageOut, AssetUpdate, DenoiseAssetRequest, JobOut, ImageUrlImportRequest, LocalImportRequest, MaskAssetRequest, TranscriptAttachRequest, TranscriptOut, UrlImportRequest, UrlProbeRequest, UrlProbeResponse, UrlSupportResponse, VideoToGifRequest
+from app.api.schemas import AssetCardOut, AssetFrameRequest, AnalyzeAssetRequest, AnalyzeAssetResponse, AssetFacetsOut, AssetLineageOut, AssetOut, AssetPageOut, AssetUpdate, BeautifyAssetRequest, DenoiseAssetRequest, JobOut, ImageUrlImportRequest, LocalImportRequest, MaskAssetRequest, TranscriptAttachRequest, TranscriptOut, UrlImportRequest, UrlProbeRequest, UrlProbeResponse, UrlSupportResponse, VideoToGifRequest
 from app.domain.voices import use_cases as voice_use_cases
 from app.db.models import Asset, Job, Transcript
 from app.core.config import settings
@@ -457,6 +457,12 @@ def separate_asset_audio(asset_id: str, db: Tx, user: CurrentUser, engine: str =
 def denoise_asset_audio(asset_id: str, body: DenoiseAssetRequest, db: Tx, user: CurrentUser) -> Job:
     """降噪,产出一份**新**素材;原素材不动(ADR-0017)。排成任务,理由同分离。"""
     return use_cases.start_denoise(db, user, asset_id, engine=body.engine, strength=body.strength)
+
+
+@router.post("/assets/{asset_id}/beautify", response_model=JobOut)
+def beautify_asset_video(asset_id: str, body: BeautifyAssetRequest, db: Tx, user: CurrentUser) -> Job:
+    """人像局部美颜:只在人脸肤色区磨皮,产出一份**新**素材;原视频不动(ADR 0117 §6)。"""
+    return use_cases.start_beautify(db, user, asset_id, strength=body.strength)
 
 
 @router.get("/assets/{asset_id}/transcript", response_model=TranscriptOut)

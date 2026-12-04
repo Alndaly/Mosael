@@ -1576,6 +1576,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assets/{asset_id}/beautify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Beautify Asset Video
+         * @description 人像局部美颜:只在人脸肤色区磨皮,产出一份**新**素材;原视频不动(ADR 0117 §6)。
+         */
+        post: operations["beautify_asset_video_api_assets__asset_id__beautify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets/{asset_id}/file": {
         parameters: {
             query?: never;
@@ -12404,6 +12424,17 @@ export interface components {
             workflow_name: string;
             /** Revision */
             revision: number;
+        };
+        /**
+         * BeautifyAssetRequest
+         * @description 给一段人像视频做局部美颜。档位的合法值由领域判(报 422);原视频不动。
+         */
+        BeautifyAssetRequest: {
+            /**
+             * Strength
+             * @default medium
+             */
+            strength: string;
         };
         /** BlenderImportRequest */
         BlenderImportRequest: {
@@ -26710,6 +26741,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DenoiseAssetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    beautify_asset_video_api_assets__asset_id__beautify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BeautifyAssetRequest"];
             };
         };
         responses: {

@@ -47,8 +47,9 @@ FIT = "fit"  # 按视频画幅居中裁满的首帧 / 尾帧(见 domain/generati
 AUDIO = "audio"  # 从视频里抽出音轨
 CROP = "crop"  # 从一张图里框一块(见 domain/assets/image_crop,ADR 0110)
 INPAINT = "inpaint"  # 局部重绘:生成的那张按蒙版贴回原图(见 domain/assets/inpaint_composite,ADR 0110)
+BEAUTIFY = "beautify"  # 人像局部美颜:人脸肤色区磨皮,五官不动(见 domain/assets/beautify,ADR 0117)
 
-OPS = frozenset({TRIM, FRAME, GRID_SPLIT, GIF, DENOISE, SEPARATE, EXPORT, CONCAT, PAD, MIX, EXTRACT, PLUGIN, MASK, SCRUB, TIGHTEN, FIT, AUDIO, CROP, INPAINT})
+OPS = frozenset({TRIM, FRAME, GRID_SPLIT, GIF, DENOISE, SEPARATE, EXPORT, CONCAT, PAD, MIX, EXTRACT, PLUGIN, MASK, SCRUB, TIGHTEN, FIT, AUDIO, CROP, INPAINT, BEAUTIFY})
 
 #: 来源链往上追几级、最多交回多少个节点(界面上的来源链)。导出成片的出处可以有几十份,再往上一级就是几百。
 LINEAGE_DEPTH = 6

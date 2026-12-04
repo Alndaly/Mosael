@@ -379,6 +379,12 @@ class DenoiseAssetRequest(ApiModel):
     strength: str = Field(default="medium", max_length=20)
 
 
+class BeautifyAssetRequest(ApiModel):
+    """给一段人像视频做局部美颜。档位的合法值由领域判(报 422);原视频不动。"""
+
+    strength: str = Field(default="medium", max_length=20)
+
+
 class AssetFrameRequest(ApiModel):
     """从一段视频里取某一时刻的一帧,存成一份新素材。"""
 

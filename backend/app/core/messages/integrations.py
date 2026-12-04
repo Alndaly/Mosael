@@ -576,6 +576,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": ";**背景音乐也会被当成噪声去掉**",
         "en": "; **background music will be removed as noise too**",
     },
+    "confirm_beautifyVideo": {
+        "zh": "在{strength}下只磨人脸肤色区域(眼睛和嘴不动),产出一份新素材;原视频不变",
+        "en": "Soften only the face's skin area at {strength} strength (eyes and mouth untouched), producing a new asset; the video is unchanged",
+    },
+    "confirm_beautifyStrength": {"zh": "{level}强度", "en": "{level} strength"},
+    "confirm_beautifyLight": {"zh": "轻度", "en": "light"},
+    "confirm_beautifyMedium": {"zh": "中度", "en": "medium"},
+    "confirm_beautifyStrong": {"zh": "强力", "en": "strong"},
     "confirm_scrubMetadata": {
         "zh": "清除这段视频的元数据,产出一份新素材(画面和声音逐字节不变;去掉地点、设备、账号、封面、数据轨和 ffprobe 看不见的那几层){provenance}",
         "en": "Strip this video's metadata into a new asset (picture and sound byte-for-byte identical; drops location, device, account, cover art, data tracks and the layers ffprobe cannot see){provenance}",
