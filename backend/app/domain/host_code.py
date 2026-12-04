@@ -28,7 +28,9 @@ from app.core.config import settings
 from app.core.interpreter import base_python
 from app.core.text import blame_line
 
-TIMEOUT_SECONDS = 120.0
+TIMEOUT_SECONDS = 300.0
+#: 后台任务版的本机代码可以在一次任务里跑这么久；同步工具仍是 300 秒，长活必须走任务。
+JOB_TIMEOUT_SECONDS = 3600.0
 OUTPUT_CAP = 1024 * 1024
 
 _WRAPPER = """\
@@ -67,6 +69,61 @@ def available() -> str | None:
 def child_env() -> dict[str, str]:
     return {key: value for key, value in os.environ.items()
             if not key.startswith("MOSAEL_") and not _SECRET_NAME.search(key)}
+
+
+def start_job(
+    db: Any,
+    *,
+    workspace_id: str,
+    code: str,
+    inputs: dict[str, Any],
+    created_by: str | None,
+) -> Any:
+    """把本机代码放成一个后台任务，返回刚建好的 Job。
+
+    同步工具 300 秒是给「算一下」的；下载几十段素材、等本机程序跑完，应该走任务：有进度、能取消、
+    结果留在任务里，不把一次对话卡在一个 HTTP 请求上。
+    """
+    from app.domain import jobs
+
+    job = jobs.create_job(
+        db,
+        workspace_id=workspace_id,
+        kind="host_code",
+        payload={"code": code, "inputs": inputs},
+        created_by=created_by,
+        message="jobMsg_hostCodeQueued",
+    )
+    job_id = job.id
+    jobs.dispatch_job(db, job, lambda: _run_job(job_id, code, inputs))
+    return job
+
+
+def _run_job(job_id: str, code: str, inputs: dict[str, Any]) -> None:
+    from app.core.db import SessionLocal
+    from app.core.i18n import fragment
+    from app.db.models import Job
+    from app.domain.jobs import begin_job, blame, complete_job, emit_job_event, finish_job, say
+
+    with SessionLocal() as db:
+        job = db.get(Job, job_id)
+        if job is None:
+            return
+        if not begin_job(db, job, "jobMsg_hostCodeRunning"):
+            db.commit()
+            return
+        db.commit()
+        try:
+            result = run(code, inputs, timeout=JOB_TIMEOUT_SECONDS)
+        except HostCodeError as exc:
+            db.rollback()
+            if finish_job(db, job, status="failed", **blame(exc)):
+                say(job, "jobMsg_genericFailed", what=fragment("jobKind_host_code"))
+                emit_job_event(db, job.id, "job.failed", {"stage": "host_code"})
+            db.commit()
+            return
+        complete_job(db, job, result, "jobMsg_hostCodeDone")
+        db.commit()
 
 
 def run(code: str, inputs: dict[str, Any], *, timeout: float = TIMEOUT_SECONDS) -> dict[str, Any]:

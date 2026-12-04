@@ -29,6 +29,7 @@ import {
   Radio,
   Rotate3d,
   Scissors,
+  Terminal,
   Send,
   Sparkles,
   Split,
@@ -71,6 +72,7 @@ export const JOB_KIND_ICONS: Record<string, LucideIcon> = {
   model_previews: ImageDown,
   shot_breakdown: Clapperboard,
   scrub_metadata: Eraser,
+  host_code: Terminal,
 };
 
 export type JobKindMeta = JobKind & { icon: LucideIcon };

@@ -53,6 +53,35 @@ def test_出错时指出原因(desktop) -> None:
         host_code.run("output = 1 / 0", {})
 
 
+def test_本机代码作为后台任务跑完(monkeypatch) -> None:
+    from app.core.db import SessionLocal
+    from app.db.models import Job
+    from app.domain.jobs import wait_for_idle_jobs
+    from tests.util import fresh_client
+
+    client = fresh_client()
+    #: fresh_client 已在 local_desktop=False 时装好应用(测试客户端只认 testserver 主机);之后再打开本机模式。
+    monkeypatch.setattr(settings, "local_desktop", True)
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()
+    solver = client.get("/api/auth/me").json()["id"]
+    with SessionLocal() as db:
+        job = host_code.start_job(
+            db,
+            workspace_id=workspace["id"],
+            code="output = inputs['a'] * inputs['b']",
+            inputs={"a": 6, "b": 7},
+            created_by=solver,
+        )
+        job_id = job.id
+        db.commit()
+    assert wait_for_idle_jobs(timeout=10)
+    with SessionLocal() as db:
+        done = db.get(Job, job_id)
+        assert done is not None
+        assert done.status == "succeeded"
+        assert done.result == {"output": 42, "printed": ""}
+
+
 def test_沙箱与不隔离是两档独立的放行() -> None:
     assert rules.default_rules()["run_host_code"] == "ask"
     loose_sandbox = {**rules.default_rules(), "run_code": "always"}

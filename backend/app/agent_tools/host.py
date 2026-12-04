@@ -296,7 +296,9 @@ def run_host_code(code: str, inputs: dict[str, Any] | None = None) -> dict[str, 
     their home directory, with full file access (credential-like env vars are removed) — so use
     run_code for pure computation, and state plainly in your reply what this one changed.
     The snippet reads `inputs` and assigns its result to `output`; print() output is returned
-    as `printed`. Only available on the local desktop app. Time limit 120 s.
+    as `printed`. Only available on the local desktop app. Returns a background job — poll it
+    with get_job. Long downloads and local programs can run for up to one hour; cancel the job
+    to stop the process tree.
     """
     confirmation = open_card(
         {

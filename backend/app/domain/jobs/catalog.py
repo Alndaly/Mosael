@@ -92,6 +92,8 @@ JOB_KINDS: dict[str, JobKind] = {
         #: 素材详情页 / 导出时勾选的「清除元数据」(ADR 0062):整份读一遍再整份写一遍,几分钟的片子
         #: 是分钟级,所以是后台任务。改动是**多出一份**派生素材(原素材一个字节不动),做完告诉他。
         JobKind("scrub_metadata", "always", ("assets",), view="media"),
+        #: 不隔离的本机代码（agent 的 run_host_code 确认之后）：可能下载很久，必须有任务、进度和取消。
+        JobKind("host_code", "always", ()),
     )
 }
 

@@ -119,7 +119,15 @@ def _execute_run_host_code(db: Session, confirmation: Any, actor: str | None) ->
     except host_files.HostFileNotAllowed as exc:
         raise ConfirmationError(exc.key, **exc.params) from exc
     try:
-        return host_code.run(str(payload.get("code") or ""), dict(payload.get("inputs") or {}))
+        return {
+            "job_id": host_code.start_job(
+                db,
+                workspace_id=confirmation.workspace_id,
+                code=str(payload.get("code") or ""),
+                inputs=dict(payload.get("inputs") or {}),
+                created_by=actor,
+            ).id,
+        }
     except host_code.HostCodeError as exc:
         raise ConfirmationError(exc.key, **exc.params) from exc
 
