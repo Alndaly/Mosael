@@ -17,6 +17,8 @@ public struct MeView: View {
     @Environment(\.openURL) private var openURL
     /// 连电脑时此刻走的哪条路;通道断了重连会换路(回到家里的 Wi‑Fi 就又是直连),所以隔一会儿再看一眼。
     @State private var via: HostChannel.Via?
+    /// 第一次读通道状态之前不把「还没连」说成「断开了」。
+    @State private var readVia = false
     /// 点开的那个任务(底部面板)。
     @State private var openedJob: String?
     @State private var confirmingSignOut = false
@@ -64,6 +66,7 @@ public struct MeView: View {
             .task {
                 while !Task.isCancelled {
                     via = await session.connection?.via()
+                    readVia = true
                     try? await Task.sleep(for: .seconds(5))
                 }
             }
@@ -98,7 +101,7 @@ public struct MeView: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     HStack(spacing: Spacing.inline + 1) {
-                        Circle().fill(.green).frame(width: 7, height: 7)
+                        Circle().fill(connectionStatus(stored.route).tint).frame(width: 7, height: 7)
                         Text(routeLine(stored.route))
                             .font(.footnote)
                             .foregroundStyle(.white.opacity(0.82))
@@ -189,12 +192,13 @@ public struct MeView: View {
             MeSectionTitle("连接")
 
             MePanel {
+                let status = connectionStatus(stored.route)
                 MeRow(
                     icon: stored.route.isHost ? "desktopcomputer" : "server.rack",
                     title: stored.route.display,
-                    subtitle: viaDescription(stored.route),
-                    value: String(localized: "已连接", bundle: .module),
-                    tint: .green
+                    subtitle: status.detail,
+                    value: status.value,
+                    tint: status.tint
                 )
 
                 if session.cloudLogin != nil {
@@ -238,13 +242,25 @@ public struct MeView: View {
         }
     }
 
-    private func viaDescription(_ route: Route) -> String {
-        switch via {
+    /// 一套状态同时给身份卡和连接行:已连接才说「已连接」,还没读到通道就先说「正在建立通道」,
+    /// 读到但没有通道就说「连接已断开」。别让同一行一边写 Connecting、一边写 Connected。
+    private func connectionStatus(_ route: Route) -> (detail: String, value: String?, tint: Color) {
+        guard route.isHost else {
+            return (String(localized: "直连服务器", bundle: .module),
+                    String(localized: "已连接", bundle: .module), .green)
+        }
+        guard readVia else {
+            return (String(localized: "正在建立通道", bundle: .module), nil, .orange)
+        }
+        guard let via else {
+            return (String(localized: "连接已断开", bundle: .module), nil, .orange)
+        }
+        let path = switch via {
         case .localNetwork: String(localized: "局域网直连", bundle: .module)
         case .direct: String(localized: "点对点直连", bundle: .module)
         case .relay: String(localized: "经 MosaelCloud 中转", bundle: .module)
-        case nil: route.isHost ? String(localized: "正在建立通道", bundle: .module) : String(localized: "直连服务器", bundle: .module)
         }
+        return (path, String(localized: "已连接", bundle: .module), .green)
     }
 
     // MARK: - Cloud 与设备
@@ -535,12 +551,10 @@ private enum TaskFilter: String, CaseIterable, Identifiable {
 extension MeView {
     /// 「连着哪儿」那一行:连电脑的再写上此刻走的是哪条路。
     private func routeLine(_ route: Route) -> String {
-        switch via {
-        case .localNetwork: String(localized: "\(route.display) · 局域网直连", bundle: .module)
-        case .direct: String(localized: "\(route.display) · 点对点直连", bundle: .module)
-        case .relay: String(localized: "\(route.display) · 经 MosaelCloud 中转", bundle: .module)
-        case nil: route.display
-        }
+        guard route.isHost else { return route.display }
+        return [route.display, connectionStatus(route).detail]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
     }
 }
 

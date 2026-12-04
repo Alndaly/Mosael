@@ -141,6 +141,8 @@ public final class ChatStore {
     public func refreshSessions(client: Client, workspaces: [Workspace]) async {
         var collected: [ChatSession] = []
         var lastFailure: String?
+        //: 已经有列表时,后台刷新失败只保留旧列表:连接抖一下不该用一条红字打断正在看的会话。
+        let hadSessions = sessionsLoaded && !sessions.isEmpty
         for workspace in workspaces {
             var before: String?
             do {
@@ -156,7 +158,7 @@ public final class ChatStore {
             }
         }
         sessions = collected.sorted { $0.updatedAt > $1.updatedAt }
-        if lastFailure == nil { failure = nil } else { failure = lastFailure }
+        if lastFailure == nil || hadSessions { failure = nil } else { failure = lastFailure }
         sessionsLoaded = true
     }
 
@@ -226,6 +228,7 @@ public final class ChatStore {
     /// 只更新指定会话的落库消息,不改变当前打开的会话 —— 后台那一条在跑完 / 换段时
     /// 不能把用户正在看的另一条顶掉。
     private func load(client: Client, sessionID: String) async {
+        let hadMessages = !(conversations[sessionID]?.messages.isEmpty ?? true)
         do {
             let rows = try await client.listAgentMessagesApiAgentSessionsSessionIdMessagesGet(path: .init(sessionId: sessionID)).ok.body.json
             let loaded: [ChatMessage] = rows.compactMap { row in
@@ -240,7 +243,8 @@ public final class ChatStore {
             update(sessionID) { $0.messages = loaded }
             failure = nil
         } catch {
-            failure = error.userMessage
+            //: 已经有一份消息时,这次只是刷新失败;保留旧的,别把整段对话变成一条报错。
+            if !hadMessages { failure = error.userMessage }
         }
     }
 

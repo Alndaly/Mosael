@@ -70,7 +70,8 @@ public final class ConfirmationStore {
             }
             failure = nil
         } catch {
-            failure = error.userMessage
+            //: 这是每两秒一次的轮询,不是用户动作。网络抖一下就把上一份卡清掉、再弹一条红字,
+            //: 会让整段对话每隔两秒闪一次;保留上一份,下一次成功自然对齐。
         }
     }
 

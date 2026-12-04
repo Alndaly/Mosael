@@ -2,6 +2,16 @@
   "sourceLanguage": "zh-Hans",
   "version": "1.0",
   "strings": {
+    "收到的数据不完整或版本不一致。把手机 App 和电脑端都更新到最新版,再试一次。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The data is incomplete or from a different version. Update both the phone app and the computer to the latest version, then try again."
+          }
+        }
+      }
+    },
     "连不上 %@:确认地址、端口,以及这台设备和它在同一个网络里": {
       "localizations": {
         "en": {

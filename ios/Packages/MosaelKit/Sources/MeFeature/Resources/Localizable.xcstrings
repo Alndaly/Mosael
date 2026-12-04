@@ -712,6 +712,16 @@
         }
       }
     },
+    "连接已断开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected"
+          }
+        }
+      }
+    },
     "正在建立通道": {
       "localizations": {
         "en": {
