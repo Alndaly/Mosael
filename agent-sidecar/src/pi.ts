@@ -20,6 +20,7 @@ import {
 
 import { BackendCredentialStore } from "./credentials.js";
 import type { RunTurnRequest } from "./protocol.js";
+import { dsmlStream } from "./dsml.js";
 import { keepWhatWasSaid } from "./stopped.js";
 import { dropToolImages, keepRecentToolImages } from "./toolImages.js";
 // 规范入口(不是 `/compat` —— 那是上游标注为「临时、将随 ModelManager 迁移删除」的兼容层)。
@@ -651,7 +652,7 @@ function streamFnFor(models: Models) {
     m: Parameters<typeof models.streamSimple>[0],
     context: Parameters<typeof models.streamSimple>[1],
     options: Parameters<typeof models.streamSimple>[2],
-  ) => models.streamSimple(m, context, leaveThinkingToModel(m as Model<Api>, options));
+  ) => dsmlStream(models.streamSimple(m, context, leaveThinkingToModel(m as Model<Api>, options)));
 }
 
 /**

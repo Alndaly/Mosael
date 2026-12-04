@@ -101,6 +101,24 @@ it("失败回合:正文照常渲染,错误卡只承担失败原因", () => {
   expect(screen.getByText("智能体执行失败,请稍后重试。")).toBeTruthy();
 });
 
+it("历史消息里的 DSML 工具标记不直接印给用户", () => {
+  const raw = `先说一句。\n<｜｜​DSML｜｜ calls>\n<｜｜​DSML｜｜ invoke name="analyze_asset">\n<｜｜​DSML｜｜ parameter name="asset_id" string="true">a1</｜｜​DSML｜｜ parameter>\n</｜｜​DSML｜｜ invoke>\n</｜｜​DSML｜｜ calls>`;
+  const message = {
+    id: "m7",
+    role: "assistant",
+    content: raw,
+    payload: { timeline: [] },
+    created_at: "2026-12-05T00:00:00Z",
+  } as unknown as Parameters<typeof ChatBubble>[0]["message"];
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ChatBubble message={message} usageEvents={[]} workspaceId="w1" />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText("先说一句。")).toBeTruthy();
+  expect(screen.queryByText(/DSML/)).toBeNull();
+});
+
 it("重启中断:正文就是中断说明时,气泡和错误卡不各印一遍", () => {
   const notice = "上一轮对话因后端重启而中断,请重新发送。";
   const message = {
