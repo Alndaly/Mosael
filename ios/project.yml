@@ -6,6 +6,7 @@ options:
   deploymentTarget:
     iOS: "26.0"
   createIntermediateGroups: true
+  developmentLanguage: zh-Hans
 settings:
   base:
     DEVELOPMENT_TEAM: 27W3D2ZUT9
@@ -51,6 +52,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Mosael
+        CFBundleLocalizations: [en, zh-Hans]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSSupportsLiveActivities: true
@@ -90,6 +92,7 @@ targets:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: Mosael
+        CFBundleLocalizations: [en, zh-Hans]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

@@ -21,9 +21,12 @@ public struct StoredSession: Codable, Sendable, Equatable {
 public struct CloudLogin: Codable, Sendable, Equatable {
     public let cloud: ServerAddress
     public let deviceToken: String
+    /// 登录用的邮箱 / 手机号(双因素登录拿不到时为空),只用于在「我的」里显示是谁。
+    public let account: String?
 
-    public init(cloud: ServerAddress, deviceToken: String) {
+    public init(cloud: ServerAddress, deviceToken: String, account: String? = nil) {
         self.cloud = cloud
         self.deviceToken = deviceToken
+        self.account = account
     }
 }

@@ -331,6 +331,16 @@
           }
         }
       }
+    },
+    "你的作品": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your works"
+          }
+        }
+      }
     }
   }
 }

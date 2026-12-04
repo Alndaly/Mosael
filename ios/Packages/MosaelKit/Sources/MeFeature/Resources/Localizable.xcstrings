@@ -411,6 +411,336 @@
           }
         }
       }
+    },
+    "账号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account"
+          }
+        }
+      }
+    },
+    "选择电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Computer"
+          }
+        }
+      }
+    },
+    "退出 Cloud 账号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign Out of Cloud"
+          }
+        }
+      }
+    },
+    "退出 Cloud 账号?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out of Cloud?"
+          }
+        }
+      }
+    },
+    "退出后,这台手机不会再从云端发现你的电脑;已经连着的电脑不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After signing out, this phone can no longer discover your computers from the cloud. Computers already connected are unaffected."
+          }
+        }
+      }
+    },
+    "换一台电脑不用重新登录:选择电脑会列出同一个账号下的所有设备。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch computers without signing in again: Choose Computer lists every device on the same account."
+          }
+        }
+      }
+    },
+    "语言与地区": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language & Region"
+          }
+        }
+      }
+    },
+    "版本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        }
+      }
+    },
+    "设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        }
+      }
+    },
+    "语言、通知权限在系统设置里的 Mosael 页面调整。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language and notification permissions are adjusted in Mosael in System Settings."
+          }
+        }
+      }
+    },
+    "查看与切换设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View & Switch Devices"
+          }
+        }
+      }
+    },
+    "账号、设备和任务": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account, devices and tasks"
+          }
+        }
+      }
+    },
+    "MosaelCloud 账号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MosaelCloud Account"
+          }
+        }
+      }
+    },
+    "同一个账号下的全部电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every computer on the same account"
+          }
+        }
+      }
+    },
+    "已登录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed in"
+          }
+        }
+      }
+    },
+    "已关闭": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        }
+      }
+    },
+    "清除搜索": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear search"
+          }
+        }
+      }
+    },
+    "换一台电脑不用重新登录:设备列表里都是同一个账号下的电脑。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch computers without signing in again: the device list shows every computer on the same account."
+          }
+        }
+      }
+    },
+    "连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection"
+          }
+        }
+      }
+    },
+    "已连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected"
+          }
+        }
+      }
+    },
+    "切换电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Computer"
+          }
+        }
+      }
+    },
+    "账号下的其他电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other computers on this account"
+          }
+        }
+      }
+    },
+    "更换连接方式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Connection"
+          }
+        }
+      }
+    },
+    "Cloud、扫码或服务器地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud, QR code, or server address"
+          }
+        }
+      }
+    },
+    "更换连接方式?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change connection?"
+          }
+        }
+      }
+    },
+    "当前连接会断开,回到连接页重新选择 Cloud、扫描二维码或服务器。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current connection will close. Go back to the connection screen to choose Cloud, scan a QR code, or enter a server."
+          }
+        }
+      }
+    },
+    "同一 Wi‑Fi 优先局域网直连;不在同一网络时自动经 MosaelCloud 中转。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the same Wi-Fi, Mosael connects directly over the LAN; otherwise it automatically goes through MosaelCloud."
+          }
+        }
+      }
+    },
+    "局域网直连": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAN direct"
+          }
+        }
+      }
+    },
+    "点对点直连": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peer-to-peer"
+          }
+        }
+      }
+    },
+    "经 MosaelCloud 中转": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Via MosaelCloud"
+          }
+        }
+      }
+    },
+    "正在建立通道": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting"
+          }
+        }
+      }
+    },
+    "直连服务器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct server"
+          }
+        }
+      }
+    },
+    "退出 Cloud 只会忘掉账号;当前这台电脑的连接和本地服务器不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing out of Cloud only forgets the account; the current computer connection and local server are unaffected."
+          }
+        }
+      }
     }
   }
 }

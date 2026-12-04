@@ -46,6 +46,7 @@ struct CreatePage: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(Text("创作", bundle: .module))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         //: 这一页在写东西:不让分区栏抢位置、引人跳走。返回键回作品流。
         .toolbarVisibility(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) { generateButton }

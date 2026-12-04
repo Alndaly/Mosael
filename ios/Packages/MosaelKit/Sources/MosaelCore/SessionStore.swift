@@ -34,7 +34,7 @@ public final class SessionStore {
         /// 登录 MosaelCloud(哪个 Cloud)。
         case cloudSignIn(ServerAddress)
         /// 这个 Cloud 账号开了双因素,等六位码。
-        case cloudCode(ServerAddress, ticket: String)
+        case cloudCode(ServerAddress, ticket: String, account: String?)
         /// Cloud 登录了,选一台电脑(从连接页进来的临时步骤)。
         case choosingHost(CloudSignedIn)
         /// 已登录 MosaelCloud,还没有绑定电脑:进 App 的设备 / 账号页,而不是停在连接页。
@@ -169,18 +169,22 @@ public final class SessionStore {
 
     public func signInCloud(with credential: CloudAccount.Credential, deviceName: String) async throws {
         guard case let .cloudSignIn(cloud) = phase else { return }
+        let account: String? = switch credential {
+        case let .password(identifier, _): identifier
+        case let .code(_, to, _): to
+        }
         switch try await CloudAccount.signIn(cloud: cloud, with: credential, deviceName: deviceName) {
         case let .signedIn(deviceToken):
-            try await remember(CloudLogin(cloud: cloud, deviceToken: deviceToken))
+            try await remember(CloudLogin(cloud: cloud, deviceToken: deviceToken, account: account))
         case let .needsCode(ticket):
-            phase = .cloudCode(cloud, ticket: ticket)
+            phase = .cloudCode(cloud, ticket: ticket, account: account)
         }
     }
 
     public func verifyCloud(code: String, deviceName: String) async throws {
-        guard case let .cloudCode(cloud, ticket) = phase else { return }
+        guard case let .cloudCode(cloud, ticket, account) = phase else { return }
         let token = try await CloudAccount.verify(cloud: cloud, ticket: ticket, code: code, deviceName: deviceName)
-        try await remember(CloudLogin(cloud: cloud, deviceToken: token))
+        try await remember(CloudLogin(cloud: cloud, deviceToken: token, account: account))
     }
 
     public func refreshHosts() async throws {
@@ -191,7 +195,19 @@ public final class SessionStore {
     /// 连一台电脑:生成这部手机的密钥、握手(同一 Wi‑Fi 直连;否则经中转,第一次要电脑上点「允许」,期间显示配对码)、
     /// 经通道问「我是谁」。
     public func connect(host: RemoteHost, deviceName: String) async throws {
-        guard case let .choosingHost(signedIn) = phase else { return }
+        //: 从「我的 → 切换电脑」进来时已经是 signedIn;从连接页进来时是 choosingHost。
+        //: 两种都允许,连接成功后才替换旧通道;失败则回到原来的页面继续用旧连接。
+        let origin = phase
+        let signedIn: CloudSignedIn
+        switch phase {
+        case let .choosingHost(value):
+            signedIn = value
+        case .signedIn:
+            guard let login = cloudLogin else { return }
+            signedIn = CloudSignedIn(login: login, hosts: [host])
+        default:
+            return
+        }
         let link = HostChannel.Link(cloud: signedIn.login.cloud, deviceToken: signedIn.login.deviceToken, host: host,
                                     deviceKey: .generate(), deviceName: deviceName)
         do {
@@ -201,9 +217,21 @@ public final class SessionStore {
                 }
             }
         } catch {
-            phase = .choosingHost(signedIn)
+            phase = origin
             throw error
         }
+    }
+
+    /// 回到连接页重新选择 Cloud / 扫码 / 服务器;保留 Cloud 账号,只断开当前这台电脑的通道。
+    /// 用于「我的 → 更换连接方式」,比退出登录轻,不会吊销任何账号。
+    public func prepareToSwitchConnection() async {
+        await connection?.close()
+        connection = nil
+        sessions.clear()
+        workspaces = []
+        workspace = nil
+        notice = nil
+        phase = .welcome
     }
 
     // MARK: - 扫电脑上的二维码
@@ -225,13 +253,16 @@ public final class SessionStore {
     /// 连上一台电脑的共同后半段:握手(各条路自己的 `handshake`)→ 经通道问「我是谁」→ 登录着。失败就关掉这条连接。
     private func enter(_ link: HostChannel.Link, handshake: (Connection) async throws -> Void) async throws {
         let candidate = Connection(route: .host(link), urlSession: urlSession)
+        let previous = connection
         do {
             try await handshake(candidate)
             let me = try await candidate.client.meApiAuthMeGet().ok.body.json
             connection = candidate
             try await begin(StoredSession(route: .host(link), username: me.username,
                                           displayName: me.displayName.isEmpty ? me.username : me.displayName))
+            if let previous, previous !== candidate { await previous.close() }
         } catch {
+            if connection === candidate { connection = previous }
             await candidate.close()
             throw error
         }
@@ -256,6 +287,7 @@ public final class SessionStore {
     private func begin(_ session: StoredSession) async throws {
         try sessions.save(session)
         if connection?.route != session.route {
+            await connection?.close()
             connection = Connection(route: session.route, urlSession: urlSession)
         }
         phase = .signedIn(session)

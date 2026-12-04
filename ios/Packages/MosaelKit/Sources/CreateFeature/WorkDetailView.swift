@@ -53,6 +53,7 @@ struct WorkDetailView: View {
             .padding(Spacing.section)
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .alert(String(localized: "没有相册权限", bundle: .module), isPresented: $photosDenied) {
             Button(String(localized: "去设置", bundle: .module)) {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }

@@ -22,69 +22,64 @@ public struct CreateView: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
-                if !studio.loaded {
-                    //: 第一页还没到:两列高矮不一的骨架,和作品流同一个形状。
-                    HStack(alignment: .top, spacing: Spacing.block) {
-                        ForEach([[4.0 / 3, 16.0 / 9], [16.0 / 9, 4.0 / 3]], id: \.self) { column in
-                            VStack(spacing: Spacing.block) {
-                                ForEach(Array(column.enumerated()), id: \.offset) { _, ratio in
-                                    SkeletonBlock(cornerRadius: 14).aspectRatio(1 / ratio, contentMode: .fit)
+                LazyVStack(alignment: .leading, spacing: Spacing.section) {
+                    PageHeader(String(localized: "创作", bundle: .module),
+                               subtitle: String(localized: "你的作品", bundle: .module))
+                        .padding(.horizontal, Spacing.section)
+                    if !studio.loaded {
+                        //: 第一页还没到:两列高矮不一的骨架,和作品流同一个形状。
+                        HStack(alignment: .top, spacing: Spacing.block) {
+                            ForEach([[4.0 / 3, 16.0 / 9], [16.0 / 9, 4.0 / 3]], id: \.self) { column in
+                                VStack(spacing: Spacing.block) {
+                                    ForEach(Array(column.enumerated()), id: \.offset) { _, ratio in
+                                        SkeletonBlock(cornerRadius: 14).aspectRatio(1 / ratio, contentMode: .fit)
+                                    }
                                 }
                             }
                         }
-                    }
-                    .padding(Spacing.section)
-                }
-                //: 瀑布流:图(3:4)和片(9:16)高矮不一,两列各自往下排,每件放进当前更矮的那一列 —— 不按行对齐,也就没有错位和留白。
-                HStack(alignment: .top, spacing: Spacing.block) {
-                    ForEach(Array(Self.columns(works).enumerated()), id: \.offset) { _, column in
-                        LazyVStack(spacing: Spacing.block) {
-                            ForEach(column) { item in
-                                NavigationLink(value: item) { WorkCard(item: item) }
-                                    .buttonStyle(.plain)
+                        .padding(.horizontal, Spacing.section)
+                    } else if studio.items.isEmpty {
+                        createEmpty(
+                            icon: "sparkles",
+                            title: String(localized: "写一句,出第一张", bundle: .module),
+                            detail: String(localized: "点右下角「创作」,描述你想要的画面、挑一个模型;做好的作品都会出现在这里。", bundle: .module)
+                        )
+                    } else {
+                        controls
+                        if works.isEmpty {
+                            createEmpty(
+                                icon: "magnifyingglass",
+                                title: String(localized: "没有匹配的作品", bundle: .module),
+                                detail: String(localized: "换个词,或者切换作品类型。", bundle: .module)
+                            ) {
+                                Button(String(localized: "清除筛选", bundle: .module)) {
+                                    search = ""
+                                    kindFilter = nil
+                                }
+                                .font(.footnote.weight(.medium))
                             }
+                        } else {
+                            //: 瀑布流:图(3:4)和片(9:16)高矮不一,两列各自往下排,每件放进当前更矮的那一列 —— 不按行对齐,也就没有错位和留白。
+                            HStack(alignment: .top, spacing: Spacing.block) {
+                                ForEach(Array(Self.columns(works).enumerated()), id: \.offset) { _, column in
+                                    LazyVStack(spacing: Spacing.block) {
+                                        ForEach(column) { item in
+                                            NavigationLink(value: item) { WorkCard(item: item) }
+                                                .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, Spacing.section)
                         }
                     }
                 }
-                .padding(Spacing.section)
+                .padding(.top, Spacing.block)
+                .padding(.bottom, 72)
             }
-            .overlay {
-                if studio.loaded, studio.items.isEmpty {
-                    ContentUnavailableView {
-                        Label(String(localized: "写一句,出第一张", bundle: .module), systemImage: "sparkles")
-                    } description: {
-                        Text("点右下角的「创作」,描述你想要的画面、挑一个模型;做好的作品都会出现在这里。", bundle: .module)
-                    }
-                } else if studio.loaded, works.isEmpty {
-                    ContentUnavailableView {
-                        Label(String(localized: "没有匹配的作品", bundle: .module), systemImage: "magnifyingglass")
-                    } description: {
-                        Text("换个词,或者切换作品类型。", bundle: .module)
-                    } actions: {
-                        Button(String(localized: "清除筛选", bundle: .module)) {
-                            search = ""
-                            kindFilter = nil
-                        }
-                    }
-                }
-            }
-            .navigationTitle(Text("创作", bundle: .module))
-            .searchable(text: $search, prompt: Text("搜索作品", bundle: .module))
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Picker(String(localized: "作品类型", bundle: .module), selection: $kindFilter) {
-                            Text("全部", bundle: .module).tag(GenerationKind?.none)
-                            Text("图片", bundle: .module).tag(GenerationKind?.some(.image))
-                            Text("视频", bundle: .module).tag(GenerationKind?.some(.video))
-                        }
-                        .pickerStyle(.inline)
-                    } label: {
-                        Image(systemName: kindFilter == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                    }
-                    .accessibilityLabel(Text("筛选作品", bundle: .module))
-                }
-            }
+            .background(Color.mosaelPageBackground.ignoresSafeArea())
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: GenerationItem.self) { item in
                 WorkDetailView(item: item, studio: studio)
             }
@@ -114,6 +109,39 @@ public struct CreateView: View {
             if failure != nil, let message = studio.takeFailure() { toasts.show(message, style: .failure) }
         }
         .onDisappear { studio.stop() }
+    }
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: Spacing.block) {
+            SearchField(String(localized: "搜索作品", bundle: .module), text: $search)
+            HStack(spacing: Spacing.block) {
+                kindChip(String(localized: "全部", bundle: .module), kind: nil)
+                kindChip(String(localized: "图片", bundle: .module), kind: .image)
+                kindChip(String(localized: "视频", bundle: .module), kind: .video)
+            }
+        }
+        .padding(.horizontal, Spacing.section)
+    }
+
+    private func kindChip(_ title: String, kind: GenerationKind?) -> some View {
+        FilterChip(title, isSelected: kindFilter == kind) {
+            kindFilter = kind
+        }
+    }
+
+    private func createEmpty(icon: String, title: String, detail: String, @ViewBuilder action: () -> some View = { EmptyView() }) -> some View {
+        VStack(spacing: Spacing.block) {
+            Image(systemName: icon).font(.title2).foregroundStyle(.tertiary)
+            Text(title).font(.headline)
+            Text(detail)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            action()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, Spacing.section + 8)
+        .padding(.vertical, 56)
     }
 
     private var works: [GenerationItem] {

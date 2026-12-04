@@ -6,8 +6,10 @@ import SwiftUI
 import UIKit
 #endif
 
-/// 我的:现在是谁、连着哪台、在哪个工作区,以及**任务** —— 在跑的在上、结束的在下(和网页端任务中心同一份数据)。
-/// 任务的进度平时长在作品上、锁屏和灵动岛上;这里是「全部任务」的那一页。
+/// 我的:现在是谁、连着哪台、在哪个工作区,以及全部任务。
+///
+/// 页面是「一张身份卡 + 三块内容」:身份用品牌色卡承担,Cloud / 设置 / 任务各自一整块面,
+/// 块内只用分隔线分行,不再给每一行套框。任务默认把进行中的放前面,结束的放后面。
 public struct MeView: View {
     @Environment(SessionStore.self) private var session
     @Environment(JobsFeed.self) private var feed
@@ -18,81 +20,46 @@ public struct MeView: View {
     /// 点开的那个任务(底部面板)。
     @State private var openedJob: String?
     @State private var confirmingSignOut = false
+    @State private var confirmingCloudSignOut = false
+    @State private var confirmingConnectionChange = false
+    @State private var showingDevices = false
     @State private var jobSearch = ""
     @State private var jobFilter: TaskFilter = .all
 
     public init() {}
 
     public var body: some View {
-        @Bindable var session = session
         NavigationStack {
-            List {
-                if case let .signedIn(stored) = session.phase {
-                    Section {
-                        HStack(spacing: Spacing.section) {
-                            Image(systemName: "person.crop.circle.fill")
-                                .font(.system(size: 44))
-                                .foregroundStyle(.tint)
-                            VStack(alignment: .leading, spacing: Spacing.inline / 2) {
-                                Text(stored.displayName).font(.headline)
-                                Label(routeLine(stored.route), systemImage: stored.route.isHost ? "desktopcomputer" : "server.rack")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        if session.workspaces.count > 1 {
-                            Picker(selection: $session.workspace) {
-                                ForEach(session.workspaces) { Text($0.name).tag(Optional($0)) }
-                            } label: {
-                                Text("工作区", bundle: .module)
-                            }
-                        } else if let workspace = session.workspace {
-                            LabeledContent(String(localized: "工作区", bundle: .module), value: workspace.name)
-                        }
-                        if stored.route.isHost {
-                            notificationRow
-                        }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: Spacing.section) {
+                    PageHeader(String(localized: "我的", bundle: .module),
+                               subtitle: String(localized: "账号、设备和任务", bundle: .module))
+
+                    if case let .signedIn(stored) = session.phase {
+                        identityCard(stored)
+                        connectionSection(stored)
                     }
+
+                    if let login = session.cloudLogin {
+                        cloudSection(login)
+                    }
+
+                    if case let .signedIn(stored) = session.phase {
+                        settingsSection(stored)
+                    }
+
+                    taskSection
+                    signOutSection
                 }
-                //: 轮询偶尔失败一次不说(下一轮自己会好,旧的列表照样能看);只有什么都没取到时才说为什么是空的。
-                if let failure = feed.failure, feed.jobs.isEmpty {
-                    Label(failure, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.callout)
-                }
-                Section {
-                    if !feed.loaded {
-                        ForEach(0..<3, id: \.self) { _ in SkeletonRow(leading: 28) }
-                    } else if feed.jobs.isEmpty {
-                        Text("没有任务。生成、导出、转写时,进度会出现在这里,也会出现在锁屏和灵动岛上。", bundle: .module)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    } else if visibleJobs.isEmpty {
-                        Text("没有匹配的任务。换个词,或者切换筛选。", bundle: .module)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(visibleActive + visibleFinished) { job in
-                        Button { openedJob = job.id } label: { TaskRow(job: job, feed: feed) }
-                            .buttonStyle(.plain)
-                            .contentShape(.rect)
-                    }
-                } header: {
-                    Text("任务", bundle: .module)
-                }
-                Section {
-                    Button(role: .destructive) {
-                        confirmingSignOut = true
-                    } label: {
-                        Label(String(localized: "退出登录", bundle: .module), systemImage: "rectangle.portrait.and.arrow.right")
-                    }
-                    .confirmationDialog(String(localized: "退出登录?", bundle: .module), isPresented: $confirmingSignOut,
-                                        titleVisibility: .visible) {
-                        Button(String(localized: "退出登录", bundle: .module), role: .destructive) {
-                            Task { await session.signOut() }
-                        }
-                    } message: {
-                        Text("退出后要重新连接这台电脑或服务器。", bundle: .module)
-                    }
-                }
+                .padding(.horizontal, Spacing.section)
+                .padding(.top, Spacing.block)
+                .padding(.bottom, 72)
+            }
+            .background(Color.mosaelPageBackground.ignoresSafeArea())
+            .scrollDismissesKeyboard(.interactively)
+            .refreshable {
+                guard let client = session.client, let workspace = session.workspace else { return }
+                await feed.refresh(client: client, workspaceID: workspace.id)
             }
             .task {
                 while !Task.isCancelled {
@@ -100,35 +67,429 @@ public struct MeView: View {
                     try? await Task.sleep(for: .seconds(5))
                 }
             }
-            .navigationTitle(Text("我的", bundle: .module))
-            .searchable(text: $jobSearch, prompt: Text("搜索任务", bundle: .module))
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Picker(String(localized: "任务筛选", bundle: .module), selection: $jobFilter) {
-                            ForEach(TaskFilter.allCases) { filter in
-                                Text(filter.title).tag(filter)
-                            }
-                        }
-                        .pickerStyle(.inline)
-                    } label: {
-                        Image(systemName: jobFilter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                    }
-                    .accessibilityLabel(Text("筛选任务", bundle: .module))
-                }
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showingDevices) {
+                CloudDevicesView(showsClose: true)
             }
             .sheet(item: Binding(get: { openedJob.map(OpenedJob.init) }, set: { openedJob = $0?.id })) { opened in
                 TaskDetailView(jobID: opened.id, feed: feed)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
-
-            .refreshable {
-                guard let client = session.client, let workspace = session.workspace else { return }
-                await feed.refresh(client: client, workspaceID: workspace.id)
-            }
         }
         .tint(.mosaelAccent)
+    }
+
+    // MARK: - 身份
+
+    private func identityCard(_ stored: StoredSession) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.section) {
+            HStack(spacing: Spacing.section) {
+                Text(initials(stored.displayName))
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(.white.opacity(0.18), in: .circle)
+                    .overlay(Circle().stroke(.white.opacity(0.16), lineWidth: 1))
+
+                VStack(alignment: .leading, spacing: Spacing.inline) {
+                    Text(stored.displayName)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    HStack(spacing: Spacing.inline + 1) {
+                        Circle().fill(.green).frame(width: 7, height: 7)
+                        Text(routeLine(stored.route))
+                            .font(.footnote)
+                            .foregroundStyle(.white.opacity(0.82))
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+
+            if session.workspace != nil {
+                workspaceSelector
+            }
+        }
+        .padding(Spacing.section + 2)
+        .background {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.mosaelAccent, BrandPalette.violet, Color.mosaelAccent.opacity(0.88)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+        }
+    }
+
+    @ViewBuilder
+    private var workspaceSelector: some View {
+        if let workspace = session.workspace {
+            if session.workspaces.count > 1 {
+                Menu {
+                    ForEach(session.workspaces) { item in
+                        Button {
+                            session.workspace = item
+                        } label: {
+                            if item.id == workspace.id {
+                                Label(item.name, systemImage: "checkmark")
+                            } else {
+                                Text(item.name)
+                            }
+                        }
+                    }
+                } label: {
+                    workspaceSelectorLabel(workspace, interactive: true)
+                }
+                .buttonStyle(.plain)
+            } else {
+                workspaceSelectorLabel(workspace, interactive: false)
+            }
+        }
+    }
+
+    private func workspaceSelectorLabel(_ workspace: Workspace, interactive: Bool) -> some View {
+        HStack(spacing: Spacing.block) {
+            Image(systemName: "square.stack.3d.up.fill")
+                .font(.footnote.weight(.semibold))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("工作区", bundle: .module)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.62))
+                Text(workspace.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: Spacing.block)
+            if interactive {
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.white.opacity(0.55))
+            }
+        }
+        .padding(.horizontal, Spacing.section)
+        .padding(.vertical, Spacing.block)
+        .background(.white.opacity(0.14), in: .rect(cornerRadius: 12))
+        .contentShape(.rect)
+    }
+
+    private func initials(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.first.map { String($0).uppercased() } ?? "M"
+    }
+
+    // MARK: - 连接
+
+    private func connectionSection(_ stored: StoredSession) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.block) {
+            MeSectionTitle("连接")
+
+            MePanel {
+                MeRow(
+                    icon: stored.route.isHost ? "desktopcomputer" : "server.rack",
+                    title: stored.route.display,
+                    subtitle: viaDescription(stored.route),
+                    value: String(localized: "已连接", bundle: .module),
+                    tint: .green
+                )
+
+                if session.cloudLogin != nil {
+                    MeDivider()
+                    Button { showingDevices = true } label: {
+                        MeRow(
+                            icon: "arrow.left.arrow.right",
+                            title: String(localized: "切换电脑", bundle: .module),
+                            subtitle: String(localized: "账号下的其他电脑", bundle: .module),
+                            chevron: true
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                MeDivider()
+
+                Button { confirmingConnectionChange = true } label: {
+                    MeRow(
+                        icon: "arrow.triangle.2.circlepath",
+                        title: String(localized: "更换连接方式", bundle: .module),
+                        subtitle: String(localized: "Cloud、扫码或服务器地址", bundle: .module),
+                        chevron: true
+                    )
+                }
+                .buttonStyle(.plain)
+                .confirmationDialog(String(localized: "更换连接方式?", bundle: .module),
+                                    isPresented: $confirmingConnectionChange, titleVisibility: .visible) {
+                    Button(String(localized: "更换连接方式", bundle: .module), role: .destructive) {
+                        Task { await session.prepareToSwitchConnection() }
+                    }
+                } message: {
+                    Text("当前连接会断开,回到连接页重新选择 Cloud、扫描二维码或服务器。", bundle: .module)
+                }
+            }
+
+            Text("同一 Wi‑Fi 优先局域网直连;不在同一网络时自动经 MosaelCloud 中转。", bundle: .module)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, Spacing.inline)
+        }
+    }
+
+    private func viaDescription(_ route: Route) -> String {
+        switch via {
+        case .localNetwork: String(localized: "局域网直连", bundle: .module)
+        case .direct: String(localized: "点对点直连", bundle: .module)
+        case .relay: String(localized: "经 MosaelCloud 中转", bundle: .module)
+        case nil: route.isHost ? String(localized: "正在建立通道", bundle: .module) : String(localized: "直连服务器", bundle: .module)
+        }
+    }
+
+    // MARK: - Cloud 与设备
+
+    private func cloudSection(_ login: CloudLogin) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.block) {
+            MeSectionTitle("MosaelCloud")
+
+            MePanel {
+                MeRow(
+                    icon: "cloud.fill",
+                    title: login.account ?? String(localized: "MosaelCloud 账号", bundle: .module),
+                    subtitle: login.cloud.display,
+                    value: String(localized: "已登录", bundle: .module),
+                    tint: Color.mosaelAccent
+                )
+
+                MeDivider()
+
+                Button(role: .destructive) {
+                    confirmingCloudSignOut = true
+                } label: {
+                    MeRow(
+                        icon: "rectangle.portrait.and.arrow.right",
+                        title: String(localized: "退出 Cloud 账号", bundle: .module),
+                        destructive: true
+                    )
+                }
+                .buttonStyle(.plain)
+                .confirmationDialog(String(localized: "退出 Cloud 账号?", bundle: .module),
+                                    isPresented: $confirmingCloudSignOut, titleVisibility: .visible) {
+                    Button(String(localized: "退出 Cloud 账号", bundle: .module), role: .destructive) {
+                        Task { await session.signOutOfCloud() }
+                    }
+                } message: {
+                    Text("退出后,这台手机不会再从云端发现你的电脑;已经连着的电脑不受影响。", bundle: .module)
+                }
+            }
+
+            Text("退出 Cloud 只会忘掉账号;当前这台电脑的连接和本地服务器不受影响。", bundle: .module)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, Spacing.inline)
+        }
+    }
+
+    // MARK: - 设置
+
+    private func settingsSection(_ stored: StoredSession) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.block) {
+            MeSectionTitle("设置")
+
+            MePanel {
+                Button { openAppSettings() } label: {
+                    MeRow(
+                        icon: "globe",
+                        title: String(localized: "语言与地区", bundle: .module),
+                        value: languageName,
+                        chevron: true
+                    )
+                }
+                .buttonStyle(.plain)
+
+                if stored.route.isHost {
+                    MeDivider()
+                    notificationSetting
+                }
+
+                MeDivider()
+
+                MeRow(
+                    icon: "info.circle",
+                    title: String(localized: "版本", bundle: .module),
+                    value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+                )
+            }
+
+            Text("语言、通知权限在系统设置里的 Mosael 页面调整。", bundle: .module)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, Spacing.inline)
+        }
+    }
+
+    @ViewBuilder
+    private var notificationSetting: some View {
+        switch push.status {
+        case .enabled:
+            MeRow(icon: "bell", title: String(localized: "通知", bundle: .module),
+                  value: String(localized: "已开启", bundle: .module))
+        case .pending:
+            MeRow(icon: "bell", title: String(localized: "通知", bundle: .module),
+                  value: String(localized: "正在开启…", bundle: .module))
+        case .denied:
+            Button { openNotificationSettings() } label: {
+                MeRow(icon: "bell", title: String(localized: "通知", bundle: .module),
+                      value: String(localized: "已关闭", bundle: .module), chevron: true)
+            }
+            .buttonStyle(.plain)
+        case .unavailable:
+            MeRow(
+                icon: "bell",
+                title: String(localized: "通知", bundle: .module),
+                subtitle: String(localized: "任务做完的通知要由 MosaelCloud 转发:用 Cloud 账号连这台电脑后才有。", bundle: .module)
+            )
+        }
+    }
+
+    private var languageName: String {
+        let code = Locale.current.language.languageCode?.identifier ?? ""
+        return Locale.current.localizedString(forLanguageCode: code) ?? code
+    }
+
+    // MARK: - 任务
+
+    private var taskSection: some View {
+        VStack(alignment: .leading, spacing: Spacing.block) {
+            MeSectionTitle("任务")
+
+            if feed.loaded, !feed.jobs.isEmpty {
+                searchField
+                filterChips
+            }
+
+            MePanel {
+                taskContent
+            }
+        }
+    }
+
+    private var searchField: some View {
+        SearchField(String(localized: "搜索任务", bundle: .module), text: $jobSearch)
+    }
+
+    private var filterChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Spacing.block) {
+                ForEach(TaskFilter.allCases) { filter in
+                    FilterChip(filter.title, isSelected: jobFilter == filter) {
+                        withAnimation(.snappy(duration: 0.2)) { jobFilter = filter }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var taskContent: some View {
+        if let failure = feed.failure, feed.jobs.isEmpty {
+            HStack(spacing: Spacing.block) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                Text(failure).lineLimit(3)
+            }
+            .font(.footnote)
+            .foregroundStyle(.red)
+            .padding(.horizontal, Spacing.section)
+            .padding(.vertical, Spacing.section)
+        } else if !feed.loaded {
+            ForEach(0..<3, id: \.self) { index in
+                SkeletonRow(leading: 28)
+                    .padding(.horizontal, Spacing.section)
+                    .padding(.vertical, Spacing.block)
+                if index < 2 { MeDivider() }
+            }
+        } else if feed.jobs.isEmpty {
+            emptyTasks(
+                icon: "tray",
+                text: String(localized: "没有任务。生成、导出、转写时,进度会出现在这里,也会出现在锁屏和灵动岛上。", bundle: .module)
+            )
+        } else if visibleJobs.isEmpty {
+            emptyTasks(
+                icon: "line.3.horizontal.decrease.circle",
+                text: String(localized: "没有匹配的任务。换个词,或者切换筛选。", bundle: .module)
+            )
+        } else {
+            ForEach(Array(visibleOrdered.enumerated()), id: \.element.id) { index, job in
+                jobButton(job)
+                if index < visibleOrdered.count - 1 { MeDivider() }
+            }
+        }
+    }
+
+    private func emptyTasks(icon: String, text: String) -> some View {
+        VStack(spacing: Spacing.block) {
+            Image(systemName: icon)
+                .font(.title2)
+                .foregroundStyle(.tertiary)
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, Spacing.section + 8)
+        .padding(.vertical, 28)
+    }
+
+    @ViewBuilder
+    private func jobButton(_ job: JobSnapshot) -> some View {
+        Button { openedJob = job.id } label: {
+            TaskRow(job: job, feed: feed)
+                .padding(.horizontal, Spacing.section)
+                .padding(.vertical, Spacing.block)
+        }
+        .buttonStyle(.plain)
+        .contentShape(.rect)
+    }
+
+    // MARK: - 退出
+
+    private var signOutSection: some View {
+        MePanel {
+            Button(role: .destructive) {
+                confirmingSignOut = true
+            } label: {
+                MeRow(
+                    icon: "rectangle.portrait.and.arrow.right",
+                    title: String(localized: "退出登录", bundle: .module),
+                    destructive: true
+                )
+            }
+            .buttonStyle(.plain)
+            .confirmationDialog(String(localized: "退出登录?", bundle: .module), isPresented: $confirmingSignOut,
+                                titleVisibility: .visible) {
+                Button(String(localized: "退出登录", bundle: .module), role: .destructive) {
+                    Task { await session.signOut() }
+                }
+            } message: {
+                Text("退出后要重新连接这台电脑或服务器。", bundle: .module)
+            }
+        }
+    }
+
+    // MARK: - 数据
+
+    private func openAppSettings() {
+        #if canImport(UIKit)
+        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+        #endif
+    }
+
+    private func openNotificationSettings() {
+        #if canImport(UIKit)
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+        #endif
     }
 
     private var filteredJobs: [JobSnapshot] {
@@ -143,7 +504,9 @@ public struct MeView: View {
 
     private var visibleActive: [JobSnapshot] { filteredJobs.filter(\.status.isActive) }
     private var visibleFinished: [JobSnapshot] { filteredJobs.filter { !$0.status.isActive } }
+    private var visibleOrdered: [JobSnapshot] { visibleActive + visibleFinished }
     private var visibleJobs: [JobSnapshot] { filteredJobs }
+
 }
 
 private enum TaskFilter: String, CaseIterable, Identifiable {
@@ -181,34 +544,88 @@ extension MeView {
     }
 }
 
-extension MeView {
-    /// 通知:只有经 MosaelCloud 连电脑时才有(推送要由常在线的 Cloud 发);系统里关了就给一个去设置的口。
-    @ViewBuilder private var notificationRow: some View {
-        switch push.status {
-        case .enabled:
-            LabeledContent(String(localized: "通知", bundle: .module), value: String(localized: "已开启", bundle: .module))
-        case .pending:
-            LabeledContent(String(localized: "通知", bundle: .module), value: String(localized: "正在开启…", bundle: .module))
-        case .denied:
-            Button {
-                #if canImport(UIKit)
-                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
-                #endif
-            } label: {
-                LabeledContent(String(localized: "通知", bundle: .module), value: String(localized: "已关闭 · 去设置打开", bundle: .module))
-            }
-        case .unavailable:
-            VStack(alignment: .leading, spacing: Spacing.inline / 2) {
-                Text("通知", bundle: .module)
-                Text("任务做完的通知要由 MosaelCloud 转发:用 Cloud 账号连这台电脑后才有。", bundle: .module)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
 /// 底部面板要一个 Identifiable:点开的那个任务的 id。
 private struct OpenedJob: Identifiable {
     let id: String
+}
+
+// MARK: - 小部件
+
+private struct MeSectionTitle: View {
+    let title: LocalizedStringKey
+
+    init(_ title: LocalizedStringKey) { self.title = title }
+
+    var body: some View {
+        Text(title, bundle: .module)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, Spacing.inline)
+    }
+}
+
+private struct MePanel<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(panelBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var panelBackground: Color { .mosaelPanelBackground }
+}
+
+private struct MeDivider: View {
+    var body: some View {
+        Divider().padding(.leading, 46)
+    }
+}
+
+private struct MeRow: View {
+    let icon: String
+    let title: String
+    var subtitle: String?
+    var value: String?
+    var chevron = false
+    var destructive = false
+    var tint: Color = .secondary
+
+    var body: some View {
+        HStack(spacing: Spacing.block + 2) {
+            Image(systemName: icon)
+                .font(.body.weight(.medium))
+                .foregroundStyle(destructive ? AnyShapeStyle(.red) : AnyShapeStyle(tint))
+                .frame(width: 24)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .foregroundStyle(destructive ? .red : .primary)
+                    .lineLimit(1)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+
+            Spacer(minLength: Spacing.block)
+            if let value {
+                Text(value)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if chevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, Spacing.section)
+        .frame(minHeight: 52)
+        .contentShape(.rect)
+    }
 }
