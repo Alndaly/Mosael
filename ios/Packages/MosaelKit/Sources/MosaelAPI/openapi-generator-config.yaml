@@ -17,6 +17,9 @@ filter:
     - list_generation_jobs_api_generation_jobs_get
     - create_generation_api_generation_jobs_post
     - repeat_generation_api_generation_jobs__generation_id__again_post
+    # 画板:只读列表与整张画布
+    - list_all_api_boards_get
+    - read_api_boards__board_id__get
     # 素材:列表、从相册导入
     - list_assets_api_assets_get
     - import_asset_api_assets_import_post

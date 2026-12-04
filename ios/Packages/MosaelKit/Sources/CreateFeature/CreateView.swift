@@ -15,6 +15,7 @@ public struct CreateView: View {
     @State private var creating = false
     @State private var search = ""
     @State private var kindFilter: GenerationKind?
+    @State private var showingBoards = false
     @Environment(ToastCenter.self) private var toasts
 
     public init() {}
@@ -24,8 +25,17 @@ public struct CreateView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Spacing.section) {
                     PageHeader(String(localized: "创作", bundle: .module),
-                               subtitle: String(localized: "你的作品", bundle: .module))
-                        .padding(.horizontal, Spacing.section)
+                               subtitle: String(localized: "你的作品", bundle: .module)) {
+                        Button { showingBoards = true } label: {
+                            Label(String(localized: "画板", bundle: .module), systemImage: "rectangle.3.group")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, Spacing.section)
+                                .frame(height: 40)
+                        }
+                        .buttonStyle(.glass)
+                        .accessibilityHint(Text("只读查看画板", bundle: .module))
+                    }
+                    .padding(.horizontal, Spacing.section)
                     if !studio.loaded {
                         //: 第一页还没到:两列高矮不一的骨架,和作品流同一个形状。
                         HStack(alignment: .top, spacing: Spacing.block) {
@@ -82,6 +92,9 @@ public struct CreateView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: GenerationItem.self) { item in
                 WorkDetailView(item: item, studio: studio)
+            }
+            .sheet(isPresented: $showingBoards) {
+                BoardsView()
             }
             .navigationDestination(isPresented: $creating) { CreatePage(studio: studio) }
             //: 首页只放作品;写提示词在单独的创作页(一页一件事)。入口是右下角这一颗,浮在作品上面所以是玻璃。

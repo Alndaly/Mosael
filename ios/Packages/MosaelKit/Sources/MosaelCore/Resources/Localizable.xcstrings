@@ -131,6 +131,16 @@
           }
         }
       }
+    },
+    "未命名画板": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untitled board"
+          }
+        }
+      }
     }
   }
 }
