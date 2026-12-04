@@ -1271,7 +1271,7 @@ describe("工作流库 · 左栏目录:宽度、截断、展开收拢", () => {
     await openLibrary();
     const grid = document.querySelector<HTMLElement>("[data-library-columns]");
     expect(grid, "左列 + 内容区那一格").toBeTruthy();
-    expect(grid!.style.gridTemplateColumns).toBe(`${WORKFLOW_LIBRARY_NAV_WIDTH} minmax(0, 1fr)`);
+    expect(grid!.style.gridTemplateColumns).toBe(`${WORKFLOW_LIBRARY_NAV_WIDTH} minmax(0px, 1fr)`);
     expect(Number.parseFloat(WORKFLOW_LIBRARY_NAV_WIDTH), "比原来的 216px 稍大一些").toBeGreaterThan(216);
 
     cleanup();

@@ -98,7 +98,7 @@ const SOURCES = [
 /** 仓库里所有插件的目录(相对 plugins/)与它是不是内置的。目录名就是 slug。 */
 function pluginDirs(): { slug: string; folder: string; bundled: boolean }[] {
   return SOURCES.flatMap(({ dir, bundled }) => {
-    const root = path.join(PLUGINS, dir);
+    const root = path.join(/* turbopackIgnore: true */ PLUGINS, dir);
     if (!fs.existsSync(root)) return [];
     return fs
       .readdirSync(root)
@@ -165,7 +165,8 @@ export const README_FILE: Record<Locale, string> = { en: "README.md", zh: "READM
  */
 export function readPluginDoc(slug: string, locale: Locale = DEFAULT_LOCALE): string | null {
   const found = pluginDirs().find((one) => one.slug === slug);
-  const file = found ? path.join(PLUGINS, found.folder, README_FILE[locale]) : "";
+  //: 路径由运行时发现的插件目录拼出来;告诉 Turbopack 不要因此 trace 整棵源码树。
+  const file = found ? path.join(/* turbopackIgnore: true */ PLUGINS, found.folder, README_FILE[locale]) : "";
   return file && fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
 }
 

@@ -144,7 +144,7 @@ export function ShareCanvas({
         nodes={nodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
-        colorMode={resolvedTheme === "dark" ? "dark" : "light"}
+        forceColorMode={resolvedTheme === "dark" ? "dark" : "light"}
         // ---- 只读 ----
         nodesDraggable={false}
         nodesConnectable={false}

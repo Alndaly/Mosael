@@ -457,7 +457,7 @@ describe("放大与平移之后,笔落在指针下面那个文档像素上", () 
     const harness = await open();
     const frame = () => document.querySelector<HTMLElement>("[data-mask-doc-frame]")!;
     //: 盒子 = 文档,适应窗口那一档是恒等映射。
-    expect(frame().style.transform).toBe("translate(0px, 0px)");
+    expect(frame().style.transform).toBe("translate(0px)");
 
     await press(harness, "放大");
     //: 以中心 (48, 60) 为锚放大 1.25 倍:偏移 = 中心 − 中心 × 1.25。

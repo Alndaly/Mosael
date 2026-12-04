@@ -39,7 +39,7 @@ describe("预览里的花字描边", () => {
     const [under, fill] = layers({ ...DEFAULT_TEXT_STYLE, font_size: 96, stroke_width: 8, stroke_color: "#112233" });
     expect(under?.getAttribute("aria-hidden")).toBe("true");
     // 外圈 4px(存储线宽 8 的一半)→ 线宽 8px → 8/1920 个画幅宽
-    expect(under?.style.getPropertyValue("-webkit-text-stroke-width")).toBe(`${(8 / 1920) * 100}cqw`);
+    expect(Number.parseFloat(under?.style.getPropertyValue("-webkit-text-stroke-width") ?? "")).toBeCloseTo((8 / 1920) * 100, 4);
     expect(under?.style.getPropertyValue("-webkit-text-stroke-color")).toBe("rgb(17, 34, 51)");
     expect(fill.style.getPropertyValue("-webkit-text-stroke-width")).toBe("");
   });

@@ -412,7 +412,7 @@ describe("拖动预览和后端的覆盖 / 链接 / 修剪语义一致", () => {
     ]);
     fireEvent.pointerDown(screen.getByTestId("clip-picture"), { clientX: 10, clientY: 40, pointerId: 1, button: 0, buttons: 1 });
     windowPointer("pointermove", { clientX: 130, clientY: 40, metaKey: true });
-    expect(screen.getByTestId("clip-sound").style.transform).toBe("translate3d(120px, 0, 0)");
+    expect(screen.getByTestId("clip-sound").style.transform).toBe("translate3d(120px, 0px, 0px)");
     windowPointer("pointerup", { clientX: 130, clientY: 40, metaKey: true });
     expect(props.onMoveClip).toHaveBeenCalledWith("picture", 3, undefined, false, {});
   });

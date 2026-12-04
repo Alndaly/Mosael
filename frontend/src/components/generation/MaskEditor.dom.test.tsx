@@ -597,7 +597,9 @@ describe("蒙版编辑器", () => {
     expect(Math.abs(width - height * (1624 / 2880)), "1px 取整之内").toBeLessThanOrEqual(1);
     //: 适应窗口:高占满盒子(240),宽按比例,左右居中。
     expect(height).toBe(240);
-    expect(frame.style.transform).toBe(`translate(${(320 - width) / 2}px, 0px)`);
+    const offset = /translate\((-?[\d.]+)px/.exec(frame.style.transform);
+    expect(offset).not.toBeNull();
+    expect(Number.parseFloat(offset![1])).toBeCloseTo((320 - width) / 2, 3);
     //: 留白不是黑:画布那一格不刷黑;文档四条边看得到(边框 div 自己的 border)。
     expect((view.parentElement as HTMLElement).className).not.toContain("bg-black");
     expect((view.parentElement as HTMLElement).className).not.toMatch(/bg-\[#0{3}/);

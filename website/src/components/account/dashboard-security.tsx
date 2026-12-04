@@ -45,6 +45,7 @@ export function DashboardSecurity({
   };
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- 数据在 async 请求返回后才写入,不是同步级联渲染
     void refresh();
     // refresh 只依赖稳定的 client 与 locale 文案；首屏读取一次即可。
     // eslint-disable-next-line react-hooks/exhaustive-deps

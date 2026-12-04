@@ -926,14 +926,12 @@ const STEP_GROUP_SIZE = 8;
  */
 function ToolStepGroup({
   tools,
-  index,
   running,
   failed,
   pending,
   last,
 }: {
   tools: ToolCall[];
-  index: number;
   running: boolean;
   failed: boolean;
   pending: boolean;
@@ -999,7 +997,6 @@ export function AgentTurnContent({
    *  调用方要给稳定的数组:气泡是 memo 的。 */
   foldedReceipts?: readonly FoldedReceipt[];
 }) {
-  const t = useI18n();
   const citations = React.useMemo(() => collectCitations(timeline), [timeline]);
   const ordered = React.useMemo(
     () =>
@@ -1048,7 +1045,6 @@ export function AgentTurnContent({
             <ToolStepGroup
               key={`tools-${tools[0]?.id ?? index}-${groupIndex}`}
               tools={tools}
-              index={index}
               running={running}
               failed={failed}
               pending={pending}

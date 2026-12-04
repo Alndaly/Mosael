@@ -4,6 +4,8 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
   "fastapi>=0.115",
+  # FastAPI 0.165 的 telemetry 仍按旧签名调用 opentelemetry._logs.get_logger;1.46 改了签名。
+  "opentelemetry-api<1.46",
   "uvicorn[standard]>=0.30",
   "pydantic>=2.9",
   "pydantic-settings>=2.5",

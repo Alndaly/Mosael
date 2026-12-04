@@ -231,7 +231,7 @@ describe("预览的素材槽与真面板:同一格,逐项对上", () => {
     const preview = renderPreview(imageData(), ["10.image"]);
     expect(rowShape(previewRow(preview, "reference_image"))).toEqual(rowShape(panelRow(panel, "人物")));
     expect(rowShape(panelRow(panel, "人物"))).toEqual({
-      columns: "repeat(1, minmax(0, 1fr))",
+      columns: "repeat(1, minmax(0px, 1fr))",
       tiles: [{
         //: 共用的那一份壳(见 components/generation/slotTiles.SLOT_TILE):此前预览那一份少了 w-full / min-w-0 / content-center
         shell: ["bg-muted/40", "border", "border-border", "border-dashed", "content-center", "grid", "h-[68px]",
@@ -251,7 +251,7 @@ describe("预览的素材槽与真面板:同一格,逐项对上", () => {
     //: 表上两个槽位都在 → 预览把这一行整个铺出来:两格,名字按模型给的顺序(不是「参考图 1」「参考图 2」)
     const preview = renderPreview(imageData(), ["10.image", "11.image"]);
     expect(rowShape(previewRow(preview, "reference_image")).tiles.map((tile) => tile.text)).toEqual(["人物", "背景"]);
-    expect(rowShape(previewRow(preview, "reference_image")).columns).toBe("repeat(2, minmax(0, 1fr))");
+    expect(rowShape(previewRow(preview, "reference_image")).columns).toBe("repeat(2, minmax(0px, 1fr))");
     //: 面板此刻画的是**下一格要填的**(空槽只有一个):同一个链、同一份名字里的第一个
     expect(rowShape(panelRow(panel, "人物")).tiles.map((tile) => tile.text)).toEqual(["人物"]);
     //: 同一个角色、同一份来源 → 壳与名字那一行两处一样(面板这一格就是预览那一行里的第一格)

@@ -26,18 +26,18 @@ describe("侧栏快捷方式", () => {
     expect(buttons.map((one) => one.getAttribute("aria-label"))).toEqual(["navMedia", "navWorkflows"]);
     fireEvent.click(buttons[0]);
     expect(onViewChange).toHaveBeenCalledWith("media");
-    expect(containerOf(buttons[0]).style.gridTemplateColumns, "两个快捷方式就两列").toBe("repeat(2, minmax(0, 1fr))");
+    expect(containerOf(buttons[0]).style.gridTemplateColumns, "两个快捷方式就两列").toBe("repeat(2, minmax(0px, 1fr))");
   });
 
   it("只有一个时占满一整行,三个时三等分", () => {
     setSidebarShortcuts([shortcutForView("media")]);
     render(<SidebarShortcutButtons workspaceId="w1" onViewChange={vi.fn()} />);
-    expect(containerOf(screen.getByRole("button")).style.gridTemplateColumns).toBe("repeat(1, minmax(0, 1fr))");
+    expect(containerOf(screen.getByRole("button")).style.gridTemplateColumns).toBe("repeat(1, minmax(0px, 1fr))");
     cleanup();
 
     setSidebarShortcuts([shortcutForView("media"), shortcutForView("workflows"), shortcutForView("plugins")]);
     render(<SidebarShortcutButtons workspaceId="w1" onViewChange={vi.fn()} />);
-    expect(containerOf(screen.getAllByRole("button")[0]).style.gridTemplateColumns).toBe("repeat(3, minmax(0, 1fr))");
+    expect(containerOf(screen.getAllByRole("button")[0]).style.gridTemplateColumns).toBe("repeat(3, minmax(0px, 1fr))");
   });
 
   it("没有配置时不占侧栏的位置", () => {

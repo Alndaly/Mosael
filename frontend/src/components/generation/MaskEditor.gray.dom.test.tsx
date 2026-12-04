@@ -55,10 +55,10 @@ const flush = async () => {
  */
 function docToScreen(x: number, y: number): { clientX: number; clientY: number } {
   const frame = document.querySelector<HTMLElement>("[data-mask-doc-frame]")!;
-  const match = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(frame.style.transform);
+  const match = /translate\((-?[\d.]+)px(?:, (-?[\d.]+)px)?\)/.exec(frame.style.transform);
   if (!match) throw new Error("文档边框没有相机变换");
   const scale = Number.parseFloat(frame.style.width) / W;
-  return { clientX: Number(match[1]) + (x + 0.5) * scale, clientY: Number(match[2]) + (y + 0.5) * scale };
+  return { clientX: Number(match[1]) + (x + 0.5) * scale, clientY: Number(match[2] ?? 0) + (y + 0.5) * scale };
 }
 
 /** 拖一笔(矩形 / 椭圆):按下 → 移动 → 松手,文档坐标给,中间让 React 各冲一次。 */
@@ -241,7 +241,7 @@ describe("维护者复现:在 1024 占位阶段动笔,底图随后才读进来 �
     //: 文档已经换成 96×120,相机**当场**重适应这一档(translate(40px) 宽 120px)——不许停在
     //: 1024² 那一档:否则松手前整张图都按旧尺寸摆(图错位、四周露出画布灰底,"底图变灰")。
     const frame = () => document.querySelector<HTMLElement>("[data-mask-doc-frame]")!;
-    expect(frame().style.transform, "换尺寸当场重适应").toBe("translate(40px, 0px)");
+    expect(frame().style.transform, "换尺寸当场重适应").toBe("translate(40px)");
     expect(frame().style.width, "新文档的适应窗口").toBe("120px");
     fireEvent.pointerMove(view, { ...docToScreen(60, 70), pointerId: 1, button: 0, buttons: 1 });
     await flush();

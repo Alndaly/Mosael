@@ -1684,13 +1684,21 @@ function WorkflowDetail({
   //: 停到那一节:滚过去,焦点给它的标题(读屏从这一节读起)
   React.useEffect(() => {
     if (!focusSection) return;
-    const frame = window.requestAnimationFrame(() => {
+    let frame = 0;
+    const focus = () => {
       const section = Array.from(document.querySelectorAll<HTMLElement>("section[aria-label]"))
         .find((one) => one.getAttribute("aria-label") === focusSection);
-      section?.scrollIntoView({ block: "start" });
-      section?.querySelector<HTMLElement>("h4")?.focus({ preventScroll: true });
+      //: 详情刚切过来时这一节可能还没挂上;等下一帧再找,不能先把 focusSection 清掉,
+      //: 否则用户点「缺的模型」后焦点留在菜单/关闭钮上,表里那节永远没人读。
+      if (!section) {
+        frame = window.requestAnimationFrame(focus);
+        return;
+      }
+      section.scrollIntoView({ block: "start" });
+      section.querySelector<HTMLElement>("h4")?.focus({ preventScroll: true });
       onFocused();
-    });
+    };
+    frame = window.requestAnimationFrame(focus);
     return () => window.cancelAnimationFrame(frame);
   }, [focusSection, onFocused]);
 

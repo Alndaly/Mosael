@@ -137,7 +137,7 @@ it("moves the model selection from an image into code before immediate typing", 
   await codeMounted(element);
   (element.querySelector("img") as HTMLElement).click();
   expect(editor.state.selection.toJSON().type).toBe("node");
-  vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 2, inside: 1 });
+  vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 2, inside: 1, affinity: 0 });
   element
     .querySelector("pre")!
     .dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));

@@ -1,5 +1,6 @@
 import React from "react";
 import remarkBreaks from "remark-breaks";
+import remarkGfm from "remark-gfm";
 import { CodeBlock, CodeBlockCopyButton, Streamdown, type Components } from "streamdown";
 
 import { WrapText } from "lucide-react";
@@ -167,7 +168,7 @@ export function AgentMarkdown({ children, fullTables = false }: { children: stri
       components={COMPONENTS}
       // 对话里的回答常把一段话写成单换行；CommonMark 会把它折成空格，看起来所有消息糊成一段。
       // 这里按聊天工具的习惯把单换行也保留成硬换行。
-      remarkPlugins={[remarkBreaks]}
+      remarkPlugins={[remarkGfm, remarkBreaks]}
       plugins={{ code: codeHighlighter }}
       controls={{ table: false, code: { copy: true, download: false } }}
       translations={{ copyCode: t("copy"), copied: t("copied") }}
