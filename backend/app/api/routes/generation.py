@@ -236,6 +236,6 @@ def list_generation_jobs(
             db, user, workspace_id, kind=kind, session_id=session_id, before=before, limit=limit
         )
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail="分页游标无效") from exc
+        raise HTTPException(status_code=422, detail=tr("routeErr_badPaginationCursor")) from exc
     response.headers["X-Mosael-More"] = "true" if more else "false"
     return generations

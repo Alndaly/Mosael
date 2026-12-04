@@ -15,6 +15,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "账号不存在",
         "en": "Account not found.",
     },
+    "routeErr_badPaginationCursor": {
+        "zh": "分页游标无效",
+        "en": "That pagination cursor is invalid.",
+    },
     #: 部署显式关掉了 MosaelCloud(`MOSAEL_CLOUD_URL` 设成空,ADR 0088 §0)。只说找谁,不教用户设环境变量。
     "routeErr_remoteLocalOnly": {
         "zh": "这项设置只能在这台电脑上改,手机连进来时改不了。",

@@ -35,6 +35,7 @@ DOMAIN_COMMITS: dict[str, int] = {
     #: 才能让实时流、持久消息和下一次模型请求看到同一个边界(ADR 0084)。
     #: 和这个文件里已有的几处同属"后台任务自带的短事务",不是领域函数随手 commit。
     "app/domain/agent/host.py": 17,
+    "app/domain/assets/beautify.py": 1,
     "app/domain/assets/denoise.py": 1,
     "app/domain/assets/importer.py": 1,
     "app/domain/assets/proxies.py": 1,

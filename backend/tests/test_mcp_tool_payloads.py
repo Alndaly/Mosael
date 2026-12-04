@@ -181,6 +181,8 @@ SKIP: dict[str, str] = {
     # 探测链接这一步就要打外网(yt-dlp 去问站点),而且没探到条目会先抛,根本走不到发载荷那步。
     # 它发的两个载荷由 tests/test_url_import.py 直接盯着后端那一侧。
     "import_media_from_url": "探测链接要打真实外网。",
+    "search_stock_media": "会打真实外网(Openverse 等)。",
+    "import_stock_media": "导入前要打真实外网解析下载地址。",
 }
 
 

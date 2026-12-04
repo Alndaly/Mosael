@@ -13,7 +13,7 @@
 
 <!-- BEGIN generated: tools -->
 
-共 **184** 个工具,其中 **65** 个走确认卡、**1** 个停下来等用户作答。
+共 **187** 个工具,其中 **66** 个走确认卡、**1** 个停下来等用户作答。
 
 | 工具 | 门控 | 说明 |
 | --- | --- | --- |
@@ -22,6 +22,7 @@
 | `append_note` | 直接执行 | Append requested writing or research to a note without replacing existing content. |
 | `ask_user` | 等作答 | Ask the user to choose between options you cannot decide for them. |
 | `attach_entity_reference` | 直接执行 | Attach an existing image (or video) asset to an asset-library entry as a reference image |
+| `beautify_video` | 确认卡 | Confirmation required: smooth skin in a VIDEO asset and save the result as a NEW asset. |
 | `blender_execute` | 确认卡 | Confirmation required: run Python (bpy) inside the user's open Blender to model. |
 | `blender_import_to_scene` | 直接执行 | Bring what you modeled in Blender into a Mosael 3D scene as ONE model object. |
 | `blender_inspect` | 直接执行 | Read-only: what is in the Blender scene the user has open right now — every object's name, |
@@ -142,6 +143,7 @@
 | `import_from_url` | 确认卡 | Confirmation required: download a video (kind=audio: its audio) from a web link into the media library. |
 | `import_media_from_url` | 直接执行 | Runs directly: download a video or audio from a link into the asset library. |
 | `import_skill` | 确认卡 | Confirmation required, every time: import skills from an https link to a .zip or a GitHub skill folder |
+| `import_stock_media` | 直接执行 | Runs directly: download a searched stock item into the asset library. |
 | `inspect_sequence` | 直接执行 | Read-only: a VIDEO TIMELINE's tracks and clips — the ids, times and revision edit_timeline needs. |
 | `list_agent_sessions` | 直接执行 | Runs directly: list the agent sessions in this workspace (id, title, status, where it was opened). |
 | `list_assets` | 直接执行 | Read-only: list media assets in a workspace, newest first, one page at a time. |
@@ -184,6 +186,7 @@
 | `scrub_video_metadata` | 确认卡 | Confirmation required: strip metadata from an EXISTING video asset into a NEW asset. |
 | `search_notes` | 直接执行 | Search workspace notes by title, body and tags, including Chinese. Returns snippets, |
 | `search_references` | 直接执行 | Read-only: search the user's external REFERENCE LIBRARIES (read-only atlases from plugins, such as |
+| `search_stock_media` | 直接执行 | Read-only: search free, commercially usable stock images, video and audio. |
 | `separate_audio` | 确认卡 | Confirmation required: split an audio or video asset into a voice stem and a |
 | `set_entity_voice` | 直接执行 | Give a CHARACTER in the asset library its voice (a workspace edit, no confirmation). engine and voice come from |
 | `set_skill_enabled` | 确认卡 | Confirmation required, every time: turn a skill on or off in this workspace (on shows its full text). |

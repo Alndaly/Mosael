@@ -28,7 +28,9 @@ from app.domain import jobs as jobs_domain
 from tests.util import fresh_client, insert_asset
 
 #: 列表类只读工具里**不在这里跑**的 → 理由。只减不增。
-UNSEEDED: dict[str, str] = {}
+UNSEEDED: dict[str, str] = {
+    "search_stock_media": "会打真实外网(Openverse 等),不在这里造数据。",
+}
 
 
 def _seed_reference_library(monkeypatch) -> None:

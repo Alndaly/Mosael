@@ -6,18 +6,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Query
 
 from app.api.deps import CurrentUser, DbSession, Tx
-from app.api.schemas import (
-    JobOut,
-    StockImportRequest,
-    StockItemOut,
-    StockKeyIn,
-    StockKeyOut,
-    StockProviderOut,
-    StockSearchPageOut,
-)
+from app.api.schemas import JobOut, StockImportRequest, StockItemOut, StockProviderOut, StockSearchPageOut
 from app.db.models import Job
 from app.domain import stock
 from app.domain.assets import use_cases as assets_use_cases
@@ -74,6 +66,7 @@ def search_stock_media(
 @router.post("/stock/import", response_model=JobOut)
 def import_stock_media(body: StockImportRequest, db: Tx, user: CurrentUser) -> Job:
     """把一条网络素材下载进素材库。返回任务;素材的来源、署名与许可写进 `media_info.stock`。"""
+    assets_use_cases.ensure_can_import(db, user, body.workspace_id)
     return stock.import_item(
         db,
         user,
@@ -83,17 +76,3 @@ def import_stock_media(body: StockImportRequest, db: Tx, user: CurrentUser) -> J
         item_id=body.item_id,
         kind=body.kind,
     )
-
-
-@router.put("/settings/stock/{provider}", response_model=StockKeyOut)
-def put_stock_key(provider: str, body: StockKeyIn, db: Tx, user: CurrentUser) -> StockKeyOut:
-    """保存我在这一家平台的钥匙。覆盖旧的;空值在领域层拒绝。"""
-    row = stock.set_key(db, user.id, provider, body.key)
-    return StockKeyOut(provider=row.provider, configured=bool(row.api_key), key_hint=f"…{row.api_key[-4:]}")
-
-
-@router.delete("/settings/stock/{provider}", status_code=204)
-def delete_stock_key(provider: str, db: Tx, user: CurrentUser) -> Response:
-    """忘掉我在这一家平台的钥匙。平台和搜索结果不受影响。"""
-    stock.clear_key(db, user.id, provider)
-    return Response(status_code=204)

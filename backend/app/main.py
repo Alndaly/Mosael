@@ -31,6 +31,7 @@ from app.api.routes.scrub import router as scrub_router
 from app.api.routes.shots import router as shots_router
 from app.api.routes.assets import router as assets_router
 from app.api.routes.stock import router as stock_router
+from app.api.routes.stock_keys import router as stock_keys_router
 from app.api.routes.entities import router as entities_router
 from app.api.routes.voices import router as voices_router
 from app.api.routes.translate import router as translate_router
@@ -576,6 +577,7 @@ def create_app() -> FastAPI:
     app.include_router(workspaces_router, prefix="/api", dependencies=protected)
     app.include_router(assets_router, prefix="/api", dependencies=protected)
     app.include_router(stock_router, prefix="/api", dependencies=protected)
+    app.include_router(stock_keys_router, prefix="/api", dependencies=protected)
     app.include_router(asr_router, prefix="/api", dependencies=protected)
     app.include_router(separation_router, prefix="/api", dependencies=protected)
     app.include_router(denoise_router, prefix="/api", dependencies=protected)

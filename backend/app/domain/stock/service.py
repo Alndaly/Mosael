@@ -13,6 +13,7 @@ from app.domain.stock.errors import StockError, StockItemNotFound
 from app.domain.stock.openverse import OpenverseAdapter
 from app.domain.stock.pexels import PexelsAdapter
 from app.domain.stock.pixabay import PixabayAdapter
+from app.domain.assets import from_url, use_cases as assets_use_cases
 from app.domain.stock.types import STOCK_KINDS, STOCK_ORIENTATIONS, StockItem, StockProviderInfo, StockSearchPage
 
 _ADAPTERS: tuple[StockAdapter, ...] = (OpenverseAdapter(), PexelsAdapter(), PixabayAdapter())
@@ -132,12 +133,9 @@ def import_item(
     解析在**服务端**再做一次:搜索页交回来的只有平台 + id,导入时按 id 取到的下载地址才是
     真正会下的那一个。素材来源、署名与许可走 `media_info.stock`(见 assets/from_url)。
     """
-    from app.domain.assets import use_cases as assets_use_cases
-    from app.domain.assets.from_url import start_url_import
-
     assets_use_cases.ensure_can_import(db, user, workspace_id)
     item = resolve_item(db, user.id, provider, item_id, kind)
-    return start_url_import(
+    return from_url.start_url_import(
         db,
         workspace_id=workspace_id,
         project_id=project_id,

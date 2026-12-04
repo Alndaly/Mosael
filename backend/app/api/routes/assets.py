@@ -10,8 +10,7 @@ from app.api.responses import file_response
 
 from app.core.i18n import tr, get_current_locale, t
 from app.api.deps import CurrentUser, DbSession, Tx
-from app.api.schemas import AssetCardOut, AssetFrameRequest, AnalyzeAssetRequest, AnalyzeAssetResponse, AssetFacetsOut, AssetLineageOut, AssetOut, AssetPageOut, AssetUpdate, BeautifyAssetRequest, DenoiseAssetRequest, JobOut, ImageUrlImportRequest, LocalImportRequest, MaskAssetRequest, TranscriptAttachRequest, TranscriptOut, UrlImportRequest, UrlProbeRequest, UrlProbeResponse, UrlSupportResponse, VideoToGifRequest
-from app.api.schemas.media import AssetRevisionOut
+from app.api.schemas import AssetCardOut, AssetFrameRequest, AnalyzeAssetRequest, AnalyzeAssetResponse, AssetFacetsOut, AssetLineageOut, AssetOut, AssetPageOut, AssetRevisionOut, AssetUpdate, BeautifyAssetRequest, DenoiseAssetRequest, JobOut, ImageUrlImportRequest, LocalImportRequest, MaskAssetRequest, TranscriptAttachRequest, TranscriptOut, UrlImportRequest, UrlProbeRequest, UrlProbeResponse, UrlSupportResponse, VideoToGifRequest
 from app.domain.voices import use_cases as voice_use_cases
 from app.db.models import Asset, Job, Transcript
 from app.core.config import settings
