@@ -3,6 +3,7 @@ import { FileText, Film, Music } from "lucide-react";
 
 import { assetFileUrl, assetPreviewUrl, assetThumbnailUrl, type Job } from "@/api/client";
 import { AudioPlayerBar } from "@/components/app/media-playback";
+import { FailureCard } from "@/components/failure/FailureCard";
 import { IconButton } from "@/components/ui/icon-button";
 import { FallbackImage } from "@/components/ui/fallback-image";
 import { Truncate } from "@/components/ui/truncate";
@@ -75,18 +76,25 @@ export function JobResult({ job }: { job: Job }) {
   return (
     <div className="grid min-w-0 gap-1.5 border-t border-border pt-2" data-job-result="">
       <span className="text-ui-xs font-semibold text-muted-foreground">{t("jobDetailResult")}</span>
-      {check && (
+      {check && (check.decode_ok === false ? (
+        //: 导出检查失败是「一次失败」,走全应用同一张卡;别再单写一行红字和原因(棘轮)。
+        <FailureCard
+          size="inline"
+          lines={2}
+          title={t("jobDetailExportFailed")}
+          summary={check.error?.trim() || undefined}
+          data-job-check=""
+        />
+      ) : (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-ui-xs text-muted-foreground" data-job-check="">
           <span className="font-medium text-foreground">{t("jobDetailExportCheck")}</span>
-          <span className={check.decode_ok === false ? "text-destructive" : undefined}>
-            {check.decode_ok === false
-              ? t("jobDetailExportFailed")
-              : (check.black_spans?.length ?? 0) > 0
-                ? t("jobDetailExportBlackSpans").replace("{count}", String(check.black_spans!.length))
-                : t("jobDetailExportCheckPassed")}
+          <span>
+            {(check.black_spans?.length ?? 0) > 0
+              ? t("jobDetailExportBlackSpans").replace("{count}", String(check.black_spans!.length))
+              : t("jobDetailExportCheckPassed")}
           </span>
         </div>
-      )}
+      ))}
       {credits.length > 0 && (
         <div className="grid gap-1 rounded-md bg-secondary/40 px-2.5 py-2 text-ui-xs" data-job-credits="">
           <span className="font-medium text-foreground">{t("jobDetailCredits")}</span>
@@ -97,7 +105,13 @@ export function JobResult({ job }: { job: Job }) {
             const href = typeof one.page_url === "string" ? one.page_url : "";
             return (
               <div key={`${String(one.provider)}-${String(one.item_id)}-${index}`} className="flex min-w-0 flex-wrap gap-x-1.5 text-muted-foreground">
-                {href ? <a href={href} target="_blank" rel="noreferrer" className="truncate text-primary hover:underline">{title}</a> : <span className="truncate">{title}</span>}
+                {href ? (
+                  <a href={href} target="_blank" rel="noreferrer" className="min-w-0 text-primary hover:underline">
+                    <Truncate>{title}</Truncate>
+                  </a>
+                ) : (
+                  <Truncate>{title}</Truncate>
+                )}
                 {creator && <span>· {creator}</span>}
                 {license && <span>· {license}</span>}
               </div>
