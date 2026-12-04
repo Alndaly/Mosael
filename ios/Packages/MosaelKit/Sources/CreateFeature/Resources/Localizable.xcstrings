@@ -441,6 +441,26 @@
           }
         }
       }
+    },
+    "显示更早的作品": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show earlier works"
+          }
+        }
+      }
+    },
+    "正在读取更早的作品…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading earlier works…"
+          }
+        }
+      }
     }
   }
 }

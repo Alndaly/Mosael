@@ -53,12 +53,14 @@ def list_sessions(db: Session, user: User, workspace_id: str, kinds: list[str]) 
 
 def history(
     db: Session, user: User, workspace_id: str, *, kind: str | None = None, session_id: str | None = None,
-    limit: int | None = None,
-) -> list[GenerationJob]:
+    before: str | None = None, limit: int | None = None,
+) -> tuple[list[GenerationJob], bool]:
     ensure_workspace_access(db, user, workspace_id)
-    generations = visible_history(db, user, workspace_id, kind=kind, session_id=session_id, limit=limit)
+    generations, more = visible_history(
+        db, user, workspace_id, kind=kind, session_id=session_id, before=before, limit=limit
+    )
     _attach_retrievable(db, generations)
-    return generations
+    return generations, more
 
 
 def _attach_retrievable(db: Session, generations: list[GenerationJob]) -> None:

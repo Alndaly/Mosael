@@ -14,6 +14,7 @@ from app.api.schemas.plugins import EntryGroupOut
 from app.api.schemas.voices import VoiceRefBody
 from app.ai.providers.contracts.generation import FIRST_FRAME, SOURCE_ROLES
 from app.domain.entities.mentions import PoseUse
+from app.domain.generation.sessions import generation_cursor
 from app.domain.jobs.constants import CANCELLED_ERROR_KEY
 
 
@@ -187,6 +188,13 @@ class GenerationJobOut(FailureReadout, OrmModel):
     error: str | None = None
     created_at: datetime
     updated_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def cursor(self) -> str:
+        """这一条在生成历史里的游标:往上翻页时把这一页最旧一条的 cursor 当 `before` 交回去。"""
+        return generation_cursor(self.created_at, self.id)
+
     # 计费:取自本次生成记录的用量事件(source_type=generation_job)。costs 为已知估算费用,
     # 每个币种一笔(人民币和美元不相加);有事件但无定价规则时 cost_confidence=unknown、costs 为空
     # (前端显示「未定价」);没有事件时两者都空。

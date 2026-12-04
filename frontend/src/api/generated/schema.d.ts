@@ -4269,7 +4269,8 @@ export interface paths {
         };
         /**
          * List Generation Jobs
-         * @description 生成记录,按时间正序。`limit`:只要最近的那么多条(创作页按页取一条会话:一块画板一条会话,跑了几百次就是几百轮)。
+         * @description 生成记录,按时间正序。`limit`:只要最近的那么多条;`before`:从这条游标往前取一页(创作页往上翻)。
+         *     每条记录的 `cursor` 就是它在历史里的位置,拿这一页最旧那条的 cursor 交回来即可。
          */
         get: operations["list_generation_jobs_api_generation_jobs_get"];
         put?: never;
@@ -14883,6 +14884,11 @@ export interface components {
             readonly error_detail: string | null;
             /** @description 认得出的原因和怎么修(插件或后端的失败归类说的),那一句下面摆。没有是 None。 */
             readonly error_hint: components["schemas"]["FailureHintOut"] | null;
+            /**
+             * Cursor
+             * @description 这一条在生成历史里的游标:往上翻页时把这一页最旧一条的 cursor 当 `before` 交回去。
+             */
+            readonly cursor: string;
             /**
              * Repeatable
              * @description 能不能「再来一次」(照这一条记着的模型和参数重新提交一次,POST /generation/jobs/{id}/again):工作台跑画布上那张图的不行
@@ -31773,6 +31779,8 @@ export interface operations {
                 workspace_id: string;
                 kind?: string | null;
                 session_id?: string | null;
+                /** @description 上一页最旧一条的 cursor;不传从最新开始 */
+                before?: string | null;
                 limit?: number | null;
             };
             header?: never;

@@ -8,9 +8,11 @@
 
 from __future__ import annotations
 
+import base64
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.models import GeneratedAsset, GenerationJob, GenerationSession, Job, ProviderUsageEvent, User
@@ -21,6 +23,24 @@ from app.domain.permissions import NotVisible
 
 #: 共享记录里这一类叫什么(见 domain/sharing.KINDS)。
 SHARE_KIND = "generation_session"
+
+
+def generation_cursor(created_at: datetime, generation_id: str) -> str:
+    """生成历史的一页游标:记录时间 + id。不把 SQL 排序键暴露给界面,翻页只认这个串。"""
+    raw = f"{created_at.isoformat()}|{generation_id}".encode()
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def parse_generation_cursor(cursor: str) -> tuple[datetime, str]:
+    """游标解不开就是 422,不静默从头再来。"""
+    try:
+        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
+        stamp, _, generation_id = raw.partition("|")
+        if not stamp or not generation_id:
+            raise ValueError
+        return datetime.fromisoformat(stamp), generation_id
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise ValueError("invalid generation cursor") from exc
 
 #: 创作会话的种类和它们各属哪一「族」(ADR 0055 §2):生成管线的三种(ADR 0022),加上由配音那一族做的语音、播客。
 #: 一条会话有了记录之后只在同一族里换模型 —— 视觉一族保留「拿上一张图生视频」;要念字、要出歌就新开一条。
@@ -172,15 +192,15 @@ def delete_session(db: Session, session: GenerationSession) -> None:
 
 def visible_history(
     db: Session, user: User, workspace_id: str, *, kind: str | None = None, session_id: str | None = None,
-    limit: int | None = None,
-) -> list[GenerationJob]:
+    before: str | None = None, limit: int | None = None,
+) -> tuple[list[GenerationJob], bool]:
     """这个人在这个工作区里看得见的生成记录,按时间正序;每条带上全部产出与花费(瞬态属性)。
 
     记录跟着它所属的会话走:私有会话里生成的东西不该在工作区的总列表里露出来 —— 否则「私有」只挡住了
     标题,内容还在。不属于任何会话的老记录(session_id 为空)照旧全工作区可见。
 
-    `limit`:只要**最近的**那么多条(仍按时间正序给)。一块画板一条会话(ADR 0052 §2),跑了几百次就是几百轮 —— 创作页
-    先取最近一页,往上翻再多要一些。
+    `before` 是上一页最旧一条的游标,`limit` 是这一页最多几条。返回 ``(按时间正序的这一页, 还有没有更早的)``:
+    取 ``limit + 1`` 条来判断有没有下一页,多出来的那条下一轮会跟着更早的记录一起回来。
     """
     visible_sessions = select(GenerationSession.id).where(sharing.visible_filter(SHARE_KIND, user, workspace_id))
     stmt = select(GenerationJob).where(
@@ -196,13 +216,25 @@ def visible_history(
     # 按记录自身时间排序,不 join jobs:job 被任务中心清掉后(job_id 置空)
     # 记录仍要出现在会话历史里 —— inner join 会把它们整个吞掉。
     if limit is not None:
-        newest = stmt.order_by(GenerationJob.created_at.desc(), GenerationJob.id.desc()).limit(limit)
-        generations = list(reversed(list(db.scalars(newest))))
+        if before:
+            stamp, last_id = parse_generation_cursor(before)
+            stmt = stmt.where(
+                or_(
+                    GenerationJob.created_at < stamp,
+                    and_(GenerationJob.created_at == stamp, GenerationJob.id < last_id),
+                )
+            )
+        newest = stmt.order_by(GenerationJob.created_at.desc(), GenerationJob.id.desc()).limit(limit + 1)
+        rows = list(db.scalars(newest))
+        more = len(rows) > limit
+        rows = rows[:limit]
+        generations = list(reversed(rows))
     else:
         generations = list(db.scalars(stmt.order_by(GenerationJob.created_at.asc(), GenerationJob.id.asc())))
+        more = False
     _attach_costs(db, generations)
     _attach_assets(db, generations)
-    return generations
+    return generations, more
 
 
 def _attach_assets(db: Session, generations: list[GenerationJob]) -> None:

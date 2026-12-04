@@ -69,6 +69,24 @@ public struct CreateView: View {
                                 .font(.footnote.weight(.medium))
                             }
                         } else {
+                            if studio.hasEarlier || studio.loadingEarlier {
+                                Button {
+                                    Task { await loadEarlier() }
+                                } label: {
+                                    HStack(spacing: Spacing.inline) {
+                                        if studio.loadingEarlier { ProgressView().controlSize(.small) }
+                                        Text(studio.loadingEarlier
+                                             ? String(localized: "正在读取更早的作品…", bundle: .module)
+                                             : String(localized: "显示更早的作品", bundle: .module))
+                                    }
+                                    .font(.footnote.weight(.medium))
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 40)
+                                }
+                                .buttonStyle(.glass)
+                                .disabled(studio.loadingEarlier)
+                                .padding(.horizontal, Spacing.section)
+                            }
                             //: 瀑布流:图(3:4)和片(9:16)高矮不一,两列各自往下排,每件放进当前更矮的那一列 —— 不按行对齐,也就没有错位和留白。
                             HStack(alignment: .top, spacing: Spacing.block) {
                                 ForEach(Array(Self.columns(works).enumerated()), id: \.offset) { _, column in
@@ -187,6 +205,11 @@ public struct CreateView: View {
     private func refresh() async {
         guard let client = session.client, let workspace = session.workspace else { return }
         await studio.refresh(client: client, workspaceID: workspace.id)
+    }
+
+    private func loadEarlier() async {
+        guard let client = session.client, let workspace = session.workspace else { return }
+        await studio.loadEarlier(client: client, workspaceID: workspace.id)
     }
 }
 

@@ -223,9 +223,19 @@ def list_generation_jobs(
     workspace_id: str,
     db: DbSession,
     user: CurrentUser,
+    response: Response,
     kind: str | None = None,
     session_id: str | None = None,
+    before: str | None = Query(default=None, description="上一页最旧一条的 cursor;不传从最新开始"),
     limit: int | None = Query(default=None, ge=1, le=1000),
 ) -> list[GenerationJob]:
-    """生成记录,按时间正序。`limit`:只要最近的那么多条(创作页按页取一条会话:一块画板一条会话,跑了几百次就是几百轮)。"""
-    return generation.history(db, user, workspace_id, kind=kind, session_id=session_id, limit=limit)
+    """生成记录,按时间正序。`limit`:只要最近的那么多条;`before`:从这条游标往前取一页(创作页往上翻)。
+    每条记录的 `cursor` 就是它在历史里的位置,拿这一页最旧那条的 cursor 交回来即可。"""
+    try:
+        generations, more = generation.history(
+            db, user, workspace_id, kind=kind, session_id=session_id, before=before, limit=limit
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="分页游标无效") from exc
+    response.headers["X-Mosael-More"] = "true" if more else "false"
+    return generations

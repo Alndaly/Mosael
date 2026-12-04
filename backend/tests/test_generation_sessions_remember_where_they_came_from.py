@@ -295,3 +295,43 @@ def test_出参的出处种类就是领域里的那几种() -> None:
     from app.domain.generation.origins import KINDS
 
     assert set(get_args(GenerationOriginKind)) == set(KINDS)
+
+
+def test_生成历史按游标往上翻_不重不漏_坏游标不静默从头来() -> None:
+    client = fresh_client()
+    ws = _workspace(client)
+    t0 = datetime(2026, 10, 1, 9, 0, 0)
+    with SessionLocal() as db:
+        session = GenerationSession(workspace_id=ws, owner_user_id=_me(db), title="", kind="image",
+                                    origin_kind=BOARD, origin_id="b-cursor")
+        db.add(session)
+        db.flush()
+        for index in range(5):
+            db.add(GenerationJob(workspace_id=ws, session_id=session.id, provider="p", model="m", kind="image",
+                                 request={"prompt": f"第 {index} 次"}, created_at=t0 + timedelta(minutes=index)))
+        db.commit()
+        session_id = session.id
+
+    first_response = client.get("/api/generation/jobs", params={"workspace_id": ws, "session_id": session_id, "limit": 2})
+    first = first_response.json()
+    assert [one["request"]["prompt"] for one in first] == ["第 3 次", "第 4 次"]
+    assert all(one["cursor"] for one in first)
+    assert first_response.headers["x-mosael-more"] == "true"
+    second = client.get("/api/generation/jobs", params={
+        "workspace_id": ws, "session_id": session_id, "limit": 2, "before": first[0]["cursor"],
+    }).json()
+    last_response = client.get("/api/generation/jobs", params={
+        "workspace_id": ws, "session_id": session_id, "limit": 2, "before": second[0]["cursor"],
+    })
+    last = last_response.json()
+    assert [one["request"]["prompt"] for one in second] == ["第 1 次", "第 2 次"]
+    assert [one["request"]["prompt"] for one in last] == ["第 0 次"]
+    assert last_response.headers["x-mosael-more"] == "false"
+    assert not client.get("/api/generation/jobs", params={
+        "workspace_id": ws, "session_id": session_id, "limit": 2, "before": last[0]["cursor"],
+    }).json()
+
+    broken = client.get("/api/generation/jobs", params={
+        "workspace_id": ws, "session_id": session_id, "limit": 2, "before": "not-a-cursor",
+    })
+    assert broken.status_code == 422

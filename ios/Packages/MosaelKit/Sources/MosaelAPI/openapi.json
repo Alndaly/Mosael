@@ -11965,7 +11965,7 @@
           "generation"
         ],
         "summary": "List Generation Jobs",
-        "description": "生成记录,按时间正序。`limit`:只要最近的那么多条(创作页按页取一条会话:一块画板一条会话,跑了几百次就是几百轮)。",
+        "description": "生成记录,按时间正序。`limit`:只要最近的那么多条;`before`:从这条游标往前取一页(创作页往上翻)。\n每条记录的 `cursor` 就是它在历史里的位置,拿这一页最旧那条的 cursor 交回来即可。",
         "operationId": "list_generation_jobs_api_generation_jobs_get",
         "parameters": [
           {
@@ -11994,6 +11994,17 @@
               "type": "string",
               "title": "Session Id"
             }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "上一页最旧一条的 cursor;不传从最新开始",
+              "title": "Before"
+            },
+            "description": "上一页最旧一条的 cursor;不传从最新开始"
           },
           {
             "name": "limit",
@@ -38426,6 +38437,12 @@
             "description": "认得出的原因和怎么修(插件或后端的失败归类说的),那一句下面摆。没有是 None。",
             "readOnly": true
           },
+          "cursor": {
+            "type": "string",
+            "title": "Cursor",
+            "description": "这一条在生成历史里的游标:往上翻页时把这一页最旧一条的 cursor 当 `before` 交回去。",
+            "readOnly": true
+          },
           "repeatable": {
             "type": "boolean",
             "title": "Repeatable",
@@ -38455,6 +38472,7 @@
           "request",
           "created_at",
           "updated_at",
+          "cursor",
           "repeatable",
           "stopped",
           "charged_after_stop"

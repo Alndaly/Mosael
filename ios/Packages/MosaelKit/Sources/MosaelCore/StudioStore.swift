@@ -40,6 +40,8 @@ public struct GenerationItem: Identifiable, Hashable, Sendable {
     public let status: Status
     public let createdAt: Date
     public let repeatable: Bool
+    /// 这一条在生成历史里的位置;往上翻页时把最旧一条的 cursor 交给 `before`。
+    public let cursor: String
 
     /// 封面:第一张结果。
     public var coverAssetID: String? {
@@ -59,6 +61,13 @@ public final class StudioStore {
     public private(set) var failure: String?
     /// 作品流第一页到过了(之前空着是「还在取」,画骨架)。
     public private(set) var loaded = false
+    /// 还有更早的作品可以往上翻(游标分页)。
+    public private(set) var hasEarlier = false
+    public private(set) var loadingEarlier = false
+
+    private static let pageSize = 60
+    private var newest: [GenerationItem] = []
+    private var older: [GenerationItem] = []
 
     /// 把这次失败交出去(界面弹一次轻提示)并清掉,不在作品流上面一直挂着。
     public func takeFailure() -> String? {
@@ -84,7 +93,10 @@ public final class StudioStore {
         //: 换工作区 / 重新进页时先把旧的清掉,但**同时把 loaded 拉回 false**:
         //: 否则 items 已经空了而 loaded 还是 true,界面会在新数据回来前先闪一下「还没有作品」。
         items = []
+        newest = []
+        older = []
         loaded = false
+        hasEarlier = false
         loop = Task { [weak self] in
             await self?.loadModels(client: client)
             while !Task.isCancelled {
@@ -106,7 +118,8 @@ public final class StudioStore {
         items = items.map { item in
             guard case .running = item.status, let job = jobIDs[item.id], let progress = progressByJob[job], progress > 0 else { return item }
             return GenerationItem(id: item.id, kind: item.kind, prompt: item.prompt, modelLabel: item.modelLabel,
-                                  status: .running(progress: progress), createdAt: item.createdAt, repeatable: item.repeatable)
+                                  status: .running(progress: progress), createdAt: item.createdAt,
+                                  repeatable: item.repeatable, cursor: item.cursor)
         }
     }
 
@@ -114,15 +127,53 @@ public final class StudioStore {
 
     public func refresh(client: Client, workspaceID: String) async {
         do {
-            let rows = try await client.listGenerationJobsApiGenerationJobsGet(query: .init(workspaceId: workspaceID, limit: 60)).ok.body.json
+            let rows = try await client.listGenerationJobsApiGenerationJobsGet(
+                query: .init(workspaceId: workspaceID, limit: Self.pageSize + 1)
+            ).ok.body.json
             jobIDs = Dictionary(rows.compactMap { row in row.jobId.map { (row.id, $0) } }, uniquingKeysWith: { first, _ in first })
-            items = rows.compactMap(item).sorted { $0.createdAt > $1.createdAt }
+            //: 多要一条判断还有没有更早的;这一页只摆最新的 60 条,多出来的那条属于下一页。
+            newest = Array(rows.suffix(Self.pageSize)).compactMap(item)
+            if older.isEmpty { hasEarlier = rows.count > Self.pageSize }
+            rebuild()
             failure = nil
             loaded = true
         } catch {
             //: 第一次就没取到时不把 loaded 置真 —— 空列表在这里是「读取失败」,不是「真的没有」。
             failure = error.userMessage
         }
+    }
+
+    /// 往上翻一页:把当前最旧一条的 cursor 交回后端,拿更早的一页接在后面。
+    public func loadEarlier(client: Client, workspaceID: String) async {
+        guard hasEarlier, !loadingEarlier, let cursor = items.last?.cursor else { return }
+        loadingEarlier = true
+        defer { loadingEarlier = false }
+        do {
+            let rows = try await client.listGenerationJobsApiGenerationJobsGet(
+                query: .init(workspaceId: workspaceID, before: cursor, limit: Self.pageSize + 1)
+            ).ok.body.json
+            let page = Array(rows.prefix(Self.pageSize))
+            older = merge(older + page.compactMap(item))
+            jobIDs.merge(rows.compactMap { row in row.jobId.map { (row.id, $0) } }) { first, _ in first }
+            hasEarlier = rows.count > Self.pageSize
+            rebuild()
+            failure = nil
+        } catch {
+            failure = error.userMessage
+        }
+    }
+
+    private func merge(_ items: [GenerationItem]) -> [GenerationItem] {
+        var byID: [String: GenerationItem] = [:]
+        for item in items { byID[item.id] = item }
+        return byID.values.sorted { $0.createdAt < $1.createdAt }
+    }
+
+    private func rebuild() {
+        var byID: [String: GenerationItem] = [:]
+        for item in newest { byID[item.id] = item }
+        for item in older { byID[item.id] = item }
+        items = byID.values.sorted { $0.createdAt > $1.createdAt }
     }
 
     /// 下一单:提示词、模型、参考图(已经传进素材库的那几份)。
@@ -197,7 +248,8 @@ public final class StudioStore {
             modelLabel: labels[row.model] ?? row.model,
             status: status,
             createdAt: row.createdAt,
-            repeatable: row.repeatable
+            repeatable: row.repeatable,
+            cursor: row.cursor
         )
     }
 }
