@@ -482,6 +482,45 @@ def test_reconcile_orphaned_agent_sessions() -> None:
         db.commit()  # 测试是入口:重启收尾不提交(见 domain/restart.settle_previous_run)
 
 
+def test_reading_a_stale_streaming_draft_finalizes_it_without_a_restart() -> None:
+    """侧car/线程死了但后端没重启:读会话时就地收尾,不能让 streaming 草稿在前端变成一段空隙。"""
+    from datetime import timedelta
+
+    from app.core.db import SessionLocal
+    from app.db.models import AgentMessage, AgentSession, now
+
+    client = fresh_client()
+    _configured(client)
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()
+    session = client.post("/api/agent/sessions", json={"home": {"kind": "studio"}, "workspace_id": ws["id"]}).json()
+
+    with SessionLocal() as db:
+        row = db.get(AgentSession, session["id"])
+        row.status = "running"
+        row.updated_at = now() - timedelta(seconds=10)
+        draft = AgentMessage(
+            session_id=session["id"],
+            role="assistant",
+            content="我已经把空镜统一了。",
+            payload={"streaming": True},
+        )
+        db.add(draft)
+        db.commit()
+        draft_id = draft.id
+
+    messages = client.get(f"/api/agent/sessions/{session['id']}/messages")
+    assert messages.status_code == 200
+    assistant = [m for m in messages.json() if m["role"] == "assistant"]
+    assert len(assistant) == 1, "不能另起一条空消息"
+    assert assistant[0]["id"] == draft_id
+    assert "我已经把空镜统一了。" in assistant[0]["content"]
+    assert not (assistant[0]["payload"] or {}).get("streaming"), "收尾后不能还挂着 streaming"
+    assert assistant[0]["error"] == "backend restarted mid-turn"
+
+    repaired = client.get(f"/api/agent/sessions/{session['id']}").json()
+    assert repaired["status"] == "idle"
+
+
 def test_session_analysis_video_mode_patch() -> None:
     client = fresh_client()
     _configured(client)

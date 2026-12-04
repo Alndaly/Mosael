@@ -5,6 +5,7 @@ import logging
 import math
 import threading
 import time
+from datetime import timedelta
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -1427,6 +1428,69 @@ def _interrupted_turn_payload(db: Session, session_id: str, *, text: str = "") -
     return {**({"timeline": timeline} if timeline else {}), "error_kind": RESTART_ERROR_KIND}
 
 
+def _interrupt_orphaned_session(db: Session, session: AgentSession) -> None:
+    """把一条已经没线程在跑的 running 会话收尾:拨回 idle,草稿变成可见的中断消息。"""
+    session.status = "idle"
+    draft = _streaming_draft(db, session.id)
+    kept = (draft.content or "").strip() if draft is not None else ""
+    # 重启死在收尾之前:草稿里的正文还在,但时间线里只有工具事件。把正文并回时间线末尾,
+    # 否则打开会话时那几十张卡会聚成一坨,正文只能靠前端回退另画一块。
+    interrupted = _interrupted_turn_payload(db, session.id, text=kept)
+    if draft is not None:
+        # **草稿还在:已经说过的话留着**,中断说明单独进 payload,不混进正文。
+        draft.content = kept or INTERRUPTED_NOTICE
+        draft.error = "backend restarted mid-turn"
+        draft.payload = {**interrupted, **({"failure_text": INTERRUPTED_NOTICE} if kept else {})}
+    else:
+        db.add(
+            AgentMessage(
+                session_id=session.id,
+                role="assistant",
+                content=INTERRUPTED_NOTICE,
+                error="backend restarted mid-turn",
+                #: **这一轮的步骤还回得去**(见 `_interrupted_turn_payload`)。带上稳定标记:前端据此
+                #: 把「重启中断」与「真实失败」分开统计 —— 中断不是失败,不该把连续失败数顶上去。
+                payload=interrupted,
+            )
+        )
+
+
+#: 起一轮时 `status=running` 先提交、调度器稍后才拿到这一轮 —— 这段窗口里的会话不能被当成孤儿。
+_RECOVERY_GRACE_SECONDS = 3
+
+
+def recover_orphaned_agent_sessions() -> int:
+    """读写会话前自愈:没有活线程的 running 会话就地收尾,不等下一次进程启动。
+
+    后端没重启、只是某一轮的 sidecar / 线程死了时,启动对账跑不到;会话就会一直显示
+    「运行中」,而流式草稿因为 `streaming` 还挂着,前端整条跳过 ——  reopen 后只剩莫名其妙的空隙。
+    只收**本进程调度器里已经不活跃、且已经过了起轮窗口**的会话,正在跑的那一轮不会被误伤。
+    """
+    cutoff = now() - timedelta(seconds=_RECOVERY_GRACE_SECONDS)
+    with SessionLocal() as db:
+        stale = [
+            session
+            for session in db.scalars(
+                select(AgentSession).where(AgentSession.status == "running", AgentSession.updated_at < cutoff)
+            ).all()
+            if not turn_scheduler.active(session.id)
+        ]
+        if not stale:
+            return 0
+        for session in stale:
+            _interrupt_orphaned_session(db, session)
+        db.execute(
+            update(ToolConfirmation)
+            .where(
+                ToolConfirmation.session_id.in_([session.id for session in stale]),
+                ToolConfirmation.status == "pending",
+            )
+            .values(status=card_expiry.EXPIRED, error=card_expiry.EXPIRY_BACKEND_RESTARTED, resolved_at=now())
+        )
+        db.commit()
+        return len(stale)
+
+
 def reconcile_orphaned_agent_sessions(db: Session) -> int:
     """把重启前卡在 running 的会话拨回 idle(与 reconcile_orphaned_jobs 同理)。
 
@@ -1447,34 +1511,13 @@ def reconcile_orphaned_agent_sessions(db: Session) -> int:
     stale = db.scalars(select(AgentSession).where(AgentSession.status == "running")).all()
     redeliver: list[str] = []
     for session in stale:
-        session.status = "idle"
         #: **回执不是「落库就算送到」。** 空闲时到的回执一落库就起一轮,而这一轮可能还没被模型读到就被
         #: 重启掐断了 —— 收尾只拨回会话的话,那条回执永远停在「已送」,智能体永远不知道任务结果。
         #: 最后一条是「已送的终态回执」时把它重新标成待送,提交之后 drain 一次,让下一轮真的读到它。
+        #: 必须在补中断消息**之前**判:补完之后最后一条变成助手消息,回执就找不到了。
         if _redeliver_receipt_if_unread(db, session):
             redeliver.append(session.id)
-        draft = _streaming_draft(db, session.id)
-        kept = (draft.content or "").strip() if draft is not None else ""
-        # 重启死在收尾之前:草稿里的正文还在,但时间线里只有工具事件。把正文并回时间线末尾,
-        # 否则打开会话时那几十张卡会聚成一坨,正文只能靠前端回退另画一块。
-        interrupted = _interrupted_turn_payload(db, session.id, text=kept)
-        if draft is not None:
-            # **草稿还在:已经说过的话留着**,中断说明单独进 payload,不混进正文。
-            draft.content = kept or INTERRUPTED_NOTICE
-            draft.error = "backend restarted mid-turn"
-            draft.payload = {**interrupted, **({"failure_text": INTERRUPTED_NOTICE} if kept else {})}
-        else:
-            db.add(
-                AgentMessage(
-                    session_id=session.id,
-                    role="assistant",
-                    content=INTERRUPTED_NOTICE,
-                    error="backend restarted mid-turn",
-                    #: **这一轮的步骤还回得去**(见 `_interrupted_turn_payload`)。带上稳定标记:前端据此
-                    #: 把「重启中断」与「真实失败」分开统计 —— 中断不是失败,不该把连续失败数顶上去。
-                    payload=interrupted,
-                )
-            )
+        _interrupt_orphaned_session(db, session)
     if stale:
         # 只作废**这些会话**的卡。session_id 为空的那批来自 MCP / 飞书等外部智能体,
         # 它们是另一条生命周期(进程可能还活着、还在等人点),不该被这里顺手清掉。

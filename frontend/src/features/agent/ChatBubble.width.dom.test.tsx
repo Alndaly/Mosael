@@ -101,6 +101,24 @@ it("失败回合:正文照常渲染,错误卡只承担失败原因", () => {
   expect(screen.getByText("智能体执行失败,请稍后重试。")).toBeTruthy();
 });
 
+it("重启中断:正文就是中断说明时,气泡和错误卡不各印一遍", () => {
+  const notice = "上一轮对话因后端重启而中断,请重新发送。";
+  const message = {
+    id: "m6",
+    role: "assistant",
+    content: notice,
+    payload: { error_kind: "restart", timeline: [] },
+    error: "backend restarted mid-turn",
+    created_at: "2026-12-05T00:00:00Z",
+  } as unknown as Parameters<typeof ChatBubble>[0]["message"];
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ChatBubble message={message} usageEvents={[]} workspaceId="w1" />
+    </QueryClientProvider>,
+  );
+  expect(screen.getAllByText(notice)).toHaveLength(1);
+});
+
 it("失败回合:时间线已经画过正文时不再重复画 content", () => {
   const message = {
     id: "m4",

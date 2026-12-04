@@ -227,6 +227,7 @@ export const ChatBubble = React.memo(function ChatBubble({
               是唯一还留着的回答；而且它讲的是“这一轮做了什么”，先于下面那一串步骤出现，
               读起来才是「消息 + 它对应的任务卡」，不是先看一墙卡片再去找解释。 */}
           {message.content.trim()
+          && message.content.trim() !== (message.error ? agentFailureSummary(message).trim() : "")
           && !payload?.timeline?.some((item) => item.type === "text" && item.text.trim()) ? (
             <div className={AGENT_TEXT_BLOCK_CLASS}><AgentMarkdown>{message.content}</AgentMarkdown></div>
           ) : null}

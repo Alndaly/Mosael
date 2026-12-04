@@ -44,6 +44,11 @@ class TurnScheduler:
                 return True
             return False
 
+    def active(self, session_id: str) -> bool:
+        """这一轮**真的还活着**:已经起了线程,或还在队列里等名额。只认本进程内的调度状态。"""
+        with self._lock:
+            return session_id in self._running or any(queued == session_id for queued, _body in self._queue)
+
     def idle(self) -> bool:
         with self._lock:
             return not self._active and not self._queue
@@ -98,6 +103,10 @@ def submit(session_id: str, body: Callable[[], None]) -> None:
 
 def cancel(session_id: str) -> bool:
     return _scheduler.cancel(session_id)
+
+
+def active(session_id: str) -> bool:
+    return _scheduler.active(session_id)
 
 
 def idle() -> bool:
