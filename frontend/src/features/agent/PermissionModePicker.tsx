@@ -2,7 +2,7 @@ import React from "react";
 import { ShieldAlert, ShieldCheck, ShieldQuestion } from "lucide-react";
 
 import type { components } from "@/api/generated/schema";
-import { useAuth } from "@/app/auth";
+import { useOptionalAuth } from "@/app/auth";
 import { useI18n } from "@/app/preferences";
 import { ModalShell } from "@/components/app/modals";
 import { Button } from "@/components/ui/button";
@@ -45,7 +45,7 @@ export const PERMISSION_MODE_ICON = {
  */
 export function PermissionModePicker({ workspaceId, place, session }: { workspaceId: string; place: AgentPlace; session: AgentSession | null }) {
   const t = useI18n();
-  const { user } = useAuth();
+  const user = useOptionalAuth()?.user ?? null;
   const [pendingBypass, setPendingBypass] = React.useState(false);
 
   // 草稿上照样能选:记在草稿上,建会话时一起带上(见 useSessionSettings)。

@@ -7,7 +7,7 @@ vi.mock("@/app/preferences", () => ({
   useI18n: () => (key: string) => key,
 }));
 vi.mock("@/app/auth", () => ({
-  useAuth: () => ({ user: { id: "u1" } }),
+  useOptionalAuth: () => ({ user: { id: "u1" } }),
 }));
 vi.mock("@/features/agent/currentAgentSession", () => ({
   useSessionSettings: () => ({ settings: { permission_mode: "manual" }, update: { mutate: vi.fn() } }),

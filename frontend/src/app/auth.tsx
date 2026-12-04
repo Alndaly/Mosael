@@ -172,6 +172,17 @@ export function useAuth(): AuthState {
 }
 
 /**
+ * 只用来做**非安全**的界面提示时，允许上下文缺席。
+ *
+ * 权限档位旁边那句「这一档是别人开的」只是提示；真正放行在服务端判定。它不该让整页在
+ * AuthProvider 还没挂上、或 HMR 换掉了上下文时直接崩掉 —— `useAuth` 仍然在真正需要登录
+ * 状态的地方保持「缺席即错误」。
+ */
+export function useOptionalAuth(): AuthState | null {
+  return React.useContext(AuthContext);
+}
+
+/**
  * 当前用户是不是部署管理员。侧栏和命令面板都要据此决定给不给「管理」入口 ——
  * 两处各发一份一模一样的请求、各写一遍字段名,漂移起来就是"侧栏有、⌘K 没有"。
  *
