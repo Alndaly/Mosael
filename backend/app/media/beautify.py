@@ -1,8 +1,8 @@
 """人像局部美颜的编解码层(ADR 0117 §6 第 7 步)。
 
-**只在人脸肤色区域磨皮,不动五官。** 检测用 OpenCV 自带的 Haar 正脸级联(`cv2.data.haarcascades`,
-不需要另下模型),按秒抽帧;每帧在脸框里画一个椭圆(额头 + 两颊),再抠掉眼睛带和嘴,最后和
-肤色范围(YCrCb ∩ HSV)相交。得到的蒙版羽化后按强度缩放,交给 ffmpeg 的 `maskedmerge`:
+**只在人脸肤色区域磨皮,不动五官。** 检测用随应用带的 YuNet(`FaceDetectorYN`,MIT,228 KB),
+按秒抽帧;每帧在脸框里画一个椭圆(额头 + 两颊),再抠掉眼睛带和嘴,最后和肤色范围
+(YCrCb ∩ HSV)相交。得到的蒙版羽化后按强度缩放,交给 ffmpeg 的 `maskedmerge`:
 底图原样,叠一份双边滤波(边缘保留)的平滑副本,只在蒙版为白的地方取平滑副本。
 
 这里只有编解码,不认识素材库和任务(和 `media/video_gif` 同一个位置)。
@@ -77,31 +77,59 @@ def _cv2() -> Any:
     return cv2
 
 
-_CASCADE: Any = None
-#: Haar 级联的 detectMultiScale 不是线程安全的;RENDER_SLOTS 允许几件活同时跑。
+#: OpenCV 5 移除了 Haar `CascadeClassifier`,只留 DNN `FaceDetectorYN`。检测器不是线程安全的;
+#: RENDER_SLOTS 允许几件活同时跑。
+_DETECTOR: Any = None
 _DETECT_LOCK = threading.Lock()
+#: 随应用带的 YuNet 模型(见同目录 LICENSE-yunet.txt)。不依赖用户额外下载。
+_YUNET_MODEL = Path(__file__).resolve().parent / "models" / "face_detection_yunet_2023mar.onnx"
 
 
-def _cascade() -> Any:
-    global _CASCADE
-    if _CASCADE is None:
+class _YuNetDetector:
+    """OpenCV 5 的 YuNet 包装成 `detect(frame) -> boxes`。"""
+
+    def __init__(self, cv2: Any) -> None:
+        if not _YUNET_MODEL.is_file():
+            raise BeautifyError("beautifyErr_noDetector")
+        self._cv2 = cv2
+        self._detector = cv2.FaceDetectorYN_create(str(_YUNET_MODEL), "", (320, 320), 0.6, 0.3, 5000)
+        self._size = (0, 0)
+
+    def detect(self, frame: np.ndarray) -> list[tuple[int, int, int, int]]:
+        height, width = int(frame.shape[0]), int(frame.shape[1])
+        if self._size != (width, height):
+            self._detector.setInputSize((width, height))
+            self._size = (width, height)
+        _, found = self._detector.detect(frame)
+        if found is None:
+            return []
+        return [(int(x), int(y), int(w), int(h)) for x, y, w, h, *_ in found]
+
+
+def _detector() -> Any:
+    global _DETECTOR
+    if _DETECTOR is None:
         cv2 = _cv2()
-        path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
-        _CASCADE = cv2.CascadeClassifier(str(path))
-    return _CASCADE
+        if hasattr(cv2, "CascadeClassifier"):
+            # OpenCV 4 的路径保留:有些部署仍钉在 4.x;5.x 没有这个类。
+            path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+            _DETECTOR = cv2.CascadeClassifier(str(path))
+        else:
+            _DETECTOR = _YuNetDetector(cv2)
+    return _DETECTOR
 
 
 def detect_faces(frame_bgr: np.ndarray, cascade: Any = None) -> list[tuple[int, int, int, int]]:
     """一帧里的正脸框 `(x, y, w, h)`。检测器可注入(测试不依赖真脸)。"""
-    cv2 = _cv2()
-    gray = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
-    gray = cv2.equalizeHist(gray)
-    detector = cascade if cascade is not None else _cascade()
+    detector = cascade if cascade is not None else _detector()
     with _DETECT_LOCK:
-        found = detector.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(32, 32))
-    if found is None:
-        return []
-    return [(int(x), int(y), int(w), int(h)) for x, y, w, h in found]
+        if hasattr(detector, "detectMultiScale"):
+            cv2 = _cv2()
+            gray = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
+            gray = cv2.equalizeHist(gray)
+            found = detector.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(32, 32))
+            return [] if found is None else [(int(x), int(y), int(w), int(h)) for x, y, w, h in found]
+        return detector.detect(frame_bgr)
 
 
 def elliptical_face_mask(shape: tuple[int, int], boxes: list[tuple[int, int, int, int]]) -> np.ndarray:

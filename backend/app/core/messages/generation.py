@@ -614,6 +614,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Beautify strength must be one of {strengths}.",
     },
     "beautifyErr_sampleFailed": {"zh": "读不出这段视频的画面,没法找人脸", "en": "The video's frames couldn't be read, so faces couldn't be found."},
+    "beautifyErr_noDetector": {"zh": "人脸检测模型缺失,请重新安装或更新 Mosael", "en": "The face-detection model is missing. Reinstall or update Mosael."},
     "beautifyErr_maskFailed": {"zh": "美颜蒙版没能生成", "en": "The beautify mask couldn't be produced."},
     "beautifyErr_failed": {"zh": "美颜处理失败", "en": "Beautifying failed."},
     "beautifyErr_noOutput": {"zh": "美颜没有产出可用的视频", "en": "Beautifying produced no usable video."},

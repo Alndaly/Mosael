@@ -25,6 +25,11 @@ needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg req
 SKIN_BGR = (144, 176, 224)  # RGB(224, 176, 144) 的 BGR 写法
 
 
+def test_人脸检测模型随包可用() -> None:
+    assert beautify._YUNET_MODEL.is_file(), "YuNet 模型没随包带;OpenCV 5 已经没有 Haar 级联了"
+    assert beautify._detector() is not None
+
+
 def _workspace(client) -> str:
     return client.post("/api/workspaces", json={"name": "美颜"}).json()["id"]
 
