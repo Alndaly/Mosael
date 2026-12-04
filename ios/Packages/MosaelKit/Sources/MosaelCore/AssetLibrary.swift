@@ -188,6 +188,42 @@ public actor AssetImageCache {
         return detail
     }
 
+    /// 素材的视频 / 音频播放入口:优先用后端已经做好的代理,没有才退回原文件,落成临时文件交给 AVPlayer。
+    /// 聊天引用和素材库共用这一条,临时文件名也统一成 `mosael-asset-<id>-<代理名>.<扩展名>`。
+    public func mediaFile(connection: Connection, assetID: String, detail: AssetDetail) async throws -> URL {
+        let preferred: String
+        let preferredExtension: String
+        switch detail.kind {
+        case .video:
+            preferred = "api/assets/\(assetID)/proxy"
+            preferredExtension = "mp4"
+        case .audio:
+            preferred = "api/assets/\(assetID)/audio-proxy"
+            preferredExtension = "m4a"
+        default:
+            throw CocoaError(.fileReadUnsupportedScheme)
+        }
+        let fallback = "api/assets/\(assetID)/file"
+        let originalExtension = (detail.filename as NSString).pathExtension.lowercased()
+        let data: Data
+        let ext: String
+        do {
+            data = try await file(connection: connection, assetID: assetID, path: preferred)
+            ext = preferredExtension
+        } catch {
+            data = try await file(connection: connection, assetID: assetID, path: fallback)
+            ext = originalExtension.isEmpty ? preferredExtension : originalExtension
+        }
+        guard !data.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        let suffix = preferred.split(separator: "/").last.map(String.init) ?? "file"
+        let url = FileManager.default.temporaryDirectory
+            .appending(path: "mosael-asset-\(assetID)-\(suffix).\(ext)")
+        if !FileManager.default.fileExists(atPath: url.path) {
+            try data.write(to: url, options: .atomic)
+        }
+        return url
+    }
+
     /// 取一份媒体文件(视频代理 / 音频代理 / 原文件)。调用方负责落临时文件后交给播放器。
     public func file(connection: Connection, assetID: String, path: String) async throws -> Data {
         let key = "\(connection.route.display)/\(path)" as NSString

@@ -25,7 +25,7 @@ struct AssetReferenceView: View {
                 switch detail.kind {
                 case .image:
                     AssetImage(detail.id, variant: .preview, contentMode: .fit, placeholderAspectRatio: 4.0 / 3.0)
-                        .frame(maxWidth: .infinity, maxHeight: 280)
+                        .frame(maxWidth: .infinity, maxHeight: 320, alignment: .leading)
                         .previewOnTap(.asset(detail.id))
                         .overlay(alignment: .topTrailing) {
                             expandButton(icon: "arrow.up.left.and.arrow.down.right") { imagePresented = true }
@@ -36,7 +36,7 @@ struct AssetReferenceView: View {
                             videoPresented = true
                         }
                         .aspectRatio(detail.aspectRatio, contentMode: .fit)
-                        .frame(maxWidth: .infinity, maxHeight: 280)
+                        .frame(maxWidth: .infinity, maxHeight: 320, alignment: .leading)
                     } else if failed {
                         unavailable(detail.name)
                     } else {
@@ -57,7 +57,7 @@ struct AssetReferenceView: View {
                 //: 详情还没回来(或旧后端没有详情路由)时先按图片试:图片引用不依赖元数据,
                 //: 视频 / 音频的详情到了再换成播放器。
                 AssetImage(assetID, variant: .preview, contentMode: .fit, placeholderAspectRatio: 4.0 / 3.0)
-                    .frame(maxWidth: .infinity, maxHeight: 280)
+                    .frame(maxWidth: .infinity, maxHeight: 320, alignment: .leading)
                     .previewOnTap(.asset(assetID))
             }
         }
@@ -89,7 +89,7 @@ struct AssetReferenceView: View {
     private func skeleton(aspect: CGFloat) -> some View {
         SkeletonBlock(cornerRadius: 0)
             .aspectRatio(aspect, contentMode: .fit)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func unavailable(_ name: String) -> some View {
@@ -114,58 +114,16 @@ struct AssetReferenceView: View {
         do {
             let detail = try await AssetImageCache.shared.detail(connection: connection, assetID: assetID)
             self.detail = detail
-            switch detail.kind {
-            case .video:
-                mediaURL = try await file(
-                    connection: connection,
-                    preferred: "api/assets/\(assetID)/proxy",
-                    fallback: "api/assets/\(assetID)/file",
-                    preferredExtension: "mp4",
-                    detail: detail
+            if detail.kind == .video || detail.kind == .audio {
+                mediaURL = try await AssetImageCache.shared.mediaFile(
+                    connection: connection, assetID: assetID, detail: detail
                 )
-            case .audio:
-                mediaURL = try await file(
-                    connection: connection,
-                    preferred: "api/assets/\(assetID)/audio-proxy",
-                    fallback: "api/assets/\(assetID)/file",
-                    preferredExtension: "m4a",
-                    detail: detail
-                )
-            default:
-                break
             }
         } catch {
             failed = true
         }
     }
 
-    /// 优先用后端已经做好的预览代理;没有代理才退回原文件。落成临时文件后交给 AVPlayer。
-    private func file(
-        connection: Connection,
-        preferred: String,
-        fallback: String,
-        preferredExtension: String,
-        detail: AssetDetail
-    ) async throws -> URL {
-        let originalExtension = (detail.filename as NSString).pathExtension.lowercased()
-        let data: Data
-        let ext: String
-        do {
-            data = try await AssetImageCache.shared.file(connection: connection, assetID: assetID, path: preferred)
-            ext = preferredExtension
-        } catch {
-            data = try await AssetImageCache.shared.file(connection: connection, assetID: assetID, path: fallback)
-            ext = originalExtension.isEmpty ? preferredExtension : originalExtension
-        }
-        guard !data.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
-        let suffix = preferred.split(separator: "/").last.map(String.init) ?? "file"
-        let url = FileManager.default.temporaryDirectory
-            .appending(path: "mosael-asset-\(assetID)-\(suffix).\(ext)")
-        if !FileManager.default.fileExists(atPath: url.path) {
-            try data.write(to: url, options: .atomic)
-        }
-        return url
-    }
 }
 
 /// 视频在正文里先给一张带播放键的封面;点封面再进全屏播放器。
@@ -193,7 +151,7 @@ private struct AssetVideoPoster: View {
     }
 }
 
-private struct FullscreenVideoPlayer: View {
+public struct FullscreenVideoPlayer: View {
     let url: URL
     let title: String
     @Environment(\.dismiss) private var dismiss
@@ -203,74 +161,65 @@ private struct FullscreenVideoPlayer: View {
     @State private var duration: Double = 0
     @State private var timeObserver: Any?
     @State private var edgeDrag: CGFloat = 0
+    @State private var controlsVisible = true
+    @State private var hideTask: Task<Void, Never>?
 
-    init(url: URL, title: String) {
+    public init(url: URL, title: String) {
         self.url = url
         self.title = title
         _player = State(initialValue: AVPlayer(url: url))
     }
 
-    var body: some View {
+    public var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            content
-                .offset(x: edgeDrag)
-        }
-        .background(Color.black)
-        .statusBarHidden()
-        .simultaneousGesture(edgeDismissGesture)
-        .onAppear {
-            //: 从聊天里进来是“看一段片”,不是录音 / 播放混在一起;先切到 playback。
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-            try? AVAudioSession.sharedInstance().setActive(true)
-            player.play()
-            progress = 0
-            let initialDuration = player.currentItem?.duration.seconds ?? 0
-            duration = initialDuration.isFinite ? max(0, initialDuration) : 0
-            timeObserver = player.addPeriodicTimeObserver(
-                forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
-                queue: .main
-            ) { time in
-                let seconds = time.seconds
-                if seconds.isFinite { progress = max(0, seconds) }
-                if let item = player.currentItem, item.duration.seconds.isFinite {
-                    duration = max(0, item.duration.seconds)
-                }
-            }
-        }
-        .onDisappear {
-            if let timeObserver {
-                player.removeTimeObserver(timeObserver)
-                self.timeObserver = nil
-            }
-            player.pause()
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime, object: player.currentItem)) { _ in
-            playing = false
-            progress = duration
-        }
-        .accessibilityAction(.escape) { dismiss() }
-    }
-
-    private var content: some View {
-        ZStack {
             VideoPlayer(player: player)
                 .allowsHitTesting(false)
                 .ignoresSafeArea()
 
-            LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: 130)
+            if duration == 0 {
+                ProgressView().tint(.white)
+            }
+
+            LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 160)
                 .frame(maxHeight: .infinity, alignment: .top)
                 .allowsHitTesting(false)
 
-            LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom)
-                .frame(height: 180)
+            LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 260)
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .allowsHitTesting(false)
         }
-        .overlay(alignment: .top) { topBar }
-        .overlay(alignment: .bottom) { controls }
+        .overlay {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { toggleControls() }
+        }
+        .overlay(alignment: .top) {
+            topBar
+                .opacity(controlsVisible ? 1 : 0)
+                .allowsHitTesting(controlsVisible)
+                .accessibilityHidden(!controlsVisible)
+                .animation(.easeInOut(duration: 0.2), value: controlsVisible)
+        }
+        .overlay(alignment: .bottom) {
+            controls
+                .opacity(controlsVisible ? 1 : 0)
+                .allowsHitTesting(controlsVisible)
+                .accessibilityHidden(!controlsVisible)
+                .animation(.easeInOut(duration: 0.2), value: controlsVisible)
+        }
+        .gesture(edgeDismissGesture)
+        .statusBarHidden()
+        .onAppear { start() }
+        .onDisappear { stop() }
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime, object: player.currentItem)) { _ in
+            playing = false
+            progress = duration
+            showControls()
+        }
+        .accessibilityAction(.escape) { dismiss() }
     }
 
     private var topBar: some View {
@@ -278,8 +227,8 @@ private struct FullscreenVideoPlayer: View {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left")
                     .font(.body.weight(.semibold))
-                    .frame(width: 40, height: 40)
                     .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
                     .background(.black.opacity(0.35), in: .circle)
             }
             .buttonStyle(.plain)
@@ -289,6 +238,7 @@ private struct FullscreenVideoPlayer: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
+                .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Spacing.section)
@@ -296,42 +246,106 @@ private struct FullscreenVideoPlayer: View {
     }
 
     private var controls: some View {
-        VStack(spacing: Spacing.block) {
-            Slider(
-                value: Binding(
-                    get: { progress },
-                    set: { next in
-                        player.seek(to: CMTime(seconds: next, preferredTimescale: 600))
-                    }
-                ),
-                in: 0...max(duration, 0.1)
-            )
-            .tint(.white)
+        MediaTransportControls(
+            progress: progress,
+            duration: duration,
+            isPlaying: playing,
+            isFinished: isFinished,
+            accent: .white,
+            backSeconds: 10,
+            forwardSeconds: 10,
+            playDiameter: 58,
+            onToggle: { togglePlayback(); showControls() },
+            onSeek: { seek(to: $0) },
+            onSkip: { skip(by: $0) },
+            onInteraction: { showControls() }
+        )
+        .padding(.horizontal, Spacing.section)
+        .padding(.bottom, Spacing.section + 4)
+    }
 
-            HStack(spacing: Spacing.block) {
-                Button { togglePlayback() } label: {
-                    Image(systemName: playing ? "pause.fill" : "play.fill")
-                        .font(.body.weight(.semibold))
-                        .frame(width: 36, height: 36)
-                        .foregroundStyle(.white)
+    private var isFinished: Bool {
+        duration > 0 && progress >= duration - 0.2
+    }
+
+    private func start() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player.play()
+        let initial = player.currentItem?.duration.seconds ?? 0
+        duration = initial.isFinite ? max(0, initial) : 0
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+            queue: .main
+        ) { time in
+            MainActor.assumeIsolated {
+                if time.seconds.isFinite { progress = max(0, time.seconds) }
+                if let item = player.currentItem, item.duration.seconds.isFinite {
+                    duration = max(0, item.duration.seconds)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(playing ? "暂停" : "播放", bundle: .module))
-
-                Text(time(progress))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.8))
-                Text("/", bundle: .module)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.4))
-                Text(time(duration))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.6))
-                Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, Spacing.section)
-        .padding(.bottom, Spacing.section)
+        scheduleHide()
+    }
+
+    private func stop() {
+        hideTask?.cancel()
+        if let timeObserver { player.removeTimeObserver(timeObserver); self.timeObserver = nil }
+        player.pause()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func toggleControls() {
+        if controlsVisible {
+            hideTask?.cancel()
+            controlsVisible = false
+        } else {
+            showControls()
+        }
+    }
+
+    private func showControls() {
+        controlsVisible = true
+        scheduleHide()
+    }
+
+    private func scheduleHide() {
+        hideTask?.cancel()
+        guard playing else { return }
+        hideTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3.5))
+            guard !Task.isCancelled, playing else { return }
+            withAnimation(.easeInOut(duration: 0.2)) { controlsVisible = false }
+        }
+    }
+
+    private func togglePlayback() {
+        if playing {
+            player.pause()
+            playing = false
+            hideTask?.cancel()
+            controlsVisible = true
+            return
+        }
+        if isFinished {
+            player.seek(to: .zero)
+            progress = 0
+        }
+        player.play()
+        playing = true
+        scheduleHide()
+    }
+
+    private func seek(to seconds: Double) {
+        let target = min(max(seconds, 0), duration > 0 ? duration : max(seconds, 0))
+        progress = target
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                    toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    private func skip(by seconds: Double) {
+        seek(to: progress + seconds)
+        showControls()
     }
 
     private var edgeDismissGesture: some Gesture {
@@ -352,26 +366,6 @@ private struct FullscreenVideoPlayer: View {
                     withAnimation(.snappy) { edgeDrag = 0 }
                 }
             }
-    }
-
-    private func togglePlayback() {
-        if playing {
-            player.pause()
-            playing = false
-            return
-        }
-        if duration > 0, progress >= duration - 0.2 {
-            player.seek(to: .zero)
-            progress = 0
-        }
-        player.play()
-        playing = true
-    }
-
-    private func time(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
-        let total = Int(seconds.rounded())
-        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }
 
@@ -428,5 +422,184 @@ private struct AssetAudio: View {
             player.pause()
             playing = false
         }
+    }
+}
+
+/// 素材库里的音频全屏:唱片封面、标题、进度和传输控制。背景用唱片色晕开,
+/// 和其他音乐 App 一样把「正在听什么」放在视觉中心,而不是一块播放器面板。
+public struct FullscreenAudioPlayer: View {
+    let url: URL
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var player: AVPlayer
+    @State private var playing = true
+    @State private var progress: Double = 0
+    @State private var duration: Double = 0
+    @State private var timeObserver: Any?
+
+    public init(url: URL, title: String) {
+        self.url = url
+        self.title = title
+        _player = State(initialValue: AVPlayer(url: url))
+    }
+
+    public var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            RadialGradient(
+                colors: [Color.mosaelAccent.opacity(0.48), .black],
+                center: .top,
+                startRadius: 0,
+                endRadius: 620
+            )
+            .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                topBar
+                Spacer(minLength: Spacing.section)
+                artwork
+                VStack(spacing: Spacing.inline) {
+                    Text(title)
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                    Text("Mosael · 音频", bundle: .module)
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.55))
+                }
+                .padding(.horizontal, Spacing.section)
+                .padding(.top, Spacing.section)
+                Spacer(minLength: Spacing.section)
+                MediaTransportControls(
+                    progress: progress,
+                    duration: duration,
+                    isPlaying: playing,
+                    isFinished: isFinished,
+                    accent: .white,
+                    backSeconds: 15,
+                    forwardSeconds: 30,
+                    playDiameter: 72,
+                    onToggle: togglePlayback,
+                    onSeek: { seek(to: $0) },
+                    onSkip: { skip(by: $0) }
+                )
+                .padding(.horizontal, Spacing.section + 8)
+                .padding(.bottom, Spacing.section)
+            }
+        }
+        .statusBarHidden()
+        .onAppear { start() }
+        .onDisappear { stop() }
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime, object: player.currentItem)) { _ in
+            playing = false
+            progress = duration
+        }
+        .accessibilityAction(.escape) { dismiss() }
+    }
+
+    private var topBar: some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.down")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(.white.opacity(0.12), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("关闭", bundle: .module))
+
+            Spacer()
+            Text("正在播放", bundle: .module)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.white.opacity(0.55))
+            Spacer()
+
+            Color.clear.frame(width: 40, height: 40)
+        }
+        .padding(.horizontal, Spacing.section)
+        .padding(.top, Spacing.block)
+    }
+
+    private var artwork: some View {
+        RoundedRectangle(cornerRadius: 30, style: .continuous)
+            .fill(
+                LinearGradient(
+                    colors: [Color.mosaelAccent, Color(red: 0.30, green: 0.18, blue: 0.72), .black],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: 300)
+            .overlay {
+                Image(systemName: "waveform")
+                    .font(.system(size: 76, weight: .light))
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+            .overlay(alignment: .bottomLeading) {
+                Text("MOSAEL AUDIO")
+                    .font(.caption2.weight(.semibold))
+                    .tracking(1.4)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .padding(Spacing.section)
+            }
+            .shadow(color: .black.opacity(0.55), radius: 36, y: 20)
+            .padding(.horizontal, Spacing.section + 8)
+    }
+
+    private var isFinished: Bool {
+        duration > 0 && progress >= duration - 0.2
+    }
+
+    private func start() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player.play()
+        let initial = player.currentItem?.duration.seconds ?? 0
+        duration = initial.isFinite ? max(0, initial) : 0
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+            queue: .main
+        ) { time in
+            MainActor.assumeIsolated {
+                if time.seconds.isFinite { progress = max(0, time.seconds) }
+                if let item = player.currentItem, item.duration.seconds.isFinite {
+                    duration = max(0, item.duration.seconds)
+                }
+            }
+        }
+    }
+
+    private func stop() {
+        if let timeObserver { player.removeTimeObserver(timeObserver); self.timeObserver = nil }
+        player.pause()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func togglePlayback() {
+        if playing {
+            player.pause()
+            playing = false
+            return
+        }
+        if isFinished {
+            player.seek(to: .zero)
+            progress = 0
+        }
+        player.play()
+        playing = true
+    }
+
+    private func seek(to seconds: Double) {
+        let target = min(max(seconds, 0), duration > 0 ? duration : max(seconds, 0))
+        progress = target
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                    toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    private func skip(by seconds: Double) {
+        seek(to: progress + seconds)
     }
 }

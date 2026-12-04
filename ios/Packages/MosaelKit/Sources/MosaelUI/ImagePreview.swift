@@ -102,6 +102,13 @@ struct ImageViewer: View {
                 ProgressView().tint(.white)
             }
         }
+        //: 相册的控件落在顶上的一条暗色渐变上:白色图标在浅色照片(天气截图、白底成片)上也看得见。
+        .overlay(alignment: .top) {
+            LinearGradient(colors: [.black.opacity(0.42), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 150)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+        }
         .overlay(alignment: .top) { controls.opacity(1 - pull) }
         .toastHost(toasts)
         .statusBarHidden()
@@ -125,12 +132,16 @@ struct ImageViewer: View {
                 Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 40, height: 40)
             }
             .glassEffect(.regular.interactive(), in: .circle)
+            .background(.black.opacity(0.24), in: .circle)
             .accessibilityLabel(Text("关闭", bundle: .module))
             Spacer()
             if images.count > 1 {
                 Text(verbatim: "\(index + 1) / \(images.count)")
                     .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.72))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .padding(.horizontal, Spacing.block)
+                    .padding(.vertical, Spacing.inline / 2)
+                    .background(.black.opacity(0.24), in: .capsule)
             }
             Spacer()
             if loaded != nil {
@@ -142,6 +153,7 @@ struct ImageViewer: View {
                     .frame(width: 40, height: 40)
                 }
                 .glassEffect(.regular.interactive(), in: .circle)
+                .background(.black.opacity(0.24), in: .circle)
                 .disabled(saving)
                 .accessibilityLabel(Text("存到相册", bundle: .module))
             }
