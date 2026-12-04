@@ -203,6 +203,16 @@ class AssetFacetsOut(ApiModel):
     tags: dict[str, int]
 
 
+class AssetRevisionOut(ApiModel):
+    """素材库的轻量修订号:桌面端据此判断「另一台设备刚传了东西」,只在变了时让列表重取。
+
+    `count` 是正常素材数(不含逐句配音这类中间产物),`latest` 是最近一次创建 / 改名 / 改标签的时间。
+    """
+
+    count: int
+    latest: str | None = None
+
+
 class AssetLineageNode(ApiModel):
     """来源链上的一项出处。出处已经被删的,name / kind / ai_generated 是 None。"""
 

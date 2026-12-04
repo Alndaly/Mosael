@@ -79,6 +79,17 @@ def lineage(db: Session, user: User, asset_id: str) -> dict[str, Any]:
     return {"asset_id": asset.id, "ai_generated": bool(asset.ai_generated), "parents": lineage_tree(db, asset)}
 
 
+def asset_revision(db: Session, user: User, workspace_id: str) -> tuple[int, str | None]:
+    """素材库的轻量修订号(不取素材本体)。别的设备上传 / 改名 / 改标签后,这个值会变。"""
+    ensure_workspace_access(db, user, workspace_id)
+    count, latest = db.execute(
+        select(func.count(), func.max(Asset.updated_at)).where(
+            Asset.workspace_id == workspace_id, Asset.intermediate == ""
+        )
+    ).one()
+    return int(count or 0), latest.isoformat() if latest is not None else None
+
+
 def list_assets(
     db: Session,
     user: User,

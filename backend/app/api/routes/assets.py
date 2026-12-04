@@ -10,7 +10,7 @@ from app.api.responses import file_response
 
 from app.core.i18n import tr, get_current_locale, t
 from app.api.deps import CurrentUser, DbSession, Tx
-from app.api.schemas import AssetCardOut, AssetFrameRequest, AnalyzeAssetRequest, AnalyzeAssetResponse, AssetFacetsOut, AssetLineageOut, AssetOut, AssetPageOut, AssetUpdate, BeautifyAssetRequest, DenoiseAssetRequest, JobOut, ImageUrlImportRequest, LocalImportRequest, MaskAssetRequest, TranscriptAttachRequest, TranscriptOut, UrlImportRequest, UrlProbeRequest, UrlProbeResponse, UrlSupportResponse, VideoToGifRequest
+from app.api.schemas import AssetCardOut, AssetFrameRequest, AnalyzeAssetRequest, AnalyzeAssetResponse, AssetFacetsOut, AssetLineageOut, AssetOut, AssetPageOut, AssetRevisionOut, AssetUpdate, BeautifyAssetRequest, DenoiseAssetRequest, JobOut, ImageUrlImportRequest, LocalImportRequest, MaskAssetRequest, TranscriptAttachRequest, TranscriptOut, UrlImportRequest, UrlProbeRequest, UrlProbeResponse, UrlSupportResponse, VideoToGifRequest
 from app.domain.voices import use_cases as voice_use_cases
 from app.db.models import Asset, Job, Transcript
 from app.core.config import settings
@@ -334,6 +334,13 @@ def get_transcript_by_source(workspace_id: str, url: str, db: DbSession, user: C
     if transcript is None:
         raise HTTPException(status_code=404, detail="Transcript not found")
     return transcript
+
+
+@router.get("/assets/revision", response_model=AssetRevisionOut)
+def asset_revision(workspace_id: str, db: DbSession, user: CurrentUser) -> dict:
+    """素材库的轻量修订号:桌面端轮询它,变了才重取列表。另一个设备(手机)刚上传时这里会变。"""
+    count, latest = use_cases.asset_revision(db, user, workspace_id)
+    return {"count": count, "latest": latest}
 
 
 @router.get("/assets/{asset_id}", response_model=AssetOut)

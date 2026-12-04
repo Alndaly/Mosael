@@ -3558,6 +3558,49 @@
         }
       }
     },
+    "/api/assets/revision": {
+      "get": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Asset Revision",
+        "description": "素材库的轻量修订号:桌面端轮询它,变了才重取列表。另一个设备(手机)刚上传时这里会变。",
+        "operationId": "asset_revision_api_assets_revision_get",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetRevisionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/assets/{asset_id}": {
       "get": {
         "tags": [
@@ -33636,6 +33679,24 @@
         ],
         "title": "AssetPageOut",
         "description": "素材库的一页。`next_cursor` 交回去取下一页;是 null 就到头了。`total` 是满足条件的一共几份。"
+      },
+      "AssetRevisionOut": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "latest": {
+            "type": "string",
+            "title": "Latest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "title": "AssetRevisionOut",
+        "description": "素材库的轻量修订号:桌面端据此判断「另一台设备刚传了东西」,只在变了时让列表重取。\n\n`count` 是正常素材数(不含逐句配音这类中间产物),`latest` 是最近一次创建 / 改名 / 改标签的时间。"
       },
       "AssetUpdate": {
         "properties": {

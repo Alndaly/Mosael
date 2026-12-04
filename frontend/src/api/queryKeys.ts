@@ -58,6 +58,8 @@ export const assetKeys = {
   lineage: (assetId: string) => ["assets", "lineage", assetId] as const,
   /** 取数用:一份素材用在哪里(画板格、工作流节点、时间线片段)。删除确认和详情共用。 */
   usage: (assetId: string) => ["asset-usage", assetId] as const,
+  /** 取数用:素材库的轻量修订号。桌面端轮询它,别的设备(手机)刚上传时让列表失效。 */
+  revision: (workspaceId: string) => ["asset-revision", workspaceId] as const,
 };
 
 /**

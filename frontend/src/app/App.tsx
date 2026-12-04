@@ -48,6 +48,7 @@ import { CommandPalette } from "@/components/layout/CommandPalette";
 import { useWriteBlocked } from "@/components/layout/useWriteBlocked";
 import { ConfirmationCenter } from "@/features/agent/ConfirmationCenter";
 import { useRefreshWhenCardsLand } from "@/features/agent/confirmationCaches";
+import { useAssetRevisionSync } from "@/lib/useAssetRevisionSync";
 import { VoiceDock } from "@/features/agent/VoiceDock";
 import { RemoteVoiceConsentHost } from "@/features/voice/remoteVoiceConsent";
 import { RemoteApprovalHost } from "@/features/remoteAccess/RemoteApprovalHost";
@@ -538,6 +539,8 @@ function Studio({
   const createProjectBlocked = useWriteBlocked(workspace.role);
   // 自动放行、飞书、别的设备批掉的卡执行完了,这边的素材库 / 时间线也要跟着刷(见 confirmationCaches)。
   useRefreshWhenCardsLand(workspace.id);
+  //: 手机 / 另一台电脑刚传进素材库:修订号变了就让这一端的列表和筛选计数自动重取。
+  useAssetRevisionSync(workspace.id);
   // 顶栏页面工具存东西进的是这个工作区(见 BrowserToolsWorkspace)。
   const { setWorkspaceId: reportToolsWorkspace } = React.useContext(BrowserToolsWorkspace);
   React.useEffect(() => {

@@ -1390,6 +1390,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assets/revision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Asset Revision
+         * @description 素材库的轻量修订号:桌面端轮询它,变了才重取列表。另一个设备(手机)刚上传时这里会变。
+         */
+        get: operations["asset_revision_api_assets_revision_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets/{asset_id}": {
         parameters: {
             query?: never;
@@ -12380,6 +12400,18 @@ export interface components {
             next_cursor: string | null;
             /** Total */
             total: number;
+        };
+        /**
+         * AssetRevisionOut
+         * @description 素材库的轻量修订号:桌面端据此判断「另一台设备刚传了东西」,只在变了时让列表重取。
+         *
+         *     `count` 是正常素材数(不含逐句配音这类中间产物),`latest` 是最近一次创建 / 改名 / 改标签的时间。
+         */
+        AssetRevisionOut: {
+            /** Count */
+            count: number;
+            /** Latest */
+            latest?: string | null;
         };
         /** AssetUpdate */
         AssetUpdate: {
@@ -26354,6 +26386,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TranscriptOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    asset_revision_api_assets_revision_get: {
+        parameters: {
+            query: {
+                workspace_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetRevisionOut"];
                 };
             };
             /** @description Validation Error */

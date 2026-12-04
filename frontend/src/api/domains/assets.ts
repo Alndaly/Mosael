@@ -11,6 +11,12 @@ export function getAsset(assetId: string): Promise<Asset> {
   return api<Asset>(`/api/assets/${assetId}`);
 }
 
+/** 素材库的轻量修订号:桌面端轮询它,别的设备刚上传 / 改名 / 改标签时让列表失效。 */
+export type AssetRevision = { count: number; latest: string | null };
+export function getAssetRevision(workspaceId: string): Promise<AssetRevision> {
+  return api<AssetRevision>(`/api/assets/revision?workspace_id=${encodeURIComponent(workspaceId)}`);
+}
+
 export type AssetLineage = components["schemas"]["AssetLineageOut"];
 export type AssetLineageNode = components["schemas"]["AssetLineageNode"];
 
