@@ -6,7 +6,7 @@ import OpenAPIURLSession
 
 /// 一台服务器的客户端:生成的 `Client`,配上后端的时间读法、bearer token 和界面语言。
 public enum MosaelClient {
-    public static func make(server: ServerAddress, token: String? = nil, session: URLSession = .shared) -> Client {
+    public static func make(server: ServerAddress, token: String? = nil, session: URLSession = .mosael) -> Client {
         Client(
             serverURL: server.url,
             configuration: Configuration(dateTranscoder: ServerDateTranscoder()),

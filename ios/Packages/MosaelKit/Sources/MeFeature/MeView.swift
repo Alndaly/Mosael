@@ -29,6 +29,9 @@ public struct MeView: View {
     @State private var confirmingCloudSignOut = false
     @State private var confirmingConnectionChange = false
     @State private var showingDevices = false
+    /// 这个连接的本地缓存占用(ADR 0120);nil 是还没算出来。
+    @State private var cacheUsage: ByteStore.Usage?
+    @State private var confirmingClearCache = false
     @State private var jobSearch = ""
     @State private var jobFilter: TaskFilter = .all
 
@@ -390,6 +393,9 @@ public struct MeView: View {
                 }
 
                 MeDivider()
+                cacheSetting
+
+                MeDivider()
 
                 MeRow(
                     icon: "info.circle",
@@ -403,6 +409,45 @@ public struct MeView: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, Spacing.inline)
         }
+    }
+
+    /// 「清除缓存」:右边是这个连接的缓存占了多少;点了先确认,说清图片和视频 / 音频各多少、清了会怎样。
+    private var cacheSetting: some View {
+        Button { confirmingClearCache = true } label: {
+            MeRow(
+                icon: "internaldrive",
+                title: String(localized: "清除缓存", bundle: .module),
+                value: cacheUsage.map { Self.byteCount($0.total) }
+            )
+        }
+        .buttonStyle(.plain)
+        .confirmationDialog(String(localized: "清除缓存?", bundle: .module), isPresented: $confirmingClearCache,
+                            titleVisibility: .visible) {
+            Button(String(localized: "清除缓存", bundle: .module), role: .destructive) {
+                Task { await clearCache() }
+            }
+        } message: {
+            if let cacheUsage {
+                Text("图片 \(Self.byteCount(cacheUsage.images))、视频和音频 \(Self.byteCount(cacheUsage.media))。清除后再看会重新下载。",
+                     bundle: .module)
+            }
+        }
+        .task(id: session.connection?.cache.directory) { await readCacheUsage() }
+    }
+
+    private func readCacheUsage() async {
+        cacheUsage = await session.connection?.cache.usage()
+    }
+
+    private func clearCache() async {
+        guard let cache = session.connection?.cache else { return }
+        await cache.clear()
+        await readCacheUsage()
+        toasts.show(String(localized: "已清除缓存", bundle: .module), style: .success)
+    }
+
+    private static func byteCount(_ bytes: Int) -> String {
+        Int64(bytes).formatted(.byteCount(style: .file))
     }
 
     @ViewBuilder

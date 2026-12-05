@@ -1,11 +1,11 @@
 import MosaelCore
 import SwiftUI
 
-/// 素材的一张图(缩略图 / 预览):带登录态去取(`AssetImageCache`),取到前是一块柔和的底,取不到是一个破图记号 —— 不是一片空白。
+/// 素材的一张图(缩略图 / 预览):带登录态去取(`AssetBytes`),取到前是一块柔和的底,取不到是一个破图记号 —— 不是一片空白。
 public struct AssetImage: View {
     @Environment(SessionStore.self) private var session
     private let assetID: String
-    private let variant: AssetImageCache.Variant
+    private let variant: AssetBytes.Variant
     private let contentMode: ContentMode
     /// 取到图之前占多大。详情页的大图没有别的固定尺寸,不给比例的话骨架会先塌成一条线,
     /// 图到了再把版面撑开 —— 那一下跳动比多等半秒更明显。缩略图有父格子的尺寸,不用给。
@@ -15,7 +15,7 @@ public struct AssetImage: View {
 
     public init(
         _ assetID: String,
-        variant: AssetImageCache.Variant = .thumbnail,
+        variant: AssetBytes.Variant = .thumbnail,
         contentMode: ContentMode = .fill,
         placeholderAspectRatio: CGFloat? = nil
     ) {
@@ -47,7 +47,7 @@ public struct AssetImage: View {
     private func load() async {
         guard let connection = session.connection else { return }
         do {
-            let data = try await AssetImageCache.shared.data(connection: connection, assetID: assetID, variant: variant)
+            let data = try await AssetBytes.shared.data(connection: connection, assetID: assetID, variant: variant)
             #if canImport(UIKit)
             if let ui = UIImage(data: data) { image = Image(uiImage: ui) } else { broken = true }
             #else

@@ -50,9 +50,13 @@ iOS 客户端现在没有一套成体系的缓存。逐层看(2026-12-05 走查)
 ### 3. 键与隔离:一个连接一个目录
 
 - 根目录 `Library/Caches/Mosael/<connection-key>/`,`connection-key` 是连接身份的 SHA-256 前 16 位:
-  直连服务器 = 规范化的服务器地址 + 用户 id;连电脑 = 电脑的公钥。换一台电脑、换一个账号,看到的永远是那一边自己的缓存。
-- 键内再分 `bytes/<asset-id>-<variant>` 与 `snapshots/<workspace-id>/<kind>.json`。
-- **退出登录、忘记这台电脑、Cloud 账号退出时整目录删除**(`SessionStore.forget` / `forgetCloudLogin` 里调用)。
+  直连服务器 = 规范化的服务器地址 + 用户名(同一台服务器上唯一,会话里本来就存着);连电脑 = 电脑的公钥。
+  换一台电脑、换一个账号,看到的永远是那一边自己的缓存。实现:`MosaelCore/LocalCache/CacheScope.swift`。
+- 键内再分 `bytes/{images,media}/<asset-id>-<variant>[.<扩展名>]` 与 `snapshots/<workspace-id>/<kind>.json`。
+- **会话结束时整目录删除**:退出登录、凭据失效 / 电脑不再认这部手机(`SessionStore.forget`)、「更换连接方式」
+  (`prepareToSwitchConnection`)、切到另一台电脑或另一个账号(被换下的那个连接的目录)。同一个人重新登录(令牌换了)目录不变,保留。
+  **Cloud 账号退出不删**:已经连着的电脑不受它影响(通道认的是公钥),缓存属于那台电脑。
+- **启动时收尾**:根目录下不属于当前会话的目录一律删掉(退出时 App 恰好被杀的残留),当前这份按上限裁一遍。
 - 文件保护 `completeUntilFirstUserAuthentication`;`Caches` 不进 iCloud 备份,系统空间紧张时可整体回收 —— 缓存丢了只是慢一次,不是错。
 
 ### 4. 容量与淘汰
@@ -85,8 +89,9 @@ iOS 客户端现在没有一套成体系的缓存。逐层看(2026-12-05 走查)
 
 ## 实施顺序(三刀,各自可独立合并)
 
-1. **字节落盘**:`ByteStore` + `connection-key` 目录 + 退出时清理;`AssetImageCache` 改用它;关掉直连的 `URLCache`;修临时文件命名;
-   「我的」里的「清除缓存」入口与占用显示。
+1. **字节落盘**(已实现,2026-12-05):`ByteStore` + `connection-key` 目录 + 退出时清理;`AssetImageCache` 改为 `AssetBytes`
+   并经它取字节(内存热区并进 `ByteStore`,清空时一起清);直连路径统一走 `URLSession.mosael`(`urlCache = nil`);
+   播放直接用缓存文件,不再写 `tmp/`;「我的」里的「清除缓存」入口与占用显示。
    验收:冷启动后素材页、对话里的图不再重新下载(通道日志里没有对应请求);退出登录、点「清除缓存」后目录为空。
 2. **列表快照**:`SnapshotStore`;对话列表、消息、作品流、任务、画板依次接入;`StudioStore.start` 不再清空,改为先显示快照。
    验收:飞行模式下冷启动能看到上次的列表,并明确标出「未连接」;连上后几秒内刷新为最新。

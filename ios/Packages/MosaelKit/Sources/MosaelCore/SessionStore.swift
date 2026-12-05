@@ -63,7 +63,7 @@ public final class SessionStore {
 
     public init(sessions: any Vault<StoredSession> = KeychainVault(account: "session"),
                 cloudLogins: any Vault<CloudLogin> = KeychainVault(account: "cloud-login"),
-                urlSession: URLSession = .shared) {
+                urlSession: URLSession = .mosael) {
         self.sessions = sessions
         self.cloudLogins = cloudLogins
         self.urlSession = urlSession
@@ -71,12 +71,16 @@ public final class SessionStore {
         cloudLogin = savedCloud
         if let stored = sessions.load() {
             phase = .signedIn(stored)
-            connection = Connection(route: stored.route, urlSession: urlSession)
+            connection = Connection(route: stored.route, cache: LocalCache(scope: CacheScope(session: stored)),
+                                    urlSession: urlSession)
         } else if let login = savedCloud {
             phase = .cloudOnly(login)
         } else {
             phase = .welcome
         }
+        //: 启动时收尾:不属于当前会话的缓存目录(退出时 App 正好被杀的残留)删掉,当前这份裁到上限以内。
+        let kept = connection?.cache
+        Task.detached(priority: .utility) { await LocalCache.prune(keeping: kept) }
     }
 
     /// 登录着的那一边的客户端;没登录是 nil。
@@ -227,6 +231,7 @@ public final class SessionStore {
     /// 回到连接页重新选择 Cloud / 扫码 / 服务器;保留 Cloud 账号,只断开当前这台电脑的通道。
     /// 用于「我的 → 更换连接方式」,比退出登录轻,不会吊销任何账号。
     public func prepareToSwitchConnection() async {
+        await connection?.cache.clear()
         await connection?.close()
         connection = nil
         sessions.clear()
@@ -254,7 +259,8 @@ public final class SessionStore {
 
     /// 连上一台电脑的共同后半段:握手(各条路自己的 `handshake`)→ 经通道问「我是谁」→ 登录着。失败就关掉这条连接。
     private func enter(_ link: HostChannel.Link, handshake: (Connection) async throws -> Void) async throws {
-        let candidate = Connection(route: .host(link), urlSession: urlSession)
+        let candidate = Connection(route: .host(link), cache: LocalCache(scope: .host(publicKey: link.hostPublicKey)),
+                                   urlSession: urlSession)
         let previous = connection
         do {
             try await handshake(candidate)
@@ -262,7 +268,7 @@ public final class SessionStore {
             connection = candidate
             try await begin(StoredSession(route: .host(link), username: me.username,
                                           displayName: me.displayName.isEmpty ? me.username : me.displayName))
-            if let previous, previous !== candidate { await previous.close() }
+            if let previous, previous !== candidate { await retire(previous, for: candidate) }
         } catch {
             if connection === candidate { connection = previous }
             await candidate.close()
@@ -289,8 +295,10 @@ public final class SessionStore {
     private func begin(_ session: StoredSession) async throws {
         try sessions.save(session)
         if connection?.route != session.route {
-            await connection?.close()
-            connection = Connection(route: session.route, urlSession: urlSession)
+            let replacement = Connection(route: session.route, cache: LocalCache(scope: CacheScope(session: session)),
+                                         urlSession: urlSession)
+            if let previous = connection { await retire(previous, for: replacement) }
+            connection = replacement
         }
         phase = .signedIn(session)
         try await loadWorkspaces()
@@ -329,9 +337,17 @@ public final class SessionStore {
         await forget()
     }
 
-    /// 清掉这一次登录:直连服务器的回到那台服务器的登录;连电脑的回到起点。
+    /// 换下一个连接:关掉它;换到了另一边(另一台电脑、另一个账号)就把它的缓存一并删掉 —— 缓存只给当前会话用。
+    /// 同一边重新登录(令牌换了)缓存目录不变,留着。
+    private func retire(_ previous: Connection, for replacement: Connection) async {
+        await previous.close()
+        if previous.cache.directory != replacement.cache.directory { await previous.cache.clear() }
+    }
+
+    /// 清掉这一次登录:直连服务器的回到那台服务器的登录;连电脑的回到起点。这个连接的本地缓存一并删掉(ADR 0120 §3)。
     private func forget() async {
         let previous = phase
+        await connection?.cache.clear()
         await connection?.close()
         connection = nil
         sessions.clear()

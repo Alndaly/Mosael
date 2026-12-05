@@ -181,7 +181,7 @@ public actor HostChannel {
         }
     }
 
-    public init(link: Link, urlSession: URLSession = .shared,
+    public init(link: Link, urlSession: URLSession = .mosael,
                 preference: TransportPreference = .automatic) {
         self.link = link
         self.urlSession = urlSession

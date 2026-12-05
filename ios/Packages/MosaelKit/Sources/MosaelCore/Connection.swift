@@ -23,17 +23,21 @@ public enum Route: Codable, Sendable, Equatable {
     }
 }
 
-/// 一次登录期间的连接:生成的客户端,和取原始字节(缩略图、预览)的那一个口。**各功能只认它**,不关心底下是直连还是通道。
+/// 一次登录期间的连接:生成的客户端,取原始字节(缩略图、预览)的那一个口,和这个连接自己的本地缓存。
+/// **各功能只认它**,不关心底下是直连还是通道。
 ///
 /// 通道连接是有状态的(握过手、计数器在走),所以一个会话只建一份,由 `SessionStore` 持有。
+/// `cache` 只是跟着连接走(一次登录一份、按连接隔离,ADR 0120 §3);连接自己不读不写它。
 public final class Connection: Sendable {
     public let route: Route
     public let client: Client
+    public let cache: LocalCache
     private let channel: HostChannel?
     private let urlSession: URLSession
 
-    public init(route: Route, urlSession: URLSession = .shared) {
+    public init(route: Route, cache: LocalCache, urlSession: URLSession = .mosael) {
         self.route = route
+        self.cache = cache
         self.urlSession = urlSession
         let configuration = Configuration(dateTranscoder: ServerDateTranscoder())
         switch route {

@@ -811,6 +811,46 @@
           }
         }
       }
+    },
+    "清除缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear cache"
+          }
+        }
+      }
+    },
+    "清除缓存?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear cache?"
+          }
+        }
+      }
+    },
+    "已清除缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache cleared"
+          }
+        }
+      }
+    },
+    "图片 %@、视频和音频 %@。清除后再看会重新下载。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Images %1$@, video and audio %2$@. They'll download again next time you view them."
+          }
+        }
+      }
     }
   }
 }

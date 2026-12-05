@@ -311,8 +311,8 @@ private struct LibraryMediaViewer: View {
             return
         }
         do {
-            let detail = try await AssetImageCache.shared.detail(connection: connection, assetID: asset.id)
-            url = try await AssetImageCache.shared.mediaFile(
+            let detail = try await AssetBytes.shared.detail(connection: connection, assetID: asset.id)
+            url = try await AssetBytes.shared.mediaFile(
                 connection: connection, assetID: asset.id, detail: detail
             )
         } catch {

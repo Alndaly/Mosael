@@ -82,7 +82,7 @@ public enum CloudAccount {
     public static func hosts(cloud: ServerAddress, deviceToken: String) async throws -> [RemoteHost] {
         var request = URLRequest(url: api(cloud, "/remote/hosts"))
         request.setValue("Bearer \(deviceToken)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.mosael.data(for: request)
         let body = try check(data, response)
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -125,7 +125,7 @@ public enum CloudAccount {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         sameOrigin(&request, cloud)
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.mosael.data(for: request)
         return try check(data, response)
     }
 

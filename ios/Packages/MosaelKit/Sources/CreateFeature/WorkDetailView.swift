@@ -133,8 +133,8 @@ struct WorkDetailView: View {
     private func prepareAudio(_ assetID: String) async {
         guard audioURL == nil, let connection = session.connection else { return }
         do {
-            let detail = try await AssetImageCache.shared.detail(connection: connection, assetID: assetID)
-            audioURL = try await AssetImageCache.shared.mediaFile(connection: connection, assetID: assetID, detail: detail)
+            let detail = try await AssetBytes.shared.detail(connection: connection, assetID: assetID)
+            audioURL = try await AssetBytes.shared.mediaFile(connection: connection, assetID: assetID, detail: detail)
             audioFailed = false
         } catch {
             audioFailed = true

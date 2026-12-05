@@ -192,7 +192,7 @@ struct ImageViewer: View {
             guard images.indices.contains(neighbor) else { continue }
             switch images[neighbor] {
             case let .asset(id):
-                Task { _ = try? await AssetImageCache.shared.data(connection: connection, assetID: id, variant: .preview) }
+                Task { _ = try? await AssetBytes.shared.data(connection: connection, assetID: id, variant: .preview) }
             case .url:
                 continue
             }
@@ -211,7 +211,7 @@ struct ImageViewer: View {
         switch target {
         case let .asset(id):
             guard let connection = session.connection else { throw PhotoLibrary.Failure.failed("") }
-            return try await AssetImageCache.shared.data(connection: connection, assetID: id, variant: .preview)
+            return try await AssetBytes.shared.data(connection: connection, assetID: id, variant: .preview)
         case let .url(url):
             return try await URLSession.shared.data(from: url).0
         }

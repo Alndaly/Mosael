@@ -115,10 +115,10 @@ struct AssetReferenceView: View {
             return
         }
         do {
-            let detail = try await AssetImageCache.shared.detail(connection: connection, assetID: assetID)
+            let detail = try await AssetBytes.shared.detail(connection: connection, assetID: assetID)
             self.detail = detail
             if detail.kind == .video || detail.kind == .audio {
-                mediaURL = try await AssetImageCache.shared.mediaFile(
+                mediaURL = try await AssetBytes.shared.mediaFile(
                     connection: connection, assetID: assetID, detail: detail
                 )
             }
