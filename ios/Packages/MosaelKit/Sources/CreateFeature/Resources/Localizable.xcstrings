@@ -182,16 +182,6 @@
         }
       }
     },
-    "没有可用的模型": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No models available"
-          }
-        }
-      }
-    },
     "点右下角的「创作」,描述你想要的画面、挑一个模型;做好的作品都会出现在这里。": {
       "localizations": {
         "en": {
@@ -498,6 +488,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Audio unavailable right now"
+          }
+        }
+      }
+    },
+    "还没有能出图的模型。在电脑上的「设置 → 供应商」里添加一个。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No image models yet. Add one on your computer in Settings → Providers."
+          }
+        }
+      }
+    },
+    "还没有能出视频的模型。在电脑上的「设置 → 供应商」里添加一个。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No video models yet. Add one on your computer in Settings → Providers."
+          }
+        }
+      }
+    },
+    "还没有能出音频的模型。在电脑上的「设置 → 供应商」里添加一个。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No audio models yet. Add one on your computer in Settings → Providers."
           }
         }
       }
