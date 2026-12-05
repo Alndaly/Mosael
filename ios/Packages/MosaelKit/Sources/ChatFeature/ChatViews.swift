@@ -678,16 +678,39 @@ struct ChatTurnView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.block) {
-            if message.role == .assistant, !message.steps.isEmpty {
-                ProcessTimelineView(
-                    key: message.id,
-                    steps: message.steps,
-                    live: false,
-                    duration: message.durationSeconds,
-                    expansion: expansion
-                )
+            if message.role == .assistant, message.blocks.contains(where: { $0.kind == .text }) {
+                //: 旁白留在工具之间(和电脑端 AgentTurnContent 同一顺序),不再把整轮过程
+                //: 统一堆到正文气泡上面 —— 否则「我先看看素材 → 工具 → 素材不对」读起来是
+                //: 先一墙卡片,再一段没有上下文的正文,和电脑端不是同一条时间线。
+                ForEach(message.blocks) { block in
+                    if block.kind == .text {
+                        MarkdownView(block.text)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if !block.steps.isEmpty {
+                        ProcessTimelineView(
+                            key: block.id,
+                            steps: block.steps,
+                            live: false,
+                            duration: block.duration,
+                            expansion: expansion
+                        )
+                    }
+                }
+                if let error = message.error {
+                    Text(error).font(.footnote).foregroundStyle(.red)
+                }
+            } else {
+                if message.role == .assistant, !message.steps.isEmpty {
+                    ProcessTimelineView(
+                        key: message.id,
+                        steps: message.steps,
+                        live: false,
+                        duration: message.durationSeconds,
+                        expansion: expansion
+                    )
+                }
+                Bubble(message: message)
             }
-            Bubble(message: message)
             MessageMetaFooter(message: message)
         }
     }
@@ -757,19 +780,37 @@ struct LiveTurnView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.block) {
-            if !live.steps.isEmpty {
-                ProcessTimelineView(
-                    key: "live",
-                    steps: live.steps,
-                    live: true,
-                    duration: nil,
-                    expansion: expansion
-                )
-            }
-            if live.text.isEmpty {
-                TypingBubble()
+            if live.blocks.contains(where: { $0.kind == .text }) {
+                ForEach(live.blocks) { block in
+                    if block.kind == .text {
+                        MarkdownView(block.text)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if !block.steps.isEmpty {
+                        ProcessTimelineView(
+                            key: block.id,
+                            steps: block.steps,
+                            live: true,
+                            duration: block.duration,
+                            expansion: expansion
+                        )
+                    }
+                }
+                if live.text.isEmpty && live.blocks.isEmpty { TypingBubble() }
             } else {
-                Bubble(text: live.text, mine: false)
+                if !live.steps.isEmpty {
+                    ProcessTimelineView(
+                        key: "live",
+                        steps: live.steps,
+                        live: true,
+                        duration: nil,
+                        expansion: expansion
+                    )
+                }
+                if live.text.isEmpty {
+                    TypingBubble()
+                } else {
+                    Bubble(text: live.text, mine: false)
+                }
             }
         }
     }

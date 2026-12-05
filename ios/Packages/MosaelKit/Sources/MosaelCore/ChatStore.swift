@@ -50,6 +50,32 @@ public struct TurnStep: Identifiable, Hashable, Sendable {
     }
 }
 
+/// 一轮回复里的一个渲染块:旁白文字,或一段连续的过程(思考 / 工具)。
+/// 顺序与电脑端 `turnBlocks` 一致:文字留在它出现的位置,不把整轮过程拉到正文前面。
+public struct TurnBlock: Identifiable, Hashable, Sendable {
+    public enum Kind: String, Sendable {
+        case text, steps
+    }
+
+    public let id: String
+    public let kind: Kind
+    public let text: String
+    public let steps: [TurnStep]
+
+    public init(id: String, kind: Kind, text: String = "", steps: [TurnStep] = []) {
+        self.id = id
+        self.kind = kind
+        self.text = text
+        self.steps = steps
+    }
+
+    /// 一段连续工具的摘要用时:和电脑端 ToolStepGroup 的 total 同一口径。
+    public var duration: Double? {
+        let values = steps.compactMap(\.duration)
+        return values.isEmpty ? nil : values.reduce(0, +)
+    }
+}
+
 /// 对话里的一句。
 public struct ChatMessage: Identifiable, Hashable, Sendable {
     public enum Role: String, Sendable {
@@ -63,6 +89,8 @@ public struct ChatMessage: Identifiable, Hashable, Sendable {
     public let createdAt: Date
     /// 这一轮的过程(工具调用 / 思考)。实时流里从 SSE 来,落库后从 payload.timeline 来。
     public let steps: [TurnStep]
+    /// 时间线的有序块(旁白 / 过程)。有它时按它画,正文不再单独占一条气泡。
+    public let blocks: [TurnBlock]
     /// 这一轮的总用时(`payload.usage.duration_seconds`),写进过程摘要。
     public let durationSeconds: Double?
     /// 这一轮的计量:总数与输入 / 输出拆分,来自 `payload.usage.metering`。
@@ -76,6 +104,7 @@ public struct ChatMessage: Identifiable, Hashable, Sendable {
     /// 有东西可看:正文、过程、附件标记或报错。这一轮还在跑时,后端先落一行空的助手消息占位 —— 它不画成一个空气泡。
     public var hasContent: Bool {
         !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || error != nil || !steps.isEmpty
+            || blocks.contains { $0.kind == .text && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 }
 
@@ -84,6 +113,14 @@ public struct LiveReply: Equatable, Sendable {
     public let segment: Int
     public let text: String
     public let steps: [TurnStep]
+    public let blocks: [TurnBlock]
+
+    public init(segment: Int, text: String, steps: [TurnStep], blocks: [TurnBlock] = []) {
+        self.segment = segment
+        self.text = text
+        self.steps = steps
+        self.blocks = blocks
+    }
 }
 
 /// 对话(ADR 0114 §6 第 3 步):会话列表、一条会话的消息、发一句。和 AI Studio「对话」同一份数据(`/api/agent/*`)。
@@ -203,7 +240,7 @@ public final class ChatStore {
 
         update(sessionID) {
             $0.replying = true
-            if $0.live == nil { $0.live = LiveReply(segment: 0, text: "", steps: []) }
+            if $0.live == nil { $0.live = LiveReply(segment: 0, text: "", steps: [], blocks: []) }
         }
         resuming[sessionID] = Task { [weak self] in
             guard let self else { return }
@@ -220,7 +257,7 @@ public final class ChatStore {
                 guard let current = try? await connection.client.getAgentSessionApiAgentSessionsSessionIdGet(
                     path: .init(sessionId: sessionID)
                 ).ok.body.json, current.status == "running" else { break }
-                self.update(sessionID) { $0.live = LiveReply(segment: 0, text: "", steps: []) }
+                self.update(sessionID) { $0.live = LiveReply(segment: 0, text: "", steps: [], blocks: []) }
             }
         }
     }
@@ -236,6 +273,7 @@ public final class ChatStore {
                 let usage = usage(from: row.payload)
                 return ChatMessage(id: row.id, role: role, content: row.content, error: row.error,
                                    createdAt: row.createdAt, steps: steps(from: row.payload),
+                                   blocks: blocks(from: row.payload, messageID: row.id),
                                    durationSeconds: usage.duration, inputTokens: usage.inputTokens,
                                    outputTokens: usage.outputTokens, totalTokens: usage.totalTokens,
                                    costMicros: usage.costMicros, currency: usage.currency)
@@ -272,7 +310,7 @@ public final class ChatStore {
         }
         update(sessionID) {
             $0.replying = true
-            $0.live = LiveReply(segment: 0, text: "", steps: [])
+            $0.live = LiveReply(segment: 0, text: "", steps: [], blocks: [])
         }
         defer {
             update(sessionID) {
@@ -286,7 +324,7 @@ public final class ChatStore {
             await load(client: client, sessionID: sessionID)
             guard let session = try? await client.getAgentSessionApiAgentSessionsSessionIdGet(path: .init(sessionId: sessionID)).ok.body.json,
                   session.status == "running" else { break }
-            update(sessionID) { $0.live = LiveReply(segment: 0, text: "", steps: []) }
+            update(sessionID) { $0.live = LiveReply(segment: 0, text: "", steps: [], blocks: []) }
         }
     }
 
@@ -299,8 +337,10 @@ public final class ChatStore {
                     await load(client: connection.client, sessionID: sessionID)  // 上一段已经落库,从库里补上
                 }
                 update(sessionID) {
+                    let timeline = frame.timeline ?? []
                     $0.live = LiveReply(segment: frame.segment, text: frame.text,
-                                        steps: (frame.timeline ?? []).enumerated().compactMap { step(from: $1, index: $0) })
+                                        steps: timeline.enumerated().compactMap { step(from: $1, index: $0) },
+                                        blocks: blocks(from: timeline))
                 }
                 if frame.done { return }
             }
@@ -461,6 +501,100 @@ public final class ChatStore {
         enum CodingKeys: String, CodingKey {
             case durationSeconds = "duration_seconds"
         }
+    }
+
+    /// 落库时间线的一格 → TurnStep(和流里的 `step(from:RawStep)` 同一套显示)。
+    private func step(from item: [String: Any], index: Int) -> TurnStep? {
+        let type = item["type"] as? String ?? ""
+        if type == "thinking" {
+            let text = (item["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            return TurnStep(id: "thinking-\(index)", kind: .thinking,
+                            title: (item["done"] as? Bool) == false ? "思考中" : "思考",
+                            detail: text, running: (item["done"] as? Bool) == false, failed: false,
+                            duration: item["duration_seconds"] as? Double)
+        }
+        guard type == "tool" || type == "subtool", let tool = item["tool"] as? [String: Any] else { return nil }
+        let status = tool["status"] as? String ?? "running"
+        let usage = tool["usage"] as? [String: Any]
+        return TurnStep(
+            id: tool["id"] as? String ?? "tool-\(index)",
+            kind: .tool,
+            title: (tool["name"] as? String ?? "工具").replacingOccurrences(of: "_", with: " "),
+            detail: status == "running" ? "正在运行" : (status == "error" ? "失败" : ""),
+            running: status == "running", failed: status == "error",
+            duration: usage?["duration_seconds"] as? Double,
+            args: pretty(tool["args"]), result: pretty(tool["result"])
+        )
+    }
+
+    /// 落库消息的时间线 → 有序块。连续工具按 8 个一段切(和电脑端 STEP_GROUP_SIZE 一致),
+    /// 文字 / 思考把它们打断,停在各自真实的位置。
+    private func blocks(from payload: Components.Schemas.AgentMessageOut.PayloadPayload, messageID: String) -> [TurnBlock] {
+        guard let timeline = payload.additionalProperties.value["timeline"] as? [[String: Any]] else { return [] }
+        var result: [TurnBlock] = []
+        var tools: [TurnStep] = []
+        var index = 0
+        func flushTools() {
+            guard !tools.isEmpty else { return }
+            for start in stride(from: 0, to: tools.count, by: 8) {
+                let slice = Array(tools[start..<min(start + 8, tools.count)])
+                result.append(TurnBlock(id: "\(messageID)-tools-\(start)", kind: .steps, steps: slice))
+            }
+            tools = []
+        }
+        for item in timeline {
+            let type = item["type"] as? String ?? ""
+            if type == "text" {
+                flushTools()
+                let text = (item["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty {
+                    result.append(TurnBlock(id: "\(messageID)-text-\(index)", kind: .text, text: text))
+                }
+            } else if let step = step(from: item, index: index) {
+                if step.kind == .tool {
+                    tools.append(step)
+                } else {
+                    flushTools()
+                    result.append(TurnBlock(id: "\(messageID)-step-\(index)", kind: .steps, steps: [step]))
+                }
+            }
+            index += 1
+        }
+        flushTools()
+        return result
+    }
+
+    /// 流里的时间线 → 有序块(和落库消息同一条规则)。
+    private func blocks(from timeline: [RawStep]) -> [TurnBlock] {
+        var result: [TurnBlock] = []
+        var tools: [TurnStep] = []
+        var index = 0
+        func flushTools() {
+            guard !tools.isEmpty else { return }
+            for start in stride(from: 0, to: tools.count, by: 8) {
+                let slice = Array(tools[start..<min(start + 8, tools.count)])
+                result.append(TurnBlock(id: "live-tools-\(start)", kind: .steps, steps: slice))
+            }
+            tools = []
+        }
+        for raw in timeline {
+            if raw.type == "text" {
+                flushTools()
+                let text = (raw.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty { result.append(TurnBlock(id: "live-text-\(index)", kind: .text, text: text)) }
+            } else if let step = step(from: raw, index: index) {
+                if step.kind == .tool {
+                    tools.append(step)
+                } else {
+                    flushTools()
+                    result.append(TurnBlock(id: "live-step-\(index)", kind: .steps, steps: [step]))
+                }
+            }
+            index += 1
+        }
+        flushTools()
+        return result
     }
 
     private func step(from raw: RawStep, index: Int) -> TurnStep? {
