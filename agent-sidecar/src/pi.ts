@@ -18,6 +18,7 @@ import {
   type Provider,
 } from "@earendil-works/pi-ai";
 
+import { invokedTool } from "./capabilityCalls.js";
 import { BackendCredentialStore } from "./credentials.js";
 import type { RunTurnRequest } from "./protocol.js";
 import { dsmlStream } from "./dsml.js";
@@ -897,7 +898,9 @@ export async function runPiTurn(input: PiTurnInput, handlers: PiTurnHandlers): P
     } else if (event.type === "message_update" && event.assistantMessageEvent.type === "thinking_end") {
       handlers.onThinkingEnd();
     } else if (event.type === "tool_execution_start") {
-      handlers.onToolStart(event.toolCallId, event.toolName, event.args);
+      // 报实际执行的工具:经能力目录转手的那一次,时间线上写被转手的那个(见 capabilityCalls)。
+      const invoked = invokedTool(event.toolName, event.args);
+      handlers.onToolStart(event.toolCallId, invoked.name, invoked.args);
     } else if (event.type === "tool_execution_end") {
       handlers.onToolEnd(event.toolCallId, event.result, event.isError);
     }

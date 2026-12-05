@@ -4,7 +4,8 @@
 去掉它们只剩约 0.5K token 的余量,按页面细分哪一处也装不下其中任何一个。所以钉住:
 
 - 一段新对话里,通用插件工具哪一处都不发完整定义;工作台里连够都够不着(那里是 ComfyUI 的世界);
-- 这段对话调过的(直接调过,或经能力目录 `capability_search` / `run_capability` 点到过)下一轮起发;用户提到它的名字不算
+- 这段对话调过的(直接调过、经 `run_capability` 执行过 —— 时间线上已是实际工具名,或用 `capability_search` 按名字查过说明)
+  下一轮起发;用户提到它的名字不算
   (只有工作流认名字);
 - 能力目录按字找、看完整说明(发出去的那份说明有上限)、看全部入参和某个下拉的可选值;按名字直接调:不花钱不出门的直接跑,
   花钱的问人、按它的档,认不得的入参名当场拒。
@@ -97,12 +98,12 @@ def test_一段新对话里不发_调过的下一轮起发_提名字不算(setup
     assert not set(_turn(client, session)) & set(names.values()), "提到名字不算 —— 只有工作流认名字"
 
     _said(session, "assistant", "好", {"timeline": [{"type": "tool", "tool": {"name": names["scene_step_03"], "args": {}}}]})
-    _said(session, "assistant", "好", {"timeline": [{"type": "tool", "tool": {
-        "name": "run_capability", "args": {"name": names["explainer_voice"], "arguments": {"text": "x"}}}}]})
+    # 经 run_capability 执行的,sidecar 报的是模型点的那个名字 —— 可能只是插件里的工具名
+    _said(session, "assistant", "好", {"timeline": [{"type": "tool", "tool": {"name": "explainer_voice", "args": {"text": "x"}}}]})
     _said(session, "assistant", "好", {"tools": [{"name": "capability_search", "args": {"name": "motion_animation"}}]})
     sent = set(_turn(client, session)) & set(names.values())
     assert sent == {names["scene_step_03"], names["explainer_voice"], names["motion_animation"]}, (
-        "直接调过的、经能力目录点到的(插件里的名字、完整名字都认;老消息的 tools 也认)")
+        "调过的(完整名字、插件里的名字都认)、按名字查过说明的(老消息的 tools 也认)")
 
 
 def test_工作台里通用插件工具不发_也够不着(setup) -> None:

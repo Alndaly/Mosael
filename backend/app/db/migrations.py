@@ -1197,6 +1197,66 @@ def _migrate_run_plugin_tool_cards_name_their_tool() -> None:
                                  {"value": json.dumps(kept, ensure_ascii=False), "id": row_id})
 
 
+#: 能力目录的转手入口(ADR 0119)。sidecar 起改为上报实际执行的工具(`agent-sidecar/src/capabilityCalls.ts`)。
+_CAPABILITY_RUNNERS = ("run_capability", "run_read_capability")
+_CAPABILITY_ENTRIES = (*_CAPABILITY_RUNNERS, "capability_search")
+
+
+def _name_the_invoked_tool(card: Any) -> bool:
+    """一张工具卡若是经能力目录转手的,改成被点名的工具与它的 `arguments`(与 sidecar 的 `invokedTool` 同一条规则);
+    卡上带的子智能体存档里的步骤一并改。返回是否改过。"""
+    if not isinstance(card, dict):
+        return False
+    changed = False
+    args = card.get("args")
+    target = args.get("name").strip() if isinstance(args, dict) and isinstance(args.get("name"), str) else ""
+    if card.get("name") in _CAPABILITY_RUNNERS and target and target not in _CAPABILITY_ENTRIES:
+        card["name"], card["args"] = target, args.get("arguments") or {}
+        changed = True
+    result = card.get("result")
+    details = result.get("details") if isinstance(result, dict) else None
+    archive = details.get("subagent") if isinstance(details, dict) else None
+    trace = archive.get("trace") if isinstance(archive, dict) else None
+    for step in trace if isinstance(trace, list) else []:
+        if isinstance(step, dict) and step.get("type") == "tool":
+            changed = _name_the_invoked_tool(step) or changed
+    return changed
+
+
+def _migrate_agent_timelines_name_the_invoked_tool() -> None:
+    """时间线上经 `run_capability` / `run_read_capability` 转手的工具卡,改成**实际执行的那个工具**。
+
+    此前卡上只写转手的名字,用户读不出这一步到底调了什么;后端认「这段对话用过哪些工具」也得再从参数里反解一次。
+    sidecar 起上报实际工具,这条迁移把已落库的消息(时间线、老消息的 `tools`、子智能体存档)和进行中那一轮的
+    过程快照改成同一形状。模型自己的历史(`adapter_state`)不动 —— 那里记的是它真正发出的调用。幂等。
+    """
+    with engine.begin() as conn:
+        tables = {row[0] for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))}
+        if "agent_messages" in tables:
+            for row_id, raw in conn.execute(text(
+                "SELECT id, payload FROM agent_messages "
+                "WHERE role = 'assistant' AND CAST(payload AS TEXT) LIKE '%run\\_%capability%' ESCAPE '\\'"
+            )).fetchall():
+                payload = _json_value(raw)
+                if not isinstance(payload, dict):
+                    continue
+                cards = [item.get("tool") for item in payload.get("timeline") or []
+                         if isinstance(item, dict) and item.get("type") in ("tool", "subtool")]
+                cards += list(payload.get("tools") or [])
+                if any([_name_the_invoked_tool(card) for card in cards]):
+                    conn.execute(text("UPDATE agent_messages SET payload = :payload WHERE id = :id"),
+                                 {"payload": json.dumps(payload, ensure_ascii=False), "id": row_id})
+        if "agent_turn_events" in tables:
+            for row_id, raw in conn.execute(text(
+                "SELECT id, payload FROM agent_turn_events "
+                "WHERE CAST(payload AS TEXT) LIKE '%run\\_%capability%' ESCAPE '\\'"
+            )).fetchall():
+                snapshot = _json_value(raw)
+                if isinstance(snapshot, dict) and _name_the_invoked_tool(snapshot.get("tool")):
+                    conn.execute(text("UPDATE agent_turn_events SET payload = :payload WHERE id = :id"),
+                                 {"payload": json.dumps(snapshot, ensure_ascii=False), "id": row_id})
+
+
 def _steps(phase: MigrationPhase, *operations: Any) -> tuple[MigrationStep, ...]:
     """Give private Python operations stable, log-friendly migration identities.
 
@@ -1280,6 +1340,7 @@ def migration_plan() -> MigrationPlan:
             _migrate_agent_history_drops_dsml_markup,
             # ADR 0119:能力目录取代 plugin_tools / run_plugin_tool。
             _migrate_run_plugin_tool_cards_name_their_tool,
+            _migrate_agent_timelines_name_the_invoked_tool,
         ),
         *_recurring(
             MigrationPhase.AFTER_SCHEMA,

@@ -19,6 +19,7 @@
 import { Agent, type AgentMessage, type AgentTool } from "@earendil-works/pi-agent-core";
 import type { Api, Model } from "@earendil-works/pi-ai";
 
+import { invokedTool } from "./capabilityCalls.js";
 import { log } from "./protocol.js";
 
 /** 子智能体最多跑多少轮工具循环。跑不完就带着已有的发现回来 —— 无声地转下去更糟。 */
@@ -131,15 +132,18 @@ export async function runSubagent(input: {
   agent.subscribe((event: any) => {
     if (event?.type === "tool_execution_start") {
       steps += 1;
-      trace.push({ type: "tool", id: String(event.toolCallId ?? ""), name: String(event.toolName ?? ""), args: event.args });
-      input.onToolEvent?.({ phase: "start", toolCallId: String(event.toolCallId ?? ""), toolName: String(event.toolName ?? ""), args: event.args });
+      // 存档和父时间线记实际执行的工具(经 run_read_capability 转手的写被转手的那个,见 capabilityCalls)。
+      const invoked = invokedTool(String(event.toolName ?? ""), event.args);
+      trace.push({ type: "tool", id: String(event.toolCallId ?? ""), name: invoked.name, args: invoked.args });
+      input.onToolEvent?.({ phase: "start", toolCallId: String(event.toolCallId ?? ""), toolName: invoked.name, args: invoked.args });
     } else if (event?.type === "tool_execution_end") {
       const entry = trace.find((item) => item.type === "tool" && item.id === String(event.toolCallId ?? ""));
       if (entry && entry.type === "tool") {
         entry.result = event.result;
         entry.isError = Boolean(event.isError);
       }
-      input.onToolEvent?.({ phase: "end", toolCallId: String(event.toolCallId ?? ""), toolName: String(event.toolName ?? ""), result: event.result, isError: Boolean(event.isError) });
+      const toolName = entry?.type === "tool" ? entry.name : String(event.toolName ?? "");
+      input.onToolEvent?.({ phase: "end", toolCallId: String(event.toolCallId ?? ""), toolName, result: event.result, isError: Boolean(event.isError) });
     } else if (event?.type === "message_end") {
       // 子智能体自己的阶段性文字也进轨迹:没有它,存档只是一串工具调用,
       // 看不出它每一步**为什么**这么查。

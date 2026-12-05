@@ -1,13 +1,18 @@
-"""两条清理智能体历史的一次性迁移:落了库的 DSML 标记,和能力目录取代的 `run_plugin_tool` 卡(ADR 0119)。
+"""清理智能体历史的一次性迁移:落了库的 DSML 标记、能力目录取代的 `run_plugin_tool` 卡,和时间线上只写着转手名
+`run_capability` 的工具卡(ADR 0119)。
 
-两条都只动该动的:用户自己贴进来的 DSML 是他说的话,原样留着;没有指着插件工具的旧卡不猜。重复跑结果不变。
+都只动该动的:用户自己贴进来的 DSML 是他说的话,原样留着;没有指着插件工具的旧卡不猜;模型自己的历史不改。重复跑结果不变。
 """
 
 from __future__ import annotations
 
+from sqlalchemy import select
+
 from app.core.db import SessionLocal
+from app.db.agent_turn_events import TURN_EVENTS
 from app.db.migrations import (
     _migrate_agent_history_drops_dsml_markup,
+    _migrate_agent_timelines_name_the_invoked_tool,
     _migrate_run_plugin_tool_cards_name_their_tool,
     _without_dsml,
 )
@@ -84,3 +89,46 @@ def test_run_plugin_tool_的卡改成以那个插件工具命名_白名单里的
         assert card.tool == plugin and card.payload == {"arguments": {"steps": 30}, "tool_name": "wf_portrait"}
         assert db.get(ToolConfirmation, ids[1]).tool == "run_plugin_tool", "指不出是哪个插件工具的不猜"
         assert db.get(AgentSession, session).auto_allow_tools == [{"tool": plugin, "permission": "ai-cost"}]
+
+
+def test_经能力目录转手的工具卡改成实际执行的工具_子智能体存档和进行中的快照一并改() -> None:
+    _workspace, session = _session()
+    run = {"name": "run_capability", "args": {"name": "plugin__conn__wf_portrait", "arguments": {"steps": 30}}}
+    subagent = {"name": "run_subagent", "args": {"task": "查一下"}, "result": {"details": {"subagent": {"trace": [
+        {"type": "text", "text": "先看页面"},
+        {"type": "tool", "name": "run_read_capability", "args": {"name": "browser_snapshot", "arguments": {"tab": 1}}}]}}}}
+    broken = {"name": "run_capability", "args": {"name": "capability_search", "arguments": {}}}
+    model_said = [{"role": "assistant", "content": [{"type": "toolCall", "name": "run_capability",
+                                                     "arguments": run["args"]}]}]
+    with SessionLocal() as db:
+        message = AgentMessage(session_id=session, role="assistant", content="好", payload={"timeline": [
+            {"type": "tool", "tool": dict(run, id="t1")},
+            {"type": "subtool", "parent_id": "t2", "tool": {"id": "s1", "name": "run_read_capability",
+                                                            "args": {"name": "web_fetch", "arguments": {}}}},
+            {"type": "tool", "tool": dict(subagent, id="t2")},
+            {"type": "tool", "tool": dict(broken, id="t3")}]})
+        old = AgentMessage(session_id=session, role="assistant", content="好", payload={"tools": [dict(run)]})
+        db.add_all([message, old])
+        db.get(AgentSession, session).adapter_state = model_said
+        db.commit()
+        db.execute(TURN_EVENTS.insert().values(id="e1", session_id=session, turn_id="turn", seq=1, kind="tool_start",
+                                               payload={"type": "tool", "tool": dict(run, id="t9")},
+                                               created_at=message.created_at))
+        db.commit()
+        ids = message.id, old.id
+
+    _migrate_agent_timelines_name_the_invoked_tool()
+    _migrate_agent_timelines_name_the_invoked_tool()
+
+    with SessionLocal() as db:
+        timeline = db.get(AgentMessage, ids[0]).payload["timeline"]
+        assert timeline[0]["tool"] == {"id": "t1", "name": "plugin__conn__wf_portrait", "args": {"steps": 30}}
+        assert timeline[1]["tool"]["name"] == "web_fetch" and timeline[1]["tool"]["args"] == {}
+        trace = timeline[2]["tool"]["result"]["details"]["subagent"]["trace"]
+        assert trace[1] == {"type": "tool", "name": "browser_snapshot", "args": {"tab": 1}}, "子智能体存档里的步骤"
+        assert timeline[2]["tool"]["name"] == "run_subagent"
+        assert timeline[3]["tool"]["name"] == "run_capability", "指回能力目录自己的那次转手会被拒,如实留着"
+        assert db.get(AgentMessage, ids[1]).payload["tools"][0]["name"] == "plugin__conn__wf_portrait", "老消息的 tools"
+        assert db.get(AgentSession, session).adapter_state == model_said, "模型自己的历史不改"
+        snapshot = db.execute(select(TURN_EVENTS.c.payload).where(TURN_EVENTS.c.id == "e1")).scalar_one()
+        assert snapshot["tool"]["name"] == "plugin__conn__wf_portrait", "进行中那一轮的过程快照"

@@ -111,9 +111,9 @@ def test_工作流工具只发画布上那张_点过名的_调过的_别的不�
         "用户点过名的(文件名);只有一个字的名字(「图」)不算 —— 一个字到处都是")
 
     _message(session, "assistant", "好", {"timeline": [{"type": "tool", "tool": {"name": bench["names"][PLAIN[8]], "args": {}}}]})
-    _message(session, "assistant", "好", {"tools": [{"name": "run_capability", "args": {"name": bench["names"][BIG]}}]})
+    _message(session, "assistant", "好", {"tools": [{"name": "capability_search", "args": {"name": bench["names"][BIG]}}]})
     assert _workflow_tools(_turn(bench, session), bench) == {PLAIN[0], PLAIN[4], PLAIN[8], BIG}, (
-        "调过的(时间线里的工具)、经 run_capability 点到的(老消息的 tools 也认)")
+        "调过的(时间线里的工具,经 run_capability 执行的也已是实际名字)、按名字查过说明的(老消息的 tools 也认)")
 
     _message(session, "user", "排着的这句提到 LoRA 组合 12")
     with SessionLocal() as db:

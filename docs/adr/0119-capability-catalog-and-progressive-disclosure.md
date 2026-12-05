@@ -86,3 +86,20 @@ sidecar 生成三个本地工具：
 
 存量数据用一次性迁移 `run-plugin-tool-cards-name-their-tool` 改写：旧卡改成以那个插件工具命名的卡（载荷本来就是那张卡的形状），
 会话白名单里残留的两个元工具名去掉。
+
+## 修订 2026-12-05 之二：对外只报实际执行的工具
+
+`run_capability` / `run_read_capability` 只是转手，但工具事件上报的是转手的名字：时间线上一行 `run_capability`，用户读不出这一步
+调了什么；子智能体存档同样；后端认「用过哪些工具」也得再从参数里反解一次（上一条修订里 `turn_of` 认 `name` 的那部分就是这个补丁）。
+
+改为**在唯一知道转手语义的地方**解开：sidecar 的 `capabilityCalls.invokedTool` 把转手调用换成被点名的工具与它的 `arguments`，
+主循环（`pi.ts`）和子智能体（`subagent.ts`）上报工具事件时都经过它。于是：
+
+- 时间线、子智能体存档、重启恢复用的过程快照记的都是实际工具；桌面和 iOS 不需要任何改动，也不认识这两个名字。
+- 确认卡按 `toolCallId` 摆回这一行，与名字无关，不受影响。
+- 后端 `turn_of` 只剩认 `capability_search(name=…)` —— 按名字查过说明也算用过；执行过的本来就在时间线上。
+- 模型自己的历史（pi 的 messages / `adapter_state`）不经过这里，仍是它真正发出的 `run_capability` 调用。
+- 名字记的是模型点的那个写法（可能是插件内部名或工作流路径）；`_plugin_tools` 三种写法都认，不需要在开始事件前解析成规范名。
+
+存量数据用一次性迁移 `migrate-agent-timelines-name-the-invoked-tool` 改写成同一形状（消息时间线、老消息的 `tools`、子智能体存档、
+`agent_turn_events` 快照）。

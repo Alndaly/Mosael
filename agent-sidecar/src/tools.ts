@@ -24,6 +24,7 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 
 import { log } from "./protocol.js";
+import { CAPABILITY_ENTRY_NAMES, CAPABILITY_SEARCH, RUN_CAPABILITY, RUN_READ_CAPABILITY } from "./capabilityCalls.js";
 
 /**
  * 一次调用等后端的时限。
@@ -490,7 +491,7 @@ export async function buildAllTools(
   }
 
   const capabilitySearch = {
-    name: "capability_search",
+    name: CAPABILITY_SEARCH,
     label: "搜索能力",
     readOnly: true,
     description:
@@ -539,7 +540,7 @@ export async function buildAllTools(
   };
 
   const runCapability: AgentTool = {
-    name: "run_capability",
+    name: RUN_CAPABILITY,
     label: "运行能力",
     description:
       "Run a capability from capability_search. Pass its exact name and an arguments object. " +
@@ -556,7 +557,7 @@ export async function buildAllTools(
       const body = (rawParams ?? {}) as { name?: unknown; arguments?: unknown };
       const name = String(body.name ?? "").trim();
       if (!name) throw new Error("run_capability 需要 name(先调用 capability_search 拿准确名字)");
-      if (name === "run_capability" || name === "run_read_capability" || name === "capability_search") {
+      if (CAPABILITY_ENTRY_NAMES.has(name)) {
         throw new Error("run_capability 不能递归调用自己");
       }
       const target = byName.get(name) ?? (await capabilitySpec(name));
@@ -565,7 +566,7 @@ export async function buildAllTools(
   };
 
   const runReadCapability = {
-    name: "run_read_capability",
+    name: RUN_READ_CAPABILITY,
     label: "运行只读能力",
     readOnly: true,
     description:

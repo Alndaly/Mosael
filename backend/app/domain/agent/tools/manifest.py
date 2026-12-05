@@ -97,9 +97,10 @@ _TURN_HISTORY = 200
 _MIN_NAMED = 4
 #: 短名字要这样括起来才算点名。
 _NAME_QUOTES = ("「」", "『』", "《》", "“”", "‘’", '""', "''", "``")
-#: 能力目录的入口(sidecar 的 `capability_search` / `run_capability` / `run_read_capability`,ADR 0119)。经它们点到一个
-#: 工具(参数 `name`)也算这段对话用过它:下一轮起它自己的定义跟着进工具表,不用每轮再搜一遍。
-_CAPABILITY_POINTERS = frozenset({"capability_search", "run_capability", "run_read_capability"})
+#: 能力目录按名字查说明(sidecar 的 `capability_search` 带 `name`,ADR 0119):查过一次也算这段对话用过它,下一轮起它自己的
+#: 定义跟着进工具表,不用每轮再搜一遍。经 `run_capability` 执行的不用在这里认 —— sidecar 上报的就是实际执行的工具名
+#: (`agent-sidecar/src/capabilityCalls.ts`),时间线上本来就是它。
+_CAPABILITY_LOOKUP = "capability_search"
 
 #: 不进模型主工具表的工具族:桌面前台控制、浏览器。它们由能力目录搜到、`run_capability` 执行;
 #: 这里只让上下文水位按**真正发出去的那份**算。改这组前缀时 sidecar/src/tools.ts 的 `ON_DEMAND_PREFIXES` 必须一起改。
@@ -115,7 +116,7 @@ class Turn:
     """这一轮的几样事实,挑**插件工具**用(ADR 0044 修订 2026-10-08)。
 
     - `place`:这一轮在哪说的(places.turn_place);
-    - `called`:这段对话里调过的工具名,和经能力目录点到的(`_CAPABILITY_POINTERS` 的 `name` 参数);
+    - `called`:这段对话里调过的工具名(经能力目录执行的也已是实际工具名),和按名字查过说明的(`_CAPABILITY_LOOKUP` 的 `name`);
     - `said`:这段对话里用户说的话(小写),认「点过名」(只认工作流的名字,见 `_workflow_names`)。
     """
 
@@ -142,7 +143,7 @@ def turn_of(db: Any, session: Any) -> Turn:
         for tool in _tool_calls(payload):
             called.add(str(tool.get("name") or ""))
             args = tool.get("args") if isinstance(tool.get("args"), dict) else {}
-            if tool.get("name") in _CAPABILITY_POINTERS and isinstance(args.get("name"), str):
+            if tool.get("name") == _CAPABILITY_LOOKUP and isinstance(args.get("name"), str):
                 called.add(args["name"].strip())
     return Turn(place=turn_place(db, session), called=frozenset(called - {""}), said="\n".join(said).lower())
 
