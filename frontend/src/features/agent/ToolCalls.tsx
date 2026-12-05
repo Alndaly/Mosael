@@ -938,32 +938,39 @@ const STEP_GROUP_SIZE = 8;
  */
 function ToolStepGroup({
   tools,
-  running,
+  active,
   failed,
   pending,
   last,
 }: {
   tools: ToolCall[];
-  running: boolean;
+  /**
+   * **这一组**还在进行:整轮在跑,且它仍是时间线的最后一块(后面没有思考、正文或别的工具块)。
+   * 不能拿整轮的 `running` 代替 —— 那样一组早就做完、后面已经接上思考和正文了,标题还转圈写「处理中」。
+   */
+  active: boolean;
   failed: boolean;
+  /** 组里有确认卡在等人拍板:照旧算进行中。 */
   pending: boolean;
+  /** 整轮最后一个工具块的最后一组(失败时它摊着,看得见断在哪一步)。 */
   last: boolean;
 }) {
   const t = useI18n();
   const [chosenOpen, setChosenOpen] = React.useState<boolean | null>(null);
-  const open = chosenOpen ?? (pending || (running && last) || (failed && last));
-  if (tools.length === 1 && !pending && !(running && last) && !(failed && last)) {
+  const busy = active || pending;
+  const open = chosenOpen ?? (busy || (failed && last));
+  if (tools.length === 1 && !busy && !(failed && last)) {
     return <ToolCalls tools={tools} />;
   }
   const total = tools.reduce((sum, tool) => sum + (typeof tool.usage?.duration_seconds === "number" ? tool.usage.duration_seconds : 0), 0);
-  const label = (running || pending ? t("agentProcessRunning") : t("agentProcessDone")).replace("{n}", String(tools.length));
-  const elapsed = !running && total > 0 ? formatElapsedSeconds(total) : null;
+  const label = (busy ? t("agentProcessRunning") : t("agentProcessDone")).replace("{n}", String(tools.length));
+  const elapsed = !busy && total > 0 ? formatElapsedSeconds(total) : null;
   return (
     // **和思考、工具行同一套形状**(Marker 行):同一个字号、图标栏,耗时靠右、箭头在最右。此前它是通用的
     // Disclosure —— 箭头在左、耗时拼在标签里、字号大一档,夹在「已思考」和工具行之间像另一类东西。
     <div className="w-full min-w-0">
       <FoldRow
-        icon={running || pending
+        icon={busy
           ? <Loader2 className={cn(AGENT_ROW_ICON_CLASS, "animate-mosael-spin")} />
           : <ListTree className={AGENT_ROW_ICON_CLASS} />}
         label={label}
@@ -1057,14 +1064,17 @@ export function AgentTurnContent({
         const lastBlock = lastToolBlock?.index === index;
         return groups.map((tools, groupIndex) => {
           const pending = tools.some((tool) => decisions?.byToolCall.get(tool.id)?.status === "pending");
+          const lastGroup = groupIndex === groups.length - 1;
+          // 过程是 ordered 的前缀(splitTurn),下标一致:最后一块的最后一组才是时间线的末尾。
+          const atTail = lastGroup && index === ordered.length - 1;
           return (
             <ToolStepGroup
               key={`tools-${tools[0]?.id ?? index}-${groupIndex}`}
               tools={tools}
-              running={running}
+              active={running && atTail}
               failed={failed}
               pending={pending}
-              last={lastBlock && groupIndex === groups.length - 1}
+              last={lastBlock && lastGroup}
             />
           );
         });

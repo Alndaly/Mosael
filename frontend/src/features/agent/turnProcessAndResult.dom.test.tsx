@@ -114,10 +114,28 @@ describe("一轮回答", () => {
     expect(document.querySelector("[data-turn-result]")?.querySelectorAll("img")).toHaveLength(0);
   });
 
-  it("还在跑:过程摊着,摘要说「处理中」", () => {
-    renderTurn({ running: true });
+  it("还在跑、工具组在末尾:过程摊着,摘要说「处理中」", () => {
+    renderTurn({ running: true, timeline: work.slice(0, 4) });
     expect(screen.getByRole("button", { name: "agentProcessRunning" }).getAttribute("aria-expanded")).toBe("true");
     expect(processRow()).not.toBeNull();
+  });
+
+  it("还在跑、但工具组后面已经接上了正文:这一组算做完了", () => {
+    renderTurn({ running: true });
+    expect(screen.queryByRole("button", { name: /agentProcessRunning/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "agentProcessDone" }).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("还在跑、但工具组后面已经接上了思考:这一组算做完了,并显示总耗时", () => {
+    const timed: AgentTimelineItem[] = [
+      { type: "tool", tool: { id: "t1", name: "list_assets", status: "done", args: {}, result: [], usage: { duration_seconds: 3 } } },
+      { type: "tool", tool: { id: "t2", name: "get_job", status: "done", args: {}, result: {}, usage: { duration_seconds: 4 } } },
+      { type: "thinking", text: "再想想", done: false },
+    ];
+    renderTurn({ running: true, timeline: timed });
+    const summary = screen.getByRole("button", { name: /agentProcessDone/ });
+    expect(summary.getAttribute("aria-expanded")).toBe("false");
+    expect(summary.textContent).toMatch(/7/);
   });
 
   it("失败了、没有结果:过程不收", () => {
