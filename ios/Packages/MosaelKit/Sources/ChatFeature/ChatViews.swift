@@ -24,6 +24,7 @@ public struct ChatListView: View {
                 LazyVStack(alignment: .leading, spacing: Spacing.section) {
                     PageHeader(String(localized: "对话", bundle: .module),
                                subtitle: String(localized: "和智能体接着聊", bundle: .module))
+                    OfflineNotice(chat.sessionsFreshness)
                     //: 第一页还没到时搜索条也先占着位(不可点):大多数人是有对话的,数据到了列表原地换上,
                     //: 不会被后出现的搜索条整体往下推一截。确实一条都没有时它才收起。
                     if !chat.sessionsLoaded || !chat.sessions.isEmpty {
@@ -69,7 +70,7 @@ public struct ChatListView: View {
         }
         .tint(.mosaelAccent)
         .task(id: session.workspace?.id) { await refresh() }
-        //: 从别的分区切回来时再看一眼机器上的历史:这里没有缓存,桌面端刚新建 / 改过的对话
+        //: 从别的分区切回来时再看一眼机器上的历史:快照只是先垫着,桌面端刚新建 / 改过的对话
         //: 应该在这一次进入就看到。第一次出现由上面的 task 负责,不要重复请求。
         .onAppear {
             guard chat.sessionsLoaded else { return }
@@ -78,6 +79,10 @@ public struct ChatListView: View {
         //: 从后台回来也同步一次:电脑上的对话可能是在 App 挂起期间新建 / 更新的。
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, chat.sessionsLoaded else { return }
+            Task { await refresh() }
+        }
+        //: 网络回来了:显示着的快照(「未连接」)马上刷成最新,不等人去下拉。
+        .onChange(of: session.network.reconnects) { _, _ in
             Task { await refresh() }
         }
         .onChange(of: chat.failure) { _, failure in
@@ -101,8 +106,8 @@ public struct ChatListView: View {
     }
 
     private func refresh() async {
-        guard let client = session.client, !session.workspaces.isEmpty else { return }
-        await chat.refreshSessions(client: client, workspaces: session.workspaces)
+        guard let connection = session.connection, !session.workspaces.isEmpty else { return }
+        await chat.refreshSessions(connection: connection, workspaces: session.workspaces)
     }
 
     private func newChat() {
@@ -282,6 +287,7 @@ struct ConversationView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: Spacing.block) {
+                    if chat.openedSession == sessionID { OfflineNotice(chat.transcriptFreshness) }
                     if chat.openedSession != sessionID || !chat.transcriptLoaded {
                         ForEach(0..<4, id: \.self) { index in TurnSkeleton(mine: index % 2 == 0) }
                     }
@@ -391,14 +397,16 @@ struct ConversationView: View {
         //: 进了一条对话就是在说话:底下是输入框,不该再有分区栏抢位置、引人跳走。返回键回列表。
         .toolbarVisibility(.hidden, for: .tabBar)
         .task {
-            guard let client = session.client else { return }
-            await chat.open(client: client, sessionID: sessionID)
-            if let connection = session.connection {
-                await chat.resume(connection: connection, sessionID: sessionID)
-            }
+            guard let connection = session.connection else { return }
+            await chat.open(connection: connection, sessionID: sessionID)
+            await chat.resume(connection: connection, sessionID: sessionID)
             followsBottom = true
             await Task.yield()
             scrollToLatestRequest += 1
+        }
+        .onChange(of: session.network.reconnects) { _, _ in
+            guard let connection = session.connection else { return }
+            Task { await chat.open(connection: connection, sessionID: sessionID) }
         }
         .task(id: sessionID) {
             guard let connection = session.connection, let workspaceID else { return }

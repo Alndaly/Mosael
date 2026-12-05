@@ -3,7 +3,7 @@ import MosaelAPI
 import Observation
 
 /// 一条对话(后端 `AgentSessionOut` 里要的那几格)。
-public struct ChatSession: Identifiable, Hashable, Sendable {
+public struct ChatSession: Identifiable, Hashable, Codable, Sendable {
     public let id: String
     public let title: String
     /// 它住在哪儿(AI Studio、某个项目、某块画板……,ADR 0044):列表上第二行。
@@ -19,8 +19,8 @@ public struct ChatSession: Identifiable, Hashable, Sendable {
 }
 
 /// 一轮回复里的一个过程步骤(思考 / 工具调用)。实时流和落库后的 payload.timeline 用同一种形状。
-public struct TurnStep: Identifiable, Hashable, Sendable {
-    public enum Kind: String, Sendable {
+public struct TurnStep: Identifiable, Hashable, Codable, Sendable {
+    public enum Kind: String, Codable, Sendable {
         case thinking, tool
     }
 
@@ -52,8 +52,8 @@ public struct TurnStep: Identifiable, Hashable, Sendable {
 
 /// 一轮回复里的一个渲染块:旁白文字,或一段连续的过程(思考 / 工具)。
 /// 顺序与电脑端 `turnBlocks` 一致:文字留在它出现的位置,不把整轮过程拉到正文前面。
-public struct TurnBlock: Identifiable, Hashable, Sendable {
-    public enum Kind: String, Sendable {
+public struct TurnBlock: Identifiable, Hashable, Codable, Sendable {
+    public enum Kind: String, Codable, Sendable {
         case text, steps
     }
 
@@ -83,8 +83,8 @@ public struct TurnBlock: Identifiable, Hashable, Sendable {
 }
 
 /// 对话里的一句。
-public struct ChatMessage: Identifiable, Hashable, Sendable {
-    public enum Role: String, Sendable {
+public struct ChatMessage: Identifiable, Hashable, Codable, Sendable {
+    public enum Role: String, Codable, Sendable {
         case user, assistant, tool, system
     }
 
@@ -140,8 +140,9 @@ public final class ChatStore {
         var messages: [ChatMessage] = []
         var live: LiveReply?
         var replying = false
-        /// 第一次取消息有结果了(成功或失败)。之前是「还在取」(画骨架),之后空着才是「真没有」。
+        /// 第一次取消息有结果了(成功或失败),或者摆上了快照。之前是「还在取」(画骨架),之后空着才是「真没有」。
         var loaded = false
+        var freshness: Freshness = .empty
     }
 
     public private(set) var sessions: [ChatSession] = []
@@ -172,15 +173,24 @@ public final class ChatStore {
         openedSession.flatMap { conversations[$0]?.loaded } ?? false
     }
 
+    /// 打开着的这条对话显示的是不是快照、连没连上(ADR 0120)。
+    public var transcriptFreshness: Freshness {
+        openedSession.flatMap { conversations[$0]?.freshness } ?? .empty
+    }
+
     /// 画出来的那几句:不含还在跑那一轮的空占位。
     public var transcript: [ChatMessage] { messages.filter(\.hasContent) }
     public private(set) var failure: String?
 
-    /// 列表到过了:之前空着是「还在取」(画骨架),之后空着才是「真没有」。
+    /// 列表到过了(或摆上了快照):之前空着是「还在取」(画骨架),之后空着才是「真没有」。
     public private(set) var sessionsLoaded = false
+    /// 对话列表显示的是不是快照、连没连上(ADR 0120)。
+    public private(set) var sessionsFreshness: Freshness = .empty
     /// 一页几条。后端单页最多 200;这里把**所有页**都取完,手机上的列表才是电脑上的全部历史,
     /// 而不是「最近的 50 段」。200 是后端上限,页数因此最少。
     static let pageSize = 200
+    /// 快照只存这么多:对话列表最近 200 段、每段对话最近 200 条消息(ADR 0120 §4),不随历史增长。
+    static let snapshotLimit = 200
 
     public init() {}
 
@@ -189,28 +199,52 @@ public final class ChatStore {
     /// 以前只取当前工作区第一页,滚到底才由列表尾行触发下一页。手机默认会停在较新的工作区,
     /// 而电脑上的历史常在另一个工作区,于是看起来「只有手机上建的对话」。现在按 200/页把所有
     /// 工作区的所有分页都取完,再按最近更新排一次;同一段被共享到多个工作区时按 id 去重。
-    public func refreshSessions(client: Client, workspaces: [Workspace]) async {
+    ///
+    /// 手里还什么都没有时先摆上次的快照(ADR 0120):断网冷启动看到的是上次的列表,而不是骨架。
+    public func refreshSessions(connection: Connection, workspaces: [Workspace]) async {
+        let snapshots = connection.cache.snapshots
+        if sessionsFreshness == .empty, let snapshot = await snapshots.load([ChatSession].self, for: .sessions) {
+            sessions = snapshot.value
+            sessionsFreshness = .cached(asOf: snapshot.savedAt)
+            sessionsLoaded = true
+        }
         var collected: [ChatSession] = []
-        var lastFailure: String?
+        var lastError: Error?
+        var failedWorkspaces = 0
         //: 已经有列表时,后台刷新失败只保留旧列表:连接抖一下不该用一条红字打断正在看的会话。
         let hadSessions = sessionsLoaded && !sessions.isEmpty
+        let fetchedAt = Date.now
         for workspace in workspaces {
             var before: String?
             do {
                 while true {
-                    let rows = try await page(client: client, workspace: workspace, before: before)
+                    let rows = try await page(client: connection.client, workspace: workspace, before: before)
                     collected += rows.filter { row in !collected.contains { $0.id == row.id } }
                     guard rows.count == Self.pageSize, let cursor = rows.last?.cursor else { break }
                     before = cursor
                 }
             } catch {
                 //: 一个工作区取不到,不该把别的已经取到的整批丢掉。
-                lastFailure = error.userMessage
+                lastError = error
+                failedWorkspaces += 1
             }
         }
+        defer { sessionsLoaded = true }
+        if let lastError, failedWorkspaces == workspaces.count {
+            //: 一个都没取到(断网、通道断开):手里的列表原样留着,不拿空列表盖掉快照。
+            sessionsFreshness = sessionsFreshness.failed(lastError)
+            failure = hadSessions ? nil : lastError.userMessage
+            return
+        }
         sessions = collected.sorted { $0.updatedAt > $1.updatedAt }
-        if lastFailure == nil || hadSessions { failure = nil } else { failure = lastFailure }
-        sessionsLoaded = true
+        sessionsFreshness = .live(asOf: fetchedAt)
+        if lastError == nil || hadSessions { failure = nil } else { failure = lastError?.userMessage }
+        //: 有工作区没取到时这份列表是残缺的,不存成快照(下次冷启动宁可看上一份完整的)。
+        guard lastError == nil else { return }
+        let kept = Array(sessions.prefix(Self.snapshotLimit))
+        await snapshots.save(kept, for: .sessions, savedAt: fetchedAt)
+        //: 不在列表里的对话(删了、或挤出最近 200 段)的消息快照一起清掉。
+        await snapshots.retain(folder: SnapshotStore.Key.messagesFolder, names: Set(kept.map(\.id)))
     }
 
     private func page(client: Client, workspace: Workspace, before: String?) async throws -> [ChatSession] {
@@ -237,11 +271,20 @@ public final class ChatStore {
         return session.id
     }
 
-    /// 这一条的消息到过了(第一次打开时画几条骨架气泡)。
-    public func open(client: Client, sessionID: String) async {
+    /// 打开一条对话:手里还没有它的消息就先摆上次的快照(没有快照才画骨架气泡),再去取最新的。
+    public func open(connection: Connection, sessionID: String) async {
         openedSession = sessionID
         update(sessionID) { _ in }
-        await load(client: client, sessionID: sessionID)
+        if conversations[sessionID]?.freshness == .empty,
+           let snapshot = await connection.cache.snapshots.load([ChatMessage].self, for: .messages(sessionID: sessionID)),
+           conversations[sessionID]?.freshness == .empty {
+            update(sessionID) {
+                $0.messages = snapshot.value
+                $0.loaded = true
+                $0.freshness = .cached(asOf: snapshot.savedAt)
+            }
+        }
+        await load(connection: connection, sessionID: sessionID)
     }
 
     /// 打开一条已经在跑的会话(它可能是电脑上发起的,也可能是手机离开后又回来):
@@ -267,7 +310,7 @@ public final class ChatStore {
             }
             while !Task.isCancelled {
                 await self.follow(connection: connection, sessionID: sessionID)
-                await self.load(client: connection.client, sessionID: sessionID)
+                await self.load(connection: connection, sessionID: sessionID)
                 guard let current = try? await connection.client.getAgentSessionApiAgentSessionsSessionIdGet(
                     path: .init(sessionId: sessionID)
                 ).ok.body.json, current.status == "running" else { break }
@@ -277,11 +320,14 @@ public final class ChatStore {
     }
 
     /// 只更新指定会话的落库消息,不改变当前打开的会话 —— 后台那一条在跑完 / 换段时
-    /// 不能把用户正在看的另一条顶掉。
-    private func load(client: Client, sessionID: String) async {
+    /// 不能把用户正在看的另一条顶掉。取到了就把最近 200 条存成这段对话的快照。
+    private func load(connection: Connection, sessionID: String) async {
         let hadMessages = !(conversations[sessionID]?.messages.isEmpty ?? true)
+        let fetchedAt = Date.now
         do {
-            let rows = try await client.listAgentMessagesApiAgentSessionsSessionIdMessagesGet(path: .init(sessionId: sessionID)).ok.body.json
+            let rows = try await connection.client.listAgentMessagesApiAgentSessionsSessionIdMessagesGet(
+                path: .init(sessionId: sessionID)
+            ).ok.body.json
             let loaded: [ChatMessage] = rows.compactMap { row in
                 guard let role = ChatMessage.Role(rawValue: row.role), role == .user || role == .assistant else { return nil }
                 let usage = usage(from: row.payload)
@@ -295,13 +341,19 @@ public final class ChatStore {
             update(sessionID) {
                 $0.messages = loaded
                 $0.loaded = true
+                $0.freshness = .live(asOf: fetchedAt)
             }
             failure = nil
+            await connection.cache.snapshots.save(Array(loaded.suffix(Self.snapshotLimit)),
+                                                  for: .messages(sessionID: sessionID), savedAt: fetchedAt)
         } catch {
             //: 已经有一份消息时,这次只是刷新失败;保留旧的,别把整段对话变成一条报错。
             if !hadMessages { failure = error.userMessage }
             //: 读不到也结束骨架:报错走轻提示,界面停在空对话上,而不是一直闪。
-            update(sessionID) { $0.loaded = true }
+            update(sessionID) {
+                $0.loaded = true
+                $0.freshness = $0.freshness.failed(error)
+            }
         }
     }
 
@@ -337,10 +389,10 @@ public final class ChatStore {
                 $0.live = nil
             }
         }
-        await load(client: client, sessionID: sessionID)
+        await load(connection: connection, sessionID: sessionID)
         while !Task.isCancelled {
             await follow(connection: connection, sessionID: sessionID)
-            await load(client: client, sessionID: sessionID)
+            await load(connection: connection, sessionID: sessionID)
             guard let session = try? await client.getAgentSessionApiAgentSessionsSessionIdGet(path: .init(sessionId: sessionID)).ok.body.json,
                   session.status == "running" else { break }
             update(sessionID) { $0.live = LiveReply(segment: 0, text: "", steps: [], blocks: []) }
@@ -353,7 +405,7 @@ public final class ChatStore {
             for try await data in try await connection.events(path: "api/agent/sessions/\(sessionID)/stream") {
                 guard let frame = try? JSONDecoder().decode(StreamFrame.self, from: data) else { continue }
                 if let current = conversations[sessionID]?.live, frame.segment != current.segment {
-                    await load(client: connection.client, sessionID: sessionID)  // 上一段已经落库,从库里补上
+                    await load(connection: connection, sessionID: sessionID)  // 上一段已经落库,从库里补上
                 }
                 update(sessionID) {
                     let timeline = frame.timeline ?? []

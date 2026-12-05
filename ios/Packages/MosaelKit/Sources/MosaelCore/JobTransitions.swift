@@ -1,8 +1,8 @@
 import Foundation
 
 /// 一条顶层任务在列表里的样子(后端 `JobSummaryOut` 里我们要的那几格)。
-public struct JobSnapshot: Identifiable, Hashable, Sendable {
-    public enum Status: String, Sendable {
+public struct JobSnapshot: Identifiable, Hashable, Codable, Sendable {
+    public enum Status: String, Codable, Sendable {
         case queued, running, succeeded, failed, cancelled
 
         public var isActive: Bool { self == .queued || self == .running }

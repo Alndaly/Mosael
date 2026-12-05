@@ -842,12 +842,12 @@
         }
       }
     },
-    "图片 %@、视频和音频 %@。清除后再看会重新下载。": {
+    "图片 %@、视频和音频 %@、列表 %@。清除后再看会重新下载,断网时也看不到上次的列表。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Images %1$@, video and audio %2$@. They'll download again next time you view them."
+            "value": "Images %@, video and audio %@, lists %@. Cleared items download again when you view them, and past lists won't show while offline."
           }
         }
       }

@@ -2,15 +2,6 @@ import Foundation
 import Testing
 @testable import MosaelCore
 
-/// 每个测试一个临时根目录,跑完删掉。
-private func temporaryRoot() -> URL {
-    FileManager.default.temporaryDirectory.appending(path: "mosael-cache-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
-}
-
-private func bytes(_ count: Int, _ fill: UInt8 = 1) -> Data {
-    Data(repeating: fill, count: count)
-}
-
 @Suite("缓存归属:一个连接一个目录(ADR 0120 §3)")
 struct CacheScopeTests {
     private let server = ServerAddress("team.example.com")!
@@ -186,100 +177,63 @@ struct LocalCacheTests {
 
 // MARK: - 素材字节经连接取、落盘(ADR 0120 第一步的验收:冷启动后不再重取)
 
-/// 假的服务器:按路径回字节或状态码,并记下每条请求。
-private final class StubServer: URLProtocol, @unchecked Sendable {
-    nonisolated(unsafe) static var responses: [String: (status: Int, body: Data)] = [:]
-    nonisolated(unsafe) static var requested: [String] = []
-    static let lock = NSLock()
+extension StubServerSuites {
+    @Suite("素材字节:冷启动后从磁盘取,不再经连接重取")
+    struct AssetBytesTests {
+        private static let session = StubServer.session
 
-    static func reset(_ table: [String: (Int, Data)]) {
-        lock.withLock {
-            responses = table.mapValues { (status: $0.0, body: $0.1) }
-            requested = []
+        /// 一次「启动」:新的连接、新的缓存对象、新的 `AssetBytes`,只有磁盘上的目录是同一个。
+        private func launch(root: URL) -> (Connection, AssetBytes) {
+            let server = ServerAddress("http://127.0.0.1:9")!
+            let cache = LocalCache(scope: .server(server, username: "ana"), root: root)
+            return (Connection(route: .server(server, token: "t"), cache: cache, urlSession: Self.session), AssetBytes())
         }
-    }
 
-    static func hits(_ path: String) -> Int {
-        lock.withLock { requested.filter { $0 == path }.count }
-    }
+        @Test func thumbnailIsFetchedOnceAcrossLaunches() async throws {
+            let root = temporaryRoot()
+            defer { try? FileManager.default.removeItem(at: root) }
+            StubServer.reset(["/api/assets/a1/thumbnail": (200, bytes(12, 7))])
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            let (first, firstAssets) = launch(root: root)
+            #expect(try await firstAssets.data(connection: first, assetID: "a1", variant: .thumbnail) == bytes(12, 7))
+            let (second, secondAssets) = launch(root: root)
+            #expect(try await secondAssets.data(connection: second, assetID: "a1", variant: .thumbnail) == bytes(12, 7))
 
-    override func startLoading() {
-        let path = request.url!.path
-        let reply = Self.lock.withLock {
-            Self.requested.append(path)
-            return Self.responses[path] ?? (status: 404, body: Data())
+            #expect(StubServer.hits("/api/assets/a1/thumbnail") == 1)
         }
-        let response = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: nil, headerFields: nil)!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: reply.body)
-        client?.urlProtocolDidFinishLoading(self)
-    }
 
-    override func stopLoading() {}
-}
+        @Test func failuresAreNotRemembered() async throws {
+            let root = temporaryRoot()
+            defer { try? FileManager.default.removeItem(at: root) }
+            StubServer.reset([:])
+            let (connection, assets) = launch(root: root)
 
-@Suite("素材字节:冷启动后从磁盘取,不再经连接重取", .serialized)
-struct AssetBytesTests {
-    private static let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubServer.self]
-        return URLSession(configuration: configuration)
-    }()
-
-    /// 一次「启动」:新的连接、新的缓存对象、新的 `AssetBytes`,只有磁盘上的目录是同一个。
-    private func launch(root: URL) -> (Connection, AssetBytes) {
-        let server = ServerAddress("http://127.0.0.1:9")!
-        let cache = LocalCache(scope: .server(server, username: "ana"), root: root)
-        return (Connection(route: .server(server, token: "t"), cache: cache, urlSession: Self.session), AssetBytes())
-    }
-
-    @Test func thumbnailIsFetchedOnceAcrossLaunches() async throws {
-        let root = temporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        StubServer.reset(["/api/assets/a1/thumbnail": (200, bytes(12, 7))])
-
-        let (first, firstAssets) = launch(root: root)
-        #expect(try await firstAssets.data(connection: first, assetID: "a1", variant: .thumbnail) == bytes(12, 7))
-        let (second, secondAssets) = launch(root: root)
-        #expect(try await secondAssets.data(connection: second, assetID: "a1", variant: .thumbnail) == bytes(12, 7))
-
-        #expect(StubServer.hits("/api/assets/a1/thumbnail") == 1)
-    }
-
-    @Test func failuresAreNotRemembered() async throws {
-        let root = temporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        StubServer.reset([:])
-        let (connection, assets) = launch(root: root)
-
-        await #expect(throws: MosaelError.self) {
-            _ = try await assets.data(connection: connection, assetID: "a2", variant: .preview)
+            await #expect(throws: MosaelError.self) {
+                _ = try await assets.data(connection: connection, assetID: "a2", variant: .preview)
+            }
+            StubServer.reset(["/api/assets/a2/preview": (200, bytes(5))])
+            #expect(try await assets.data(connection: connection, assetID: "a2", variant: .preview) == bytes(5))
         }
-        StubServer.reset(["/api/assets/a2/preview": (200, bytes(5))])
-        #expect(try await assets.data(connection: connection, assetID: "a2", variant: .preview) == bytes(5))
-    }
 
-    @Test func playsTheOriginalUntilTheProxyExistsThenThePlayerGetsTheProxy() async throws {
-        let root = temporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let detail = AssetDetail(id: "v1", kind: .video, name: "clip", filename: "clip.MOV", width: 1920, height: 1080)
-        StubServer.reset(["/api/assets/v1/file": (200, bytes(30, 3))])
-        let (connection, assets) = launch(root: root)
+        @Test func playsTheOriginalUntilTheProxyExistsThenThePlayerGetsTheProxy() async throws {
+            let root = temporaryRoot()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let detail = AssetDetail(id: "v1", kind: .video, name: "clip", filename: "clip.MOV", width: 1920, height: 1080)
+            StubServer.reset(["/api/assets/v1/file": (200, bytes(30, 3))])
+            let (connection, assets) = launch(root: root)
 
-        let original = try await assets.mediaFile(connection: connection, assetID: "v1", detail: detail)
-        #expect(original.lastPathComponent == "v1-file.mov")
-        #expect(original.path.hasPrefix(connection.cache.directory.path)) //: 播放器读的就是缓存文件,不另写 tmp/
-        #expect(try Data(contentsOf: original) == bytes(30, 3))
+            let original = try await assets.mediaFile(connection: connection, assetID: "v1", detail: detail)
+            #expect(original.lastPathComponent == "v1-file.mov")
+            #expect(original.path.hasPrefix(connection.cache.directory.path)) //: 播放器读的就是缓存文件,不另写 tmp/
+            #expect(try Data(contentsOf: original) == bytes(30, 3))
 
-        StubServer.reset(["/api/assets/v1/proxy": (200, bytes(20, 4))])
-        let proxy = try await assets.mediaFile(connection: connection, assetID: "v1", detail: detail)
-        #expect(proxy.lastPathComponent == "v1-proxy.mp4")
+            StubServer.reset(["/api/assets/v1/proxy": (200, bytes(20, 4))])
+            let proxy = try await assets.mediaFile(connection: connection, assetID: "v1", detail: detail)
+            #expect(proxy.lastPathComponent == "v1-proxy.mp4")
 
-        let (relaunched, relaunchedAssets) = launch(root: root)
-        _ = try await relaunchedAssets.mediaFile(connection: relaunched, assetID: "v1", detail: detail)
-        #expect(StubServer.hits("/api/assets/v1/proxy") == 1)
+            let (relaunched, relaunchedAssets) = launch(root: root)
+            _ = try await relaunchedAssets.mediaFile(connection: relaunched, assetID: "v1", detail: detail)
+            #expect(StubServer.hits("/api/assets/v1/proxy") == 1)
+        }
     }
 }

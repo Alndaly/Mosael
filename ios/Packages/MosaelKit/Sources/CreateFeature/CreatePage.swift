@@ -181,14 +181,14 @@ struct CreatePage: View {
     }
 
     private func generate() {
-        guard let client = session.client, let workspace = session.workspace, let model else { return }
+        guard let connection = session.connection, let workspace = session.workspace, let model else { return }
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         sending = true
         writing = false
         Task {
             defer { sending = false }
             do {
-                try await studio.generate(client: client, workspaceID: workspace.id, prompt: text, model: model,
+                try await studio.generate(connection: connection, workspaceID: workspace.id, prompt: text, model: model,
                                           references: model.takesReferences ? references.map(\.id) : [])
                 dismiss()
             } catch {

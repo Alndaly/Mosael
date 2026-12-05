@@ -38,6 +38,8 @@ public struct CreateView: View {
                         .accessibilityHint(Text("只读查看画板", bundle: .module))
                     }
                     .padding(.horizontal, Spacing.section)
+                    OfflineNotice(studio.freshness)
+                        .padding(.horizontal, Spacing.section)
                     if !studio.loaded {
                         //: 搜索与类型筛选先占着位(不可点),作品到了原地换上,版面不被往下推。
                         controls.disabled(true)
@@ -136,6 +138,8 @@ public struct CreateView: View {
             .refreshable { await refresh() }
         }
         .task(id: session.workspace?.id) { start() }
+        //: 网络回来了:重新开始轮询,立刻刷一次(断网时轮询放慢到 20 秒)。
+        .onChange(of: session.network.reconnects) { _, _ in start() }
         .onChange(of: jobs.jobs) { _, latest in studio.apply(jobs: latest) }
         .onChange(of: studio.failure) { _, failure in
             if failure != nil, let message = studio.takeFailure() { toasts.show(message, style: .failure) }
@@ -228,18 +232,18 @@ public struct CreateView: View {
     }
 
     private func start() {
-        guard let client = session.client, let workspace = session.workspace else { return }
-        studio.start(client: client, workspaceID: workspace.id)
+        guard let connection = session.connection, let workspace = session.workspace else { return }
+        studio.start(connection: connection, workspaceID: workspace.id)
     }
 
     private func refresh() async {
-        guard let client = session.client, let workspace = session.workspace else { return }
-        await studio.refresh(client: client, workspaceID: workspace.id)
+        guard let connection = session.connection, let workspace = session.workspace else { return }
+        await studio.refresh(connection: connection, workspaceID: workspace.id)
     }
 
     private func loadEarlier() async {
-        guard let client = session.client, let workspace = session.workspace else { return }
-        await studio.loadEarlier(client: client, workspaceID: workspace.id)
+        guard let connection = session.connection, let workspace = session.workspace else { return }
+        await studio.loadEarlier(connection: connection, workspaceID: workspace.id)
     }
 }
 

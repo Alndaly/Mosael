@@ -20,6 +20,8 @@ public struct AssetsView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Spacing.section) {
                     header
+                    OfflineNotice(library.freshness)
+                        .padding(.horizontal, Spacing.section)
                     controls
                     grid
                 }
@@ -39,6 +41,7 @@ public struct AssetsView: View {
         }
         .tint(.mosaelAccent)
         .task(id: session.workspaces.map(\.id).joined(separator: ",")) { await refresh() }
+        .onChange(of: session.network.reconnects) { _, _ in Task { await refresh() } }
         //: 输入时停 250ms 再问服务端;q 匹配名称 / 原始文件名 / 标签(后端 listing 的同一份)。
         .task(id: search) {
             let value = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -174,13 +177,13 @@ public struct AssetsView: View {
     }
 
     private func refresh() async {
-        guard let client = session.client, !session.workspaces.isEmpty else { return }
-        await library.refresh(client: client, workspaces: session.workspaces)
+        guard let connection = session.connection, !session.workspaces.isEmpty else { return }
+        await library.refresh(connection: connection, workspaces: session.workspaces)
     }
 
     private func loadMore() async {
-        guard let client = session.client, !session.workspaces.isEmpty else { return }
-        await library.loadMore(client: client, workspaces: session.workspaces)
+        guard let connection = session.connection, !session.workspaces.isEmpty else { return }
+        await library.loadMore(connection: connection, workspaces: session.workspaces)
     }
 
     /// 逐个传;传完说一声「导入了几个」(有失败的说失败的那句),不在页面上挂一行字。

@@ -361,6 +361,16 @@
           }
         }
       }
+    },
+    "未连接 · 显示的是 %@ 的内容": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline · showing content from %@"
+          }
+        }
+      }
     }
   }
 }

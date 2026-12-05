@@ -4,7 +4,7 @@ import Observation
 import OpenAPIRuntime
 
 /// 登录后的一个工作区(后端 `WorkspaceOut`)。
-public struct Workspace: Identifiable, Hashable, Sendable {
+public struct Workspace: Identifiable, Hashable, Codable, Sendable {
     public let id: String
     public let name: String
 }
@@ -56,6 +56,8 @@ public final class SessionStore {
     public private(set) var notice: String?
     /// 登录着的 Cloud 账号(和「连着哪台电脑」分开):在起点上就是「选择电脑」,不必再登录一遍。
     public private(set) var cloudLogin: CloudLogin?
+    /// 网络恢复的时刻:各页据此把显示着的快照刷成最新(ADR 0120)。
+    public let network = NetworkMonitor()
 
     private let sessions: any Vault<StoredSession>
     private let cloudLogins: any Vault<CloudLogin>
@@ -306,15 +308,21 @@ public final class SessionStore {
 
     /// 登录后取工作区;没选过就用第一个。凭据失效(401)、或电脑已经不认这部手机(撤销、二维码失效),就退回去重新连,
     /// 并在起点说一句为什么。
+    ///
+    /// 手里还没有工作区时先摆上次的快照(ADR 0120 §1):各页靠它知道有哪几个工作区,断网冷启动也能先显示各自的快照。
     public func loadWorkspaces() async throws {
-        guard let client, case .signedIn = phase else { return }
+        guard let connection, case .signedIn = phase else { return }
+        if workspaces.isEmpty, let snapshot = await connection.cache.snapshots.load([Workspace].self, for: .workspaces),
+           self.connection === connection {
+            choose(from: snapshot.value)
+        }
         do {
-            switch try await client.listWorkspacesApiWorkspacesGet() {
+            switch try await connection.client.listWorkspacesApiWorkspacesGet() {
             case let .ok(ok):
-                workspaces = try ok.body.json.map { Workspace(id: $0.id, name: $0.name) }
-                if workspace == nil || !workspaces.contains(where: { $0.id == workspace?.id }) {
-                    workspace = workspaces.first
-                }
+                let fetched = try ok.body.json.map { Workspace(id: $0.id, name: $0.name) }
+                guard self.connection === connection else { return }
+                choose(from: fetched)
+                await connection.cache.snapshots.save(fetched, for: .workspaces)
             case let .undocumented(statusCode, payload):
                 if statusCode == 401 { await forget() }
                 throw await MosaelError.server(statusCode, detail: payload.detail())
@@ -327,6 +335,14 @@ public final class SessionStore {
                 notice = failure.userMessage
             }
             throw error
+        }
+    }
+
+    /// 换上一份工作区列表;选着的那个不在里面了(或还没选)就选第一个。
+    private func choose(from list: [Workspace]) {
+        workspaces = list
+        if workspace == nil || !list.contains(where: { $0.id == workspace?.id }) {
+            workspace = list.first
         }
     }
 

@@ -123,19 +123,29 @@ struct RootView: View {
             await push.activate(for: session.connection?.route)
         }
         .task(id: session.workspace?.id) {
-            guard let client = session.client, let workspace = session.workspace else { return jobs.stop() }
-            jobs.start(client: client, workspaceID: workspace.id)
+            guard let connection = session.connection, let workspace = session.workspace else { return jobs.stop() }
+            jobs.start(connection: connection, workspaceID: workspace.id)
         }
         .onChange(of: jobs.jobs) { _, _ in
+            //: 只认服务器刚给的:快照里的「在跑」可能早就结束了,不能拿它起实时活动(ADR 0120)。
+            guard jobs.freshness.isLive else { return }
             activities.sync(active: jobs.active.map { LiveActivityContent(job: $0, feed: jobs) },
                             settled: jobs.settledEvents.map { LiveActivityContent(job: $0, feed: jobs) })
         }
         .onChange(of: scenePhase) { _, phase in
-            guard phase == .active, let client = session.client, let workspace = session.workspace else { return }
+            guard phase == .active, let connection = session.connection, let workspace = session.workspace else { return }
             //: 后台期间电脑那头收不到 ping 早把连接关了,手机还以为连着:先探一下,断了就拆,这一轮刷新自己重新连上。
             Task {
-                await session.connection?.revalidate()
-                await jobs.refresh(client: client, workspaceID: workspace.id)
+                await connection.revalidate()
+                await jobs.refresh(connection: connection, workspaceID: workspace.id)
+            }
+        }
+        //: 网络回来了:工作区(离线启动时摆的是快照)与任务马上刷成最新。
+        .onChange(of: session.network.reconnects) { _, _ in
+            guard case .signedIn = session.phase, let connection = session.connection else { return }
+            Task {
+                try? await session.loadWorkspaces()
+                if let workspace = session.workspace { await jobs.refresh(connection: connection, workspaceID: workspace.id) }
             }
         }
     }

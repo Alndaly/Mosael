@@ -18,14 +18,14 @@ public struct GenerationModel: Identifiable, Hashable, Sendable {
     public let takesReferences: Bool
 }
 
-public enum GenerationKind: String, CaseIterable, Identifiable, Sendable {
+public enum GenerationKind: String, CaseIterable, Identifiable, Codable, Sendable {
     case image, video, audio
     public var id: String { rawValue }
 }
 
 /// 作品流里的一件:一次生成(后端 `GenerationJobOut`),和它那条任务的进度合在一起。
-public struct GenerationItem: Identifiable, Hashable, Sendable {
-    public enum Status: Hashable, Sendable {
+public struct GenerationItem: Identifiable, Hashable, Codable, Sendable {
+    public enum Status: Hashable, Codable, Sendable {
         /// 还在做;进度来自它那条任务(任务中心同一份),没报就是 nil。
         case running(progress: Double?)
         case done(assetIDs: [String])
@@ -59,8 +59,10 @@ public final class StudioStore {
     public private(set) var models: [GenerationModel] = []
     public private(set) var items: [GenerationItem] = []
     public private(set) var failure: String?
-    /// 作品流第一页到过了(之前空着是「还在取」,画骨架)。
+    /// 作品流第一页到过了,或摆上了快照(之前空着是「还在取」,画骨架)。
     public private(set) var loaded = false
+    /// 作品流显示的是不是快照、连没连上(ADR 0120)。
+    public private(set) var freshness: Freshness = .empty
     /// 还有更早的作品可以往上翻(游标分页)。
     public private(set) var hasEarlier = false
     public private(set) var loadingEarlier = false
@@ -88,20 +90,29 @@ public final class StudioStore {
         return usable.first(where: \.isDefault) ?? usable.first
     }
 
-    public func start(client: Client, workspaceID: String) {
+    /// 进页(或换了工作区)时开始轮询。同一个工作区重新进页,手里的作品流原样留着接着刷;
+    /// 换了工作区先摆那个工作区上次的快照(ADR 0120),没有快照才画骨架。
+    public func start(connection: Connection, workspaceID: String) {
         loop?.cancel()
-        //: 换工作区 / 重新进页时先把旧的清掉,但**同时把 loaded 拉回 false**:
-        //: 否则 items 已经空了而 loaded 还是 true,界面会在新数据回来前先闪一下「还没有作品」。
-        items = []
-        newest = []
-        older = []
-        loaded = false
-        hasEarlier = false
+        if shownWorkspace != workspaceID {
+            shownWorkspace = workspaceID
+            //: 旧工作区的先撤掉,**同时把 loaded 拉回 false**:否则 items 已经空了而 loaded 还是 true,
+            //: 界面会在新数据回来前先闪一下「还没有作品」。
+            items = []
+            newest = []
+            older = []
+            loaded = false
+            hasEarlier = false
+            freshness = .empty
+        }
         loop = Task { [weak self] in
-            await self?.loadModels(client: client)
+            await self?.restore(connection: connection, workspaceID: workspaceID)
+            await self?.loadModels(client: connection.client)
             while !Task.isCancelled {
-                await self?.refresh(client: client, workspaceID: workspaceID)
-                let busy = self?.items.contains { if case .running = $0.status { true } else { false } } == true
+                await self?.refresh(connection: connection, workspaceID: workspaceID)
+                //: 连不上时快照里的「在做」是过时的,不按 2 秒去撞。
+                let busy = self?.freshness.offlineSince == nil
+                    && self?.items.contains { if case .running = $0.status { true } else { false } } == true
                 try? await Task.sleep(for: busy ? .seconds(2) : .seconds(20))
             }
         }
@@ -129,12 +140,27 @@ public final class StudioStore {
     public func item(forJob jobID: String) -> GenerationItem? {
         items.first { jobIDs[$0.id] == jobID }
     }
+    /// 作品流此刻摆的是哪个工作区的。
+    private var shownWorkspace: String?
 
-    public func refresh(client: Client, workspaceID: String) async {
+    /// 手里还什么都没有时摆上这个工作区上次的快照。
+    private func restore(connection: Connection, workspaceID: String) async {
+        guard freshness == .empty,
+              let snapshot = await connection.cache.snapshots.load([GenerationItem].self, for: .works(workspaceID: workspaceID)),
+              freshness == .empty, shownWorkspace == workspaceID else { return }
+        newest = snapshot.value
+        rebuild()
+        freshness = .cached(asOf: snapshot.savedAt)
+        loaded = true
+    }
+
+    public func refresh(connection: Connection, workspaceID: String) async {
+        let fetchedAt = Date.now
         do {
-            let rows = try await client.listGenerationJobsApiGenerationJobsGet(
+            let rows = try await connection.client.listGenerationJobsApiGenerationJobsGet(
                 query: .init(workspaceId: workspaceID, limit: Self.pageSize + 1)
             ).ok.body.json
+            guard shownWorkspace == workspaceID else { return }
             jobIDs = Dictionary(rows.compactMap { row in row.jobId.map { (row.id, $0) } }, uniquingKeysWith: { first, _ in first })
             //: 多要一条判断还有没有更早的;这一页只摆最新的 60 条,多出来的那条属于下一页。
             newest = Array(rows.suffix(Self.pageSize)).compactMap(item)
@@ -142,19 +168,24 @@ public final class StudioStore {
             rebuild()
             failure = nil
             loaded = true
+            freshness = .live(asOf: fetchedAt)
+            await connection.cache.snapshots.save(newest, for: .works(workspaceID: workspaceID), savedAt: fetchedAt)
         } catch {
+            guard shownWorkspace == workspaceID else { return }
             //: 第一次就没取到时不把 loaded 置真 —— 空列表在这里是「读取失败」,不是「真的没有」。
-            failure = error.userMessage
+            //: 摆着快照而连不上时,页面上那行「未连接」已经说了,不再弹一遍。
+            freshness = freshness.failed(error)
+            if freshness.offlineSince == nil { failure = error.userMessage }
         }
     }
 
     /// 往上翻一页:把当前最旧一条的 cursor 交回后端,拿更早的一页接在后面。
-    public func loadEarlier(client: Client, workspaceID: String) async {
+    public func loadEarlier(connection: Connection, workspaceID: String) async {
         guard hasEarlier, !loadingEarlier, let cursor = items.last?.cursor else { return }
         loadingEarlier = true
         defer { loadingEarlier = false }
         do {
-            let rows = try await client.listGenerationJobsApiGenerationJobsGet(
+            let rows = try await connection.client.listGenerationJobsApiGenerationJobsGet(
                 query: .init(workspaceId: workspaceID, before: cursor, limit: Self.pageSize + 1)
             ).ok.body.json
             let page = Array(rows.prefix(Self.pageSize))
@@ -182,7 +213,7 @@ public final class StudioStore {
     }
 
     /// 下一单:提示词、模型、参考图(已经传进素材库的那几份)。
-    public func generate(client: Client, workspaceID: String, prompt: String, model: GenerationModel, references: [String]) async throws {
+    public func generate(connection: Connection, workspaceID: String, prompt: String, model: GenerationModel, references: [String]) async throws {
         let body = Components.Schemas.GenerationCreate(
             workspaceId: workspaceID,
             providerProfileId: model.profileID,
@@ -192,9 +223,9 @@ public final class StudioStore {
             prompt: prompt,
             sourceAssets: references.map { .init(assetId: $0, role: "reference_image") }
         )
-        switch try await client.createGenerationApiGenerationJobsPost(body: .json(body)) {
+        switch try await connection.client.createGenerationApiGenerationJobsPost(body: .json(body)) {
         case .ok:
-            await refresh(client: client, workspaceID: workspaceID)
+            await refresh(connection: connection, workspaceID: workspaceID)
         case let .undocumented(statusCode, payload):
             throw MosaelError.server(statusCode, detail: await payload.detail())
         default:
@@ -203,10 +234,10 @@ public final class StudioStore {
     }
 
     /// 同样的参数再来一次。
-    public func again(client: Client, workspaceID: String, item: GenerationItem) async throws {
-        switch try await client.repeatGenerationApiGenerationJobsGenerationIdAgainPost(path: .init(generationId: item.id)) {
+    public func again(connection: Connection, workspaceID: String, item: GenerationItem) async throws {
+        switch try await connection.client.repeatGenerationApiGenerationJobsGenerationIdAgainPost(path: .init(generationId: item.id)) {
         case .ok:
-            await refresh(client: client, workspaceID: workspaceID)
+            await refresh(connection: connection, workspaceID: workspaceID)
         case let .undocumented(statusCode, payload):
             throw MosaelError.server(statusCode, detail: await payload.detail())
         default:

@@ -142,12 +142,12 @@ struct WorkDetailView: View {
     }
 
     private func again() {
-        guard let client = session.client, let workspace = session.workspace else { return }
+        guard let connection = session.connection, let workspace = session.workspace else { return }
         working = true
         Task {
             defer { working = false }
             do {
-                try await studio.again(client: client, workspaceID: workspace.id, item: item)
+                try await studio.again(connection: connection, workspaceID: workspace.id, item: item)
                 toasts.show(String(localized: "已经发出去了,新的一张会出现在作品流里", bundle: .module), style: .success)
             } catch {
                 toasts.show(error.userMessage, style: .failure)

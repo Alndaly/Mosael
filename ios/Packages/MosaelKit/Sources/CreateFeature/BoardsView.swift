@@ -12,6 +12,7 @@ struct BoardsView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Spacing.section) {
+                    OfflineNotice(store.freshness)
                     if !store.loaded {
                         //: 和真实列表同一块分组面板、同一组边距:64 的缩略图、名字 + 一行说明、右箭头。
                         MeGroupedPanel {
@@ -53,6 +54,7 @@ struct BoardsView: View {
             }
             .refreshable { await load() }
             .task { await load() }
+            .onChange(of: session.network.reconnects) { _, _ in Task { await load() } }
         }
     }
 
@@ -68,8 +70,8 @@ struct BoardsView: View {
     }
 
     private func load() async {
-        guard let client = session.client, !session.workspaces.isEmpty else { return }
-        await store.load(client: client, workspaces: session.workspaces)
+        guard let connection = session.connection, !session.workspaces.isEmpty else { return }
+        await store.load(connection: connection, workspaces: session.workspaces)
     }
 }
 

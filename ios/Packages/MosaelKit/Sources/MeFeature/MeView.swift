@@ -30,7 +30,7 @@ public struct MeView: View {
     @State private var confirmingConnectionChange = false
     @State private var showingDevices = false
     /// 这个连接的本地缓存占用(ADR 0120);nil 是还没算出来。
-    @State private var cacheUsage: ByteStore.Usage?
+    @State private var cacheUsage: LocalCache.Usage?
     @State private var confirmingClearCache = false
     @State private var jobSearch = ""
     @State private var jobFilter: TaskFilter = .all
@@ -67,8 +67,8 @@ public struct MeView: View {
             .background(Color.mosaelPageBackground.ignoresSafeArea())
             .scrollDismissesKeyboard(.interactively)
             .refreshable {
-                guard let client = session.client, let workspace = session.workspace else { return }
-                await feed.refresh(client: client, workspaceID: workspace.id)
+                guard let connection = session.connection, let workspace = session.workspace else { return }
+                await feed.refresh(connection: connection, workspaceID: workspace.id)
             }
             .task {
                 while !Task.isCancelled {
@@ -283,8 +283,11 @@ public struct MeView: View {
     /// 读到但没有通道就说「连接已断开」。别让同一行一边写 Connecting、一边写 Connected。
     private func connectionStatus(_ route: Route) -> (detail: String, value: String?, tint: Color) {
         guard route.isHost else {
+            //: 直连服务器没有通道可探;任务列表每隔一会儿问它一次,问不通(列表标着「未连接」)时这里也不能再说「已连接」。
+            let reachable = feed.freshness.offlineSince == nil
             return (String(localized: "直连服务器", bundle: .module),
-                    String(localized: "已连接", bundle: .module), .green)
+                    reachable ? String(localized: "已连接", bundle: .module) : String(localized: "连接已断开", bundle: .module),
+                    reachable ? .green : .orange)
         }
         guard readVia else {
             return (String(localized: "正在建立通道", bundle: .module), nil, .orange)
@@ -428,7 +431,7 @@ public struct MeView: View {
             }
         } message: {
             if let cacheUsage {
-                Text("图片 \(Self.byteCount(cacheUsage.images))、视频和音频 \(Self.byteCount(cacheUsage.media))。清除后再看会重新下载。",
+                Text("图片 \(Self.byteCount(cacheUsage.images))、视频和音频 \(Self.byteCount(cacheUsage.media))、列表 \(Self.byteCount(cacheUsage.lists))。清除后再看会重新下载,断网时也看不到上次的列表。",
                      bundle: .module)
             }
         }
@@ -485,6 +488,7 @@ public struct MeView: View {
     private var taskSection: some View {
         VStack(alignment: .leading, spacing: Spacing.block) {
             MeSectionTitle("任务")
+            OfflineNotice(feed.freshness)
 
             //: 第一页还没到时搜索与筛选先占着位(不可点),数据到了任务列表原地换上、不被往下推。
             if !feed.loaded || !feed.jobs.isEmpty {
