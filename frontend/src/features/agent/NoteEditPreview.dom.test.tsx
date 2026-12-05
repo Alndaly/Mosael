@@ -24,7 +24,6 @@ function card(operations: unknown[]): Confirmation {
     session_id: "s1",
     tool: "edit_note",
     writes: ["notes"],
-    allow_tool: "edit_note",
     permission: "edit",
     summary: "修改笔记「周报」:替换 1 处、插入 1 处",
     headline: "修改笔记「周报」:替换 1 处、插入 1 处",

@@ -108,15 +108,13 @@ def create_agent_session(body: AgentSessionCreate, db: Tx, user: CurrentUser) ->
 
 @router.get("/agent/sessions", response_model=list[AgentSessionOut])
 def list_agent_sessions(
-    workspace_id: str, db: Tx, user: CurrentUser, home_kind: str = "", home_id: str = "",
+    workspace_id: str, db: DbSession, user: CurrentUser, home_kind: str = "", home_id: str = "",
     before: str = "", limit: int = agent_use_cases.SESSION_LIST_LIMIT,
 ) -> list[AgentSession]:
     """不带 `home_kind` 列全部(AI Studio);带了只列家在那里的(各处面板的「这里的对话」,ADR 0044 §2)。
 
     分页:`before` 传上一页最后一段的 `cursor`,一页 `limit` 条(最多 200);回来的不满一页就是到底了。"""
     home = places.checked(home_kind, home_id) if home_kind else None
-    #: 后端不一定重启过:线程/sidecar 先死时,读列表也要把那条 running 收尾,否则会话永远显示运行中。
-    host.recover_orphaned_agent_sessions(db)
     return agent_use_cases.list_sessions(db, user, workspace_id, home, before=before, limit=limit)
 
 
@@ -133,9 +131,7 @@ def _out(db: DbSession, user: CurrentUser, session: AgentSession) -> AgentSessio
 
 
 @router.get("/agent/sessions/{session_id}/messages", response_model=list[AgentMessageOut])
-def list_agent_messages(session_id: str, db: Tx, user: CurrentUser) -> list[AgentMessage]:
-    #: 先自愈再读:遗留的 streaming 草稿前端会整条跳过, reopen 后表现为一段不明所以的空隙。
-    host.recover_orphaned_agent_sessions(db)
+def list_agent_messages(session_id: str, db: DbSession, user: CurrentUser) -> list[AgentMessage]:
     return agent_use_cases.messages(db, user, session_id)
 
 
@@ -145,8 +141,7 @@ def list_agent_usage_events(session_id: str, db: DbSession, user: CurrentUser) -
 
 
 @router.get("/agent/sessions/{session_id}", response_model=AgentSessionOut)
-def get_agent_session(session_id: str, db: Tx, user: CurrentUser) -> AgentSessionOut:
-    host.recover_orphaned_agent_sessions(db)
+def get_agent_session(session_id: str, db: DbSession, user: CurrentUser) -> AgentSessionOut:
     session = _out(db, user, readable_session(db, user, session_id))
     out = AgentSessionOut.model_validate(session)
     context = host.session_context(db, session)

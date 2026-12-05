@@ -1460,14 +1460,18 @@ _RECOVERY_GRACE_SECONDS = 3
 
 
 def recover_orphaned_agent_sessions(db: Session) -> int:
-    """读写会话前自愈:没有活线程的 running 会话就地收尾,不等下一次进程启动。
+    """没有活线程的 running 会话就地收尾,不等下一次进程启动。由后台维护循环每一拍调一次(workers/scheduler.tick)。
 
     后端没重启、只是某一轮的 sidecar / 线程死了时,启动对账跑不到;会话就会一直显示
     「运行中」,而流式草稿因为 `streaming` 还挂着,前端整条跳过 ——  reopen 后只剩莫名其妙的空隙。
     只收**本进程调度器里已经不活跃、且已经过了起轮窗口**的会话,正在跑的那一轮不会被误伤。
+
+    **为什么在维护循环里,不在读会话的接口里。** 第一版挂在列表 / 详情 / 消息三个 GET 上:读接口变成写事务,
+    每次读都全局扫一遍;收尾的时机还取决于有没有人恰好去读。和任务租约过期(`expire_worker_leases`)
+    同一类事 —— 活性对账 —— 就放在同一拍里。
     """
     cutoff = now() - timedelta(seconds=_RECOVERY_GRACE_SECONDS)
-    #: 每次列会话、读会话之前都会跑这一句:收尾用不到 pi 的运行快照(可达数百 KB),不读它。
+    #: 收尾用不到 pi 的运行快照(可达数百 KB),不读它。
     stale = [
         session
         for session in db.scalars(
@@ -1489,7 +1493,7 @@ def recover_orphaned_agent_sessions(db: Session) -> int:
         )
         .values(status=card_expiry.EXPIRED, error=card_expiry.EXPIRY_BACKEND_RESTARTED, resolved_at=now())
     )
-    #: **不提交**:这是域函数。读路径的路由用 `Tx`,请求正常返回时统一提交。
+    #: **不提交**:这是域函数,由调用方(维护循环的那一拍)提交。
     return len(stale)
 
 

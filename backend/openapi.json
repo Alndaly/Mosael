@@ -36777,6 +36777,11 @@
             "type": "string",
             "title": "Name"
           },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": ""
+          },
           "summary": {
             "type": "string",
             "title": "Summary"
@@ -38166,11 +38171,6 @@
             "type": "object",
             "title": "Choices",
             "default": {}
-          },
-          "allow_tool": {
-            "type": "string",
-            "title": "Allow Tool",
-            "default": ""
           },
           "writes": {
             "items": {

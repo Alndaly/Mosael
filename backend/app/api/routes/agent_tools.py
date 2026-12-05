@@ -40,6 +40,7 @@ from app.domain.agent.tools.capabilities import (
 from app.domain.agent.tools.manifest import PLUGIN_TOOL_PREFIX, ToolSpec, agent_tool_specs
 from app.domain.agent.autopilot import session_for_token
 from app.domain.agent.confirmable.plugin_tools import exposed_tool
+from app.domain.agent.plugin_lookup import PluginLookupError, unknown_inputs
 from app.domain.agent.errors import ConfirmationError
 from app.domain.agent.proposals import propose
 from app.domain.agent.receipts import receipt_to_session
@@ -151,6 +152,11 @@ def _invoke_plugin_tool(
         # 连接被停用/撤权/凭据被清空、或者这个工具被取消暴露之后,模型手里还攥着上一轮的
         # 工具表。说清楚是哪一类问题,而不是一句"找不到"。
         raise HTTPException(status_code=404, detail=tr("routeErr_pluginToolUnavailable", name=name))
+    try:
+        # 认不得的入参名不悄悄丢掉 —— 丢了它就带着缺省值跑了另一件事。开不开卡都先过这一道。
+        unknown_inputs(match, dict(body.arguments))
+    except PluginLookupError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     workspace_id = workspace_id or _session_workspace(db, token)
     if needs_card(match["effects"]):
         if not workspace_id:
@@ -221,7 +227,7 @@ def get_agent_capability_inputs(
 @router.get("/agent/capabilities/{name}", response_model=ToolSpec)
 def get_agent_capability(name: str, db: DbSession, user: CurrentUser, token: PresentedToken) -> ToolSpec:
     """按精确名字取完整定义 —— 目录只给一句话,模型决定用它时才付 schema 的上下文成本。"""
-    spec = capability_spec(db, user.id, session_of_token(db, token), name)
+    spec = capability_spec(db, user, session_of_token(db, token), name)
     if spec is None:
         raise HTTPException(status_code=404, detail=_missing_tool_message(name))
     return spec

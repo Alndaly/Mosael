@@ -35,6 +35,8 @@ class CapabilityCard(BaseModel):
     """目录里的一行。完整 JSON Schema 只在按名取详情时给 —— 100 个工具的入参不能每轮都背。"""
 
     name: str
+    #: 给人看的名字(插件工具的 `label`);内置工具没有,空着。
+    title: str = ""
     summary: str
     source: str
     connection: str = ""
@@ -65,6 +67,7 @@ def _cards(db: Any, user_id: str | None, session: Any) -> tuple[list[CapabilityC
     cards = [
         CapabilityCard(
             name=spec.name,
+            title=spec.title,
             summary=_summary(spec.description),
             source="plugin" if spec.name.startswith(PLUGIN_TOOL_PREFIX) else "builtin",
             connection=_connection(spec),
@@ -94,8 +97,9 @@ def search_capabilities(
         if connection and connection.lower() not in f"{card.connection} {card.name}".lower():
             continue
         hint = next((words for prefix, words in _SEARCH_HINTS.items() if card.name.startswith(prefix)), "")
-        haystack = f"{card.name} {card.summary} {card.connection} {hint}".lower()
-        score = 2 * sum(word in card.name.lower() for word in words) + sum(word in haystack for word in words)
+        named = f"{card.name} {card.title}".lower()
+        haystack = f"{named} {card.summary} {card.connection} {hint}".lower()
+        score = 2 * sum(word in named for word in words) + sum(word in haystack for word in words)
         if words and score == 0:
             continue
         scored.append((score, card))
@@ -103,20 +107,27 @@ def search_capabilities(
     return [card for _, card in scored[: max(1, min(50, limit))]]
 
 
-def capability_spec(db: Any, user_id: str | None, session: Any, name: str) -> ToolSpec | None:
-    """按精确名字取完整定义(含被预算挡下的插件工具 / 桌面与浏览器工具)。"""
-    return next((spec for spec in _cards(db, user_id, session)[1] if spec.name == name), None)
+def capability_spec(db: Any, user: Any, session: Any, name: str) -> ToolSpec | None:
+    """按名字取完整定义(含被预算挡下的插件工具 / 桌面与浏览器工具)。
+
+    插件工具和 `capability_inputs` 一样认三种写法:完整名字、插件里的工具名(`list_workflows` 回的就是它)、工作流路径 ——
+    回的总是规范的那一份,sidecar 据此按完整名字去调。认不出的回 None。
+    """
+    specs = _cards(db, user.id if user is not None else None, session)[1]
+    exact = next((spec for spec in specs if spec.name == name), None)
+    if exact is not None or user is None:
+        return exact
+    try:
+        _tool, canonical = plugin_lookup.resolve(db, user, name, session.id if session is not None else "")
+    except plugin_lookup.PluginLookupError:
+        return None
+    return next((spec for spec in specs if spec.name == canonical), None)
 
 
 def capability_inputs(
     db: Any, user: Any, session: Any, name: str, *, input_name: str = "", query: str = ""
 ) -> dict[str, Any]:
     """插件工具的完整说明 / 全部入参 / 某一格的可选值 —— 目录按名取详情之外的深一层。"""
-    return plugin_lookup.lookup(
-        db,
-        user,
-        query=query,
-        tool=name,
-        input=input_name,
-        session_id=session.id if session is not None else "",
+    return plugin_lookup.tool_details(
+        db, user, name, input=input_name, query=query, session_id=session.id if session is not None else ""
     )

@@ -784,7 +784,7 @@ ADR 0042 第三步。智能体现在能把开的事做完:缺的模型搜出来�
 - `comfy_canvas_run` 跑**画布上那张存过的工作流**(含没存的改动),走工作台本来「运行」那条路(`runControls` 前 → `export` → `run_canvas` →
   `runControls` 后),要确认卡。**从没存过的工作流没有路径,会被拒** —— 存盘仍是用户在 ComfyUI 里的事。交回 `job_id`、`generation_id`、
   `workflow`、`kind`;**`prompt_id` 不在这一步,要用时从 `get_job` 拿**;失败时也带 `job_id`, `comfy_check` 能把报错拆到节点。
-  别的存着的工作流照旧走它自己的工具或 `run_plugin_tool`。
+  别的存着的工作流照旧走它自己的工具或 `run_capability`。
 - 下载、装包、跑**都不会悄悄重试**。每样都要过确认卡;被拒或失败就照原因说,不原样再发、不绕开。
 - `comfy_*` 工具的 `instance_id` 在只有一条正常连接时都可以不写。
 

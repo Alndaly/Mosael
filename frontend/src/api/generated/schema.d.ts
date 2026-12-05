@@ -13312,6 +13312,11 @@ export interface components {
         CapabilityCard: {
             /** Name */
             name: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
             /** Summary */
             summary: string;
             /** Source */
@@ -13941,11 +13946,6 @@ export interface components {
             choices: {
                 [key: string]: boolean;
             };
-            /**
-             * Allow Tool
-             * @default
-             */
-            allow_tool: string;
             /**
              * Writes
              * @default []

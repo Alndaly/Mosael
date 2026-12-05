@@ -17,7 +17,6 @@ import { Truncate } from "@/components/ui/truncate";
 import { Hint } from "@/components/ui/tooltip";
 import { AGENT_ROW_BODY_CLASS, AGENT_ROW_CLASS, AGENT_ROW_ICON_CLASS, AGENT_ROW_TEXT_CLASS, AGENT_TEXT_BLOCK_CLASS, AGENT_TURN_BLOCKS_CLASS } from "@/features/agent/agentRow";
 import { decodeByteFallback } from "@/features/agent/byteFallback";
-import { stripDsml } from "@/features/agent/dsml";
 import { NOISE_KEYS } from "@/features/agent/machineFields";
 import { gotoSettings } from "@/lib/deepLink";
 import { useJob } from "@/lib/useJob";
@@ -889,8 +888,8 @@ function TurnBlockView({ block, index }: { block: TurnBlock; index: number }) {
     return <ThinkingBlock text={block.text} done={block.done} durationSeconds={block.duration_seconds} />;
   }
   // 补上和标记行同一份上下内缩(见 AGENT_TEXT_BLOCK_CLASS):不然"一个空行"会有三种宽度。
-  const text = stripDsml(decodeByteFallback(block.text));
-  return text ? (
+  const text = decodeByteFallback(block.text);
+  return text.trim() ? (
     <div className={AGENT_TEXT_BLOCK_CLASS}>
       <AgentMarkdown>{text}</AgentMarkdown>
     </div>

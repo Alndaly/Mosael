@@ -12,6 +12,7 @@ from app.core.db import SessionLocal
 from app.db.models import ScheduledTask, now
 from app.core.unit_of_work import unit_of_work
 from app.domain import deployment
+from app.domain.agent.host import recover_orphaned_agent_sessions
 from app.domain.jobs import expire_worker_leases
 from app.domain.jobs.retention import (
     DELETE_JOBS_BATCH,
@@ -124,6 +125,10 @@ def tick(db: Session) -> list[str]:
     这里是入口:领域函数不提交,每一步在这里提交 —— 一个任务触发失败回滚时,不带走前面已经做完的。
     """
     expire_worker_leases(db)
+    #: 同一类活性对账:没有活线程却还标着 running 的对话收尾(见 domain/agent/host)。和下面的活儿同一个提交。
+    recovered = recover_orphaned_agent_sessions(db)
+    if recovered:
+        logger.info("Agent sessions left running without a live turn: %d", recovered)
     sync_run_states(db)
     #: 工作流「等人确认」到点的那些(见 domain/workflows/approvals.expire_due):**和别的活儿同一个
     #: 提交**。它自己会唤醒到点的运行(wake 登记在提交之后),所以这一笔提交必须在它之后。

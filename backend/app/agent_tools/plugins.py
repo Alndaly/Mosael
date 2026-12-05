@@ -1,4 +1,7 @@
-"""插件工具与 ComfyUI 工作台(ADR 0042)的 comfy_* 工具。
+"""ComfyUI 工作台(ADR 0042)的 comfy_* 工具。
+
+插件工具本身不在这里登记:它们以 `plugin__<连接>__<工具>` 进智能体工具表(见 domain/agent/tools/manifest),
+这一轮没进表的经能力目录(ADR 0119)搜到再调。
 
 从仓库根的 mcp_server.py 按工具族拆出来(架构体检第 8 条)。登记、调用身份、领域用例的调用方式见 ./registry。
 """
@@ -16,41 +19,7 @@ from app.agent_tools.registry import (
     tool,
     use_case,
 )
-from app.domain.agent import plugin_lookup
 from app.domain.workbench import agent as workbench_agent
-
-# ---------- 这一轮工具表里没有的插件工具(ADR 0044 修订 2026-10-08,见 domain/agent/plugin_lookup) ----------
-#
-# 每一轮只发用得上的插件工具的完整定义(工作台里画布上那张工作流、这段对话调过的、点过名的;通用插件工具只发调过的)。别的经这两个:
-# 找 / 看完整说明和全部入参 / 看某个下拉的可选值,和调一次。只在这一处这一轮发的那几份里找(工作台里是 ComfyUI 的,别处是通用插件的)。
-# 这一轮一个没发的都没有时,这两个也不发(tool_manifest.ON_DEMAND_TOOLS)。
-
-
-@tool(effect="reads")
-def plugin_tools(query: str = "", tool: str = "", input: str = "") -> dict[str, Any]:  # noqa: A002
-    """Read-only: plugin tools not in your list this turn. No `tool`: find them by `query` words. With `tool` (its
-    name, or a saved workflow's path): its full description and inputs (`query` filters them). With `input` too: that
-    input's options (`query` filters them)."""
-
-    return use_case(plugin_lookup.lookup, query, tool, input, SESSION_ID.get())
-
-
-@tool(effect="confirms")
-def run_plugin_tool(tool: str, arguments: dict[str, Any] | None = None, workspace_id: str = "") -> dict[str, Any]:
-    """Confirmation required: call a plugin tool not in your list this turn (`tool` as in plugin_tools; `arguments`:
-    its inputs). Same card and result as calling it directly."""
-
-    name = use_case(plugin_lookup.resolve_name, tool, SESSION_ID.get())
-    confirmation = open_card(
-        {
-            "workspace_id": workspace_id or default_workspace_id(),
-            "tool": "run_plugin_tool",
-            "requested_by": REQUESTED_BY.get(),
-            "payload": {"tool": name, "arguments": dict(arguments or {})},
-        },
-    )
-    return confirmation_reply(confirmation)
-
 
 # ---------- ComfyUI 工作台里的智能体(ADR 0042:读和诊断、改和新建、补全和试跑) ----------
 #

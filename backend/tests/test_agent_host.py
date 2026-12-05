@@ -482,8 +482,9 @@ def test_reconcile_orphaned_agent_sessions() -> None:
         db.commit()  # 测试是入口:重启收尾不提交(见 domain/restart.settle_previous_run)
 
 
-def test_reading_a_stale_streaming_draft_finalizes_it_without_a_restart() -> None:
-    """侧car/线程死了但后端没重启:读会话时就地收尾,不能让 streaming 草稿在前端变成一段空隙。"""
+def test_maintenance_tick_finalizes_a_stale_streaming_draft_without_a_restart() -> None:
+    """sidecar / 线程死了但后端没重启:维护循环的下一拍就地收尾,不能让 streaming 草稿在前端变成一段空隙。
+    读会话的接口本身不写库 —— 收尾之前读到的仍是 running。"""
     from datetime import timedelta
 
     from app.core.db import SessionLocal
@@ -507,6 +508,12 @@ def test_reading_a_stale_streaming_draft_finalizes_it_without_a_restart() -> Non
         db.add(draft)
         db.commit()
         draft_id = draft.id
+
+    assert client.get(f"/api/agent/sessions/{session['id']}").json()["status"] == "running", "读接口不收尾"
+    from app.workers.scheduler import tick
+
+    with SessionLocal() as db:
+        tick(db)
 
     messages = client.get(f"/api/agent/sessions/{session['id']}/messages")
     assert messages.status_code == 200

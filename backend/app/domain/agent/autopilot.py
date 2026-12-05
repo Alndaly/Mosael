@@ -18,7 +18,7 @@ from app.domain.agent import judge as judge_module, rules, confirmations
 from app.domain.permissions import PermissionDenied, ensure_workspace_role, workspace_role
 from app.domain.roles import role_at_least
 from app.core.db import SessionLocal
-from app.domain.agent.confirmable.registry import allowance_name, tool_spec
+from app.domain.agent.confirmable.registry import tool_spec
 
 """自动放行:一张新开的确认卡该不该不问用户就执行。
 
@@ -118,9 +118,7 @@ def decide(db: Session, user: User, confirmation: ToolConfirmation) -> Decision:
         return Decision(approve=False, detail={"reason": "mode-set-by-someone-else"})
 
     permission = confirmation.permission
-    # 记在哪个工具名下由卡说了算(替别的工具开卡的 run_plugin_tool 记在它替调的那个名下,见 ConfirmableTool.allowance_tool)。
-    allowed_as = allowance_name(confirmation.tool, confirmation.payload)
-    allowed_up_to = session_allowance(session, allowed_as)
+    allowed_up_to = session_allowance(session, confirmation.tool)
     if allowed_up_to and _within(permission, allowed_up_to):
         # 用户在一张读过的卡上点了「本会话始终允许」—— 逐个工具、他自己点的,和模式放行是两回事,
         # 所以留痕也分开记。只放行**不高于他当时那一档**的卡(见 SESSION_ALLOWABLE)。
@@ -134,7 +132,7 @@ def decide(db: Session, user: User, confirmation: ToolConfirmation) -> Decision:
                 return Decision(
                     approve=False,
                     detail={
-                        "tool": allowed_as,
+                        "tool": confirmation.tool,
                         "permission": permission,
                         "allowed_up_to": allowed_up_to,
                         "reason": "cost-run-limit",
@@ -146,7 +144,7 @@ def decide(db: Session, user: User, confirmation: ToolConfirmation) -> Decision:
                 approve=True,
                 mode="session-allow",
                 detail={
-                    "tool": allowed_as,
+                    "tool": confirmation.tool,
                     "permission": permission,
                     "allowed_up_to": allowed_up_to,
                     "used": used,
@@ -156,7 +154,7 @@ def decide(db: Session, user: User, confirmation: ToolConfirmation) -> Decision:
         return Decision(
             approve=True,
             mode="session-allow",
-            detail={"tool": allowed_as, "permission": permission, "allowed_up_to": allowed_up_to},
+            detail={"tool": confirmation.tool, "permission": permission, "allowed_up_to": allowed_up_to},
         )
 
     mode = session.permission_mode

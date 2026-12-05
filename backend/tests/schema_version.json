@@ -1,8 +1,8 @@
 {
-  "version": 54,
+  "version": 55,
   "steps": [
+    "migrate-agent-history-drops-dsml-markup",
     "migrate-agent-questions-feishu-message-id",
-    "migrate-agent-sessions-plan-id",
     "migrate-agent-sessions-working-set",
     "migrate-agent-voice-prefs-store-a-voice-ref",
     "migrate-assets-content-hash",
@@ -15,6 +15,7 @@
     "migrate-dub-lines-use-the-voice-ref-identity",
     "migrate-jobs-list-recent-index",
     "migrate-publish-tasks-get-content-shape",
+    "migrate-run-plugin-tool-cards-name-their-tool",
     "migrate-shot-angle-replaces-camera-angle",
     "migrate-speech-records-store-a-voice-ref",
     "migrate-subtitle-style-becomes-text-look",

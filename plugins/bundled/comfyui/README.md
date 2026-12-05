@@ -1030,7 +1030,7 @@ custom node pack and restart ComfyUI, and run a workflow — including the one o
   (`runControls` before → `export` → `run_canvas` → `runControls` after), behind a confirmation card. A workflow that has never been
   saved has no path and is refused — saving stays the user's job in ComfyUI. It returns `job_id`, `generation_id`, `workflow` and
   `kind`; `prompt_id` is not part of that answer and comes from `get_job`. A failure is handed back with `job_id` so `comfy_check` can
-  split the error onto nodes. Saved workflows elsewhere still run through their own workflow tool or `run_plugin_tool`.
+  split the error onto nodes. Saved workflows elsewhere still run through their own workflow tool or `run_capability`.
 - Downloads, installs and runs are **never silently retried**. Each needs its card, and a refusal or failure is reported with its
   reason instead of being re-sent or worked around.
 

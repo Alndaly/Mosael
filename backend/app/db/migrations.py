@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 from sqlalchemy import inspect, text
@@ -97,21 +98,6 @@ def _migrate_agent_questions_feishu_message_id() -> None:
         return
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE agent_questions ADD COLUMN feishu_message_id VARCHAR(128)"))
-
-
-def _migrate_agent_sessions_plan_id() -> None:
-    """agent_sessions 新增 plan_id:当前计划的稳定身份。
-
-    没有它时,计划历史只能按步骤文字的重合度猜「这是不是同一份」;模型换一种措辞就裂成两份。
-    老会话留空,下一次 update_plan 生成。
-    """
-    inspector = inspect(engine)
-    if "agent_sessions" not in set(inspector.get_table_names()):
-        return
-    if "plan_id" in {column["name"] for column in inspector.get_columns("agent_sessions")}:
-        return
-    with engine.begin() as conn:
-        conn.execute(text("ALTER TABLE agent_sessions ADD COLUMN plan_id VARCHAR(64)"))
 
 
 def _migrate_agent_sessions_working_set() -> None:
@@ -1102,6 +1088,115 @@ def _migrate_subtitle_style_becomes_text_look() -> None:
                              {"value": json.dumps(payload, ensure_ascii=False), "id": row_id})
 
 
+#: DeepSeek 偶发把工具调用写成正文里的 DSML 标记(`<｜｜​DSML｜｜ calls>…`)。2.13.0 起 sidecar 在流里把它们还原成真正的
+#: 工具调用(agent-sidecar/src/dsml.ts),之前那几轮的标记原样落了库。这三条正则只给下面那条迁移用。
+_DSML_BAR = "[｜|]"
+_DSML_GAP = "[\\s​]*"
+_DSML_OPEN = f"<{_DSML_GAP}{_DSML_BAR}{_DSML_GAP}{_DSML_BAR}?{_DSML_GAP}DSML"
+_DSML_INVOKE = re.compile(f"{_DSML_OPEN}[^>]*?invoke[^>]*>[\\s\\S]*?</[^>]*DSML[^>]*?invoke{_DSML_GAP}>", re.IGNORECASE)
+_DSML_BLOCK = re.compile(
+    f"{_DSML_OPEN}[^>]*?(?:tool_calls|calls|function_calls){_DSML_GAP}>[\\s\\S]*?"
+    f"</[^>]*DSML[^>]*?(?:tool_calls|calls|function_calls){_DSML_GAP}>",
+    re.IGNORECASE,
+)
+_DSML_TAG = re.compile(r"<[^>]*DSML[^>]*>", re.IGNORECASE)
+#: 被打断的草稿留下的半截开头(没有 `>` 就到了行尾)。
+_DSML_UNCLOSED = re.compile(f"{_DSML_OPEN}[^>\\n]*$", re.IGNORECASE | re.MULTILINE)
+
+
+def _without_dsml(text: str) -> str:
+    """扣掉完整的调用块、孤立的标记、半截的开头和由此多出来的空行;没有标记的原样返回(不动别的空白)。"""
+    if "dsml" not in text.lower():
+        return text
+    cleaned = _DSML_UNCLOSED.sub("", _DSML_TAG.sub("", _DSML_BLOCK.sub("", _DSML_INVOKE.sub("", text))))
+    return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+
+
+def _strip_dsml_parts(parts: Any, *, kind: str) -> bool:
+    """一串内容块里 `type == kind` 的那些的 `text` 原地清掉 DSML;改了回 True。"""
+    changed = False
+    for part in parts if isinstance(parts, list) else []:
+        if isinstance(part, dict) and part.get("type") == kind and isinstance(part.get("text"), str):
+            cleaned = _without_dsml(part["text"])
+            if cleaned != part["text"]:
+                part["text"] = cleaned
+                changed = True
+    return changed
+
+
+def _migrate_agent_history_drops_dsml_markup() -> None:
+    """已经落库的助手回复里扣掉 DSML 标记:正文、时间线的文字块、pi 的运行快照(下一轮会原样发回给模型)。
+
+    只动**助手**写的:用户自己贴进来的那段(抱怨模型乱码时)是他说的话,不改。此前前端和 iOS 各在展示时扣一遍,
+    这条迁移跑过之后那两处兜底删掉 —— 新轮次 sidecar 不会再让标记落库。幂等。
+    """
+    with engine.begin() as conn:
+        tables = {row[0] for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))}
+        if "agent_messages" in tables:
+            for row_id, content, raw in conn.execute(text(
+                "SELECT id, content, payload FROM agent_messages "
+                "WHERE role = 'assistant' AND (content LIKE '%DSML%' OR CAST(payload AS TEXT) LIKE '%DSML%')"
+            )).fetchall():
+                payload = _json_value(raw)
+                timeline = payload.get("timeline") if isinstance(payload, dict) else None
+                payload_changed = _strip_dsml_parts(timeline, kind="text")
+                cleaned = _without_dsml(content or "")
+                if cleaned != (content or "") or payload_changed:
+                    conn.execute(
+                        text("UPDATE agent_messages SET content = :content, payload = :payload WHERE id = :id"),
+                        {"content": cleaned, "id": row_id,
+                         "payload": json.dumps(payload, ensure_ascii=False) if payload_changed else raw},
+                    )
+        if "agent_sessions" in tables and "adapter_state" in _columns(conn, "agent_sessions"):
+            for row_id, raw in conn.execute(text(
+                "SELECT id, adapter_state FROM agent_sessions WHERE CAST(adapter_state AS TEXT) LIKE '%DSML%'"
+            )).fetchall():
+                state = _json_value(raw)
+                messages = state if isinstance(state, list) else []
+                changed = [
+                    _strip_dsml_parts(message.get("content"), kind="text")
+                    for message in messages
+                    if isinstance(message, dict) and message.get("role") == "assistant"
+                ]
+                if any(changed):
+                    conn.execute(text("UPDATE agent_sessions SET adapter_state = :state WHERE id = :id"),
+                                 {"state": json.dumps(state, ensure_ascii=False), "id": row_id})
+
+
+#: 3.0 的能力目录(ADR 0119)取代了这两个元工具;它们从工具登记、确认卡登记和会话白名单里一并退场。
+_RETIRED_META_TOOLS = ("plugin_tools", "run_plugin_tool")
+
+
+def _migrate_run_plugin_tool_cards_name_their_tool() -> None:
+    """`run_plugin_tool` 替别的插件工具开的卡,改写成**以那个插件工具命名**的卡 —— 载荷本来就是那张卡的形状,只多一个
+    `tool` 键指着它。会话白名单里残留的两个元工具名一并去掉(批准时记的本来就是插件工具名)。幂等。"""
+    with engine.begin() as conn:
+        tables = {row[0] for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))}
+        if "tool_confirmations" in tables:
+            for row_id, raw in conn.execute(text(
+                "SELECT id, payload FROM tool_confirmations WHERE tool = 'run_plugin_tool'"
+            )).fetchall():
+                payload = _json_value(raw)
+                name = payload.pop("tool", "") if isinstance(payload, dict) else ""
+                if not isinstance(name, str) or not name.startswith("plugin__"):
+                    continue
+                conn.execute(text("UPDATE tool_confirmations SET tool = :tool, payload = :payload WHERE id = :id"),
+                             {"tool": name, "payload": json.dumps(payload, ensure_ascii=False), "id": row_id})
+        if "agent_sessions" in tables and "auto_allow_tools" in _columns(conn, "agent_sessions"):
+            for row_id, raw in conn.execute(text(
+                "SELECT id, auto_allow_tools FROM agent_sessions "
+                "WHERE auto_allow_tools LIKE '%plugin_tools%' OR auto_allow_tools LIKE '%run_plugin_tool%'"
+            )).fetchall():
+                entries = _json_value(raw)
+                if not isinstance(entries, list):
+                    continue
+                kept = [entry for entry in entries
+                        if not (isinstance(entry, dict) and entry.get("tool") in _RETIRED_META_TOOLS)]
+                if len(kept) != len(entries):
+                    conn.execute(text("UPDATE agent_sessions SET auto_allow_tools = :value WHERE id = :id"),
+                                 {"value": json.dumps(kept, ensure_ascii=False), "id": row_id})
+
+
 def _steps(phase: MigrationPhase, *operations: Any) -> tuple[MigrationStep, ...]:
     """Give private Python operations stable, log-friendly migration identities.
 
@@ -1138,7 +1233,6 @@ def migration_plan() -> MigrationPlan:
         *_steps(
             MigrationPhase.BEFORE_SCHEMA,
             _migrate_agent_sessions_working_set,
-            _migrate_agent_sessions_plan_id,
             _migrate_update_feed_url,
             _migrate_publish_tasks_get_content_shape,
             _migrate_workflow_publish_nodes_get_content_kind,
@@ -1182,6 +1276,10 @@ def migration_plan() -> MigrationPlan:
             _migrate_clip_filter_becomes_look,
             # ADR 0117 §3:字幕样式换成 TextLook + 锚点。
             _migrate_subtitle_style_becomes_text_look,
+            # 2.13.0:历史助手回复里的 DSML 标记(新轮次由 sidecar 在流里还原)。
+            _migrate_agent_history_drops_dsml_markup,
+            # ADR 0119:能力目录取代 plugin_tools / run_plugin_tool。
+            _migrate_run_plugin_tool_cards_name_their_tool,
         ),
         *_recurring(
             MigrationPhase.AFTER_SCHEMA,

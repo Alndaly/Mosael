@@ -41,9 +41,6 @@ const TOOL_CALL_TIMEOUT_MS = 180_000;
 /** 这些工具不进主工具表;由 capability_search 找到、run_capability 执行。 */
 const ON_DEMAND_PREFIXES = ["computer_", "browser_"];
 
-/** 旧的后端元工具:能力目录已经接管「搜 + 调」,不再把它们发给模型。 */
-const LEGACY_META_TOOLS = new Set(["plugin_tools", "run_plugin_tool"]);
-
 /**
  * 一张卡最多等多久(人走开了,这一轮不能无限期挂着)。
  *
@@ -460,7 +457,7 @@ export async function buildAllTools(
   }
 
   const tools: AgentTool[] = specs
-    .filter((spec) => Boolean(spec?.name) && !onDemand(spec.name) && !LEGACY_META_TOOLS.has(spec.name))
+    .filter((spec) => Boolean(spec?.name) && !onDemand(spec.name))
     .map((spec) => ({
       name: spec.name,
       label: TOOL_LABELS[spec.name] ?? spec.name,

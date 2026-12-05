@@ -11,9 +11,8 @@
 卡以具体的工具名开(而不是一个统称的「运行插件工具」),「本会话始终允许」于是按工具记 ——
 允许了一次 Manim 渲染,不等于允许往云盘传文件。这一族名字由 registry.confirmable_family 认领。
 
-这一轮工具表里没有的插件工具(ADR 0044 修订 2026-10-08,见 agent.plugin_lookup)经 `run_plugin_tool` 调:它开自己那一张卡
-(每个开卡的工具一条登记),卡上的说明、问人的那一档、开卡校验、批准后的执行都委托给那个工具自己的这一套;「本会话始终允许」
-记在**那个工具**名下(`allowance_tool`)—— 点了只放行同一个,而且和直接调它共用同一条。
+这一轮工具表里没有的插件工具经能力目录(ADR 0119)搜到之后,也是**按它自己的名字**直接调 —— 同一张卡、同一条
+「本会话始终允许」,没有替别的工具开卡的中间人。
 
 用户自己在插件页点「试一下」、工作流里的插件节点、画板上自己点运行,都不经这里:那是人点的。
 """
@@ -26,7 +25,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.i18n import fragment
-from app.domain.agent.confirmable.registry import CardRequest, ConfirmableTool, Summary, confirmable_family, confirmable_tool
+from app.domain.agent.confirmable.registry import CardRequest, ConfirmableTool, Summary, confirmable_family
 from app.domain.agent.errors import ConfirmationError
 from app.domain.agent.tools.manifest import PLUGIN_TOOL_PREFIX, agent_tool_name
 from app.domain.effects import needs_card, permission_for, warning_key
@@ -97,8 +96,9 @@ def _bind(name: str) -> ConfirmableTool:
         if not isinstance(arguments, dict):
             raise ConfirmationError("confirmErr_pluginToolBadInput", name=tool["label"], detail="arguments")
         try:
+            unknown_inputs(tool, arguments)
             check_required_input(tool, coerce(tool, arguments))
-        except (PluginRuntimeError, PluginDomainError) as exc:
+        except (PluginLookupError, PluginRuntimeError, PluginDomainError) as exc:
             raise ConfirmationError("confirmErr_pluginToolBadInput", name=tool["label"], detail=str(exc)) from exc
         payload.clear()
         payload.update({
@@ -183,55 +183,4 @@ def _run(db: Session, name: str, payload: dict[str, Any], workspace_id: str, act
     return output if isinstance(output, dict) else {"output": output}
 
 
-def _on_behalf_validate(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:
-    """`run_plugin_tool` 的卡:`tool` 是它替调的那个插件工具的展开名(工具层开卡前已在这一处够得着的里认出)。入参名都得是
-    它认得的,再走**那个工具自己的**开卡校验;卡上记着它的展开名。"""
-
-    name = str(payload.get("tool") or "")
-    tool = exposed_tool(db, name, actor) if name.startswith(PLUGIN_TOOL_PREFIX) else None
-    if tool is None:
-        raise ConfirmationError("confirmErr_pluginToolUnavailable", name=name)
-    arguments = payload.get("arguments")
-    arguments = {} if arguments is None else arguments
-    if not isinstance(arguments, dict):
-        raise ConfirmationError("confirmErr_pluginToolBadInput", name=tool["label"], detail="arguments")
-    try:
-        unknown_inputs(tool, arguments)
-    except PluginLookupError as exc:
-        raise ConfirmationError("confirmErr_pluginToolBadInput", name=tool["label"], detail=str(exc)) from exc
-    call: dict[str, Any] = {"arguments": arguments}
-    _bind(name).validate(db, workspace_id, call, actor)
-    payload.clear()
-    payload.update({**call, "tool": name})
-
-
-def _on_behalf_execute(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
-    payload = dict(confirmation.payload or {})
-    return _run(db, str(payload.get("tool") or ""), payload, confirmation.workspace_id, actor)
-
-
 confirmable_family(PLUGIN_TOOL_PREFIX, _bind)
-
-class RunPluginToolRequest(CardRequest):
-    """`run_plugin_tool` 这张卡收的参数(和工具那侧拼的一致,见 tests/test_card_requests)。"""
-
-    tool: str
-    arguments: dict[str, Any] = {}
-
-
-#: 调一个这一轮工具表里没有的插件工具(见模块说明)。卡上的话、档位、要不要问人都按 payload 里那个工具的事实算 —— 和以它
-#: 命名的卡同一套函数;「本会话始终允许」记在它名下。
-confirmable_tool(ConfirmableTool(
-    name="run_plugin_tool",
-    request=RunPluginToolRequest,
-    permission="edit",
-    cost="none",
-    #: 插件交出的文件收进这个工作区的素材库
-    writes=("assets",),
-    summarize=_summarize,
-    execute=_on_behalf_execute,
-    validate=_on_behalf_validate,
-    escalate=_escalate,
-    needs_card=_needs_card,
-    allowance_tool=lambda payload: str(payload.get("tool") or ""),
-))

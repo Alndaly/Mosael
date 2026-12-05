@@ -48,8 +48,8 @@ tests/comfyui_big_catalog 那台:十几张工作流、几百项的下拉、一�
 
 维护者还开着一个 3D 软件的 MCP 连接(27 个工具,约 3.1 万字符)、一个出讲解视频的、一个代码动画的 —— 它们每一处都全发,工作台
 以外六处每轮约 4.99 万 token,工作台约 4.61 万。这里接的是 tests/general_plugins 那三个(形状照真的造,名字和内容是编的)。
-通用插件工具跟着地方走(工作台以外),而且只发这段对话调过的;别的经 `plugin_tools` / `run_plugin_tool` 够得着,这两个只在
-这一轮真有没发的插件工具时才发。
+通用插件工具跟着地方走(工作台以外),而且只发这段对话调过的;别的留在能力目录里(ADR 0119),经 sidecar 的
+`capability_search` / `run_capability` 够得着 —— 那两个入口由 sidecar 自己发,不在这份清单里。
 """
 
 from __future__ import annotations
@@ -81,8 +81,6 @@ PACKAGE = "dev.mosael.comfyui"
 COMFY_TOOLS = {"comfy_canvas_read", "comfy_locate", "comfy_check", "comfy_templates", "comfy_template", "comfy_node_types",
                "comfy_node_packs", "comfy_node_pack_search", "comfy_node_pack_info", "comfy_canvas_edit", "comfy_canvas_new",
                "comfy_model_search", "comfy_model_resolve", "comfy_model_download", "comfy_node_pack_install", "comfy_canvas_run"}
-#: 这一轮没发的插件工具经它们够得着;一个没发的都没有就不发。
-ON_DEMAND = {"plugin_tools", "run_plugin_tool"}
 #: 改 Mosael 自家画布的那一份里的几样(不必列全:在且只在工作台以外)。
 CANVAS_TOOLS = {"edit_board", "edit_scene", "edit_workflow", "blender_execute"}
 PLACES = ("studio", "project", "note", "board", "workflow", "scene", "comfyui")
@@ -270,7 +268,7 @@ def test_能力目录里没进工具表的插件工具仍然搜得到_也拿得�
 
 
 def test_一个连接报一百个工具时_本轮只暴露预算内的几个() -> None:
-    """预算之外的不是丢掉:目录里仍在,并计入未暴露;工具表最多 `MAX_EXPOSED_PLUGIN_TOOLS` 个。"""
+    """预算之外的不是丢掉:目录里仍在;工具表最多 `MAX_EXPOSED_PLUGIN_TOOLS` 个。"""
     from app.domain.agent.tools import manifest
 
     def many(_db, _user_id, _kits):
@@ -278,6 +276,7 @@ def test_一个连接报一百个工具时_本轮只暴露预算内的几个() -
             (
                 {
                     "name": f"tool_{index:03d}",
+                    "label": f"工具 {index:03d}",
                     "instance_id": "instance-1",
                     "instance_name": "百工具连接",
                     "description": "一段工具说明",
@@ -295,9 +294,9 @@ def test_一个连接报一百个工具时_本轮只暴露预算内的几个() -
     manifest.agent_plugin_tools = many
     try:
         names = frozenset(manifest.agent_tool_name("instance-1", f"tool_{index:03d}") for index in range(100))
-        plugin = manifest._plugin_tools(None, None, frozenset({"plugins"}), manifest.Turn(place=None, called=names, said=""))
-        assert len(plugin.specs) == manifest.MAX_EXPOSED_PLUGIN_TOOLS
-        assert sum(plugin.unlisted.values()) == 100 - manifest.MAX_EXPOSED_PLUGIN_TOOLS
+        exposed = manifest._plugin_tools(None, None, frozenset({"plugins"}), manifest.Turn(place=None, called=names, said=""))
+        assert len(exposed) == manifest.MAX_EXPOSED_PLUGIN_TOOLS
+        assert len(manifest._plugin_tools(None, None, frozenset({"plugins"}), None)) == 100, "目录那一份一个不少"
     finally:
         manifest.agent_plugin_tools = original
 
@@ -311,7 +310,7 @@ def test_comfy_工具在且只在工作台_画布那一份在且只在工作台�
         assert CANVAS_TOOLS <= tools and not tools & COMFY_TOOLS
     assert "edit_timeline" in tools, "时间线编辑跟着 sequence_id 走,哪一处都要有"
     assert {"list_assets", "update_plan", "remember"} <= tools, "通用的哪儿都发"
-    assert ON_DEMAND <= tools, "工作台里有没发的工作流工具、别处有没发的通用插件工具:够得着它们的路要在"
+    assert not tools & {"plugin_tools", "run_plugin_tool"}, "能力目录取代了旧的两个元工具(ADR 0119)"
 
 
 @pytest.mark.parametrize("kind", PLACES)
@@ -319,11 +318,11 @@ def test_通用插件工具_一段新对话里哪一处都不发完整定义_工
     client, session = everywhere["client"], everywhere["sessions"][kind]
     specs = _turn_specs(client, session)
     assert not {one["name"] for one in specs} & everywhere["general"]
-    note = next(one for one in specs if one["name"] == "plugin_tools")["description"]
+    catalog = _turn_card_names(client, session)
     if kind == "comfyui":
-        assert "3D 软件(测试)" not in note, "工作台里不是它们的地方"
+        assert not catalog & everywhere["general"], "工作台里不是它们的地方:目录里也没有"
     else:
-        assert all(f"{plugin['name']} ({len(plugin['tools']['declare'])})" in note for plugin in general_plugins.ALL), note
+        assert everywhere["general"] <= catalog, "没发完整定义的,目录里搜得到"
 
 
 def test_从AI_STUDIO继续工作流对话_仍带工作台工具_and_general_plugins_不丢(everywhere) -> None:
@@ -334,7 +333,6 @@ def test_从AI_STUDIO继续工作流对话_仍带工作台工具_and_general_plu
     assert COMFY_TOOLS <= tools, "工作流对话在 AI Studio 继续时，ComfyUI 工具不能消失"
     assert any(name.endswith("__list_models") for name in tools), "ComfyUI 连接自己的 list_models 必须够得着"
     assert CANVAS_TOOLS <= tools, "AI Studio 自己的画布工具照常在"
-    assert ON_DEMAND <= tools
 
 
 def test_从AI_STUDIO继续工作流对话_固定开销仍不超过回退窗口六成(everywhere) -> None:

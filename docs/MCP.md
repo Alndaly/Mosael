@@ -13,7 +13,7 @@
 
 <!-- BEGIN generated: tools -->
 
-共 **187** 个工具,其中 **66** 个走确认卡、**1** 个停下来等用户作答。
+共 **185** 个工具,其中 **65** 个走确认卡、**1** 个停下来等用户作答。
 
 | 工具 | 门控 | 说明 |
 | --- | --- | --- |
@@ -169,7 +169,6 @@
 | `listen_to_audio` | 直接执行 | Read-only: LISTEN to 1–4 audio or video assets (a video's soundtrack) — free, local, a few seconds. |
 | `notify_agent_session` | 直接执行 | Runs directly: send a message to ANOTHER agent session (@-mention style). |
 | `notify_workspace` | 直接执行 | Runs directly: push an in-app notification to the workspace members. |
-| `plugin_tools` | 直接执行 | Read-only: plugin tools not in your list this turn. No `tool`: find them by `query` words. With `tool` (its |
 | `publish_asset` | 确认卡 | Confirmation required: publish an asset to a platform with a logged-in account. |
 | `read_document` | 直接执行 | Read-only: read an imported DOCUMENT asset (PDF, Word, PowerPoint, Excel, CSV, Markdown, text, web page, EPUB). |
 | `read_note` | 直接执行 | Read a note with its source references and immutable revision. Cite citation_url after |
@@ -181,7 +180,6 @@
 | `run_board_item` | 确认卡 | Run an ABILITY of a content item on a creative board (or its slot generator / 3D render), as if the user pressed it. |
 | `run_code` | 确认卡 | Confirmation required: run a short Python snippet in an ISOLATED sandbox and return `output`. |
 | `run_host_code` | 确认卡 | Confirmation required: run Python directly on the user's computer, NOT isolated. |
-| `run_plugin_tool` | 确认卡 | Confirmation required: call a plugin tool not in your list this turn (`tool` as in plugin_tools; `arguments`: |
 | `run_workflow` | 确认卡 | Confirmation required: execute an EXISTING visual workflow. |
 | `scrub_video_metadata` | 确认卡 | Confirmation required: strip metadata from an EXISTING video asset into a NEW asset. |
 | `search_notes` | 直接执行 | Search workspace notes by title, body and tags, including Chinese. Returns snippets, |

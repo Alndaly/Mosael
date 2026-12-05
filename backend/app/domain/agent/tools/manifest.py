@@ -13,7 +13,9 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+
 from app.db.models import AgentMessage, AgentSession, PluginInstance
 from app.domain.agent.places import COMFYUI, home_of, turn_place
 from app.domain.agent.plugin_schema import agent_description, agent_parameters, omitted_note
@@ -28,6 +30,9 @@ class ToolSpec(BaseModel):
     name: str
     description: str
     parameters: dict[str, Any]
+    #: 给人看的名字(插件工具清单里的 `label`,「配音」「自定义动画」)。**不发给模型**:工具表里它是多余的 token;
+    #: 只在进程内给能力目录用 —— 用户和模型都会按这个名字找(capabilities.search_capabilities)。
+    title: str = Field(default="", exclude=True)
     # 确认门控标:调用该工具只会创建一张待确认卡并立刻返回 {confirmation_id, status:
     # pending}。runtime 据此生成等待逻辑(sidecar 阻塞轮询 / MCP 客户端自行 get_confirmation)
     # ——以前 sidecar 为此手写第二份工具实现,现在这是元数据。
@@ -92,14 +97,12 @@ _TURN_HISTORY = 200
 _MIN_NAMED = 4
 #: 短名字要这样括起来才算点名。
 _NAME_QUOTES = ("「」", "『』", "《》", "“”", "‘’", '""', "''", "``")
-#: 经它们点到一个插件工具(参数 `tool`:工具名、完整名字或工作流路径)也算这段对话用过它:下一轮起它自己的定义跟着发。
-_POINTERS = frozenset({"plugin_tools", "run_plugin_tool"})
-#: 这一轮有没发的插件工具时才发的那两个:够得着它们的路。一个都没有就不背。
-ON_DEMAND_TOOLS = frozenset({"plugin_tools", "run_plugin_tool"})
+#: 能力目录的入口(sidecar 的 `capability_search` / `run_capability` / `run_read_capability`,ADR 0119)。经它们点到一个
+#: 工具(参数 `name`)也算这段对话用过它:下一轮起它自己的定义跟着进工具表,不用每轮再搜一遍。
+_CAPABILITY_POINTERS = frozenset({"capability_search", "run_capability", "run_read_capability"})
 
-#: 不进模型主工具表的工具族:桌面前台控制、浏览器。它们由 sidecar 的 `tool_search`
-#: 找到、`run_tool` 执行;这里只让上下文水位按**真正发出去的那份**算。
-#: 改这组前缀时 sidecar/src/tools.ts 的 `ON_DEMAND_PREFIXES` 必须一起改。
+#: 不进模型主工具表的工具族:桌面前台控制、浏览器。它们由能力目录搜到、`run_capability` 执行;
+#: 这里只让上下文水位按**真正发出去的那份**算。改这组前缀时 sidecar/src/tools.ts 的 `ON_DEMAND_PREFIXES` 必须一起改。
 ON_DEMAND_TOOL_PREFIXES = ("computer_", "browser_")
 
 #: 一轮最多发多少个**插件**工具的完整定义。一个连接可能报上百个工具;它们默认经能力目录搜到再执行,
@@ -112,7 +115,7 @@ class Turn:
     """这一轮的几样事实,挑**插件工具**用(ADR 0044 修订 2026-10-08)。
 
     - `place`:这一轮在哪说的(places.turn_place);
-    - `called`:这段对话里调过的工具名,和经 `plugin_tools` / `run_plugin_tool` 点到的(它们的 `tool` 参数);
+    - `called`:这段对话里调过的工具名,和经能力目录点到的(`_CAPABILITY_POINTERS` 的 `name` 参数);
     - `said`:这段对话里用户说的话(小写),认「点过名」(只认工作流的名字,见 `_workflow_names`)。
     """
 
@@ -122,9 +125,6 @@ class Turn:
 
 
 def turn_of(db: Any, session: Any) -> Turn:
-    from sqlalchemy import select
-
-
     rows = db.execute(
         select(AgentMessage.role, AgentMessage.content, AgentMessage.payload)
         .where(AgentMessage.session_id == session.id, AgentMessage.role.in_(("user", "assistant")))
@@ -142,8 +142,8 @@ def turn_of(db: Any, session: Any) -> Turn:
         for tool in _tool_calls(payload):
             called.add(str(tool.get("name") or ""))
             args = tool.get("args") if isinstance(tool.get("args"), dict) else {}
-            if tool.get("name") in _POINTERS and isinstance(args.get("tool"), str):
-                called.add(args["tool"].strip())
+            if tool.get("name") in _CAPABILITY_POINTERS and isinstance(args.get("name"), str):
+                called.add(args["name"].strip())
     return Turn(place=turn_place(db, session), called=frozenset(called - {""}), said="\n".join(said).lower())
 
 
@@ -181,8 +181,7 @@ def _on_demand(tool: dict[str, Any], kit: str) -> bool:
 
 
 def _wanted(tool: dict[str, Any], agent_name: str, turn: Turn) -> bool:
-    """一个只在用得上时才发的插件工具,这一轮发不发(ADR 0044 修订 2026-10-08):这段对话调过的(直接调,或经 `plugin_tools` /
-    `run_plugin_tool` 点到);工作流工具另加画布上开着的那张、用户点过名的。"""
+    """一个只在用得上时才发的插件工具,这一轮发不发(ADR 0044 修订 2026-10-08):这段对话调过的(直接调,或经能力目录点到);工作流工具另加画布上开着的那张、用户点过名的。"""
 
     workflow = tool.get("workflow") or {}
     path = workflow.get("path") or ""
@@ -214,7 +213,7 @@ def _plugin_kit(db: Any, instance_id: str, cache: dict[str, str]) -> str:
 
 def agent_plugin_tools(db: Any, user_id: str | None, kits: frozenset[str] | None) -> list[tuple[dict[str, Any], str]]:
     """这个人在发 `kits` 那几份的地方**进得了智能体工具表**的插件工具,和各自属于哪一份(`kits` 为 None:全部)。这一轮发出去的、
-    plugin_tools / run_plugin_tool 够得着的,都从这一份里挑。
+    能力目录里搜得到的,都从这一份里挑。
 
     插件说不进智能体工具表的(`agent: false`;ComfyUI 有表单的工作流,它的完整工作流 —— 给智能体的是那张表单,ADR 0045 §5)不在
     这里:工作流节点、画板、插件页照常有它,这条路也不把它绕回来(要全部参数,智能体走生成那一路、带完整工作流的模型 id)。
@@ -231,29 +230,19 @@ def agent_plugin_tools(db: Any, user_id: str | None, kits: frozenset[str] | None
     return found
 
 
-@dataclass
-class _PluginTools:
-    specs: list[ToolSpec]
-    #: 这一轮没发、经 plugin_tools / run_plugin_tool 够得着的,按连接名数:{连接名: 几个}。
-    unlisted: dict[str, int]
-
-
 def _plugin_tools(
     db: Any, user_id: str | None = None, kits: frozenset[str] | None = None, turn: Turn | None = None
-) -> _PluginTools:
+) -> list[ToolSpec]:
     """这个人暴露给智能体的插件工具。`turn` 给了(一段对话里的一轮)就只发这一处的那几份里**用得上的**(见 `_on_demand`、
-    `_wanted`),没发的数一个数;发出去的每一个都按同一套收紧(plugin_schema)。"""
+    `_wanted`),且不超过 `MAX_EXPOSED_PLUGIN_TOOLS`;没发的留在能力目录里。发出去的每一个都按同一套收紧(plugin_schema)。"""
 
-    specs = []
-    unlisted: dict[str, int] = {}
+    specs: list[ToolSpec] = []
     for tool, kit in agent_plugin_tools(db, user_id, kits):
         name = agent_tool_name(tool["instance_id"], tool["name"])
         if turn is not None and _on_demand(tool, kit) and not _wanted(tool, name, turn):
-            unlisted[tool["instance_name"]] = unlisted.get(tool["instance_name"], 0) + 1
             continue
         # 一个连接可能报上百个工具。进工具表的完整定义有上限:超出的仍在能力目录里,模型先搜再调。
         if turn is not None and len(specs) >= MAX_EXPOSED_PLUGIN_TOOLS:
-            unlisted[tool["instance_name"]] = unlisted.get(tool["instance_name"], 0) + 1
             continue
         parameters, omitted = agent_parameters(tool["input_schema"] or {"type": "object", "properties": {}})
         # 有后果的插件工具(花钱、对外、在本机跑代码,见 domain/effects)调用时先开一张卡 ——
@@ -267,12 +256,13 @@ def _plugin_tools(
             description = f"{description}\n\n{omitted_note(omitted)}"
         specs.append(ToolSpec(
             name=name,
+            title=str(tool["label"] or ""),
             description=_describe(description, gated),
             parameters=parameters,
             confirmation=gated,
             read_only=tool["read_only"],
         ))
-    return _PluginTools(specs=specs, unlisted=unlisted)
+    return specs
 
 
 #: 确认门控工具在**这条路**上的真实协议。工具自己的描述只说事实(要用户批准、可能花钱),
@@ -372,13 +362,10 @@ def _builtin_specs(db: Any, user_id: str | None, kits: frozenset[str] | None) ->
 def all_agent_tool_specs(db: Any, user_id: str | None = None, session: Any = None) -> list[ToolSpec]:
     """这个人在这一处**够得着的全部**工具(含没进本轮工具表的),给能力目录与按需加载用。
 
-    和 `agent_tool_specs` 的差别只在插件工具:这里不按「这一轮用不用得上」筛,也不发 `plugin_tools` /
-    `run_plugin_tool` 这两个旧元工具 —— 目录本身就是那条路。
+    和 `agent_tool_specs` 的差别只在插件工具:这里不按「这一轮用不用得上」筛,也不受每轮上限约束。
     """
     kits = session_kits(db, session.id) if session is not None else None
-    plugin = _plugin_tools(db, user_id, kits, None)
-    specs = _builtin_specs(db, user_id, kits) + plugin.specs
-    return [spec for spec in specs if spec.name not in ON_DEMAND_TOOLS]
+    return _builtin_specs(db, user_id, kits) + _plugin_tools(db, user_id, kits, None)
 
 
 def agent_tool_specs(db: Any, user_id: str | None = None, session: Any = None) -> list[ToolSpec]:
@@ -388,29 +375,17 @@ def agent_tool_specs(db: Any, user_id: str | None = None, session: Any = None) -
     测量结果(这条路由的文档注释里记着上一次漂移的代价:子智能体静默少了十九个工具)。
 
     `session`:这一轮属于哪段对话。按它认出这一轮在哪说的(places.turn_place),挑工具的那几份(`kits_for`);再按这段对话
-    挑只在用得上时才发的插件工具(`Turn`)。这一轮有没发的,`ON_DEMAND_TOOLS` 跟着发,`plugin_tools` 的说明里点出是哪几个连接的;
-    一个没发的都没有就不发那两个。没有对话的调用方(MCP 直连、界面拉工具清单)给 None —— 全给。
+    挑只在用得上时才发的插件工具(`Turn`)。没进工具表的留在能力目录里(`all_agent_tool_specs`)。
+    没有对话的调用方(MCP 直连、界面拉工具清单)给 None —— 全给。
     """
     turn = turn_of(db, session) if session is not None else None
     kits = session_kits(db, session.id) if session is not None else None
-    specs = _builtin_specs(db, user_id, kits)
-    plugin = _plugin_tools(db, user_id, kits, turn)
-    if turn is not None and not plugin.unlisted:
-        specs = [spec for spec in specs if spec.name not in ON_DEMAND_TOOLS]
-    elif plugin.unlisted:
-        where = "; ".join(f"{name} ({count})" for name, count in plugin.unlisted.items())
-        specs = [spec.model_copy(update={"description": f"{spec.description}\n\nNot in your list now: {where}."})
-                 if spec.name == "plugin_tools" else spec for spec in specs]
-    return specs + plugin.specs
+    return _builtin_specs(db, user_id, kits) + _plugin_tools(db, user_id, kits, turn)
 
 
 def visible_tool_specs(specs: list[ToolSpec]) -> list[ToolSpec]:
-    """模型这一轮真正看得到的工具 —— 去掉按需搜索的族和旧的后端元工具(3.0 起由能力目录统一)。"""
-    return [
-        spec
-        for spec in specs
-        if not spec.name.startswith(ON_DEMAND_TOOL_PREFIXES) and spec.name not in ON_DEMAND_TOOLS
-    ]
+    """模型这一轮真正看得到的工具 —— 去掉经能力目录按需搜索的族(桌面、浏览器)。"""
+    return [spec for spec in specs if not spec.name.startswith(ON_DEMAND_TOOL_PREFIXES)]
 
 
 def _provided_capabilities(db: Any, user_id: str | None) -> set[str] | None:
@@ -418,9 +393,6 @@ def _provided_capabilities(db: Any, user_id: str | None) -> set[str] | None:
     不裁。工具的 `needs` 见 app/agent_tools/registry.tool —— 只对接了 ComfyUI 的人有用的 comfy_* 工具,没接的人每轮不发。"""
     if db is None or not user_id:
         return None
-    from sqlalchemy import select
-
-
     provided = {""}
     for instance in db.scalars(select(PluginInstance).where(PluginInstance.owner_user_id == user_id)):
         try:

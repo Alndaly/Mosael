@@ -1,17 +1,17 @@
-"""工作台那一轮的工作流工具:只发用得上的那几张,别的经 plugin_tools / run_plugin_tool 够得着;发给智能体的入参
+"""工作台那一轮的工作流工具:只发用得上的那几张,别的经能力目录够得着(ADR 0119);发给智能体的入参
 收紧(ADR 0044 修订 2026-10-08)。
 
 维护者那台 ComfyUI 上 24 张工作流,每张一个插件工具(`wf_*`),入参连同每个下拉的整张选项表 —— 工作台那一轮发出去的工具定义
 约 18 万 token,预算 3.84 万。接的是 tests/comfyui_big_catalog 那台「像真的」:十几张工作流、349 项的 LoRA 下拉、一张一百多个
 可调项的图。这里钉住:
 
-- 带 `workflow` 的工具只发画布上开着的那张、这段对话里调过的(连同经 run_plugin_tool / plugin_tools 点到的)、
+- 带 `workflow` 的工具只发画布上开着的那张、这段对话里调过的(连同经能力目录点到的)、
   用户点过名的(名字或文件名出现在他的话里);别的不发;没有对话的调用方全给;
 - 发给智能体的入参收紧:长下拉换成一句「N options」,大图按「必填 → 非高级 → 高级」挑到上限、说一句没列出几项;插件页、
   工作流节点拿到的那份照旧是整张下拉;
-- plugin_tools 列一张工作流的全部入参、查某个下拉的可选值(按字筛);run_plugin_tool 开的卡说的、问人的那一档、
-  批准之后的执行和那个工具自己的卡同一份,认不得的入参名不悄悄丢掉;
-- 在它的卡上点「本会话始终允许」,记在**那张工作流的工具**名下:同一张(同连接、同一张)第二次不问、直接调它自己的工具也不问,
+- 能力目录深一层(`plugin_lookup.tool_details`)列一张工作流的全部入参、查某个下拉的可选值(按字筛);按名字直接调它开的卡
+  说得出是哪张、按它的档问人,批准之后在那台 ComfyUI 上跑完;认不得的入参名当场拒、不开卡;
+- 在它的卡上点「本会话始终允许」,记在**那张工作流的工具**名下:同一张(同连接、同一张)第二次不问,
   换一张照问,另一台连接上同一个路径的照问;往外发请求、删东西那两档照旧不进(维护者 2026-10-08 定)。
 """
 
@@ -24,7 +24,8 @@ import pytest
 
 from app.core.db import SessionLocal
 from app.core.security import mint_service_session
-from app.db.models import AgentMessage
+from app.db.models import AgentMessage, User
+from app.domain.agent import plugin_lookup
 from app.domain.agent.plugin_schema import ENUM_INLINE, SPEC_CAP, agent_parameters, compact_property
 from app.domain.agent.tools.manifest import PLUGIN_TOOL_PREFIX, agent_tool_name
 from app.domain.plugins.dynamic_tools import clean_workflow
@@ -56,7 +57,7 @@ def bench(comfy) -> dict[str, Any]:
     client.patch(f"/api/plugins/instances/{connection}/permissions", json={"grants": comfyui_grants()})
     assert client.patch(f"/api/plugins/instances/{connection}", json={"enabled": True}).status_code == 200
     assert client.post(f"/api/plugins/instances/{connection}/refresh").status_code == 200
-    names = {path: _inputs(client, workspace, tool=path)["tool"] for path in [*PLAIN, BIG, TINY]}
+    names = {path: _details(path)["tool"] for path in [*PLAIN, BIG, TINY]}
     return {"client": client, "workspace": workspace, "connection": connection, "names": names}
 
 
@@ -66,10 +67,11 @@ def _call(client, workspace: str, agent_tool: str, **arguments: Any) -> dict[str
     return answer.json()
 
 
-def _inputs(client, workspace: str, **arguments: Any) -> dict[str, Any]:
-    out = _call(client, workspace, "plugin_tools", **arguments)
-    assert "result" in out, out
-    return out["result"]
+def _details(tool: str, **arguments: str) -> dict[str, Any]:
+    """能力目录深一层(sidecar 的 `capability_search` 带 name 时走它):一张工作流的全部入参 / 某一格的可选值。
+    这里按路径找 —— 夹具要先认出每张工作流在智能体那边叫什么。"""
+    with SessionLocal() as db:
+        return plugin_lookup.tool_details(db, db.get(User, user_id()), tool, **arguments)
 
 
 def _session(bench: dict[str, Any], canvas: str) -> str:
@@ -109,9 +111,9 @@ def test_工作流工具只发画布上那张_点过名的_调过的_别的不�
         "用户点过名的(文件名);只有一个字的名字(「图」)不算 —— 一个字到处都是")
 
     _message(session, "assistant", "好", {"timeline": [{"type": "tool", "tool": {"name": bench["names"][PLAIN[8]], "args": {}}}]})
-    _message(session, "assistant", "好", {"tools": [{"name": "run_plugin_tool", "args": {"tool": BIG}}]})
+    _message(session, "assistant", "好", {"tools": [{"name": "run_capability", "args": {"name": bench["names"][BIG]}}]})
     assert _workflow_tools(_turn(bench, session), bench) == {PLAIN[0], PLAIN[4], PLAIN[8], BIG}, (
-        "调过的(时间线里的工具)、经 run_plugin_tool 点到的(老消息的 tools 也认)")
+        "调过的(时间线里的工具)、经 run_capability 点到的(老消息的 tools 也认)")
 
     _message(session, "user", "排着的这句提到 LoRA 组合 12")
     with SessionLocal() as db:
@@ -166,44 +168,41 @@ def test_发给智能体的入参收紧_插件页和工作流节点那份照旧�
 
 
 def test_查一张工作流的全部入参_某个下拉的可选值(bench) -> None:
-    client, workspace = bench["client"], bench["workspace"]
-    listed = _inputs(client, workspace, tool=BIG)
+    listed = _details(BIG)
     assert listed["tool"] == bench["names"][BIG] and listed["workflow"] == BIG
     assert len(listed["inputs"]) > 100, "全部入参,不设上限"
     lora_key = next(key for key in listed["inputs"] if key.startswith("lora_name"))
     assert "enum" not in listed["inputs"][lora_key], "长下拉照旧是一句,值单独查"
 
-    by_name = _inputs(client, workspace, tool=bench["names"][BIG].split("__")[-1], query="seed")
+    by_name = _details(bench["names"][BIG].split("__")[-1], query="seed")
     assert by_name["inputs"] and all("seed" in key or "seed" in str(value.get("title", "")).lower()
                                      for key, value in by_name["inputs"].items()), "按入参名、标题筛;也认 list_workflows 回的 tool"
 
-    options = _inputs(client, workspace, tool=bench["names"][BIG], input=lora_key, query="lora_01")
+    options = _details(bench["names"][BIG], input=lora_key, query="lora_01")
     assert options["total"] == 349 and options["matched"] == len(options["options"]) > 0
     assert all("lora_01" in one for one in options["options"])
 
-    missing = _call(client, workspace, "plugin_tools", tool=BIG, input="no_such_input")
-    assert "no_such_input" in missing["error"]
-    gone = _call(client, workspace, "plugin_tools", tool="不存在的.json")
-    assert "plugin_tools" in gone["error"]
+    with pytest.raises(plugin_lookup.PluginLookupError, match="no_such_input"):
+        _details(BIG, input="no_such_input")
+    with pytest.raises(plugin_lookup.PluginLookupError, match="capability_search"):
+        _details("不存在的.json")
 
 
-def test_按工作流跑_卡和那个工具自己的同一份_认不得的入参不悄悄丢(bench) -> None:
+def test_按名字调工作流工具_卡说得出是哪张_认不得的入参不悄悄丢(bench) -> None:
     client, workspace = bench["client"], bench["workspace"]
     tool = bench["names"][PLAIN[2]]
-    steps = next(key for key in _inputs(client, workspace, tool=PLAIN[2])["inputs"] if key.startswith("steps"))
-    out = _call(client, workspace, "run_plugin_tool", tool=PLAIN[2].removesuffix(".json"), arguments={steps: 30})
+    steps = next(key for key in _details(PLAIN[2])["inputs"] if key.startswith("steps"))
+    out = _call(client, workspace, tool, **{steps: 30})
     card = client.get(f"/api/confirmations/{out['result']['confirmation_id']}").json()
-    assert card["tool"] == "run_plugin_tool" and card["status"] == "pending"
-    assert card["payload"]["tool"] == tool and card["payload"]["arguments"] == {steps: 30}, "认出的是那张工作流的工具"
-    assert card["allow_tool"] == tool, "「本会话始终允许」记在那个工具名下"
-    assert "LoRA 组合 03" in card["summary"] and card["permission"] == "ai-cost", "卡上说的、问人的那一档和它自己的卡同一份"
+    assert card["tool"] == tool and card["status"] == "pending" and card["payload"]["arguments"] == {steps: 30}
+    assert "LoRA 组合 03" in card["summary"] and card["permission"] == "ai-cost", "卡上说得出是哪张、按它的档问人"
 
     done = client.post(f"/api/confirmations/{card['id']}/approve").json()
     assert done["status"] == "executed", done.get("error")
-    assert done["result"].get("asset_ids"), "批准之后走的是那个工具自己的执行入口:在那台 ComfyUI 上跑完、交回产出"
+    assert done["result"].get("asset_ids"), "批准之后在那台 ComfyUI 上跑完、交回产出"
 
-    wrong = _call(client, workspace, "run_plugin_tool", tool=PLAIN[2], arguments={"stepz": 30})
-    assert "stepz" in wrong["error"] and steps in wrong["error"], "说清楚它收哪些"
+    wrong = client.post(f"/api/agent/tools/{tool}?workspace_id={workspace}", json={"arguments": {"stepz": 30}})
+    assert wrong.status_code == 422 and "stepz" in wrong.text and steps in wrong.text, "说清楚它收哪些"
     assert len(client.get(f"/api/confirmations?workspace_id={workspace}").json()) == 1, "名字不对的没开卡(只有上面那一张)"
 
 
@@ -266,17 +265,15 @@ def test_本会话始终允许按工作流记_同一张不再问_换一张照问
         assert "result" in out, out
         return out["result"]["confirmation_id"]
 
-    first = client.get(f"/api/confirmations/{run('run_plugin_tool', tool=PLAIN[2])}").json()
-    assert first["status"] == "pending" and first["allow_tool"] == bench["names"][PLAIN[2]]
+    first = client.get(f"/api/confirmations/{run(bench['names'][PLAIN[2]])}").json()
+    assert first["status"] == "pending" and first["tool"] == bench["names"][PLAIN[2]]
     allowed = client.patch(f"/api/agent/sessions/{session}",
-                           json={"auto_allow_tools": [{"tool": first["allow_tool"], "permission": first["permission"]}]})
+                           json={"auto_allow_tools": [{"tool": first["tool"], "permission": first["permission"]}]})
     assert allowed.status_code == 200, allowed.text
 
-    again = settled_card(run("run_plugin_tool", tool=PLAIN[2].removesuffix(".json")))
+    again = settled_card(run(bench["names"][PLAIN[2]]))
     assert again.status == "executed" and again.decision_mode == "session-allow", "同一张第二次不问"
-    direct = settled_card(run(bench["names"][PLAIN[2]]))
-    assert direct.decision_mode == "session-allow", "直接调它自己的工具,和经 run_plugin_tool 共用同一条"
-    other = settled_card(run("run_plugin_tool", tool=PLAIN[3]))
+    other = settled_card(run(bench["names"][PLAIN[3]]))
     assert other.status == "pending", "换一张照问"
 
     second = client.post(f"/api/plugins/{PACKAGE}/instances", json={"config": {"server_url": comfy.url}}).json()["id"]
@@ -284,11 +281,11 @@ def test_本会话始终允许按工作流记_同一张不再问_换一张照问
     assert client.patch(f"/api/plugins/instances/{second}", json={"enabled": True}).status_code == 200
     assert client.post(f"/api/plugins/instances/{second}/refresh").status_code == 200
     elsewhere = agent_tool_name(second, bench["names"][PLAIN[2]].split("__")[-1])
-    assert settled_card(run("run_plugin_tool", tool=elsewhere)).status == "pending", "另一台连接上同一个路径的照问"
+    assert settled_card(run(elsewhere)).status == "pending", "另一台连接上同一个路径的照问"
 
     for tier in ("external", "destroy"):
         refused = client.patch(f"/api/agent/sessions/{session}",
-                               json={"auto_allow_tools": [{"tool": first["allow_tool"], "permission": tier}]})
+                               json={"auto_allow_tools": [{"tool": first["tool"], "permission": tier}]})
         assert refused.status_code == 422, (tier, refused.text)
 
 

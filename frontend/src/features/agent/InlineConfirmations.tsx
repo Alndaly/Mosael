@@ -195,7 +195,6 @@ export function ConfirmationsProvider({
       const card = choice === "reject" ? await rejectConfirmation(id) : await approveConfirmation(id, choices);
       if (choice === "session") {
         // 记的是**(工具, 这张卡的档位)**:以后同一工具不高于这一档的卡才放行(同一工具取最高的那条由后端归并)。
-        // 「工具」是卡说的 `allow_tool`:替别的插件工具开卡的 run_plugin_tool 记在它替调的那个名下(只放行同一个)。
         // 加一条，由后端合并：此前这里读出整份、加一条、写回去，两张卡几乎同时点会丢一条。
         try {
           await addSessionAllowance(sessionId, { tool, permission });
@@ -234,7 +233,7 @@ export function ConfirmationsProvider({
       <DecisionButtons
         item={item}
         busyChoice={inflight[item.id] ?? null}
-        onDecide={(choice, choices) => mutate({ id: item.id, tool: item.allow_tool, permission: item.permission, choice, choices })}
+        onDecide={(choice, choices) => mutate({ id: item.id, tool: item.tool, permission: item.permission, choice, choices })}
       />
     ), [inflight, mutate, readOnly, t]);
 

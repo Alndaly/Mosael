@@ -11,7 +11,7 @@
   工具说明里说一句,`LOOKUP_TOOL` 看得到全部,照样能传;
 - 说明超过 `DESCRIPTION_CAP` 字符,截在句子或换行处,说一句 `LOOKUP_TOOL` 看得到全文。
 
-查的那个工具(`plugin_tools`)和这一轮没发的插件工具同进同出(见 tool_manifest):收紧过的工具一定够得着它。
+查的那个工具(`capability_search`)每轮都在 sidecar 的工具表里(ADR 0119):收紧过的工具一定够得着它。
 """
 
 from __future__ import annotations

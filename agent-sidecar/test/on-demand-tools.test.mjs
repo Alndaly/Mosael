@@ -71,7 +71,6 @@ try {
 
   assert(names.has("list_projects"), "普通工具仍直接可见");
   assert(names.has("capability_search") && names.has("run_capability") && names.has("run_read_capability"), "按需入口必须在");
-  assert(!names.has("plugin_tools") && !names.has("run_plugin_tool"), "旧的后端元工具不再发给模型");
   assert(!names.has("browser_open") && !names.has("computer_click"), "按需族不该进主工具表");
 
   const search = tools.find((one) => one.name === "capability_search");

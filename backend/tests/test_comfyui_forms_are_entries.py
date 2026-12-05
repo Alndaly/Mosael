@@ -107,7 +107,7 @@ def test_表单入口的模型id比路径长_生成接口收得下(connected) ->
 
 
 def test_工作台按路径找工作流工具_有表单的找到的是表单入口_完整工作流不绕回来(connected) -> None:
-    """`plugin_tools` / `run_plugin_tool` 按路径找那张工作流的工具:一张有表单的工作流两个入口路径相同,找到的是表单入口;
+    """能力目录深一层(`plugin_lookup.resolve`)按路径找那张工作流的工具:一张有表单的工作流两个入口路径相同,找到的是表单入口;
     按名字点完整工作流(`agent: false`)也找不到 —— 这条路不把不进智能体工具表的那个绕回来(ADR 0045 §5)。"""
     from app.db.models import User
     from app.domain.agent import plugin_lookup

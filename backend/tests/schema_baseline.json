@@ -63,6 +63,7 @@
     "auto_allow_tools",
     "thinking_level",
     "plan",
+    "plan_id",
     "adapter_state",
     "status",
     "created_at",

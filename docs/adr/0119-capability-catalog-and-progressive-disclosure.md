@@ -41,7 +41,8 @@ sidecar 生成三个本地工具：
 - `run_capability(name, arguments)`：执行目录里的任意工具；
 - `run_read_capability(name, arguments)`：子智能体专用，目标必须是 `read_only`。
 
-`plugin_tools` / `run_plugin_tool` 不再发给模型（sidecar 过滤）；旧执行路径本身仍保留给 MCP 直连，不改它的权限语义。
+`plugin_tools` / `run_plugin_tool` 已整套移除（见下面「修订 2026-12-05」）：工具登记、`run_plugin_tool` 那张替别的工具开的卡、
+确认卡上的 `allow_tool` 间接层都不再存在。插件工具一律按自己的名字直接调、开以自己命名的卡。
 
 `executeSpec` 仍是唯一的执行路径：补工作区、调用 `/api/agent/tools/{name}`、确认 / 选择卡阻塞协议、图片回包都在这一处。
 
@@ -50,7 +51,6 @@ sidecar 生成三个本地工具：
 插件工具的完整定义最多 `MAX_EXPOSED_PLUGIN_TOOLS`（12）个进入工具表。超出的不丢弃：
 
 - 仍在能力目录里，可搜到、可执行；
-- 计入「未暴露」数量，下一轮 `plugin_tools` 式的说明不再需要；
 - 内置工具的预算仍由 `test_tool_definitions_budget.py` 的固定开销上限守着。
 
 先到先得不是完美策略；它保证的是**不会因为一个连接报了一百个工具就把请求撑爆**，同时不静默失去能力。
@@ -65,4 +65,24 @@ sidecar 生成三个本地工具：
 - 模型只需要学一个入口；新增动态能力不用再改 sidecar 的候选名单。
 - 搜索多一次往返，但只在工具不在当前工具表时发生。
 - 插件工具的上限是 12 个；常用工具仍应通过「这段对话调用过 / 当前地点 / 用户点名」进入工具表，而不是每轮都搜。
-- 旧的 `plugin_tools` / `run_plugin_tool` 不再是模型可见入口，清理它们时不需要保留别名。
+- 旧的 `plugin_tools` / `run_plugin_tool` 已移除，没有保留别名。
+
+## 修订 2026-12-05：旧元工具整套退场
+
+第一版只是让 sidecar 不再把 `plugin_tools` / `run_plugin_tool` 发给模型，两者仍在后端登记、仍按旧参数认「用过的工具」。
+架构体检发现这留下了三处实际问题，于是整套移除：
+
+1. **「用过的工具」认错了入口。** `manifest.turn_of` 只认 `run_plugin_tool(tool=…)`，而模型实际调的是 `run_capability(name=…)`：
+   经目录用过的插件工具永远进不了下一轮的工具表，每轮都要重搜。现在认 `capability_search` / `run_capability` /
+   `run_read_capability` 的 `name`。
+2. **报错把模型指向不存在的工具。** 「找不到这个插件工具」「没有这个入参」两句还在说「用 plugin_tools」，改为 `capability_search`。
+3. **入参校验只挂在旧卡上。** 「认不得的入参名当场拒」原来只在 `run_plugin_tool` 的卡里做；挪到直接调用的路由和插件工具卡的
+   校验里，开不开卡都先过这一道。
+
+同时补上两处目录能力，替代旧元工具独有的便利：
+
+- 能力卡带 `title`（插件清单里的 `label`，「配音」这类中文名），按它也搜得到；`ToolSpec.title` 不发给模型。
+- 按名取详情认三种写法：完整名字、插件里的工具名（`list_workflows` 回的就是它）、工作流路径，回的总是规范的完整名字。
+
+存量数据用一次性迁移 `run-plugin-tool-cards-name-their-tool` 改写：旧卡改成以那个插件工具命名的卡（载荷本来就是那张卡的形状），
+会话白名单里残留的两个元工具名去掉。

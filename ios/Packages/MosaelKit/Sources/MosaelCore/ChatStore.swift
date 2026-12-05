@@ -285,7 +285,7 @@ public final class ChatStore {
             let loaded: [ChatMessage] = rows.compactMap { row in
                 guard let role = ChatMessage.Role(rawValue: row.role), role == .user || role == .assistant else { return nil }
                 let usage = usage(from: row.payload)
-                return ChatMessage(id: row.id, role: role, content: DSMLText.strip(row.content), error: row.error,
+                return ChatMessage(id: row.id, role: role, content: row.content, error: row.error,
                                    createdAt: row.createdAt, steps: steps(from: row.payload),
                                    blocks: blocks(from: row.payload),
                                    durationSeconds: usage.duration, inputTokens: usage.inputTokens,
@@ -552,7 +552,7 @@ public final class ChatStore {
         guard let timeline = payload.additionalProperties.value["timeline"] as? [[String: Any]] else { return [] }
         return TimelineItem.blocks(timeline.enumerated().map { index, item in
             (item["type"] as? String) == "text"
-                ? .text(DSMLText.strip(item["text"] as? String ?? ""))
+                ? .text((item["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
                 : step(from: item, index: index).map(TimelineItem.step) ?? .skipped
         })
     }
@@ -561,7 +561,7 @@ public final class ChatStore {
     private func blocks(from timeline: [RawStep]) -> [TurnBlock] {
         TimelineItem.blocks(timeline.enumerated().map { index, raw in
             raw.type == "text"
-                ? .text(DSMLText.strip(raw.text ?? ""))
+                ? .text((raw.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
                 : step(from: raw, index: index).map(TimelineItem.step) ?? .skipped
         })
     }

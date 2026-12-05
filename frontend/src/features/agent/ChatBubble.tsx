@@ -9,7 +9,6 @@ import { useI18n } from "@/app/preferences";
 import { CompactionNotice, type CompactionInfo } from "@/features/agent/ContextMeter";
 import { AgentErrorCard, AgentTurnContent, type AgentTimelineItem, type FoldedReceipt } from "@/features/agent/ToolCalls";
 import { agentFailureSummary } from "@/features/agent/agentFailureSummary";
-import { stripDsml } from "@/features/agent/dsml";
 import type { AnsweredChoice } from "@/features/agent/AnsweredChoice";
 import { AgentMarkdown } from "@/components/markdown/Markdown";
 import { AGENT_TEXT_BLOCK_CLASS } from "@/features/agent/agentRow";
@@ -174,8 +173,6 @@ export const ChatBubble = React.memo(function ChatBubble({
     | null;
   /** 正在流式写入的草稿:正文和脚注都按它分岔(「还没有可保存的内容」那种半程交互不挂)。 */
   const streaming = Boolean((payload as { streaming?: boolean } | null)?.streaming);
-  /** 历史消息里可能留着模型写进正文的 DSML 标记;展示和失败摘要都用清理后的正文。 */
-  const visibleContent = stripDsml(message.content);
   // 手动压缩留下的是一条 role=system、内容为空的消息,只承载压缩标记。
   if (message.role === "system") {
     return payload?.compaction ? (
@@ -229,10 +226,10 @@ export const ChatBubble = React.memo(function ChatBubble({
           {/* 时间线是正文的主要来源，但它可能只有工具（失败、重启、旧数据）。这时 `content`
               是唯一还留着的回答；而且它讲的是“这一轮做了什么”，先于下面那一串步骤出现，
               读起来才是「消息 + 它对应的任务卡」，不是先看一墙卡片再去找解释。 */}
-          {visibleContent
-          && visibleContent !== (message.error ? stripDsml(agentFailureSummary(message)) : "")
+          {message.content.trim()
+          && message.content.trim() !== (message.error ? agentFailureSummary(message).trim() : "")
           && !payload?.timeline?.some((item) => item.type === "text" && item.text.trim()) ? (
-            <div className={AGENT_TEXT_BLOCK_CLASS}><AgentMarkdown>{visibleContent}</AgentMarkdown></div>
+            <div className={AGENT_TEXT_BLOCK_CLASS}><AgentMarkdown>{message.content}</AgentMarkdown></div>
           ) : null}
           <AgentTurnContent
             timeline={payload?.timeline}
