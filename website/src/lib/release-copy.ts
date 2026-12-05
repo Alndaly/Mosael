@@ -1,5 +1,21 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.13.0": {
+    zh: [
+      "**统一能力目录，工具按需加载。** 桌面、浏览器和插件工具共用一个入口：模型先搜再调，一轮最多发 12 个插件工具的完整定义，其余留在目录里随时可用；用过的下一轮自动进工具表，按中文名、工具名或工作流路径都能找到。",
+      "**DeepSeek 写在正文里的工具调用会真的执行。** 运行时在流里把 DSML 标记还原成真正的工具调用，不再把乱码印给用户；历史回复升级时自动清理。",
+      "**时间线更可信。** 旁白、思考和工具卡按实际顺序排列，排队中的工具不再显示成功；中断时保留已经说出的内容，说明只出现一次。",
+      "**本机代码可取消。** 本机代码改为后台任务，在任务中心里可见、可取消，出错时说清原因。",
+      "**人像美颜内置 YuNet 人脸检测**，不需要额外下载模型。",
+    ],
+    en: [
+      "**One capability catalog, tools loaded on demand.** Desktop, browser and plugin tools share one entry point: the model searches first and then calls. At most 12 plugin tools send full definitions per turn; the rest stay searchable and callable, a tool used once joins the next turn's list, and lookups accept display names, tool names or workflow paths.",
+      "**DeepSeek tool calls written into the reply now run.** The runtime turns DSML markup in the stream back into real tool calls instead of printing it; stored replies are cleaned on upgrade.",
+      "**A timeline you can trust.** Narration, thinking and tool cards appear in the order they happened, queued tools no longer show as succeeded, and an interrupted turn keeps what was already said with a single notice.",
+      "**Host code can be cancelled.** Host code now runs as a background job, visible and cancellable in the task center, and failures say why.",
+      "**Portrait retouching ships with YuNet face detection**, so no extra model download is needed.",
+    ],
+  },
   "v2.12.0": {
     zh: [
       "**Mosael iPhone 客户端首次发布。** 通过 TestFlight 分发，账号先于电脑，支持 MosaelCloud、扫码与服务器地址；同一 Wi‑Fi 优先局域网直连，不在同一网络时先打洞、再走 Cloud 中转。",
