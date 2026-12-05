@@ -137,6 +137,28 @@ APNs 载荷:
 - iOS:`MosaelPush`(封装、详情、钥匙串、改写、三类通知)、`MosaelNotifications` 扩展、`PushCenter` 登记时带设备公钥并把钥匙交给扩展、`NotificationRouter` 与四个分区的跳转;
 - 契约:`contracts/push-seal-cases.json`,后端 `tests/test_remote_notices.py` 与 iOS `MosaelPushTests` 各跑一遍。
 
+## 验证记录
+
+2026-12-06,模拟器 iPhone 17 Pro(iOS 26)走真推送:隔离 Cloud 接 APNs sandbox,电脑端是一个独立数据目录的后端,手机语言英文。
+四种通知都由通知扩展拆开密封层后显示,标题 / subtitle / 正文如下(subtitle 一律是「电脑名 · 工作区名」;这次的电脑名
+显示成局域网 IP「192.168.5.57」,见「后果」最后一条):
+
+| 通知 | 怎么触发 | 锁屏 / 通知中心上显示 | 点开 |
+|---|---|---|---|
+| 智能体回复(出错) | 没配模型的对话里发一句话 | 「夜景片头文案」/「This turn failed · 还没有选好对话模型:…」 | 直达那段对话 ✅ |
+| 任务完成 | 导入一段视频后转 GIF | 「城市夜景延时.mp4」/「Video to GIF finished · GIF created」 | 只打开 App(转 GIF 不是作品类任务,按设计) |
+| 任务失败(作品类) | 图像生成连到一个拒绝连接的本机端点 | 「海边灯塔,长曝光」/「AI generation failed · OpenAI request failed: [Errno 61] Connection refused」 | 直达创作页上那件作品 ✅ |
+| 确认卡等批 | 外部智能体开一张删除素材的卡 | 「Confirmation」/「Permanently delete 1 assets (城市夜景延时.mp4) — the files are removed from disk and cannot be recovered」 | 只打开 App(没有会话的卡,按设计) |
+
+三类通知在通知中心里各成一组,互不叠在一起;App 在前台时回复只进通知中心、确认卡照常弹横幅。
+
+走查中修掉的一个问题:App 委托原先用 async 版的 `userNotificationCenter(_:didReceive:)`,async 函数返回后系统的完成回调落在
+并发线程池上,UIKit 在那里断言主线程 —— **一点通知 App 就崩溃(SIGABRT)**。改为完成回调写法,conformance 标 `@preconcurrency`,
+两个回调都在主线程跑(`ios/App/MosaelApp.swift`)。
+
+模拟器上的限制:锁屏状态下点通知,系统只提示侧滑出「打开」,不执行默认动作(SpringBoard 日志 `didExecute? NO`),所以「点开直达」
+是在解锁状态下点横幅验证的;真机锁屏点开会先要求解锁,解锁后同样交给 App。
+
 ## 待拍板
 
 1. **锁屏上显示多少**。iOS 默认「显示预览:解锁时」—— 锁着时只有「Mosael · 一条新回复」(本 ADR 的占位文案),解锁后才看到标题和正文。

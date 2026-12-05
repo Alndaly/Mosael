@@ -59,7 +59,7 @@ struct MosaelApp: App {
 }
 
 /// 系统的回调只交给 App 委托:APNs 令牌、前台收到的通知、点了通知。推送、点开去哪儿、实时活动的发布方因此由它持有。
-final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+final class AppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UNUserNotificationCenterDelegate {
     let push = PushCenter()
     let notifications = NotificationRouter()
     /// 实时活动拿到更新令牌就交给 Cloud(ADR 0115 §7):App 在后台时电脑上的任务进度经推送更新锁屏和灵动岛。
@@ -80,18 +80,25 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {}
 
+    // 下面两个回调用**完成回调**的写法、在主线程上跑(conformance 标了 `@preconcurrency`,系统本来就在主线程调它们)。
+    // 不用 async 版:async 函数返回后,系统给的完成回调在并发线程池上被调,UIKit 在那里断言主线程 ——
+    // 点一下通知 App 就 SIGABRT(ADR 0121 真机走查时撞上)。
+
     /// App 在前台:任务的进度本来就长在作品和实时活动上、回复本来就在对话页里流式显示,这两类只进通知中心;
     /// 确认卡要人去批,照常弹出来。
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                            willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        notification.request.content.categoryIdentifier == NotificationCategory.confirmation.rawValue
-            ? [.banner, .list, .sound] : [.list]
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler(notification.request.content.categoryIdentifier == NotificationCategory.confirmation.rawValue
+            ? [.banner, .list, .sound] : [.list])
     }
 
     /// 点了通知:通知扩展拆开时放进去的「去哪儿」交给路由(ADR 0121 §4)。拆不开的通知没有它,只是打开 App。
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let link = NotificationLink(userInfo: response.notification.request.content.userInfo) else { return }
-        await MainActor.run { notifications.open(link) }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if let link = NotificationLink(userInfo: response.notification.request.content.userInfo) {
+            notifications.open(link)
+        }
+        completionHandler()
     }
 }
 
