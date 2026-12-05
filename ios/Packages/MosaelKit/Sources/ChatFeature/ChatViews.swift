@@ -23,13 +23,16 @@ public struct ChatListView: View {
                 LazyVStack(alignment: .leading, spacing: Spacing.section) {
                     PageHeader(String(localized: "对话", bundle: .module),
                                subtitle: String(localized: "和智能体接着聊", bundle: .module))
-                    if chat.sessionsLoaded, !chat.sessions.isEmpty {
-                        searchControls
+                    //: 第一页还没到时搜索条也先占着位(不可点):大多数人是有对话的,数据到了列表原地换上,
+                    //: 不会被后出现的搜索条整体往下推一截。确实一条都没有时它才收起。
+                    if !chat.sessionsLoaded || !chat.sessions.isEmpty {
+                        searchControls.disabled(!chat.sessionsLoaded)
                     }
 
                     ChatPanel {
                         sessionContent
                     }
+                    .animation(SkeletonMotion.reveal, value: chat.sessionsLoaded)
                 }
                 .padding(.horizontal, Spacing.section)
                 .padding(.top, Spacing.block)
@@ -124,10 +127,17 @@ public struct ChatListView: View {
     @ViewBuilder
     private var sessionContent: some View {
         if !chat.sessionsLoaded {
+            //: 和 `ChatSessionRow` 同一个结构、同一组边距:40 的圆角图标、标题 + 一行说明、右箭头。
             ForEach(0..<8, id: \.self) { index in
-                SkeletonRow()
-                    .padding(.horizontal, Spacing.section)
-                    .padding(.vertical, Spacing.block)
+                SkeletonRow(
+                    mark: .rounded(40, cornerRadius: 12),
+                    titleWidth: [176, 132, 204, 148][index % 4],
+                    subtitleWidth: [112, 148, 96, 128][index % 4],
+                    trailing: .chevron
+                )
+                .padding(.horizontal, Spacing.section)
+                .padding(.vertical, Spacing.block + 2)
+                .frame(minHeight: 64)
                 if index < 7 { ChatDivider() }
             }
         } else if chat.sessions.isEmpty {
@@ -265,8 +275,8 @@ struct ConversationView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: Spacing.block) {
-                    if chat.openedSession != sessionID {
-                        ForEach(0..<4, id: \.self) { index in BubbleSkeleton(mine: index % 2 == 1) }
+                    if chat.openedSession != sessionID || !chat.transcriptLoaded {
+                        ForEach(0..<4, id: \.self) { index in TurnSkeleton(mine: index % 2 == 0) }
                     }
                     ForEach(chat.transcript) { ChatTurnView(message: $0, expansion: expansion).id($0.id) }
                     //: 正在回复的这一段:过程在上一行、结果在下一行;还没出字时结果是三个跳动的点。
@@ -282,6 +292,7 @@ struct ConversationView: View {
                     }
                 }
                 .padding(Spacing.section)
+                .animation(SkeletonMotion.reveal, value: chat.openedSession == sessionID && chat.transcriptLoaded)
             }
             .dismissesKeyboard()
             .onScrollPhaseChange { _, phase in
@@ -331,6 +342,11 @@ struct ConversationView: View {
             .onChange(of: confirmations.cards.count) { _, _ in
                 if followsBottom, !userScrolling { scrollToEnd(proxy, animated: initialScrollDone) }
             }
+            .onChange(of: expansion.historyToggles) { _, _ in
+                //: 流式输出还在长时点开 / 收起上面一段已经结束的过程:停下贴底,让那一段留在手指下面;
+                //: 想回到最新,右下角的箭头还在。
+                if chat.live != nil { followsBottom = false }
+            }
             .onChange(of: scrollToLatestRequest) { _, _ in
                 followsBottom = true
                 //: 进会话的第一次请求(历史刚加载完)直接落到底;之后的发送 / 键盘才用动画。
@@ -348,6 +364,11 @@ struct ConversationView: View {
             }
         }
         .safeAreaInset(edge: .bottom) { composer }
+        .sheet(item: $expansion.selectedStep) { step in
+            ProcessStepSheet(step: step)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
         .photosPicker(isPresented: $choosingPhotos, selection: $picks, maxSelectionCount: 9, matching: .any(of: [.images, .videos]))
         .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case let .success(urls) = result { attach(urls.compactMap(PickedFiles.item(from:))) }
@@ -653,19 +674,28 @@ struct TypingBubble: View {
     }
 }
 
-/// 对话里过程 / 步骤的展开状态。放在 `LazyVStack` 外面,行被回收也不会把用户刚点开的又收回去。
+/// 对话里过程的展开状态与打开着的步骤详情。放在 `LazyVStack` 外面(`ConversationView` 持有):
+///
+/// - 行被回收、正在流的那一轮落库换成历史行,点开的过程都不会自己收回去(块的 id 两边一样,见 `TimelineItem`);
+/// - 步骤详情面板挂在会话这一层,不挂在某一行上 —— 挂在行上时,那一行一被替换(流式这一轮落库)面板就被系统关掉。
 @MainActor
 @Observable
 final class ChatExpansion {
     private var processes: [String: Bool] = [:]
+    /// 正在看详情的那一步;`nil` 就是没开面板。
+    var selectedStep: TurnStep?
+    /// 用户点开 / 收起**已经结束**的过程时 +1。会话据此暂停贴底:流式输出还在长时,
+    /// 点开上面一段过程不该被每一帧的贴底拽走。
+    private(set) var historyToggles = 0
 
-    /// 默认收着:`nil` 就是没点过,按折叠画;点过之后跨 `LazyVStack` 回收也保持。
+    /// 默认收着:没点过就按折叠画。
     func process(_ key: String) -> Bool {
         processes[key] ?? false
     }
 
-    func setProcess(_ key: String, _ value: Bool) {
-        processes[key] = value
+    func toggleProcess(_ key: String, live: Bool) {
+        processes[key] = !process(key)
+        if !live { historyToggles += 1 }
     }
 }
 
@@ -676,7 +706,7 @@ private func shownError(_ message: ChatMessage) -> String? {
     return error
 }
 
-/// 一条对话消息:助手的过程在上、正文气泡在下;用户消息只有气泡。
+/// 一条对话消息:助手按时间线画(旁白、过程交替);用户消息只有气泡。
 ///
 /// 过程不套进气泡的底色里 —— 它是「这一步做了什么」,不是回答本身(电脑端同一种排法)。
 struct ChatTurnView: View {
@@ -685,31 +715,21 @@ struct ChatTurnView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.block) {
-            if message.role == .assistant, message.blocks.contains(where: { $0.kind == .text }) {
-                //: 旁白留在工具之间(和电脑端 AgentTurnContent 同一顺序),不再把整轮过程
-                //: 统一堆到正文气泡上面 —— 否则「我先看看素材 → 工具 → 素材不对」读起来是
-                //: 先一墙卡片,再一段没有上下文的正文,和电脑端不是同一条时间线。
-                ForEach(message.blocks) { block in
-                    if block.kind == .text {
-                        MarkdownView(block.text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else if !block.steps.isEmpty {
-                        ProcessTimelineView(
-                            key: block.id,
-                            steps: block.steps,
-                            live: false,
-                            duration: block.duration,
-                            expansion: expansion
-                        )
+            if message.role == .assistant, !message.blocks.isEmpty {
+                TurnBlocksView(blocks: message.blocks, streaming: false, expansion: expansion)
+                //: 时间线里没有正文(只有过程)时,正文 / 报错照旧画在后面。
+                if message.blocks.contains(where: { $0.kind == .text }) {
+                    if let error = shownError(message) {
+                        Text(error).font(.footnote).foregroundStyle(.red)
                     }
-                }
-                if let error = shownError(message) {
-                    Text(error).font(.footnote).foregroundStyle(.red)
+                } else {
+                    Bubble(message: message)
                 }
             } else {
+                //: 没有时间线的老消息:整轮过程一段,正文在下。
                 if message.role == .assistant, !message.steps.isEmpty {
                     ProcessTimelineView(
-                        key: message.id,
+                        key: TurnBlock.legacyKey(message.steps),
                         steps: message.steps,
                         live: false,
                         duration: message.durationSeconds,
@@ -719,6 +739,64 @@ struct ChatTurnView: View {
                 Bubble(message: message)
             }
             MessageMetaFooter(message: message)
+        }
+    }
+}
+
+/// 正在流出来的这一轮。和落库后的 `ChatTurnView` 走**同一条**分支、同一套块 id:
+/// 出第一个字、落库,版面都不换结构,点开的过程也不收回去。还什么都没有时是三个跳动的点。
+struct LiveTurnView: View {
+    let live: LiveReply
+    let expansion: ChatExpansion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.block) {
+            if !live.blocks.isEmpty {
+                TurnBlocksView(blocks: live.blocks, streaming: true, expansion: expansion)
+                if !live.blocks.contains(where: { $0.kind == .text }), !live.text.isEmpty {
+                    Bubble(text: live.text, mine: false)
+                }
+            } else {
+                if !live.steps.isEmpty {
+                    ProcessTimelineView(
+                        key: TurnBlock.legacyKey(live.steps),
+                        steps: live.steps,
+                        live: true,
+                        duration: nil,
+                        expansion: expansion
+                    )
+                }
+                if live.text.isEmpty {
+                    if live.steps.isEmpty { TypingBubble() }
+                } else {
+                    Bubble(text: live.text, mine: false)
+                }
+            }
+        }
+    }
+}
+
+/// 一轮的时间线:旁白留在工具之间(和电脑端 AgentTurnContent 同一顺序)。
+private struct TurnBlocksView: View {
+    let blocks: [TurnBlock]
+    /// 这一轮还在流:只有**还有步骤在跑**的那一段画成「正在处理」,前面已经结束的段照常收成「已处理」。
+    let streaming: Bool
+    let expansion: ChatExpansion
+
+    var body: some View {
+        ForEach(blocks) { block in
+            if block.kind == .text {
+                MarkdownView(block.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if !block.steps.isEmpty {
+                ProcessTimelineView(
+                    key: block.id,
+                    steps: block.steps,
+                    live: streaming && block.steps.contains(where: \.running),
+                    duration: block.duration,
+                    expansion: expansion
+                )
+            }
         }
     }
 }
@@ -777,49 +855,6 @@ private struct MessageMetaFooter: View {
         return (Double(micros) / 1_000_000).formatted(
             .currency(code: currency).precision(.fractionLength(4))
         )
-    }
-}
-
-/// 正在流出来的这一轮:过程和结果都按同一个顺序摆,结果还没出字时先画跳动的点。
-struct LiveTurnView: View {
-    let live: LiveReply
-    let expansion: ChatExpansion
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.block) {
-            if live.blocks.contains(where: { $0.kind == .text }) {
-                ForEach(live.blocks) { block in
-                    if block.kind == .text {
-                        MarkdownView(block.text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else if !block.steps.isEmpty {
-                        ProcessTimelineView(
-                            key: block.id,
-                            steps: block.steps,
-                            live: true,
-                            duration: block.duration,
-                            expansion: expansion
-                        )
-                    }
-                }
-                if live.text.isEmpty && live.blocks.isEmpty { TypingBubble() }
-            } else {
-                if !live.steps.isEmpty {
-                    ProcessTimelineView(
-                        key: "live",
-                        steps: live.steps,
-                        live: true,
-                        duration: nil,
-                        expansion: expansion
-                    )
-                }
-                if live.text.isEmpty {
-                    TypingBubble()
-                } else {
-                    Bubble(text: live.text, mine: false)
-                }
-            }
-        }
     }
 }
 
@@ -918,8 +953,6 @@ struct ProcessTimelineView: View {
     let duration: Double?
     let expansion: ChatExpansion
 
-    @State private var selectedStep: TurnStep?
-
     private var expanded: Bool { expansion.process(key) }
     private var thinkingStep: TurnStep? {
         steps.count == 1 && steps[0].kind == .thinking ? steps[0] : nil
@@ -932,9 +965,9 @@ struct ProcessTimelineView: View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 if let step = thinkingStep {
-                    selectedStep = step
+                    expansion.selectedStep = step
                 } else {
-                    withAnimation(.snappy) { expansion.setProcess(key, !expanded) }
+                    withAnimation(.snappy) { expansion.toggleProcess(key, live: live) }
                 }
             } label: {
                 summary
@@ -948,7 +981,7 @@ struct ProcessTimelineView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(steps) { step in
                             Button {
-                                selectedStep = step
+                                expansion.selectedStep = step
                             } label: {
                                 ProcessStepRow(step: step)
                             }
@@ -956,12 +989,8 @@ struct ProcessTimelineView: View {
                         }
                     }
                 }
+                .transition(.opacity)
             }
-        }
-        .sheet(item: $selectedStep) { step in
-            ProcessStepSheet(step: step)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
         }
     }
 
@@ -1186,15 +1215,39 @@ private struct DetailSection: View {
     }
 }
 
-/// 打开一条对话、消息还没到时的几条骨架气泡(左右交替,和真气泡同一个形状)。
-struct BubbleSkeleton: View {
+/// 打开一条对话、消息还没到时的骨架,照着真实的一轮画:
+/// - 自己发的:右边一个强调色气泡的位置(一行正文 + 上下 8 的内边距),底下一行时间;
+/// - 助手的:**不是气泡** —— 一行过程摘要(图标 + 「已处理 · N 步」)、几行正文、一行脚注。
+struct TurnSkeleton: View {
     let mine: Bool
 
     var body: some View {
-        HStack {
-            if mine { Spacer(minLength: 96) }
-            SkeletonBlock(cornerRadius: 18).frame(height: mine ? 40 : 64)
-            if !mine { Spacer(minLength: 96) }
+        VStack(alignment: mine ? .trailing : .leading, spacing: Spacing.block) {
+            if mine {
+                //: 气泡本身就是那一块骨架(一层);里面不再画一条字的骨架 —— 那是同一件事画两遍。
+                Text(verbatim: " ")
+                    .font(.body)
+                    .hidden()
+                    .frame(width: 160)
+                    .padding(.horizontal, Spacing.section)
+                    .padding(.vertical, Spacing.block)
+                    .background { SkeletonBlock(cornerRadius: 18) }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            } else {
+                HStack(spacing: Spacing.block) {
+                    SkeletonBlock(cornerRadius: 9).frame(width: 18, height: 18)
+                    SkeletonText(.subheadline.weight(.medium), width: 96)
+                    Spacer(minLength: Spacing.block)
+                }
+                .padding(.vertical, Spacing.block)
+                VStack(alignment: .leading, spacing: Spacing.inline) {
+                    SkeletonText(.body)
+                    SkeletonText(.body)
+                    SkeletonText(.body, width: 180)
+                }
+            }
+            SkeletonText(.caption2, width: mine ? 48 : 120)
+                .padding(.horizontal, Spacing.inline)
         }
         .accessibilityHidden(true)
     }

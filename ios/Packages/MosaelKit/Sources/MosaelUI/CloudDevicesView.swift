@@ -39,14 +39,11 @@ public struct CloudDevicesView: View {
                 Section {
                     if loading, hosts.isEmpty {
                         ForEach(0..<2, id: \.self) { _ in
-                            HStack(spacing: Spacing.section) {
-                                SkeletonBlock(cornerRadius: 6).frame(width: 20, height: 20)
-                                VStack(alignment: .leading, spacing: 6) {
-                                    SkeletonBlock(cornerRadius: 4).frame(width: 120, height: 14)
-                                    SkeletonBlock(cornerRadius: 4).frame(width: 72, height: 11)
-                                }
-                            }
-                            .padding(.vertical, Spacing.inline)
+                            //: 和 `HostRow` 同一组边距与行高:20 宽的电脑记号、名字 + 在线状态。
+                            SkeletonRow(mark: .rounded(20, cornerRadius: 6), title: .body, titleWidth: 120,
+                                        subtitleWidth: 48, lineSpacing: 2)
+                                .padding(.horizontal, Spacing.section + 4)
+                                .frame(minHeight: 60)
                         }
                     } else if hosts.isEmpty {
                         VStack(alignment: .leading, spacing: Spacing.block) {

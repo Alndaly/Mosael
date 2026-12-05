@@ -30,9 +30,10 @@ struct TaskDetailView: View {
                         Button(String(localized: "重试", bundle: .module)) { Task { await load() } }
                     }
                 } else {
-                    List { ForEach(0..<4, id: \.self) { index in SkeletonRow(leading: index == 0 ? 36 : nil) } }
+                    skeleton
                 }
             }
+            .animation(SkeletonMotion.reveal, value: detail == nil)
             .navigationTitle(detail.map { feed.kind($0.snapshot.kind).label } ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -49,6 +50,26 @@ struct TaskDetailView: View {
                 try? await Task.sleep(for: .milliseconds(1500))
             }
         }
+    }
+
+    /// 详情还没到:照着 `content` 的头两段画 —— 状态一段(记号 + 状态 + 说明),时间一段(三行左右对齐的标签)。
+    private var skeleton: some View {
+        List {
+            Section {
+                SkeletonRow(mark: .circle(28), title: .headline, titleWidth: 72, subtitleWidth: 180,
+                            lineSpacing: Spacing.inline / 2)
+            }
+            Section {
+                ForEach([56, 64, 40], id: \.self) { width in
+                    HStack {
+                        SkeletonText(.body, width: CGFloat(width))
+                        Spacer()
+                        SkeletonText(.body, width: 96)
+                    }
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     private func content(_ detail: JobDetail) -> some View {

@@ -74,6 +74,12 @@ public struct TurnBlock: Identifiable, Hashable, Sendable {
         let values = steps.compactMap(\.duration)
         return values.isEmpty ? nil : values.reduce(0, +)
     }
+
+    /// 没有时间线的老消息把整轮过程画成一段;这一段的展开键。优先用第一个工具调用的 id(全局唯一),
+    /// 流着的和落库后的是同一个键。
+    public static func legacyKey(_ steps: [TurnStep]) -> String {
+        "steps-\((steps.first { $0.kind == .tool } ?? steps.first)?.id ?? "empty")"
+    }
 }
 
 /// 对话里的一句。
@@ -134,6 +140,8 @@ public final class ChatStore {
         var messages: [ChatMessage] = []
         var live: LiveReply?
         var replying = false
+        /// 第一次取消息有结果了(成功或失败)。之前是「还在取」(画骨架),之后空着才是「真没有」。
+        var loaded = false
     }
 
     public private(set) var sessions: [ChatSession] = []
@@ -156,6 +164,12 @@ public final class ChatStore {
 
     public var replying: Bool {
         openedSession.flatMap { conversations[$0]?.replying } ?? false
+    }
+
+    /// 打开着的这条对话第一页消息到过了没有。`openedSession` 一打开就设上,不能拿它判断「还在取」——
+    /// 此前就是这么判断的,骨架一帧都没画出来过,进对话先是一片空白。
+    public var transcriptLoaded: Bool {
+        openedSession.flatMap { conversations[$0]?.loaded } ?? false
     }
 
     /// 画出来的那几句:不含还在跑那一轮的空占位。
@@ -273,16 +287,21 @@ public final class ChatStore {
                 let usage = usage(from: row.payload)
                 return ChatMessage(id: row.id, role: role, content: DSMLText.strip(row.content), error: row.error,
                                    createdAt: row.createdAt, steps: steps(from: row.payload),
-                                   blocks: blocks(from: row.payload, messageID: row.id),
+                                   blocks: blocks(from: row.payload),
                                    durationSeconds: usage.duration, inputTokens: usage.inputTokens,
                                    outputTokens: usage.outputTokens, totalTokens: usage.totalTokens,
                                    costMicros: usage.costMicros, currency: usage.currency)
             }
-            update(sessionID) { $0.messages = loaded }
+            update(sessionID) {
+                $0.messages = loaded
+                $0.loaded = true
+            }
             failure = nil
         } catch {
             //: 已经有一份消息时,这次只是刷新失败;保留旧的,别把整段对话变成一条报错。
             if !hadMessages { failure = error.userMessage }
+            //: 读不到也结束骨架:报错走轻提示,界面停在空对话上,而不是一直闪。
+            update(sessionID) { $0.loaded = true }
         }
     }
 
@@ -528,73 +547,23 @@ public final class ChatStore {
         )
     }
 
-    /// 落库消息的时间线 → 有序块。连续工具按 8 个一段切(和电脑端 STEP_GROUP_SIZE 一致),
-    /// 文字 / 思考把它们打断,停在各自真实的位置。
-    private func blocks(from payload: Components.Schemas.AgentMessageOut.PayloadPayload, messageID: String) -> [TurnBlock] {
+    /// 落库消息的时间线 → 有序块(和流里同一条规则,见 `TimelineItem.blocks`)。
+    private func blocks(from payload: Components.Schemas.AgentMessageOut.PayloadPayload) -> [TurnBlock] {
         guard let timeline = payload.additionalProperties.value["timeline"] as? [[String: Any]] else { return [] }
-        var result: [TurnBlock] = []
-        var tools: [TurnStep] = []
-        var index = 0
-        func flushTools() {
-            guard !tools.isEmpty else { return }
-            for start in stride(from: 0, to: tools.count, by: 8) {
-                let slice = Array(tools[start..<min(start + 8, tools.count)])
-                result.append(TurnBlock(id: "\(messageID)-tools-\(start)", kind: .steps, steps: slice))
-            }
-            tools = []
-        }
-        for item in timeline {
-            let type = item["type"] as? String ?? ""
-            if type == "text" {
-                flushTools()
-                let text = DSMLText.strip(item["text"] as? String ?? "")
-                if !text.isEmpty {
-                    result.append(TurnBlock(id: "\(messageID)-text-\(index)", kind: .text, text: text))
-                }
-            } else if let step = step(from: item, index: index) {
-                if step.kind == .tool {
-                    tools.append(step)
-                } else {
-                    flushTools()
-                    result.append(TurnBlock(id: "\(messageID)-step-\(index)", kind: .steps, steps: [step]))
-                }
-            }
-            index += 1
-        }
-        flushTools()
-        return result
+        return TimelineItem.blocks(timeline.enumerated().map { index, item in
+            (item["type"] as? String) == "text"
+                ? .text(DSMLText.strip(item["text"] as? String ?? ""))
+                : step(from: item, index: index).map(TimelineItem.step) ?? .skipped
+        })
     }
 
     /// 流里的时间线 → 有序块(和落库消息同一条规则)。
     private func blocks(from timeline: [RawStep]) -> [TurnBlock] {
-        var result: [TurnBlock] = []
-        var tools: [TurnStep] = []
-        var index = 0
-        func flushTools() {
-            guard !tools.isEmpty else { return }
-            for start in stride(from: 0, to: tools.count, by: 8) {
-                let slice = Array(tools[start..<min(start + 8, tools.count)])
-                result.append(TurnBlock(id: "live-tools-\(start)", kind: .steps, steps: slice))
-            }
-            tools = []
-        }
-        for raw in timeline {
-            if raw.type == "text" {
-                flushTools()
-                let text = DSMLText.strip(raw.text ?? "")
-                if !text.isEmpty { result.append(TurnBlock(id: "live-text-\(index)", kind: .text, text: text)) }
-            } else if let step = step(from: raw, index: index) {
-                if step.kind == .tool {
-                    tools.append(step)
-                } else {
-                    flushTools()
-                    result.append(TurnBlock(id: "live-step-\(index)", kind: .steps, steps: [step]))
-                }
-            }
-            index += 1
-        }
-        flushTools()
-        return result
+        TimelineItem.blocks(timeline.enumerated().map { index, raw in
+            raw.type == "text"
+                ? .text(DSMLText.strip(raw.text ?? ""))
+                : step(from: raw, index: index).map(TimelineItem.step) ?? .skipped
+        })
     }
 
     private func step(from raw: RawStep, index: Int) -> TurnStep? {
@@ -616,5 +585,49 @@ public final class ChatStore {
             duration: tool.usage?.durationSeconds,
             args: pretty(tool.args?.any), result: pretty(tool.result?.any)
         )
+    }
+}
+
+/// 时间线的一格。落库的 `payload.timeline` 和流里的 `timeline` 先解成同一种形状,再由**同一个**函数分块 ——
+/// 两边分出来的块、块的 id 一模一样:正在流的这一轮落库后,点开的过程不会因为 id 换了而自己收起来。
+enum TimelineItem {
+    case text(String)
+    case step(TurnStep)
+    /// 认不出 / 空的那一格:不画,但占着下标(下标是块 id 的一部分,两边要数得一样)。
+    case skipped
+
+    /// 一段连续工具按 8 个一段切(和电脑端 STEP_GROUP_SIZE 一致),文字 / 思考把它们打断,停在各自真实的位置。
+    ///
+    /// **块的 id 在这一轮里唯一、并且不随流的进度变**:工具段用这一段**第一个工具调用的 id**(智能体给的,全局唯一);
+    /// 文字和思考用它在时间线里的下标。此前工具段用「段内起点」当 id —— 同一轮里每一段工具都叫 `…-tools-0`,
+    /// 点开一段其余几段跟着开,`ForEach` 也因为 id 重复画乱;流里的块又叫 `live-…`,落库后换了 id,点开的过程自己收起,
+    /// 下一轮的过程反倒一出来就是开着的。
+    static func blocks(_ items: [TimelineItem]) -> [TurnBlock] {
+        var result: [TurnBlock] = []
+        var tools: [TurnStep] = []
+        func flushTools() {
+            for start in stride(from: 0, to: tools.count, by: 8) {
+                let slice = Array(tools[start..<min(start + 8, tools.count)])
+                result.append(TurnBlock(id: "tools-\(slice[0].id)", kind: .steps, steps: slice))
+            }
+            tools = []
+        }
+        for (index, item) in items.enumerated() {
+            switch item {
+            case let .text(text):
+                guard !text.isEmpty else { continue }
+                flushTools()
+                result.append(TurnBlock(id: "text-\(index)", kind: .text, text: text))
+            case let .step(step) where step.kind == .tool:
+                tools.append(step)
+            case let .step(step):
+                flushTools()
+                result.append(TurnBlock(id: "step-\(index)", kind: .steps, steps: [step]))
+            case .skipped:
+                continue
+            }
+        }
+        flushTools()
+        return result
     }
 }

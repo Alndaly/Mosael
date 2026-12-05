@@ -37,6 +37,8 @@ public struct CreateView: View {
                     }
                     .padding(.horizontal, Spacing.section)
                     if !studio.loaded {
+                        //: 搜索与类型筛选先占着位(不可点),作品到了原地换上,版面不被往下推。
+                        controls.disabled(true)
                         skeleton
                     } else if studio.items.isEmpty {
                         createEmpty(
@@ -94,6 +96,7 @@ public struct CreateView: View {
                 }
                 .padding(.top, Spacing.block)
                 .padding(.bottom, 72)
+                .animation(SkeletonMotion.reveal, value: studio.loaded)
             }
             .background(Color.mosaelPageBackground.ignoresSafeArea())
             .scrollDismissesKeyboard(.interactively)
@@ -134,15 +137,20 @@ public struct CreateView: View {
 
     /// 第一页还没到:两列高矮不一的骨架,和作品流同一个形状。单独拆出来,避免整个 body 的类型检查被这组
     /// 嵌套 ForEach 拖到超时(iOS CI 上编译器会直接放弃这个表达式)。
-    private static let skeletonColumns: [[CGFloat]] = [[4.0 / 3, 16.0 / 9], [16.0 / 9, 4.0 / 3]]
+    private static let skeletonColumns: [[CGFloat]] = [
+        [WorkCard.aspectRatio(of: .image), WorkCard.aspectRatio(of: .video)],
+        [WorkCard.aspectRatio(of: .video), WorkCard.aspectRatio(of: .image)],
+    ]
 
     private var skeleton: some View {
         HStack(alignment: .top, spacing: Spacing.block) {
             ForEach(Array(Self.skeletonColumns.enumerated()), id: \.offset) { _, column in
                 VStack(spacing: Spacing.block) {
                     ForEach(Array(column.enumerated()), id: \.offset) { _, ratio in
-                        SkeletonBlock(cornerRadius: 14)
-                            .aspectRatio(1 / ratio, contentMode: .fit)
+                        //: 和 `WorkCard` 同一个定高方式与圆角(先占比例,再把骨架叠进去)。
+                        Color.clear
+                            .aspectRatio(ratio, contentMode: .fit)
+                            .overlay { SkeletonBlock(cornerRadius: 16) }
                     }
                 }
             }

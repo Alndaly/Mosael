@@ -23,6 +23,7 @@ public struct AssetsView: View {
                     controls
                     grid
                 }
+                .animation(SkeletonMotion.reveal, value: library.loaded)
                 //: PageHeader 自己有一档顶部留白;这里再补同档容器留白,和创作 / 对话 / 我的保持同一条顶线。
                 .padding(.top, Spacing.block)
                 .padding(.bottom, 72)
@@ -119,7 +120,10 @@ public struct AssetsView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
                     if library.loadingMore {
                         ForEach(0..<6, id: \.self) { _ in
-                            SkeletonBlock(cornerRadius: 0).aspectRatio(1, contentMode: .fit)
+                            //: 和 `SkeletonGrid` / `AssetCell` 同一个定高方式,否则在 LazyVGrid 里塌成 0。
+                            Color.clear
+                                .aspectRatio(1, contentMode: .fit)
+                                .overlay { SkeletonBlock(cornerRadius: 0) }
                         }
                     } else {
                         Color.clear.frame(height: 1)

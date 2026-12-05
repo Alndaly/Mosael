@@ -13,7 +13,16 @@ struct BoardsView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Spacing.section) {
                     if !store.loaded {
-                        ForEach(0..<5, id: \.self) { _ in SkeletonRow(leading: 64) }
+                        //: 和真实列表同一块分组面板、同一组边距:64 的缩略图、名字 + 一行说明、右箭头。
+                        MeGroupedPanel {
+                            ForEach(0..<5, id: \.self) { index in
+                                SkeletonRow(mark: .rounded(64, cornerRadius: 12), titleWidth: [120, 96, 144, 108, 132][index],
+                                            subtitleWidth: 168, lineSpacing: Spacing.inline + 1, trailing: .chevron)
+                                    .padding(.horizontal, Spacing.section)
+                                    .padding(.vertical, Spacing.block + 2)
+                                if index < 4 { Divider().padding(.leading, 84) }
+                            }
+                        }
                     } else if store.summaries.isEmpty {
                         empty
                     } else {
@@ -29,6 +38,7 @@ struct BoardsView: View {
                     }
                 }
                 .padding(Spacing.section)
+                .animation(SkeletonMotion.reveal, value: store.loaded)
             }
             .background(Color.mosaelPageBackground.ignoresSafeArea())
             .navigationTitle(Text("画板", bundle: .module))
@@ -157,8 +167,11 @@ private struct BoardCanvasView: View {
 
     @State private var scale: CGFloat = 1
     @State private var offset: CGSize = .zero
-    @State private var dragOrigin: CGSize?
-    @State private var zoomOrigin: CGFloat?
+    /// 这一次拖动的起点:当时的偏移,和当时手势已经走过的位移。双指缩放中途松开一根手指接着拖时,
+    /// 从**那一刻**重新起算 —— 否则手势从按下累计的位移一下子加上去,画布会跳。
+    @State private var dragBase: (offset: CGSize, translation: CGSize)?
+    /// 这一次缩放的起点:当时的比例与偏移,和双指中点下面那个画布坐标。
+    @State private var zoomBase: (scale: CGFloat, offset: CGSize, anchor: CGPoint)?
     @State private var fitted = false
 
     private let padding: CGFloat = 72
@@ -238,24 +251,40 @@ private struct BoardCanvasView: View {
     private var panGesture: some Gesture {
         DragGesture(minimumDistance: 2)
             .onChanged { value in
-                if dragOrigin == nil { dragOrigin = offset }
-                guard let origin = dragOrigin else { return }
+                //: 双指缩放时偏移归缩放管(要钉住双指中点);拖动的那一路同时也在报位移,这里让开。
+                guard zoomBase == nil else {
+                    dragBase = nil
+                    return
+                }
+                let base = dragBase ?? (offset, value.translation)
+                dragBase = base
                 offset = CGSize(
-                    width: origin.width + value.translation.width,
-                    height: origin.height + value.translation.height
+                    width: base.offset.width + value.translation.width - base.translation.width,
+                    height: base.offset.height + value.translation.height - base.translation.height
                 )
             }
-            .onEnded { _ in dragOrigin = nil }
+            .onEnded { _ in dragBase = nil }
     }
 
+    /// 以**双指按下时的中点**为中心缩放:那一点下面的画布内容在整个手势里钉在手指下面。
+    ///
+    /// 画布按左上角缩放(`scaleEffect(anchor: .topLeading)` + `offset`),只改比例的话,内容是朝左上角收拢 / 散开的 ——
+    /// 手指捏的地方会滑走。这里先记下中点对应的画布坐标 `anchor = (中点 − 偏移) / 比例`,每一帧再反解出偏移
+    /// `偏移 = 中点 − anchor × 新比例`。
     private var zoomGesture: some Gesture {
-        MagnificationGesture()
+        MagnifyGesture()
             .onChanged { value in
-                if zoomOrigin == nil { zoomOrigin = scale }
-                let base = zoomOrigin ?? scale
-                scale = min(2.5, max(0.04, base * value))
+                let point = value.startLocation
+                let base = zoomBase ?? (
+                    scale, offset,
+                    CGPoint(x: (point.x - offset.width) / scale, y: (point.y - offset.height) / scale)
+                )
+                zoomBase = base
+                let next = min(2.5, max(0.04, base.scale * value.magnification))
+                scale = next
+                offset = CGSize(width: point.x - base.anchor.x * next, height: point.y - base.anchor.y * next)
             }
-            .onEnded { _ in zoomOrigin = nil }
+            .onEnded { _ in zoomBase = nil }
     }
 
     /// 当前画布的外接框 + 留白。默认按**整张**画布适配一屏,而不是只按宽度 —— 竖屏上一张很高的画板

@@ -440,14 +440,19 @@ public struct MeView: View {
         VStack(alignment: .leading, spacing: Spacing.block) {
             MeSectionTitle("任务")
 
-            if feed.loaded, !feed.jobs.isEmpty {
-                searchField
-                filterChips
+            //: 第一页还没到时搜索与筛选先占着位(不可点),数据到了任务列表原地换上、不被往下推。
+            if !feed.loaded || !feed.jobs.isEmpty {
+                Group {
+                    searchField
+                    filterChips
+                }
+                .disabled(!feed.loaded)
             }
 
             MePanel {
                 taskContent
             }
+            .animation(SkeletonMotion.reveal, value: feed.loaded)
         }
     }
 
@@ -480,7 +485,10 @@ public struct MeView: View {
             .padding(.vertical, Spacing.section)
         } else if !feed.loaded {
             ForEach(0..<3, id: \.self) { index in
-                SkeletonRow(leading: 28)
+                //: 和 `jobButton` 里的 `TaskRow` 同一组边距:28 的记号、类型 + 一行说明、右边相对时间。
+                SkeletonRow(mark: .circle(28), titleWidth: 88, subtitleWidth: [168, 120, 144][index],
+                            lineSpacing: Spacing.inline / 2, trailing: .caption)
+                    .padding(.vertical, Spacing.inline / 2)
                     .padding(.horizontal, Spacing.section)
                     .padding(.vertical, Spacing.block)
                 if index < 2 { MeDivider() }
