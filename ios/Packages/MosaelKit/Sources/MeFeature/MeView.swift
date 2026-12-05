@@ -446,8 +446,9 @@ public struct MeView: View {
         toasts.show(String(localized: "已清除缓存", bundle: .module), style: .success)
     }
 
+    /// 占用写成数字:默认格式会把 0 拼成单词(「Zero kB」),夹在句子中间不通顺。
     private static func byteCount(_ bytes: Int) -> String {
-        Int64(bytes).formatted(.byteCount(style: .file))
+        Int64(bytes).formatted(.byteCount(style: .file, spellsOutZero: false))
     }
 
     @ViewBuilder
