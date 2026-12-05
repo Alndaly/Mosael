@@ -5,6 +5,7 @@ import CreateFeature
 import MeFeature
 import MosaelActivities
 import MosaelCore
+import MosaelPush
 import MosaelUI
 import SwiftUI
 import UserNotifications
@@ -25,6 +26,7 @@ struct MosaelApp: App {
                 .environment(jobs)
                 .environment(toasts)
                 .environment(delegate.push)
+                .environment(delegate.notifications)
                 .toastHost(toasts)
                 //: 系统相机扫了电脑上的二维码(`mosael://pair?…`):直接去连那台电脑。
                 //: 分享扩展用 `mosael://share-import` 打开 App,让主 App 消费 App Group 里的素材。
@@ -56,9 +58,10 @@ struct MosaelApp: App {
     }
 }
 
-/// 系统的回调只交给 App 委托:APNs 令牌、前台收到的通知。推送和实时活动的发布方因此由它持有。
+/// 系统的回调只交给 App 委托:APNs 令牌、前台收到的通知、点了通知。推送、点开去哪儿、实时活动的发布方因此由它持有。
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     let push = PushCenter()
+    let notifications = NotificationRouter()
     /// 实时活动拿到更新令牌就交给 Cloud(ADR 0115 §7):App 在后台时电脑上的任务进度经推送更新锁屏和灵动岛。
     lazy var activities = LiveActivityPublisher { [push] jobID, token, content in
         Task { await push.registerActivity(jobID: jobID, token: token, title: content.title, symbol: content.symbol) }
@@ -67,6 +70,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        NotificationCategory.register()
         return true
     }
 
@@ -76,10 +80,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {}
 
-    /// App 在前台:任务的进度本来就长在作品和实时活动上,任务通知只进通知中心;确认卡要人去批,照常弹出来。
+    /// App 在前台:任务的进度本来就长在作品和实时活动上、回复本来就在对话页里流式显示,这两类只进通知中心;
+    /// 确认卡要人去批,照常弹出来。
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        notification.request.content.threadIdentifier == "confirmations" ? [.banner, .list, .sound] : [.list]
+        notification.request.content.categoryIdentifier == NotificationCategory.confirmation.rawValue
+            ? [.banner, .list, .sound] : [.list]
+    }
+
+    /// 点了通知:通知扩展拆开时放进去的「去哪儿」交给路由(ADR 0121 §4)。拆不开的通知没有它,只是打开 App。
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let link = NotificationLink(userInfo: response.notification.request.content.userInfo) else { return }
+        await MainActor.run { notifications.open(link) }
     }
 }
 
@@ -150,15 +162,37 @@ struct CloudTabs: View {
 
 /// 四个分区:创作是中心(移动端 AI 创作 App 的共同形状),对话、素材、我的(含任务)。
 struct MainTabs: View {
+    enum Section: Hashable {
+        case create, chat, assets, me
+    }
+
+    @Environment(SessionStore.self) private var session
+    @Environment(NotificationRouter.self) private var notifications
+    @State private var section: Section = .create
+
     var body: some View {
-        TabView {
-            Tab(String(localized: "创作"), systemImage: "sparkles") { CreateView() }
-            Tab(String(localized: "对话"), systemImage: "message") { ChatListView() }
-            Tab(String(localized: "素材"), systemImage: "photo.on.rectangle") { AssetsView() }
+        TabView(selection: $section) {
+            Tab(String(localized: "创作"), systemImage: "sparkles", value: .create) { CreateView() }
+            Tab(String(localized: "对话"), systemImage: "message", value: .chat) { ChatListView() }
+            Tab(String(localized: "素材"), systemImage: "photo.on.rectangle", value: .assets) { AssetsView() }
             //: 不挂红色角标:红点读作「出错 / 有通知」,而在跑的任务已经长在作品上、锁屏和灵动岛上。
-            Tab(String(localized: "我的"), systemImage: "person.crop.circle") { MeView() }
+            Tab(String(localized: "我的"), systemImage: "person.crop.circle", value: .me) { MeView() }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tint(.mosaelAccent)
+        //: 点开了通知(ADR 0121 §4):先切到那个工作区和分区,分区自己再打开那段对话 / 那件作品。
+        .onChange(of: notifications.pending, initial: true) { _, link in
+            guard let link else { return }
+            if session.workspace?.id != link.workspace, let target = session.workspaces.first(where: { $0.id == link.workspace }) {
+                session.workspace = target
+            }
+            section = notifications.destination == .chat ? .chat : .create
+        }
+        //: 冷启动点进来时工作区列表还没读到:读到了再切一次。
+        .onChange(of: session.workspaces) { _, workspaces in
+            guard let link = notifications.pending, session.workspace?.id != link.workspace,
+                  let target = workspaces.first(where: { $0.id == link.workspace }) else { return }
+            session.workspace = target
+        }
     }
 }

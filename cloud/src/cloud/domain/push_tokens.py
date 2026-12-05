@@ -1,7 +1,8 @@
 """手机交给 Cloud 的 APNs 令牌(ADR 0115 §7):登记、找推给谁、推不到了就删。
 
 Cloud 在推送里只做两件事:**收令牌**(这里)和**转发事件**(`cloud/remote/push.py`)。推送的文案是主机写好的
-(它认得任务种类,两种语言各一份),Cloud 只按令牌登记的语言挑一份;内容默认只有任务种类和状态(ADR 0115 拍板 4)。
+(它认得任务种类,两种语言各一份),Cloud 只按令牌登记的语言挑一份;明文只有任务种类和状态(ADR 0115 拍板 4)。
+详情由主机按每台设备的公钥封好(ADR 0121),Cloud 按令牌登记的 `seal_key` 挑出那一份原样转发。
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ ACTIVITY = "activity"
 ENVIRONMENTS = frozenset({"sandbox", "production"})
 LOCALES = ("zh", "en")
 _TOKEN = re.compile(r"^[0-9a-fA-F]{32,200}$")
+#: X25519 公钥:32 字节的 base64url 无填充 = 43 个字符。
+_SEAL_KEY = re.compile(r"^[A-Za-z0-9_-]{43}$")
 TITLE_MAX = 120
 SYMBOL_MAX = 80
 JOB_ID_MAX = 64
@@ -48,12 +51,16 @@ def _row(db: Session, token: CloudDeviceToken, purpose: str, job_id: str) -> Clo
     return row
 
 
-def register_alert(db: Session, token: CloudDeviceToken, *, apns_token: str, environment: str, locale: str) -> None:
-    """这台设备收通知的令牌;再登记一次就是更新(令牌会变、语言会改)。"""
+def register_alert(db: Session, token: CloudDeviceToken, *, apns_token: str, environment: str, locale: str,
+                   seal_key: str) -> None:
+    """这台设备收通知的令牌;再登记一次就是更新(令牌会变、语言会改、连了另一台电脑就换了设备公钥)。"""
+    if not _SEAL_KEY.match(seal_key):
+        raise CloudError(400, "push_seal_key_invalid")
     row = _row(db, token, ALERT, "")
     row.apns_token = _checked(apns_token, environment)
     row.environment = environment
     row.locale = normalize_locale(locale)
+    row.seal_key = seal_key
     row.updated_at = now()
     db.commit()
 

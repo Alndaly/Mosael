@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 #: 迁移链的最新一条。加了迁移只改这一处。
-HEAD = "0034"
+HEAD = "0035"
 
 
 def _url(path: Path) -> str:
@@ -604,3 +604,26 @@ def test_models_and_migrations_do_not_drift(tmp_path):
     url = _url(path)
     upgrade_database(url)
     command.check(_config(url))
+
+
+def test_0035_drops_alert_tokens_without_a_seal_key_and_keeps_activity_tokens(tmp_path):
+    """旧的通知令牌没有设备公钥,收不到通知详情:删掉,手机下次连上会重新登记;实时活动的令牌留着(ADR 0121)。"""
+    from cloud.schema import upgrade_database
+
+    path = tmp_path / "push.db"
+    upgrade_database(_url(path), "0034")
+    t0 = "2026-12-04 00:00:00"
+    with sqlite3.connect(path) as connection:
+        connection.execute("INSERT INTO cloud_users (id, email, password_hash, created_at) VALUES ('u1', 'a@b.c', '', ?)", (t0,))
+        connection.execute("INSERT INTO cloud_device_tokens (id, user_id, name, token_hash, created_at) "
+                           "VALUES ('d1', 'u1', 'iPhone', 'h', ?)", (t0,))
+        for purpose, job in (("alert", ""), ("activity", "j1")):
+            connection.execute(
+                "INSERT INTO cloud_push_tokens (id, user_id, device_token_id, purpose, job_id, apns_token, environment, locale, "
+                "activity_title, activity_symbol, updated_at) VALUES (?, 'u1', 'd1', ?, ?, 'ab', 'sandbox', 'zh', '', '', ?)",
+                (purpose, purpose, job, t0),
+            )
+        connection.commit()
+    upgrade_database(_url(path), "0035")
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("SELECT purpose, seal_key FROM cloud_push_tokens").fetchall() == [("activity", "")]

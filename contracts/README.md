@@ -202,6 +202,18 @@ payload 形状继续由两侧各写一份测试,但改名/增删协议帧必须�
 同一段对话在应用里显示一个数、Cloud 扣另一个数,用户无法复核。现在两侧跑同一份语料;上游报了 usage 仍以
 上游为准(`usage_reported=True`),语料只约束回退。
 
+### `push-seal-cases.json` —— 通知详情的端到端封装(ADR 0121)
+
+「同样的两把 X25519 钥匙算出同一把 `seal_key`,电脑封的密文手机拆得开、拆出来是同一份详情。」
+
+| 实现 | 位置 | 测试 |
+| --- | --- | --- |
+| 电脑封 | `backend/app/domain/remote_access/seal.py` | `backend/tests/test_remote_notices.py` |
+| 手机的通知扩展拆 | `ios/Packages/MosaelKit/Sources/MosaelPush/PushSeal.swift` | `ios/Packages/MosaelKit/Tests/MosaelPushTests/PushSealTests.swift` |
+
+**为什么不共用一份实现**:一边是 Python(`cryptography`),一边是 Swift(CryptoKit),跑在两台设备上。
+HKDF 的盐、info、AAD、nonce 摆放任何一处不一致,通知就只剩明文层而不会报错 —— 所以用一份固定 nonce 的向量把两边钉住。
+
 ### `transform-cases.json` —— 片段变换契约
 
 「一份 `clip.transform` 读出来是什么(默认、钳制、垃圾值怎么退),关键帧在某进度处采样成什么。」

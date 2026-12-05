@@ -37,10 +37,10 @@ from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core import stun
 from app.core.noise import Initiator, KeyPair, pairing_code
-from app.db.models import AuthSession, Job, ToolConfirmation, User
+from app.db.models import AgentMessage, AgentSession, AuthSession, Job, ToolConfirmation, User, now
 from app.domain import cloud_binding
 from app.domain.remote_access import host as remote_host
-from app.domain.remote_access import pairing
+from app.domain.remote_access import pairing, seal
 from app.domain.remote_access import runtime as runtime_module
 from app.domain.remote_access.frames import MAX_PAYLOAD, Frame, FrameType, json_frame
 from app.domain.remote_access.punch import ALPN, PUNCH_PACKET
@@ -505,6 +505,98 @@ def test_推送事件__确认卡等几秒还待批才报__被放行的不打扰(
         "en": {"title": "Mosael", "body": "A confirmation card is waiting for you"},
     }}
     assert state.cloud.events == [confirmation, confirmation], "被放行的那张不报"
+
+
+def _phone_opens(state: World, phone: KeyPair, event: dict) -> dict:
+    """手机那一面:用自己这次连接的私钥和主机公钥算出同一把钥匙,拆开给自己的那一份。"""
+    with SessionLocal() as db:
+        host_public = remote_host.host_keys(remote_host.host_of(db, state.user_id)).public
+    mine = event["sealed"][remote_host.encode_key(phone.public)]
+    return seal.open_sealed(seal.seal_key(phone.private, host_public), mine)
+
+
+def _allow(state: World, phone: KeyPair) -> None:
+    with SessionLocal() as db:
+        remote_host.approve_device(db, state.user_id, name="Alice 的 iPhone", public_key=remote_host.encode_key(phone.public))
+        db.commit()
+
+
+def test_通知详情__做完的任务封给每台允许的设备__写着名字_结果_电脑和工作区_点开去那件作品(world) -> None:
+    state, client = world
+    phone = KeyPair.generate()
+    _allow(state, phone)
+    workspace = _workspace(client)
+    _save(Job(id="j-seal", workspace_id=workspace, kind="ai_generation", status="succeeded", created_by=state.user_id,
+              payload={"subject": "橘猫在窗台上晒太阳"}, message_key="jobMsg_generationRetrieving"))
+    assert until(lambda: len(state.cloud.events) == 1, timeout=5)
+    event = state.cloud.events[0]
+    assert event["job"]["alert"]["zh"] == {"title": "AI 生成", "body": "完成了"}, "明文层还是只有种类和状态(拍板 4)"
+    assert "橘猫" not in json.dumps(event["job"], ensure_ascii=False) and "推送" not in json.dumps(event["job"], ensure_ascii=False)
+    assert list(event["sealed"]) == [remote_host.encode_key(phone.public)]
+    detail = _phone_opens(state, phone, event)
+    zh = detail["text"]["zh"]
+    assert zh["title"] == "橘猫在窗台上晒太阳"
+    assert zh["subtitle"].endswith(" · 推送"), "subtitle 写着电脑名和工作区名"
+    assert zh["body"].startswith("AI 生成完成 · ")
+    assert detail["text"]["en"]["body"].startswith("AI generation finished · ")
+    assert detail["thread"] == f"jobs:{workspace}"
+    assert detail["link"] == {"to": "work", "workspace": workspace, "job": "j-seal"}
+
+
+def test_通知详情__确认卡写着哪段对话_卡上那句话__点开去那段对话(world, monkeypatch) -> None:
+    state, client = world
+    monkeypatch.setattr(runtime_module, "CONFIRMATION_GRACE_SECONDS", 0.1)
+    phone = KeyPair.generate()
+    _allow(state, phone)
+    workspace = _workspace(client)
+    _save(AgentSession(id="s-card", workspace_id=workspace, owner_user_id=state.user_id, title="整理素材库"))
+    _save(ToolConfirmation(id="c-seal", workspace_id=workspace, session_id="s-card", tool="t", permission="delete",
+                           status="pending", summary="删除 3 个素材"))
+    assert until(lambda: len(state.cloud.events) == 1, timeout=5)
+    detail = _phone_opens(state, phone, state.cloud.events[0])
+    assert detail["text"]["zh"]["title"] == "整理素材库"
+    assert detail["text"]["zh"]["body"] == "删除 3 个素材"
+    assert detail["thread"] == "confirmations"
+    assert detail["link"] == {"to": "conversation", "workspace": workspace, "id": "s-card"}
+
+
+def _turn(workspace: str, user_id: str, session_id: str, *, asked_seconds_ago: float, reply: str = "",
+          error: str | None = None) -> None:
+    """一轮对话:人问了一句(多久之前)、智能体回了,然后会话从 running 拨回 idle。"""
+    _save(AgentSession(id=session_id, workspace_id=workspace, owner_user_id=user_id, title="海报配色", status="running"))
+    _save(AgentMessage(id=f"{session_id}-u", session_id=session_id, role="user", content="换个配色",
+                       created_at=now() - timedelta(seconds=asked_seconds_ago)),
+          AgentMessage(id=f"{session_id}-a", session_id=session_id, role="assistant", content=reply, error=error))
+    with SessionLocal() as db:
+        db.get(AgentSession, session_id).status = "idle"
+        db.commit()
+
+
+def test_通知详情__跑得久的一轮对话收尾推回复开头__一问一答的短轮次不打扰__出错的总推(world) -> None:
+    state, client = world
+    phone = KeyPair.generate()
+    _allow(state, phone)
+    workspace = _workspace(client)
+    _turn(workspace, state.user_id, "s-quick", asked_seconds_ago=2, reply="好的")
+    _turn(workspace, state.user_id, "s-long", asked_seconds_ago=60, reply="## 改好了\n\n换成了**暖色调**,标题字号加大。")
+    assert until(lambda: len(state.cloud.events) == 1, timeout=5)
+    event = state.cloud.events[0]
+    assert event["type"] == "reply" and event["alert"]["zh"] == {"title": "Mosael", "body": "智能体回复了"}
+    detail = _phone_opens(state, phone, event)
+    assert detail["text"]["zh"]["title"] == "海报配色"
+    assert detail["text"]["zh"]["body"] == "改好了 换成了暖色调,标题字号加大。"
+    assert detail["thread"] == "chat:s-long"
+    assert detail["link"] == {"to": "conversation", "workspace": workspace, "id": "s-long"}
+
+    with SessionLocal() as db:  # 同一条回复又被拨了一次 idle:不推第二遍
+        db.get(AgentSession, "s-long").status = "running"
+        db.commit()
+        db.get(AgentSession, "s-long").status = "idle"
+        db.commit()
+    _turn(workspace, state.user_id, "s-broken", asked_seconds_ago=1, error="模型额度用完了")
+    assert until(lambda: len(state.cloud.events) == 2, timeout=5)
+    assert _phone_opens(state, phone, state.cloud.events[1])["text"]["zh"]["body"] == "这一轮出错了 · 模型额度用完了"
+    assert len(state.cloud.events) == 2, "短轮次、重复的那次都没推"
 
 
 def _remote_sessions() -> int:

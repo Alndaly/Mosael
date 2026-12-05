@@ -16,11 +16,12 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 
-from conftest import RecordingSender, RecordingSmsSender, api, rows, signed_in
+from conftest import RecordingSender, RecordingSmsSender, api, login, rows, signed_in
 from cloud.app import create_app
 from cloud.remote.apns import ApnsSender, Outcome, Push, PushType
 
 HOST_KEY = base64.urlsafe_b64encode(os.urandom(32)).rstrip(b"=").decode()
+PHONE_SEAL = "P" * 43
 PHONE_APNS = "ab" * 32
 ACTIVITY_APNS = "cd" * 32
 COPY_DONE = {"zh": {"title": "AI 生成", "body": "完成了"}, "en": {"title": "AI generation", "body": "Finished"}}
@@ -88,7 +89,7 @@ def _wait(condition, timeout: float = 5.0) -> bool:
 
 def test_任务进度更新实时活动_做完了推通知并结束活动(client, pair, pushes, db_path):
     mac, phone = pair
-    assert client.put(api("/remote/push/alert"), json={"token": PHONE_APNS, "environment": "sandbox", "locale": "en-US"},
+    assert client.put(api("/remote/push/alert"), json={"token": PHONE_APNS, "environment": "sandbox", "locale": "en-US", "seal_key": PHONE_SEAL},
                       headers=_bearer(phone)).status_code == 204
     assert client.put(api("/remote/push/activity"), json={
         "job_id": "j1", "token": ACTIVITY_APNS, "environment": "sandbox", "title": "AI generation", "symbol": "sparkles",
@@ -110,14 +111,16 @@ def test_任务进度更新实时活动_做完了推通知并结束活动(client
     assert end.payload["aps"]["event"] == "end" and "progress" not in end.payload["aps"]["content-state"]
     assert alert.push_type is PushType.ALERT and alert.device_token == PHONE_APNS
     assert alert.payload["aps"]["alert"] == {"title": "AI generation", "body": "Finished"}, "按手机登记的语言挑文案"
-    assert alert.payload["job_id"] == "j1"
+    assert alert.payload["aps"]["category"] == "mosael.job" and alert.payload["aps"]["thread-id"] == "jobs"
+    assert set(alert.payload) == {"aps"} and "mutable-content" not in alert.payload["aps"], \
+        "主机没封详情:只有明文层,Cloud 自己不添任何东西"
     assert rows(db_path, "SELECT purpose FROM cloud_push_tokens") == [("alert",)], "活动推完 end 就删掉令牌"
 
 
 def test_主机自己不收自己的通知__确认卡也推(client, pair, pushes):
     mac, phone = pair
-    for secret, token in ((mac, "11" * 32), (phone, PHONE_APNS)):
-        client.put(api("/remote/push/alert"), json={"token": token, "environment": "production", "locale": "zh-Hans"},
+    for secret, token, seal in ((mac, "11" * 32, "M" * 43), (phone, PHONE_APNS, PHONE_SEAL)):
+        client.put(api("/remote/push/alert"), json={"token": token, "environment": "production", "locale": "zh-Hans", "seal_key": seal},
                    headers=_bearer(secret))
     with client.websocket_connect(api("/remote/host/control"), headers=_bearer(mac)) as control:
         control.send_text(json.dumps({"type": "confirmation", "alert": {"zh": {"title": "Mosael", "body": "有一张确认卡等你批"}}}))
@@ -126,10 +129,32 @@ def test_主机自己不收自己的通知__确认卡也推(client, pair, pushes
     assert pushes.sent[0].payload["aps"]["thread-id"] == "confirmations"
 
 
+def test_详情密文按设备公钥挑给那一台__回复也推__Cloud_原样转发(client, pair, pushes):
+    mac, phone = pair
+    login(client)
+    other = _token(client, "Alice 的 iPad")
+    client.cookies.clear()
+    client.put(api("/remote/push/alert"), json={"token": PHONE_APNS, "environment": "sandbox", "locale": "zh",
+                                               "seal_key": PHONE_SEAL}, headers=_bearer(phone))
+    client.put(api("/remote/push/alert"), json={"token": "22" * 32, "environment": "sandbox", "locale": "zh",
+                                               "seal_key": "B" * 43}, headers=_bearer(other))
+    sealed = {PHONE_SEAL: "c2VhbGVkLWZvci1waG9uZQ", "Z" * 43: "bm90LWZvci1hbnlvbmU"}
+    with client.websocket_connect(api("/remote/host/control"), headers=_bearer(mac)) as control:
+        control.send_text(json.dumps({"type": "reply", "sealed": sealed,
+                                      "alert": {"zh": {"title": "Mosael", "body": "智能体回复了"}}}))
+        assert _wait(lambda: len(pushes.sent) == 2)
+    by_device = {push.device_token: push.payload for push in pushes.sent}
+    phone_push, ipad_push = by_device[PHONE_APNS], by_device["22" * 32]
+    assert phone_push["sealed"] == "c2VhbGVkLWZvci1waG9uZQ" and phone_push["aps"]["mutable-content"] == 1
+    assert phone_push["aps"]["category"] == "mosael.reply" and phone_push["aps"]["thread-id"] == "replies"
+    assert phone_push["aps"]["alert"] == {"title": "Mosael", "body": "智能体回复了"}
+    assert "sealed" not in ipad_push and "mutable-content" not in ipad_push["aps"], "没有给它的那一份:只收明文层"
+
+
 def test_令牌失效就删__认不出的消息不理(client, pair, pushes, db_path):
     mac, phone = pair
-    client.put(api("/remote/push/alert"), json={"token": PHONE_APNS, "environment": "sandbox", "locale": "zh"},
-               headers=_bearer(phone))
+    client.put(api("/remote/push/alert"), json={"token": PHONE_APNS, "environment": "sandbox", "locale": "zh",
+                                               "seal_key": PHONE_SEAL}, headers=_bearer(phone))
     pushes.answer = Outcome.GONE
     with client.websocket_connect(api("/remote/host/control"), headers=_bearer(mac)) as control:
         control.send_text("not json")
@@ -141,12 +166,15 @@ def test_令牌失效就删__认不出的消息不理(client, pair, pushes, db_p
 
 def test_登记令牌的校验(client, pair):
     _mac, phone = pair
-    bad = client.put(api("/remote/push/alert"), json={"token": "zz", "environment": "sandbox", "locale": "zh"},
-                     headers=_bearer(phone))
+    bad = client.put(api("/remote/push/alert"), json={"token": "zz", "environment": "sandbox", "locale": "zh",
+                                                      "seal_key": PHONE_SEAL}, headers=_bearer(phone))
     assert bad.status_code == 400 and bad.json()["error"] == "push_token_invalid"
-    bad = client.put(api("/remote/push/alert"), json={"token": PHONE_APNS, "environment": "dev", "locale": "zh"},
-                     headers=_bearer(phone))
+    bad = client.put(api("/remote/push/alert"), json={"token": PHONE_APNS, "environment": "dev", "locale": "zh",
+                                                      "seal_key": PHONE_SEAL}, headers=_bearer(phone))
     assert bad.json()["error"] == "push_environment_invalid"
+    bad = client.put(api("/remote/push/alert"), json={"token": PHONE_APNS, "environment": "sandbox", "locale": "zh",
+                                                      "seal_key": "not a key"}, headers=_bearer(phone))
+    assert bad.status_code == 400 and bad.json()["error"] == "push_seal_key_invalid"
     assert client.put(api("/remote/push/alert"), json={"token": PHONE_APNS, "environment": "sandbox", "locale": "zh"}).status_code == 401
     assert client.delete(api("/remote/push/alert"), headers=_bearer(phone)).status_code == 204
 

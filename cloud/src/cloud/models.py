@@ -882,7 +882,8 @@ class CloudPushToken(Base):
     """一部手机交给 Cloud 的 APNs 令牌(ADR 0115 §7)。主机经控制通道报任务事件,Cloud 推给同账号的手机。
 
     两种用途:
-    - `alert`:每台设备一条,任务做完 / 有确认卡等批时发通知;`locale` 决定用主机给的哪一种语言的文案;
+    - `alert`:每台设备一条,任务做完 / 有确认卡等批 / 智能体回复时发通知;`locale` 决定用主机给的哪一种语言的文案,
+      `seal_key` 决定把主机封好的哪一份详情交给它(ADR 0121);
     - `activity`:锁屏 / 灵动岛上一件实时活动的更新令牌,一个任务一条(`job_id`)。活动的标题和图标是手机开活动时
       自己定的(它在自己的语言里),一并存下 —— 推送的 content-state 要整份带上。任务结束推完 end 就删。
 
@@ -910,6 +911,9 @@ class CloudPushToken(Base):
     environment: Mapped[str] = mapped_column(String(16), nullable=False)
     #: `zh` | `en`
     locale: Mapped[str] = mapped_column(String(8), nullable=False, default="zh")
+    #: `alert` 才有:这部手机连那台电脑用的设备公钥(X25519,base64url)。主机按它封通知详情,Cloud 按它挑出给这台的那一份
+    #: 密文 —— 公钥本来就是公开的,Cloud 拆不开密文(ADR 0121 §1)。
+    seal_key: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     activity_title: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     activity_symbol: Mapped[str] = mapped_column(String(80), nullable=False, default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)

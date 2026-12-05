@@ -11,7 +11,9 @@ import SwiftUI
 public struct CreateView: View {
     @Environment(SessionStore.self) private var session
     @Environment(JobsFeed.self) private var jobs
+    @Environment(NotificationRouter.self) private var notifications
     @State private var studio = StudioStore()
+    @State private var path = NavigationPath()
     @State private var creating = false
     @State private var search = ""
     @State private var kindFilter: GenerationKind?
@@ -21,7 +23,7 @@ public struct CreateView: View {
     public init() {}
 
     public var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Spacing.section) {
                     PageHeader(String(localized: "创作", bundle: .module),
@@ -103,6 +105,12 @@ public struct CreateView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: GenerationItem.self) { item in
                 WorkDetailView(item: item, studio: studio)
+            }
+            //: 点开了「任务完成」的通知(ADR 0121 §4):作品流读到那件作品就直接打开它。
+            .onChange(of: openedWork, initial: true) { _, item in
+                guard let item else { return }
+                path = NavigationPath([item])
+                notifications.finish()
             }
             .sheet(isPresented: $showingBoards) {
                 BoardsView()
@@ -190,6 +198,11 @@ public struct CreateView: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, Spacing.section + 8)
         .padding(.vertical, 56)
+    }
+
+    /// 通知要打开的那件作品(在当前工作区、且作品流里已经有它)。
+    private var openedWork: GenerationItem? {
+        notifications.workJob(in: session.workspace?.id).flatMap { studio.item(forJob: $0) }
     }
 
     private var works: [GenerationItem] {

@@ -2,7 +2,8 @@
 import PackageDescription
 
 /// Mosael iOS 的分层包(ADR 0114 §4):依赖只往下 —— Feature → MosaelUI → MosaelCore → MosaelAPI。
-/// Feature 之间不互相引用,由 App 拼起来;MosaelActivities 只是实时活动那几格,App 和 Widget 扩展共用。
+/// Feature 之间不互相引用,由 App 拼起来;MosaelActivities 只是实时活动那几格,App 和 Widget 扩展共用;
+/// MosaelPush 是拆通知详情的那一小块(ADR 0121),不依赖别的包,App(经 MosaelCore)和通知扩展共用。
 let package = Package(
     name: "MosaelKit",
     defaultLocalization: "zh-Hans",
@@ -10,6 +11,7 @@ let package = Package(
     products: [
         .library(name: "MosaelAPI", targets: ["MosaelAPI"]),
         .library(name: "MosaelActivities", targets: ["MosaelActivities"]),
+        .library(name: "MosaelPush", targets: ["MosaelPush"]),
         .library(name: "MosaelCore", targets: ["MosaelCore"]),
         .library(name: "MosaelUI", targets: ["MosaelUI"]),
         .library(name: "ConnectFeature", targets: ["ConnectFeature"]),
@@ -32,10 +34,12 @@ let package = Package(
             plugins: [.plugin(name: "OpenAPIGenerator", package: "swift-openapi-generator")]
         ),
         .target(name: "MosaelActivities"),
+        .target(name: "MosaelPush", resources: [.process("Resources")]),
         .target(
             name: "MosaelCore",
             dependencies: [
                 "MosaelAPI",
+                "MosaelPush",
                 .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
                 .product(name: "OpenAPIURLSession", package: "swift-openapi-urlsession"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
@@ -54,5 +58,6 @@ let package = Package(
         .target(name: "MeFeature", dependencies: ["MosaelCore", "MosaelUI", "MosaelActivities"], resources: [.process("Resources")]),
         .testTarget(name: "MosaelCoreTests", dependencies: ["MosaelCore"]),
         .testTarget(name: "MosaelUITests", dependencies: ["MosaelUI"]),
+        .testTarget(name: "MosaelPushTests", dependencies: ["MosaelPush"]),
     ]
 )

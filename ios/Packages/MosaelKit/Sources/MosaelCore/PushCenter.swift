@@ -1,4 +1,5 @@
 import Foundation
+import MosaelPush
 import Observation
 import UserNotifications
 #if canImport(UIKit)
@@ -10,7 +11,9 @@ import UIKit
 /// 推送只能由常在线的服务器发 —— 电脑把任务事件经控制通道交给 MosaelCloud,Cloud 推给同账号的手机。
 /// 所以**只有经 Cloud 连电脑的会话**才有推送(`Link.relay`);扫码加的、填服务器地址的没有。
 ///
-/// 这一份只管手机这一端:问通知权限、拿 APNs 令牌、交给 Cloud。内容默认只有任务种类和状态(拍板 4),由电脑写好。
+/// 这一份只管手机这一端:问通知权限、拿 APNs 令牌、交给 Cloud。明文只有任务种类和状态(拍板 4),由电脑写好;
+/// 详情(哪件事、结果、点开去哪儿)由电脑按这次连接的设备公钥封好,通知扩展拆开(ADR 0121)——
+/// 所以登记令牌时带上设备公钥,并把拆通知用的钥匙交给扩展(`SealKeyStore`)。
 @MainActor
 @Observable
 public final class PushCenter {
@@ -26,9 +29,14 @@ public final class PushCenter {
 
     public private(set) var status: Status = .unavailable
     private var relay: HostChannel.Link.Relay?
+    /// 这次连接的设备公钥(base64url):电脑按它封详情,Cloud 按它挑出给这台的那一份。
+    private var sealKey: String?
     private var deviceToken: Data?
+    private let sealKeys: any SealKeyStore
 
-    public init() {}
+    public init(sealKeys: any SealKeyStore = KeychainSealKeyStore()) {
+        self.sealKeys = sealKeys
+    }
 
     /// 推送开发版走 sandbox、正式版走 production:APNs 两套环境的令牌互不认。
     public static var environment: String {
@@ -46,6 +54,7 @@ public final class PushCenter {
             return
         }
         self.relay = relay
+        prepareSealing(for: link)
         status = .pending
         let center = UNUserNotificationCenter.current()
         let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
@@ -71,7 +80,19 @@ public final class PushCenter {
             _ = try? await CloudAccount.send("DELETE", cloud: relay.cloud, deviceToken: relay.deviceToken, "/remote/push/alert")
         }
         relay = nil
+        sealKey = nil
+        sealKeys.clear()
         status = .unavailable
+    }
+
+    /// 这次连接的两把钥匙(手机私钥 × 电脑公钥)算出拆通知的那把,交给通知扩展;设备公钥留着登记时带上。
+    /// 算不出来(公钥坏了)就不交:扩展拆不开,通知退回明文层。
+    private func prepareSealing(for link: HostChannel.Link) {
+        sealKey = Noise.KeyPair(privateKey: link.devicePrivateKey).publicKey.base64URLString
+        guard let hostKey = Data(base64URL: link.hostPublicKey),
+              let key = try? PushSeal.key(devicePrivateKey: link.devicePrivateKey, hostPublicKey: hostKey)
+        else { return sealKeys.clear() }
+        try? sealKeys.save(key)
     }
 
     /// 一件实时活动的更新令牌:App 在后台时,电脑上的任务进度经它推到锁屏和灵动岛。
@@ -83,11 +104,11 @@ public final class PushCenter {
     }
 
     private func upload(_ token: Data) async {
-        guard let relay else { return }
+        guard let relay, let sealKey else { return }
         do {
             try await CloudAccount.send("PUT", cloud: relay.cloud, deviceToken: relay.deviceToken, "/remote/push/alert", [
                 "token": token.hexString, "environment": Self.environment,
-                "locale": Locale.preferredLanguages.first ?? "en",
+                "locale": Locale.preferredLanguages.first ?? "en", "seal_key": sealKey,
             ])
             status = .enabled
         } catch {

@@ -1,0 +1,36 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "version": "1.0",
+  "strings": {
+    "一条新回复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New reply"
+          }
+        }
+      }
+    },
+    "一个任务有了结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A task has a result"
+          }
+        }
+      }
+    },
+    "一张确认卡等你批": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A confirmation card is waiting"
+          }
+        }
+      }
+    }
+  }
+}

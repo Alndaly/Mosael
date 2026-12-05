@@ -66,6 +66,8 @@ class AlertTokenIn(BaseModel):
     environment: str
     #: 手机的界面语言;主机写好的两种文案里挑哪一份。
     locale: str = Field(min_length=1, max_length=35)
+    #: 这次连接的设备公钥(base64url):主机按它封通知详情,Cloud 按它挑出给这台的那一份(ADR 0121)。
+    seal_key: str = Field(min_length=1, max_length=64)
 
 
 class ActivityTokenIn(BaseModel):
@@ -79,8 +81,9 @@ class ActivityTokenIn(BaseModel):
 
 @router.put("/push/alert", status_code=204)
 def register_alert_token(body: AlertTokenIn, device: CurrentDevice, db: DbSession) -> Response:
-    """这台设备收通知(任务做完、有确认卡等批)的 APNs 令牌。"""
-    push_tokens.register_alert(db, device.token, apns_token=body.token, environment=body.environment, locale=body.locale)
+    """这台设备收通知(任务做完、有确认卡等批、智能体回复)的 APNs 令牌。"""
+    push_tokens.register_alert(db, device.token, apns_token=body.token, environment=body.environment, locale=body.locale,
+                               seal_key=body.seal_key)
     return Response(status_code=204)
 
 

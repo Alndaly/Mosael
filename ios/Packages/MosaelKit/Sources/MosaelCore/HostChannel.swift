@@ -1,4 +1,5 @@
 import Foundation
+import MosaelPush
 
 /// 连到自己电脑的那条通道(ADR 0115 §4):Noise 端到端加密,一条通道上并发跑多条请求。路按顺序试,同一时刻只用一条:
 ///
@@ -581,14 +582,5 @@ public actor HostChannel {
             defer { group.cancelAll() }
             return try await group.next()!
         }
-    }
-}
-
-extension Data {
-    /// base64url(无填充)→ 字节。
-    init?(base64URL text: String) {
-        var base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
-        self.init(base64Encoded: base64)
     }
 }

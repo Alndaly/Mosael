@@ -2,6 +2,7 @@
 *.xcodeproj/
 App/Info.plist
 Widgets/Info.plist
+NotificationService/Info.plist
 # SwiftPM / Xcode 的构建产物
 Packages/MosaelKit/.build/
 Packages/MosaelKit/.swiftpm/

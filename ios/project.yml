@@ -33,6 +33,8 @@ targets:
       - package: MosaelKit
         product: MosaelActivities
       - package: MosaelKit
+        product: MosaelPush
+      - package: MosaelKit
         product: ConnectFeature
       - package: MosaelKit
         product: CreateFeature
@@ -44,6 +46,7 @@ targets:
         product: MeFeature
       - target: MosaelWidgets
       - target: MosaelShare
+      - target: MosaelNotifications
     # 推送(ADR 0115 §7):开发版连 APNs sandbox,正式版连 production,由 APS_ENVIRONMENT 按构建配置给。
     entitlements:
       path: App/Mosael.entitlements
@@ -106,6 +109,35 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.mosael.ios.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+
+  # 通知扩展(ADR 0121):拆开电脑封好的通知详情,换上标题、正文、分组、点开去哪儿。
+  # 和 App 同一个 App Group —— 拆通知的那把钥匙放在以它为访问组的钥匙串里。
+  MosaelNotifications:
+    type: app-extension
+    platform: iOS
+    sources:
+      - NotificationService
+    dependencies:
+      - package: MosaelKit
+        product: MosaelPush
+    entitlements:
+      path: NotificationService/NotificationService.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.mosael.ios]
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: Mosael
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, zh-Hans]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.mosael.ios.notifications
         TARGETED_DEVICE_FAMILY: "1"
 
   MosaelShare:

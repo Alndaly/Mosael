@@ -384,6 +384,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "The push environment must be sandbox or production.",
         "zh": "推送环境只能是 sandbox 或 production。",
     },
+    "push_seal_key_invalid": {
+        "en": "That is not the device key this phone uses to connect to the computer.",
+        "zh": "这不是手机连电脑用的设备公钥。",
+    },
     "push_job_invalid": {
         "en": "A Live Activity token needs the id of its task.",
         "zh": "实时活动的令牌要带上它对应的任务 id。",

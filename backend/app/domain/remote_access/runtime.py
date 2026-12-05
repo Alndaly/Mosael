@@ -3,7 +3,7 @@
 - 局域网口(`lan.LanListener`)和打洞口(`punch.PunchPort`):本机有一个人开着远程访问就开;
 - 控制连接:收到 `connect` 就应邀接上中转(`relay.serve_invitation`),收到 `punch` 就交回打洞口的候选地址并开始打洞;
 - 几条路上的通道都记在同一个 `Channels` 里,撤销设备时按设备 id 断开;
-- 任务和确认卡的变化(`notify`)经控制连接报给 Cloud,Cloud 推给同账号的手机(ADR 0115 §7)。
+- 任务、确认卡、智能体回复的变化(`notify`)经控制连接报给 Cloud,Cloud 推给同账号的手机(ADR 0115 §7、ADR 0121)。
 
 **全在后端的事件循环里**(`start` 在 lifespan 里被调用,记下那个循环)。路由在线程池里改了开关,经 `ensure` /
 `disconnect_device` 把事交回循环 —— 跨线程只有这两个入口;`lan_endpoints` 只读一份不可变的快照。
@@ -19,6 +19,7 @@ import contextlib
 import json
 import logging
 import time
+from collections.abc import Callable
 from enum import StrEnum
 
 import websockets
@@ -44,6 +45,8 @@ PROGRESS_STEP = 0.1
 PROGRESS_INTERVAL_SECONDS = 10.0
 #: 新开的确认卡等这么久再看一眼:被自动放行(同会话允许、自动驾驶)的卡这时已经不是待批了,不去打扰人。
 CONFIRMATION_GRACE_SECONDS = 5.0
+#: 一轮对话跑了至少这么久才推回复(ADR 0121 §3、待拍板 3):坐在电脑前一问一答的那几轮不打扰手机。出错的轮次总是推。
+REPLY_MIN_SECONDS = 20.0
 #: 节流记录最多留这么多条(结束的任务也留着,挡住重复的「做完了」),满了丢掉最旧的一半。
 _MARKS_KEPT = 1000
 
@@ -75,6 +78,8 @@ class _Runtime:
         self._controls: dict[str, websockets.ClientConnection] = {}
         #: 每个任务上一条报出去的 (状态, 进度, 时刻):给进度节流,也挡住结束之后的重复通知。
         self._job_marks: dict[str, tuple[str, float, float]] = {}
+        #: 每段对话上一条推出去的回复(消息 id):会话被重复拨回 idle 时不推第二遍。
+        self._replied: dict[str, str] = {}
 
     # ------------------------------------------------------------ 生命周期(在循环里调用)
 
@@ -127,10 +132,10 @@ class _Runtime:
         """这个人的控制连接在线吗(flush 钩子用它挑要报的任务;在线才有手机能收到推送)。"""
         return user_id in self._controls
 
-    def report(self, jobs: list[notify.JobChange], cards: list[notify.CardOpened]) -> None:
-        """提交之后报上来的任务 / 确认卡变化(任意线程)。"""
+    def report(self, changes: notify.Changes) -> None:
+        """提交之后报上来的任务 / 确认卡 / 对话变化(任意线程)。"""
         if self._loop is not None:
-            self._loop.call_soon_threadsafe(self._report, jobs, cards)
+            self._loop.call_soon_threadsafe(self._report, changes)
 
     def lan_endpoints(self) -> list[str]:
         """局域网口此刻能被连到的 `ip:端口`(编进二维码、给设置页看);没在监听是空的。"""
@@ -159,12 +164,19 @@ class _Runtime:
     async def _disconnect(self, device_id: str) -> None:
         await self._channels.close_device(device_id)
 
-    def _report(self, jobs: list[notify.JobChange], cards: list[notify.CardOpened]) -> None:
-        for change in jobs:
-            if self._worth_reporting(change):
-                asyncio.create_task(self._send(change.user_id, notify.job_event(change)))
-        for card in cards:
+    def _report(self, changes: notify.Changes) -> None:
+        for change in changes.jobs:
+            if not self._worth_reporting(change):
+                continue
+            event = notify.job_event(change)
+            if "alert" in event["job"]:
+                asyncio.create_task(self._send_sealed(change.user_id, event, lambda change=change: notify.sealed_job(change)))
+            else:
+                asyncio.create_task(self._send(change.user_id, event))
+        for card in changes.cards:
             asyncio.create_task(self._confirm_later(card))
+        for turn in changes.turns:
+            asyncio.create_task(self._reply(turn))
 
     def _worth_reporting(self, change: notify.JobChange) -> bool:
         """状态变了就报;同一状态下的进度按 `PROGRESS_STEP` / `PROGRESS_INTERVAL_SECONDS` 节流。"""
@@ -186,7 +198,30 @@ class _Runtime:
         await asyncio.sleep(CONFIRMATION_GRACE_SECONDS)
         users = await asyncio.to_thread(notify.waiting_for, card.card_id, list(self._controls))
         for user_id in users:
-            await self._send(user_id, notify.confirmation_event())
+            await self._send_sealed(user_id, notify.confirmation_event(),
+                                    lambda user_id=user_id: notify.sealed_confirmation(card.card_id, user_id))
+
+    async def _reply(self, turn: notify.TurnEnded) -> None:
+        """一轮对话收尾:跑得够久、或出错了才推;同一条回复只推一次。"""
+        notice = await asyncio.to_thread(notify.reply_notice, turn.session_id)
+        if notice is None or self._replied.get(turn.session_id) == notice.message_id:
+            return
+        if not notice.failed and notice.seconds < REPLY_MIN_SECONDS:
+            return
+        self._replied[turn.session_id] = notice.message_id
+        if len(self._replied) > _MARKS_KEPT:
+            for session_id in list(self._replied)[: len(self._replied) // 2]:
+                del self._replied[session_id]
+        await self._send(notice.user_id, notice.event)
+
+    async def _send_sealed(self, user_id: str, event: dict, sealed: Callable[[], dict[str, str]]) -> None:
+        """带通知的事件:先在线程里读库、封好密封层再发。封不成(库出错)就只发明文层 —— 通知不能因为详情丢掉。"""
+        try:
+            sealed_for = await asyncio.to_thread(sealed)
+        except Exception:  # noqa: BLE001 —— 详情是锦上添花
+            logger.exception("could not seal the notification detail")
+            sealed_for = {}
+        await self._send(user_id, {**event, "sealed": sealed_for} if sealed_for else event)
 
     async def _send(self, user_id: str, message: dict) -> None:
         control = self._controls.get(user_id)

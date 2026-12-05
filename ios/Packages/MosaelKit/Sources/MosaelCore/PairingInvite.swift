@@ -1,4 +1,5 @@
 import Foundation
+import MosaelPush
 
 /// 桌面「用手机扫码添加」那张二维码(ADR 0115 §5):`mosael://pair?v=1&k=主机公钥&a=ip:端口,…&s=一次性口令&n=电脑名`。
 ///

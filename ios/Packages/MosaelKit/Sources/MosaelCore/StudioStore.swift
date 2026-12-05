@@ -125,6 +125,11 @@ public final class StudioStore {
 
     private var jobIDs: [String: String] = [:]
 
+    /// 某个任务做的那件作品(点开「任务完成」的通知时找它,ADR 0121 §4)。还没读到是 nil。
+    public func item(forJob jobID: String) -> GenerationItem? {
+        items.first { jobIDs[$0.id] == jobID }
+    }
+
     public func refresh(client: Client, workspaceID: String) async {
         do {
             let rows = try await client.listGenerationJobsApiGenerationJobsGet(

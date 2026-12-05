@@ -9,6 +9,7 @@ import SwiftUI
 public struct ChatListView: View {
     @Environment(SessionStore.self) private var session
     @Environment(ToastCenter.self) private var toasts
+    @Environment(NotificationRouter.self) private var notifications
     @State private var chat = ChatStore()
     @State private var path: [String] = []
     @State private var search = ""
@@ -43,6 +44,12 @@ public struct ChatListView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { id in
                 ConversationView(sessionID: id, chat: chat)
+            }
+            //: 点开了一条回复 / 确认卡的通知(ADR 0121 §4):直接进那段对话。工作区由 App 外壳先切好。
+            .onChange(of: notifications.conversation(in: session.workspace?.id), initial: true) { _, id in
+                guard let id else { return }
+                path = [id]
+                notifications.finish()
             }
             .safeAreaInset(edge: .bottom) {
                 HStack {
