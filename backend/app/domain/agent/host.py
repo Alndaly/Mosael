@@ -12,7 +12,7 @@ from typing import Any
 
 from sqlalchemy import and_, exists, or_, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.ai.sidecar.pi_client import SidecarError, TurnResult
 from app.domain.agent.prompt import (
@@ -1467,10 +1467,13 @@ def recover_orphaned_agent_sessions(db: Session) -> int:
     只收**本进程调度器里已经不活跃、且已经过了起轮窗口**的会话,正在跑的那一轮不会被误伤。
     """
     cutoff = now() - timedelta(seconds=_RECOVERY_GRACE_SECONDS)
+    #: 每次列会话、读会话之前都会跑这一句:收尾用不到 pi 的运行快照(可达数百 KB),不读它。
     stale = [
         session
         for session in db.scalars(
-            select(AgentSession).where(AgentSession.status == "running", AgentSession.updated_at < cutoff)
+            select(AgentSession)
+            .options(defer(AgentSession.adapter_state))
+            .where(AgentSession.status == "running", AgentSession.updated_at < cutoff)
         ).all()
         if not turn_scheduler.active(session.id)
     ]

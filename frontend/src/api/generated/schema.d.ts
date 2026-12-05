@@ -12893,7 +12893,10 @@ export interface components {
         };
         /** Body_dictate_api_asr_dictate_post */
         Body_dictate_api_asr_dictate_post: {
-            /** Clip */
+            /**
+             * Clip
+             * Format: binary
+             */
             clip: string;
             /**
              * Language
@@ -12914,12 +12917,18 @@ export interface components {
             project_id?: string | null;
             /** Name */
             name?: string | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_import_subtitles_api_sequences__sequence_id__subtitles_import_post */
         Body_import_subtitles_api_sequences__sequence_id__subtitles_import_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Track Id
@@ -12961,7 +12970,10 @@ export interface components {
             project_id?: string | null;
             /** Name */
             name?: string | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_import_web_download_api_assets_web_download_post */
@@ -12986,12 +12998,18 @@ export interface components {
             captured_at: string;
             /** Project Id */
             project_id?: string | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_put_skill_file_api_workspaces__workspace_id__skills__ref__files__path__put */
         Body_put_skill_file_api_workspaces__workspace_id__skills__ref__files__path__put: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_save_painted_mask_api_assets_masks_post */
@@ -13002,12 +13020,18 @@ export interface components {
             source_asset_id?: string | null;
             /** Project Id */
             project_id?: string | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_stage_restore_api_settings_data_restore_stage_post */
         Body_stage_restore_api_settings_data_restore_stage_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_stage_skill_import_api_workspaces__workspace_id__skill_imports_post */
@@ -13054,7 +13078,10 @@ export interface components {
         Body_upload_api_scene_models_post: {
             /** Workspace Id */
             workspace_id: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_artifact_api_browser_worker_actions__action_id__artifact_post */
@@ -13089,19 +13116,28 @@ export interface components {
              * @default
              */
             name: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_avatar_api_auth_me_avatar_post */
         Body_upload_avatar_api_auth_me_avatar_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_font_api_fonts_post */
         Body_upload_font_api_fonts_post: {
             /** Workspace Id */
             workspace_id: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_lut_api_luts_post */
@@ -13110,7 +13146,10 @@ export interface components {
             workspace_id: string;
             /** Name */
             name?: string | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_voice_api_voices_upload_post */
@@ -13126,7 +13165,10 @@ export interface components {
             reference_text: string;
             /** Consent Kind */
             consent_kind: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /**

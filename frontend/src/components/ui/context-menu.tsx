@@ -74,7 +74,7 @@ ContextMenuSubContent.displayName = ContextMenuPrimitive.SubContent.displayName
 const ContextMenuContent = React.forwardRef<
   React.ElementRef<typeof ContextMenuPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.Content>
->(({ className, children, ...props }, ref) => {
+>(({ className, children, onCloseAutoFocus, ...props }, ref) => {
   //: 从外壳里开出来的:抬到外壳之上、也算外壳(见 useChromeLayer)
   const chromeLayer = useChromeLayer()
   return (
@@ -83,6 +83,13 @@ const ContextMenuContent = React.forwardRef<
       ref={ref}
       {...chromeLayer}
       collisionPadding={FLOATING_COLLISION_PADDING}
+      onCloseAutoFocus={(event) => {
+        onCloseAutoFocus?.(event)
+        //: 菜单关掉后才轮到「还焦点」(Radix 在卸载后的下一个任务里做)。这时焦点已经不在 body 上,说明点的那一项
+        //: 自己把焦点放到了该去的地方(切到详情、停到某一节的标题),不再抢回打开菜单前的元素 —— 那个元素常常已经
+        //: 随视图切换卸载了,抢回去只会落到弹窗的第一颗按钮上。
+        if (document.activeElement && document.activeElement !== document.body) event.preventDefault()
+      }}
       className={cn(
         // 宽度规则和点按钮弹出的菜单同一份(MENU_WIDTH):调用方不写宽度。
         FLOATING_SURFACE, FLOATING_MOTION, MENU_WIDTH,

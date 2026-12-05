@@ -113,9 +113,9 @@
 重启即重建,多进程下各算各的 —— 代价只是多算一遍。**这一类不构成部署约束**,列在这里是为了
 让上面三类的边界清楚:不是所有模块级字典都是问题。
 
-- `app/media/beautify.py:_CASCADE`、`app/media/beautify.py:_DETECT_LOCK` —
-  OpenCV Haar 人脸检测器只在这个进程里加载一份,`_DETECT_LOCK` 保护它的 `detectMultiScale`
-  (该调用不是线程安全的)。第二个进程会各自加载一份检测器、各锁各的,不共享用户数据,
+- `app/media/beautify.py:_DETECTOR`、`app/media/beautify.py:_DETECT_LOCK` —
+  OpenCV 的 YuNet 人脸检测器(`FaceDetectorYN`,OpenCV 5 移除了 Haar)只在这个进程里加载一份,
+  `_DETECT_LOCK` 保护它的检测调用(该调用不是线程安全的)。第二个进程会各自加载一份检测器、各锁各的,不共享用户数据,
   也不影响「能不能起第二个进程」的答案。
 - `app/media/resolvers/__init__.py:_resolvers`、`app/media/resolvers/__init__.py:_lock` —
   「页面 → 媒体地址」的站点 resolver 注册表(现在为空),以及登记它时用的那把锁。注册发生在

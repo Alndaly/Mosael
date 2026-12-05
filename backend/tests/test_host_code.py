@@ -82,6 +82,31 @@ def test_本机代码作为后台任务跑完(monkeypatch) -> None:
         assert done.result == {"output": 42, "printed": ""}
 
 
+def test_本机代码任务出错时落成失败并带着原因(monkeypatch) -> None:
+    """执行体不自己接 HostCodeError:任务总线的兜底按异常带的文案 key 落失败。"""
+    from app.core.db import SessionLocal
+    from app.db.models import Job
+    from app.domain.jobs import wait_for_idle_jobs
+    from tests.util import fresh_client
+
+    client = fresh_client()
+    monkeypatch.setattr(settings, "local_desktop", True)
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()
+    solver = client.get("/api/auth/me").json()["id"]
+    with SessionLocal() as db:
+        job = host_code.start_job(db, workspace_id=workspace["id"], code="output = 1 / 0",
+                                  inputs={}, created_by=solver)
+        job_id = job.id
+        db.commit()
+    assert wait_for_idle_jobs(timeout=10)
+    with SessionLocal() as db:
+        failed = db.get(Job, job_id)
+        assert failed is not None
+        assert failed.status == "failed"
+        assert failed.error_key == "hostCodeErr_failed"
+        assert "ZeroDivisionError" in str(failed.error_params)
+
+
 def test_沙箱与不隔离是两档独立的放行() -> None:
     assert rules.default_rules()["run_host_code"] == "ask"
     loose_sandbox = {**rules.default_rules(), "run_code": "always"}
