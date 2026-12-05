@@ -90,6 +90,18 @@ describe("一轮回答", () => {
     expect(processRow()).not.toBeNull();
   });
 
+  it("「已处理 · N 步」和「已思考」是同一种行:字落在同一个字号槽里,箭头在最右", () => {
+    renderTurn({});
+    const thought = screen.getByRole("button", { name: /agentThought/ });
+    const summary = screen.getByRole("button", { name: /agentProcessDone/ });
+    for (const row of [thought, summary]) {
+      expect(row.getAttribute("data-slot")).toBe("marker");
+      expect(row.querySelector("[data-slot='marker-content']")?.textContent).toMatch(/agentThought|agentProcessDone/);
+      expect(row.lastElementChild?.classList.contains("lucide-chevron-right")).toBe(true);
+    }
+    expect(summary.className).toBe(thought.className);
+  });
+
   it("做出来的图在**过程**里(那一行明细),可以点去素材库;答案区只有正文", async () => {
     renderTurn({});
     fireEvent.click(screen.getByRole("button", { name: /agentProcessDone/ }));

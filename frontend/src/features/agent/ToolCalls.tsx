@@ -1,6 +1,6 @@
 import React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Brain, Check, ChevronRight, CircleAlert, CircleHelp, Clock, Loader2, Settings2, Sparkles, X, type LucideIcon } from "lucide-react";
+import { Brain, Check, ChevronRight, CircleAlert, CircleHelp, Clock, ListTree, Loader2, Settings2, Sparkles, X, type LucideIcon } from "lucide-react";
 
 import { getJob, type Confirmation, type Job, type JobSummary } from "@/api/client";
 import { agentReplayImageUrl, clearAgentReplay } from "@/api/domains/sessions";
@@ -12,7 +12,6 @@ import { runStatusText } from "@/components/jobs/runStatus";
 import { AgentMarkdown } from "@/components/markdown/Markdown";
 import { HighlightedCode } from "@/features/agent/HighlightedCode";
 import { Button } from "@/components/ui/button";
-import { Disclosure } from "@/components/ui/disclosure";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
 import { Truncate } from "@/components/ui/truncate";
 import { Hint } from "@/components/ui/tooltip";
@@ -736,31 +735,14 @@ function ThinkingBlock({ text, done, durationSeconds }: { text: string; done?: b
     // 真正有内容的工具行重得多。同一段对话里两种同级的东西用两套形状,读的人会以为它们
     // 是两类不同的事,而它们都只是"这一步做了什么"。
     <div className="w-full min-w-0">
-      <Marker
-        asChild
-        className={cn(AGENT_ROW_CLASS, "transition-colors duration-100 enabled:cursor-pointer enabled:hover:bg-muted")}
-      >
-        <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} disabled={!text}>
-          <MarkerIcon className="inline-flex items-center justify-center">
-            {done ? <Brain className={AGENT_ROW_ICON_CLASS} /> : <Loader2 className={cn(AGENT_ROW_ICON_CLASS, "animate-mosael-spin")} />}
-          </MarkerIcon>
-          <MarkerContent className="flex min-w-0 flex-1 items-baseline gap-1.5">
-            <span className="flex-none">{done ? t("agentThought") : t("agentThinking")}</span>
-            {/* 用时和工具卡同一个位置、同一种写法:靠右、等宽数字。后端在这段思考收起时记下
-                (domain/agent/stream._close_open_thinking);还在想的时候没有,不显示。 */}
-            <span className="min-w-0 flex-1" aria-hidden />
-            {done && typeof durationSeconds === "number" && (
-              <span className="flex-none pl-1.5 text-ui-xs tabular-nums">{formatElapsedSeconds(durationSeconds)}</span>
-            )}
-          </MarkerContent>
-          {text && (
-            <ChevronRight
-              className={cn("size-3 flex-none transition-transform duration-100", open && "rotate-90")}
-              aria-hidden
-            />
-          )}
-        </button>
-      </Marker>
+      <FoldRow
+        icon={done ? <Brain className={AGENT_ROW_ICON_CLASS} /> : <Loader2 className={cn(AGENT_ROW_ICON_CLASS, "animate-mosael-spin")} />}
+        label={done ? t("agentThought") : t("agentThinking")}
+        /* 用时:后端在这段思考收起时记下(domain/agent/stream._close_open_thinking);还在想的时候没有,不显示。 */
+        elapsed={done && typeof durationSeconds === "number" ? formatElapsedSeconds(durationSeconds) : null}
+        open={open}
+        onToggle={text ? () => setOpen((value) => !value) : null}
+      />
       {open && text && (
         <div className={cn(AGENT_ROW_BODY_CLASS, "mt-1")}>
           <p className="m-0 whitespace-pre-wrap text-ui-sm leading-[1.6] text-muted-foreground">{text}</p>
@@ -917,6 +899,37 @@ function TurnBlockView({ block, index }: { block: TurnBlock; index: number }) {
 
 const NO_RECEIPTS: readonly FoldedReceipt[] = [];
 
+/**
+ * 时间线里**能展开的一行**:「已思考」和「已处理 · N 步」共用。图标栏、字号、靠右的等宽耗时、最右的箭头都在这里定一次 ——
+ * 两处各写各的时候,「已处理」一行比旁边大一档、箭头跑到了左边。`onToggle` 为 null = 没有可展开的内容(不画箭头、点不了)。
+ */
+function FoldRow({ icon, label, elapsed, open, onToggle }: {
+  icon: React.ReactNode;
+  label: string;
+  elapsed: string | null;
+  open: boolean;
+  onToggle: (() => void) | null;
+}) {
+  return (
+    <Marker
+      asChild
+      className={cn(AGENT_ROW_CLASS, "transition-colors duration-100 enabled:cursor-pointer enabled:hover:bg-muted")}
+    >
+      <button type="button" onClick={onToggle ?? undefined} aria-expanded={onToggle ? open : undefined} disabled={!onToggle}>
+        <MarkerIcon className="inline-flex items-center justify-center">{icon}</MarkerIcon>
+        <MarkerContent className="flex min-w-0 flex-1 items-baseline gap-1.5">
+          <span className="flex-none">{label}</span>
+          <span className="min-w-0 flex-1" aria-hidden />
+          {elapsed && <span className="flex-none pl-1.5 text-ui-xs tabular-nums">{elapsed}</span>}
+        </MarkerContent>
+        {onToggle && (
+          <ChevronRight className={cn("size-3 flex-none transition-transform duration-100", open && "rotate-90")} aria-hidden />
+        )}
+      </button>
+    </Marker>
+  );
+}
+
 /** 一段连续工具最多几张卡一折。33 步不折就是一墙；8 步一折还能看出这一段在做什么。 */
 const STEP_GROUP_SIZE = 8;
 
@@ -944,23 +957,27 @@ function ToolStepGroup({
     return <ToolCalls tools={tools} />;
   }
   const total = tools.reduce((sum, tool) => sum + (typeof tool.usage?.duration_seconds === "number" ? tool.usage.duration_seconds : 0), 0);
-  const summary = [
-    (running || pending ? t("agentProcessRunning") : t("agentProcessDone")).replace("{n}", String(tools.length)),
-    !running && total > 0 ? formatElapsedSeconds(total) : null,
-  ].filter(Boolean).join(" · ");
+  const label = (running || pending ? t("agentProcessRunning") : t("agentProcessDone")).replace("{n}", String(tools.length));
+  const elapsed = !running && total > 0 ? formatElapsedSeconds(total) : null;
   return (
-    <Disclosure
-      label={summary}
-      open={open}
-      onOpenChange={setChosenOpen}
-      className="min-w-0"
-      triggerClassName="px-1.5 py-1"
-      contentClassName="ml-[13px] mt-1 border-l border-border pl-1.5"
-    >
-      <div className={AGENT_TURN_BLOCKS_CLASS} data-turn-process="">
-        <ToolCalls tools={tools} />
-      </div>
-    </Disclosure>
+    // **和思考、工具行同一套形状**(Marker 行):同一个字号、图标栏,耗时靠右、箭头在最右。此前它是通用的
+    // Disclosure —— 箭头在左、耗时拼在标签里、字号大一档,夹在「已思考」和工具行之间像另一类东西。
+    <div className="w-full min-w-0">
+      <FoldRow
+        icon={running || pending
+          ? <Loader2 className={cn(AGENT_ROW_ICON_CLASS, "animate-mosael-spin")} />
+          : <ListTree className={AGENT_ROW_ICON_CLASS} />}
+        label={label}
+        elapsed={elapsed}
+        open={open}
+        onToggle={() => setChosenOpen(!open)}
+      />
+      {open && (
+        <div className={cn(AGENT_TURN_BLOCKS_CLASS, "ml-[13px] mt-1 border-l border-border pl-1.5")} data-turn-process="">
+          <ToolCalls tools={tools} />
+        </div>
+      )}
+    </div>
   );
 }
 
