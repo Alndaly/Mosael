@@ -669,6 +669,13 @@ final class ChatExpansion {
     }
 }
 
+/// 气泡上不该出现机器码:重启中断已经有一条人话正文,`backend restarted mid-turn` 只是稳定标记。
+private func shownError(_ message: ChatMessage) -> String? {
+    guard let error = message.error else { return nil }
+    if error == "backend restarted mid-turn" { return nil }
+    return error
+}
+
 /// 一条对话消息:助手的过程在上、正文气泡在下;用户消息只有气泡。
 ///
 /// 过程不套进气泡的底色里 —— 它是「这一步做了什么」,不是回答本身(电脑端同一种排法)。
@@ -696,7 +703,7 @@ struct ChatTurnView: View {
                         )
                     }
                 }
-                if let error = message.error {
+                if let error = shownError(message) {
                     Text(error).font(.footnote).foregroundStyle(.red)
                 }
             } else {
@@ -823,7 +830,7 @@ struct Bubble: View {
 
     init(message: ChatMessage) {
         text = message.content
-        error = message.error
+        error = shownError(message)
         mine = message.role == .user
     }
 

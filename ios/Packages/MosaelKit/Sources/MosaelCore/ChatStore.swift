@@ -271,7 +271,7 @@ public final class ChatStore {
             let loaded: [ChatMessage] = rows.compactMap { row in
                 guard let role = ChatMessage.Role(rawValue: row.role), role == .user || role == .assistant else { return nil }
                 let usage = usage(from: row.payload)
-                return ChatMessage(id: row.id, role: role, content: row.content, error: row.error,
+                return ChatMessage(id: row.id, role: role, content: DSMLText.strip(row.content), error: row.error,
                                    createdAt: row.createdAt, steps: steps(from: row.payload),
                                    blocks: blocks(from: row.payload, messageID: row.id),
                                    durationSeconds: usage.duration, inputTokens: usage.inputTokens,
@@ -547,7 +547,7 @@ public final class ChatStore {
             let type = item["type"] as? String ?? ""
             if type == "text" {
                 flushTools()
-                let text = (item["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let text = DSMLText.strip(item["text"] as? String ?? "")
                 if !text.isEmpty {
                     result.append(TurnBlock(id: "\(messageID)-text-\(index)", kind: .text, text: text))
                 }
@@ -581,7 +581,7 @@ public final class ChatStore {
         for raw in timeline {
             if raw.type == "text" {
                 flushTools()
-                let text = (raw.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let text = DSMLText.strip(raw.text ?? "")
                 if !text.isEmpty { result.append(TurnBlock(id: "live-text-\(index)", kind: .text, text: text)) }
             } else if let step = step(from: raw, index: index) {
                 if step.kind == .tool {
