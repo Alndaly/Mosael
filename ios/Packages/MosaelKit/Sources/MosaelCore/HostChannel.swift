@@ -96,8 +96,8 @@ public actor HostChannel {
         case notRecognized
         /// 手动选了「点对点」,但这台电脑没有 Cloud 中转,没法交换打洞地址。
         case directNeedsCloud
-        /// 手动选了「点对点」,两边都在线但这次没打通。
-        case directUnavailable
+        /// 手动选了「点对点」,这次没打通;带着停在哪一步、为什么。
+        case directUnavailable(PunchFailure)
         /// 手动选了「中转」,但这台电脑是扫码加的 / 没登录 Cloud,没有中转可走。
         case relayUnavailable
 
@@ -138,8 +138,8 @@ public actor HostChannel {
                 String(localized: "电脑没有认出这部手机:二维码过期了,或者这部手机已被撤销。在电脑上重新显示二维码再扫一次", bundle: .module)
             case .directNeedsCloud:
                 String(localized: "点对点直连要先登录 MosaelCloud:Cloud 只负责替两端交换一次地址,不转发内容", bundle: .module)
-            case .directUnavailable:
-                String(localized: "这次没有打通点对点直连。确认两端都在线;不行就换回「自动选择」或「仅中转」", bundle: .module)
+            case let .directUnavailable(failure):
+                String(localized: "点对点直连没打通,卡在「\(failure.stage.title)」:\(failure.detail)", bundle: .module)
             case .relayUnavailable:
                 String(localized: "这台电脑没有 MosaelCloud 中转,换回「自动选择」或「仅局域网」", bundle: .module)
             }
@@ -332,7 +332,9 @@ public actor HostChannel {
             guard let relay = link.relay else { throw Failure.directNeedsCloud }
             let punched = await HolePunch.open(relay, handshake: handshake, within: Self.punchBudget)
             if establish(punched) { return }
-            throw punched.isRefused ? Failure.notRecognized : Failure.directUnavailable
+            //: 没握上就只有两种:电脑不认这把公钥,或带着原因的没打通(`HolePunch.open` 不回光秃秃的 `.unreachable`)。
+            if case let .punchFailed(failure) = punched { throw Failure.directUnavailable(failure) }
+            throw Failure.notRecognized
 
         case .relay:
             guard let relay = link.relay else { throw Failure.relayUnavailable }
@@ -385,6 +387,8 @@ public actor HostChannel {
         /// 连到了电脑,但它不认这把公钥(4403 / 4410)。
         case refused
         case unreachable
+        /// 打洞那条路没通,带着停在哪一步(`HolePunch`)。对选路来说和 `.unreachable` 一样,只是多说了原因。
+        case punchFailed(PunchFailure)
 
         var isRefused: Bool {
             if case .refused = self { true } else { false }
@@ -404,6 +408,7 @@ public actor HostChannel {
             }
             var winner: DirectOutcome?
             var refused = false
+            var punchFailure: PunchFailure?
             var settled = 0
             for await outcome in group {
                 switch outcome {
@@ -417,10 +422,15 @@ public actor HostChannel {
                     settled += 1
                 case .unreachable?:
                     settled += 1
+                case let .punchFailed(failure)?:
+                    punchFailure = failure
+                    settled += 1
                 }
                 if settled == attempts.count { group.cancelAll() }
             }
-            return winner ?? (refused ? .refused : .unreachable)
+            if let winner { return winner }
+            if refused { return .refused }
+            return punchFailure.map(DirectOutcome.punchFailed) ?? .unreachable
         }
     }
 

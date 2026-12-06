@@ -12,7 +12,8 @@ import Network
 ///
 /// 里面跑的和别的路完全同一套:Noise 握手、分帧、多路复用。QUIC 的证书不验 —— 电脑是谁由 Noise 认。
 /// 收发用 `NWConnection`(`requiredLocalEndpoint` + 复用),不用 iOS 26 的 `NetworkConnection`:见 `NWConnection+Async`。
-/// 打不穿(对称 NAT、UDP 被拦)就是 `.unreachable`,`HostChannel` 去走中转。
+/// 打不穿(对称 NAT、UDP 被拦)就是 `.punchFailed`,带着停在哪一步(`PunchFailure`):自动选路时 `HostChannel` 去走中转,
+/// 「仅点对点直连」时原样告诉用户 —— 打不通多半是网络的事,说清卡在哪一步才知道该换什么。
 enum HolePunch {
     static let alpn = "mosael-remote/1"
     /// 问 STUN 最多等这么久(分两次发,丢一个包还有第二次)。
@@ -22,25 +23,82 @@ enum HolePunch {
     static let keepAliveSeconds = 15
     static let maxCandidates = 8
 
-    /// 试一次;`budget` 管整个过程。
+    /// 试一次;`budget` 管整个过程。没打通时回 `.punchFailed`,说清停在哪一步(到点也算,停在当时走到的那一步)。
     static func open(_ relay: HostChannel.Link.Relay, handshake: HostChannel.Handshake,
                      within budget: Duration) async -> HostChannel.DirectOutcome {
-        guard let stun = try? await CloudAccount.stunAddress(cloud: relay.cloud, deviceToken: relay.deviceToken),
-              let stunEndpoint = endpoint(stun) else { return .unreachable }
+        let trace = PunchTrace()
+        let outcome = await HostChannel.race([{ await run(relay, handshake: handshake, within: budget, trace: trace) }],
+                                             within: budget)
+        if case .unreachable = outcome { return .punchFailed(trace.timedOut()) }
+        return outcome
+    }
+
+    /// 四步依次走(见类型注释);每一步失败都带上走到那里时知道的事:系统报的错、两头各报了哪些地址。
+    private static func run(_ relay: HostChannel.Link.Relay, handshake: HostChannel.Handshake,
+                            within budget: Duration, trace: PunchTrace) async -> HostChannel.DirectOutcome {
+        trace.enter(.askCloud)
+        let stun: String
+        do {
+            guard let address = try await CloudAccount.stunAddress(cloud: relay.cloud, deviceToken: relay.deviceToken) else {
+                return .punchFailed(trace.fail(String(localized: "Cloud 没有开打洞", bundle: .module)))
+            }
+            stun = address
+        } catch {
+            return .punchFailed(trace.fail(error.localizedDescription))
+        }
+        guard let stunEndpoint = endpoint(stun) else {
+            return .punchFailed(trace.fail(String(localized: "Cloud 给的 STUN 地址看不懂:\(stun)", bundle: .module)))
+        }
+
+        trace.enter(.openSocket)
         let udp = NWParameters.udp
         udp.allowLocalEndpointReuse = true
         let probe = NWConnection(to: stunEndpoint, using: udp)
         defer { probe.cancel() }  // 撑到这里:QUIC 已经起来(或都失败了),这个口不用再替它占着
-        guard (try? await probe.ready()) != nil, let localPort = probe.localPort else { return .unreachable }
+        do {
+            try await probe.ready()
+        } catch {
+            return .punchFailed(trace.fail(error.localizedDescription))
+        }
+        guard let localPort = probe.localPort else {
+            return .punchFailed(trace.fail(String(localized: "系统没有给出本地端口", bundle: .module)))
+        }
         let reflexive = await ask(probe)
-        let mine = ([reflexive].compactMap(\.self) + localAddresses().map { "\($0):\(localPort.rawValue)" })
-        guard let theirs = try? await CloudAccount.punch(cloud: relay.cloud, deviceToken: relay.deviceToken,
-                                                         hostID: relay.hostID, candidates: Array(mine.prefix(maxCandidates))),
-              !theirs.isEmpty else { return .unreachable }
+        let locals = localAddresses()
+        let mine = [reflexive].compactMap(\.self) + locals.map { "\($0):\(localPort.rawValue)" }
+        let phone = phoneSummary(reflexive: reflexive, locals: locals)
+
+        trace.enter(.exchange, known: phone)
+        let theirs: [String]
+        do {
+            theirs = try await CloudAccount.punch(cloud: relay.cloud, deviceToken: relay.deviceToken,
+                                                  hostID: relay.hostID, candidates: Array(mine.prefix(maxCandidates)))
+        } catch {
+            return .punchFailed(trace.fail(error.localizedDescription))
+        }
+        guard !theirs.isEmpty else {
+            return .punchFailed(trace.fail(String(localized: "电脑没有交回地址", bundle: .module)))
+        }
+
+        trace.enter(.connect, known: phone + " · " + String(localized: "电脑地址 \(theirs.joined(separator: ", "))", bundle: .module))
         let attempts = theirs.prefix(maxCandidates).compactMap(endpoint).map { target in
             { @Sendable in await attempt(target, from: localPort, handshake: handshake, within: budget) }
         }
-        return await HostChannel.race(attempts, within: budget)
+        let outcome = await HostChannel.race(attempts, within: budget)
+        if case .unreachable = outcome {
+            return .punchFailed(trace.fail(String(localized: "这些地址都没握上手", bundle: .module)))
+        }
+        return outcome
+    }
+
+    /// 手机这头报出去的地址,一句话:公网地址问到没有、本机有没有 IPv4(没有多半是纯 IPv6 的蜂窝网)。
+    private static func phoneSummary(reflexive: String?, locals: [String]) -> String {
+        let outside = reflexive.map { String(localized: "手机公网地址 \($0)", bundle: .module) }
+            ?? String(localized: "问不到手机的公网地址", bundle: .module)
+        let inside = locals.isEmpty
+            ? String(localized: "手机没有 IPv4 地址", bundle: .module)
+            : String(localized: "手机 IPv4 \(locals.joined(separator: ", "))", bundle: .module)
+        return outside + " · " + inside
     }
 
     /// 从 `probe` 的本地口问一次 STUN,回外面看到的 `ip:端口`;问不到回 nil(只报本机地址)。

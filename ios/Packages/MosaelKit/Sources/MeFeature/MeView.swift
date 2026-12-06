@@ -22,6 +22,8 @@ public struct MeView: View {
     @State private var readVia = false
     /// 手动选择的连接方式;nil 表示还没读到(服务端直连没有这一层)。
     @State private var transportPreference: HostChannel.TransportPreference?
+    /// 上一次切换连接路径为什么没成(比如点对点卡在哪一步)。留在连接这段底下,能看清、能复制;下次切换成功就清掉。
+    @State private var transportFailure: String?
     @State private var switchingTransport = false
     /// 点开的那个任务(底部面板)。
     @State private var openedJob: String?
@@ -272,10 +274,21 @@ public struct MeView: View {
                 }
             }
 
-            Text("同一 Wi‑Fi 优先局域网直连;不在同一网络时自动经 MosaelCloud 中转。点「连接路径」可以固定走其中一条。", bundle: .module)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, Spacing.inline)
+            //: 这段底下只放一句话:切换失败时是失败原因(取代平时的说明,不另弹提示说第二遍),平时是选路的规则。
+            Group {
+                if let transportFailure {
+                    Label {
+                        Text(transportFailure).textSelection(.enabled)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
+                } else {
+                    Text("同一 Wi‑Fi 优先局域网直连;不在同一网络时自动经 MosaelCloud 中转。点「连接路径」可以固定走其中一条。", bundle: .module)
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, Spacing.inline)
         }
     }
 
@@ -318,15 +331,13 @@ public struct MeView: View {
         defer { switchingTransport = false }
         do {
             try await connection.setTransportPreference(choice)
-            transportPreference = await connection.transportPreference()
-            via = await connection.via()
-            readVia = true
+            transportFailure = nil
         } catch {
-            transportPreference = await connection.transportPreference()
-            via = await connection.via()
-            readVia = true
-            toasts.show(error.userMessage, style: .failure)
+            transportFailure = error.userMessage
         }
+        transportPreference = await connection.transportPreference()
+        via = await connection.via()
+        readVia = true
     }
 
     // MARK: - Cloud 与设备

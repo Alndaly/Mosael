@@ -237,6 +237,41 @@ struct HolePunchTests {
         let none = await HostChannel.race([{ try? await Task.sleep(for: .seconds(5)); return .unreachable }], within: .milliseconds(50))
         #expect(!none.isRefused, "到点就收,不等慢的那个")
     }
+
+    @Test func punchFailureSurvivesTheRaceWhenNothingConnects() async {
+        let failure = PunchFailure(stage: .openSocket, detail: "No route to host")
+        let outcome = await HostChannel.race([{ .unreachable }, { .punchFailed(failure) }], within: .seconds(2))
+        guard case let .punchFailed(kept) = outcome else { Issue.record("打洞的原因不该在竞速里丢掉"); return }
+        #expect(kept == failure)
+        let refused = await HostChannel.race([{ .punchFailed(failure) }, { .refused }], within: .seconds(2))
+        #expect(refused.isRefused, "被拒比没打通更确定:电脑不认这把公钥,换路也没用")
+    }
+}
+
+@Suite("打洞停在哪一步:失败时说清卡在哪、那时知道什么")
+struct PunchTraceTests {
+    @Test func failureCarriesTheCurrentStageAndWhatWasKnown() {
+        let trace = PunchTrace()
+        trace.enter(.openSocket)
+        #expect(trace.fail("No route to host") == PunchFailure(stage: .openSocket, detail: "No route to host"))
+        trace.enter(.exchange, known: "手机公网地址 203.0.113.7:50000")
+        trace.enter(.connect)
+        let failure = trace.fail("这些地址都没握上手")
+        #expect(failure.stage == .connect)
+        #expect(failure.detail == "手机公网地址 203.0.113.7:50000 · 这些地址都没握上手", "后一步没给新的已知,沿用前一步的")
+    }
+
+    @Test func timeoutNamesTheStepItStoppedAt() {
+        let trace = PunchTrace()
+        trace.enter(.exchange)
+        #expect(trace.timedOut().stage == .exchange)
+    }
+
+    @Test func directFailureTellsTheUserWhereItStopped() {
+        let message = HostChannel.Failure.directUnavailable(PunchFailure(stage: .openSocket, detail: "No route to host"))
+            .errorDescription ?? ""
+        #expect(message.contains(PunchFailure.Stage.openSocket.title) && message.contains("No route to host"))
+    }
 }
 
 @Suite("登录 Cloud 的三种方式:和桌面版同一组接口")

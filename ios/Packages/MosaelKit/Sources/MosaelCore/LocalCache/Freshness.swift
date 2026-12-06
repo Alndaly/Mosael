@@ -49,7 +49,10 @@ public extension Error {
              .networkConnectionLost, .internationalRoamingOff, .dataNotAllowed, .secureConnectionFailed]
                 .contains(error.code)
         case let failure as HostChannel.Failure:
-            [.hostOffline, .dropped, .notOnLocalNetwork, .directUnavailable].contains(failure)
+            switch failure {
+            case .hostOffline, .dropped, .notOnLocalNetwork, .directUnavailable: true
+            default: false
+            }
         default:
             false
         }
