@@ -318,7 +318,7 @@ def _account_create(args, _config: CloudConfig, db: Session) -> str:
     db.flush()
     return (
         f"已建账号 {email}(类型 {args.kind},id {user.id})。还没有密码:"
-        "在管理台「用户 → 重置密码」生成一个,或让本人用邮箱验证码登录。"
+        "在管理台「账号 → 重置密码」生成一个,或让本人用邮箱验证码登录。"
     )
 
 
