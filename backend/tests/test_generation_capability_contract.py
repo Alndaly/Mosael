@@ -78,9 +78,11 @@ class Test按描述符校验:
             _check("alibaba", "qwen-image-2.0-pro", "image", {"size": "320x180"})
 
     def test_供应商自己的枚举参数也统一校验(self) -> None:
-        _check("openai", "gpt-image-2", "image", {"quality": "high", "output_format": "webp"})
+        _check("openai", "gpt-image-2.6-flare", "image", {"quality": "high", "output_format": "webp", "complexity": "low"})
         with pytest.raises(GenerationDomainError, match="quality 只能是"):
-            _check("openai", "gpt-image-2", "image", {"quality": "ultra"})
+            _check("openai", "gpt-image-2.6-flare", "image", {"quality": "ultra"})
+        with pytest.raises(GenerationDomainError, match="complexity 只能是"):
+            _check("openai", "gpt-image-2.6-flare", "image", {"complexity": "extreme"})
 
     def test_合法取值放行(self) -> None:
         _check("alibaba", "qwen-image-2.0-pro", "image", {"size": "1024x1024", "num_images": 2})
@@ -297,8 +299,9 @@ class Test智能体拿得到描述符:
     def test_供应商枚举参数也带选项(self) -> None:
         from app.agent_tools import generation
 
-        help_ = generation._parameter_help(capabilities_for("openai", "gpt-image-2", "image"))
+        help_ = generation._parameter_help(capabilities_for("openai", "gpt-image-2.6-sunburst", "image"))
         assert help_["quality"] == {"choices": ["auto", "low", "medium", "high"], "default": "auto"}
+        assert help_["complexity"] == {"choices": ["low", "medium", "high"], "default": "high"}
 
     def test_素材类参数说清楚要给什么(self) -> None:
         from app.agent_tools import generation
@@ -502,12 +505,12 @@ class Test能力档案名册:
     def test_同一个模型经不同通道各指各的档案(self) -> None:
         """这条是整件事的**判据**:provider 不是运输标签,它实质改变端点接受什么。
 
-        同一个 gpt-image-2:OpenAI 自家与 Evolink 中转各有一份档案，参数面不同。按 model id 跨 vendor
+        同一个 gpt-image-2:OpenAI 兼容网关与 Evolink 中转各有一份档案，参数面不同。按 model id 跨 vendor
         兜底会把后者的参数发给前者，当场被拒。(最早发现于百炼 qwen-image-edit,该型号已于 2026-10 下线。)
         """
         from app.domain.generation_catalog import profile_id_for
 
-        own = profile_id_for("openai", "gpt-image-2", "image")
+        own = profile_id_for("openai-compatible", "gpt-image-2", "image")
         relayed = profile_id_for("evolink", "gpt-image-2", "image")
         assert own and relayed and own != relayed
 

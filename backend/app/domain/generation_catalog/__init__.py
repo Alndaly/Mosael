@@ -11,6 +11,7 @@ from app.domain.generation_catalog.descriptors.image import (
     EVOLINK_QWEN_IMAGE_30_CAPABILITIES,
     EVOLINK_MINIMAX_H3_IMAGE_CAPABILITIES,
     OPENAI_IMAGE_CAPABILITIES,
+    OPENAI_IMAGE_26_CAPABILITIES,
     QWEN_PRO_IMAGE_CAPABILITIES,
     SEEDREAM_5_IMAGE_CAPABILITIES,
     EVOLINK_IMAGE_CAPABILITIES,
@@ -157,6 +158,7 @@ def outputs_per_run(capabilities: dict[str, Any] | None, parameters: dict[str, A
 #: 想清楚存量数据怎么办。
 CAPABILITY_PROFILES: dict[str, dict[str, Any]] = {
     "openai-image": OPENAI_IMAGE_CAPABILITIES,
+    "openai-image-26": OPENAI_IMAGE_26_CAPABILITIES,
     "qwen-pro-image": QWEN_PRO_IMAGE_CAPABILITIES,
     "seedream-5-image": SEEDREAM_5_IMAGE_CAPABILITIES,
     "wan-video": WAN_VIDEO_CAPABILITIES,

@@ -211,6 +211,7 @@ export const publish = {
   genBackground: "背景",
   genOutputFormat: "输出格式",
   genModeration: "内容审核",
+  genComplexity: "画面复杂度",
   boardNoGenerationModel: "还没有可用的生成模型,先去设置里配一个",
   boardLinkedEntityHint: "连进来的资产:生成时带上它的提示词描述和参考图(按模型收得下的张数挂)。",
   boardNoSourceSlots: "这个模型不收参考素材,@ 在这里没有可挂的地方。",

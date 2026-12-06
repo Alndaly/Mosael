@@ -211,6 +211,7 @@ export const publish = {
   genBackground: "Background",
   genOutputFormat: "Output format",
   genModeration: "Moderation",
+  genComplexity: "Complexity",
   boardNoGenerationModel: "No generation model yet — add one in settings first",
   boardLinkedEntityHint: "Linked asset: its prompt descriptor and references go with the generation (as many references as the model takes).",
   boardNoSourceSlots: "This model takes no reference assets, so @ has nowhere to attach here.",

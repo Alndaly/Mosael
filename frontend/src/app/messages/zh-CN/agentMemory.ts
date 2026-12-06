@@ -205,6 +205,7 @@ export const agentMemory = {
   genParam_output_format: "输出格式",
   genParam_prompt_extend: "扩写提示词",
   genParam_quality: "质量",
+  genParam_complexity: "画面复杂度",
   genParam_reference_audio: "参考音频",
   genParam_reference_image: "参考图",
   genParam_reference_video: "参考视频",

@@ -72,6 +72,11 @@ def image_usage(content: dict[str, Any]) -> ReportedUsage:
     return ReportedUsage(units=units)
 
 
+#: 给了才发、原样透传的几项。哪个模型认哪几项由描述符声明(`complexity` 只有 gpt-image-2.6 认),
+#: 提交前那道统一校验已经拦过 —— 适配器不按模型名分支。
+_PASSTHROUGH_KEYS = ("quality", "background", "output_format", "moderation", "complexity")
+
+
 def build_submit_payload(request: GenerationRequest) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": request.model,
@@ -81,7 +86,7 @@ def build_submit_payload(request: GenerationRequest) -> dict[str, Any]:
     size = request.parameters.get("size")
     if size:
         payload["size"] = str(size).replace("*", "x")
-    for key in ("quality", "background", "output_format", "moderation"):
+    for key in _PASSTHROUGH_KEYS:
         value = request.parameters.get(key)
         if value:
             payload[key] = value
@@ -97,7 +102,7 @@ def build_edit_fields(request: GenerationRequest) -> dict[str, str]:
     size = request.parameters.get("size")
     if size:
         fields["size"] = str(size).replace("*", "x")
-    for key in ("quality", "background", "output_format", "moderation"):
+    for key in _PASSTHROUGH_KEYS:
         value = request.parameters.get(key)
         if value:
             fields[key] = str(value)
@@ -121,10 +126,10 @@ def extract_image_bytes(payload: dict[str, Any]) -> list[bytes]:
 
 
 class OpenAIImageAdapter(GenerationAdapter):
-    #: 见 build_submit_payload:`n` 恒发(默认 1,和今天一样),其余四项**给了才发**,
+    #: 见 build_submit_payload:`n` 恒发(默认 1,和今天一样),其余几项**给了才发**,
     #: `size` 同理。整段代码只把 request.model 放进 payload,从不按它分支 ——
     #: 所以这个面对任何模型名都成立,包括我们没见过的。
-    parameter_surface = ("num_images", "size", "quality", "background", "output_format", "moderation")
+    parameter_surface = ("num_images", "size", *_PASSTHROUGH_KEYS)
     surface_depends_on_model = False
 
     media_kind = "image"

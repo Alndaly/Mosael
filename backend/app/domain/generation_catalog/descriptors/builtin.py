@@ -19,6 +19,7 @@ from app.domain.generation_catalog.descriptors.image import (
     EVOLINK_QWEN_IMAGE_30_CAPABILITIES,
     EVOLINK_SEEDREAM_55_CAPABILITIES,
     OPENAI_IMAGE_CAPABILITIES,
+    OPENAI_IMAGE_26_CAPABILITIES,
     QWEN_PRO_IMAGE_CAPABILITIES,
     SEEDREAM_5_IMAGE_CAPABILITIES,
 )
@@ -216,12 +217,20 @@ BUILTIN_MODELS = [
         "model": "MiniMax-H3",
         "capabilities": MINIMAX_VIDEO_CAPABILITIES,
     },
+    # gpt-image-2 于 2027-02-10 停服;OpenAI 自家只列它的替代 2.6。兼容网关普遍滞后，那一档两代都列。
     {
-        "id": "openai:gpt-image-2:image",
+        "id": "openai:gpt-image-2.6-flare:image",
         "provider": "openai",
         "kind": "image",
-        "model": "gpt-image-2",
-        "capabilities": OPENAI_IMAGE_CAPABILITIES,
+        "model": "gpt-image-2.6-flare",
+        "capabilities": OPENAI_IMAGE_26_CAPABILITIES,
+    },
+    {
+        "id": "openai:gpt-image-2.6-sunburst:image",
+        "provider": "openai",
+        "kind": "image",
+        "model": "gpt-image-2.6-sunburst",
+        "capabilities": OPENAI_IMAGE_26_CAPABILITIES,
     },
     {
         "id": "openai-compatible:gpt-image-2:image",
@@ -229,6 +238,20 @@ BUILTIN_MODELS = [
         "kind": "image",
         "model": "gpt-image-2",
         "capabilities": OPENAI_IMAGE_CAPABILITIES,
+    },
+    {
+        "id": "openai-compatible:gpt-image-2.6-flare:image",
+        "provider": "openai-compatible",
+        "kind": "image",
+        "model": "gpt-image-2.6-flare",
+        "capabilities": OPENAI_IMAGE_26_CAPABILITIES,
+    },
+    {
+        "id": "openai-compatible:gpt-image-2.6-sunburst:image",
+        "provider": "openai-compatible",
+        "kind": "image",
+        "model": "gpt-image-2.6-sunburst",
+        "capabilities": OPENAI_IMAGE_26_CAPABILITIES,
     },
     {
         "id": "alibaba:qwen-image-2.0-pro:image",

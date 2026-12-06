@@ -40,6 +40,20 @@ OPENAI_IMAGE_CAPABILITIES = {
     "max_num_images": 4,
 }
 
+#: gpt-image-2.6(-flare / -sunburst,OpenAI 文档 developers.openai.com/api/reference/resources/images,
+#: 2026-12-06 查)。gpt-image-2 于 2027-02-10 停服，官方替代就是这两个;`/images/generations` 与 `/edits`
+#: 都收，参数和 gpt-image-2 一样，多一项 `complexity`(low / medium / high,省略时按 high)。
+#: gif / svg 输出要预览权限和额外字段，这一版不开放;任意尺寸和 xhigh 画质文档只写了 2.5 系列，不跟。
+OPENAI_IMAGE_26_CAPABILITIES = {
+    **OPENAI_IMAGE_CAPABILITIES,
+    "parameter_keys": [*OPENAI_IMAGE_CAPABILITIES["parameter_keys"], "complexity"],
+    "parameter_choices": {
+        **OPENAI_IMAGE_CAPABILITIES["parameter_choices"],
+        "complexity": ["low", "medium", "high"],
+    },
+    "default_complexity": "high",
+}
+
 #: 真机核过(2026-08-27)。接口原话把两种模式一起说清楚了:
 #: `Model 'qwen-image-2.0-2in1' supports 0~3 image content items.
 #:  (0 images = T2I mode, 1~3 images = I2I mode)`

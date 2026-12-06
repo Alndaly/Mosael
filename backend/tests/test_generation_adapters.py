@@ -90,8 +90,9 @@ def test_openai_image_advanced_parameters_are_sent_by_generation_and_edit() -> N
         "background": "transparent",
         "output_format": "webp",
         "moderation": "low",
+        "complexity": "medium",
     }
-    request = GenerationRequest(kind="image", model="gpt-image-2", prompt="x", parameters=parameters)
+    request = GenerationRequest(kind="image", model="gpt-image-2.6-flare", prompt="x", parameters=parameters)
     for payload in (openai_payload(request), openai_edit_fields(request)):
         for key, value in parameters.items():
             assert payload[key] == value

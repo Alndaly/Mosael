@@ -25,6 +25,7 @@ export const GENERATION_PARAMETER_LABELS: Record<string, MessageKey> = {
   background: "genBackground",
   output_format: "genOutputFormat",
   moderation: "genModeration",
+  complexity: "genComplexity",
   // 音频(ADR 0022):模型自己声明的参数(parameter_schema)里宿主认得的那几个,按界面语言说。
   vocal_gender: "genVocalGender",
   title: "genSongTitle",
