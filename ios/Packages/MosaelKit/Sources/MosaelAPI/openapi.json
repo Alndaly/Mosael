@@ -37292,13 +37292,6 @@
             },
             "type": "object",
             "title": "Focus Roles"
-          },
-          "never_attached": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Never Attached"
           }
         },
         "type": "object",
@@ -37314,8 +37307,7 @@
           "shot_angles",
           "sections_by_kind",
           "view_slots",
-          "focus_roles",
-          "never_attached"
+          "focus_roles"
         ],
         "title": "EntityCatalogOut",
         "description": "资产的词表,按请求方的语言翻好:几种资产、参考图的角度、授权声明的选项、生成时挑图的先后。"

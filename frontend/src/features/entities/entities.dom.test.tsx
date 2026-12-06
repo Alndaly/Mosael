@@ -137,7 +137,6 @@ const CATALOG = {
   },
   view_slots: { character: ["front", "three_quarter", "side", "back"], location: ["wide"], prop: ["front", "side"] },
   focus_roles: { character: ["outfit", "expression"], location: ["mood"], prop: [] },
-  never_attached: ["scene"],
   consent_kinds: [
     { kind: "self", label: "这是我本人", help: "肖像是你自己的" },
     { kind: "authorized", label: "已取得本人同意", help: "取得了本人单独同意" },

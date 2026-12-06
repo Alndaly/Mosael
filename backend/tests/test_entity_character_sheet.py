@@ -54,7 +54,6 @@ def test_词表带着分组_名字按请求方的语言() -> None:
     assert catalog["focus_roles"] == {
         "character": ["outfit", "expression"], "location": ["mood"], "prop": [], "pose": [], "costume": [],
     }
-    assert catalog["never_attached"] == ["scene"]
     english = client.get("/api/entities/catalog", headers={"Accept-Language": "en-US"}).json()
     assert english["sections_by_kind"]["character"][2]["label"] == "Outfits"
 

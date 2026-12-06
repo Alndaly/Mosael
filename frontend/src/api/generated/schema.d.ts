@@ -14287,8 +14287,6 @@ export interface components {
             focus_roles: {
                 [key: string]: string[];
             };
-            /** Never Attached */
-            never_attached: string[];
         };
         /** EntityChoiceOut */
         EntityChoiceOut: {

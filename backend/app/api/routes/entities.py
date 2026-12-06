@@ -39,7 +39,6 @@ from app.domain.entities.catalog import (
     DEFAULT_ROLE,
     FOCUS_ROLES,
     KINDS,
-    NEVER_ATTACHED,
     ROLES,
     ROLES_BY_KIND,
     SECTIONS_BY_KIND,
@@ -83,7 +82,6 @@ def entity_catalog(db: DbSession, user: CurrentUser) -> dict[str, Any]:
         },
         "view_slots": {kind: list(slots) for kind, slots in VIEW_SLOTS.items()},
         "focus_roles": {kind: list(roles) for kind, roles in FOCUS_ROLES.items()},
-        "never_attached": list(NEVER_ATTACHED),
     }
 
 

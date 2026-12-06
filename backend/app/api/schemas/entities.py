@@ -73,8 +73,6 @@ class EntityCatalogOut(ApiModel):
     view_slots: dict[str, list[str]]
     #: 生成时能点名「这次用哪一套」的用途(人物:服装、表情;场景:氛围)。
     focus_roles: dict[str, list[str]]
-    #: 生成时从不自动挂的用途(场景参考)。
-    never_attached: list[str]
 
 
 class EntityReferenceOut(ApiModel):
