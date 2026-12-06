@@ -31,15 +31,21 @@ public struct ChatListView: View {
                         searchControls.disabled(!chat.sessionsLoaded)
                     }
 
-                    ChatPanel {
-                        sessionContent
+                    //: 空的时候不画面板:一块空卡套着一句话是两层说同一件事。空状态直接在页面上居中。
+                    if chat.sessionsLoaded, visibleSessions.isEmpty {
+                        sessionsEmpty
+                    } else {
+                        ChatPanel {
+                            sessionContent
+                        }
+                        .animation(SkeletonMotion.reveal, value: chat.sessionsLoaded)
                     }
-                    .animation(SkeletonMotion.reveal, value: chat.sessionsLoaded)
                 }
                 .padding(.horizontal, Spacing.section)
                 .padding(.top, Spacing.block)
                 .padding(.bottom, 72)
             }
+            .measuresPageViewport()
             .background(Color.mosaelPageBackground.ignoresSafeArea())
             .scrollDismissesKeyboard(.interactively)
             .toolbar(.hidden, for: .navigationBar)
@@ -152,18 +158,6 @@ public struct ChatListView: View {
                 .frame(minHeight: 64)
                 if index < 7 { ChatDivider() }
             }
-        } else if chat.sessions.isEmpty {
-            chatEmpty(
-                icon: "bubble.left.and.bubble.right",
-                title: String(localized: "还没有对话", bundle: .module),
-                detail: String(localized: "点右下角「新对话」,让智能体替你找素材、写脚本、出图出片。", bundle: .module)
-            )
-        } else if visibleSessions.isEmpty {
-            chatEmpty(
-                icon: "magnifyingglass",
-                title: String(localized: "没有匹配的对话", bundle: .module),
-                detail: String(localized: "换个词,或者关掉「进行中」。", bundle: .module)
-            )
         } else {
             ForEach(Array(visibleSessions.enumerated()), id: \.element.id) { index, item in
                 NavigationLink(value: item.id) {
@@ -175,18 +169,21 @@ public struct ChatListView: View {
         }
     }
 
-    private func chatEmpty(icon: String, title: String, detail: String) -> some View {
-        VStack(spacing: Spacing.block) {
-            Image(systemName: icon).font(.title2).foregroundStyle(.tertiary)
-            Text(title).font(.headline)
-            Text(detail)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+    @ViewBuilder
+    private var sessionsEmpty: some View {
+        if chat.sessions.isEmpty {
+            EmptyState(
+                symbol: "bubble.left.and.bubble.right",
+                title: String(localized: "还没有对话", bundle: .module),
+                detail: String(localized: "点右下角「新对话」,让智能体替你找素材、写脚本、出图出片。", bundle: .module)
+            )
+        } else {
+            EmptyState(
+                symbol: "magnifyingglass",
+                title: String(localized: "没有匹配的对话", bundle: .module),
+                detail: String(localized: "换个词,或者关掉「进行中」。", bundle: .module)
+            )
         }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, Spacing.section + 8)
-        .padding(.vertical, 32)
     }
 
 }

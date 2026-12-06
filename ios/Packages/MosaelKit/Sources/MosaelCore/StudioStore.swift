@@ -43,6 +43,11 @@ public struct GenerationItem: Identifiable, Hashable, Codable, Sendable {
     /// 这一条在生成历史里的位置;往上翻页时把最旧一条的 cursor 交给 `before`。
     public let cursor: String
 
+    /// 还在做(作品流按它加快刷新,详情页按它收起「再来一次」)。
+    public var isRunning: Bool {
+        if case .running = status { true } else { false }
+    }
+
     /// 封面:第一张结果。
     public var coverAssetID: String? {
         if case let .done(ids) = status { ids.first } else { nil }
@@ -112,7 +117,7 @@ public final class StudioStore {
                 await self?.refresh(connection: connection, workspaceID: workspaceID)
                 //: 连不上时快照里的「在做」是过时的,不按 2 秒去撞。
                 let busy = self?.freshness.offlineSince == nil
-                    && self?.items.contains { if case .running = $0.status { true } else { false } } == true
+                    && self?.items.contains(where: \.isRunning) == true
                 try? await Task.sleep(for: busy ? .seconds(2) : .seconds(20))
             }
         }

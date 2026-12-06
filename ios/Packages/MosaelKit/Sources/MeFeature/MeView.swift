@@ -544,14 +544,16 @@ public struct MeView: View {
                 if index < 2 { MeDivider() }
             }
         } else if feed.jobs.isEmpty {
-            emptyTasks(
-                icon: "tray",
-                text: String(localized: "没有任务。生成、导出、转写时,进度会出现在这里,也会出现在锁屏和灵动岛上。", bundle: .module)
+            EmptyState(
+                symbol: "tray", title: nil,
+                detail: String(localized: "没有任务。生成、导出、转写时,进度会出现在这里,也会出现在锁屏和灵动岛上。", bundle: .module),
+                placement: .inline
             )
         } else if visibleJobs.isEmpty {
-            emptyTasks(
-                icon: "line.3.horizontal.decrease.circle",
-                text: String(localized: "没有匹配的任务。换个词,或者切换筛选。", bundle: .module)
+            EmptyState(
+                symbol: "line.3.horizontal.decrease.circle", title: nil,
+                detail: String(localized: "没有匹配的任务。换个词,或者切换筛选。", bundle: .module),
+                placement: .inline
             )
         } else {
             ForEach(Array(visibleOrdered.enumerated()), id: \.element.id) { index, job in
@@ -559,21 +561,6 @@ public struct MeView: View {
                 if index < visibleOrdered.count - 1 { MeDivider() }
             }
         }
-    }
-
-    private func emptyTasks(icon: String, text: String) -> some View {
-        VStack(spacing: Spacing.block) {
-            Image(systemName: icon)
-                .font(.title2)
-                .foregroundStyle(.tertiary)
-            Text(text)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, Spacing.section + 8)
-        .padding(.vertical, 28)
     }
 
     @ViewBuilder

@@ -30,6 +30,7 @@ public struct AssetsView: View {
                 .padding(.top, Spacing.block)
                 .padding(.bottom, 72)
             }
+            .measuresPageViewport()
             .background(Color.mosaelPageBackground.ignoresSafeArea())
             .scrollDismissesKeyboard(.interactively)
             .toolbar(.hidden, for: .navigationBar)
@@ -141,21 +142,15 @@ public struct AssetsView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: Spacing.block) {
-            Image(systemName: library.query.isEmpty && library.kind == nil ? "photo.on.rectangle" : "magnifyingglass")
-                .font(.title2)
-                .foregroundStyle(.tertiary)
-            Text(library.query.isEmpty && library.kind == nil
-                 ? String(localized: "素材库是空的", bundle: .module)
-                 : String(localized: "没有匹配的素材", bundle: .module))
-                .font(.headline)
-            Text(library.query.isEmpty && library.kind == nil
-                 ? String(localized: "从相册传几张进来,或者去创作页生成。", bundle: .module)
-                 : String(localized: "换个词,或者清除种类筛选。", bundle: .module))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            if !library.query.isEmpty || library.kind != nil {
+        let filtered = !library.query.isEmpty || library.kind != nil
+        return EmptyState(
+            symbol: filtered ? "magnifyingglass" : "photo.on.rectangle",
+            title: filtered ? String(localized: "没有匹配的素材", bundle: .module) : String(localized: "素材库是空的", bundle: .module),
+            detail: filtered
+                ? String(localized: "换个词,或者清除种类筛选。", bundle: .module)
+                : String(localized: "从相册传几张进来,或者去创作页生成。", bundle: .module)
+        ) {
+            if filtered {
                 Button(String(localized: "清除筛选", bundle: .module)) {
                     search = ""
                     library.query = ""
@@ -166,9 +161,6 @@ public struct AssetsView: View {
                 .font(.footnote.weight(.medium))
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, Spacing.section + 8)
-        .padding(.vertical, 48)
     }
 
     /// 全屏里上下滑翻的是**眼下这份素材清单里的图片**,不是整个工作区。

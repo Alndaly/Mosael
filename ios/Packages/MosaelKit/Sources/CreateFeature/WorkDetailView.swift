@@ -31,9 +31,9 @@ struct WorkDetailView: View {
                     )
                     .clipShape(.rect(cornerRadius: 14))
                     .previewOnTap(item.kind == .image ? .asset(cover) : nil)
-                } else if case .running = item.status {
-                    //: 还在做:同一块流动的底,矮一些 —— 详情页的主角是那句提示词和进度,不是一大块空底。
-                    WorkCard(item: item).frame(maxHeight: 280)
+                } else if case let .running(progress) = item.status {
+                    //: 还在做:整宽一块「舞台」,按成品的比例占位,进度居中写在上面。提示词在下面单独一段,舞台上不再重复。
+                    RunningStage(kind: item.kind, progress: progress, startedAt: item.createdAt)
                 }
                 VStack(alignment: .leading, spacing: Spacing.inline) {
                     Text(item.prompt.isEmpty ? String(localized: "(没有提示词)", bundle: .module) : item.prompt)
@@ -57,6 +57,8 @@ struct WorkDetailView: View {
             }
             .padding(Spacing.section)
         }
+        //: 和作品流同一块页面底:从流里点进来,底色不跳。
+        .background(Color.mosaelPageBackground.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .alert(String(localized: "没有相册权限", bundle: .module), isPresented: $photosDenied) {
@@ -76,12 +78,15 @@ struct WorkDetailView: View {
         .toolbarVisibility(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .bottomBar) {
-                Button {
-                    again()
-                } label: {
-                    Label(String(localized: "再来一次", bundle: .module), systemImage: "arrow.clockwise")
+                //: 还在做的那件没有「再来一次」可言:等它出结果(或失败)再给。
+                if !item.isRunning {
+                    Button {
+                        again()
+                    } label: {
+                        Label(String(localized: "再来一次", bundle: .module), systemImage: "arrow.clockwise")
+                    }
+                    .disabled(!item.repeatable || working)
                 }
-                .disabled(!item.repeatable || working)
                 Spacer()
                 if let cover = item.coverAssetID, item.kind == .image {
                     Button {
@@ -171,6 +176,43 @@ struct WorkDetailView: View {
                 toasts.show(error.userMessage, style: .failure)
             }
         }
+    }
+}
+
+/// 详情页里还在做的那件:一块整宽的舞台(成品的比例,太高的视频封顶),柔光底上居中三行 ——
+/// 转圈或百分比、「正在生成」、已经用了多久。底色和作品流里那张卡同一块,点进来认得出是同一件。
+private struct RunningStage: View {
+    let kind: GenerationKind
+    let progress: Double?
+    let startedAt: Date
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(WorkCard.aspectRatio(of: kind), contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: 460)
+            .background { Generating() }
+            .overlay { status }
+            .clipShape(.rect(cornerRadius: 16))
+    }
+
+    private var status: some View {
+        VStack(spacing: Spacing.block) {
+            if let progress {
+                Text(progress, format: .percent.precision(.fractionLength(0)))
+                    .font(.largeTitle.weight(.semibold).monospacedDigit())
+                    .contentTransition(.numericText())
+                ProgressView(value: progress)
+                    .frame(width: 160)
+            } else {
+                ProgressView().controlSize(.large)
+            }
+            Text("正在生成", bundle: .module).font(.headline)
+            Text("已用 \(Text(startedAt, style: .timer))", bundle: .module)
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .combine)
     }
 }
 

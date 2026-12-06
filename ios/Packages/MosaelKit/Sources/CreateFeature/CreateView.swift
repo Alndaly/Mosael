@@ -45,16 +45,16 @@ public struct CreateView: View {
                         controls.disabled(true)
                         skeleton
                     } else if studio.items.isEmpty {
-                        createEmpty(
-                            icon: "sparkles",
+                        EmptyState(
+                            symbol: "sparkles",
                             title: String(localized: "写一句,出第一张", bundle: .module),
                             detail: String(localized: "点右下角「创作」,描述你想要的画面、挑一个模型;做好的作品都会出现在这里。", bundle: .module)
                         )
                     } else {
                         controls
                         if works.isEmpty {
-                            createEmpty(
-                                icon: "magnifyingglass",
+                            EmptyState(
+                                symbol: "magnifyingglass",
                                 title: String(localized: "没有匹配的作品", bundle: .module),
                                 detail: String(localized: "换个词,或者切换作品类型。", bundle: .module)
                             ) {
@@ -102,6 +102,7 @@ public struct CreateView: View {
                 .padding(.bottom, 72)
                 .animation(SkeletonMotion.reveal, value: studio.loaded)
             }
+            .measuresPageViewport()
             .background(Color.mosaelPageBackground.ignoresSafeArea())
             .scrollDismissesKeyboard(.interactively)
             .toolbar(.hidden, for: .navigationBar)
@@ -187,21 +188,6 @@ public struct CreateView: View {
         FilterChip(title, isSelected: kindFilter == kind) {
             kindFilter = kind
         }
-    }
-
-    private func createEmpty(icon: String, title: String, detail: String, @ViewBuilder action: () -> some View = { EmptyView() }) -> some View {
-        VStack(spacing: Spacing.block) {
-            Image(systemName: icon).font(.title2).foregroundStyle(.tertiary)
-            Text(title).font(.headline)
-            Text(detail)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            action()
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, Spacing.section + 8)
-        .padding(.vertical, 56)
     }
 
     /// 通知要打开的那件作品(在当前工作区、且作品流里已经有它)。
@@ -344,7 +330,8 @@ struct AudioArtwork: View {
     }
 }
 
-/// 失败 / 停下的那一面:当中一个记号和一句结论,底下两行细节(原因,或那句提示词)。
+/// 失败 / 停下的那一面:记号、一句结论、两行细节(原因,或那句提示词)作为**一组**在卡里上下左右居中 ——
+/// 不再把结论顶在中上、细节压在底边,读起来像两块互不相干的字。
 struct StateFace: View {
     let symbol: String
     let tint: Color
@@ -353,10 +340,8 @@ struct StateFace: View {
 
     var body: some View {
         VStack(spacing: Spacing.block) {
-            Spacer(minLength: 0)
             Image(systemName: symbol).font(.title2).foregroundStyle(tint)
             Text(title).font(.subheadline.weight(.semibold))
-            Spacer(minLength: 0)
             if !detail.isEmpty {
                 Text(detail)
                     .font(.caption)

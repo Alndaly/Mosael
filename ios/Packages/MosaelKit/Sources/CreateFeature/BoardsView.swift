@@ -41,6 +41,7 @@ struct BoardsView: View {
                 .padding(Spacing.section)
                 .animation(SkeletonMotion.reveal, value: store.loaded)
             }
+            .measuresPageViewport()
             .background(Color.mosaelPageBackground.ignoresSafeArea())
             .navigationTitle(Text("画板", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
@@ -59,14 +60,11 @@ struct BoardsView: View {
     }
 
     private var empty: some View {
-        VStack(spacing: Spacing.block) {
-            Image(systemName: "rectangle.3.group").font(.title2).foregroundStyle(.tertiary)
-            Text("还没有画板", bundle: .module).font(.headline)
-            Text("在电脑上创建一张画板,它会出现在这里。", bundle: .module)
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 56)
+        EmptyState(
+            symbol: "rectangle.3.group",
+            title: String(localized: "还没有画板", bundle: .module),
+            detail: String(localized: "在电脑上创建一张画板,它会出现在这里。", bundle: .module)
+        )
     }
 
     private func load() async {
