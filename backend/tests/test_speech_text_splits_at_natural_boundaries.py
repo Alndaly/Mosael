@@ -61,9 +61,9 @@ def test_blank_text_has_no_segments() -> None:
 
 
 def test_budget_follows_the_reference_speaking_rate_with_a_floor() -> None:
-    # 5 秒参考说了 60 字节 → 12 字节/秒,剩 17 秒可念 → 204 字节。
-    assert segment_budget(5.0, "这" * 20, 1.0) == 204
-    assert segment_budget(5.0, "这" * 20, 0.5) == 102
+    # 5 秒参考说了 60 字节 → 12 字节/秒,F5 1.2 一次能念 30 秒、剩 25 秒 → 300 字节。
+    assert segment_budget(5.0, "这" * 20, 1.0) == 300
+    assert segment_budget(5.0, "这" * 20, 0.5) == 150
     # 参考说得极慢、或者干脆没有文本:不会算出个位数上限。
     assert segment_budget(12.0, "这", 1.0) == 20
     assert segment_budget(0.0, "", 1.0) == 20

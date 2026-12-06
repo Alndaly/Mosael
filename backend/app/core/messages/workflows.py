@@ -711,6 +711,7 @@ MESSAGES: dict[str, dict[str, str]] = {
     },
     "asrDetail_whisperSmall": {"zh": "多语种,自动检测语言;速度与精度均衡", "en": "Multilingual with automatic language detection; balanced speed and accuracy"},
     "asrDetail_whisperMedium": {"zh": "多语种,精度更高、更慢", "en": "Multilingual; more accurate, slower"},
+    "asrDetail_whisperTurbo": {"zh": "接近 Large v3 的精度，快好几倍;小语种稍弱", "en": "Close to Large v3 accuracy, several times faster; weaker on low-resource languages"},
     "asrDetail_whisperLarge": {"zh": "多语种最高精度,占用最大", "en": "Multilingual; highest accuracy, largest footprint"},
     # ---- 声音克隆引擎目录 ----
     "ttsDetail_f5": {

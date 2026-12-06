@@ -97,7 +97,7 @@ CATALOG: tuple[TtsEngine, ...] = (
         #
         # f5-tts 钉在 1.1.x:长文本绕开了 `F5TTS.infer`,直接用它的内部函数(见 workers/f5_driver)。
         # 内部函数不受语义化版本保护,所以只放开补丁号;升小版本前先在真机上跑一遍长文本。
-        pip_requirements=("f5-tts~=1.1.22", "modelscope", "torchcodec"),
+        pip_requirements=("f5-tts~=1.2.0", "modelscope", "torchcodec"),
         # 检查点(1.35 GB)和 vocab 在 ModelScope 上;声码器 vocos(约 55 MB)只在 HF
         # (AI-ModelScope / charactr / iic 三个命名空间都查过,都是 404)。
         # 所以这条路是"大的走快路,小的还走 HF" —— 在 46 KB/s 的网络上,那 1.35 GB

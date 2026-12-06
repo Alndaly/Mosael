@@ -415,14 +415,17 @@ _SHERPA_BUNDLE = ModelEntry(
 )
 
 
-def _whisperx_entry(size: str, label: str, detail: str, expected: int) -> ModelEntry:
+def _whisperx_entry(size: str, label: str, detail: str, expected: int, *, repo: str | None = None) -> ModelEntry:
+    """一档 WhisperX 权重。`size` 是 faster-whisper 认的型号名(worker 原样交给 `whisperx.load_model`);
+    `repo` 是它在 HF 上的仓库 —— 默认 Systran 那一套,turbo 不在 Systran 名下(faster-whisper 自己的
+    型号表把 `large-v3-turbo` 指到 mobiuslabsgmbh),所以单独给。缓存目录名由 repo 推出，两处不会对不上。"""
+    repo = repo or f"Systran/faster-whisper-{size}"
     return ModelEntry(
         id=f"whisperx-{size}",
         engine="whisperx",
         label=label,
         detail=detail,
-        sub_models=(SubModel(f"models--Systran--faster-whisper-{size}",
-                             f"Systran/faster-whisper-{size}", "hf", expected),),
+        sub_models=(SubModel(f"models--{repo.replace('/', '--')}", repo, "hf", expected),),
         request={"provider": "whisperx", "action": "warmup", "whisper_model": size},
     )
 
@@ -432,6 +435,10 @@ CATALOG: tuple[ModelEntry, ...] = (
     _SHERPA_BUNDLE,
     _whisperx_entry("small", "WhisperX Small", "asrDetail_whisperSmall", 500_000_000),
     _whisperx_entry("medium", "WhisperX Medium", "asrDetail_whisperMedium", 1_530_000_000),
+    # turbo:large-v3 的解码器从 32 层剪到 4 层,速度约 4–8 倍、英文精度接近;低资源语种更差、不做翻译。
+    # 体积是 HF 上 model.bin 的实测(1.62GB)加分词器等小文件。
+    _whisperx_entry("large-v3-turbo", "WhisperX Large v3 Turbo", "asrDetail_whisperTurbo", 1_622_000_000,
+                    repo="mobiuslabsgmbh/faster-whisper-large-v3-turbo"),
     _whisperx_entry("large-v3", "WhisperX Large v3", "asrDetail_whisperLarge", 3_100_000_000),
 )
 
