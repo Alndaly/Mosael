@@ -9,12 +9,13 @@ import Network
 ///
 /// `ready` 和 `receive(exactly:)` 响应取消:任务被取消就 `cancel()` 掉连接。
 extension NWConnection {
-    /// 开始并等到 ready;失败(或一直 waiting)抛错。
-    func ready() async throws {
+    /// 开始并等到 ready;失败(或一直 waiting)抛错。`observe` 看得到途中每一次状态变化(诊断用)。
+    func ready(observing observe: (@Sendable (NWConnection.State) -> Void)? = nil) async throws {
         let gate = Once()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 stateUpdateHandler = { state in
+                    observe?(state)
                     switch state {
                     case .ready: gate.run { continuation.resume() }
                     case let .failed(error), let .waiting(error): gate.run { continuation.resume(throwing: error) }

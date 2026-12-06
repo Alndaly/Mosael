@@ -62,6 +62,16 @@ public actor HostChannel {
         /// 经 Cloud 只交换一次地址,之后走 UDP 打洞 + QUIC,不经过中转转发。
         case direct
         case relay
+
+        /// 此刻走的路是不是这个选择要的那条(`automatic` 哪条都算)。
+        public func isSatisfied(by via: Via) -> Bool {
+            switch self {
+            case .automatic: true
+            case .localNetwork: via == .localNetwork
+            case .direct: via == .direct
+            case .relay: via == .relay
+            }
+        }
     }
 
     /// 此刻走的是哪条路(「我的」页上写给人看)。

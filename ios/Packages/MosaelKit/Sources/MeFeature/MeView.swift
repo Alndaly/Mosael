@@ -22,8 +22,9 @@ public struct MeView: View {
     @State private var readVia = false
     /// 手动选择的连接方式;nil 表示还没读到(服务端直连没有这一层)。
     @State private var transportPreference: HostChannel.TransportPreference?
-    /// 上一次切换连接路径为什么没成(比如点对点卡在哪一步)。留在连接这段底下,能看清、能复制;下次切换成功就清掉。
-    @State private var transportFailure: String?
+    /// 上一次切换连接路径为什么没成(比如点对点卡在哪一步)。留在连接这段底下,能看清、能复制;
+    /// 下次切换成功、或者后来自己连上了当时要的那条路(比如自动重连打通了点对点),就清掉 —— 别一边写「已连上点对点」一边写「没打通」。
+    @State private var transportFailure: TransportFailure?
     @State private var switchingTransport = false
     /// 点开的那个任务(底部面板)。
     @State private var openedJob: String?
@@ -77,6 +78,7 @@ public struct MeView: View {
                     via = await session.connection?.via()
                     transportPreference = await session.connection?.transportPreference()
                     readVia = true
+                    clearTransportFailureIfResolved()
                     try? await Task.sleep(for: .seconds(5))
                 }
             }
@@ -278,7 +280,7 @@ public struct MeView: View {
             Group {
                 if let transportFailure {
                     Label {
-                        Text(transportFailure).textSelection(.enabled)
+                        Text(transportFailure.message).textSelection(.enabled)
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
@@ -333,11 +335,16 @@ public struct MeView: View {
             try await connection.setTransportPreference(choice)
             transportFailure = nil
         } catch {
-            transportFailure = error.userMessage
+            transportFailure = TransportFailure(choice: choice, message: error.userMessage)
         }
         transportPreference = await connection.transportPreference()
         via = await connection.via()
         readVia = true
+    }
+
+    private func clearTransportFailureIfResolved() {
+        guard let transportFailure, let via, transportFailure.choice.isSatisfied(by: via) else { return }
+        self.transportFailure = nil
     }
 
     // MARK: - Cloud 与设备
@@ -675,6 +682,12 @@ extension MeView {
 }
 
 /// 底部面板要一个 Identifiable:点开的那个任务的 id。
+/// 一次没成的连接路径切换:当时要的是哪条路、为什么没成。
+private struct TransportFailure {
+    let choice: HostChannel.TransportPreference
+    let message: String
+}
+
 private struct OpenedJob: Identifiable {
     let id: String
 }

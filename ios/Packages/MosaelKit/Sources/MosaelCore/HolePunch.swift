@@ -88,7 +88,7 @@ enum HolePunch {
 
         trace.enter(.connect, known: phone + " · " + String(localized: "电脑地址 \(theirs.joined(separator: ", "))", bundle: .module))
         let attempts = theirs.prefix(maxCandidates).compactMap(endpoint).map { target in
-            { @Sendable in await attempt(target, from: localPort, handshake: handshake, within: budget) }
+            { @Sendable in await attempt(target, from: localPort, handshake: handshake, within: budget, trace: trace) }
         }
         let outcome = await HostChannel.race(attempts, within: budget)
         if case .unreachable = outcome {
@@ -125,7 +125,7 @@ enum HolePunch {
     }
 
     private static func attempt(_ target: NWEndpoint, from localPort: NWEndpoint.Port, handshake: HostChannel.Handshake,
-                                within budget: Duration) async -> HostChannel.DirectOutcome {
+                                within budget: Duration, trace: PunchTrace) async -> HostChannel.DirectOutcome {
         let options = NWProtocolQUIC.Options(alpn: [alpn])
         options.idleTimeout = idleTimeoutMilliseconds
         sec_protocol_options_set_verify_block(options.securityProtocolOptions, { _, _, accept in accept(true) }, .global())
@@ -135,7 +135,15 @@ enum HolePunch {
         parameters.requiredLocalEndpoint = .hostPort(host: anyAddress, port: localPort)
         parameters.allowLocalEndpointReuse = true
         let connection = NWConnection(to: target, using: parameters)
-        do { try await connection.ready() } catch {
+        let name = describe(target)
+        let started = ContinuousClock.now
+        do {
+            try await connection.ready { [weak connection] state in
+                guard let status = status(of: state, path: connection?.currentPath, after: ContinuousClock.now - started)
+                else { return }
+                trace.note(name, status)
+            }
+        } catch {
             connection.cancel()
             return .unreachable
         }
@@ -144,9 +152,42 @@ enum HolePunch {
         do {
             return .connected(pipe, try await handshake.run(on: pipe, within: budget), .direct)
         } catch {
+            let elapsed = seconds(ContinuousClock.now - started)
+            trace.note(name, String(localized: "\(elapsed) QUIC 通了,Noise 握手失败:\(error.localizedDescription)", bundle: .module))
             pipe.close()
             return HostChannel.isRefusal(error) ? .refused : .unreachable
         }
+    }
+
+    /// 一路连接的一次状态变化,写成一句:几秒时、到了哪个状态、从哪个本地地址经哪块网卡出去。
+    /// 取消不记(那是总时限到了被掐断,留着之前那一句才看得出它停在哪)。
+    private static func status(of state: NWConnection.State, path: NWPath?, after elapsed: Duration) -> String? {
+        let when = seconds(elapsed)
+        let local = path?.localEndpoint.map(describe) ?? "?"
+        let interface = path?.availableInterfaces.first?.name ?? "?"
+        return switch state {
+        case .preparing: String(localized: "\(when) 发起,本地 \(local) 经 \(interface)", bundle: .module)
+        case let .waiting(error):
+            String(localized: "\(when) 系统不让发:\(error.localizedDescription),本地 \(local) 经 \(interface)", bundle: .module)
+        case let .failed(error):
+            String(localized: "\(when) 失败:\(error.localizedDescription),本地 \(local) 经 \(interface)", bundle: .module)
+        case .ready: String(localized: "\(when) QUIC 通了,本地 \(local) 经 \(interface)", bundle: .module)
+        case .setup, .cancelled: nil
+        @unknown default: nil
+        }
+    }
+
+    /// 端点写成和候选地址同一种样子:IPv4 `ip:端口`,IPv6 `[ip]:端口`。
+    static func describe(_ endpoint: NWEndpoint) -> String {
+        guard case let .hostPort(host, port) = endpoint else { return "\(endpoint)" }
+        return switch host {
+        case let .ipv6(address): "[\(address)]:\(port)"
+        default: "\(host):\(port)"
+        }
+    }
+
+    private static func seconds(_ duration: Duration) -> String {
+        duration.formatted(.units(allowed: [.seconds], width: .narrow, fractionalPart: .show(length: 1)))
     }
 
     /// 候选地址 → 端点;形状不对回 nil。IPv4 写 `ip:端口`,IPv6 写 `[ip]:端口`(和电脑、Cloud 同一种写法)。

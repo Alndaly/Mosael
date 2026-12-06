@@ -271,6 +271,22 @@ struct PunchTraceTests {
         #expect(failure.detail == "手机公网地址 203.0.113.7:50000 · 这些地址都没握上手", "后一步没给新的已知,沿用前一步的")
     }
 
+    @Test func failureListsEachAttemptsLastStatus() {
+        let trace = PunchTrace()
+        trace.enter(.connect)
+        trace.note("[2409:8a28::7]:47615", "0.0s 发起")
+        trace.note("112.10.203.1:8801", "0.0s 发起")
+        trace.note("[2409:8a28::7]:47615", "0.4s QUIC 通了")
+        let failure = trace.timedOut()
+        #expect(failure.detail.hasSuffix("[2409:8a28::7]:47615 → 0.4s QUIC 通了; 112.10.203.1:8801 → 0.0s 发起"),
+                "按起的先后逐路列,每路只留最近一次")
+    }
+
+    @Test func endpointsAreWrittenLikeCandidates() {
+        #expect(HolePunch.describe(.hostPort(host: .ipv6(IPv6Address("2409:8a28::7")!), port: 47615)) == "[2409:8a28::7]:47615")
+        #expect(HolePunch.describe(.hostPort(host: "203.0.113.7", port: 47615)) == "203.0.113.7:47615")
+    }
+
     @Test func timeoutNamesTheStepItStoppedAt() {
         let trace = PunchTrace()
         trace.enter(.exchange)

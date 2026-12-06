@@ -351,6 +351,56 @@
           }
         }
       }
+    },
+    "%@ QUIC 通了,Noise 握手失败:%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ QUIC up, Noise handshake failed: %2$@"
+          }
+        }
+      }
+    },
+    "%@ 发起,本地 %@ 经 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ started, local %2$@ via %3$@"
+          }
+        }
+      }
+    },
+    "%@ 系统不让发:%@,本地 %@ 经 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ blocked by the system: %2$@, local %3$@ via %4$@"
+          }
+        }
+      }
+    },
+    "%@ 失败:%@,本地 %@ 经 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ failed: %2$@, local %3$@ via %4$@"
+          }
+        }
+      }
+    },
+    "%@ QUIC 通了,本地 %@ 经 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ QUIC up, local %2$@ via %3$@"
+          }
+        }
+      }
     }
   }
 }
