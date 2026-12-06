@@ -169,9 +169,9 @@ class Test新接口的结果解析:
     def test_data_是数组_终态词也换了(self) -> None:
         """新接口查任务走统一的 /tasks(支持批量),回的是数组;终态是 `succeeded`,
         旧接口是 `succeed`。照抄旧那份的话一切都像"处理中",一直轮到超时。"""
-        assert kling.extract_video_url_v3({"code": 0, "data": [{"status": "processing"}]}) is None
+        assert kling.extract_video_url_from_tasks({"code": 0, "data": [{"status": "processing"}]}) is None
         done = {"code": 0, "data": [{"status": "succeeded", "outputs": [{"type": "video", "url": "https://x/v.mp4"}]}]}
-        assert kling.extract_video_url_v3(done) == "https://x/v.mp4"
+        assert kling.extract_video_url_from_tasks(done) == "https://x/v.mp4"
 
     def test_只认_video_那一项(self) -> None:
         """outputs 里可能同时有 video / image / audio / element,拿错了会下载到一张图。"""
@@ -187,8 +187,8 @@ class Test新接口的结果解析:
                 }
             ],
         }
-        assert kling.extract_video_url_v3(payload) == "https://x/v.mp4"
+        assert kling.extract_video_url_from_tasks(payload) == "https://x/v.mp4"
 
     def test_失败直接抛(self) -> None:
         with pytest.raises(GenerationAdapterError):
-            kling.extract_video_url_v3({"code": 0, "data": [{"status": "failed", "message": "风控"}]})
+            kling.extract_video_url_from_tasks({"code": 0, "data": [{"status": "failed", "message": "风控"}]})

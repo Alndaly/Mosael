@@ -37,6 +37,8 @@ from app.domain.generation_catalog.descriptors.video import (
     GOOGLE_OMNI_VIDEO_CAPABILITIES,
     KLING_LEGACY_VIDEO_CAPABILITIES,
     KLING_V3_OMNI_VIDEO_CAPABILITIES,
+    KLING_V4_FLASH_VIDEO_CAPABILITIES,
+    KLING_V4_VIDEO_CAPABILITIES,
     KLING_V3_VIDEO_CAPABILITIES,
     MINIMAX_VIDEO_CAPABILITIES,
     SEEDANCE_25_VIDEO_CAPABILITIES,
@@ -503,5 +505,20 @@ BUILTIN_MODELS = [
         "kind": "video",
         "model": "kling-3.0-turbo",
         "capabilities": KLING_V3_VIDEO_CAPABILITIES,
+    },
+    {
+        # 4.0 起参考图直接进 Omni 的 contents(不建主体),文生的提示词在请求体顶层。
+        "id": "kuaishou:kling-4.0:video",
+        "provider": "kuaishou",
+        "kind": "video",
+        "model": "kling-4.0",
+        "capabilities": KLING_V4_VIDEO_CAPABILITIES,
+    },
+    {
+        "id": "kuaishou:kling-4.0-flash:video",
+        "provider": "kuaishou",
+        "kind": "video",
+        "model": "kling-4.0-flash",
+        "capabilities": KLING_V4_FLASH_VIDEO_CAPABILITIES,
     },
 ]

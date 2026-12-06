@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 
 from app.core.http_retry import RetryingClient
-from app.ai.providers.adapters.kuaishou.kling import avatar, connection
+from app.ai.providers.adapters.kuaishou.kling import avatar, connection, v4
 from app.ai.providers.adapters.kuaishou.kling.elements import build_element_contents, ensure_element
 
 from app.ai.providers.contracts.generation import (
@@ -30,6 +30,7 @@ from app.ai.media_transfer import download_to_path
 Kling video adapter:
 text2video / image2video task creation → task polling → download video URL.
 Connection and auth (AccessKey + SecretKey JWT, or a plain Bearer key) live in connection.py.
+4.0 / 4.0 Flash 的请求形状在 v4.py(和 3.0 同用 `/tasks` 查询，请求体不同)。
 """
 
 DEFAULT_MODEL_ID = "kling-v3"
@@ -177,7 +178,12 @@ def extract_video_url(task_payload: dict[str, Any]) -> str | None:
     raise GenerationAdapterError("providerErr_noResultUrl", vendor="Kling")
 
 
-def extract_video_url_v3(task_payload: dict[str, Any]) -> str | None:
+def queries_unified_tasks(model: str) -> bool:
+    """3.0 起的新接口(含 4.0)提交后都在 `/tasks?task_ids=` 查，回包形状相同(见 extract_video_url_from_tasks)。"""
+    return uses_contents_array(model) or v4.is_v4(model)
+
+
+def extract_video_url_from_tasks(task_payload: dict[str, Any]) -> str | None:
     """新接口的查询回的是**一个数组**(`data` 是列表,因为 /tasks 支持批量查),
     终态词也换了:`succeeded` 而不是旧接口的 `succeed`,结果在 `outputs[]` 里按 `type` 分。
 
@@ -211,7 +217,6 @@ class KlingVideoAdapter(GenerationAdapter):
 
     def generate(self, request: GenerationRequest, context: GenerationAdapterContext, output_dir: Path) -> GenerationResult:
         model = resolve_model(request, context)
-        v3 = uses_contents_array(model)
         try:
             with connection.client(context) as client:
                 if avatar.is_avatar(model):
@@ -228,7 +233,11 @@ class KlingVideoAdapter(GenerationAdapter):
                                                         avatar.audio_field(request), avatar.audio_duration_ms(request))
                     task_id = _task_id(client.post(avatar.LIPSYNC_PATH, json=body))
                     return self._collect(client, f"{avatar.LIPSYNC_PATH}/{task_id}", request, context, output_dir)
-                if v3:
+                if v4.is_v4(model):
+                    # 4.0 的参考图直接进 contents,不用先建主体。
+                    endpoint = v4.v4_endpoint(request, model)
+                    body = v4.build_v4_payload(request, model)
+                elif uses_contents_array(model):
                     # 多图参考:先把那几张图变成一个主体(查得到就复用,查不到才建),再引用它。
                     # 这一步是**另一个异步任务**,得在提交生成之前跑完 —— 拼请求体的时候顺手做
                     # 不了,那里没有 client 也不该在那里等三分钟。
@@ -251,8 +260,8 @@ class KlingVideoAdapter(GenerationAdapter):
                 if not task_id:
                     raise GenerationAdapterError("providerErr_noTaskId", vendor="Kling")
 
-                # v3 查任务走统一端点；旧协议仍在生成资源路径下查询。
-                poll_path = f"/tasks?task_ids={task_id}" if v3 else f"{endpoint}/{task_id}"
+                # 新接口(3.0 起)查任务走统一端点；旧协议仍在生成资源路径下查询。
+                poll_path = f"/tasks?task_ids={task_id}" if queries_unified_tasks(model) else f"{endpoint}/{task_id}"
                 return self._collect(client, poll_path, request, context, output_dir)
         except httpx.HTTPError as exc:
             raise adapter_http_error("Kling", exc, context.api_key) from exc
@@ -268,10 +277,12 @@ class KlingVideoAdapter(GenerationAdapter):
         self, client: RetryingClient, poll_path: str, request: GenerationRequest,
         context: GenerationAdapterContext, output_dir: Path,
     ) -> GenerationResult:
-        """提交之后的那一半。`generate` 和 `resume` 共用。v3 与否从模型名重算 —— 它不随任务变。
+        """提交之后的那一半。`generate` 和 `resume` 共用。查询形状从模型名重算 —— 它不随任务变。
         数字人、对口型回的是旧接口那种形状(task_status / task_result.videos)。"""
-        v3 = uses_contents_array(resolve_model(request, context))
-        url, poll_payload = poll_until_ready(client, poll_path, extract_video_url_v3 if v3 else extract_video_url)
+        unified = queries_unified_tasks(resolve_model(request, context))
+        url, poll_payload = poll_until_ready(
+            client, poll_path, extract_video_url_from_tasks if unified else extract_video_url,
+        )
         output_dir.mkdir(parents=True, exist_ok=True)
         target = output_dir / "generated.mp4"
         download_to_path(url, target)

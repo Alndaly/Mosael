@@ -279,6 +279,48 @@ KLING_V3_OMNI_VIDEO_CAPABILITIES = {
     "reference_subjects": {"max_subjects": 3},
 }
 
+#: 可灵 4.0(原生 `/text-to-video|image-to-video|omni-video/kling-4.0`,见 adapters/kuaishou/kling/v4)。
+#:
+#: 数字来自官方 API 参考(2026-12-06):时长 3–30 的整数(缺省 10)、720p/1080p/4k(缺省 1080p)、
+#: 六种画幅;图生收首帧 + 尾帧(不支持仅尾帧);参考图直接进 Omni 的 contents,和首尾帧可以同时给。
+#: **一次最多 10 张图(首帧、尾帧、参考图合计)**,所以参考图上限是 10 − 首尾帧 = 8。
+#: 声音:文生 / 图生没有开关,Omni 缺省 `native` —— 总是音画同出，不声明 `generate_audio`。
+#: HDR、中间帧、参考视频、主体、音色引用未接。
+#:
+#: **没有可灵密钥可核**,和 3.0 一样是照文档写的。
+KLING_V4_VIDEO_CAPABILITIES = {
+    "modes": ["text-to-video", "image-to-video", "keyframes-to-video", "reference-to-video"],
+    "parameter_keys": [
+        "duration_seconds", "resolution", "aspect_ratio",
+        "first_frame", "last_frame", "reference_image", "external_task_id",
+    ],
+    "duration_seconds": [],
+    "default_duration_seconds": 10,
+    "min_duration_seconds": 3,
+    "max_duration_seconds": 30,
+    "resolutions": ["720p", "1080p", "4k"],
+    "default_resolution": "1080p",
+    "aspect_ratios": ["16:9", "9:16", "1:1", "21:9", "4:3", "3:4"],
+    "default_aspect_ratio": "16:9",
+    "source_limits": {"first_frame": 1, "last_frame": 1, "reference_image": 8},
+    "requires_companion": {"last_frame": ["first_frame"]},
+    "supports_audio": True,
+}
+
+#: 可灵 4.0 Flash:同一套接口，只有 720p、3–20 秒;图生与 Omni 都不收尾帧，参考图上限 10 − 首帧 = 9。
+KLING_V4_FLASH_VIDEO_CAPABILITIES = {
+    **KLING_V4_VIDEO_CAPABILITIES,
+    "modes": ["text-to-video", "image-to-video", "reference-to-video"],
+    "parameter_keys": [
+        "duration_seconds", "resolution", "aspect_ratio", "first_frame", "reference_image", "external_task_id",
+    ],
+    "max_duration_seconds": 20,
+    "resolutions": ["720p"],
+    "default_resolution": "720p",
+    "source_limits": {"first_frame": 1, "reference_image": 9},
+    "requires_companion": {},
+}
+
 #: 万相视频编辑 wan2.7-videoedit。真机跑到 succeeded(2026-08-27):给一段视频加一句指令
 #: (「把画面改成水彩画风格」),出的是同一段片子改过之后的样子。
 #:

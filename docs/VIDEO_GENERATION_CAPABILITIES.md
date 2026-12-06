@@ -28,6 +28,7 @@
 | MiniMax H3 | 文生、首帧、首尾帧、全能参考 | 首/尾帧各 1；参考图 9、视频 3、音频 3；首尾帧与参考组互斥 | 4–15 秒任意整数；768P/2K | 实跑 |
 | 阿里云 Wan 2.7 | 文生、首帧、首尾帧、视频续写、参考生成、视频编辑 | I2V 支持首帧/尾帧/首片段/驱动音频的白名单组合；R2V 支持参考图/视频与辅助首帧；编辑要求 1 个源视频 | 生成 2–15 秒；含参考视频时最多 10 秒；编辑 2–10 秒；720P/1080P | 实跑 + 官方文档 |
 | 可灵 2.x / 3.x | 文生、首帧、首尾帧；3.x 支持同步音频和多镜头 | Omni 的参考图不是普通图片数组：Mosael 会用 2–4 张图创建可复用主体，再在生成中引用主体 id | 2.x 为 5/10 秒；3.x 为 3–15 秒，720p/1080p/4K | 官方文档，尚无密钥实跑 |
+| 可灵 4.0 / 4.0 Flash（`kuaishou:kling-4.0`、`kuaishou:kling-4.0-flash`） | 文生、首帧、参考图；4.0 另有首尾帧 | 文生提示词在请求体顶层；有参考图走 `omni-video`，参考图直接以 `refer_image` 进 contents（不建主体），可与首尾帧同给；图片合计 ≤10（4.0 参考图 8、Flash 9）；有首帧时画幅跟随首帧；总是音画同出 | 4.0：3–30 秒，720p/1080p/4K；Flash：3–20 秒，720p；HDR、中间帧、参考视频、主体、音色未接 | 官方文档（2026-12-06），尚无密钥实跑 |
 | Google Gemini Omni（`google:gemini-omni-1.2-flash`，Interactions API） | 文生、首帧、首尾帧、参考图（≤6，与首尾帧互斥） | 输入图按先后认首帧 / 尾帧，有参考图时声明 `reference_to_video`；无 seed、反向提示词、音频输入；原生音频 | 3–15 秒（首尾帧 ≤10 秒）；360p / 720p / 1080p / 4k | 官方文档（2026-12-06），尚无密钥实跑。Veo 3.1 已于 2026-10-22 停服 |
 | ComfyUI(第一方插件) | 由用户工作流决定 | 每张保存的工作流是一个模型，插件从工作流里读出参数与素材槽：LoadImage 接到 `start_image` / `end_image` 的是首/尾帧，其余是参考图；视频输入(LoadVideo)尚未接 | 工作流自定义 | 本地实跑 + 模拟服务器测试 |
 | Evolink 其他视频路由 | 保守地只开放该网关已确认的文生或首帧参数 | Grok、Gemini Omni、Kling、Hailuo、Wan 的上游原生能力不会自动继承给 Evolink 路由 | 以当前网关描述符为准 | 网关目录 |
@@ -62,7 +63,7 @@ Evolink 原先只有 `seedance-2.0-text-to-video`，因此 UI 只能呈现纯文
 - Evolink：[Seedance 2.0 模型与统一任务协议](https://github.com/EvoLinkAI/Seedance-2.5-Gateway-Service)、[首帧 / 首尾帧协议](https://github.com/EvoLinkAI/Seedance-2.5-Gateway-Service/blob/main/docs/image-to-video.md)、[全能参考协议](https://github.com/EvoLinkAI/Seedance-2.5-Gateway-Service/blob/main/docs/reference-to-video.md)
 - 阿里云百炼：[Wan 模型总览](https://help.aliyun.com/zh/model-studio/video-generate-edit-model)、[Wan 2.7 图生 / 首尾帧 / 续写](https://help.aliyun.com/en/model-studio/image-to-video-general-api-reference)、[Wan 2.7 参考生视频](https://help.aliyun.com/zh/model-studio/wan-video-to-video-api-reference)、[Wan 视频编辑](https://help.aliyun.com/zh/model-studio/wan-video-editing-api-reference)
 - Google：[Gemini Omni 视频生成](https://aistudio.google.com/docs/omni)、[Interactions API](https://aistudio.google.com/docs/interactions-overview)
-- 可灵：[Kling 3.0 模型使用指南](https://app.klingai.com/cn/quickstart/klingai-video-3-model-user-guide)
+- 可灵：[Kling 3.0 模型使用指南](https://app.klingai.com/cn/quickstart/klingai-video-3-model-user-guide)、[Kling 4.0 API 参考](https://kling.ai/document-api/api/video/4-0)、[Kling 4.0 Flash API 参考](https://kling.ai/document-api/api/video/4-0-flash)
 - MiniMax：[视频生成 API 指南](https://platform.minimax.io/docs/guides/video-generation)
 - OpenAI：[Sora 视频 API](https://platform.openai.com/docs/api-reference/videos)
 - xAI：[视频生成能力](https://docs.x.ai/developers/model-capabilities/video/generation)
