@@ -38857,6 +38857,43 @@
             },
             "type": "array",
             "title": "Shot Angles"
+          },
+          "sections_by_kind": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/EntitySectionOut"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Sections By Kind"
+          },
+          "view_slots": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "View Slots"
+          },
+          "focus_roles": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Focus Roles"
+          },
+          "never_attached": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Never Attached"
           }
         },
         "type": "object",
@@ -38869,7 +38906,11 @@
           "attributes",
           "default_role",
           "attribute_choices",
-          "shot_angles"
+          "shot_angles",
+          "sections_by_kind",
+          "view_slots",
+          "focus_roles",
+          "never_attached"
         ],
         "title": "EntityCatalogOut",
         "description": "资产的词表,按请求方的语言翻好:几种资产、参考图的角度、授权声明的选项、生成时挑图的先后。"
@@ -38953,6 +38994,20 @@
             },
             "type": "array",
             "title": "Tags"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keywords"
+          },
+          "palette": {
+            "items": {
+              "$ref": "#/components/schemas/EntityPaletteColor"
+            },
+            "type": "array",
+            "title": "Palette"
           },
           "parent_id": {
             "anyOf": [
@@ -39138,6 +39193,20 @@
             "type": "array",
             "title": "Tags"
           },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keywords"
+          },
+          "palette": {
+            "items": {
+              "$ref": "#/components/schemas/EntityPaletteColor"
+            },
+            "type": "array",
+            "title": "Palette"
+          },
           "lost_references": {
             "items": {
               "$ref": "#/components/schemas/EntityLostReferenceOut"
@@ -39184,6 +39253,8 @@
           "prompt",
           "attributes",
           "tags",
+          "keywords",
+          "palette",
           "lost_references",
           "references",
           "variants",
@@ -39192,6 +39263,26 @@
           "updated_at"
         ],
         "title": "EntityOut"
+      },
+      "EntityPaletteColor": {
+        "properties": {
+          "hex": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Hex"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 24,
+            "title": "Name",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "hex"
+        ],
+        "title": "EntityPaletteColor"
       },
       "EntityReferenceAdd": {
         "properties": {
@@ -39204,6 +39295,12 @@
           "role": {
             "type": "string",
             "title": "Role",
+            "default": ""
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Label",
             "default": ""
           },
           "cover": {
@@ -39244,6 +39341,14 @@
             "type": "string",
             "title": "Role"
           },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "section": {
+            "type": "string",
+            "title": "Section"
+          },
           "position": {
             "type": "integer",
             "title": "Position"
@@ -39261,6 +39366,8 @@
         "required": [
           "asset_id",
           "role",
+          "label",
+          "section",
           "position",
           "asset_kind",
           "asset_name"
@@ -39270,17 +39377,34 @@
       "EntityReferenceUpdate": {
         "properties": {
           "role": {
-            "type": "string",
-            "maxLength": 24,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Role"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
           }
         },
         "type": "object",
-        "required": [
-          "role"
-        ],
-        "title": "EntityReferenceUpdate"
+        "title": "EntityReferenceUpdate",
+        "description": "没写的不动:改角度(= 换到另一组)、改名字,或两样一起。"
       },
       "EntityRoleOut": {
         "properties": {
@@ -39299,6 +39423,33 @@
           "label"
         ],
         "title": "EntityRoleOut"
+      },
+      "EntitySectionOut": {
+        "properties": {
+          "section": {
+            "type": "string",
+            "title": "Section"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "section",
+          "label",
+          "roles"
+        ],
+        "title": "EntitySectionOut",
+        "description": "设定卡上的一组(ADR 0058 §2):多角度、表情、服装、氛围、细节、场景参考……"
       },
       "EntitySummaryOut": {
         "properties": {
@@ -39435,6 +39586,34 @@
               }
             ],
             "title": "Tags"
+          },
+          "keywords": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keywords"
+          },
+          "palette": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EntityPaletteColor"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Palette"
           },
           "cover_asset_id": {
             "anyOf": [
@@ -40532,6 +40711,17 @@
           },
           "pose": {
             "$ref": "#/components/schemas/PoseUse"
+          },
+          "entity_focus": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "maxProperties": 8,
+            "title": "Entity Focus"
           },
           "digital_human_consent": {
             "type": "boolean",

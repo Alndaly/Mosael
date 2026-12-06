@@ -40,7 +40,12 @@ class Entity(Base):
     #: 按种类的专有字段(人物的音色、人偶颜色、真人与授权声明;场景的 3D 场景、时间;道具的 3D 模型)。
     #: 形状由 domain/entities/catalog 的 normalize_attributes 管。
     attributes: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    #: 只用来在资产库里筛选,**不进提示词**(进提示词的是 keywords)。
     tags: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
+    #: 设定卡上的关键词(ADR 0058 §3):一串短词,生成时作为一行注入。形状由 catalog.normalize_keywords 管。
+    keywords: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
+    #: 设定卡上的配色:`[{hex: "#rrggbb", name}]`,生成时作为一行注入。形状由 catalog.normalize_palette 管。
+    palette: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     #: 随素材一起删掉的那几张参考图:`[{name, role, at}]`。只为了在详情页上说一声「少了哪一张」,
     #: 用户看过之后可以清掉。
     lost_references: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
@@ -49,7 +54,10 @@ class Entity(Base):
 
 
 class EntityReference(Base):
-    """一张参考图:哪个资产、哪份素材、什么角度 / 用途、排第几。同一份素材在一个资产里只出现一次。"""
+    """一张参考图:哪个资产、哪份素材、什么角度 / 用途、在它那一组里叫什么、排第几。同一份素材在一个资产里只出现一次。
+
+    设定卡上的分组(多角度、表情、服装……)不存,由 role 推出来(catalog.SECTIONS_BY_KIND)。
+    """
 
     __tablename__ = "entity_references"
 
@@ -57,5 +65,7 @@ class EntityReference(Base):
     asset_id: Mapped[str] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), primary_key=True, index=True)
     #: 角度 / 用途,词表见 domain/entities/catalog.ROLES。
     role: Mapped[str] = mapped_column(String(24), nullable=False)
+    #: 在它那一组里的名字:表情「微笑」、服装「冬装」、氛围「雨夜」。同名的几张是一套,生成时点名就一起挂。
+    label: Mapped[str] = mapped_column(String(40), nullable=False, default="", server_default="")
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now, nullable=False)

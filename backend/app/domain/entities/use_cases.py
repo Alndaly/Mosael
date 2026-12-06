@@ -58,16 +58,21 @@ def dismiss_lost_references(db: Session, user: User, entity_id: str) -> Entity:
     return entities_library.clear_lost_references(db, entity(db, user, entity_id, perm="edit"))
 
 
-def add_reference(db: Session, user: User, entity_id: str, asset_id: str, role: str, *, cover: bool = False) -> Entity:
-    return entities_library.add_reference(db, entity(db, user, entity_id, perm="edit"), asset_id, role, cover=cover)
+def add_reference(
+    db: Session, user: User, entity_id: str, asset_id: str, role: str, *, label: str = "", cover: bool = False
+) -> Entity:
+    return entities_library.add_reference(
+        db, entity(db, user, entity_id, perm="edit"), asset_id, role, label=label, cover=cover
+    )
 
 
 def reorder_references(db: Session, user: User, entity_id: str, asset_ids: list[str]) -> Entity:
     return entities_library.reorder_references(db, entity(db, user, entity_id, perm="edit"), asset_ids)
 
 
-def set_reference_role(db: Session, user: User, entity_id: str, asset_id: str, role: str) -> Entity:
-    return entities_library.set_reference_role(db, entity(db, user, entity_id, perm="edit"), asset_id, role)
+def update_reference(db: Session, user: User, entity_id: str, asset_id: str, **changes: Any) -> Entity:
+    """改一张参考图的角度(换组)和 / 或名字;`changes` 只带要改的那几项。"""
+    return entities_library.update_reference(db, entity(db, user, entity_id, perm="edit"), asset_id, **changes)
 
 
 def remove_reference(db: Session, user: User, entity_id: str, asset_id: str) -> Entity:

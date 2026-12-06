@@ -32,6 +32,7 @@ from app.domain.referrers import referrers
 from app.domain.entities.catalog import (
     DEFAULT_ROLE,
     KINDS,
+    MAX_LABEL_CHARS,
     MAX_LOST,
     MAX_NAME_CHARS,
     MAX_REFERENCES,
@@ -41,6 +42,8 @@ from app.domain.entities.catalog import (
     ROLES_BY_KIND,
     AttributeProblem,
     normalize_attributes,
+    normalize_keywords,
+    normalize_palette,
 )
 from app.domain.voices.defaults import VoiceDefaultError
 from app.domain.voices.engine_catalog import check_voice
@@ -100,6 +103,9 @@ def effective_references(db: Session, entity: Entity) -> list[tuple[EntityRefere
     变体不是另一个人:它换的是服装、年龄或形态,脸通常仍在母体上。此前只有变体一张图都没有时才
     用母体的图 —— 于是加一张冬装图之后,母体的正面 / 侧面 / 三视图全都不再发送,生成出来的人
     没有脸。现在按角色合并:变体自己的同角色图覆盖母体,母体其余角度的图继续保留。
+
+    分组里带名字的图(表情「微笑」、服装「冬装」)按**角色 + 名字**合并(ADR 0058):变体画了一张「生气」,
+    母体的「微笑」照样留着;多角度的图名字都是空的,合并规则和此前一样。
     """
     own = references_of(db, entity.id)
     if not entity.parent_id:
@@ -108,14 +114,14 @@ def effective_references(db: Session, entity: Entity) -> list[tuple[EntityRefere
     if parent is None:
         return own
     own_assets = {ref.asset_id for ref, _ in own}
-    own_roles = {ref.role for ref, _ in own}
+    own_slots = {(ref.role, ref.label) for ref, _ in own}
     inherited = references_of(db, parent.id)
     return [
         *own,
         *(
             (ref, asset)
             for ref, asset in inherited
-            if ref.asset_id not in own_assets and ref.role not in own_roles
+            if ref.asset_id not in own_assets and (ref.role, ref.label) not in own_slots
         ),
     ]
 
@@ -270,6 +276,20 @@ def _tags(value: Any) -> list[str]:
     return cleaned
 
 
+def _keywords(value: Any) -> list[str]:
+    try:
+        return normalize_keywords(value)
+    except AttributeProblem as exc:
+        raise EntityDomainError(exc.key, **exc.params) from exc
+
+
+def _palette(value: Any) -> list[dict[str, str]]:
+    try:
+        return normalize_palette(value)
+    except AttributeProblem as exc:
+        raise EntityDomainError(exc.key, **exc.params) from exc
+
+
 def _attributes(db: Session, workspace_id: str, kind: str, raw: Any, stored: dict[str, Any] | None,
                 actor_id: str | None) -> dict[str, Any]:
     try:
@@ -311,6 +331,8 @@ def create_entity(
     prompt: str = "",
     attributes: Any = None,
     tags: Any = None,
+    keywords: Any = None,
+    palette: Any = None,
     parent_id: str | None = None,
     actor_id: str | None = None,
 ) -> Entity:
@@ -333,6 +355,8 @@ def create_entity(
         prompt=_long_text(prompt, "prompt"),
         attributes=_attributes(db, workspace_id, kind, attributes, None, actor_id),
         tags=_tags(tags),
+        keywords=_keywords(keywords),
+        palette=_palette(palette),
         lost_references=[],
     )
     db.add(entity)
@@ -353,6 +377,8 @@ def update_entity(
     prompt: Any = _UNSET,
     attributes: Any = _UNSET,
     tags: Any = _UNSET,
+    keywords: Any = _UNSET,
+    palette: Any = _UNSET,
     cover_asset_id: Any = _UNSET,
     actor_id: str | None = None,
 ) -> Entity:
@@ -367,6 +393,10 @@ def update_entity(
         entity.attributes = _attributes(db, entity.workspace_id, entity.kind, attributes, entity.attributes, actor_id)
     if tags is not _UNSET:
         entity.tags = _tags(tags)
+    if keywords is not _UNSET:
+        entity.keywords = _keywords(keywords)
+    if palette is not _UNSET:
+        entity.palette = _palette(palette)
     if cover_asset_id is not _UNSET:
         entity.cover_asset_id = _cover(db, entity, cover_asset_id)
     entity.updated_at = now()
@@ -456,8 +486,17 @@ def _role(value: Any, entity: Entity) -> str:
     return role
 
 
-def add_reference(db: Session, entity: Entity, asset_id: str, role: Any = "", *, cover: bool = False) -> Entity:
-    """挂一张参考图(排在最后)。同一份素材再挂一次 = 改它的角度,不重复挂。
+def _label(value: Any) -> str:
+    label = str(value or "").strip()
+    if len(label) > MAX_LABEL_CHARS:
+        raise EntityDomainError("entityErr_labelTooLong", limit=MAX_LABEL_CHARS)
+    return label
+
+
+def add_reference(
+    db: Session, entity: Entity, asset_id: str, role: Any = "", *, label: Any = "", cover: bool = False
+) -> Entity:
+    """挂一张参考图(排在最后)。同一份素材再挂一次 = 改它的角度和名字,不重复挂。
 
     参考图可以是视频(一段转身的视频也是参考),但封面和生成时挂的参考图只认图片。
     """
@@ -467,15 +506,19 @@ def add_reference(db: Session, entity: Entity, asset_id: str, role: Any = "", *,
     if asset.kind not in ("image", "video"):
         raise EntityDomainError("entityErr_referenceKind")
     chosen = _role(role, entity)
+    name = _label(label)
     existing = db.get(EntityReference, (entity.id, asset.id))
     if existing is not None:
         existing.role = chosen
+        existing.label = name
     else:
         count = db.scalar(select(func.count()).select_from(EntityReference).where(EntityReference.entity_id == entity.id))
         if (count or 0) >= MAX_REFERENCES:
             raise EntityDomainError("entityErr_tooManyReferences", limit=MAX_REFERENCES)
         last = db.scalar(select(func.max(EntityReference.position)).where(EntityReference.entity_id == entity.id))
-        db.add(EntityReference(entity_id=entity.id, asset_id=asset.id, role=chosen, position=(last or 0) + 1))
+        db.add(EntityReference(
+            entity_id=entity.id, asset_id=asset.id, role=chosen, label=name, position=(last or 0) + 1,
+        ))
     if cover:
         if asset.kind != "image":
             raise EntityDomainError("entityErr_coverNotImage")
@@ -493,8 +536,13 @@ def _reference(db: Session, entity: Entity, asset_id: str) -> EntityReference:
     return ref
 
 
-def set_reference_role(db: Session, entity: Entity, asset_id: str, role: Any) -> Entity:
-    _reference(db, entity, asset_id).role = _role(role, entity)
+def update_reference(db: Session, entity: Entity, asset_id: str, *, role: Any = _UNSET, label: Any = _UNSET) -> Entity:
+    """改一张参考图的角度(= 换到另一组)和 / 或它在组里的名字。没给的不动。"""
+    ref = _reference(db, entity, asset_id)
+    if role is not _UNSET:
+        ref.role = _role(role, entity)
+    if label is not _UNSET:
+        ref.label = _label(label)
     entity.updated_at = now()
     db.flush()
     db.refresh(entity)

@@ -4,10 +4,15 @@
 它在校验之前调这里一次 —— 所以「挂几张、挂哪几张、挂不下怎么说」只在这一个函数里决定,
 测试钉在 tests/test_entity_mentions.py。
 
-## 挑哪几张
+## 挑哪几张(ADR 0058 §4)
 
-- 只挂**图片**,角色是参考图(`reference_image`)。先后按种类(catalog.ATTACH_PRIORITY):人物三视图 > 正面 > 全身,
-  道具三视图 > 正面,场景全景 > 设定图;其余照资产里排的顺序。
+- 只挂**图片**,角色是参考图(`reference_image`)。先后:
+  1. **焦点**那一套 —— 这次点名的服装 / 表情 / 氛围(`entity_focus`),同名的几张一起;
+  2. 其余按种类(catalog.ATTACH_PRIORITY,单张视图在前、拼版图在后);没排上号的照资产里排的顺序。
+- **没点名的服装 / 表情 / 氛围不挂**(多角度图里本来就穿着一套,混进别的会让模型不知道该照哪套);
+  场景参考**从不挂**(它说的是「在哪」,会把背景带进成图)。点名的那一套找不到(名字改了、图删了)照常挂其余的,
+  回执记一笔 `focus_missing`。
+- 描述是「名字: 提示词描述」再接关键词、配色、这次点名的那几套(按发起人的语言)。
 - 能挂几张**只听描述符**(`source_limits.reference_image`),已经手动挂上的参考图先占名额。描述符查不到、
   没声明这个角色、没写上限、或者和已经挂上的首尾帧互斥(`exclusive_source_groups`),一张都不挂 —— 不猜。
 - 点名了几个资产时轮流挑(甲一张、乙一张、甲第二张……),不让第一个把名额吃光:一镜里有两个人,
@@ -31,8 +36,9 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.ai.providers import roles_supplied_via_url
+from app.core.i18n import get_current_locale, t
 from app.db.models import Entity
-from app.domain.entities.catalog import attach_order, parse_entity_ids
+from app.domain.entities.catalog import FOCUS_ROLES, NEVER_ATTACHED, attach_order, parse_entity_ids
 from app.domain.entities.library import EntityDomainError, effective_references
 from app.domain.entities.shot_angles import ShotAngle
 from app.domain.generation_catalog import prompt_mode
@@ -53,6 +59,11 @@ NOTE_PROMPT_SKIPPED = "prompt_skipped"
 NOTE_POSE_ROLE = "pose_reference_unsupported"
 NOTE_POSE_ANGLE = "pose_angle_required"
 NOTE_POSE_ANGLE_MISSING = "pose_angle_missing"
+#: 点名的那一套在这个资产里没有图(名字改了、图删了)。它只是一句提醒,不顶替「为什么没挂」。
+NOTE_FOCUS_MISSING = "focus_missing"
+
+#: 这次用引用资产的哪一套:`{资产 id: {用途: 名字}}`,用途是人物的 outfit / expression、场景的 mood(ADR 0058 §4)。
+EntityFocus = dict[str, dict[str, str]]
 
 
 class PoseUse(BaseModel):
@@ -92,6 +103,8 @@ class _Mention:
     images: list[str]
     #: 这张图是什么角度(给主体模型排正面图用)。
     roles: dict[str, str]
+    #: 这次点名的那几套:`{用途: 名字}`(只收这种资产能点名的用途)。
+    focus: dict[str, str] = field(default_factory=dict)
     attached: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
@@ -106,21 +119,58 @@ class Expansion:
     receipt: list[dict[str, Any]]
 
 
-def _mention(db: Session, entity: Entity) -> _Mention:
-    """一个资产在生成里的样子。**变体继承母体的提示词描述**(ADR 0027 §1);参考图按角色合并:
-    变体自己的同角色图覆盖母体,母体其余角度继续发送 —— 一张冬装图不该把母体的脸挤掉。"""
+def _descriptor(parent: Entity | None, entity: Entity, focus: dict[str, str], locale: str) -> str:
+    """给模型的那句描述:提示词描述(母体的 + 变体多出来的那句),再接关键词、配色、这次点名的那几套。
+
+    关键词和配色变体有自己的就用自己的,没有就用母体的 —— 「张三 · 少年」可以换一套配色,也可以不管。
+    """
+    parts = ["，".join(part for part in ((parent.prompt if parent else ""), entity.prompt) if part.strip()).strip()]
+    keywords = list(entity.keywords or []) or (list(parent.keywords or []) if parent else [])
+    if keywords:
+        parts.append(t("entityPrompt_keywords", locale, words=t("punct_listSep", locale).join(keywords)))
+    palette = list(entity.palette or []) or (list(parent.palette or []) if parent else [])
+    if palette:
+        colors = ", ".join(f"{color['name']} {color['hex']}".strip() for color in palette)
+        parts.append(t("entityPrompt_palette", locale, colors=colors))
+    for role, label in focus.items():
+        parts.append(t("entityPrompt_focus", locale, what=t(f"entityRole_{role}", locale), name=label))
+    return t("entityPrompt_sep", locale).join(part for part in parts if part)
+
+
+def _mention(db: Session, entity: Entity, focus: dict[str, str] | None = None) -> _Mention:
+    """一个资产在生成里的样子。**变体继承母体的提示词描述**(ADR 0027 §1);参考图按角色(带名字的按角色 + 名字)合并:
+    变体自己的同角色图覆盖母体,母体其余角度继续发送 —— 一张冬装图不该把母体的脸挤掉。
+
+    `focus` 是这次点名的那几套(`{"outfit": "冬装"}`),只收这种资产能点名的用途(catalog.FOCUS_ROLES),
+    别的键静静丢掉 —— 界面只会给出能点名的那几项,智能体写错一个键不该让整次生成失败。
+    """
     parent = db.get(Entity, entity.parent_id) if entity.parent_id else None
     name = f"{parent.name} · {entity.name}" if parent is not None else entity.name
-    descriptor = "，".join(part for part in ((parent.prompt if parent else ""), entity.prompt) if part.strip())
+    focusable = FOCUS_ROLES.get(entity.kind, ())
+    chosen = {
+        role: str(label).strip() for role, label in (focus or {}).items() if role in focusable and str(label).strip()
+    }
     refs = effective_references(db, entity)
-    images = [(ref.asset_id, ref.role) for ref, asset in refs if asset.kind == "image"]
-    return _Mention(
+    images = [(ref.asset_id, ref.role, ref.label) for ref, asset in refs if asset.kind == "image"]
+    focused = [
+        asset_id
+        for role, label in chosen.items()
+        for asset_id, ref_role, ref_label in images
+        if ref_role == role and ref_label == label
+    ]
+    skipped = {*focusable, *NEVER_ATTACHED}
+    rest = [(asset_id, role) for asset_id, role, _ in images if role not in skipped]
+    mention = _Mention(
         entity=entity,
         name=name,
-        descriptor=descriptor.strip(),
-        images=attach_order(entity.kind, images),
-        roles=dict(images),
+        descriptor=_descriptor(parent, entity, chosen, get_current_locale()),
+        images=list(dict.fromkeys([*focused, *attach_order(entity.kind, rest)])),
+        roles={asset_id: role for asset_id, role, _ in images},
+        focus=chosen,
     )
+    if any(not any(r == role and lab == label for _, r, lab in images) for role, label in chosen.items()):
+        mention.notes.append(NOTE_FOCUS_MISSING)
+    return mention
 
 
 def generation_profile(db: Session, entity: Entity) -> tuple[str, str, list[str]]:
@@ -196,6 +246,7 @@ def attach_entities(
     kind: str,
     capabilities: dict[str, Any] | None,
     pose: PoseUse = NO_POSE,
+    focus: EntityFocus | None = None,
 ) -> Expansion:
     """把点名的资产展开成提示词描述和参考素材。没点名就原样返回(回执为空)。
 
@@ -203,11 +254,14 @@ def attach_entities(
 
     `pose`:姿势资产这一次怎么发(见 PoseUse)。姿势参考**只挂同机位的那一张**:没给机位、或这个姿势没有该机位的图,
     就不挂 —— 不拿正面图去冒充俯拍;用户明说当普通参考图发时,姿势和人物、道具一样按参考图挑。
+
+    `focus`:`{资产 id: {用途: 名字}}`,这次用它的哪一套(服装、表情、氛围,见 `_mention`)。
     """
     ids = parse_entity_ids(entity_ids)
     if not ids:
         return Expansion(note="", source_assets=list(source_assets), receipt=[])
-    mentions = [_mention(db, entity) for entity in resolve_mentions(db, workspace_id, ids)]
+    focus = focus or {}
+    mentions = [_mention(db, entity, focus.get(entity.id)) for entity in resolve_mentions(db, workspace_id, ids)]
 
     # 提示词描述。不收提示词的模型(放大、抠图)不拼 —— 拼了提交会被拒,照实记一笔。
     lines = [f"{mention.name}: {mention.descriptor}" for mention in mentions if mention.descriptor]
@@ -289,7 +343,7 @@ def attach_entities(
     for mention in mentions:
         dropped = [one for one in mention.images if one not in sent]
         notes = list(mention.notes)
-        if dropped and not notes:
+        if dropped and not [note for note in notes if note != NOTE_FOCUS_MISSING]:
             notes.append(budgets[role_of(mention)][1])
         receipt.append({
             "id": mention.entity.id,
@@ -298,11 +352,13 @@ def attach_entities(
             "attached": list(mention.attached),
             "dropped": dropped,
             "notes": notes,
+            "focus": dict(mention.focus),
         })
     return Expansion(note="\n".join(lines), source_assets=[*source_assets, *added], receipt=receipt)
 
 
 __all__ = [
+    "EntityFocus",
     "Expansion",
     "NO_POSE",
     "PoseUse",

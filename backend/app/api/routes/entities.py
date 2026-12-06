@@ -37,9 +37,13 @@ from app.domain.entities.catalog import (
     ATTRIBUTE_CHOICES,
     ATTRIBUTE_KEYS,
     DEFAULT_ROLE,
+    FOCUS_ROLES,
     KINDS,
+    NEVER_ATTACHED,
     ROLES,
     ROLES_BY_KIND,
+    SECTIONS_BY_KIND,
+    VIEW_SLOTS,
 )
 from app.domain.workflows import use_cases as workflow_use_cases
 from app.domain.workflows.errors import WorkflowDomainError
@@ -70,6 +74,16 @@ def entity_catalog(db: DbSession, user: CurrentUser) -> dict[str, Any]:
             for kind, fields in ATTRIBUTE_CHOICES.items()
         },
         "shot_angles": list(SHOT_ANGLES),
+        "sections_by_kind": {
+            kind: [
+                {"section": section, "label": t(f"entitySection_{section}", locale), "roles": list(roles)}
+                for section, roles in sections
+            ]
+            for kind, sections in SECTIONS_BY_KIND.items()
+        },
+        "view_slots": {kind: list(slots) for kind, slots in VIEW_SLOTS.items()},
+        "focus_roles": {kind: list(roles) for kind, roles in FOCUS_ROLES.items()},
+        "never_attached": list(NEVER_ATTACHED),
     }
 
 
@@ -102,6 +116,8 @@ def create_entity(body: EntityCreate, db: Tx, user: CurrentUser) -> dict:
         prompt=body.prompt,
         attributes=body.attributes,
         tags=body.tags,
+        keywords=body.keywords,
+        palette=[color.model_dump() for color in body.palette],
         parent_id=body.parent_id,
     )
     return projections.detail(db, entity)
@@ -114,7 +130,7 @@ def read_entity(entity_id: str, db: DbSession, user: CurrentUser) -> dict:
 
 @router.patch("/entities/{entity_id}", response_model=EntityOut)
 def update_entity(entity_id: str, body: EntityUpdate, db: Tx, user: CurrentUser) -> dict:
-    changes = {name: getattr(body, name) for name in body.model_fields_set}
+    changes = body.model_dump(include=body.model_fields_set)
     return projections.detail(db, use_cases.update(db, user, entity_id, **changes))
 
 
@@ -147,7 +163,8 @@ def dismiss_lost_references(entity_id: str, db: Tx, user: CurrentUser) -> dict:
 
 @router.post("/entities/{entity_id}/references", response_model=EntityOut)
 def add_reference(entity_id: str, body: EntityReferenceAdd, db: Tx, user: CurrentUser) -> dict:
-    return projections.detail(db, use_cases.add_reference(db, user, entity_id, body.asset_id, body.role, cover=body.cover))
+    entity = use_cases.add_reference(db, user, entity_id, body.asset_id, body.role, label=body.label, cover=body.cover)
+    return projections.detail(db, entity)
 
 
 @router.put("/entities/{entity_id}/references/order", response_model=EntityOut)
@@ -159,7 +176,8 @@ def reorder_references(entity_id: str, body: EntityReferenceOrder, db: Tx, user:
 def update_reference(
     entity_id: str, asset_id: str, body: EntityReferenceUpdate, db: Tx, user: CurrentUser
 ) -> dict:
-    return projections.detail(db, use_cases.set_reference_role(db, user, entity_id, asset_id, body.role))
+    changes = body.model_dump(include=body.model_fields_set, exclude_none=True)
+    return projections.detail(db, use_cases.update_reference(db, user, entity_id, asset_id, **changes))
 
 
 @router.delete("/entities/{entity_id}/references/{asset_id}", response_model=EntityOut)

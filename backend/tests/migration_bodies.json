@@ -13,6 +13,7 @@
   "migrate-cloud-login-keeps-a-device-token": "794dc05880e56d7d",
   "migrate-document-parse-results-name-their-source": "99d02bf22e6c24c4",
   "migrate-dub-lines-use-the-voice-ref-identity": "08bdd2edc76417a8",
+  "migrate-entities-carry-a-character-sheet": "8449ba873fffeb5d",
   "migrate-google-veo-becomes-gemini-omni": "c9ff6f0c8fdd92f1",
   "migrate-jobs-list-recent-index": "857c1ba2ffe62129",
   "migrate-openai-speech-moves-to-realtime": "3f0227b8d4927775",

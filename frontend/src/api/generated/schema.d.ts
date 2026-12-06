@@ -14275,6 +14275,20 @@ export interface components {
             };
             /** Shot Angles */
             shot_angles: string[];
+            /** Sections By Kind */
+            sections_by_kind: {
+                [key: string]: components["schemas"]["EntitySectionOut"][];
+            };
+            /** View Slots */
+            view_slots: {
+                [key: string]: string[];
+            };
+            /** Focus Roles */
+            focus_roles: {
+                [key: string]: string[];
+            };
+            /** Never Attached */
+            never_attached: string[];
         };
         /** EntityChoiceOut */
         EntityChoiceOut: {
@@ -14316,6 +14330,10 @@ export interface components {
             };
             /** Tags */
             tags?: string[];
+            /** Keywords */
+            keywords?: string[];
+            /** Palette */
+            palette?: components["schemas"]["EntityPaletteColor"][];
             /** Parent Id */
             parent_id?: string | null;
         };
@@ -14401,6 +14419,10 @@ export interface components {
             };
             /** Tags */
             tags: string[];
+            /** Keywords */
+            keywords: string[];
+            /** Palette */
+            palette: components["schemas"]["EntityPaletteColor"][];
             /** Lost References */
             lost_references: components["schemas"]["EntityLostReferenceOut"][];
             /** References */
@@ -14420,6 +14442,16 @@ export interface components {
              */
             updated_at: string;
         };
+        /** EntityPaletteColor */
+        EntityPaletteColor: {
+            /** Hex */
+            hex: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
         /** EntityReferenceAdd */
         EntityReferenceAdd: {
             /** Asset Id */
@@ -14429,6 +14461,11 @@ export interface components {
              * @default
              */
             role: string;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
             /**
              * Cover
              * @default false
@@ -14446,6 +14483,10 @@ export interface components {
             asset_id: string;
             /** Role */
             role: string;
+            /** Label */
+            label: string;
+            /** Section */
+            section: string;
             /** Position */
             position: number;
             /** Asset Kind */
@@ -14453,10 +14494,15 @@ export interface components {
             /** Asset Name */
             asset_name: string;
         };
-        /** EntityReferenceUpdate */
+        /**
+         * EntityReferenceUpdate
+         * @description 没写的不动:改角度(= 换到另一组)、改名字,或两样一起。
+         */
         EntityReferenceUpdate: {
             /** Role */
-            role: string;
+            role?: string | null;
+            /** Label */
+            label?: string | null;
         };
         /** EntityRoleOut */
         EntityRoleOut: {
@@ -14464,6 +14510,18 @@ export interface components {
             role: string;
             /** Label */
             label: string;
+        };
+        /**
+         * EntitySectionOut
+         * @description 设定卡上的一组(ADR 0058 §2):多角度、表情、服装、氛围、细节、场景参考……
+         */
+        EntitySectionOut: {
+            /** Section */
+            section: string;
+            /** Label */
+            label: string;
+            /** Roles */
+            roles: string[];
         };
         /** EntitySummaryOut */
         EntitySummaryOut: {
@@ -14511,6 +14569,10 @@ export interface components {
             } | null;
             /** Tags */
             tags?: string[] | null;
+            /** Keywords */
+            keywords?: string[] | null;
+            /** Palette */
+            palette?: components["schemas"]["EntityPaletteColor"][] | null;
             /** Cover Asset Id */
             cover_asset_id?: string | null;
         };
@@ -15006,6 +15068,12 @@ export interface components {
             /** Entity Ids */
             entity_ids?: string[];
             pose?: components["schemas"]["PoseUse"];
+            /** Entity Focus */
+            entity_focus?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
             /**
              * Digital Human Consent
              * @default false

@@ -918,6 +918,27 @@ def _migrate_assets_content_hash() -> None:
         conn.execute(text("CREATE INDEX IF NOT EXISTS idx_assets_workspace_content ON assets (workspace_id, content_sha256)"))
 
 
+def _migrate_entities_carry_a_character_sheet() -> None:
+    """资产成了一张设定卡(ADR 0058):资产补关键词 `keywords`、配色 `palette` 两列,参考图补「在组里叫什么」`label`。
+
+    加列必须在 SCHEMA 之前:之后 ORM 上的 Entity / EntityReference 已经指望它们在了。老数据不用搬 —— 老的角度全都还在
+    新词表里(表情图落进「表情」组、名字空着等用户补;正面 / 侧面 / 背面落进「多角度」的对应格子),新列从空开始。幂等。
+    """
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    with engine.begin() as conn:
+        if "entities" in tables:
+            columns = {column["name"] for column in inspector.get_columns("entities")}
+            if "keywords" not in columns:
+                conn.execute(text("ALTER TABLE entities ADD COLUMN keywords JSON NOT NULL DEFAULT '[]'"))
+            if "palette" not in columns:
+                conn.execute(text("ALTER TABLE entities ADD COLUMN palette JSON NOT NULL DEFAULT '[]'"))
+        if "entity_references" in tables:
+            columns = {column["name"] for column in inspector.get_columns("entity_references")}
+            if "label" not in columns:
+                conn.execute(text("ALTER TABLE entity_references ADD COLUMN label VARCHAR(40) NOT NULL DEFAULT ''"))
+
+
 def _migrate_assets_record_their_voices() -> None:
     """素材记下自己用到了哪几把克隆嗓子(`assets.voices`,ADR 0093),派生素材从出处继承。
 
@@ -1495,6 +1516,8 @@ def migration_plan() -> MigrationPlan:
             # ADR 0093:ORM 上 assets 多了 voices 一列,排在 SCHEMA 之前。
             _migrate_assets_record_their_voices,
             _migrate_assets_content_hash,
+            # ADR 0058:ORM 上的 Entity / EntityReference 指望设定卡那三列在(关键词、配色、组里的名字)。
+            _migrate_entities_carry_a_character_sheet,
         ),
         *_recurring(
             MigrationPhase.SCHEMA,

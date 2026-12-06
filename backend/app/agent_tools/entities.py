@@ -108,20 +108,30 @@ def set_entity_voice(entity_id: str, engine: str, voice: str) -> dict[str, Any]:
 
 
 @tool(effect="writes")
-def attach_entity_reference(entity_id: str, asset_id: str, role: str = "", cover: bool = False) -> dict[str, Any]:
+def attach_entity_reference(
+    entity_id: str, asset_id: str, role: str = "", label: str = "", cover: bool = False
+) -> dict[str, Any]:
     """Attach an existing image (or video) asset to an asset-library entry as a reference image
     (a workspace edit, no confirmation). The media file is referenced, not copied.
 
-    role is the angle / purpose: front, side, back, turnaround, closeup, full_body, expression,
-    concept or detail; poses use camera angles (front, three_quarter, side, back, high_angle, low_angle,
-    detail) and costumes front, back, side, detail or concept (empty = front, concept for locations). Attaching
-    the same asset again changes its role. cover=true also makes it the cover image.
+    role is the angle / purpose and decides the character-sheet group (references[].section).
+    Characters: front, three_quarter, side, back, turnaround, full_body, closeup, concept (views),
+    expression, outfit, detail, scene. Locations: design_sheet, wide, reverse, overhead, concept (views),
+    mood, detail. Props: front, three_quarter, side, back, turnaround, closeup, concept, detail, scene.
+    Poses use camera angles (front, three_quarter, side, back, high_angle, low_angle, detail); costumes
+    front, back, side, detail or concept. Empty = front (concept for locations).
+    label names the image inside its group (the expression "smile", the outfit "winter coat"); images
+    sharing a label form one set. Attaching the same asset again changes its role and label.
+    cover=true also makes it the cover image.
     """
 
-    request = EntityReferenceAdd(asset_id=asset_id, role=role, cover=cover)
+    request = EntityReferenceAdd(asset_id=asset_id, role=role, label=label, cover=cover)
     return use_case(
         lambda db, user: projections.detail(
-            db, entities_use_cases.add_reference(db, user, entity_id, request.asset_id, request.role, cover=request.cover)
+            db,
+            entities_use_cases.add_reference(
+                db, user, entity_id, request.asset_id, request.role, label=request.label, cover=request.cover
+            ),
         ),
         out=EntityOut,
     )

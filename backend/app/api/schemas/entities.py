@@ -26,6 +26,20 @@ class EntityChoiceOut(ApiModel):
     label: str
 
 
+class EntitySectionOut(ApiModel):
+    """设定卡上的一组(ADR 0058 §2):多角度、表情、服装、氛围、细节、场景参考……"""
+
+    section: str
+    label: str
+    #: 这一组包含哪几种角度 / 用途;第一种是往这一组里新添图时的缺省。
+    roles: list[str]
+
+
+class EntityPaletteColor(ApiModel):
+    hex: str = Field(pattern="^#[0-9a-fA-F]{6}$")
+    name: str = Field(default="", max_length=24)
+
+
 class EntityConsentKindOut(ApiModel):
     kind: str
     label: str
@@ -53,11 +67,23 @@ class EntityCatalogOut(ApiModel):
     #: 「这一镜的机位」有哪几档、按什么顺序(entities.shot_angles)。名字和参考图角度共用 `roles` 里那一份。
     #: 生成时挑姿势参考的机位、3D 场景镜头标的机位,界面上都从这里取。
     shot_angles: list[str]
+    #: 每种资产的设定卡分组,按界面上的先后(ADR 0058 §2)。
+    sections_by_kind: dict[str, list[EntitySectionOut]]
+    #: 多角度那一组固定摆出来的几个格子(空着也画占位)。
+    view_slots: dict[str, list[str]]
+    #: 生成时能点名「这次用哪一套」的用途(人物:服装、表情;场景:氛围)。
+    focus_roles: dict[str, list[str]]
+    #: 生成时从不自动挂的用途(场景参考)。
+    never_attached: list[str]
 
 
 class EntityReferenceOut(ApiModel):
     asset_id: str
     role: str
+    #: 在它那一组里的名字(「微笑」「冬装」),可空。
+    label: str
+    #: 落在设定卡的哪一组(由 role 推出来,不存)。
+    section: str
     position: int
     asset_kind: str
     asset_name: str
@@ -100,6 +126,10 @@ class EntityOut(ApiModel):
     display_cover_asset_id: str | None = None
     attributes: dict[str, Any]
     tags: list[str]
+    #: 设定卡上的关键词:生成时作为一行注入(标签只用于筛选,不进提示词)。
+    keywords: list[str]
+    #: 设定卡上的配色,生成时作为一行注入。
+    palette: list[EntityPaletteColor]
     lost_references: list[EntityLostReferenceOut]
     references: list[EntityReferenceOut]
     variants: list[EntitySummaryOut]
@@ -117,6 +147,8 @@ class EntityCreate(ApiModel):
     prompt: str = ""
     attributes: dict[str, Any] = Field(default_factory=dict)
     tags: list[str] = Field(default_factory=list)
+    keywords: list[str] = Field(default_factory=list)
+    palette: list[EntityPaletteColor] = Field(default_factory=list)
     #: 给了就是那个资产的一个变体(种类跟着母体走)。
     parent_id: str | None = None
 
@@ -151,6 +183,8 @@ class EntityUpdate(ApiModel):
     prompt: str | None = None
     attributes: dict[str, Any] | None = None
     tags: list[str] | None = None
+    keywords: list[str] | None = None
+    palette: list[EntityPaletteColor] | None = None
     cover_asset_id: str | None = None
 
 
@@ -158,12 +192,17 @@ class EntityReferenceAdd(ApiModel):
     asset_id: str = Field(min_length=1, max_length=64)
     #: 空 = 按种类的缺省(人物 / 道具是正面,场景是设定图)。
     role: str = ""
+    #: 在它那一组里的名字(「微笑」「冬装」),可空。
+    label: str = Field(default="", max_length=40)
     #: 顺手设成封面。
     cover: bool = False
 
 
 class EntityReferenceUpdate(ApiModel):
-    role: str = Field(min_length=1, max_length=24)
+    """没写的不动:改角度(= 换到另一组)、改名字,或两样一起。"""
+
+    role: str | None = Field(default=None, min_length=1, max_length=24)
+    label: str | None = Field(default=None, max_length=40)
 
 
 class EntityReferenceOrder(ApiModel):

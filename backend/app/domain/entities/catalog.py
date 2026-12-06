@@ -1,4 +1,4 @@
-"""资产的词表:几种资产、参考图的几种角度 / 用途、授权声明的几种说法,以及每种资产的专有字段。
+"""资产的词表:几种资产、参考图的几种角度 / 用途、设定卡上的分组、授权声明的几种说法,以及每种资产的专有字段。
 
 **词表在这里,名字在出口翻。** 角度的中英文名是文案 `entityRole_<角度>`(core/i18n),界面从
 `GET /api/entities/catalog` 拿翻好的那一份,不另存一张表;生成时挑参考图的先后也写在这里,
@@ -30,26 +30,92 @@ ROLES: tuple[str, ...] = (
     "closeup",
     "full_body",
     "expression",
+    "outfit",
     "wide",
     "reverse",
     "overhead",
     "three_quarter",
     "high_angle",
     "low_angle",
+    "mood",
     "concept",
     "detail",
+    "scene",
 )
 
 #: 每一种资产的参考图能标成什么,顺序就是界面上下拉里的顺序。**三种不是一个模板**:人物有全身、表情,
 #: 道具没有;场景没有「正面 / 侧面 / 背面」,它的角度是机位 —— 全景、反打、俯视。
 ROLES_BY_KIND: dict[str, tuple[str, ...]] = {
-    "character": ("front", "side", "back", "turnaround", "closeup", "full_body", "expression", "concept", "detail"),
-    "location": ("design_sheet", "wide", "reverse", "overhead", "concept", "detail"),
-    "prop": ("front", "side", "back", "turnaround", "closeup", "concept", "detail"),
+    "character": ("front", "three_quarter", "side", "back", "turnaround", "full_body", "closeup", "concept",
+                  "expression", "outfit", "detail", "scene"),
+    "location": ("design_sheet", "wide", "reverse", "overhead", "concept", "mood", "detail"),
+    "prop": ("front", "three_quarter", "side", "back", "turnaround", "closeup", "concept", "detail", "scene"),
     #: 姿势的角度是**机位**:同一个体态从正面、斜侧、侧面、背面、俯拍、仰拍看(ADR 0091 §2,词表见 shot_angles)。
     "pose": (*SHOT_ANGLES, "detail"),
     "costume": ("front", "back", "side", "detail", "concept"),
 }
+
+#: 设定卡上的分组(ADR 0058 §2):每组包含哪几种角度 / 用途,第一种是往这一组里新添图时的缺省。
+#: **分组不存库**,由角度推出来 —— 一张图属于哪组,看它的 role 落在哪一组里。每种资产的分组恰好把它的
+#: ROLES_BY_KIND 分完,不重不漏(tests/test_entity_character_sheet.py 守着)。
+SECTIONS_BY_KIND: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
+    "character": (
+        ("views", ("front", "three_quarter", "side", "back", "turnaround", "full_body", "closeup", "concept")),
+        ("expressions", ("expression",)),
+        ("outfits", ("outfit",)),
+        ("details", ("detail",)),
+        ("scenes", ("scene",)),
+    ),
+    "location": (
+        ("views", ("design_sheet", "wide", "reverse", "overhead", "concept")),
+        ("moods", ("mood",)),
+        ("details", ("detail",)),
+    ),
+    "prop": (
+        ("views", ("front", "three_quarter", "side", "back", "turnaround", "closeup", "concept")),
+        ("details", ("detail",)),
+        ("scenes", ("scene",)),
+    ),
+    "pose": (
+        ("views", SHOT_ANGLES),
+        ("details", ("detail",)),
+    ),
+    "costume": (
+        ("views", ("front", "back", "side", "concept")),
+        ("details", ("detail",)),
+    ),
+}
+
+#: 多角度那一组里固定摆出来的几个格子(空着也画一个占位),其余角度的图排在它们后面。
+VIEW_SLOTS: dict[str, tuple[str, ...]] = {
+    "character": ("front", "three_quarter", "side", "back"),
+    "location": ("wide", "reverse", "overhead"),
+    "prop": ("front", "three_quarter", "side", "back"),
+    "pose": SHOT_ANGLES,
+    "costume": ("front", "back"),
+}
+
+#: 生成时可以点名「这次用哪一套」的用途(ADR 0058 §4):人物的服装、表情,场景的氛围。
+#: 点名的那一套(同名的几张)先挂;没点名的不挂。姿势、服装、道具没有可点名的组。
+FOCUS_ROLES: dict[str, tuple[str, ...]] = {
+    "character": ("outfit", "expression"),
+    "location": ("mood",),
+    "prop": (),
+    "pose": (),
+    "costume": (),
+}
+
+#: 生成时**从不自动挂**的用途:场景参考说的是「在哪」,挂上会把背景带进成图。
+NEVER_ATTACHED: tuple[str, ...] = ("scene",)
+
+
+def section_of(kind: str, role: str) -> str:
+    """一种角度在这种资产里落在哪一组。词表外的角度(不该出现)落进第一组。"""
+    sections = SECTIONS_BY_KIND.get(kind, ())
+    for section, roles in sections:
+        if role in roles:
+            return section
+    return sections[0][0] if sections else ""
 
 #: 生成时从参考图里挑的先后(ADR 0027 §3),按种类;其余按资产里排的顺序。
 #:
@@ -58,9 +124,9 @@ ROLES_BY_KIND: dict[str, tuple[str, ...]] = {
 #: 同一张拼版图拆成的单张视图(entities.sheet_views)信息一样多,却没有版式可以照搬。全景设定图排在设计稿后面:
 #: 单张全景会让模型照搬它的构图,白模的机位压不过它(修订四)。
 ATTACH_PRIORITY: dict[str, tuple[str, ...]] = {
-    "character": ("front", "side", "back", "full_body", "turnaround"),
+    "character": ("front", "side", "back", "three_quarter", "full_body", "turnaround"),
     "location": ("overhead", "reverse", "detail", "design_sheet", "wide", "concept"),
-    "prop": ("front", "side", "back", "turnaround"),
+    "prop": ("front", "side", "back", "three_quarter", "turnaround"),
     "costume": ("front", "back"),
 }
 
@@ -87,6 +153,14 @@ MAX_TAGS = 20
 MAX_TAG_CHARS = 40
 MAX_NAME_CHARS = 160
 MAX_TEXT_CHARS = 8000
+#: 一张参考图在它那一组里的名字(「微笑」「冬装」「雨夜」)。
+MAX_LABEL_CHARS = 40
+#: 关键词:生成时作为一行注入,所以收得比标签紧。
+MAX_KEYWORDS = 24
+MAX_KEYWORD_CHARS = 40
+#: 配色:一排色块,每块一个 hex 和可空的名字。
+MAX_PALETTE = 12
+MAX_PALETTE_NAME_CHARS = 24
 #: `lost_references` 只留最近这么多条 —— 它是一句提示,不是审计日志。
 MAX_LOST = 20
 
@@ -206,6 +280,59 @@ ATTRIBUTE_KEYS: dict[str, tuple[str, ...]] = {
     #: 服装没有专有字段:颜色、材质、版型写在提示词描述里,生成时随 `@服装` 拼进去。
     "costume": (),
 }
+
+
+def normalize_keywords(raw: Any) -> list[str]:
+    """关键词 → 去空白、去重(不分大小写)保序的一串短词。超了个数或长度当场拒。"""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise AttributeProblem("entityErr_keywordsNotList")
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str):
+            raise AttributeProblem("entityErr_keywordsNotList")
+        word = item.strip()
+        if not word or word.casefold() in seen:
+            continue
+        if len(word) > MAX_KEYWORD_CHARS:
+            raise AttributeProblem("entityErr_keywordTooLong", limit=MAX_KEYWORD_CHARS)
+        seen.add(word.casefold())
+        out.append(word)
+    if len(out) > MAX_KEYWORDS:
+        raise AttributeProblem("entityErr_tooManyKeywords", limit=MAX_KEYWORDS)
+    return out
+
+
+def normalize_palette(raw: Any) -> list[dict[str, str]]:
+    """配色 → `[{hex: "#rrggbb", name}]`。hex 归一成小写,名字可空;同一个颜色只留第一块。"""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise AttributeProblem("entityErr_paletteNotList")
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            raise AttributeProblem("entityErr_paletteNotList")
+        color = item.get("hex")
+        if not isinstance(color, str) or not _COLOR.match(color.strip()):
+            raise AttributeProblem("entityErr_paletteColorFormat")
+        color = color.strip().lower()
+        name = item.get("name") or ""
+        if not isinstance(name, str):
+            raise AttributeProblem("entityErr_paletteNotList")
+        name = name.strip()
+        if len(name) > MAX_PALETTE_NAME_CHARS:
+            raise AttributeProblem("entityErr_paletteNameTooLong", limit=MAX_PALETTE_NAME_CHARS)
+        if color in seen:
+            continue
+        seen.add(color)
+        out.append({"hex": color, "name": name})
+    if len(out) > MAX_PALETTE:
+        raise AttributeProblem("entityErr_paletteTooLong", limit=MAX_PALETTE)
+    return out
 
 
 def usable_for_digital_human(attributes: dict[str, Any]) -> bool:

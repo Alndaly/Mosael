@@ -35,6 +35,21 @@ MESSAGES: dict[str, dict[str, str]] = {
     "entityChoice_people_couple": {"zh": "双人", "en": "Couple"},
     "entityRole_concept": {"zh": "设定图", "en": "Concept"},
     "entityRole_detail": {"zh": "细节", "en": "Detail"},
+    "entityRole_outfit": {"zh": "造型", "en": "Outfit"},
+    "entityRole_mood": {"zh": "氛围", "en": "Mood"},
+    "entityRole_scene": {"zh": "场景参考", "en": "Scene reference"},
+    # ---- 设定卡上的分组(ADR 0058) ----
+    "entitySection_views": {"zh": "多角度", "en": "Views"},
+    "entitySection_expressions": {"zh": "表情", "en": "Expressions"},
+    "entitySection_outfits": {"zh": "服装造型", "en": "Outfits"},
+    "entitySection_moods": {"zh": "氛围", "en": "Moods"},
+    "entitySection_details": {"zh": "细节特写", "en": "Details"},
+    "entitySection_scenes": {"zh": "场景参考", "en": "Scene references"},
+    # 生成时拼进提示词的几段(给模型看,按发起人的语言)。
+    "entityPrompt_sep": {"zh": "；", "en": "; "},
+    "entityPrompt_keywords": {"zh": "关键词: {words}", "en": "Keywords: {words}"},
+    "entityPrompt_palette": {"zh": "配色: {colors}", "en": "Palette: {colors}"},
+    "entityPrompt_focus": {"zh": "{what}: {name}", "en": "{what}: {name}"},
     "entityConsent_self": {"zh": "这是我本人", "en": "This is me"},
     "entityConsent_self_help": {
         "zh": "肖像是你自己的。之后用在数字人(让它说话)时,记下的是你本人的声明。",
@@ -161,12 +176,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Boards or workflows still use this asset: {names}. Remove or replace that cell/node first.",
     },
     "entityErr_role_character": {
-        "zh": "人物的参考图只能标成正面、侧面、背面、三视图、特写、全身、表情、设定图或细节",
-        "en": "A character's reference can be front, side, back, turnaround, close-up, full body, expression, concept or detail.",
+        "zh": "人物的参考图只能标成正面、斜侧、侧面、背面、三视图、全身、特写、设定图、表情、造型、细节或场景参考",
+        "en": "A character's reference can be front, three-quarter, side, back, turnaround, full body, close-up, concept, "
+              "expression, outfit, detail or scene reference.",
     },
     "entityErr_role_location": {
-        "zh": "场景的参考图只能标成全景、反打、俯视、设定图或细节 —— 场景没有正面、侧面",
-        "en": "A location's reference can be a wide shot, reverse angle, overhead, concept or detail — locations have no front or side.",
+        "zh": "场景的参考图只能标成设计稿、全景、反打、俯视、设定图、氛围或细节 —— 场景没有正面、侧面",
+        "en": "A location's reference can be a design sheet, wide shot, reverse angle, overhead, concept, mood or detail — "
+              "locations have no front or side.",
     },
     "entityErr_role_pose": {
         "zh": "姿势的参考图只能标成正面、斜侧、侧面、背面、俯拍、仰拍或细节",
@@ -177,9 +194,21 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "A costume's reference can be front, back, side, detail or concept.",
     },
     "entityErr_role_prop": {
-        "zh": "道具的参考图只能标成正面、侧面、背面、三视图、特写、设定图或细节",
-        "en": "A prop's reference can be front, side, back, turnaround, close-up, concept or detail.",
+        "zh": "道具的参考图只能标成正面、斜侧、侧面、背面、三视图、特写、设定图、细节或场景参考",
+        "en": "A prop's reference can be front, three-quarter, side, back, turnaround, close-up, concept, detail "
+              "or scene reference.",
     },
+    "entityErr_labelTooLong": {"zh": "图的名字最长 {limit} 字", "en": "An image's name can be at most {limit} characters."},
+    "entityErr_keywordsNotList": {"zh": "关键词要是一串字", "en": "Keywords must be a list of strings."},
+    "entityErr_keywordTooLong": {"zh": "每个关键词最长 {limit} 字", "en": "Each keyword can be at most {limit} characters."},
+    "entityErr_tooManyKeywords": {"zh": "一个资产最多 {limit} 个关键词", "en": "An asset can have at most {limit} keywords."},
+    "entityErr_paletteNotList": {
+        "zh": "配色要是一串颜色,每个带 hex 和名字",
+        "en": "The palette must be a list of colors, each with a hex and a name.",
+    },
+    "entityErr_paletteColorFormat": {"zh": "配色要写成 #RRGGBB", "en": "Palette colors must be written as #RRGGBB."},
+    "entityErr_paletteNameTooLong": {"zh": "颜色的名字最长 {limit} 字", "en": "A color's name can be at most {limit} characters."},
+    "entityErr_paletteTooLong": {"zh": "配色最多 {limit} 个颜色", "en": "A palette can have at most {limit} colors."},
     "entityErr_assetNotInWorkspace": {"zh": "这份素材不在这个工作区的素材库里", "en": "That media isn't in this workspace's library."},
     "entityErr_referenceKind": {"zh": "参考图要是图片或视频", "en": "A reference must be an image or a video."},
     "entityErr_tooManyReferences": {

@@ -37,7 +37,7 @@ def summaries(db: Session, rows: list[Entity]) -> list[dict[str, Any]]:
 
 
 def detail(db: Session, entity: Entity) -> dict[str, Any]:
-    """一个条目的全部:参考图(带角度)、变体、按种类的属性、能不能做数字人。"""
+    """一个条目的全部:参考图(带角度、组里的名字、落在设定卡哪一组)、关键词、配色、变体、按种类的属性、能不能做数字人。"""
     references = library.references_of(db, entity.id)
     first_image = next((asset.id for _, asset in references if asset.kind == "image"), None)
     attributes = library.effective_attributes(db, entity)
@@ -54,11 +54,15 @@ def detail(db: Session, entity: Entity) -> dict[str, Any]:
         "display_cover_asset_id": library.cover_of(entity, first_image),
         "attributes": attributes,
         "tags": list(entity.tags or []),
+        "keywords": list(entity.keywords or []),
+        "palette": list(entity.palette or []),
         "lost_references": list(entity.lost_references or []),
         "references": [
             {
                 "asset_id": ref.asset_id,
                 "role": ref.role,
+                "label": ref.label,
+                "section": catalog.section_of(entity.kind, ref.role),
                 "position": ref.position,
                 "asset_kind": asset.kind,
                 "asset_name": asset.name,

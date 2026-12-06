@@ -51,7 +51,7 @@ from app.domain.assets.deletion import delete_asset
 from app.domain.consent import voice_usable_for_digital_human as voice_usable
 from app.domain.entities.catalog import usable_for_digital_human as entity_usable
 from app.domain.entities.library import EntityDomainError
-from app.domain.entities.mentions import NO_POSE, PoseUse, attach_entities
+from app.domain.entities.mentions import NO_POSE, EntityFocus, PoseUse, attach_entities
 from app.domain.generation.public_links import NoUploader, public_url_for
 from app.domain.providers import models as provider_models
 from app.domain.scenes.operations import SceneDomainError, scene_reference as render_scene_reference
@@ -229,6 +229,7 @@ def _create_generation_job(
     source_assets: list[dict[str, str]],
     provider_profile_id: str | None = None,
     entity_ids: list[str] | None = None,
+    entity_focus: EntityFocus | None = None,
     pose: PoseUse = NO_POSE,
     scene_reference: dict[str, str] | None = None,
     name_sources: bool = False,
@@ -241,7 +242,8 @@ def _create_generation_job(
     origin: Origin,
 ) -> tuple[GenerationJob, Any]:
     """建一次生成。`entity_ids` 是这次 `@` 到的资产(ADR 0027):展开成提示词描述和参考图,
-    挂了哪几张、哪几张没挂上记进请求的 `entities`(见 domain/entities/mentions)。
+    挂了哪几张、哪几张没挂上记进请求的 `entities`(见 domain/entities/mentions)。`entity_focus` 是
+    `{资产 id: {用途: 名字}}`:这次用它的哪套服装 / 表情 / 氛围(ADR 0058 §4),点名的那一套先挂、写进描述。
 
     `scene_reference`(`scene_id` / `shot_id` / `use`)是这次的「3D 参考」(ADR 0029):在这里**现渲**成素材挂上,
     提示词里并进白模说明;镜头里看得见的人偶演的人物并进 `entity_ids`,和 `@` 同一条路。用了哪个修订、渲出了哪几份
@@ -367,6 +369,7 @@ def _create_generation_job(
             kind=kind,
             capabilities=resolved.capabilities if resolved.capabilities_known else None,
             pose=pose,
+            focus=entity_focus,
         )
     except EntityDomainError as exc:
         raise GenerationDomainError(exc.key, **exc.params) from exc

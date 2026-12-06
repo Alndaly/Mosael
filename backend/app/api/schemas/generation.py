@@ -117,6 +117,9 @@ class GenerationCreate(ApiModel):
     #: `@` 到的姿势资产怎么发:这一镜的机位(姿势参考只发同机位那张,不给就不发)、是否当普通参考图发(ADR 0091 §5)。
     #: 画板的生成格、工作流节点、智能体交的是同一个形状(entities.mentions.PoseUse)。
     pose: PoseUse = Field(default_factory=PoseUse)
+    #: 这次用引用资产的哪一套(ADR 0058 §4):`{资产 id: {用途: 名字}}`,用途是人物的 outfit / expression、
+    #: 场景的 mood。点名的那一套先挂、写进描述;没点名的服装 / 表情 / 氛围不挂。
+    entity_focus: dict[str, dict[str, str]] = Field(default_factory=dict, max_length=8)
     #: 数字人(带驱动音频的说话照片、对口型)必须勾上「已取得画面中人物的授权」,否则 422(ADR 0028 §5)。
     digital_human_consent: bool = False
 
