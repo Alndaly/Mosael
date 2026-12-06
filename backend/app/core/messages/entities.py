@@ -41,7 +41,7 @@ MESSAGES: dict[str, dict[str, str]] = {
     # ---- 设定卡上的分组(ADR 0058) ----
     "entitySection_views": {"zh": "多角度", "en": "Views"},
     "entitySection_expressions": {"zh": "表情", "en": "Expressions"},
-    "entitySection_outfits": {"zh": "服装造型", "en": "Outfits"},
+    "entitySection_outfits": {"zh": "造型", "en": "Outfits"},
     "entitySection_moods": {"zh": "氛围", "en": "Moods"},
     "entitySection_details": {"zh": "细节特写", "en": "Details"},
     "entitySection_scenes": {"zh": "场景参考", "en": "Scene references"},

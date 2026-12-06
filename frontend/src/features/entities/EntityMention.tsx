@@ -92,6 +92,8 @@ export function entityMentionChips(
     onPreview?: (entity: EntitySummary) => void;
     /** 这条资产引用不会按预期发送时的说明。 */
     warning?: (entity: EntitySummary) => string | null;
+    /** 这次点名用它的哪一套(「冬装」「生气」),写在小条的名字后面;没点名就是空的。 */
+    focus?: (entity: EntitySummary) => string[];
   },
 ): ComposerChip[] {
   //: 一次请求只有一档姿势发送方式(`pose_mentions_role`),所以开关挂在第一条姿势引用上;
@@ -101,7 +103,7 @@ export function entityMentionChips(
     const Icon = entityKindIcon(one.kind);
     return {
       id: `entity-${one.id}`,
-      label: `@${entityDisplayName(one)}`,
+      label: [`@${entityDisplayName(one)}`, ...(options?.focus?.(one) ?? [])].join(" · "),
       thumbnail: one.cover_asset_id ? assetThumbnailUrl(one.cover_asset_id) : undefined,
       icon: <Icon size={14} />,
       accessory: index === firstPose && options?.pose ? (

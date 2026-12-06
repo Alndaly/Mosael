@@ -120,7 +120,7 @@ const STOCK: Record<string, number> = {
   "features/editor/timeline/Timeline.tsx": 4,
   "features/editor/TranscriptPanel.tsx": 2,
   "features/entities/EntityDetail.tsx": 2,
-  "features/entities/ReferenceWall.tsx": 1,
+  "features/entities/CharacterSheet.tsx": 1,
   "features/home/HomeHero.tsx": 1,
   "features/markers/AnnotationModeHint.tsx": 1,
   "features/markers/MarkerPin.tsx": 1,

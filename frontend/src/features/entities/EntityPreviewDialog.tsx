@@ -1,7 +1,7 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import { assetPreviewUrl, assetThumbnailUrl, entityKeys, getEntity, type EntitySummary } from "@/api/client";
+import { assetPreviewUrl, assetThumbnailUrl, entityKeys, getEntity, type Entity, type EntitySummary } from "@/api/client";
 import { useImagePreview } from "@/components/app/image-preview";
 import { useI18n } from "@/app/preferences";
 import { ModalShell } from "@/components/app/modals";
@@ -9,23 +9,33 @@ import { FailureCard, rawFailureFields } from "@/components/failure/FailureCard"
 import { InlineMarkdown } from "@/components/markdown/InlineMarkdown";
 import { Button } from "@/components/ui/button";
 import { FallbackImage } from "@/components/ui/fallback-image";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Truncate } from "@/components/ui/truncate";
 import { isImeKeystroke } from "@/lib/shortcuts";
-import { entityDisplayName, useCatalogLabels } from "./entityMeta";
+import { focusChoices, type EntityFocusPick } from "./entityFocus";
+import { entityDisplayName, useCatalogLabels, type CatalogLabels } from "./entityMeta";
+
 
 /**
  * 点输入框里的 `@资产` 小条时先看这一眼:封面、种类、描述、提示词描述、标签和参考图。
  * 不把整个资产详情页塞进弹窗 —— 那里能改名、加图、跑任务;这里只回答「这次带上的是谁」。
+ *
+ * 给了 `onFocusChange`(AI Studio 创作页)时,还能点名**这次用它的哪一套**:设定卡上有名字的造型、表情、氛围
+ * 各一个下拉,选了的那一套先挂、写进描述;不选就不挂那一组(后端 entities.mentions)。
  */
 export function EntityPreviewDialog({
   workspaceId,
   entity,
   onClose,
+  focus,
+  onFocusChange,
 }: {
   workspaceId: string;
   entity: EntitySummary | null;
   onClose: () => void;
+  focus?: EntityFocusPick;
+  onFocusChange?: (next: EntityFocusPick) => void;
 }) {
   const t = useI18n();
   const { openImagePreview } = useImagePreview();
@@ -92,6 +102,10 @@ export function EntityPreviewDialog({
             )}
           </div>
 
+          {detail.data && onFocusChange && (
+            <FocusPicker entity={detail.data} labels={labels} value={focus ?? {}} onChange={onFocusChange} />
+          )}
+
           {detail.isPending ? (
             <div className="grid gap-2">
               <Skeleton className="h-4 w-1/3" />
@@ -155,3 +169,61 @@ export function EntityPreviewDialog({
     </ModalShell>
   );
 }
+
+/**
+ * 「这次用哪一套」:每种能点名的用途一个下拉(选项是设定卡上起过的名字)。一套都没起名的用途不出现 ——
+ * 没有可选的东西就不摆一个空下拉。
+ */
+function FocusPicker({
+  entity,
+  labels,
+  value,
+  onChange,
+}: {
+  entity: Entity;
+  labels: CatalogLabels;
+  value: EntityFocusPick;
+  onChange: (next: EntityFocusPick) => void;
+}) {
+  const t = useI18n();
+  const rows = labels
+    .focusRolesFor(entity.kind)
+    .map((role) => ({ role, choices: focusChoices(entity, role) }))
+    .filter((row) => row.choices.length > 0);
+  if (rows.length === 0) return null;
+  return (
+    <section className="grid gap-2" aria-label={t("entityFocusTitle")} data-entity-focus="">
+      <div className="grid gap-1">
+        <h3 className="m-0 text-ui-xs font-medium text-muted-foreground">{t("entityFocusTitle")}</h3>
+        <p className="m-0 text-ui-2xs text-muted-foreground">{t("entityFocusHint")}</p>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        {rows.map(({ role, choices }) => (
+          <label key={role} className="flex items-center gap-2 text-ui-xs text-muted-foreground">
+            {labels.role(role)}
+            <Select
+              value={value[role] && choices.includes(value[role]) ? value[role] : NO_FOCUS}
+              onValueChange={(next) => {
+                const { [role]: _dropped, ...rest } = value;
+                onChange(next === NO_FOCUS ? rest : { ...rest, [role]: next });
+              }}
+            >
+              <SelectTrigger size="sm" className="w-fit min-w-24" data-focus-role={role}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_FOCUS}>{t("entityFocusAny")}</SelectItem>
+                {choices.map((choice) => (
+                  <SelectItem key={choice} value={choice}>{choice}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+//: Radix 的 Select 不收空串当值:「不指定」用一个哨兵(名字最长 40 字、去过空白,撞不上它)。
+const NO_FOCUS = "__any__";

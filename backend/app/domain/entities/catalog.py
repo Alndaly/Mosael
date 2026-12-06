@@ -95,7 +95,7 @@ VIEW_SLOTS: dict[str, tuple[str, ...]] = {
     "costume": ("front", "back"),
 }
 
-#: 生成时可以点名「这次用哪一套」的用途(ADR 0058 §4):人物的服装、表情,场景的氛围。
+#: 生成时可以点名「这次用哪一套」的用途(ADR 0058 §4):人物的造型、表情,场景的氛围。
 #: 点名的那一套(同名的几张)先挂;没点名的不挂。姿势、服装、道具没有可点名的组。
 FOCUS_ROLES: dict[str, tuple[str, ...]] = {
     "character": ("outfit", "expression"),

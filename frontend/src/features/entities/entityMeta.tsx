@@ -9,9 +9,12 @@ import {
   entityReceipt,
   getEntityCatalog,
   getJob,
+  type Entity,
   type EntityAttachReceipt,
   type EntityCatalog,
   type EntityKind,
+  type EntitySection,
+  type EntitySummary,
   type ShotAngle,
 } from "@/api/client";
 import type { MessageKey } from "@/app/messages";
@@ -52,6 +55,12 @@ export type CatalogLabels = {
   defaultRole: (kind: string) => string;
   /** 取值有限的专有字段能选什么(姿势的体位、人数),名字已经按界面语言翻好。 */
   choicesFor: (kind: string, field: string) => { value: string; label: string }[];
+  /** 设定卡上的几组(ADR 0058):多角度、表情、造型……每组含哪些角度,第一个是往这组里加图时的默认角度。 */
+  sectionsFor: (kind: string) => EntitySection[];
+  /** 「多角度」那一组固定摆出来的几格(人物:正面、斜侧、侧面、背面),空着也占位。 */
+  viewSlotsFor: (kind: string) => string[];
+  /** 引用这个资产时能点名用哪一套的角度(人物:造型、表情;场景:氛围)。 */
+  focusRolesFor: (kind: string) => string[];
 };
 
 /** 词表还没到的时候用原值兜底 —— 一格空白比一个英文标识符更让人以为坏了。 */
@@ -67,12 +76,31 @@ export function catalogLabels(catalog: EntityCatalog | undefined): CatalogLabels
     shotAngles: (catalog?.shot_angles ?? []).map((angle) => ({ value: angle as ShotAngle, label: roles.get(angle) ?? angle })),
     defaultRole: (kind) => catalog?.default_role[kind] ?? "",
     choicesFor: (kind, field) => catalog?.attribute_choices[kind]?.[field] ?? [],
+    sectionsFor: (kind) => catalog?.sections_by_kind[kind] ?? [],
+    viewSlotsFor: (kind) => catalog?.view_slots[kind] ?? [],
+    focusRolesFor: (kind) => catalog?.focus_roles[kind] ?? [],
   };
 }
 
 export function useCatalogLabels(enabled = true): CatalogLabels {
   const catalog = useEntityCatalog(enabled);
   return React.useMemo(() => catalogLabels(catalog.data), [catalog.data]);
+}
+
+/** 详情 → 列表里的那一行(资产详情「用它生成」带过去时,创作页的引用小条吃的是列表那一行的形状)。 */
+export function entitySummaryOf(entity: Entity): EntitySummary {
+  return {
+    id: entity.id,
+    kind: entity.kind,
+    parent_id: entity.parent_id,
+    parent_name: entity.parent_name,
+    name: entity.name,
+    cover_asset_id: entity.display_cover_asset_id,
+    tags: entity.tags,
+    reference_count: entity.references.length,
+    variant_count: entity.variants.length,
+    updated_at: entity.updated_at,
+  };
 }
 
 /** 变体显示成「母体 · 变体」—— 「张三 · 冬装」和「张三」是同一个人。 */
@@ -90,6 +118,7 @@ const NOTE_KEYS: Record<string, MessageKey> = {
   pose_reference_unsupported: "entityNote_pose_reference_unsupported",
   pose_angle_required: "entityNote_pose_angle_required",
   pose_angle_missing: "entityNote_pose_angle_missing",
+  focus_missing: "entityNote_focus_missing",
 };
 
 /**

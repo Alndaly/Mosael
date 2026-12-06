@@ -8,8 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Entity, EntitySummary } from "@/api/client";
 
 /**
- * 资产库(ADR 0027)的页面:页签 + 封面卡片、详情里的参考图墙(换角度、设封面、排先后、移出、从素材库挂、
- * 拖文件进来导入再挂)、专有字段(真人 / 虚构与授权声明)、「在哪里用过」,以及素材详情里的「属于哪些资产」;
+ * 资产库(ADR 0027 / 0057)的页面:页签 + 封面卡片、详情里的设定卡(按组摆的图:换角度、起名字、设封面、组里排先后、
+ * 移出、从素材库挂、拖文件进来导入再挂;关键词、配色)、专有字段(真人 / 虚构与授权声明)、「在哪里用过」,
+ * 以及素材详情里的「属于哪些资产」、AI Studio 的「引用资产」;
  * 和社区之间:分享(真人要再确认一次)、状态与新版本、从社区导入、导入的真人「授权待你确认」。
  *
  * 接口一律是假的(api/client 整个换掉):判的是**界面发出去的请求**和**拿回来之后画出来的东西**。
@@ -24,7 +25,7 @@ const api = vi.hoisted(() => ({
   createVariant: vi.fn(),
   dismissLostReferences: vi.fn(),
   addEntityReference: vi.fn(),
-  setEntityReferenceRole: vi.fn(),
+  updateEntityReference: vi.fn(),
   removeEntityReference: vi.fn(),
   reorderEntityReferences: vi.fn(),
   getEntityUsage: vi.fn(),
@@ -98,16 +99,45 @@ const CATALOG = {
   ],
   roles: [
     { role: "front", label: "正面" },
+    { role: "three_quarter", label: "3/4 侧" },
     { role: "side", label: "侧面" },
+    { role: "back", label: "背面" },
     { role: "turnaround", label: "三视图" },
     { role: "concept", label: "设定图" },
+    { role: "expression", label: "表情" },
+    { role: "outfit", label: "造型" },
+    { role: "detail", label: "细节" },
+    { role: "scene", label: "场景参考" },
     { role: "wide", label: "全景" },
+    { role: "mood", label: "氛围" },
   ],
   roles_by_kind: {
-    character: ["front", "side", "turnaround", "concept"],
-    location: ["wide", "concept"],
-    prop: ["front", "side", "turnaround", "concept"],
+    character: ["front", "three_quarter", "side", "back", "turnaround", "concept", "expression", "outfit", "detail", "scene"],
+    location: ["wide", "concept", "mood", "detail"],
+    prop: ["front", "side", "turnaround", "concept", "detail"],
   },
+  //: 设定卡的分组(后端 catalog.SECTIONS_BY_KIND):组由角度推出来。
+  sections_by_kind: {
+    character: [
+      { section: "views", label: "多角度", roles: ["front", "three_quarter", "side", "back", "turnaround", "concept"] },
+      { section: "expressions", label: "表情", roles: ["expression"] },
+      { section: "outfits", label: "造型", roles: ["outfit"] },
+      { section: "details", label: "细节", roles: ["detail"] },
+      { section: "scenes", label: "场景参考", roles: ["scene"] },
+    ],
+    location: [
+      { section: "views", label: "多角度", roles: ["wide", "concept"] },
+      { section: "moods", label: "氛围", roles: ["mood"] },
+      { section: "details", label: "细节", roles: ["detail"] },
+    ],
+    prop: [
+      { section: "views", label: "多角度", roles: ["front", "side", "turnaround", "concept"] },
+      { section: "details", label: "细节", roles: ["detail"] },
+    ],
+  },
+  view_slots: { character: ["front", "three_quarter", "side", "back"], location: ["wide"], prop: ["front", "side"] },
+  focus_roles: { character: ["outfit", "expression"], location: ["mood"], prop: [] },
+  never_attached: ["scene"],
   consent_kinds: [
     { kind: "self", label: "这是我本人", help: "肖像是你自己的" },
     { kind: "authorized", label: "已取得本人同意", help: "取得了本人单独同意" },
@@ -135,6 +165,22 @@ function summary(over: Partial<EntitySummary> = {}): EntitySummary {
   };
 }
 
+//: 一张参考图:文件名默认是「角度.png」(正面.png、侧面.png),组由角度推出来(和后端 section_of 同一条)。
+const SECTION_OF: Record<string, string> = { expression: "expressions", outfit: "outfits", detail: "details", scene: "scenes", mood: "moods" };
+function ref(assetId: string, role: string, over: Partial<Entity["references"][number]> = {}): Entity["references"][number] {
+  const names: Record<string, string> = { front: "正面", side: "侧面", wide: "全景", concept: "设定图" };
+  return {
+    asset_id: assetId,
+    role,
+    label: "",
+    section: SECTION_OF[role] ?? "views",
+    position: 0,
+    asset_kind: "image",
+    asset_name: `${names[role] ?? assetId}.png`,
+    ...over,
+  };
+}
+
 function entity(over: Partial<Entity> = {}): Entity {
   return {
     id: "e1",
@@ -149,11 +195,10 @@ function entity(over: Partial<Entity> = {}): Entity {
     display_cover_asset_id: "a-front",
     attributes: { real_person: false },
     tags: ["主角"],
+    keywords: [],
+    palette: [],
     lost_references: [],
-    references: [
-      { asset_id: "a-front", role: "front", position: 1, asset_kind: "image", asset_name: "正面.png" },
-      { asset_id: "a-side", role: "side", position: 2, asset_kind: "image", asset_name: "侧面.png" },
-    ],
+    references: [ref("a-front", "front"), ref("a-side", "side")],
     variants: [],
     usable_for_digital_human: true,
     created_at: "2026-09-27T10:00:00",
@@ -266,7 +311,7 @@ describe("资产页", () => {
     mount(<WithPageTrail><EntitiesView workspace={WORKSPACE} /></WithPageTrail>);
     fireEvent.click(await screen.findByText("张三"));
     await waitFor(() => expect(window.location.hash).toBe("#/entities?entity=e1"));
-    await screen.findByRole("region", { name: "entityReferences" });
+    await screen.findByRole("region", { name: "entitySheet" });
     fireEvent.click(screen.getByRole("button", { name: "trail-root" }));
     await waitFor(() => expect(window.location.hash).toBe("#/entities"));
   });
@@ -309,7 +354,7 @@ describe("资产页", () => {
     await waitFor(() =>
       expect(api.createEntity).toHaveBeenCalledWith({ workspace_id: "ws", kind: "character", name: "李四" }),
     );
-    expect(await screen.findByRole("region", { name: "entityReferences" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "entitySheet" })).toBeTruthy();
   });
 
   it("空态长在「剩余空间」的中间:容器自己撑满,空态才能居中(和工作台一致)", async () => {
@@ -409,13 +454,13 @@ describe("资产页的操作", () => {
   });
 });
 
-describe("参考图墙", () => {
+describe("设定卡", () => {
   async function openDetail(over: Partial<Entity> = {}) {
     window.location.hash = "#/entities?entity=e1";
     api.listEntities.mockResolvedValue([summary()]);
     api.getEntity.mockResolvedValue(entity(over));
     mount(<EntitiesView workspace={WORKSPACE} />);
-    return screen.findByRole("region", { name: "entityReferences" });
+    return screen.findByRole("region", { name: "entitySheet" });
   }
 
   it("每张标着角度,封面有角标", async () => {
@@ -427,20 +472,20 @@ describe("参考图墙", () => {
   });
 
   it("点图上的角度就能换,图下面不再另摆一个下拉", async () => {
-    api.setEntityReferenceRole.mockResolvedValue(entity());
+    api.updateEntityReference.mockResolvedValue(entity());
     const wall = await openDetail();
     const side = wall.querySelector('[data-reference="a-side"]') as HTMLElement;
     expect(within(side).queryByRole("combobox")).toBeNull();
     expect(side.querySelector("figcaption")?.textContent).toBe("侧面.png");
     fireEvent.click(within(side).getByRole("button", { name: "entityRole: 侧面.png" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "三视图" }));
-    await waitFor(() => expect(api.setEntityReferenceRole).toHaveBeenCalledWith("e1", "a-side", "turnaround"));
+    await waitFor(() => expect(api.updateEntityReference).toHaveBeenCalledWith("e1", "a-side", { role: "turnaround" }));
   });
 
   it("场景的角度是机位:角度菜单里只有全景、设定图这些,没有三视图", async () => {
-    const wall = await openDetail({ kind: "location" });
-    const side = wall.querySelector('[data-reference="a-side"]') as HTMLElement;
-    fireEvent.click(within(side).getByRole("button", { name: "entityRole: 侧面.png" }));
+    const wall = await openDetail({ kind: "location", references: [ref("a-wide", "wide"), ref("a-concept", "concept")] });
+    const concept = wall.querySelector('[data-reference="a-concept"]') as HTMLElement;
+    fireEvent.click(within(concept).getByRole("button", { name: "entityRole: 设定图.png" }));
     expect(await screen.findByRole("menuitemradio", { name: "全景" })).toBeTruthy();
     expect(screen.queryByRole("menuitemradio", { name: "三视图" })).toBeNull();
   });
@@ -486,7 +531,7 @@ describe("参考图墙", () => {
     expect(screen.queryByRole("button", { name: "entitySpeak" })).toBeNull();
   });
 
-  it("点一张放大看,灯箱里翻的是整面墙;点角度不放大", async () => {
+  it("点一张放大看,灯箱里翻的是整张设定卡;点角度不放大", async () => {
     lightbox.openImagePreview.mockClear();
     const wall = await openDetail();
     const side = wall.querySelector('[data-reference="a-side"]') as HTMLElement;
@@ -498,7 +543,7 @@ describe("参考图墙", () => {
     expect(opened.gallery.map((one: { src: string }) => one.src)).toContain("/preview/a-front");
   });
 
-  it("点封面放大看:翻的也是整面墙(和墙上点开同一组、同一个先后),从封面那张开始", async () => {
+  it("点封面放大看:翻的是这个资产的全部参考图(按挂的先后),从封面那张开始", async () => {
     lightbox.openImagePreview.mockClear();
     await openDetail({ display_cover_asset_id: "a-side" });
     const hero = document.querySelector("[data-entity-hero]") as HTMLElement;
@@ -515,7 +560,7 @@ describe("参考图墙", () => {
     });
   });
 
-  it("封面不在墙上(变体沿用母本的封面):只看这一张,不塞进别人的画廊(那样会从第一张而不是封面开始)", async () => {
+  it("封面不在这个资产上(变体沿用母本的封面):只看这一张,不塞进别人的画廊(那样会从第一张而不是封面开始)", async () => {
     lightbox.openImagePreview.mockClear();
     await openDetail({ display_cover_asset_id: "parent-cover" });
     const hero = document.querySelector("[data-entity-hero]") as HTMLElement;
@@ -523,19 +568,28 @@ describe("参考图墙", () => {
     expect(lightbox.openImagePreview).toHaveBeenCalledWith({ src: "/preview/parent-cover", title: "张三", assetId: "parent-cover" });
   });
 
-  it("设封面、往后挪、移出 —— 各发各的请求", async () => {
-    api.updateEntity.mockResolvedValue(entity({ cover_asset_id: "a-side", display_cover_asset_id: "a-side" }));
-    api.reorderEntityReferences.mockResolvedValue(entity());
-    api.removeEntityReference.mockResolvedValue(entity());
-    const wall = await openDetail();
+  it("设封面、往后挪、移出 —— 各发各的请求;多角度里占着格子的不能前后挪,组里的只在组里挪", async () => {
+    //: 每个请求回来的都是同一张卡(四张图),这样一步做完、下一步面对的还是那四张。
+    const references = [ref("a-front", "front"), ref("a-smile", "expression", { label: "微笑" }), ref("a-side", "side"), ref("a-angry", "expression", { label: "生气" })];
+    api.updateEntity.mockResolvedValue(entity({ references, cover_asset_id: "a-side", display_cover_asset_id: "a-side" }));
+    api.reorderEntityReferences.mockResolvedValue(entity({ references }));
+    api.removeEntityReference.mockResolvedValue(entity({ references }));
+    const wall = await openDetail({ references });
 
     fireEvent.click(within(wall).getByRole("button", { name: "studioActions: 侧面.png" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "entitySetCover" }));
     await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith("e1", { cover_asset_id: "a-side" }));
 
     fireEvent.click(within(wall).getByRole("button", { name: "studioActions: 正面.png" }));
+    expect(await screen.findByRole("menuitem", { name: "entityRemoveReference" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "entityMoveLater" })).toBeNull();
+    fireEvent.click(within(wall).getByRole("button", { name: "studioActions: 正面.png" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    //: 「微笑」往后挪,越过的是同组的「生气」(中间隔着的侧面不算),整份先后照此改。
+    fireEvent.click(within(wall).getByRole("button", { name: "studioActions: a-smile.png" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "entityMoveLater" }));
-    await waitFor(() => expect(api.reorderEntityReferences).toHaveBeenCalledWith("e1", ["a-side", "a-front"]));
+    await waitFor(() => expect(api.reorderEntityReferences).toHaveBeenCalledWith("e1", ["a-front", "a-side", "a-angry", "a-smile"]));
 
     fireEvent.click(within(wall).getByRole("button", { name: "studioActions: 侧面.png" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "entityRemoveReference" }));
@@ -550,7 +604,8 @@ describe("参考图墙", () => {
     ]));
     api.addEntityReference.mockResolvedValue(entity());
     const wall = await openDetail();
-    fireEvent.click(within(wall).getByRole("button", { name: "entityFromLibrary" }));
+    //: 从「多角度」这一组末尾加:先填空着的格子(3/4 侧),不是落在默认的正面上。
+    fireEvent.click(within(within(wall).getByRole("group", { name: "entitySheetMoreViews" })).getByRole("button", { name: "entityFromLibrary" }));
     const dialog = await screen.findByRole("dialog");
     const library = await within(dialog).findByRole("listbox", { name: "entityFromLibrary" });
     //: 已经挂着的那张照样列出来,但标着「已挂上」、选不了;音频不是参考图,不列。
@@ -565,10 +620,10 @@ describe("参考图墙", () => {
     fireEvent.click(within(library).getByRole("option", { name: "背面.png" }));
     expect(within(library).getByRole("option", { name: "背面.png" }).getAttribute("aria-selected")).toBe("true");
     fireEvent.click(within(dialog).getByRole("button", { name: "entityLibraryAdd" }));
-    await waitFor(() => expect(api.addEntityReference).toHaveBeenCalledWith("e1", { asset_id: "a-new" }));
+    await waitFor(() => expect(api.addEntityReference).toHaveBeenCalledWith("e1", { asset_id: "a-new", role: "three_quarter" }));
   });
 
-  it("把图片文件拖到墙上:先导进素材库,再挂成参考图", async () => {
+  it("把图片文件拖到一组上:先导进素材库,再挂进这一组(多角度先填空着的格子)", async () => {
     api.importAsset.mockResolvedValue({ id: "a-dropped", kind: "image", name: "新.png" });
     api.addEntityReference.mockResolvedValue(entity());
     const wall = await openDetail();
@@ -580,10 +635,10 @@ describe("参考图墙", () => {
     });
     await waitFor(() => expect(api.importAsset).toHaveBeenCalledWith({ workspaceId: "ws", file }));
     expect(api.importAsset).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(api.addEntityReference).toHaveBeenCalledWith("e1", { asset_id: "a-dropped" }));
+    await waitFor(() => expect(api.addEntityReference).toHaveBeenCalledWith("e1", { asset_id: "a-dropped", role: "three_quarter" }));
   });
 
-  it("拖一批文件,中间一个导不进来:后面的照样导入、挂上,最后说清几个没进来;墙照实重取", async () => {
+  it("拖一批文件,中间一个导不进来:后面的照样导入、挂上,最后说清几个没进来;设定卡照实重取", async () => {
     api.importAsset
       .mockRejectedValueOnce(new Error("格式不支持"))
       .mockResolvedValueOnce({ id: "a-second", kind: "image", name: "二.png" });
@@ -596,7 +651,7 @@ describe("参考图墙", () => {
     await act(async () => {
       fireEvent.drop(target, { dataTransfer: { types: ["Files"], files: [first, second], items: [] } });
     });
-    await waitFor(() => expect(api.addEntityReference).toHaveBeenCalledWith("e1", { asset_id: "a-second" }));
+    await waitFor(() => expect(api.addEntityReference).toHaveBeenCalledWith("e1", { asset_id: "a-second", role: "back" }));
     expect(api.importAsset).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("mediaImportPartial"));
     await waitFor(() => expect(api.getEntity.mock.calls.length).toBeGreaterThan(fetched));
@@ -609,7 +664,7 @@ describe("参考图墙", () => {
     ]));
     api.addEntityReference.mockResolvedValueOnce(entity()).mockRejectedValueOnce(new Error("挂不上"));
     const wall = await openDetail();
-    fireEvent.click(within(wall).getByRole("button", { name: "entityFromLibrary" }));
+    fireEvent.click(within(within(wall).getByRole("group", { name: "entitySheetMoreViews" })).getByRole("button", { name: "entityFromLibrary" }));
     const dialog = await screen.findByRole("dialog");
     const library = await within(dialog).findByRole("listbox", { name: "entityFromLibrary" });
     fireEvent.click(within(library).getByRole("option", { name: "背面.png" }));
@@ -619,6 +674,98 @@ describe("参考图墙", () => {
     await waitFor(() => expect(api.addEntityReference).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("挂不上"));
     await waitFor(() => expect(api.getEntity.mock.calls.length).toBeGreaterThan(fetched));
+  });
+
+  it("按组摆:多角度固定几格(缺的空着写明是哪个角度),表情、造型、细节、场景参考各一组", async () => {
+    const wall = await openDetail({ references: [ref("a-front", "front"), ref("a-smile", "expression", { label: "微笑" })] });
+    const sections = [...wall.querySelectorAll("[data-sheet-section]")].map((one) => one.getAttribute("data-sheet-section"));
+    expect(sections).toEqual(["views", "expressions", "outfits", "details", "scenes"]);
+    const views = within(wall).getByRole("region", { name: "多角度" });
+    expect(views.querySelector('[data-reference="a-front"]')).not.toBeNull();
+    expect([...views.querySelectorAll("[data-sheet-slot]")].map((one) => one.getAttribute("data-sheet-slot"))).toEqual(["three_quarter", "side", "back"]);
+    expect(within(views).getByRole("group", { name: "背面" })).toBeTruthy();
+    //: 每组一句「这组怎么用」;表情那组的图在表情组里,不在多角度里。
+    expect(views.querySelector("[data-section-hint]")?.textContent).toBe("entitySectionHint_views");
+    expect(within(wall).getByRole("region", { name: "表情" }).querySelector('[data-reference="a-smile"]')).not.toBeNull();
+  });
+
+  it("点空着的「背面」那格从素材库挑:挂上的就是背面", async () => {
+    api.listAssetPage.mockImplementation(servedAssets([{ id: "a-new", kind: "image", name: "背影.png" }]));
+    api.addEntityReference.mockResolvedValue(entity());
+    const wall = await openDetail();
+    fireEvent.click(within(within(wall).getByRole("group", { name: "背面" })).getByRole("button", { name: "entityFromLibrary" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByRole("option", { name: "背影.png" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "entityLibraryAdd" }));
+    await waitFor(() => expect(api.addEntityReference).toHaveBeenCalledWith("e1", { asset_id: "a-new", role: "back" }));
+  });
+
+  it("表情组里加的图落成表情;图下面是它的名字,改了离开时存", async () => {
+    api.listAssetPage.mockImplementation(servedAssets([{ id: "a-cry", kind: "image", name: "哭.png" }]));
+    api.addEntityReference.mockResolvedValue(entity());
+    api.updateEntityReference.mockResolvedValue(entity());
+    const wall = await openDetail({ references: [ref("a-front", "front"), ref("a-smile", "expression", { label: "微笑" })] });
+    const expressions = within(wall).getByRole("region", { name: "表情" });
+    const name = within(expressions).getByRole("textbox", { name: "entityRefLabel: a-smile.png" }) as HTMLInputElement;
+    expect(name.value).toBe("微笑");
+    fireEvent.change(name, { target: { value: " 大笑 " } });
+    fireEvent.blur(name);
+    await waitFor(() => expect(api.updateEntityReference).toHaveBeenCalledWith("e1", "a-smile", { label: "大笑" }));
+    //: 多角度的图下面是文件名,不是名字框。
+    expect(within(within(wall).getByRole("region", { name: "多角度" })).queryByRole("textbox")).toBeNull();
+
+    fireEvent.click(within(within(expressions).getByRole("group", { name: "entitySheetAdd" })).getByRole("button", { name: "entityFromLibrary" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByRole("option", { name: "哭.png" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "entityLibraryAdd" }));
+    await waitFor(() => expect(api.addEntityReference).toHaveBeenCalledWith("e1", { asset_id: "a-cry", role: "expression" }));
+  });
+
+  it("关键词:一次贴一串(顿号、逗号分开),重复的只留一个;每个能去掉", async () => {
+    api.updateEntity.mockResolvedValue(entity());
+    await openDetail({ keywords: ["银发"] });
+    const traits = screen.getByRole("complementary", { name: "entityTraits" });
+    const input = within(traits).getByRole("textbox", { name: "entityKeywordAdd" });
+    fireEvent.change(input, { target: { value: "机械义肢、冷静,银发" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith("e1", { keywords: ["银发", "机械义肢", "冷静"] }));
+    fireEvent.click(within(traits).getByRole("button", { name: "entityKeywordRemove" }));
+    await waitFor(() => expect(api.updateEntity).toHaveBeenLastCalledWith("e1", { keywords: [] }));
+  });
+
+  it("配色:加一格、改名字、贴色值;写错的色值不存", async () => {
+    api.updateEntity.mockResolvedValue(entity());
+    await openDetail({ palette: [{ hex: "#d9dde3", name: "银白" }] });
+    const traits = screen.getByRole("complementary", { name: "entityTraits" });
+    expect(traits.querySelector('[data-palette-color="#d9dde3"]')).not.toBeNull();
+
+    const hex = within(traits).getByRole("textbox", { name: "entityPaletteHex 1" });
+    fireEvent.change(hex, { target: { value: "not-a-color" } });
+    fireEvent.blur(hex);
+    expect(api.updateEntity).not.toHaveBeenCalled();
+    fireEvent.change(within(traits).getByRole("textbox", { name: "entityPaletteHex 1" }), { target: { value: "2F4B8F" } });
+    fireEvent.blur(within(traits).getByRole("textbox", { name: "entityPaletteHex 1" }));
+    await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith("e1", { palette: [{ hex: "#2f4b8f", name: "银白" }] }));
+
+    const name = within(traits).getByRole("textbox", { name: "entityPaletteName 1" });
+    fireEvent.change(name, { target: { value: "发色" } });
+    fireEvent.blur(name);
+    await waitFor(() => expect(api.updateEntity).toHaveBeenLastCalledWith("e1", { palette: [{ hex: "#d9dde3", name: "发色" }] }));
+
+    fireEvent.click(within(traits).getByRole("button", { name: "entityPaletteAdd" }));
+    await waitFor(() =>
+      expect(api.updateEntity).toHaveBeenLastCalledWith("e1", { palette: [{ hex: "#d9dde3", name: "银白" }, { hex: "#9aa0a6", name: "" }] }),
+    );
+  });
+
+  it("「用它生成」:跳到 AI Studio 创作,带着这个资产", async () => {
+    const opened = vi.fn();
+    window.addEventListener("mosael:creation-entity", opened as EventListener);
+    await openDetail();
+    fireEvent.click(within(document.querySelector("[data-entity-hero]") as HTMLElement).getByRole("button", { name: /entityUseToGenerate/ }));
+    expect(window.location.hash).toBe("#/ai?tab=create");
+    expect((opened.mock.calls[0][0] as CustomEvent).detail).toBe("e1");
+    window.removeEventListener("mosael:creation-entity", opened as EventListener);
   });
 
   it("素材删了之后说得出少了哪一张,看过能清掉", async () => {

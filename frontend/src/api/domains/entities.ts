@@ -29,9 +29,20 @@ export interface EntityAttachReceipt {
   kind: EntityKind;
   attached: string[];
   dropped: string[];
-  /** `limit` / `no_reference_role` / `unknown_limits` / `exclusive` / `subject_too_few` / `prompt_skipped` / `pose_reference_unsupported` */
+  /**
+   * `limit` / `no_reference_role` / `unknown_limits` / `exclusive` / `subject_too_few` / `prompt_skipped` /
+   * `pose_reference_unsupported` / `pose_angle_required` / `pose_angle_missing` / `focus_missing`
+   */
   notes: string[];
+  /** 这次点名用它的哪一套(ADR 0058):`{outfit: "冬装", expression: "生气"}`。没点名就是空的。 */
+  focus?: Record<string, string>;
 }
+
+/** 设定卡上的一组(多角度 / 表情 / 造型…,ADR 0058)和一个配色色块。 */
+export type EntitySection = components["schemas"]["EntitySectionOut"];
+export type EntityPaletteColor = components["schemas"]["EntityPaletteColor"];
+/** 引用资产时点名用哪一套:`{entity_id: {role: label}}`,随生成请求的 `entity_focus` 发出。 */
+export type EntityFocus = Record<string, Record<string, string>>;
 
 export type EntityPatch = components["schemas"]["EntityUpdate"];
 
@@ -59,6 +70,8 @@ export const createEntity = (body: {
   description?: string;
   prompt?: string;
   tags?: string[];
+  keywords?: string[];
+  palette?: EntityPaletteColor[];
   parent_id?: string | null;
 }) => api<Entity>("/api/entities", { method: "POST", body: JSON.stringify(body) });
 
@@ -74,13 +87,14 @@ export const createVariant = (id: string, body: { name: string; prompt?: string;
 export const dismissLostReferences = (id: string) =>
   api<Entity>(`/api/entities/${encodeURIComponent(id)}/lost-references`, { method: "DELETE" });
 
-export const addEntityReference = (id: string, body: { asset_id: string; role?: string; cover?: boolean }) =>
+export const addEntityReference = (id: string, body: { asset_id: string; role?: string; label?: string; cover?: boolean }) =>
   api<Entity>(`/api/entities/${encodeURIComponent(id)}/references`, { method: "POST", body: JSON.stringify(body) });
 
-export const setEntityReferenceRole = (id: string, assetId: string, role: string) =>
+/** 改一张参考图的角度(也就换了它在设定卡的哪一组)和它在组里的名字;只发要改的那一项。 */
+export const updateEntityReference = (id: string, assetId: string, changes: { role?: string; label?: string }) =>
   api<Entity>(`/api/entities/${encodeURIComponent(id)}/references/${encodeURIComponent(assetId)}`, {
     method: "PATCH",
-    body: JSON.stringify({ role }),
+    body: JSON.stringify(changes),
   });
 
 export const removeEntityReference = (id: string, assetId: string) =>

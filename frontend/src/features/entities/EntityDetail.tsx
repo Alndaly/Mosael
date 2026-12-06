@@ -2,7 +2,7 @@ import React from "react";
 import { useGenerationOptions, useMissingModel } from "@/lib/generationOptions";
 import { formedGroups, generationOptionNames, missingModelNames } from "@/lib/entryNames";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookImage, Clapperboard, Layers, LayoutGrid, Plus, ShieldAlert, ShieldCheck, Trash2, Workflow as WorkflowIcon, X, Check } from "lucide-react";
+import { BookImage, Clapperboard, Layers, LayoutGrid, Plus, ShieldAlert, ShieldCheck, Sparkles, Trash2, Workflow as WorkflowIcon, X, Check } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -47,33 +47,33 @@ import { VoicePreviewButton } from "@/components/app/VoicePreviewButton";
 import { usePersistentTab } from "@/lib/usePersistentTab";
 import type { WriteBlock } from "@/components/layout/useWriteBlocked";
 import { openBoard } from "@/lib/deepLink";
-import { aiStudioHref, openCreationSession } from "@/lib/aiStudioLink";
+import { aiStudioHref, createWithEntity, openCreationSession } from "@/lib/aiStudioLink";
 import { cn } from "@/lib/utils";
 import { toPlainText } from "@/components/markdown/inlineSyntax";
 import { EntityGrid, EntitySelectionBar, useEntityCollection } from "@/features/entities/EntityCollection";
-import { ReferenceWall, referenceGallery } from "@/features/entities/ReferenceWall";
+import { CharacterSheet, referenceGallery } from "@/features/entities/CharacterSheet";
+import { SheetTraits } from "@/features/entities/SheetTraits";
 import { entityDisplayName, entityKindIcon, useCatalogLabels } from "@/features/entities/entityMeta";
 import { useVoiceLibrary } from "@/features/voice/useVoiceLibrary";
 import { CLONE_ENGINE, listTtsVoices, spokenId, voiceRefOf, type VoiceOption, type VoiceRef } from "@/api/domains/speech";
 
 const FIELD = "w-full rounded-md border border-border bg-field px-3 py-2 text-ui-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const NONE = "__none__";
-//: 变体卡片和参考图墙同一档:同样的最小列宽、同样的间距(见 ReferenceWall 的 Wall)。
+//: 变体卡片的网格:最小列宽、间距和资产库列表同一档。
 const VARIANT_GRID = "grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-4";
 //: 顶部那一块里「看起来是正文、点进去能改」的输入框:平时没有框,悬停和聚焦才出现。
 const INLINE_FIELD =
   "w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-border focus-visible:border-primary";
 
-type DetailTab = "references" | "variants" | "settings" | "usage";
-const DETAIL_TABS: readonly DetailTab[] = ["references", "variants", "settings", "usage"];
+type DetailTab = "sheet" | "variants" | "settings" | "usage";
+const DETAIL_TABS: readonly DetailTab[] = ["sheet", "variants", "settings", "usage"];
 
 /**
- * 一个资产的详情,照「角色卡」排:
+ * 一个资产的详情,照「设定卡」排(ADR 0058):
  *
- * - **顶上是它是谁**:一张大封面,旁边是名字、种类、描述、标签,和一行速览(几张参考图、几个变体、音色、
- *   人偶颜色、真人还是虚构)—— 不点进任何地方就认得出这是哪一个;
- * - **下面按页签分开**:参考图 / 变体 / 设定 / 用在哪里。一次只看一块,不再是好几段空着的区块叠在一起、
- *   旁边再挂一长条表单。
+ * - **顶上是它是谁**:一张大封面,旁边是名字、种类、小传、标签,和一行速览(几张参考图、几个变体、音色、
+ *   人偶颜色、真人还是虚构)—— 不点进任何地方就认得出这是哪一个;「用它生成」带着它去 AI Studio 创作;
+ * - **下面按页签分开**:设定卡(按组摆的图 + 关键词、配色、提示词描述)/ 变体 / 设定 / 用在哪里。
  *
  * 字段离开时保存(一段编辑一次请求),和笔记、画板便签同一种草稿框(DraftTextarea):正在打字的人才是这段字的主人。
  */
@@ -103,7 +103,7 @@ export function EntityDetail({
     enabled: deleting,
   });
   const [variantOpen, setVariantOpen] = React.useState(false);
-  const [tab, setTab] = usePersistentTab<DetailTab>("entity-detail", "references", DETAIL_TABS);
+  const [tab, setTab] = usePersistentTab<DetailTab>("entity-detail", "sheet", DETAIL_TABS);
   //: 在哪一层写在顶栏的路径里(「资产 / 小美 / 中年」,见 pageTrail),正文里不再摆「← 返回」。
   const shown = entity.data;
   usePageTrail(
@@ -174,18 +174,21 @@ export function EntityDetail({
   const KindIcon = entityKindIcon(data.kind);
   const variantCount = data.variants.length;
 
-  const tabs = DETAIL_TABS.filter((one) => one !== "variants" || !data.parent_id);
-  const current: DetailTab = tabs.includes(tab) ? tab : "references";
+  //: 变体下面不再挂变体;服装没有专有字段(提示词描述在设定卡右栏),「设定」那一页对它是空的。
+  const tabs = DETAIL_TABS.filter(
+    (one) => (one !== "variants" || !data.parent_id) && (one !== "settings" || data.kind !== "costume"),
+  );
+  const current: DetailTab = tabs.includes(tab) ? tab : "sheet";
   const tabLabel: Record<DetailTab, string> = {
-    references: t("entityReferences"),
+    sheet: t("entitySheet"),
     variants: t("entityVariants"),
     settings: t("entitySettings"),
     usage: t("entityUsage"),
   };
-  const tabCount: Partial<Record<DetailTab, number>> = { references: data.references.length, variants: variantCount };
+  const tabCount: Partial<Record<DetailTab, number>> = { sheet: data.references.length, variants: variantCount };
   const cover = data.display_cover_asset_id;
-  //: 封面点开,左右翻的是**这个资产的整面参考图墙**(和墙上点开是同一组、同一个先后),从封面那张开始。
-  //: 封面若不在墙上(变体沿用母本的封面),就只看这一张 —— 塞进别人的画廊,会从第一张而不是封面开始。
+  //: 封面点开,左右翻的是**这个资产的全部参考图**(按挂的先后),从封面那张开始。
+  //: 封面若不在这个资产上(变体沿用母本的封面),就只看这一张 —— 塞进别人的画廊,会从第一张而不是封面开始。
   const openCover = (id: string) => {
     const wall = referenceGallery(data.references);
     const at = data.references.findIndex((ref) => ref.asset_id === id);
@@ -195,11 +198,11 @@ export function EntityDetail({
   return (
     <div className="grid min-w-0 gap-7" data-entity-detail={data.id}>
       <header className="grid min-w-0 gap-6 sm:grid-cols-[180px_minmax(0,1fr)] sm:items-start" data-entity-hero="">
-        {/* 有封面就放大看它;还没有图就带去参考图那一页传一张。 */}
+        {/* 有封面就放大看它;还没有图就带去设定卡那一页传一张。 */}
         <IconButton
           unstyled
-          onClick={() => (cover ? openCover(cover) : setTab("references"))}
-          label={t(cover ? "imagePreviewTitle" : "entityReferences")}
+          onClick={() => (cover ? openCover(cover) : setTab("sheet"))}
+          label={t(cover ? "imagePreviewTitle" : "entitySheet")}
           className={cn("relative grid aspect-[4/5] w-full max-w-[180px] place-items-center overflow-hidden rounded-xl border border-border bg-panel-inset p-0 text-muted-foreground transition-colors hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", cover ? "cursor-zoom-in" : "cursor-pointer")}
         >
           {data.display_cover_asset_id ? (
@@ -218,6 +221,13 @@ export function EntityDetail({
               {data.parent_id && <span>{t("entityVariantOf").replace("{name}", data.parent_name)}</span>}
             </span>
             <span className="flex shrink-0 items-center gap-2">
+              {/* 从设定卡出发去生成:带着它去 AI Studio 创作,放进这次的引用(ADR 0058 §5)。付费生成,只读成员同样灰掉。 */}
+              <Hint disabledReason={writeBlocked?.reason}>
+                <Button size="sm" disabled={Boolean(writeBlocked)} onClick={() => createWithEntity(data.id)} data-use-to-generate="">
+                  <Sparkles />
+                  {t("entityUseToGenerate")}
+                </Button>
+              </Hint>
               {/* 人物能说话(数字人,ADR 0028):它自己的嗓子 + 正面图。门槛(授权、音色、模型)由服务端查,原因写在弹窗里。 */}
               {data.kind === "character" && (
                 <SpeakButton entity={data} workspaceId={workspaceId}
@@ -294,8 +304,11 @@ export function EntityDetail({
           />
         </div>
 
-        {current === "references" && (
-          <ReferenceWall entity={data} workspaceId={workspaceId} writeBlocked={writeBlocked} />
+        {current === "sheet" && (
+          <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
+            <CharacterSheet entity={data} workspaceId={workspaceId} writeBlocked={writeBlocked} />
+            <SheetTraits entity={data} writeBlocked={writeBlocked} onPatch={(body) => patch.mutate(body)} />
+          </div>
         )}
 
         {current === "variants" && (
@@ -316,15 +329,6 @@ export function EntityDetail({
             data-entity-settings=""
             disabled={Boolean(writeBlocked)}
           >
-            <Field label={t("entityPrompt")} hint={t(data.parent_id ? `entityVariantPromptHint_${data.kind}` : `entityPromptHint_${data.kind}`)}>
-              <DraftTextarea
-                aria-label={t("entityPrompt")}
-                className={cn(FIELD, "min-h-32 resize-y font-mono text-ui-sm leading-relaxed")}
-                value={data.prompt}
-                commit="blur"
-                onValueChange={(prompt) => patch.mutate({ prompt })}
-              />
-            </Field>
             <KindFields entity={data} workspaceId={workspaceId} onPatch={(body) => patch.mutate(body)} />
           </fieldset>
         )}

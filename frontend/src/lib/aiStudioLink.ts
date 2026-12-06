@@ -21,6 +21,9 @@ export type CreateFilter = (typeof CREATE_FILTERS)[number];
 /** 「筛选换成这一种」:模型库「用它生成」带着种类过来。 */
 export const CREATION_FILTER_EVENT = "mosael:creation-filter";
 
+/** 「引用这个资产去生成」:资产详情的「用它生成」带着资产 id 过来(ADR 0058 §5),创作页把它放进这次的引用。 */
+export const CREATION_ENTITY_EVENT = "mosael:creation-entity";
+
 export function isCreateFilter(value: unknown): value is CreateFilter {
   return typeof value === "string" && (CREATE_FILTERS as readonly string[]).includes(value);
 }
@@ -60,6 +63,12 @@ export function openCreationSession(sessionId: string): void {
 export function gotoCreate(kind?: CreateFilter): void {
   window.location.hash = aiStudioHref("create");
   if (kind) emitOpenEvent(CREATION_FILTER_EVENT, kind);
+}
+
+/** 去创作分区,带上这个资产(资产详情「用它生成」)。 */
+export function createWithEntity(entityId: string): void {
+  window.location.hash = aiStudioHref("create");
+  emitOpenEvent(CREATION_ENTITY_EVENT, entityId);
 }
 
 /** 分区记在本机的那个键(usePersistentTab 的 key)。 */

@@ -39,7 +39,6 @@
   "features/entities/EntityDetail.tsx": 11,
   "features/entities/EntityPreviewDialog.tsx": 2,
   "features/entities/ReferenceLibraryView.tsx": 3,
-  "features/entities/ReferenceWall.tsx": 2,
   "features/entities/SpeakDialog.tsx": 1,
   "features/home/HomeHero.tsx": 2,
   "features/home/HomeView.tsx": 4,

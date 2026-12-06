@@ -8,6 +8,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ChatWorkspace } from "@/features/ai-studio/ChatWorkspace";
 import { GenerateWorkspace } from "@/features/ai-studio/GenerateWorkspace";
 import {
+  CREATION_ENTITY_EVENT,
   CREATION_FILTER_EVENT,
   OPEN_CREATION_SESSION_EVENT,
   STUDIO_TABS,
@@ -82,14 +83,14 @@ function useStudioLink(setTab: (tab: StudioTab) => void) {
     };
     const toCreate = () => set.current("create");
     take();
-    if (hasPendingOpenRequest(OPEN_CREATION_SESSION_EVENT) || hasPendingOpenRequest(CREATION_FILTER_EVENT)) toCreate();
+    //: 这几种「去创作页做这件事」的请求(打开会话、换筛选、带上一个资产)都先切到创作分区,再由创作页去取。
+    const events = [OPEN_CREATION_SESSION_EVENT, CREATION_FILTER_EVENT, CREATION_ENTITY_EVENT];
+    if (events.some(hasPendingOpenRequest)) toCreate();
     window.addEventListener("hashchange", take);
-    window.addEventListener(OPEN_CREATION_SESSION_EVENT, toCreate);
-    window.addEventListener(CREATION_FILTER_EVENT, toCreate);
+    for (const event of events) window.addEventListener(event, toCreate);
     return () => {
       window.removeEventListener("hashchange", take);
-      window.removeEventListener(OPEN_CREATION_SESSION_EVENT, toCreate);
-      window.removeEventListener(CREATION_FILTER_EVENT, toCreate);
+      for (const event of events) window.removeEventListener(event, toCreate);
     };
   }, []);
 }

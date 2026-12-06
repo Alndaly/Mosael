@@ -38,11 +38,14 @@ import {
   assetThumbnailUrl,
   cancelJob,
   entityReceipt,
+  entityKeys,
+  getEntity,
   listJobs,
   optimizeImagePrompt,
   repeatGeneration,
   retrieveGeneration,
   type Asset,
+  type EntityFocus,
   type EntitySummary,
   type ShotAngle,
   type GenerationCreateResponse,
@@ -68,9 +71,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { EntityMentionButton, ShotAngleSelect, entityMentionChips } from "@/features/entities/EntityMention";
 import { EntityPreviewDialog } from "@/features/entities/EntityPreviewDialog";
+import { focusForRequest } from "@/features/entities/entityFocus";
 import { ComposerChips } from "@/features/agent/ComposerChips";
 import { PromptTemplateButton, withTemplate } from "@/components/app/PromptTemplates";
-import { EntityReceiptNote } from "@/features/entities/entityMeta";
+import { EntityReceiptNote, entitySummaryOf } from "@/features/entities/entityMeta";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { ConfigNotice } from "@/components/app/ConfigNotice";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -160,6 +164,7 @@ import { takeGenerationHandoff } from "@/lib/generationHandoff";
 import {
   CREATE_FILTERS,
   CREATE_FILTER_KEY,
+  CREATION_ENTITY_EVENT,
   CREATION_FILTER_EVENT,
   OPEN_CREATION_SESSION_EVENT,
   creationSessionKey,
@@ -371,6 +376,8 @@ export function GenerateWorkspace({
   //: 这一次 `@` 到的资产(ADR 0027):提示词描述和参考图由服务端按所选模型收得下的张数挂上。
   const [mentionedEntities, setMentionedEntities] = React.useState<EntitySummary[]>([]);
   const [previewEntity, setPreviewEntity] = React.useState<EntitySummary | null>(null);
+  //: 这次点名用引用资产的哪一套(造型、表情、氛围,ADR 0058 §4):点小条在预览里选,小条上写出选中的那套。
+  const [entityFocus, setEntityFocus] = React.useState<EntityFocus>({});
   //: 姿势资产默认发 ``pose_reference``；模型不收时，用户必须明说才改成普通参考图(ADR 0091 §5)。
   const [poseMentionsAsReference, setPoseMentionsAsReference] = React.useState(false);
   //: 这一镜的机位:姿势参考只发同机位的那张,不选(null)就不发(后端 entities.mentions.PoseUse)。
@@ -399,6 +406,15 @@ export function GenerateWorkspace({
   //: 「筛选换成这一种」(模型库「用它生成」带着种类过来)。
   useOpenRequest(CREATION_FILTER_EVENT, (kind) => {
     if (isCreateFilter(kind)) setFilter(kind);
+  });
+  //: 资产详情「用它生成」(ADR 0058 §5):把这个资产放进这次的引用小条 —— 和自己点 `@` 挑进来的是同一样东西。
+  useOpenRequest(CREATION_ENTITY_EVENT, (id) => {
+    void qc
+      .fetchQuery({ queryKey: entityKeys.detail(workspace.id, id), queryFn: () => getEntity(id) })
+      .then((entity) =>
+        setMentionedEntities((current) => (current.some((one) => one.id === id) ? current : [...current, entitySummaryOf(entity)])),
+      )
+      .catch((error: unknown) => toast.error(errorText(error)));
   });
   //: 生成管线的几种各拉一份选项;语音、播客的引擎另拉(useVoicedOptions)。
   const generationOptions = useGenerationOptions(GENERATION_KINDS);
@@ -849,6 +865,7 @@ export function GenerateWorkspace({
             (role) => supportsParameter(selectedModel, role),
           ),
           entity_ids: mentionedEntities.map((one) => one.id),
+          entity_focus: focusForRequest(mentionedEntities, entityFocus),
           pose: { shot_angle: poseMentionsAsReference ? null : poseAngle, as_reference: poseMentionsAsReference },
           digital_human_consent: needsDigitalHumanConsent && digitalHumanConsent,
         }),
@@ -858,6 +875,7 @@ export function GenerateWorkspace({
     onSuccess: (targetSessionId) => {
       setPrompt("");
       setMentionedEntities([]);
+      setEntityFocus({});
       setPoseMentionsAsReference(false);
       setPoseAngle(null);
       void qc.invalidateQueries({ queryKey: ["generation-sessions", workspace.id] });
@@ -1488,6 +1506,7 @@ export function GenerateWorkspace({
                   },
                   onPreview: setPreviewEntity,
                   warning: entityReferenceWarning,
+                  focus: (entity) => Object.values(entityFocus[entity.id] ?? {}),
                 })}
                 className="px-0.5"
               />
@@ -1970,7 +1989,13 @@ export function GenerateWorkspace({
         </div>
       </aside>
       {/* 蒙版编辑器:画出来的是**一份新素材**,存好就进蒙版那一格(ADR 0056 决定 5)。 */}
-      <EntityPreviewDialog workspaceId={workspace.id} entity={previewEntity} onClose={() => setPreviewEntity(null)} />
+      <EntityPreviewDialog
+        workspaceId={workspace.id}
+        entity={previewEntity}
+        onClose={() => setPreviewEntity(null)}
+        focus={previewEntity ? entityFocus[previewEntity.id] : undefined}
+        onFocusChange={(next) => previewEntity && setEntityFocus((current) => ({ ...current, [previewEntity.id]: next }))}
+      />
       <MaskEditor
         open={maskEditing !== null}
         onOpenChange={(next) => {
