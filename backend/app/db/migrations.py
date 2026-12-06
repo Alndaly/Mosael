@@ -27,8 +27,6 @@ from app.core.db import Base, PARTITION_PREFIX, engine
 from app.db.migration_runner import MigrationPhase, MigrationPlan, MigrationStep
 from app.db.models import ProviderModel, ProviderProfile, Workflow
 from app.db.safety import DATABASE_SCHEMA_VERSION, mark_database_version, snapshot_before_upgrade
-from app.domain.providers import moved_models
-from app.domain.workflows.revisions import commit_mechanical_revision
 
 logger = logging.getLogger(__name__)
 
@@ -299,6 +297,8 @@ def _move_retired_models(vendor: str, retired: Any, successor: str, *, aliases: 
     有几行旧模型只有第一行能改名，其余的(以及原本就有一行接替者的)引用照样改过去，留下的旧行删掉 —— 它们已经调不通了。
     `retired(model_id)` 认旧模型;`aliases` 是没有行、却可能被引用的旧名字(内置目录此前的别名)。
     """
+    from app.domain.providers import moved_models  # 迁移调领域函数：分层允许的反向依赖，只能写在函数里
+
     with Session(engine) as db:
         for profile in db.scalars(select(ProviderProfile).where(ProviderProfile.vendor == vendor)):
             rows = [
@@ -346,6 +346,8 @@ def _migrate_openai_speech_moves_to_realtime() -> None:
        前四处直接改列;工作流追加一版 migration 修订(和插件节点改写同一条路，作者与认可沿用上一版)。
     生成记录与任务里的旧音色是历史，照原样留着。幂等：改过之后再没有可匹配的旧模型和旧音色。
     """
+    from app.domain.workflows.revisions import commit_mechanical_revision  # 同上：迁移调领域函数
+
     tables = set(inspect(engine).get_table_names())
     if {"provider_profiles", "provider_models"} <= tables:
         _move_retired_models("openai", _OPENAI_RETIRED_SPEECH_MODELS.__contains__, _OPENAI_SPEECH_MODEL)

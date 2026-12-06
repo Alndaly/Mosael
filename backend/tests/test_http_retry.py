@@ -207,6 +207,10 @@ def test_重试对所有_AI_出站调用生效(monkeypatch):
         "app.ai.providers.adapters.local.deepfilter_denoise",
         # 同步生成接口的超时取值(几个数),请求由各家适配器自己的 RetryingClient 发。
         "app.ai.providers.adapters.shared.sync_calls",
+        # OpenAI 念字走 Realtime:一条有状态的 WebSocket 对话(websockets 库),HTTP 重试客户端不适用于长连接帧流。
+        "app.ai.providers.adapters.openai.speech",
+        # 可灵 4.0 只拼请求体，提交和查询在 video.py 那个连接上发。
+        "app.ai.providers.adapters.kuaishou.kling.v4",
     }
 
     #: **不自己建连接**的模块 —— 请求是拿调用方给的 client 发的,而那个 client 就是

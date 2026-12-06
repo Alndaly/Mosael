@@ -38,7 +38,7 @@ FROZEN = {
     "core/security.py": 5,
     "core/shell_origin.py": 1,
     "db/migration_runner.py": 3,
-    "db/migrations.py": 15,
+    "db/migrations.py": 17,
     "domain/agent/confirmable/blender.py": 1,
     "domain/agent/confirmable/external.py": 6,
     "domain/agent/confirmable/media.py": 4,
