@@ -331,6 +331,26 @@
           }
         }
       }
+    },
+    "手机没有公网 IPv6": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "phone has no public IPv6"
+          }
+        }
+      }
+    },
+    "手机 IPv6 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "phone IPv6 %@"
+          }
+        }
+      }
     }
   }
 }

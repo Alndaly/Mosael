@@ -38,17 +38,24 @@ def decode_public_key(value: str) -> bytes:
 
 
 def clean_addresses(values: list[str]) -> list[str]:
-    """只留形状对的 `IPv4:端口`(去重、最多 `ADDRESSES_MAX` 条);形状不对的整条丢掉 —— 它们只是直连的候选,不是必需的。"""
+    """只留形状对的 `IPv4:端口` / `[IPv6]:端口`(去重、最多 `ADDRESSES_MAX` 条);形状不对的整条丢掉 —— 它们只是直连的候选,不是必需的。
+
+    IPv6 是打洞的另一条路(ADR 0115 第 5 步):手机运营商的 IPv4 NAT 打不穿时,两头的公网 IPv6 之间没有地址转换。
+    """
     cleaned: list[str] = []
     for value in values:
         address, _, port = value.strip().rpartition(":")
+        bracketed = address.startswith("[") and address.endswith("]")
         try:
-            ipaddress.IPv4Address(address)
+            ip = ipaddress.ip_address(address[1:-1] if bracketed else address)
             number = int(port)
         except ValueError:
             continue
-        if 0 < number < 65536 and f"{address}:{number}" not in cleaned:
-            cleaned.append(f"{address}:{number}")
+        if (ip.version == 6) != bracketed:
+            continue  # IPv6 必须带方括号,IPv4 不能带:两头按这个写法拆
+        text = f"[{ip}]:{number}" if ip.version == 6 else f"{ip}:{number}"
+        if 0 < number < 65536 and text not in cleaned:
+            cleaned.append(text)
     return cleaned[:ADDRESSES_MAX]
 
 

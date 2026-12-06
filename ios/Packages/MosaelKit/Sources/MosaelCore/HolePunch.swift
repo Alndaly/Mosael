@@ -10,6 +10,9 @@ import Network
 /// 3. `POST /remote/punch/{host}` 递上自己的候选、带回电脑的;电脑那头随即朝这些候选发打洞包,在它的 NAT 上开门;
 /// 4. 朝电脑的每个候选各起一条 QUIC,谁先握上手用谁。QUIC 的 Initial 重发在这边的 NAT 上开门。
 ///
+/// 候选有 IPv4 也有 IPv6(`[ip]:端口`):手机运营商的 IPv4 NAT 常是每连一个新目标换一个端口的那种,碰上家里只认端口的路由器就打不通;
+/// 两头都有公网 IPv6 时中间没有地址转换,只有有状态防火墙,同样「先朝对面发一个包」就能开门。IPv6 和 IPv4 用同一个本地端口号。
+///
 /// 里面跑的和别的路完全同一套:Noise 握手、分帧、多路复用。QUIC 的证书不验 —— 电脑是谁由 Noise 认。
 /// 收发用 `NWConnection`(`requiredLocalEndpoint` + 复用),不用 iOS 26 的 `NetworkConnection`:见 `NWConnection+Async`。
 /// 打不穿(对称 NAT、UDP 被拦)就是 `.punchFailed`,带着停在哪一步(`PunchFailure`):自动选路时 `HostChannel` 去走中转,
@@ -64,9 +67,12 @@ enum HolePunch {
             return .punchFailed(trace.fail(String(localized: "系统没有给出本地端口", bundle: .module)))
         }
         let reflexive = await ask(probe)
-        let locals = localAddresses()
-        let mine = [reflexive].compactMap(\.self) + locals.map { "\($0):\(localPort.rawValue)" }
-        let phone = phoneSummary(reflexive: reflexive, locals: locals)
+        let addresses = LocalAddresses.current()
+        //: 按「从外面最可能连得进来」排:STUN 问出的 IPv4 公网地址、公网 IPv6(同一个端口号)、本机 IPv4。
+        let mine = [reflexive].compactMap(\.self)
+            + addresses.globalIPv6.map { "[\($0)]:\(localPort.rawValue)" }
+            + addresses.ipv4.map { "\($0):\(localPort.rawValue)" }
+        let phone = phoneSummary(reflexive: reflexive, addresses: addresses)
 
         trace.enter(.exchange, known: phone)
         let theirs: [String]
@@ -91,14 +97,17 @@ enum HolePunch {
         return outcome
     }
 
-    /// 手机这头报出去的地址,一句话:公网地址问到没有、本机有没有 IPv4(没有多半是纯 IPv6 的蜂窝网)。
-    private static func phoneSummary(reflexive: String?, locals: [String]) -> String {
+    /// 手机这头报出去的地址,一句话:IPv4 公网地址问到没有、有没有公网 IPv6、本机 IPv4 是哪些。
+    private static func phoneSummary(reflexive: String?, addresses: LocalAddresses) -> String {
         let outside = reflexive.map { String(localized: "手机公网地址 \($0)", bundle: .module) }
             ?? String(localized: "问不到手机的公网地址", bundle: .module)
-        let inside = locals.isEmpty
+        let ipv6 = addresses.globalIPv6.isEmpty
+            ? String(localized: "手机没有公网 IPv6", bundle: .module)
+            : String(localized: "手机 IPv6 \(addresses.globalIPv6.joined(separator: ", "))", bundle: .module)
+        let ipv4 = addresses.ipv4.isEmpty
             ? String(localized: "手机没有 IPv4 地址", bundle: .module)
-            : String(localized: "手机 IPv4 \(locals.joined(separator: ", "))", bundle: .module)
-        return outside + " · " + inside
+            : String(localized: "手机 IPv4 \(addresses.ipv4.joined(separator: ", "))", bundle: .module)
+        return [outside, ipv6, ipv4].joined(separator: " · ")
     }
 
     /// 从 `probe` 的本地口问一次 STUN,回外面看到的 `ip:端口`;问不到回 nil(只报本机地址)。
@@ -121,7 +130,9 @@ enum HolePunch {
         options.idleTimeout = idleTimeoutMilliseconds
         sec_protocol_options_set_verify_block(options.securityProtocolOptions, { _, _, accept in accept(true) }, .global())
         let parameters = NWParameters(quic: options)
-        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.any), port: localPort)
+        //: 和报出去的候选同一个端口号:IPv4 走 STUN 问过的那个口(NAT 映射就是给它开的),IPv6 在同号的口上发(电脑朝这个号打过洞)。
+        let anyAddress: NWEndpoint.Host = if case .hostPort(.ipv6, _) = target { .ipv6(.any) } else { .ipv4(.any) }
+        parameters.requiredLocalEndpoint = .hostPort(host: anyAddress, port: localPort)
         parameters.allowLocalEndpointReuse = true
         let connection = NWConnection(to: target, using: parameters)
         do { try await connection.ready() } catch {
@@ -138,30 +149,62 @@ enum HolePunch {
         }
     }
 
-    /// `ip:端口` → 端点;形状不对回 nil。
+    /// 候选地址 → 端点;形状不对回 nil。IPv4 写 `ip:端口`,IPv6 写 `[ip]:端口`(和电脑、Cloud 同一种写法)。
     static func endpoint(_ text: String) -> NWEndpoint? {
         guard let colon = text.lastIndex(of: ":"), let port = UInt16(text[text.index(after: colon)...]),
               let nwPort = NWEndpoint.Port(rawValue: port) else { return nil }
-        let host = String(text[..<colon])
-        guard !host.isEmpty else { return nil }
-        return .hostPort(host: NWEndpoint.Host(host), port: nwPort)
+        var host = Substring(text[..<colon])
+        if host.hasPrefix("["), host.hasSuffix("]") {
+            host = host.dropFirst().dropLast()
+            guard let ipv6 = IPv6Address(String(host)) else { return nil }
+            return .hostPort(host: .ipv6(ipv6), port: nwPort)
+        }
+        guard !host.isEmpty, !host.contains(":") else { return nil }
+        return .hostPort(host: NWEndpoint.Host(String(host)), port: nwPort)
     }
+}
 
-    /// 本机的 IPv4(去掉回环、链路本地):和电脑碰巧在同一个网、Bonjour 又不通时,它们比公网地址近。
-    static func localAddresses() -> [String] {
+/// 手机此刻的地址:报给电脑当候选,也写进失败原因里。
+struct LocalAddresses: Equatable {
+    /// 本机 IPv4(去掉回环、链路本地):和电脑碰巧在同一个网、Bonjour 又不通时,它们比公网地址近。
+    /// 纯 IPv6 的蜂窝网上这里是系统做 464XLAT 用的 192.0.0.x。
+    var ipv4: [String]
+    /// 公网 IPv6(2000::/3;链路本地、ULA 不算)。手机运营商的 IPv4 NAT 打不穿时走它:两头之间没有地址转换。
+    var globalIPv6: [String]
+
+    /// 公网 IPv6 最多报几个:iOS 一张网卡上常挂着固定的和几个轮换的临时地址,发包时系统挑其中一个。
+    static let maxIPv6 = 3
+
+    static func current() -> LocalAddresses {
         var head: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&head) == 0, let first = head else { return [] }
+        guard getifaddrs(&head) == 0, let first = head else { return LocalAddresses(ipv4: [], globalIPv6: []) }
         defer { freeifaddrs(head) }
-        var found: [String] = []
+        var found = LocalAddresses(ipv4: [], globalIPv6: [])
         for entry in sequence(first: first, next: { $0.pointee.ifa_next }) {
             let flags = Int32(entry.pointee.ifa_flags)
-            guard let address = entry.pointee.ifa_addr, address.pointee.sa_family == UInt8(AF_INET),
-                  flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0 else { continue }
-            let ip = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
-            if ip >> 16 == 0xA9FE { continue }  // 169.254/16
-            let text = "\(ip >> 24).\(ip >> 16 & 0xFF).\(ip >> 8 & 0xFF).\(ip & 0xFF)"
-            if !found.contains(text) { found.append(text) }
+            guard let address = entry.pointee.ifa_addr, flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0 else { continue }
+            switch Int32(address.pointee.sa_family) {
+            case AF_INET:
+                let ip = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
+                if ip >> 16 == 0xA9FE { continue }  // 169.254/16
+                let text = "\(ip >> 24).\(ip >> 16 & 0xFF).\(ip >> 8 & 0xFF).\(ip & 0xFF)"
+                if !found.ipv4.contains(text) { found.ipv4.append(text) }
+            case AF_INET6:
+                let bytes = address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) {
+                    withUnsafeBytes(of: $0.pointee.sin6_addr) { Data($0) }
+                }
+                guard let ipv6 = IPv6Address(bytes), isGlobalUnicast(bytes) else { continue }
+                let text = "\(ipv6)"
+                if !found.globalIPv6.contains(text), found.globalIPv6.count < maxIPv6 { found.globalIPv6.append(text) }
+            default:
+                continue
+            }
         }
         return found
+    }
+
+    /// 2000::/3:全球单播。链路本地(fe80::/10)、ULA(fc00::/7,含 tailnet 的 fd7a::)都不在里面。
+    static func isGlobalUnicast(_ bytes: Data) -> Bool {
+        bytes.count == 16 && bytes[bytes.startIndex] & 0xE0 == 0x20
     }
 }

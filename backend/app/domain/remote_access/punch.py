@@ -9,6 +9,11 @@
 (公网地址 + 局域网地址)交回去 → 每 100 毫秒朝手机的每个候选发一个打洞包,发 3 秒:在自己的 NAT 上给它开门。
 手机从同一个口朝这些候选起 QUIC,它的 Initial 重发在它那头的 NAT 上开门;两扇门都开了,握手就过来了。
 
+**两个地址族各一个口,同一个端口号**:IPv4 口走上面那套(STUN 问公网地址、穿 NAT);IPv6 口直接报本机的公网 IPv6 ——
+两头都有 IPv6 时中间没有地址转换,只有路由器上的有状态防火墙,同样的「先朝对面发一个包」就能开门。
+手机运营商的 IPv4 NAT 常是每连一个新目标换一个端口的那种(实测中国移动 5G:5854 → 5855),碰上家里只认端口的路由器就打不通;
+IPv6 这条路不经过它。候选地址 IPv4 写 `ip:端口`,IPv6 写 `[ip]:端口`。
+
 **QUIC 上的东西**:手机开的第一条双向流,里面一条接一条 `[长度 2 字节][Noise 消息]`(`QuicPipe`),和 WebSocket 里的一帧一一对应,
 之后交给同一个 `Channel`。证书每次启动现生成、自签,手机不验 —— 两头是谁由 Noise 认。谁能进来:`DirectGate`(从不弹「允许」)。
 
@@ -25,6 +30,8 @@ import ipaddress
 import logging
 import socket
 from functools import partial
+
+import ifaddr
 
 from aioquic.asyncio.protocol import QuicConnectionProtocol
 from aioquic.asyncio.server import QuicServer
@@ -54,6 +61,8 @@ PUNCH_SECONDS = 3.0
 STUN_TIMEOUT_SECONDS = 0.8
 #: 一方最多报几个候选。
 MAX_CANDIDATES = 8
+#: 其中 IPv6 最多几个:macOS 一张网卡上常挂着一个固定的、几个轮换的临时地址,收得进来的都一样,报几个就够。
+MAX_IPV6_CANDIDATES = 3
 #: 没有任何包来往这么久就断开(手机每 15 秒一个保活)。
 IDLE_TIMEOUT_SECONDS = 60.0
 #: 关掉一条流之后,多等这一会儿再关整条连接:让关闭码和最后几帧送到对面。
@@ -62,18 +71,42 @@ _LENGTH_BYTES = 2
 
 
 def parse_candidate(text: object) -> tuple[str, int] | None:
-    """`ip:端口`(IPv4)→ (ip, 端口);形状不对回 None。"""
+    """候选地址 → (ip, 端口);形状不对回 None。IPv4 写 `ip:端口`,IPv6 写 `[ip]:端口`(和 URL 里的写法一样)。"""
     if not isinstance(text, str):
         return None
     address, _, port = text.rpartition(":")
+    if address.startswith("[") and address.endswith("]"):
+        address = address[1:-1]
     try:
-        ip = ipaddress.IPv4Address(address)
+        ip = ipaddress.ip_address(address)
         number = int(port)
     except ValueError:
         return None
     if not 0 < number < 65536 or ip.is_unspecified or ip.is_multicast:
         return None
     return str(ip), number
+
+
+def format_candidate(ip: str, port: int) -> str:
+    """`parse_candidate` 的反面:IPv6 加方括号。"""
+    return f"[{ip}]:{port}" if ":" in ip else f"{ip}:{port}"
+
+
+def global_ipv6_addresses() -> list[str]:
+    """本机的公网 IPv6(2000::/3 里的;链路本地、ULA —— 包括 tailnet 的 fd7a:: —— 都不算)。
+
+    家里宽带和手机蜂窝都有 IPv6 时,两头之间没有地址转换,只隔着路由器上的有状态防火墙:两边同时朝对方发包就开了门。
+    IPv4 那条路碰上「手机运营商每连一个新目标换一个端口」的 NAT 就打不通,这条路不受它影响。
+    """
+    found: list[str] = []
+    for adapter in ifaddr.get_adapters():
+        for ip in adapter.ips:
+            if not ip.is_IPv6:
+                continue
+            address = ipaddress.IPv6Address(ip.ip[0].split("%", 1)[0])
+            if address.is_global and str(address) not in found:
+                found.append(str(address))
+    return found[:MAX_IPV6_CANDIDATES]
 
 
 def _may_punch(address: str) -> bool:
@@ -160,20 +193,18 @@ class PunchPort:
     def __init__(self, app: AsgiApp, channels: Channels) -> None:
         self._app = app
         self._channels = channels
-        self._endpoint: _Endpoint | None = None
+        #: 一个地址族一个口(`AF_INET` / `AF_INET6`),同一个端口号。没有 IPv6 的机器上只有 IPv4 那个。
+        self._endpoints: dict[socket.AddressFamily, _Endpoint] = {}
         self._stun_waiting: dict[bytes, asyncio.Future[str | None]] = {}
         #: 正在跑的通道和打洞:留着引用(不被回收),关口时一起收掉。
         self._tasks: set[asyncio.Task] = set()
         self._served: set[_HostProtocol] = set()
 
-    @property
-    def port(self) -> int | None:
-        return self._endpoint.port if self._endpoint is not None else None
-
     async def sync(self, enabled: bool) -> None:
-        if enabled and self._endpoint is None:
-            self._endpoint = await self._open()
-            logger.info("remote access: punch port on UDP %d", self._endpoint.port)
+        if enabled and not self._endpoints:
+            self._endpoints = await self._open()
+            logger.info("remote access: punch port on UDP %s",
+                        ", ".join(f"{family.name} {endpoint.port}" for family, endpoint in self._endpoints.items()))
         elif not enabled:
             await self.stop()
 
@@ -182,30 +213,45 @@ class PunchPort:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        if self._endpoint is not None:
-            self._endpoint.close()
-            self._endpoint = None
+        for endpoint in self._endpoints.values():
+            endpoint.close()
+        self._endpoints = {}
         self._served.clear()
 
     async def answer(self, stun_address: str | None, device_candidates: list[str]) -> list[str]:
-        """一次打洞:交回自己的候选,并开始朝手机的候选发打洞包。口没开着回空的(手机就去走中转)。"""
-        endpoint = self._endpoint
-        if endpoint is None:
+        """一次打洞:交回自己的候选,并开始朝手机的候选发打洞包。口没开着回空的(手机就去走中转)。
+
+        自己的候选按「从外面最可能连得进来」排:STUN 问出的 IPv4 公网地址、公网 IPv6、局域网 IPv4。
+        手机的候选按地址族分给两个口,各从各的口发打洞包 —— 门是按「这个口 ↔ 那个地址」开的。
+        """
+        if not self._endpoints:
             return []
-        reflexive = await self._reflexive(endpoint, stun_address) if stun_address else None
-        port = endpoint.port
-        mine = ([reflexive] if reflexive else []) + [f"{ip}:{port}" for ip in await asyncio.to_thread(local_addresses)]
-        targets = [
-            parsed for candidate in device_candidates[:MAX_CANDIDATES]
-            if (parsed := parse_candidate(candidate)) is not None and _may_punch(parsed[0])
-        ]
+        v4 = self._endpoints.get(socket.AF_INET)
+        v6 = self._endpoints.get(socket.AF_INET6)
+        mine: list[str] = []
+        if v4 is not None and stun_address and (reflexive := await self._reflexive(v4, stun_address)):
+            mine.append(reflexive)
+        if v6 is not None:
+            mine += [format_candidate(ip, v6.port) for ip in await asyncio.to_thread(global_ipv6_addresses)]
+        if v4 is not None:
+            mine += [f"{ip}:{v4.port}" for ip in await asyncio.to_thread(local_addresses)]
+
+        targets: list[tuple[_Endpoint, tuple[str, int]]] = []
+        for candidate in device_candidates[:MAX_CANDIDATES]:
+            parsed = parse_candidate(candidate)
+            if parsed is None or not _may_punch(parsed[0]):
+                continue
+            endpoint = v6 if ":" in parsed[0] else v4
+            if endpoint is not None:
+                targets.append((endpoint, parsed))
         if targets:
-            self._keep(asyncio.create_task(self._punch(endpoint, targets)))
+            self._keep(asyncio.create_task(self._punch(targets)))
         return list(dict.fromkeys(mine))[:MAX_CANDIDATES]
 
     # ------------------------------------------------------------ 内部
 
-    async def _open(self) -> _Endpoint:
+    async def _open(self) -> dict[socket.AddressFamily, _Endpoint]:
+        """开 IPv4 口(配置的端口,被占了就让系统挑),再在同一个端口号上开 IPv6 口;开不了 IPv6 就只有 IPv4。"""
         configuration = QuicConfiguration(is_client=False, alpn_protocols=[ALPN], idle_timeout=IDLE_TIMEOUT_SECONDS)
         configuration.certificate, configuration.private_key = _self_signed()
         loop = asyncio.get_running_loop()
@@ -214,16 +260,22 @@ class PunchPort:
             return _Endpoint(configuration=configuration, on_stream=self._on_stream, on_stun=self._on_stun)
 
         try:
-            _transport, protocol = await loop.create_datagram_endpoint(
+            _transport, v4 = await loop.create_datagram_endpoint(
                 endpoint, local_addr=("0.0.0.0", settings.remote_punch_port))
         except OSError as error:
             logger.info("remote access: UDP port %d unavailable (%s), using a system-assigned port",
                         settings.remote_punch_port, error)
-            _transport, protocol = await loop.create_datagram_endpoint(endpoint, local_addr=("0.0.0.0", 0))
-        return protocol
+            _transport, v4 = await loop.create_datagram_endpoint(endpoint, local_addr=("0.0.0.0", 0))
+        endpoints: dict[socket.AddressFamily, _Endpoint] = {socket.AF_INET: v4}
+        try:
+            _transport, endpoints[socket.AF_INET6] = await loop.create_datagram_endpoint(
+                endpoint, sock=_ipv6_only_socket(v4.port))
+        except OSError as error:
+            logger.info("remote access: no IPv6 punch port (%s)", error)
+        return endpoints
 
     async def _reflexive(self, endpoint: _Endpoint, stun_address: str) -> str | None:
-        """从打洞口问一次 STUN:外面看到的这个口是哪个 `ip:端口`。问不到回 None(只报局域网地址)。"""
+        """从 IPv4 打洞口问一次 STUN:外面看到的这个口是哪个 `ip:端口`。问不到回 None(只报本机地址)。"""
         host, _, port = stun_address.rpartition(":")
         loop = asyncio.get_running_loop()
         try:
@@ -250,9 +302,9 @@ class PunchPort:
         if waiting is not None and not waiting.done():
             waiting.set_result(stun.mapped_address(datagram))
 
-    async def _punch(self, endpoint: _Endpoint, targets: list[tuple[str, int]]) -> None:
+    async def _punch(self, targets: list[tuple[_Endpoint, tuple[str, int]]]) -> None:
         for _ in range(round(PUNCH_SECONDS / PUNCH_INTERVAL_SECONDS)):
-            for target in targets:
+            for endpoint, target in targets:
                 endpoint.send_to(PUNCH_PACKET, target)
             await asyncio.sleep(PUNCH_INTERVAL_SECONDS)
 
@@ -276,6 +328,22 @@ class PunchPort:
     def _keep(self, task: asyncio.Task) -> None:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+
+
+def _ipv6_only_socket(port: int) -> socket.socket:
+    """只收 IPv6 的 UDP 口(`IPV6_V6ONLY`):和同端口号的 IPv4 口并排开,不抢它的包。端口被占就让系统挑。"""
+    sock = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+    try:
+        sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        try:
+            sock.bind(("::", port))
+        except OSError:
+            sock.bind(("::", 0))
+    except OSError:
+        sock.close()
+        raise
+    sock.setblocking(False)
+    return sock
 
 
 def _self_signed() -> tuple[x509.Certificate, ec.EllipticCurvePrivateKey]:

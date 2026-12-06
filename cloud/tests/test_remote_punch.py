@@ -90,14 +90,16 @@ def test_打洞__设备的候选递给主机__主机的候选带回给设备(pun
     with client.websocket_connect(api("/remote/host/control"), headers=_bearer(mac)) as control:
         with ThreadPoolExecutor(1) as pool:
             asked = pool.submit(client.post, api(f"/remote/punch/{host_id}"), headers=_bearer(phone),
-                                json={"candidates": ["198.51.100.4:60228", "not an address", "192.168.1.9:60228"]})
+                                json={"candidates": ["198.51.100.4:60228", "not an address", "[2409:8a28::7]:60228",
+                                                      "2409:8a28::7:60228", "192.168.1.9:60228"]})
             offer = control.receive_json()
             assert offer["type"] == "punch" and offer["device"]["name"] == "iPhone"
-            assert offer["candidates"] == ["198.51.100.4:60228", "192.168.1.9:60228"], "形状不对的候选丢掉"
-            control.send_json({"type": "punch", "session": offer["session"], "candidates": ["203.0.113.7:47615", "bad"]})
+            assert offer["candidates"] == ["198.51.100.4:60228", "[2409:8a28::7]:60228", "192.168.1.9:60228"], \
+                "形状不对的候选丢掉;IPv6 带方括号的留下,不带的分不清端口,丢掉"
+            control.send_json({"type": "punch", "session": offer["session"], "candidates": ["203.0.113.7:47615", "[2409:8a28::1]:47615", "bad"]})
             answer = asked.result(10)
     assert answer.status_code == 200, answer.text
-    assert answer.json() == {"candidates": ["203.0.113.7:47615"]}
+    assert answer.json() == {"candidates": ["203.0.113.7:47615", "[2409:8a28::1]:47615"]}
 
 
 def test_打洞__主机不在线_404__没按时答_504(punching, monkeypatch):

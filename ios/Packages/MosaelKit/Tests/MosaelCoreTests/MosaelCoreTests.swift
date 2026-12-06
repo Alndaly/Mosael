@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 @testable import MosaelCore
 
@@ -199,6 +200,15 @@ struct HolePunchTests {
         #expect(HolePunch.endpoint("203.0.113.7") == nil)
         #expect(HolePunch.endpoint(":47615") == nil)
         #expect(HolePunch.endpoint("203.0.113.7:99999") == nil)
+        guard case let .hostPort(.ipv6(ip), port)? = HolePunch.endpoint("[2409:8a28::7]:47615") else {
+            Issue.record("IPv6 候选带方括号,拆得出地址和端口"); return
+        }
+        #expect(ip == IPv6Address("2409:8a28::7") && port == 47615)
+        #expect(HolePunch.endpoint("2409:8a28::7:47615") == nil, "IPv6 不带方括号分不清哪段是端口,不认")
+        #expect(HolePunch.endpoint("[not-an-ip]:47615") == nil)
+        #expect(LocalAddresses.isGlobalUnicast(Data(IPv6Address("2409:8a28::7")!.rawValue)))
+        #expect(!LocalAddresses.isGlobalUnicast(Data(IPv6Address("fe80::1")!.rawValue)), "链路本地出不了这个网")
+        #expect(!LocalAddresses.isGlobalUnicast(Data(IPv6Address("fd7a:115c:a1e0::1")!.rawValue)), "ULA(tailnet)出不了这个网")
     }
 
     /// 记下被关掉没有的假管子。

@@ -43,7 +43,7 @@ from app.domain.remote_access import host as remote_host
 from app.domain.remote_access import pairing, seal
 from app.domain.remote_access import runtime as runtime_module
 from app.domain.remote_access.frames import MAX_PAYLOAD, Frame, FrameType, json_frame
-from app.domain.remote_access.punch import ALPN, PUNCH_PACKET
+from app.domain.remote_access.punch import ALPN, PUNCH_PACKET, format_candidate, parse_candidate
 from app.main import app
 from tests.util import free_port, fresh_client, until
 
@@ -609,8 +609,8 @@ def _remote_sessions() -> int:
 class QuicPhone:
     """经 QUIC 连打洞口的手机:一条双向流,`[长度 2 字节][Noise 消息]`;长度 0 后跟 2 字节关闭码。"""
 
-    def __init__(self, world: World, keys: KeyPair) -> None:
-        self.world, self.keys = world, keys
+    def __init__(self, world: World, keys: KeyPair, *, host: str = "127.0.0.1") -> None:
+        self.world, self.keys, self.host = world, keys, host
         self.closed_with: int | None = None
 
     def host_public(self) -> bytes:
@@ -631,7 +631,7 @@ class QuicPhone:
         """连上、握手。被拒回关闭码;握成了回 None。"""
         async def go():
             configuration = QuicConfiguration(is_client=True, alpn_protocols=[ALPN], verify_mode=ssl.CERT_NONE)
-            self._client = quic_connect("127.0.0.1", self.world.punch_port, configuration=configuration)
+            self._client = quic_connect(self.host, self.world.punch_port, configuration=configuration)
             self.protocol = await self._client.__aenter__()
             self.reader, self.writer = await self.protocol.create_stream()
             initiator = Initiator(self.keys, self.host_public())
@@ -704,6 +704,58 @@ def test_打洞__控制通道上收到_punch_就交回候选__并朝手机的候
         assert until(lambda: PUNCH_PACKET in phone.received, timeout=5), "主机朝手机的候选发打洞包"
     finally:
         transport.close()
+
+
+def test_打洞__IPv6_的候选从_IPv6_口发打洞包__IPv4_的照旧(world) -> None:
+    """两个地址族各一个口:手机报来的 `[ip]:端口` 从 IPv6 口打过去,`ip:端口` 从 IPv4 口。门是按「这个口 ↔ 那个地址」开的。"""
+    state, _client = world
+
+    class Phone(asyncio.DatagramProtocol):
+        def __init__(self) -> None:
+            self.received: list[tuple[bytes, int]] = []
+
+        def datagram_received(self, data: bytes, addr) -> None:
+            self.received.append((data, addr[1]))
+
+    async def phone_sockets():
+        v6 = await state.loop.create_datagram_endpoint(Phone, local_addr=("::1", 0))
+        v4 = await state.loop.create_datagram_endpoint(Phone, local_addr=("127.0.0.1", 0))
+        return v6, v4
+
+    (v6_transport, v6_phone), (v4_transport, v4_phone) = state.run(phone_sockets())
+    try:
+        state.run(state.cloud.control.send(json.dumps({
+            "type": "punch", "session": "p6", "device": {"name": "phone"},
+            "candidates": ["[::1]:%d" % v6_transport.get_extra_info("sockname")[1],
+                           "127.0.0.1:%d" % v4_transport.get_extra_info("sockname")[1]],
+        })))
+        assert until(lambda: (PUNCH_PACKET, state.punch_port) in v6_phone.received, timeout=5), \
+            "IPv6 的候选从同端口号的 IPv6 口打过去"
+        assert until(lambda: (PUNCH_PACKET, state.punch_port) in v4_phone.received, timeout=5)
+    finally:
+        v6_transport.close()
+        v4_transport.close()
+
+
+def test_打洞口__经_IPv6_也能进来握手(world) -> None:
+    state, _client = world
+    keys = KeyPair.generate()
+    _approve(state, keys)
+    phone = QuicPhone(state, keys, host="::1")
+    try:
+        assert phone.connect() is None
+        assert phone.request("GET", "/api/auth/me")[0] == 200
+    finally:
+        phone.close()
+
+
+def test_候选地址__IPv6_带方括号__两种写法来回一致() -> None:
+    assert parse_candidate("[2409:8a28::1]:47615") == ("2409:8a28::1", 47615)
+    assert parse_candidate("203.0.113.7:47615") == ("203.0.113.7", 47615)
+    assert format_candidate("2409:8a28::1", 47615) == "[2409:8a28::1]:47615"
+    assert format_candidate("203.0.113.7", 47615) == "203.0.113.7:47615"
+    assert parse_candidate("[::]:47615") is None and parse_candidate("[2409::1]:0") is None
+    assert parse_candidate("2409::1") is None, "没写端口(最后一段被当成端口)不能混过去"
 
 
 def test_打洞口__认得的公钥经_QUIC_进来调_API__撤销就带_4410_断开(world) -> None:
