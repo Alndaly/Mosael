@@ -382,6 +382,40 @@ def _migrate_openai_speech_moves_to_realtime() -> None:
         db.commit()
 
 
+def _migrate_document_parse_results_name_their_source() -> None:
+    """文档解析任务的结果:`asset_id` 改名 `source_asset_id`;发给智能体的回执不再把原件算成产出。
+
+    那是被解析的原件，而任务结果里的 `asset_id` 读作「做出来的」—— 用户自己传的文档因此挂进了任务中心的「结果」、
+    智能体回答下面的结果区。回执(`agent_messages.role = job_receipt`)的 `payload.asset_ids` 是同一件事，
+    解析任务的那几条改成空表。规则抄一份在这里：迁移不跟着领域代码变。已经是新形状的不动，重跑什么都不做。
+    """
+    tables = set(inspect(engine).get_table_names())
+    if "jobs" not in tables:
+        return
+    with engine.begin() as conn:
+        parses = conn.execute(text("SELECT id, result FROM jobs WHERE kind = 'document_parse'")).fetchall()
+        for row in parses:
+            result = json.loads(row.result) if isinstance(row.result, str) else (row.result or {})
+            if not isinstance(result, dict) or "asset_id" not in result:
+                continue
+            source = result.pop("asset_id")
+            conn.execute(
+                text("UPDATE jobs SET result = :result WHERE id = :id"),
+                {"result": json.dumps({"source_asset_id": source, **result}, ensure_ascii=False), "id": row.id},
+            )
+        if "agent_messages" not in tables:
+            return
+        parse_ids = {row.id for row in parses}
+        for row in conn.execute(text("SELECT id, payload FROM agent_messages WHERE role = 'job_receipt'")).fetchall():
+            payload = json.loads(row.payload) if isinstance(row.payload, str) else (row.payload or {})
+            if not isinstance(payload, dict) or str(payload.get("job_id") or "") not in parse_ids or not payload.get("asset_ids"):
+                continue
+            conn.execute(
+                text("UPDATE agent_messages SET payload = :payload WHERE id = :id"),
+                {"payload": json.dumps({**payload, "asset_ids": []}, ensure_ascii=False), "id": row.id},
+            )
+
+
 def _drop_venvs_built_on_another_python() -> None:
     """托管 venv 是用另一个次版本的解释器建的,就删掉,让引擎回到「未安装」。
 
@@ -1496,6 +1530,8 @@ def migration_plan() -> MigrationPlan:
             _migrate_google_veo_becomes_gemini_omni,
             # 2026-12:OpenAI 念字的旧模型停服,改走 Realtime(模型行、音色选择一起改)。
             _migrate_openai_speech_moves_to_realtime,
+            # 2026-12:文档解析的原件不算它的产出(任务结果与智能体回执)。
+            _migrate_document_parse_results_name_their_source,
         ),
         *_recurring(
             MigrationPhase.AFTER_SCHEMA,

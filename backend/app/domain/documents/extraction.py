@@ -173,7 +173,10 @@ def _body(job_id: str, extraction_id: str, builtin: bool) -> None:
                 shutil.rmtree(target, ignore_errors=True)
                 return
             raise
-        result = {"asset_id": asset.id, "extraction_id": extraction.id, "sections": extraction.sections}
+        #: 解析没有做出新素材,读的是原件:记成 `source_asset_id`,不是 `asset_id`。任务结果里的 `asset_id` 读作
+        #: 「这个任务做出来的」(任务中心的「结果」、智能体回答下面的结果区、回执都按它认),写成它的话,
+        #: 用户自己传的那份文档就被当成解析的产出挂在结果里。
+        result = {"source_asset_id": asset.id, "extraction_id": extraction.id, "sections": extraction.sections}
         if finish_job(db, job, status="succeeded", progress=1.0, result=result):
             say(job, "jobMsg_documentParseDone")
             emit_job_event(db, job.id, "job.succeeded", dict(result))

@@ -1,5 +1,5 @@
 {
-  "version": 59,
+  "version": 60,
   "steps": [
     "migrate-agent-history-drops-dsml-markup",
     "migrate-agent-questions-feishu-message-id",
@@ -13,6 +13,7 @@
     "migrate-character-voices-become-voice-refs",
     "migrate-clip-filter-becomes-look",
     "migrate-cloud-login-keeps-a-device-token",
+    "migrate-document-parse-results-name-their-source",
     "migrate-dub-lines-use-the-voice-ref-identity",
     "migrate-google-veo-becomes-gemini-omni",
     "migrate-jobs-list-recent-index",
