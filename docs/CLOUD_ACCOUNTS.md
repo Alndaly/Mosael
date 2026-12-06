@@ -352,6 +352,26 @@ uv run python -m cloud.cli admin-revoke --email someone@example.com
 不能撤销最后一名管理员。注册、`PUT /me` 和 OAuth 都不会写 `role`。管理端网页在 `/<locale>/admin`，按概览、账号、模型、上游供应商、通道、套餐、封禁 IP、运营、审计分区；未登录或非管理员直接 404。
 
 
+### 账号类型(测试账号)
+
+`cloud_users.account_kind` 是 `standard` / `test`(迁移 0036,已有账号一律 `standard`)。它和 `role`、`official`
+是三个独立事实,代码在 `cloud/src/cloud/domain/account_kinds.py`。
+
+- `standard`:真实用户。注册、短信、第三方登录建出来的账号一律是它,这些入口都**不读也不写**这个字段;
+- `test`:交给 App Store 审核员、演示用的专用账号。能登录、能连自己的电脑、能用积分生成;
+  **不能**在社区发布或评论(`403 test_account_cannot_post`),**不能**下单付款(`403 test_account_cannot_pay`),
+  需要积分由管理员赠送。官方账号不能设成测试账号(`409 official_cannot_be_test`)。
+
+建一个审核账号:
+
+```bash
+uv run python -m cloud.cli account-create --email appreview@example.com --kind test --display-name "App Review"
+```
+
+建出来的账号邮箱已验证、**没有密码**。密码由管理员在管理台「账号 → 重置密码」生成临时密码,
+交给审核方(例如填进 App Store Connect 的 TestFlight「Beta 版 App 审核信息」),不进仓库、不进命令行参数。
+管理台账号列表里测试账号带「测试账号」徽章,详情里可以切换类型;每次切换记审计 `user.account_kind`。
+
 #### 管理端接口
 
 管理端统一在 `/api/cloud/v1/admin/*`，只接受浏览器会话 + `role=admin`，不接受桌面设备令牌。
@@ -368,6 +388,7 @@ uv run python -m cloud.cli admin-revoke --email someone@example.com
 | PATCH | `/admin/users/{id}` | 修改公开昵称 / 短名 |
 | DELETE | `/admin/users/{id}` | 删除账号；禁止删除自己、官方账号和最后一名管理员 |
 | POST | `/admin/users/{id}/role` | `member` / `admin`；不能撤销最后一名管理员 |
+| POST | `/admin/users/{id}/account-kind` | `standard` / `test`；官方账号不能设成 `test` |
 | POST | `/admin/users/{id}/credits` | 赠送积分 |
 | POST | `/admin/users/{id}/credits/adjust` | 增减积分；正数带有效期，负数从可用批次扣减，不能扣成负余额 |
 | POST | `/admin/users/{id}/ban` / `unban` | 封禁 / 解封账号；封禁时撤销全部会话和设备令牌 |

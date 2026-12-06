@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 #: 迁移链的最新一条。加了迁移只改这一处。
-HEAD = "0035"
+HEAD = "0036"
 
 
 def _url(path: Path) -> str:
@@ -627,3 +627,19 @@ def test_0035_drops_alert_tokens_without_a_seal_key_and_keeps_activity_tokens(tm
     upgrade_database(_url(path), "0035")
     with sqlite3.connect(path) as connection:
         assert connection.execute("SELECT purpose, seal_key FROM cloud_push_tokens").fetchall() == [("activity", "")]
+
+
+def test_0036_gives_existing_users_the_standard_kind_and_checks_the_values(tmp_path):
+    from cloud.schema import upgrade_database
+
+    path = tmp_path / "cloud.db"
+    upgrade_database(_url(path), "0035")
+    with sqlite3.connect(path) as connection:
+        connection.execute("INSERT INTO cloud_users (id, email, password_hash, created_at) "
+                           "VALUES ('u1', 'a@b.c', '', '2026-12-06 00:00:00')")
+        connection.commit()
+    upgrade_database(_url(path), "0036")
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("SELECT account_kind FROM cloud_users").fetchall() == [("standard",)]
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute("UPDATE cloud_users SET account_kind = 'vip'")

@@ -508,6 +508,8 @@ export type AdminUser = {
   display_name: string | null;
   role: "member" | "admin";
   official: boolean;
+  /** `test` 是审核 / 演示用的专用账号:能登录使用，不能在社区发布、评论，不能下单。 */
+  account_kind: "standard" | "test";
   banned: boolean;
   ban_reason: string;
   has_password: boolean;
@@ -724,6 +726,11 @@ export const cloudAdmin = {
     request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/role`, {
       method: "POST",
       body: JSON.stringify({ role }),
+    }),
+  setAccountKind: (id: string, accountKind: AdminUser["account_kind"]) =>
+    request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/account-kind`, {
+      method: "POST",
+      body: JSON.stringify({ account_kind: accountKind }),
     }),
   gift: (id: string, credits: number, days: number, note: string) =>
     request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/credits`, {

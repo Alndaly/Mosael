@@ -13,6 +13,9 @@
         --base-url https://api.deepseek.com/v1 --upstream-model deepseek-chat --priority 0
     uv run python -m cloud.cli channel-list
     uv run python -m cloud.cli balance --email a@b.com
+    uv run python -m cloud.cli account-create --email review@x.com --kind test --display-name "App Review"
+                                                                            建专用测试账号(无密码;密码由管理员在管理台「重置密码」生成)
+    uv run python -m cloud.cli account-kind --email a@b.com --kind standard 改账号类型
 
 **上游 Key 不走命令行参数**(会进 shell 历史和进程列表):从 `CLOUD_UPSTREAM_KEY` 读,没有就在终端里问。
 """
@@ -28,7 +31,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cloud.config import CloudConfig
-from cloud.domain import roles, catalog, credits
+from cloud.errors import CloudError
+from cloud.domain import account_kinds, roles, catalog, credits
 from cloud.domain.channel_keys import new_channel_key
 from cloud.domain.totp import new_fernet_key
 from cloud.payments.base import cents_from_yuan, yuan
@@ -124,6 +128,19 @@ def register(commands: argparse._SubParsersAction) -> None:
 
     admin_list = commands.add_parser("admin-list", help="列出 MosaelCloud 管理员")
     admin_list.set_defaults(relay=_admin_list)
+
+    account_create = commands.add_parser(
+        "account-create", help="建一个账号(邮箱已验证、无密码);审核 / 演示用的专用账号带 --kind test"
+    )
+    account_create.add_argument("--email", required=True)
+    account_create.add_argument("--kind", choices=account_kinds.ACCOUNT_KINDS, default=account_kinds.STANDARD)
+    account_create.add_argument("--display-name")
+    account_create.set_defaults(relay=_account_create)
+
+    account_kind = commands.add_parser("account-kind", help="改账号类型:standard(真实用户)/ test(测试账号)")
+    account_kind.add_argument("--email", required=True)
+    account_kind.add_argument("--kind", choices=account_kinds.ACCOUNT_KINDS, required=True)
+    account_kind.set_defaults(relay=_account_kind)
 
     balance = commands.add_parser("balance", help="看一个账号此刻的积分")
     balance.add_argument("--email", required=True)
@@ -284,6 +301,34 @@ def _channel_list(_args, _config: CloudConfig, db: Session) -> str:
         f"{'  ' + channel.note if channel.note else ''}"
         for channel, provider in rows
     )
+
+
+def _account_create(args, _config: CloudConfig, db: Session) -> str:
+    email = args.email.strip().lower()
+    if db.scalar(select(CloudUser.id).where(CloudUser.email == email)) is not None:
+        raise AdminError(f"{email} 已经有账号;要改类型用 account-kind")
+    user = CloudUser(
+        email=email,
+        password_hash=None,
+        email_verified_at=now(),
+        display_name=args.display_name,
+        account_kind=args.kind,
+    )
+    db.add(user)
+    db.flush()
+    return (
+        f"已建账号 {email}(类型 {args.kind},id {user.id})。还没有密码:"
+        "在管理台「用户 → 重置密码」生成一个,或让本人用邮箱验证码登录。"
+    )
+
+
+def _account_kind(args, _config: CloudConfig, db: Session) -> str:
+    user = _user(db, args.email)
+    try:
+        changed = account_kinds.set_kind(user, args.kind)
+    except CloudError as exc:
+        raise AdminError("官方账号不能设成测试账号") from exc
+    return f"{user.email} {'已改为' if changed else '本来就是'} {args.kind}"
 
 
 def _admin_grant(args, _config: CloudConfig, db: Session) -> str:

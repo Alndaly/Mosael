@@ -87,9 +87,15 @@ class CloudUser(Base):
     official: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    #: 账号类型(`cloud.domain.account_kinds`):`standard` 是真实用户;`test` 是给审核 / 演示用的专用账号,
+    #: 不能往社区发内容、不能下单付款。**只由 CLI / 管理端设置**,注册、第三方登录、`PUT /me` 都不读这个字段。
+    account_kind: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="standard", server_default="standard"
+    )
 
     __table_args__ = (
         CheckConstraint("role IN ('member', 'admin')", name="ck_cloud_users_role"),
+        CheckConstraint("account_kind IN ('standard', 'test')", name="ck_cloud_users_account_kind"),
     )
 
 

@@ -16,7 +16,7 @@ from sqlalchemy import and_, delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from cloud.domain import notifications
+from cloud.domain import account_kinds, notifications
 from cloud.domain.identity import ensure_identity, public_user
 from cloud.errors import CloudError
 from cloud.models import (
@@ -117,6 +117,7 @@ def create_share(
     `slug` 只有种子命令用(`cloud.official`):它让"官方 bundle 里的这一条"有一个稳定去重键。
     HTTP 入口不传它,所以用户分享的这一列永远是 NULL。
     """
+    account_kinds.ensure_may_post_publicly(user)
     ensure_identity(user)
     if kind not in SHARE_KINDS:
         raise CloudError(422, "invalid_kind", allowed=" / ".join(SHARE_KINDS))
@@ -455,6 +456,7 @@ def _toggle(db: Session, model, share_id: str, user_id: str, *, wanted: bool) ->
 
 def add_comment(db: Session, user: CloudUser, share_id: str, body: str) -> dict[str, object]:
     """评论。需要 session + display_name;空评论 422;**存原文**,不做 HTML / markdown 处理。"""
+    account_kinds.ensure_may_post_publicly(user)
     ensure_identity(user)
     share = require_listed_share(db, share_id)
     if not body.strip():

@@ -28,6 +28,7 @@ from cloud.api.admin_schemas import (
     UserPatch,
     ProviderPatch,
     RoleIn,
+    AccountKindIn,
     SubscribeIn,
 )
 from cloud.api.deps import CurrentAdmin, CurrentConfig, DbSession
@@ -124,6 +125,17 @@ def admin_delete_user(user_id: str, request: Request, actor: CurrentAdmin, db: D
 def admin_user_role(user_id: str, body: RoleIn, actor: CurrentAdmin, db: DbSession) -> dict[str, object]:
     user = admin_console.set_role(db, user_id, body.role)
     audit.record(db, actor=actor, action="user.role", target_type="user", target_id=user_id, detail={"role": body.role})
+    db.commit()
+    return {"user": user}
+
+
+@router.post("/admin/users/{user_id}/account-kind")
+def admin_user_account_kind(
+    user_id: str, body: AccountKindIn, actor: CurrentAdmin, db: DbSession
+) -> dict[str, object]:
+    user = admin_console.set_account_kind(db, user_id, body.account_kind)
+    audit.record(db, actor=actor, action="user.account_kind", target_type="user", target_id=user_id,
+                 detail={"account_kind": body.account_kind})
     db.commit()
     return {"user": user}
 

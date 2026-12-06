@@ -14,7 +14,7 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from cloud.config import CloudConfig
-from cloud.domain import catalog, credits
+from cloud.domain import account_kinds, catalog, credits
 from cloud.domain.identity import set_identity
 from cloud.domain import roles as role_admin
 from cloud.domain import orders as order_domain
@@ -169,6 +169,7 @@ def _user_view(db: Session, user: CloudUser, at: datetime) -> dict[str, object]:
         "display_name": user.display_name,
         "role": user.role,
         "official": user.official,
+        "account_kind": user.account_kind,
         "banned": user.banned_at is not None,
         "ban_reason": user.ban_reason,
         "has_password": bool(user.password_hash),
@@ -278,6 +279,14 @@ def set_role(db: Session, user_id: str, role: str) -> dict[str, object]:
             role_admin.revoke(db, user)
         except role_admin.RoleError as exc:
             raise CloudError(409, "last_admin") from exc
+    return _user_view(db, user, now())
+
+
+def set_account_kind(db: Session, user_id: str, kind: account_kinds.AccountKind) -> dict[str, object]:
+    user = db.get(CloudUser, user_id)
+    if user is None:
+        raise CloudError(404, "user_not_found")
+    account_kinds.set_kind(user, kind)
     return _user_view(db, user, now())
 
 

@@ -209,6 +209,7 @@ function auditTargetLabel(target: string, copy: Messages["admin"]): string {
 function auditActionLabel(action: string, copy: Messages["admin"]): string {
   const labels: Record<string, string> = {
     "user.role": copy.auditUserRole,
+    "user.account_kind": copy.auditUserAccountKind,
     "user.update": copy.auditUserUpdate,
     "user.delete": copy.auditUserDelete,
     "user.reset_password": copy.auditUserResetPassword,
@@ -579,7 +580,7 @@ function UsersPanel({ copy, locale, users, plans, onChanged, onFailure }: {
               {visible.map((user) => (
                 <TableRow key={user.id}>
                   <TableCell><strong className="block font-medium">{user.display_name || user.handle || user.email || user.phone}</strong><span className="text-xs text-muted-foreground">{user.email || user.phone}</span></TableCell>
-                  <TableCell><Badge variant={user.role === "admin" ? "default" : "secondary"}>{roleLabel(user.role, copy)}</Badge>{user.official && <Badge variant="outline" className="ml-1">{copy.official}</Badge>}{user.banned && <Badge variant="destructive" className="ml-1">{copy.banned}</Badge>}</TableCell>
+                  <TableCell><Badge variant={user.role === "admin" ? "default" : "secondary"}>{roleLabel(user.role, copy)}</Badge>{user.official && <Badge variant="outline" className="ml-1">{copy.official}</Badge>}{user.account_kind === "test" && <Badge variant="outline" className="ml-1">{copy.testAccount}</Badge>}{user.banned && <Badge variant="destructive" className="ml-1">{copy.banned}</Badge>}</TableCell>
                   <TableCell>{user.credits}</TableCell>
                   <TableCell>{user.subscription?.name || "—"}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">{date(user.created_at, locale)}</TableCell>
@@ -680,6 +681,11 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
     try { update((await cloudAdmin.setRole(current.id, current.role === "admin" ? "member" : "admin")).user); }
     catch (failure) { onFailure(failure); } finally { setBusy(""); }
   };
+  const accountKind = async () => {
+    setBusy("account-kind");
+    try { update((await cloudAdmin.setAccountKind(current.id, current.account_kind === "test" ? "standard" : "test")).user); }
+    catch (failure) { onFailure(failure); } finally { setBusy(""); }
+  };
   const reset = async () => {
     setBusy("reset");
     try { setTemporary((await cloudAdmin.resetPassword(current.id)).temporary_password); }
@@ -718,7 +724,7 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
       <ADialogContent className="w-[min(40rem,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>{current.display_name || current.handle || current.email || current.phone}</DialogTitle>
-          <DialogDescription>{current.email || current.phone || current.id} · {roleLabel(current.role, copy)} · {copy.credits} {current.credits}</DialogDescription>
+          <DialogDescription>{current.email || current.phone || current.id} · {roleLabel(current.role, copy)}{current.account_kind === "test" ? ` · ${copy.testAccount}` : ""} · {copy.credits} {current.credits}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-5">
           <div className="grid gap-3 border-t border-border pt-4">
@@ -744,6 +750,7 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
           </div>
           <div className="flex flex-wrap gap-2">
             <AButton variant="outline" onClick={() => void role()} loading={busy === "role"} disabled={Boolean(busy)}>{current.role === "admin" ? copy.removeAdmin : copy.makeAdmin}</AButton>
+            {!current.official && <AButton variant="outline" onClick={() => void accountKind()} loading={busy === "account-kind"} disabled={Boolean(busy)}>{current.account_kind === "test" ? copy.makeStandardAccount : copy.makeTestAccount}</AButton>}
             <AButton variant="outline" onClick={() => void reset()} loading={busy === "reset"} disabled={Boolean(busy)}>{copy.resetPassword}</AButton>
           </div>
           {temporary && (

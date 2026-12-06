@@ -324,6 +324,18 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "The official account cannot be suspended.",
         "zh": "官方账号不能封禁。",
     },
+    "official_cannot_be_test": {
+        "en": "The official account cannot be marked as a test account.",
+        "zh": "官方账号不能设成测试账号。",
+    },
+    "test_account_cannot_post": {
+        "en": "Test accounts cannot publish to the community or leave comments.",
+        "zh": "测试账号不能在社区发布内容或评论。",
+    },
+    "test_account_cannot_pay": {
+        "en": "Test accounts cannot place orders. Ask an administrator to grant credits instead.",
+        "zh": "测试账号不能下单付款，需要积分请让管理员赠送。",
+    },
     "official_account": {
         "en": "The official account cannot be deleted.",
         "zh": "官方账号不能删除。",

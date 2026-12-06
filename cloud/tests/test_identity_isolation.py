@@ -74,6 +74,7 @@ def test_cloud_has_its_own_tables_and_no_local_identity_columns(tmp_path):
             "handle",
             "avatar_seed",
             "official",
+            "account_kind",
             "banned_at",
             "ban_reason",
         }

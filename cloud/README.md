@@ -332,6 +332,9 @@ uv run python -m cloud.cli mfa-key                         # 生成 CLOUD_MFA_KE
 uv run python -m cloud.cli admin-grant --email a@b.com     # 把已有账号设为 MosaelCloud 管理员
 uv run python -m cloud.cli admin-list                      # 列出管理员
 uv run python -m cloud.cli admin-revoke --email a@b.com    # 撤销(不能撤掉最后一名)
+uv run python -m cloud.cli account-create --email review@x.com --kind test --display-name "App Review"
+                                                           # 建审核 / 演示用的专用测试账号(无密码,见 docs/CLOUD_ACCOUNTS.md)
+uv run python -m cloud.cli account-kind --email a@b.com --kind standard  # 改账号类型
 uv run python -m cloud.cli plan-set --slug pro --name Pro --period year --monthly-credits 20000 --credit-ttl-days 60
 uv run python -m cloud.cli subscribe --email a@b.com --plan pro
 uv run python -m cloud.cli model-set --label "DeepSeek V3" --max-output-tokens 8000  # 模型 ID 由系统生成

@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cloud.domain import credits
+from cloud.domain import account_kinds, credits
 from cloud.errors import CloudError
 from cloud.models import CloudOrder, CloudPlan, CloudSubscription, CloudUser
 from cloud.payments.base import ChannelUnavailable, PaidNotice, PaymentChannel
@@ -77,6 +77,7 @@ def create_order(
     at: datetime,
 ) -> CloudOrder:
     """下一笔单并向渠道要二维码。渠道没开(`channel` 为空)或渠道一时不可用都说清楚;下单失败不留半截订单(调用方回滚)。"""
+    account_kinds.ensure_may_pay(user)
     plan = db.scalar(select(CloudPlan).where(CloudPlan.slug == plan_slug, CloudPlan.deleted_at.is_(None)))
     if plan is None or not plan.on_sale or plan.price_cents is None:
         raise CloudError(404, "plan_not_for_sale")

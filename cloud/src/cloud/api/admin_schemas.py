@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from cloud.domain.account_kinds import AccountKind
+
 RoleName = Literal["member", "admin"]
 
 
@@ -34,6 +36,10 @@ class UserPatch(BaseModel):
 
 class RoleIn(BaseModel):
     role: RoleName
+
+
+class AccountKindIn(BaseModel):
+    account_kind: AccountKind
 
 
 class GiftIn(BaseModel):
