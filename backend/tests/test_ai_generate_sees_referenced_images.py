@@ -26,7 +26,7 @@ from app.domain.workflows.revisions import attest_current_revision
 from tests.util import fresh_client, insert_asset, user_id
 
 #: 收参考图的图像模型(内置目录:火山 Seedream 4,`source_limits.reference_image = 14`)。
-SEEDREAM = {"provider": "bytedance", "model": "doubao-seedream-4-0-250828", "kind": "image"}
+SEEDREAM = {"provider": "bytedance", "model": "doubao-seedream-5-5-261028", "kind": "image"}
 #: 图生视频:收**首帧**、不收参考图(参数面里根本没有 `reference_image`)。能力闸那两条用它。
 WAN_I2V = {"provider": "alibaba", "model": "wan2.7-i2v", "kind": "video"}
 #: 纯文生图:参考图、首帧都不收。

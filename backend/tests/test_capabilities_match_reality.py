@@ -86,60 +86,48 @@ class TestSeedance官方文档:
         # 文档原话:「可选值:16:9、4:3、1:1、3:4、9:16、21:9、adaptive」
         assert set(video.ARK_VIDEO_RATIOS) == {"16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"}
 
-    def test_默认宽高比分模型(self) -> None:
-        """文档:2.0 系列 / 1.5 pro 默认 adaptive;1.0 pro 与 fast 文生视频默认 16:9。"""
+    def test_默认宽高比是_adaptive(self) -> None:
+        """文档:2.5 / 2.0 系列默认 adaptive。"""
         assert video.SEEDANCE_2_VIDEO_CAPABILITIES["default_aspect_ratio"] == "adaptive"
-        assert video.SEEDANCE_15_VIDEO_CAPABILITIES["default_aspect_ratio"] == "adaptive"
-        assert video.SEEDANCE_1_VIDEO_CAPABILITIES["default_aspect_ratio"] == "16:9"
+        assert video.SEEDANCE_25_VIDEO_CAPABILITIES["default_aspect_ratio"] == "adaptive"
 
     def test_fast与mini的分辨率只到720p(self) -> None:
         assert video.SEEDANCE_2_SMALL_VIDEO_CAPABILITIES["resolutions"] == ["480p", "720p"]
         assert "4k" in video.SEEDANCE_2_VIDEO_CAPABILITIES["resolutions"]
 
-    def test_15pro的时长下限是4不是2(self) -> None:
-        assert video.SEEDANCE_15_VIDEO_CAPABILITIES["min_duration_seconds"] == 4
-        assert video.SEEDANCE_1_VIDEO_CAPABILITIES["min_duration_seconds"] == 2
+    def test_25的上限和时长比20宽_参考音频能单独给(self) -> None:
+        """文档(2026-12-06 查):2.5 参考图 / 视频 / 音频 30 / 10 / 10、时长 4–30 秒,参考音频可单独给。"""
+        cap = video.SEEDANCE_25_VIDEO_CAPABILITIES
+        assert cap["source_limits"]["reference_image"] == 30
+        assert cap["source_limits"]["reference_video"] == 10
+        assert cap["source_limits"]["reference_audio"] == 10
+        assert (cap["min_duration_seconds"], cap["max_duration_seconds"]) == (4, 30)
+        assert "requires_companion" not in cap
 
-    def test_seed与固定摄像头只挂在1x那一族(self) -> None:
-        """文档的支持名单:seed 与 camera_fixed 都是「1.5 pro / 1.0 pro / 1.0 pro fast」,
-        2.0 系列不在其中。挂错族的话,2.0 上会多出两个发过去没人认的字段。"""
-        for key in ("seed", "camera_fixed"):
-            assert key in video.SEEDANCE_1_VIDEO_CAPABILITIES["parameter_keys"]
-            assert key not in video.SEEDANCE_2_VIDEO_CAPABILITIES["parameter_keys"]
+    def test_2x_不挂_seed_与固定摄像头(self) -> None:
+        """seed 与 camera_fixed 只有已关停的 1.x 认;挂上的话，发过去没人认。"""
+        for cap in (video.SEEDANCE_2_VIDEO_CAPABILITIES, video.SEEDANCE_25_VIDEO_CAPABILITIES):
+            assert "seed" not in cap["parameter_keys"]
+            assert "camera_fixed" not in cap["parameter_keys"]
 
 
-class Test通义图像:
-    """核查日期 2026-08-27,qwen-image。接口原话:`Size 1*1 is out of range [512*512, 2048*2048]`。
-
-    声明的五个档**逐个跑过,全都成功**。真实范围比这宽(区间内任意尺寸),留五个常用档
-    是有意的保守 —— 不是错。
+class TestSeedream5:
+    """约束是**总像素数,不是固定档**:下限 921600(2026-08-27 在 4.0 上核过的接口原话
+    `image size must be at least 921600 pixels`,5.x 文档沿用同一下限);上限 5.0 是 4624220、5.5 是 8294400。
     """
 
-    def test_声明的档都在接口允许的范围内(self) -> None:
-        for size in image.QWEN_TEXT_IMAGE_CAPABILITIES["sizes"]:
-            width, height = (int(part) for part in size.replace("*", "x").split("x"))
-            assert 512 <= width <= 2048, f"{size} 的宽超出 [512, 2048]"
-            assert 512 <= height <= 2048, f"{size} 的高超出 [512, 2048]"
-
-
-class TestSeedream4:
-    """核查日期 2026-08-27。接口原话:`image size must be at least 921600 pixels`。
-
-    真机逐个跑过:1280x720 / 960x960 / 1024x1024 / 2048x2048 / 2560x1440 / 4096x4096 全部通过。
-    **约束是总像素数,不是固定档** —— 原注释推断"故不提供 1024 档"是错的(1024x1024 是
-    1048576 像素,高于下限)。
-    """
-
-    def test_每个档都过得了像素下限(self) -> None:
-        cap = image.SEEDREAM_4_IMAGE_CAPABILITIES
+    def test_每个档都在像素上下限之间(self) -> None:
+        cap = image.SEEDREAM_5_IMAGE_CAPABILITIES
         low = cap["min_size_pixels"]
         for size in cap["sizes"]:
             width, height = (int(part) for part in size.split("x"))
-            assert width * height >= low, f"{size} 只有 {width * height} 像素,低于下限 {low}"
+            assert low <= width * height <= 4_624_220, f"{size} 是 {width * height} 像素"
+
+    def test_参考图上限是_10(self) -> None:
+        assert image.SEEDREAM_5_IMAGE_CAPABILITIES["source_limits"]["reference_image"] == 10
 
     def test_常用横屏档在表里(self) -> None:
-        """1280x720 此前不在表里,而它正好是下限、也是最常用的横屏尺寸。"""
-        assert "1280x720" in image.SEEDREAM_4_IMAGE_CAPABILITIES["sizes"]
+        assert "1280x720" in image.SEEDREAM_5_IMAGE_CAPABILITIES["sizes"]
 
 
 class TestOpenAI图像:
@@ -246,25 +234,6 @@ class Test参考素材的份数上限:
         """接口原话:`reference_audio cannot be the only reference input`。"""
         companions = video.SEEDANCE_2_VIDEO_CAPABILITIES["requires_companion"]["reference_audio"]
         assert set(companions) == {"reference_image", "reference_video"}
-
-
-class TestSeedance1:
-    """核查日期 2026-08-27,方舟 doubao-seedance-1-0-pro-250528。接口原话:
-    `duration ... must be greater than or equal to 2` / `must be less than or equal to 12`
-    2/3/5/10/12 秒的任务都跑到了 succeeded;`2k` 被拒。
-    """
-
-    def test_时长是_2_到_12_的区间_不是两个档(self) -> None:
-        assert video.SEEDANCE_1_VIDEO_CAPABILITIES["duration_seconds"] == []
-        assert video.SEEDANCE_1_VIDEO_CAPABILITIES["min_duration_seconds"] == 2
-        assert video.SEEDANCE_1_VIDEO_CAPABILITIES["max_duration_seconds"] == 12
-
-    def test_它在方舟上_不在_LAS(self) -> None:
-        """拿方舟密钥打 LAS 一律 401 —— 那条路从来没通过,而设置里只让配一份火山密钥。"""
-        assert video.SEEDANCE_1_VIDEO_CAPABILITIES["endpoint"] == "ark"
-
-    def test_不认_2k(self) -> None:
-        assert "2k" not in [one.lower() for one in video.SEEDANCE_1_VIDEO_CAPABILITIES["resolutions"]]
 
 
 class Test万相27:
@@ -507,7 +476,7 @@ class TestEvolinkSeedance20:
 def test_这道棘轮扫得到东西() -> None:
     """假阴性比红更危险:哪天描述符改了名,上面几条会一起真空通过。"""
     assert video.WAN_VIDEO_CAPABILITIES["sizes"]
-    assert image.QWEN_TEXT_IMAGE_CAPABILITIES["sizes"]
+    assert image.QWEN_PRO_IMAGE_CAPABILITIES["sizes"]
     assert video.MINIMAX_VIDEO_CAPABILITIES["duration_seconds"]
     assert video.SEEDANCE_2_VIDEO_CAPABILITIES["source_limits"]
     assert video.WAN_27_I2V_CAPABILITIES["resolutions"]

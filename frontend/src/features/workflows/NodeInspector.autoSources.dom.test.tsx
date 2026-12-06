@@ -127,8 +127,8 @@ function renderGen({
     if (url.pathname.endsWith("/settings/providers")) body = [PROFILE];
     if (url.pathname.endsWith("/generation/options") && url.searchParams.get("kind") === "image") {
       body = [{
-        id: "p1:image:doubao-seedream-4-0-250828", provider_profile_id: "p1", profile_name: "火山", label: "火山 · Seedream",
-        provider: "bytedance", model: "doubao-seedream-4-0-250828", kind: "image", model_label: "Seedream",
+        id: "p1:image:doubao-seedream-5-5-261028", provider_profile_id: "p1", profile_name: "火山", label: "火山 · Seedream",
+        provider: "bytedance", model: "doubao-seedream-5-5-261028", kind: "image", model_label: "Seedream",
         capabilities: { modes: ["image-to-image"], parameter_keys: parameterKeys, prompt: "optional" },
         capabilities_known: true, adapter_available: true, is_default: true,
       }];
@@ -140,7 +140,7 @@ function renderGen({
   const node = {
     id: "draw", type: "ai_generate", position: { x: 0, y: 0 },
     config: {
-      provider_profile_id: "p1", provider: "bytedance", model: "doubao-seedream-4-0-250828", kind: "image",
+      provider_profile_id: "p1", provider: "bytedance", model: "doubao-seedream-5-5-261028", kind: "image",
       prompt: "照这张画一张 {{pic.asset_id}}", ...config,
     },
   };

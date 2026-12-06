@@ -26,7 +26,7 @@ from app.domain.billing.usage import create_pricing_rule
 from app.domain.generation import runner
 from tests.util import module_time
 
-SEEDREAM = "doubao-seedream-4-0-250828"
+SEEDREAM = "doubao-seedream-5-5-261028"
 SEEDANCE = "doubao-seedance-2-0-260128"
 
 

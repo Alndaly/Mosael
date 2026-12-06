@@ -44,7 +44,7 @@ def atempo_filters(speed: float) -> str:
 def stretch_in_place(path: Path, speed: float) -> None:
     """把一段音频就地变速到 `speed` 倍,音高不变(atempo)。原速什么都不做。
 
-    给**没有语速参数的配音引擎**用(`speed_control == "stretch"`:fish、Qwen3-TTS、百炼 qwen-tts):
+    给**没有语速参数的配音引擎**用(`speed_control == "stretch"`:fish、本机 Qwen3-TTS、百炼 Qwen3-TTS):
     它们按原速念,宿主在这里补上语速 —— 于是语速对每个引擎都可调,不必为某一家另写一套。
     输出沿用原文件的容器与后缀(wav 进 wav 出、mp3 进 mp3 出),写临时文件再原子替换,失败时原文件不动。
     """

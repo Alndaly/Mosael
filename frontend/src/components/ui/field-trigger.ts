@@ -13,7 +13,7 @@ import { FIELD_INVALID, FIELD_SIZE, type FieldSize } from "@/components/ui/contr
  * 是"三种控件",只看得出"这排东西没对齐"。
  *
  * **两级 min-w-0 缺一不可**:值 span 是 flex 子项,触发器自身又常是 grid/flex 子项,
- * `min-width:auto` 会把它钉在内容最小宽度上 —— 长模型 id(doubao-seedance-1-0-pro-250528)
+ * `min-width:auto` 会把它钉在内容最小宽度上 —— 长模型 id(doubao-seedance-2-0-fast-260128)
  * 会把整个面板顶穿,truncate 完全不生效,右侧箭头被挤没。都归零后 w-full 才真正生效。
  *
  * **值一律靠左,箭头靠 ml-auto 顶到最右**,不用 justify-between:触发器里常常是「图标 + 值 +

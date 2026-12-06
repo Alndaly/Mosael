@@ -20,6 +20,7 @@ from app.ai.providers.contracts.generation import (
     LAST_FRAME,
     REFERENCE_IMAGE,
     REFERENCE_VIDEO,
+    REFERENCE_AUDIO,
     SOURCE_VIDEO,
     FIRST_CLIP,
     DRIVING_AUDIO,
@@ -76,7 +77,7 @@ def resolve_size(parameters: dict[str, Any]) -> str:
 #: 这不是我们的历史包袱,是**两代模型两份契约**,所以写成一句可以回答的问题,而不是散在
 #: 各处的 if。判断放在这里的代价是新一代上线要改一行;放在调用方的代价是漏掉一处不会报错 ——
 #: 提交照样 200,任务终态才回 `Field required: input.media`。
-_MEDIA_ARRAY_PREFIXES = ("wan2.7", "wan2.8", "wan3")
+_MEDIA_ARRAY_PREFIXES = ("wan2.7", "wan2.8", "wan3", "happyhorse")
 
 #: 视频编辑走的也是同一条路径、同一个 media 数组,只是模型名不带代号后缀 —— 显式列出来,
 #: 免得哪天前缀规则改了把它漏掉(漏掉的下场是提交 200、终态 `Field required: input.media`)。
@@ -90,6 +91,7 @@ _MEDIA_TYPES = {
     LAST_FRAME: "last_frame",
     REFERENCE_IMAGE: "reference_image",
     REFERENCE_VIDEO: "reference_video",
+    REFERENCE_AUDIO: "reference_audio",
     FIRST_CLIP: "first_clip",
     SOURCE_VIDEO: "video",
     DRIVING_AUDIO: "driving_audio",
@@ -132,6 +134,11 @@ def build_submit_payload(request: GenerationRequest) -> dict[str, Any]:
         provider_options["duration"] = int(duration)
     if request.parameters.get("seed") is not None:
         provider_options["seed"] = int(request.parameters["seed"])
+    if request.parameters.get("generate_audio") is not None:
+        # 万相 3.0 把「生成同步音频」叫 `audio`(默认开);关掉要显式发 false。
+        provider_options["audio"] = bool(request.parameters["generate_audio"])
+    # 水印一律显式关：万相默认就不加,HappyHorse 默认**加**。不发就等于随型号变。
+    provider_options["watermark"] = False
 
     payload: dict[str, Any] = {"model": request.model, "input": {"prompt": request.prompt}}
     if request.negative_prompt:

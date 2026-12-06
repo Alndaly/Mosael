@@ -14,6 +14,7 @@
   "migrate-dub-lines-use-the-voice-ref-identity": "08bdd2edc76417a8",
   "migrate-jobs-list-recent-index": "857c1ba2ffe62129",
   "migrate-publish-tasks-get-content-shape": "5fdb6a738dab692f",
+  "migrate-retired-capability-profiles-point-at-their-successor": "b5d81273b73924c3",
   "migrate-run-plugin-tool-cards-name-their-tool": "5d6625fba7e657d6",
   "migrate-shot-angle-replaces-camera-angle": "0b619d45093e6972",
   "migrate-speech-records-store-a-voice-ref": "e85b10b9990883f0",

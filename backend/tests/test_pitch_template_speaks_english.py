@@ -19,7 +19,7 @@ from tests.util import fresh_client
 
 _CJK = re.compile(r"[一-鿿]")
 CHAT = ModelChoice(profile_id="chat", provider="openai", model="chat-model")
-SEEDREAM = ModelChoice(profile_id="image", provider="bytedance", model="doubao-seedream-4-0-250828")
+SEEDREAM = ModelChoice(profile_id="image", provider="bytedance", model="doubao-seedream-5-5-261028")
 
 
 def _nodes(graph: dict) -> dict[str, dict]:

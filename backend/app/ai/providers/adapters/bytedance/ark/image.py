@@ -28,17 +28,13 @@ ByteDance Seedream(豆包生图)adapter。
 
 火山 ARK 的图片接口是 OpenAI 风格的同步端点(POST /images/generations →
 data[0].url),与 seedance 视频的异步任务端点不同,不需要轮询。
-4.x 支持 image 入参做参考图;3.x t2i 纯文生图,支持 seed。
-复用 seedance 同一 bytedance 档案的 ARK key 与 base_url。
+在架的只有 5.x(3.0 与 4.x 已关停):`image` 数组做参考图(上限 10,见描述符),不给就是文生图;
+文档里没有 seed。复用 seedance 同一 bytedance 档案的 ARK key 与 base_url。
 """
 
 ARK_BASE = "https://ark.cn-beijing.volces.com/api/v3"
 IMAGES_PATH = "/images/generations"
-DEFAULT_MODEL_ID = "doubao-seedream-4-0-250828"
-
-
-def _is_seedream4(model: str) -> bool:
-    return "seedream-4" in model
+DEFAULT_MODEL_ID = "doubao-seedream-5-5-261028"
 
 
 def resolve_seedream_model(request: GenerationRequest, context: GenerationAdapterContext | None = None) -> str:
@@ -56,18 +52,11 @@ def build_image_payload(request: GenerationRequest, context: GenerationAdapterCo
     size = str(request.parameters.get("size", "")).strip()
     if size:
         payload["size"] = size.replace("*", "x")
-    if _is_seedream4(model):
-        # 4.x 参考图:显式 URL 优先,其次上传文件转 data URL。
-        #
-        # **每一张都发。** `image` 本来就是个数组,而这里此前取的是单数的 source_for ——
-        # 挂了十张也只发第一张,不报错,只是效果不对。真机核过的上限是 14 张
-        # (接口原话 `number of reference images cannot exceed 14`),写在描述符的
-        # source_limits 里,超了由 domain/generation 那道统一校验在提交前拦下。
-        references = source_values(request, REFERENCE_IMAGE)
-        if references:
-            payload["image"] = [str(one) for one in references]
-    elif request.parameters.get("seed") is not None:
-        payload["seed"] = int(request.parameters["seed"])
+    # 参考图:**每一张都发**。`image` 本来就是数组;上限写在描述符的 source_limits 里,
+    # 超了由 domain/generation 那道统一校验在提交前拦下。
+    references = source_values(request, REFERENCE_IMAGE)
+    if references:
+        payload["image"] = [str(one) for one in references]
     return payload
 
 

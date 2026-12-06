@@ -66,16 +66,16 @@ def test_每个内置模型声明的边界值都能通过自己的适配器校�
 class Test按描述符校验:
     def test_模型不认的参数当场拦住(self) -> None:
         with pytest.raises(GenerationDomainError, match="不支持这些参数"):
-            _check("alibaba", "qwen-image", "image", {"duration_seconds": 5})
+            _check("alibaba", "qwen-image-2.0-pro", "image", {"duration_seconds": 5})
 
     def test_报错里说得出可用的是哪些(self) -> None:
         """只说「不支持」等于让智能体去猜。它下一步要做的就是换一个对的键。"""
         with pytest.raises(GenerationDomainError, match="num_images"):
-            _check("alibaba", "qwen-image", "image", {"没这个键": 1})
+            _check("alibaba", "qwen-image-2.0-pro", "image", {"没这个键": 1})
 
     def test_取值不在清单里也拦(self) -> None:
         with pytest.raises(GenerationDomainError, match="size 只能是"):
-            _check("alibaba", "qwen-image", "image", {"size": "320x180"})
+            _check("alibaba", "qwen-image-2.0-pro", "image", {"size": "320x180"})
 
     def test_供应商自己的枚举参数也统一校验(self) -> None:
         _check("openai", "gpt-image-2", "image", {"quality": "high", "output_format": "webp"})
@@ -83,7 +83,7 @@ class Test按描述符校验:
             _check("openai", "gpt-image-2", "image", {"quality": "ultra"})
 
     def test_合法取值放行(self) -> None:
-        _check("alibaba", "qwen-image", "image", {"size": "1024x1024", "num_images": 2})
+        _check("alibaba", "qwen-image-2.0-pro", "image", {"size": "1024x1024", "num_images": 2})
 
     def test_时长按清单拦(self) -> None:
         """海螺认 4–15 的每一个整数(接口自己报的清单),20 秒不在里面。"""
@@ -137,7 +137,7 @@ class Test按描述符校验:
         """MiniMax Adapter 不发送 seed/negative_prompt；放行会得到“成功但没按要求生成”。"""
         with pytest.raises(GenerationDomainError, match="不支持这些参数"):
             _check("minimax", "MiniMax-H3", "video", {"seed": 42})
-        _check("alibaba", "qwen-image", "image", {"seed": 42, "negative_prompt": "模糊"})
+        _check("alibaba", "qwen-image-2.0-pro", "image", {"seed": 42, "negative_prompt": "模糊"})
 
     def test_高分辨率可以约束合法时长组合(self) -> None:
         _check("google", "veo", "video", {"resolution": "4k", "duration_seconds": 8})
@@ -146,8 +146,8 @@ class Test按描述符校验:
 
     def test_布尔参数拒绝真值字符串(self) -> None:
         with pytest.raises(GenerationDomainError, match="prompt_extend.*布尔"):
-            _check("alibaba", "qwen-image", "image", {"prompt_extend": "false"})
-        _check("alibaba", "qwen-image", "image", {"prompt_extend": False})
+            _check("alibaba", "qwen-image-2.0-pro", "image", {"prompt_extend": "false"})
+        _check("alibaba", "qwen-image-2.0-pro", "image", {"prompt_extend": False})
 
     def test_参数里的负向提示会提升到统一请求字段(self) -> None:
         assert requested_negative_prompt("", {"negative_prompt": "模糊"}) == "模糊"
@@ -291,7 +291,7 @@ class Test智能体拿得到描述符:
     def test_布尔参数明确给出真假选项(self) -> None:
         from app.agent_tools import generation
 
-        help_ = generation._parameter_help(capabilities_for("alibaba", "qwen-image", "image"))
+        help_ = generation._parameter_help(capabilities_for("alibaba", "qwen-image-2.0-pro", "image"))
         assert help_["prompt_extend"] == {"choices": [True, False], "default": True}
 
     def test_供应商枚举参数也带选项(self) -> None:
@@ -502,20 +502,19 @@ class Test能力档案名册:
     def test_同一个模型经不同通道各指各的档案(self) -> None:
         """这条是整件事的**判据**:provider 不是运输标签,它实质改变端点接受什么。
 
-        实测 qwen-image-edit —— alibaba 自家只收 reference_image、3 张、只有图生图;
-        经 evolink 则多出 size / num_images、14 张、两种模式。按 model id 跨 vendor 兜底
-        会把后者的参数发给前者,当场被拒。
+        同一个 gpt-image-2:OpenAI 自家与 Evolink 中转各有一份档案，参数面不同。按 model id 跨 vendor
+        兜底会把后者的参数发给前者，当场被拒。(最早发现于百炼 qwen-image-edit,该型号已于 2026-10 下线。)
         """
         from app.domain.generation_catalog import profile_id_for
 
-        own = profile_id_for("alibaba", "qwen-image-edit", "image")
-        relayed = profile_id_for("evolink", "qwen-image-edit", "image")
+        own = profile_id_for("openai", "gpt-image-2", "image")
+        relayed = profile_id_for("evolink", "gpt-image-2", "image")
         assert own and relayed and own != relayed
 
 
 class Test用户在自己那行模型上声明生成参数:
     """静态目录按 (provider, model, kind) 精确查,这是对的 —— 实测同一个模型经两条通道,
-    端点接受的参数真的不同(见上面 qwen-image-edit 那条)。但它有一半是空的:用户手填的别名、
+    端点接受的参数真的不同(见上面 gpt-image-2 那条)。但它有一半是空的:用户手填的别名、
     经另一条中转配的同一个模型,目录永远查不到,而**只有用户知道**它是什么。
 
     这一列就是那半边。它不引入任何推断:要么目录认得,要么用户说了。

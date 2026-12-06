@@ -26,12 +26,21 @@ from app.ai.media_transfer import download_to_path
 from app.ai.providers.adapters.alibaba.dashscope import connection
 
 """
-Alibaba DashScope qwen-image adapter (async task API):
-submit → poll /api/v1/tasks/{id} → download result URL.
+阿里云百炼生图。两条接口:
+
+· 同步的多模态生成(MULTIMODAL_PATH):Qwen-Image 2.x 一个 id 同时做文生图和参考图编辑 ——
+  接口原话 `supports 0~3 image content items. (0 images = T2I mode, 1~3 images = I2I mode)`;
+  任何模型挂了参考图也走这条;
+· 异步任务(SUBMIT_PATH,提交 → 轮询 /api/v1/tasks/{id}):其余模型的文生图(万相等)。
+
+第一代 qwen-image / -plus / -max 与 qwen-image-edit / -plus 已于 2026-10-10 下线,不再有专门的分支。
 """
 
 SUBMIT_PATH = "/api/v1/services/aigc/text2image/image-synthesis"
-EDIT_PATH = "/api/v1/services/aigc/multimodal-generation/generation"
+MULTIMODAL_PATH = "/api/v1/services/aigc/multimodal-generation/generation"
+#: 这一族的文生图也走同步多模态接口(见模块说明)。
+QWEN_IMAGE_MULTIMODAL_PREFIX = "qwen-image-"
+DEFAULT_MODEL_ID = "qwen-image-2.0-pro"
 
 
 def build_submit_payload(request: GenerationRequest) -> dict[str, Any]:
@@ -53,9 +62,9 @@ def build_submit_payload(request: GenerationRequest) -> dict[str, Any]:
     return payload
 
 
-def build_edit_payload(request: GenerationRequest, context: GenerationAdapterContext | None = None) -> dict[str, Any]:
-    model = resolve_edit_model(request, context)
-    # 张数由描述符管(qwen-image-edit 1~3、qwen-image-2.0-pro 0~3,都是接口自己报的),
+def build_multimodal_payload(request: GenerationRequest, context: GenerationAdapterContext | None = None) -> dict[str, Any]:
+    model = resolve_image_model(request, context)
+    # 张数由描述符管(qwen-image-2.0-pro 0~3,接口自己报的),
     # 提交前那道统一校验已经拦过。这里再截一刀的话,超出的那几张会被**悄悄丢掉** ——
     # 用户挂了五张、任务成功、结果只用了三张,而界面上什么都没说。
     content: list[dict[str, str]] = [
@@ -70,10 +79,9 @@ def build_edit_payload(request: GenerationRequest, context: GenerationAdapterCon
         parameters["negative_prompt"] = request.negative_prompt
     if request.parameters.get("seed") is not None:
         parameters["seed"] = int(request.parameters["seed"])
-    if request.parameters.get("size") and model != "qwen-image-edit":
+    if request.parameters.get("size"):
         parameters["size"] = str(request.parameters["size"]).replace("x", "*")
-    if model != "qwen-image-edit":
-        parameters["prompt_extend"] = bool(request.parameters.get("prompt_extend", True))
+    parameters["prompt_extend"] = bool(request.parameters.get("prompt_extend", True))
     return {
         "model": model,
         "input": {"messages": [{"role": "user", "content": content}]},
@@ -81,14 +89,18 @@ def build_edit_payload(request: GenerationRequest, context: GenerationAdapterCon
     }
 
 
-def resolve_edit_model(request: GenerationRequest, context: GenerationAdapterContext | None = None) -> str:
-    model = (request.model or (context.configured_model_id if context else "") or "qwen-image-edit").strip()
-    if model in {"qwen-image", "qwen-image-plus", "qwen-image-max"}:
-        return "qwen-image-edit"
-    return model
+def resolve_image_model(request: GenerationRequest, context: GenerationAdapterContext | None = None) -> str:
+    return (request.model or (context.configured_model_id if context else "") or DEFAULT_MODEL_ID).strip()
 
 
-def resolve_qwen_edit_base(context: GenerationAdapterContext) -> str:
+def uses_multimodal_endpoint(request: GenerationRequest, context: GenerationAdapterContext | None = None) -> bool:
+    """挂了参考图，或者模型属于 Qwen-Image 2.x 这一族:走同步多模态接口。"""
+    if source_values(request, REFERENCE_IMAGE):
+        return True
+    return resolve_image_model(request, context).startswith(QWEN_IMAGE_MULTIMODAL_PREFIX)
+
+
+def resolve_multimodal_base(context: GenerationAdapterContext) -> str:
     """参考图编辑是同步接口,和对话走同一个网关没问题 —— 所以它跟随连接的 base_url(剥掉
     compatible-mode),而不是像异步任务那样只认原生根。"""
     configured = str(context.options.get("qwen_edit_base_url") or context.options.get("generation_base_url") or "").strip()
@@ -133,7 +145,7 @@ def download_results(urls: list[str], output_dir: Path) -> list[Path]:
 class QwenImageAdapter(GenerationAdapter):
     vendor_id = "alibaba"
     media_kind = "image"
-    #: 只有**异步**那条(文生图)会留下可以取回的远端任务;参考图编辑是同步接口,一次请求就给
+    #: 只有**异步**那条会留下可以取回的远端任务;多模态是同步接口,一次请求就给
     #: 结果 —— 它不经过 poll_until_ready,也就不会有回执落库,resume 永远不会被叫到它身上。
     supports_resume = True
 
@@ -149,14 +161,14 @@ class QwenImageAdapter(GenerationAdapter):
         if not context.api_key:
             raise GenerationAdapterError("providerErr_apiKeyMissing", vendor="DashScope")
         try:
-            # URL 与本地素材同属 reference_image。只看 sources_for 会让 URL-only 请求
-            # 静默走到文生图端点，参考图完全没被使用。
-            if source_values(request, REFERENCE_IMAGE):
+            # URL 与本地素材同属 reference_image(见 uses_multimodal_endpoint):只看 sources_for
+            # 会让 URL-only 请求静默走到异步文生图端点，参考图完全没被使用。
+            if uses_multimodal_endpoint(request, context):
                 headers = {"Authorization": f"Bearer {context.api_key}", "Content-Type": "application/json"}
-                with RetryingClient(base_url=resolve_qwen_edit_base(context), timeout=sync_generation_timeout(), headers=headers) as client:
-                    submit = client.post(EDIT_PATH, json=build_edit_payload(request, context))
+                with RetryingClient(base_url=resolve_multimodal_base(context), timeout=sync_generation_timeout(), headers=headers) as client:
+                    submit = client.post(MULTIMODAL_PATH, json=build_multimodal_payload(request, context))
                     submit.raise_for_status()
-                    # 同步的参考图编辑:回包到手钱就扣了,先交给运行器,下面下载失败也丢不掉。
+                    # 同步接口:回包到手钱就扣了,先交给运行器,下面下载失败也丢不掉。
                     provider_payload_settled(submit.json())
                     urls = extract_result_urls(submit.json())
                     if not urls:

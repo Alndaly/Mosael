@@ -115,7 +115,7 @@ _DEFAULT_GUIDE = PlatformGuide(
 
 def guide_for(provider: str, model: str, dialect: str = "") -> PlatformGuide:
     """按模型说的写法(`prompt_dialect`),再按 provider(必要时 model)选平台指南。
-    编辑类模型(qwen-image-edit)走「编辑指令」范式。"""
+    编辑类模型(名字里带 edit 的)走「编辑指令」范式。"""
     base = _DIALECT_GUIDES.get(dialect) or _GUIDES.get(provider, _DEFAULT_GUIDE)
     if "edit" in model.lower():
         return PlatformGuide(

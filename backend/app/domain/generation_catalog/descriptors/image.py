@@ -40,21 +40,10 @@ OPENAI_IMAGE_CAPABILITIES = {
     "max_num_images": 4,
 }
 
-QWEN_TEXT_IMAGE_CAPABILITIES = {
-    "modes": ["text-to-image"],
-    "max_prompt_chars": 8000,
-    "parameter_keys": ["size", "num_images", "seed", "negative_prompt", "prompt_extend"],
-    "boolean_parameters": ["prompt_extend"],
-    "default_prompt_extend": True,
-    "sizes": ["1024x576", "1024x1024", "576x1024", "768x768", "1280x720"],
-    "default_size": "1024x576",
-    "max_num_images": 4,
-}
-
 #: 真机核过(2026-08-27)。接口原话把两种模式一起说清楚了:
 #: `Model 'qwen-image-2.0-2in1' supports 0~3 image content items.
 #:  (0 images = T2I mode, 1~3 images = I2I mode)`
-#: 所以它和 qwen-image-edit 不一样:**不给图也能跑**,那就是文生图。
+#: **不给图也能跑**,那就是文生图(适配器为此把这一族的文生图也送进同步多模态接口)。
 QWEN_PRO_IMAGE_CAPABILITIES = {
     "modes": ["text-to-image", "image-to-image"],
     "max_prompt_chars": 8000,
@@ -67,34 +56,19 @@ QWEN_PRO_IMAGE_CAPABILITIES = {
     "max_num_images": 4,
 }
 
-#: 真机核过(2026-08-27)。接口原话:
-#: `For image editing, the message must contain 1~3 image content items.`
-#: **下限是 1** —— 零张也被拒(它是编辑模型,没有图就无从编辑),所以进 requires_source。
-QWEN_EDIT_IMAGE_CAPABILITIES = {
-    "modes": ["image-to-image"],
-    "max_prompt_chars": 8000,
-    "parameter_keys": ["reference_image"],
-    "source_limits": {"reference_image": 3},
-    "requires_source": [["reference_image"]],
-    "default_size": "",
-    "max_num_images": 1,
-}
-
-#: 参考图上限 2026-08-27 真机核过,接口原话:
-#: `number of reference images cannot exceed 14`。适配器此前只发第一张(走的是单数的
-#: source_for),所以挂几张都一样 —— 不报错,只是效果不对。
-SEEDREAM_4_IMAGE_CAPABILITIES = {
+#: 方舟 Seedream 5.x(5.5 / 5.0-pro / 5.0-flash 同一套规格,文档 docs.volcengine.com/docs/82379/1541523,
+#: 2026-12-06 查)。3.0 与 4.x 已关停,公告明说**不自动迁移**,所以只留 5.x:
+#:   · 参考图 `image` 最多 **10** 张(4.0 是 14),不给就是文生图;
+#:   · 约束是**总像素数**,下限 921600(= 1280x720),和 4.x 一样;上限 5.5 是 8294400、5.0 是 4624220 ——
+#:     下面这张常用档位表都在 5.0 的上限以内,手填超出的由接口自己报错;
+#:   · 文档里没有 `seed`,也不再支持组图和流式,所以参数里不列这几项。
+#: 档位表是**给下拉用的常用值**,不是限制;要别的尺寸可以手填。
+SEEDREAM_5_IMAGE_CAPABILITIES = {
     "modes": ["text-to-image", "image-to-image"],
     "endpoint": "ark",
     "max_prompt_chars": 8000,
     "parameter_keys": ["size", "reference_image"],
-    "source_limits": {"reference_image": 14},
-    # 4.x 的约束是**总像素数**,不是固定档:接口原话
-    # `image size must be at least 921600 pixels`(= 1280x720)。真机核过(2026-08-27):
-    # 1280x720 / 960x960 / 1024x1024 / 4096x4096 全部通过。
-    #
-    # 原注释写着"故不提供 1024 档"—— 那个推断是错的:1024x1024 是 1048576 像素,高于下限。
-    # 档位表是**给下拉用的常用值**,不是限制;要别的尺寸可以手填。
+    "source_limits": {"reference_image": 10},
     "sizes": [
         "2048x2048",
         "2304x1728",
@@ -107,16 +81,6 @@ SEEDREAM_4_IMAGE_CAPABILITIES = {
     ],
     "default_size": "2048x2048",
     "min_size_pixels": 921600,
-    "max_num_images": 1,
-}
-
-SEEDREAM_3_IMAGE_CAPABILITIES = {
-    "modes": ["text-to-image"],
-    "endpoint": "ark",
-    "max_prompt_chars": 8000,
-    "parameter_keys": ["size", "seed"],
-    "sizes": ["1024x1024", "864x1152", "1152x864", "1280x720", "720x1280", "1248x832", "832x1248"],
-    "default_size": "1024x1024",
     "max_num_images": 1,
 }
 

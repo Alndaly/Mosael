@@ -117,7 +117,7 @@ def test_a_sync_adapter_hands_over_its_payload_before_downloading(tmp_path, monk
 def test_per_image_providers_report_how_many_images_they_billed() -> None:
     """按张计价的两家,回包里写着这一次实际生成(计费)了几张 —— 样本取自用户库。"""
     assert QwenImageAdapter().reported_usage({"output": {"task_status": "SUCCEEDED"}, "usage": {"image_count": 2}}).units == {"images": 2}
-    seedream = {"model": "doubao-seedream-4-0-250828", "data": [{}], "usage": {"generated_images": 1, "output_tokens": 16384, "total_tokens": 16384}}
+    seedream = {"model": "doubao-seedream-5-5-261028", "data": [{}], "usage": {"generated_images": 1, "output_tokens": 16384, "total_tokens": 16384}}
     assert SeedreamAdapter().reported_usage(seedream).units == {"images": 1}
     assert QwenImageAdapter().reported_usage({"output": {}}).units == {}
 

@@ -97,15 +97,6 @@ class TestSeedance:
         images_in_content = [item for item in payload["content"] if item["type"] == "image_url"]
         assert [item["role"] for item in images_in_content] == [FIRST_FRAME, LAST_FRAME]
 
-    def test_seedance1_不认_role_只发首帧(self, images) -> None:
-        """老版本的 content 没有 role 字段:多发一张图,它只会当成又一张参考,而不是尾帧。"""
-        from app.ai.providers.adapters.bytedance.ark.video import build_submit_payload
-
-        payload = build_submit_payload(_video_request(images, FIRST_FRAME, LAST_FRAME, model="seedance-1-0-lite"))
-        images_in_content = [item for item in payload["content"] if item["type"] == "image_url"]
-        assert len(images_in_content) == 1
-        assert "role" not in images_in_content[0]
-
 
 class TestKling:
     def test_尾帧走_image_tail(self, images) -> None:

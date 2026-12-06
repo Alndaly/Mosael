@@ -30,7 +30,8 @@ def test_文生视频只带提示词() -> None:
     payload = build_submit_payload(_req())
     assert payload["model"] == "wan2.5-t2v-preview"
     assert payload["input"] == {"prompt": "海边黄昏"}
-    assert "parameters" not in payload, "没有参数时不该塞一个空 parameters"
+    # 没给参数时只剩一条显式关掉的水印(HappyHorse 默认加水印，所以一律发 false)。
+    assert payload["parameters"] == {"watermark": False}
 
 
 def test_尺寸用星号不是x() -> None:
@@ -172,3 +173,27 @@ def test_共享约定住在能力契约里_不住在某一家() -> None:
     assert hasattr(generation, "first_frame_value")
     assert generation.first_frame_value is generation.first_frame_value
     assert generation.first_frame_value is generation.first_frame_value
+
+
+# ---------------- 万相 3.0 / HappyHorse 1.1 ----------------
+
+
+def test_万相30_参考音频进_media_生成音频翻成_audio() -> None:
+    """3.0 的 media 多了 reference_audio;「生成同步音频」叫 `audio`(默认开),关掉要显式发 false。"""
+    payload = build_submit_payload(_req(
+        model="wan3.0-video",
+        parameters={"reference_audio_url": "https://x/a.wav", "reference_image_url": "https://x/r.png",
+                    "generate_audio": False, "resolution": "720p"},
+    ))
+    assert {"type": "reference_audio", "url": "https://x/a.wav"} in payload["input"]["media"]
+    assert {"type": "reference_image", "url": "https://x/r.png"} in payload["input"]["media"]
+    assert payload["parameters"]["audio"] is False
+    assert payload["parameters"]["resolution"] == "720P"
+
+
+def test_happyhorse_图生走_media_数组_不发_img_url() -> None:
+    """HappyHorse 和万相 2.7+ 一样用 media;落到旧分支会发 img_url,首帧被静默丢掉。"""
+    payload = build_submit_payload(_req(model="happyhorse-1.1-i2v", parameters={"first_frame_url": "https://x/f.png"}))
+    assert payload["input"]["media"] == [{"type": "first_frame", "url": "https://x/f.png"}]
+    assert "img_url" not in payload["input"]
+    assert payload["parameters"]["watermark"] is False, "HappyHorse 默认加水印"

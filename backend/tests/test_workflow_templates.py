@@ -65,7 +65,7 @@ def _invalid_references(
 
 
 SEEDANCE = ModelChoice(profile_id="video-profile", provider="bytedance", model="doubao-seedance-2-0-260128")
-SEEDREAM = ModelChoice(profile_id="image-profile", provider="bytedance", model="doubao-seedream-4-0-250828")
+SEEDREAM = ModelChoice(profile_id="image-profile", provider="bytedance", model="doubao-seedream-5-5-261028")
 CHAT = ModelChoice(profile_id="chat-profile", provider="openai", model="chat-model")
 
 
@@ -431,8 +431,8 @@ class Test示范工作流要挑得动的模型:
             _can_take_references,
         )
 
-        assert _can_take_references(None, SEEDREAM, needed=REFERENCE_IMAGES_NEEDED), "Seedream 4 收 14 张参考图"
-        assert not _can_take_references(None, ModelChoice(provider="bytedance", model="doubao-seedream-3-0-t2i-250415"),
+        assert _can_take_references(None, SEEDREAM, needed=REFERENCE_IMAGES_NEEDED), "Seedream 5 收 10 张参考图"
+        assert not _can_take_references(None, ModelChoice(provider="evolink", model="z-image-turbo"),
                                         needed=1), "只会文生图"
         assert _can_shoot_from_references(None, SEEDANCE)
         assert not _can_shoot_from_references(None, ModelChoice()), "没有模型不算能"
@@ -445,8 +445,8 @@ class Test示范工作流要挑得动的模型:
 
         fresh_client()
         with SessionLocal() as db:
-            t2i = self._model(db, "u1", "bytedance", "doubao-seedream-3-0-t2i-250415", "image")
-            i2i = self._model(db, "u1", "bytedance", "doubao-seedream-4-0-250828", "image")
+            t2i = self._model(db, "u1", "evolink", "z-image-turbo", "image")
+            i2i = self._model(db, "u1", "bytedance", "doubao-seedream-5-5-261028", "image")
             set_default(db, "image", t2i, owner_user_id="u1")
             db.commit()
             assert _reference_image_model(db, "u1", needed=9).model == i2i.model_id
@@ -458,13 +458,13 @@ class Test示范工作流要挑得动的模型:
 
         fresh_client()
         with SessionLocal() as db:
-            self._model(db, "u1", "bytedance", "doubao-seedream-3-0-t2i-250415", "image")
+            self._model(db, "u1", "evolink", "z-image-turbo", "image")
             db.commit()
             assert _reference_image_model(db, "u1", needed=1).model == ""
 
 
     def test_参考图门槛按模板来_商品图带一张就够_整片要一组(self) -> None:
-        """此前门槛写死 9 张(整片生成的关键帧),商品图 / 面料图模板复用它 —— 百炼 qwen-image-edit 只收 3 张,
+        """此前门槛写死 9 张(整片生成的关键帧),商品图 / 面料图模板复用它 —— 百炼 Qwen-Image 只收 3 张,
         明明够用却被判缺。"""
         from app.core.db import SessionLocal
         from app.domain.providers.defaults import set_default
@@ -473,7 +473,7 @@ class Test示范工作流要挑得动的模型:
 
         fresh_client()
         with SessionLocal() as db:
-            edit = self._model(db, "u1", "alibaba", "qwen-image-edit", "image")
+            edit = self._model(db, "u1", "alibaba", "qwen-image-2.0-pro", "image")
             set_default(db, "image", edit, owner_user_id="u1")
             db.commit()
             statuses = requirement_statuses(db, user_id="u1", workspace_id="")
@@ -481,7 +481,7 @@ class Test示范工作流要挑得动的模型:
             assert statuses["multi_reference_image_model"] == "missing", "整片的关键帧要同时带一组,3 张不够"
             for template_id in ("product_on_model", "product_pitch_short", "fabric_lookbook"):
                 graph = built_in_template_graph(db, template_id, user_id="u1", workspace_id="", locale="zh")
-                assert "qwen-image-edit" in json.dumps(graph), template_id
+                assert "qwen-image-2.0-pro" in json.dumps(graph), template_id
 
     def test_拍不了一镜的_收不下一组参考的_走不通首帧的_都不算能拍镜头(self) -> None:
         """此前只看参数键:说话照片、改口型、改视频也收首帧 / 参考素材,被当成镜头模型;参考那条路一镜交 8 张,

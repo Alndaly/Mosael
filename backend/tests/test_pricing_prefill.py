@@ -350,7 +350,7 @@ def test_generation_and_speech_models_get_their_own_units(monkeypatch, client_fi
     _add_models(
         profile_id,
         ("wan2.7-t2v", ["video"]),
-        ("qwen-image", ["image"]),
+        ("qwen-image-2.0-pro", ["image"]),
         ("cosyvoice-v2", ["tts"]),
         ("my-finetune", ["chat"]),
     )
@@ -364,7 +364,7 @@ def test_generation_and_speech_models_get_their_own_units(monkeypatch, client_fi
     assert (video["unit_amount_micros"], video["currency"]) == (600_000, "CNY")
     assert "720P" in video["notes"], "不限分辨率的那条是基础档,备注要说清是哪一档"
     assert _tiers(client, "wan2.7-t2v") == {"": 600_000, "1080p": 1_000_000}, "其余档按分辨率各一条"
-    assert rules[("qwen-image", "image", "image")]["unit_amount_micros"] == 250_000
+    assert rules[("qwen-image-2.0-pro", "image", "image")]["unit_amount_micros"] == 500_000
     assert rules[("cosyvoice-v2", "tts", "character")]["unit_amount_micros"] == 200, "2 元/万字符 = 每字符 200 micros"
 
     ws = client.get("/api/workspaces").json()[0]["id"]

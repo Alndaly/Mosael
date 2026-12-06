@@ -21,7 +21,7 @@ from app.domain.workflows.templates.full_video import full_video_generation_grap
 from app.domain.workflows.templates.model_choice import video_plan_for
 
 CHAT = ModelChoice(profile_id="chat", provider="openai", model="chat-model")
-SEEDREAM = ModelChoice(profile_id="image", provider="bytedance", model="doubao-seedream-4-0-250828")
+SEEDREAM = ModelChoice(profile_id="image", provider="bytedance", model="doubao-seedream-5-5-261028")
 SEEDANCE = ModelChoice(profile_id="video", provider="bytedance", model="doubao-seedance-2-0-260128")
 SHOT = "{{start.shot_seconds}}"
 

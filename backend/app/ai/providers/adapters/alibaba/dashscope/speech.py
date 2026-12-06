@@ -1,4 +1,4 @@
-"""阿里云百炼:qwen-tts 与 CosyVoice —— 同一把 Key 下的两套 API。"""
+"""阿里云百炼:Qwen3-TTS 与 CosyVoice —— 同一把 Key 下的两套 API。"""
 
 from __future__ import annotations
 
@@ -19,42 +19,41 @@ from app.ai.providers.contracts.speech import (
 
 
 class BailianSpeechAdapter:
-    """阿里云百炼(DashScope)的 qwen-tts。
+    """阿里云百炼(DashScope)的 Qwen3-TTS(qwen3-tts-flash 家族)。
 
     走的是多模态生成端点,**同步返回一个音频地址**,再下载 —— 不是异步任务,所以这里没有轮询
     (同一家的视频生成才需要,见 ``adapters/alibaba/dashscope/video.py``)。
 
-    **speed 这一档它不接**。百炼的 qwen-tts 没有语速参数,而配音要的正是"把一句话塞进原来那段
+    **speed 这一档它不接**。百炼的 Qwen3-TTS 没有语速参数,而配音要的正是"把一句话塞进原来那段
     时长里"。这不影响功能:时间线在渲染时用 atempo 变速兜底(见 README 里「缩放到段落长度」)。
     但引擎自己念得快慢更自然,所以需要精确控时的配音,选 openai / volcano / 本地克隆更合适 ——
     这句话写进 note 里给用户看,而不是让他试完才发现。
 
     音色是模型自带的固定几个(不像火山那样按账号变),所以直接列在这儿,不用另开一个拉取接口。
 
-    真机验证(2026-08-24):四个音色各合成一句,均返回 24kHz 单声道 16bit PCM 的 WAV。
+    真机验证(2026-08-24):音色各合成一句,均返回 24kHz 单声道 16bit PCM 的 WAV。
+    上一代 `qwen-tts` 与 2025 年的两个 qwen3-tts-flash 日期快照已于 2026-10-10 下线(百炼下线页);
+    不带日期的 `qwen3-tts-flash` 别名计划 2027-03-01 下线,届时换 qwen-audio-3.1(另一套接口)。
     """
 
     engine_id = "alibaba"
     label_key = "ttsProvider_bailian"
     supports_parallel_synthesis = True
     free_of_charge = False
-    #: 这一支只认 qwen-tts 家族。CosyVoice 是同一把 Key 下的**另一套 API**,单独一个引擎
+    #: 这一支只认 Qwen3-TTS 家族。CosyVoice 是同一把 Key 下的**另一套 API**,单独一个引擎
     #: (见 CosyVoiceSpeechAdapter)—— 端点、请求体、音色、支不支持语速全都不一样,合成一条会让面板
     #: 上的音色和语速跟着"当前恰好配了哪个模型"无声地变。
-    MODEL_PREFIXES = ("qwen-tts", "qwen3-tts")
-    DEFAULT_MODEL = "qwen-tts"
+    MODEL_PREFIXES = ("qwen3-tts",)
+    DEFAULT_MODEL = "qwen3-tts-flash"
     #: CosyVoice 走**另一个端点**,请求体也不同 —— 见 _request_for。
     COSYVOICE_PATH = "/api/v1/services/audio/tts/SpeechSynthesizer"
-    #: 音色**按模型族**给,不是全引擎一份 —— 真机验证过 qwen3-tts-flash 有 qwen-tts 没有的
-    #: 音色(Ryan/Katerina/Elias)。键按前缀匹配:带日期的快照沿用同族音色
-    #: (实测 qwen3-tts-flash-2025-11-27 + Ryan、qwen-tts-2025-05-22 + Chelsie 都通)。
+    #: 音色**按模型族**给,不是全引擎一份。键按前缀匹配:带日期的快照沿用同族音色
+    #: (实测 qwen3-tts-flash-2025-11-27 + Ryan 通过)。
     #:
     #: **这几张表是"已知可用",不是"全部"。** 百炼的 TTS 模型是开放集合(还有 instruct /
     #: vd / vc 变体和一串日期快照),而它没有列音色的接口 —— 穷举只会得到一张很快过期的表。
     #: 所以列不出来的模型退回让用户填音色 id(needs_voice_id),而不是给他一个空下拉。
     VOICES_BY_MODEL = {
-        # 四个都真机验证过(2026-08-24,各合成一句均返回可播放 WAV)。
-        "qwen-tts": ("Cherry", "Serena", "Ethan", "Chelsie"),
         "qwen3-tts-flash": ("Cherry", "Serena", "Ethan", "Chelsie", "Ryan", "Katerina", "Elias"),
         # CosyVoice 的音色 id 是 `<名字>_v<主版本>`,**跨版本不通用**(v2 的 id 发给 v3 会得到
         # `Engine return error code: 418`)。下面两张表逐个真机验证过(2026-08-24),
@@ -73,20 +72,21 @@ class BailianSpeechAdapter:
         ),
         # 探过但**接不进来**的,记在这儿省得下次再试一遍:
         #   cosyvoice-v1      → "current user api does not support http call"(它是 WebSocket-only)
-        #   cosyvoice-v3-plus / v3.5-plus / v3.5-flash → 即使用 _v3 音色也回 418,多半是账号未开通
+        #   cosyvoice-v3-plus → 即使用 _v3 音色也回 418,多半是账号未开通
+        #   cosyvoice-v3.5-plus / v3.5-flash → 同样回 418;文档写明「不支持系统音色」,只能用复刻或设计出来的音色
         # 这几个落到"认不出"分支,由用户自己填音色 id —— 而不是给一张猜出来的表。
     }
 
-    #: 支持语速的模型族。CosyVoice 收 `rate`(实测真变速);qwen-tts 家族没有这个参数。
+    #: 支持语速的模型族。CosyVoice 收 `rate`(实测真变速);Qwen3-TTS 家族没有这个参数。
     SPEED_PREFIXES = ("cosyvoice",)
 
     @classmethod
     def supports_speed_for(cls, model: str) -> bool:
         return (model or "").strip().lower().startswith(cls.SPEED_PREFIXES)
-    #: 取不到模型时的兜底:两族的交集,哪个模型都认。
-    VOICES = ("Cherry", "Serena", "Ethan", "Chelsie")
+    #: 没选音色时念用的那一个(Qwen3-TTS 家族都有它)。
+    DEFAULT_VOICE = "Cherry"
     needs_key = True
-    #: qwen-tts 家族没有语速参数:按原速念,宿主再变速。实例上按这次的模型改写(见 __init__)——
+    #: Qwen3-TTS 家族没有语速参数:按原速念,宿主再变速。实例上按这次的模型改写(见 __init__)——
     #: 同一个 Adapter 配的是 CosyVoice 模型时,语速由 `rate` 原生生效,宿主不能再变一遍。
     speed_control = "stretch"
     #: 没在真机上确认它把 `……` 当停顿,按「会念出来」这一侧处理(见 ai/speech_text)。CosyVoice 继承这一条。
@@ -105,14 +105,14 @@ class BailianSpeechAdapter:
     def family_of(cls, model: str) -> str:
         """这个模型属于音色表里的哪一族(表里的键);认不出就是空串。"""
         name = (model or "").strip()
-        # 最长前缀优先:qwen3-tts-flash 要先于 qwen-tts 命中,否则带 3 的那族会落到旧表上。
+        # 最长前缀优先:cosyvoice-v3-flash 这类更具体的键要先于更短的键命中。
         return next((prefix for prefix in sorted(cls.VOICES_BY_MODEL, key=len, reverse=True) if name.startswith(prefix)), "")
 
     @classmethod
     def voices_for(cls, model: str) -> tuple[str, ...]:
-        """这个模型能用哪些音色。没给模型给两族的交集;认不出来就回空 —— 由调用方退回"自己填 id"。"""
+        """这个模型能用哪些音色。没给模型按这个引擎的默认模型给;认不出来就回空 —— 由调用方退回"自己填 id"。"""
         if not (model or "").strip():
-            return cls.VOICES
+            model = cls.DEFAULT_MODEL
         family = cls.family_of(model)
         return cls.VOICES_BY_MODEL[family] if family else ()
     PATH = "/api/v1/services/aigc/multimodal-generation/generation"
@@ -123,7 +123,7 @@ class BailianSpeechAdapter:
         if not api_key:
             raise SpeechSynthesisError("providerErr_bailianTtsKeyMissing")
         self._key = api_key
-        self._model = model or "qwen-tts"
+        self._model = model or self.DEFAULT_MODEL
         self._base = connection.native_base(base_url)  # 语音走原生 API,不是对话那个 compatible-mode
         self._default_voice = voice
         #: 这一次用的模型吃不吃 `rate`,决定语速由谁来调(见 SpeechAdapter.speed_control):类上那份给目录看,
@@ -133,7 +133,7 @@ class BailianSpeechAdapter:
     def _request_for(self, request: SpeechSynthesisRequest) -> tuple[dict, str]:
         """百炼的语音有**两套 API**,按模型分派。
 
-        · qwen-tts 家族 → 多模态生成端点,音色在 `input.voice`,**没有语速参数**;
+        · Qwen3-TTS 家族 → 多模态生成端点,音色在 `input.voice`,**没有语速参数**;
         · CosyVoice   → `/api/v1/services/audio/tts/SpeechSynthesizer`,音色在
           `parameters.voice`,而且**支持语速**(实测 rate=1.5 把 2.25 秒的句子变成 1.50 秒,
           正好 1.5 倍 —— 是真变速,不是被忽略)。
@@ -148,7 +148,7 @@ class BailianSpeechAdapter:
                 parameters["rate"] = max(0.5, min(2.0, request.speed))
             return {"model": self._model, "input": {"text": request.text}, "parameters": parameters}, self.COSYVOICE_PATH
         return (
-            {"model": self._model, "input": {"text": request.text, "voice": voice or self.VOICES[0]}},
+            {"model": self._model, "input": {"text": request.text, "voice": voice or self.DEFAULT_VOICE}},
             self.PATH,
         )
 
@@ -183,7 +183,7 @@ def is_cosyvoice(model: str) -> bool:
 
 
 def extract_bailian_audio_url(payload: dict) -> str:
-    """从 qwen-tts 的回包里取音频地址。
+    """从百炼语音的回包里取音频地址。
 
     单独成函数是为了能被纯 payload 测试盯住:这个适配器真正容易错的就是这一步(回包是
     `output.audio.url`,而同家的图像走的是 `output.results[].url`),而它在真跑一次之前
@@ -193,7 +193,7 @@ def extract_bailian_audio_url(payload: dict) -> str:
     audio = output.get("audio")
     if isinstance(audio, dict) and audio.get("url"):
         return str(audio["url"])
-    # 少数模型把音频放进 choices 的 content 数组里,与 qwen-image 的编辑模式同形。
+    # 少数模型把音频放进 choices 的 content 数组里,与百炼生图的同步接口同形。
     for choice in output.get("choices") or []:
         message = choice.get("message") if isinstance(choice, dict) else None
         content = message.get("content") if isinstance(message, dict) else None
@@ -205,7 +205,7 @@ def extract_bailian_audio_url(payload: dict) -> str:
 
 
 class CosyVoiceSpeechAdapter(BailianSpeechAdapter):
-    """百炼的 CosyVoice。**和 qwen-tts 同一把 Key,但是另一套 API。**
+    """百炼的 CosyVoice。**和 Qwen3-TTS 同一把 Key,但是另一套 API。**
 
     单独成一个引擎而不是塞进 BailianSpeechAdapter 里选模型 —— 理由和火山把 TTS 与播客分开一样:
     面板上要显示的东西不同(CosyVoice 有语速、音色 id 完全不同),而"显示什么"不该取决于

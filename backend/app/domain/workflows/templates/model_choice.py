@@ -155,7 +155,7 @@ def _can_take_references(db: Session | None, choice: ModelChoice, *, needed: int
     """图像模型能不能带着 `needed` 张参考图出图。认不出的算能(用户自建的、查不到能力表的)。
 
     `needed` 由模板自己说:此前门槛写死 9 张(整片生成的关键帧),商品图 / 面料图模板复用了它 —— 每次只带一张图,
-    却把只收 3 张的百炼 qwen-image-edit 判成缺。"""
+    却把只收 3 张的百炼 Qwen-Image 判成缺。"""
     capabilities = model_capabilities(db, choice, "image")
     if capabilities is None:
         return bool(choice.model)
@@ -329,7 +329,7 @@ def image_plan_for(db: Session | None, choice: ModelChoice) -> ImagePlan:
     """从图像模型的尺寸表里挑:关键帧和成片同画幅,三视图取最宽的横幅。认不出、或不收 `size` 的不传尺寸。"""
     capabilities = model_capabilities(db, choice, "image") or {}
     keys = capabilities.get("parameter_keys")
-    #: 声明了参数却不收 size 的(百炼 qwen-image-edit 只收参考图,出图跟着参考图的比例):尺寸表再全也不传。
+    #: 声明了参数却不收 size 的(只收参考图、出图跟着参考图比例的编辑模型):尺寸表再全也不传。
     sizes = capabilities.get("sizes") if not keys or "size" in keys else ()
     minimum = int(capabilities.get("min_size_pixels") or 0)
     frames = {aspect: size_for_aspect(sizes, aspect, minimum=minimum) for aspect in FRAME_ASPECTS}

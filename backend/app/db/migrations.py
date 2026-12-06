@@ -113,6 +113,41 @@ def _migrate_jobs_list_recent_index() -> None:
         ))
 
 
+#: 已下线、档案随之删掉的能力档案 → 接替它的那份(2026-12-06:方舟 Seedream 3.0 / 4.x、Seedance 1.x 关停;
+#: 百炼第一代 qwen-image 与 qwen-image-edit 下线,由一个 id 文生图编辑两用的 Qwen-Image 2.x 接替)。
+#: 档案 id 是用户在自己那行模型上存下的指针(`profile:<id>`),删了档案不改指针,那行就变回「还没认出来」。
+_RETIRED_CAPABILITY_PROFILES = {
+    "seedream-3-image": "seedream-5-image",
+    "seedream-4-image": "seedream-5-image",
+    "seedance-1-video": "seedance-25-video",
+    "seedance-15-video": "seedance-25-video",
+    "qwen-text-image": "qwen-pro-image",
+    "qwen-edit-image": "qwen-pro-image",
+}
+
+
+def _migrate_retired_capability_profiles_point_at_their_successor() -> None:
+    """把指向已删能力档案的 `profile:<id>` 改指接替它的那份。
+
+    两处存着这个指针:按 kind 拆开的 `generation_capability_declarations.catalog_ref`,以及模型行上
+    那一列 `provider_models.generation_capability_ref`。幂等:改过的值不再匹配旧 id。
+    """
+    columns = (
+        ("generation_capability_declarations", "catalog_ref"),
+        ("provider_models", "generation_capability_ref"),
+    )
+    tables = set(inspect(engine).get_table_names())
+    with engine.begin() as conn:
+        for table, column in columns:
+            if table not in tables:
+                continue
+            for retired, successor in _RETIRED_CAPABILITY_PROFILES.items():
+                conn.execute(
+                    text(f"UPDATE {table} SET {column} = :successor WHERE {column} = :retired"),
+                    {"successor": f"profile:{successor}", "retired": f"profile:{retired}"},
+                )
+
+
 def _migrate_update_feed_url() -> None:
     """deployment_config 新增 update_feed_url(应用更新包下载根地址)。空串 = 只用 GitHub Releases。
 
@@ -1325,6 +1360,8 @@ def migration_plan() -> MigrationPlan:
             # ADR 0119:能力目录取代 plugin_tools / run_plugin_tool。
             _migrate_run_plugin_tool_cards_name_their_tool,
             _migrate_agent_timelines_name_the_invoked_tool,
+            # 2026-12:方舟、百炼旧代模型下线,能力档案指针改指接替的那份。
+            _migrate_retired_capability_profiles_point_at_their_successor,
         ),
         *_recurring(
             MigrationPhase.AFTER_SCHEMA,

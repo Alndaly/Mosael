@@ -19,8 +19,7 @@ from app.domain.generation_catalog.descriptors.video import (
 )
 from app.domain.generation_catalog.descriptors.image import (
     OPENAI_IMAGE_CAPABILITIES,
-    QWEN_EDIT_IMAGE_CAPABILITIES,
-    QWEN_TEXT_IMAGE_CAPABILITIES,
+    QWEN_PRO_IMAGE_CAPABILITIES,
 )
 from app.domain.generation.operations import GenerationDomainError, validate_against_capabilities
 from tests.util import fresh_client, seed_assets
@@ -112,12 +111,12 @@ def test_挑图的先后_正面_侧面_全身_三视图_其余_只挂图片(ws) 
 
 
 def test_按描述符的上限挂_挂不下的照实记下(ws) -> None:
-    """通义的编辑模型最多收 3 张参考图(catalog 里的数)。"""
-    assert QWEN_EDIT_IMAGE_CAPABILITIES["source_limits"]["reference_image"] == 3
+    """通义 Qwen-Image 2.0 最多收 3 张参考图(catalog 里的数)。"""
+    assert QWEN_PRO_IMAGE_CAPABILITIES["source_limits"]["reference_image"] == 3
     zhang = _entity(ws, "张三", "", [
         ("a-side", "side"), ("a-body", "full_body"), ("a-front", "front"), ("a-face", "closeup"), ("a-sheet", "turnaround"),
     ])
-    expansion = _expand(ws, [zhang], QWEN_EDIT_IMAGE_CAPABILITIES)
+    expansion = _expand(ws, [zhang], QWEN_PRO_IMAGE_CAPABILITIES)
     assert _attached(expansion) == ["a-front", "a-side", "a-body"]
     row = expansion.receipt[0]
     assert row["attached"] == ["a-front", "a-side", "a-body"]
@@ -128,7 +127,7 @@ def test_按描述符的上限挂_挂不下的照实记下(ws) -> None:
 def test_手挂的参考图先占名额(ws) -> None:
     zhang = _entity(ws, "张三", "", [("a-sheet", "turnaround"), ("a-front", "front"), ("a-body", "full_body")])
     manual = [{"asset_id": "c-front", "role": "reference_image"}]
-    expansion = _expand(ws, [zhang], QWEN_EDIT_IMAGE_CAPABILITIES, sources=manual)
+    expansion = _expand(ws, [zhang], QWEN_PRO_IMAGE_CAPABILITIES, sources=manual)
     assert _attached(expansion) == ["c-front", "a-front", "a-body"]
     assert expansion.receipt[0]["dropped"] == ["a-sheet"]
 
@@ -136,7 +135,7 @@ def test_手挂的参考图先占名额(ws) -> None:
 def test_两个人轮流挑_不让第一个把名额吃光(ws) -> None:
     zhang = _entity(ws, "张三", "", [("a-sheet", "turnaround"), ("a-front", "front"), ("a-body", "full_body")])
     li = _entity(ws, "李四", "", [("b-front", "front"), ("b-back", "back"), ("b-sheet", "turnaround")])
-    expansion = _expand(ws, [zhang, li], QWEN_EDIT_IMAGE_CAPABILITIES)
+    expansion = _expand(ws, [zhang, li], QWEN_PRO_IMAGE_CAPABILITIES)
     # 名额按轮次分(甲、乙、甲),发出去的清单按资产成组。
     assert _attached(expansion) == ["a-front", "a-body", "b-front"]
     assert [row["attached"] for row in expansion.receipt] == [["a-front", "a-body"], ["b-front"]]
@@ -144,7 +143,8 @@ def test_两个人轮流挑_不让第一个把名额吃光(ws) -> None:
 
 def test_模型不收参考图_一张不挂_提示词照拼(ws) -> None:
     zhang = _entity(ws, "张三", "黑色短发", [("a-front", "front")])
-    expansion = _expand(ws, [zhang], QWEN_TEXT_IMAGE_CAPABILITIES)
+    text_only = {"modes": ["text-to-image"], "parameter_keys": ["size"]}
+    expansion = _expand(ws, [zhang], text_only)
     assert _attached(expansion) == []
     assert expansion.note == "张三: 黑色短发"
     assert expansion.receipt[0]["notes"] == ["no_reference_role"]

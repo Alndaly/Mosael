@@ -30,22 +30,13 @@ from app.ai.media_transfer import download_to_path
 """
 ByteDance Seedance adapter.
 
-Seedance 1.x 和 2.x **都**跑在火山方舟的 /api/v3 上,同一把密钥、同一条路径,
-参数是平铺的 JSON 字段而不是提示词后缀。
-
-此前这里还有一条通往 LAS(operator.las.cn-beijing)的分支,给 seedance-1 用。2026-08-27
-真机核过:拿方舟密钥打 LAS 一律 401 —— 那是另一套凭据,而设置里只让用户配一份火山密钥,
-所以那条分支**从来没有真正跑通过**;同一把密钥打方舟的 doubao-seedance-1-0-pro-250528
-则是正常出片的。分支连同 LAS_BASE 一起删掉,不留回落。
+Seedance 跑在火山方舟的 /api/v3 上,参数是平铺的 JSON 字段而不是提示词后缀。
+在架的只有 2.x(2.0 系列与 2.5;1.x 已全部关停),content 里每份素材都带 `role`。
 """
 
 ARK_BASE = "https://ark.cn-beijing.volces.com/api/v3"
 TASKS_PATH = "/contents/generations/tasks"
 DEFAULT_MODEL_ID = "doubao-seedance-2-0-260128"
-
-
-def _is_seedance2(model: str) -> bool:
-    return "seedance-2" in model
 
 
 def resolve_seedance_model(request: GenerationRequest, context: GenerationAdapterContext | None = None) -> str:
@@ -65,7 +56,7 @@ _CONTENT_KINDS = {
     REFERENCE_VIDEO: "video_url",
     REFERENCE_AUDIO: "audio_url",
 }
-_CONTENT_ROLES = (FIRST_FRAME, LAST_FRAME, REFERENCE_IMAGE, REFERENCE_VIDEO, REFERENCE_AUDIO)
+_CONTENT_ROLES = tuple(_CONTENT_KINDS)
 
 
 def build_submit_payload(request: GenerationRequest, context: GenerationAdapterContext | None = None) -> dict[str, Any]:
@@ -83,17 +74,11 @@ def build_submit_payload(request: GenerationRequest, context: GenerationAdapterC
     # **每个角色都可能有多份**:参考图能给九张、参考视频三段、参考音频三段(上限见
     # domain/generation_catalog 的 source_limits,数字是接口自己报的)。此前这里走的是单数的
     # source_value,九张参考图只发得出第一张 —— 不报错,只是效果不对。
-    #
-    # seedance-1 不认 role,那一档只发首帧(多发也没有字段承载它们)。
-    roles = _CONTENT_ROLES if _is_seedance2(model) else (FIRST_FRAME,)
     first_frame = first_frame_value(request)
-    for role in roles:
+    for role in _CONTENT_ROLES:
         kind = _CONTENT_KINDS[role]
         for value in source_values(request, role):
-            item: dict[str, Any] = {"type": kind, kind: {"url": str(value)}}
-            if _is_seedance2(model):
-                item["role"] = role
-            content.append(item)
+            content.append({"type": kind, kind: {"url": str(value)}, "role": role})
     payload: dict[str, Any] = {
         "model": model,
         "content": content,
@@ -105,12 +90,6 @@ def build_submit_payload(request: GenerationRequest, context: GenerationAdapterC
     # 传了反而会触发裁剪(居中裁)。
     if ratio and not first_frame:
         payload["ratio"] = ratio
-    # 这两项只由 1.x 描述符暴露，但 Adapter 仍按“给了就原样发送”处理。
-    # 特别注意 camera_fixed=False 也是一个有意义的显式值，不能用 truthy 判断吞掉。
-    if request.parameters.get("seed") is not None:
-        payload["seed"] = int(request.parameters["seed"])
-    if request.parameters.get("camera_fixed") is not None:
-        payload["camera_fixed"] = bool(request.parameters["camera_fixed"])
     if request.parameters.get("generate_audio") is not None:
         payload["generate_audio"] = bool(request.parameters["generate_audio"])
     return payload

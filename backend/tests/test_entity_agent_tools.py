@@ -43,12 +43,12 @@ def test_生成带上_entity_ids_批准之后结果里有回执(monkeypatch) -> 
     entity = client.post("/api/entities", json={"workspace_id": ws, "kind": "character", "name": "张三",
                                                 "prompt": "黑色短发"}).json()
     client.post(f"/api/entities/{entity['id']}/references", json={"asset_id": "face", "role": "front"})
-    profile = client.post("/api/settings/providers", json={"name": "百炼", "vendor": "alibaba", "config": {"api_key": "k"}}).json()
+    profile = client.post("/api/settings/providers", json={"name": "Evolink", "vendor": "evolink", "config": {"api_key": "k"}}).json()
     client.post(f"/api/settings/providers/{profile['id']}/models",
-                json={"model_id": "qwen-image", "enabled": True, "capability_ids": ["image"]})
+                json={"model_id": "z-image-turbo", "enabled": True, "capability_ids": ["image"]})
     _route_through(monkeypatch, client)
 
-    reply = generation.generate_image(prompt="张三在雨里", provider="alibaba", model="qwen-image",
+    reply = generation.generate_image(prompt="张三在雨里", provider="evolink", model="z-image-turbo",
                                       entity_ids=[entity["id"]], workspace_id=ws)
     confirmation_id = reply["confirmation_id"]
     card = client.get(f"/api/confirmations/{confirmation_id}").json()
@@ -57,7 +57,7 @@ def test_生成带上_entity_ids_批准之后结果里有回执(monkeypatch) -> 
     assert approved["status"] == "executed", approved.get("error")
     receipt = approved["result"]["entities"][0]
     assert receipt["name"] == "张三"
-    # qwen-image 是文生图:描述符里没有参考图这个角色 —— 一张不挂,并且说得出为什么。
+    # z-image-turbo 是文生图:描述符里没有参考图这个角色 —— 一张不挂,并且说得出为什么。
     assert receipt["attached"] == [] and receipt["notes"] == ["no_reference_role"]
     job = client.get(f"/api/jobs/{approved['result']['job_id']}").json()
     assert job["payload"]["request"]["prompt"] == "张三在雨里"

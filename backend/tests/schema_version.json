@@ -1,5 +1,5 @@
 {
-  "version": 56,
+  "version": 57,
   "steps": [
     "migrate-agent-history-drops-dsml-markup",
     "migrate-agent-questions-feishu-message-id",
@@ -16,13 +16,13 @@
     "migrate-dub-lines-use-the-voice-ref-identity",
     "migrate-jobs-list-recent-index",
     "migrate-publish-tasks-get-content-shape",
+    "migrate-retired-capability-profiles-point-at-their-successor",
     "migrate-run-plugin-tool-cards-name-their-tool",
     "migrate-shot-angle-replaces-camera-angle",
     "migrate-speech-records-store-a-voice-ref",
     "migrate-subtitle-style-becomes-text-look",
     "migrate-tool-confirmations-feishu-message-id",
     "migrate-tool-confirmations-make-tool-calls-idempotent",
-    "migrate-tool-confirmations-turn-id",
     "migrate-update-feed-url",
     "migrate-voice-default-stores-a-voice-ref",
     "migrate-workflow-publish-nodes-get-content-kind"

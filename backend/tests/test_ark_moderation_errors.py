@@ -92,7 +92,7 @@ def test_任务失败但不是审核_照旧带上服务商给的原因(tmp_path,
 
 def test_出图的提示词被拦下_Seedream_也一样(tmp_path, monkeypatch) -> None:
     _route(monkeypatch, "image", _rejected("InputTextSensitiveContentDetected"))
-    request = GenerationRequest(kind="image", model="doubao-seedream-4-0-250828", prompt="一只猫")
+    request = GenerationRequest(kind="image", model="doubao-seedream-5-5-261028", prompt="一只猫")
     with pytest.raises(GenerationAdapterError) as caught:
         SeedreamAdapter().generate(request, GenerationAdapterContext("p", "bytedance", "k"), tmp_path)
     zh = _said(caught.value, "zh")

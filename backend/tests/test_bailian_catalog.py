@@ -14,13 +14,13 @@ def test_万相在生成目录里_视频模型不在兼容目录中() -> None:
     videos = [m for m in BUILTIN_MODELS if m["provider"] == "alibaba" and m["kind"] == "video"
               and not talking & set(m["capabilities"].get("modes") or ())]
     assert len(videos) >= 5, "万相视频模型没进目录"
-    assert all(m["model"].startswith("wan") for m in videos)
+    assert all(m["model"].startswith(("wan", "happyhorse")) for m in videos)
     # 两代模型两份契约:2.6 及更早按百炼收的**像素对**给尺寸(不是 480p 这种档位名),
     # 2.7 起改成按**清晰度档**出片,连 size 字段都不再收(真机核过,见能力棘轮里的 Test万相27)。
     for m in videos:
         capabilities = m["capabilities"]
         if capabilities.get("payload_shape") == "media":
-            assert set(capabilities["resolutions"]) == {"720P", "1080P"}
+            assert set(capabilities["resolutions"]) <= {"480P", "720P", "1080P"}
             assert "sizes" not in capabilities
         else:
             assert all("*" in s for s in capabilities["sizes"])
@@ -41,23 +41,23 @@ def test_原生端点的模型必须能在设置里看到() -> None:
 
     videos = builtin_models_for("alibaba", "video")
     assert len(videos) >= 5, "内置目录里没有万相视频模型"
-    assert all(m.startswith("wan") for m in videos if m != "videoretalk")
+    assert all(m.startswith(("wan", "happyhorse")) for m in videos if m != "videoretalk")
     assert {"wan2.2-s2v", "videoretalk"} <= set(videos), "数字人那两个也要在设置里看得到"
 
 
 def test_能力按模型推_不套用vendor全集() -> None:
     """百炼有四种能力,回落 vendor 全集会让每个模型都声称四样都行。
 
-    后果是具体的:从目录里加一个 qwen-tts,它会被声明成"也能做视频",随即出现在视频生成的
+    后果是具体的:从目录里加一个 qwen3-tts-flash,它会被声明成"也能做视频",随即出现在视频生成的
     下拉里 —— 选了必然失败,而用户只会以为是自己配错了。
     """
     from app.domain.providers.models import infer_capabilities
 
     assert infer_capabilities("alibaba", "wan2.7-i2v") == ["video"]
     assert infer_capabilities("alibaba", "wan2.2-t2v-plus") == ["video"]
-    assert infer_capabilities("alibaba", "qwen-tts") == ["tts"]
+    assert infer_capabilities("alibaba", "qwen3-tts-flash") == ["tts"]
     assert infer_capabilities("alibaba", "cosyvoice-v2") == ["tts"]
-    assert infer_capabilities("alibaba", "qwen-image") == ["image"]
+    assert infer_capabilities("alibaba", "qwen-image-2.0-pro") == ["image"]
     # 图像那条不能把视频抢走:wan2.7-i2v 里没有 image,但顺序错了迟早会出这类事。
     assert infer_capabilities("alibaba", "wan2.7-image") == ["image"]
 

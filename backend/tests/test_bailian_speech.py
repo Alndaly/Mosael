@@ -1,4 +1,4 @@
-"""阿里云百炼 · 语音(qwen-tts 与 CosyVoice):回包、音色表、语速,以及它们在引擎目录里的样子。"""
+"""阿里云百炼 · 语音(Qwen3-TTS 与 CosyVoice):回包、音色表、语速,以及它们在引擎目录里的样子。"""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import pytest
 from app.ai.providers.adapters.alibaba.dashscope.speech import BailianSpeechAdapter, extract_bailian_audio_url
 
 
-# ---------------- qwen-tts ----------------
+# ---------------- Qwen3-TTS ----------------
 
 
 def test_语音回包取的是audio_url() -> None:
@@ -64,21 +64,23 @@ def test_构造签名要收voice() -> None:
 
 
 def test_音色跟着模型族走_日期快照沿用() -> None:
-    """百炼的音色不是全引擎一份:qwen3-tts-flash 有 qwen-tts 没有的几个(真机验证)。
-
-    键按前缀匹配,所以带日期的快照沿用同族音色 —— 实测 qwen3-tts-flash-2025-11-27 + Ryan、
-    qwen-tts-2025-05-22 + Chelsie 都能合成。
-    """
+    """键按前缀匹配，所以带日期的快照沿用同族音色(实测 qwen3-tts-flash-2025-11-27 + Ryan 能合成)。"""
     assert "Ryan" in BailianSpeechAdapter.voices_for("qwen3-tts-flash")
-    assert "Ryan" not in BailianSpeechAdapter.voices_for("qwen-tts")
-    assert BailianSpeechAdapter.voices_for("qwen3-tts-flash-2025-11-27") == BailianSpeechAdapter.voices_for("qwen3-tts-flash")
-    assert BailianSpeechAdapter.voices_for("qwen-tts-2025-05-22") == BailianSpeechAdapter.voices_for("qwen-tts")
+    assert BailianSpeechAdapter.voices_for("qwen3-tts-flash-2026-11-01") == BailianSpeechAdapter.voices_for("qwen3-tts-flash")
 
 
-def test_最长前缀优先_别让带3的那族落到旧表上() -> None:
-    """`qwen3-tts-flash` 和 `qwen-tts` 都不是对方的前缀,但顺序一乱就会出这类错 ——
-    钉住它,免得以后加 `qwen-tts-pro` 这种键时把匹配顺序改坏。"""
-    assert BailianSpeechAdapter.voices_for("qwen3-tts-flash") != BailianSpeechAdapter.voices_for("qwen-tts")
+def test_下线的上一代不再认() -> None:
+    """`qwen-tts` 已于 2026-10-10 下线:它不再是默认模型，也不再落进 Qwen3-TTS 那张音色表。"""
+    assert BailianSpeechAdapter.DEFAULT_MODEL == "qwen3-tts-flash"
+    assert BailianSpeechAdapter.voices_for("qwen-tts") == ()
+    assert BailianSpeechAdapter(api_key="k")._model == "qwen3-tts-flash"
+
+
+def test_没给模型按引擎自己的默认模型列音色() -> None:
+    from app.ai.providers.adapters.alibaba.dashscope.speech import CosyVoiceSpeechAdapter
+
+    assert BailianSpeechAdapter.voices_for("") == BailianSpeechAdapter.voices_for("qwen3-tts-flash")
+    assert CosyVoiceSpeechAdapter.voices_for("") == CosyVoiceSpeechAdapter.voices_for("cosyvoice-v2")
 
 
 def test_认不出的模型回空_由界面退回填id() -> None:
@@ -88,7 +90,7 @@ def test_认不出的模型回空_由界面退回填id() -> None:
     给一个**猜出来的**下拉比让用户自己填更糟:选项看着像是对的,发出去才知道不存在。
     """
     assert BailianSpeechAdapter.voices_for("qwen3-tts-vd-2026-01-26") == ()
-    # v3-plus / v3.5-* 即使用 _v3 音色也回 418(多半账号未开通);v1 明确说"不支持 http call"。
+    # v3-plus 即使用 _v3 音色也回 418(多半账号未开通);v3.5-* 文档写明不支持系统音色;v1 不支持 http call。
     from app.ai.providers.adapters.alibaba.dashscope.speech import CosyVoiceSpeechAdapter
 
     for model in ("cosyvoice-v1", "cosyvoice-v3-plus", "cosyvoice-v3.5-flash"):
@@ -100,7 +102,7 @@ def test_引擎目录声明了要能填音色id() -> None:
 
     entry = next(e for e in describe_engines(None) if e["id"] == "builtin:alibaba")
     assert entry["needs_voice_id"] is True, "认不出的模型会得到一个空下拉,而不是输入框"
-    #: qwen-tts 家族没有语速参数:宿主合成之后变速,界面标成「后处理」。
+    #: Qwen3-TTS 家族没有语速参数:宿主合成之后变速,界面标成「后处理」。
     assert entry["speed_control"] == "stretch"
 
 
@@ -110,17 +112,17 @@ def test_引擎目录声明了要能填音色id() -> None:
 def test_cosyvoice走另一个端点和另一种请求体() -> None:
     """百炼的语音有两套 API,按模型分派 —— 混用会得到 `url error` 或 `task can not be null`。
 
-    · qwen-tts → 多模态生成端点,音色在 input.voice
+    · Qwen3-TTS → 多模态生成端点,音色在 input.voice
     · CosyVoice → /api/v1/services/audio/tts/SpeechSynthesizer,音色在 parameters.voice
     """
     from app.ai.providers import SpeechSynthesisRequest
 
-    qwen_payload, qwen_path = BailianSpeechAdapter(api_key="k", model="qwen-tts")._request_for(
+    qwen_payload, qwen_path = BailianSpeechAdapter(api_key="k", model="qwen3-tts-flash")._request_for(
         SpeechSynthesisRequest(text="嗨", voice="Cherry")
     )
     assert qwen_path.endswith("/multimodal-generation/generation")
     assert qwen_payload["input"]["voice"] == "Cherry"
-    assert "parameters" not in qwen_payload, "qwen-tts 没有 parameters,多塞会被拒"
+    assert "parameters" not in qwen_payload, "Qwen3-TTS 没有 parameters,多塞会被拒"
 
     cosy_payload, cosy_path = BailianSpeechAdapter(api_key="k", model="cosyvoice-v2")._request_for(
         SpeechSynthesisRequest(text="嗨", voice="longwan_v2")
@@ -132,13 +134,13 @@ def test_cosyvoice走另一个端点和另一种请求体() -> None:
 
 def test_语速只发给收得住的那一族() -> None:
     """真机实测:CosyVoice 的 rate=1.5 把 2.25 秒的句子变成 1.50 秒,正好 1.5 倍(真变速)。
-    qwen-tts 没有这个参数,发过去只会被拒或忽略。"""
+    Qwen3-TTS 没有这个参数,发过去只会被拒或忽略。"""
     from app.ai.providers import SpeechSynthesisRequest
 
     cosy, _ = BailianSpeechAdapter(api_key="k", model="cosyvoice-v2")._request_for(SpeechSynthesisRequest(text="嗨", speed=1.5))
     assert cosy["parameters"]["rate"] == 1.5
 
-    qwen, _ = BailianSpeechAdapter(api_key="k", model="qwen-tts")._request_for(SpeechSynthesisRequest(text="嗨", speed=1.5))
+    qwen, _ = BailianSpeechAdapter(api_key="k", model="qwen3-tts-flash")._request_for(SpeechSynthesisRequest(text="嗨", speed=1.5))
     assert "parameters" not in qwen, "把语速发给了收不住它的那一族"
 
 
@@ -153,7 +155,6 @@ def test_语速是1时不发这个参数() -> None:
 def test_支持语速这件事按模型判_不是整个引擎() -> None:
     assert BailianSpeechAdapter.supports_speed_for("cosyvoice-v2") is True
     assert BailianSpeechAdapter.supports_speed_for("cosyvoice-v3-flash") is True
-    assert BailianSpeechAdapter.supports_speed_for("qwen-tts") is False
     assert BailianSpeechAdapter.supports_speed_for("qwen3-tts-flash") is False
     assert BailianSpeechAdapter.supports_speed_for("") is False, "取不到模型时按不支持处理(保守的那一侧)"
 
@@ -215,11 +216,11 @@ def test_两个引擎共用同一条连接的凭据() -> None:
 
 
 def test_模型按族筛_免得把qwen的模型发去cosyvoice() -> None:
-    """一条连接下可以同时挂 qwen-tts 和 cosyvoice-v2。不筛的话切到 CosyVoice 引擎会把
+    """一条连接下可以同时挂 qwen3-tts-flash 和 cosyvoice-v2。不筛的话切到 CosyVoice 引擎会把
     qwen 的模型名发去 CosyVoice 的端点,得到一句看不懂的 `url error`。"""
     from app.ai.providers.adapters.alibaba.dashscope.speech import BailianSpeechAdapter as B, CosyVoiceSpeechAdapter as C
 
-    assert B.MODEL_PREFIXES == ("qwen-tts", "qwen3-tts")
+    assert B.MODEL_PREFIXES == ("qwen3-tts",)
     assert C.MODEL_PREFIXES == ("cosyvoice",)
     # 两族不重叠 —— 重叠的话筛选就形同虚设。
     for prefix in C.MODEL_PREFIXES:

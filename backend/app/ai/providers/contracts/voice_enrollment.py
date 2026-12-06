@@ -1,6 +1,6 @@
 """声音复刻 Adapter 的能力契约(ADR 0037):把一段参考音频在某家的账号里复刻成一个音色,之后像系统音色一样合成。
 
-这一版只有百炼 CosyVoice 一家(`adapters/alibaba/dashscope/voice_enrollment.py`)。火山、qwen-tts、MiniMax 的复刻
+这一版只有百炼 CosyVoice 一家(`adapters/alibaba/dashscope/voice_enrollment.py`)。火山、Qwen3-TTS、MiniMax 的复刻
 以后接进来是多一个实现,不改这里。契约只管「怎么跟这家说」:建、查、列、删四个动作;副本挂在哪把嗓子下面、
 在谁的账号里、什么时候重建,是领域层(`domain/voices/remote.py`)的事。
 """

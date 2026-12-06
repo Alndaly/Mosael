@@ -148,6 +148,75 @@ WAN_27_R2V_CAPABILITIES = {
     "supports_audio": True,
 }
 
+#: 万相 3.0(wan3.0-video / -video-prime,文档 help.aliyun.com/zh/model-studio/wan3-video-generation-api-reference,
+#: 2026-12-06 查)。和 2.7 同一个端点、同一个 `input.media` 数组，但**一个 id 管所有任务**:没有任务类型字段，
+#: 按 media 里给了什么来区分 —— 不给是文生、给首(尾)帧是图生、给参考素材是参考生。
+#:   · 首尾帧不能和 reference_* 混用(两组互斥);参考图 ≤10、参考视频 ≤5、参考音频 ≤5;
+#:   · 清晰度 480P / 720P / 1080P(默认 1080P),时长 2–30 秒;
+#:   · `audio`(生成同步音频)默认开 —— 适配器把 generate_audio 翻成它;
+#:   · 文档没有 negative_prompt。prime 与标准版能力一致(资源紧时按标准版跑、按标准价计)。
+WAN_30_VIDEO_CAPABILITIES = {
+    "modes": ["text-to-video", "image-to-video", "keyframes-to-video", "reference-to-video"],
+    "endpoint": "dashscope",
+    "payload_shape": "media",
+    "parameter_keys": [
+        "duration_seconds", "resolution", "aspect_ratio", "seed", "generate_audio",
+        "first_frame", "last_frame", "reference_image", "reference_video", "reference_audio",
+    ],
+    "boolean_parameters": ["generate_audio"],
+    "source_limits": {
+        "first_frame": 1, "last_frame": 1,
+        "reference_image": 10, "reference_video": 5, "reference_audio": 5,
+    },
+    "exclusive_source_groups": [KEYFRAME_GROUP, REFERENCE_GROUP],
+    "duration_seconds": [],
+    "default_duration_seconds": 5,
+    "resolutions": ["480P", "720P", "1080P"],
+    "default_resolution": "1080P",
+    "aspect_ratios": ["16:9", "9:16", "1:1", "4:3", "3:4", "adaptive"],
+    "default_aspect_ratio": "16:9",
+    "min_duration_seconds": 2,
+    "max_duration_seconds": 30,
+    "supports_audio": True,
+    "supports_generate_audio": True,
+    "default_generate_audio": True,
+}
+
+#: HappyHorse 1.1(文档 help.aliyun.com/zh/model-studio/happyhorse-reference-to-video-api-reference,2026-12-06 查)。
+#: 按任务分 id(-t2v / -i2v / -r2v),同一个 video-synthesis 端点、同一个 media 数组:i2v 用 first_frame,
+#: r2v 用 reference_image(1–9 张)。3–15 秒;水印默认开，适配器显式关掉。文档没写音频参数。
+HAPPYHORSE_11_T2V_CAPABILITIES = {
+    "modes": ["text-to-video"],
+    "endpoint": "dashscope",
+    "payload_shape": "media",
+    "parameter_keys": ["duration_seconds", "resolution", "aspect_ratio", "seed"],
+    "duration_seconds": [],
+    "default_duration_seconds": 5,
+    "resolutions": ["480P", "720P", "1080P"],
+    "default_resolution": "1080P",
+    "aspect_ratios": ["16:9", "9:16", "1:1", "4:3", "3:4", "4:5", "5:4", "9:21", "21:9"],
+    "default_aspect_ratio": "16:9",
+    "min_duration_seconds": 3,
+    "max_duration_seconds": 15,
+}
+
+HAPPYHORSE_11_I2V_CAPABILITIES = {
+    **{key: value for key, value in HAPPYHORSE_11_T2V_CAPABILITIES.items()
+       if key not in ("aspect_ratios", "default_aspect_ratio")},
+    "modes": ["image-to-video"],
+    "parameter_keys": ["duration_seconds", "resolution", "seed", "first_frame"],
+    "source_limits": {"first_frame": 1},
+    "requires_source": [["first_frame"]],
+}
+
+HAPPYHORSE_11_R2V_CAPABILITIES = {
+    **HAPPYHORSE_11_T2V_CAPABILITIES,
+    "modes": ["reference-to-video"],
+    "parameter_keys": ["duration_seconds", "resolution", "aspect_ratio", "seed", "reference_image"],
+    "source_limits": {"reference_image": 9},
+    "requires_source": [["reference_image"]],
+}
+
 #: 可灵 2.x 那一代(旧接口 `/v1/videos/image2video`)。参数是平铺的,只有首尾帧。
 KLING_LEGACY_VIDEO_CAPABILITIES = {
     "modes": ["text-to-video", "image-to-video", "keyframes-to-video"],
@@ -307,56 +376,20 @@ SEEDANCE_2_SMALL_VIDEO_CAPABILITIES = {
     "resolutions": ["480p", "720p"],
 }
 
-#: Seedance 1 真机核过(2026-08-27),三处和此前写的不一样:
-#:
-#: 1. **它在方舟上,不在 LAS。** 拿方舟密钥打 LAS 直接 401 —— 那是另一套凭据,而我们只让
-#:    用户配一份火山密钥。同一把密钥打方舟的 `doubao-seedance-1-0-pro-250528`,2 秒到 12 秒
-#:    的任务全部跑到 succeeded。
-#: 2. **时长是 2–12 的整数区间,不是 [5, 10] 两个档。** 边界是接口自己划的:
-#:    `duration ... must be greater than or equal to 2` / `must be less than or equal to 12`。
-#: 3. **它按分辨率出片,不是按宽高比。** `2k` 被拒(`resolution ... is not valid for model
-#:    doubao-seedance-1-0-pro in t2v`),480p/720p/1080p 都过。
-#:
-#: 尾帧不支持:给了尾帧回的是 `last frame image content cannot be mixed with first frame or
-#: reference image content` —— 也就是这一代只认首帧。
-SEEDANCE_1_VIDEO_CAPABILITIES = {
-    "modes": ["text-to-video", "image-to-video"],
-    "endpoint": "ark",
-    # seed / camera_fixed 是文档明确写「Seedance 1.5 pro / 1.0 pro / 1.0 pro fast」支持的两项,
-    # **2.0 系列不在支持名单里** —— 所以它们只挂在 1.x 这一族。
-    "parameter_keys": ["duration_seconds", "resolution", "aspect_ratio", "seed", "camera_fixed", "first_frame"],
-    "boolean_parameters": ["camera_fixed"],
-    "duration_seconds": [],
-    "default_duration_seconds": 5,
-    "resolutions": ["480p", "720p", "1080p"],
-    # 文档:1.0 pro 与 1.0 pro fast 默认 **1080p**(不是 720p)。
-    "default_resolution": "1080p",
-    "aspect_ratios": ARK_VIDEO_RATIOS,
-    # 文档:1.0 pro / fast 是「文生视频默认 16:9,图生视频默认 adaptive」。这里给文生那一档的
-    # 默认值 —— 有首帧时我们根本不传 ratio,交给模型按图片适配(见 providers/adapters/bytedance/ark/video)。
-    "default_aspect_ratio": "16:9",
-    "source_limits": {"first_frame": 1},
-    "min_duration_seconds": 2,
-    "max_duration_seconds": 12,
-    "supports_audio": False,
-}
-
-#: Seedance 1.5 pro **不是 1.0 的一个别名**,规格自己一套(文档 2026-08-28 查):
-#:   · 时长 [4, 12] —— 下限是 4 不是 2。此前它共用 1.0 那份,写着下限 2,而 08-27 的真机
-#:     核的是 **1.0 pro**(接口原话 `must be greater than or equal to 2`),1.5 从没被验证过。
-#:     于是界面允许选 2 秒、3 秒,提交到方舟才失败。
-#:   · 默认分辨率 720p(1.0 那两个是 1080p)。
-#:   · 有声视频:文档把 1.5 pro 列进 generate_audio 的支持名单。
-SEEDANCE_15_VIDEO_CAPABILITIES = {
-    **SEEDANCE_1_VIDEO_CAPABILITIES,
-    "min_duration_seconds": 4,
-    "default_resolution": "720p",
-    "default_aspect_ratio": "adaptive",
-    "supports_audio": True,
-    "supports_generate_audio": True,
-    "default_generate_audio": True,
-    "parameter_keys": [*SEEDANCE_1_VIDEO_CAPABILITIES["parameter_keys"], "generate_audio"],
-    "boolean_parameters": ["camera_fixed", "generate_audio"],
+#: Seedance 2.5(文档 docs.volcengine.com/docs/82379/1520757,2026-12-06 查)。和 2.0 同一套 content 形状,
+#: 差在上限和时长:
+#:   · 参考图 / 视频 / 音频 30 / 10 / 10(2.0 是 9 / 3 / 3);首尾帧仍各一张,仍不能和参考素材混用;
+#:   · 时长 4–30 秒;
+#:   · 参考音频**可以单独给**(2.0 必须搭着参考图或参考视频),所以没有 requires_companion;
+#:   · 分辨率 480p / 720p / 1080p / 4k,默认 720p。
+#: 样片模式(`draft` / `draft_task`)要两段提交，这一版不接。
+SEEDANCE_25_VIDEO_CAPABILITIES = {
+    **{key: value for key, value in SEEDANCE_2_VIDEO_CAPABILITIES.items() if key != "requires_companion"},
+    "source_limits": {
+        "first_frame": 1, "last_frame": 1,
+        "reference_image": 30, "reference_video": 10, "reference_audio": 10,
+    },
+    "max_duration_seconds": 30,
 }
 
 #: MiniMax 海螺 H3(2026-07)。原生 2K、4–15 秒、可给首帧;文生视频必须给具体比例,

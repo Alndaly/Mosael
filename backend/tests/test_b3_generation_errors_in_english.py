@@ -67,9 +67,9 @@ def test_不认的参数_可用清单按英文的逗号连起来(english) -> Non
     from app.domain.generation.operations import GenerationDomainError, validate_against_capabilities
 
     with pytest.raises(GenerationDomainError) as info:
-        validate_against_capabilities("alibaba", "qwen-image", "image", {"nope": 1}, [])
+        validate_against_capabilities("alibaba", "qwen-image-2.0-pro", "image", {"nope": 1}, [])
     text = str(info.value)
-    assert text.startswith("alibaba/qwen-image doesn't support these parameters: nope. Supported: ")
+    assert text.startswith("alibaba/qwen-image-2.0-pro doesn't support these parameters: nope. Supported: ")
     assert "、" not in text and not CJK.search(text)
 
 

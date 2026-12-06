@@ -41,9 +41,9 @@ def test_generation_job_creates_job_and_generation_record(tmp_path: Path, monkey
     client = fresh_client()
 
     ws = client.post("/api/workspaces", json={"name": "Workspace"}).json()
-    _configure(client, "alibaba", "百炼", [("qwen-image", ["image"])], api_key="k")
+    _configure(client, "alibaba", "百炼", [("qwen-image-2.0-pro", ["image"])], api_key="k")
     models = client.get("/api/generation/options?kind=image").json()
-    assert any(model["model"] == "qwen-image" for model in models)
+    assert any(model["model"] == "qwen-image-2.0-pro" for model in models)
     assert all(model["adapter_available"] for model in models)
 
     res = client.post(
@@ -51,7 +51,7 @@ def test_generation_job_creates_job_and_generation_record(tmp_path: Path, monkey
         json={
             "workspace_id": ws["id"],
             "provider": "alibaba",
-            "model": "qwen-image",
+            "model": "qwen-image-2.0-pro",
             "kind": "image",
             "prompt": "A clean professional video editor interface",
             "negative_prompt": "blurry",
@@ -77,16 +77,16 @@ def test_generation_models_expose_provider_specific_parameters() -> None:
     client = fresh_client()
     client.post("/api/workspaces", json={"name": "W"})  # 首个账号即实例管理员,配供应商要它
     _configure(client, "openai-compatible", "兼容端点", [("gpt-image-2", ["image"])], base_url="http://x/v1", api_key="k", default_model="gpt-image-2")
-    _configure(client, "alibaba", "百炼", [("qwen-image-edit", ["image"])], api_key="k")
+    _configure(client, "alibaba", "百炼", [("qwen-image-2.0-pro", ["image"])], api_key="k")
     by_model = {m["model"]: m for m in client.get("/api/generation/options?kind=image").json()}
 
     openai_sizes = by_model["gpt-image-2"]["capabilities"]["sizes"]
     assert "1024x1024" in openai_sizes
     assert "1024x576" not in openai_sizes
 
-    qwen_edit_caps = by_model["qwen-image-edit"]["capabilities"]
-    assert qwen_edit_caps["parameter_keys"] == ["reference_image"]
-    assert qwen_edit_caps["max_num_images"] == 1
+    qwen_caps = by_model["qwen-image-2.0-pro"]["capabilities"]
+    assert "reference_image" in qwen_caps["parameter_keys"]
+    assert qwen_caps["source_limits"] == {"reference_image": 3}
 
 
 def test_没配过就没得选() -> None:
@@ -101,7 +101,7 @@ def test_generation_sessions_scope_jobs_and_can_be_managed(tmp_path: Path, monke
     client = fresh_client()
 
     ws = client.post("/api/workspaces", json={"name": "Workspace"}).json()
-    _configure(client, "alibaba", "百炼", [("qwen-image", ["image"])], api_key="k")
+    _configure(client, "alibaba", "百炼", [("qwen-image-2.0-pro", ["image"])], api_key="k")
     session = client.post("/api/generation/sessions", json={"workspace_id": ws["id"], "title": "海边女孩"}).json()
     res = client.post(
         "/api/generation/jobs",
@@ -109,7 +109,7 @@ def test_generation_sessions_scope_jobs_and_can_be_managed(tmp_path: Path, monke
             "workspace_id": ws["id"],
             "session_id": session["id"],
             "provider": "alibaba",
-            "model": "qwen-image",
+            "model": "qwen-image-2.0-pro",
             "kind": "image",
             "prompt": "海边女孩",
             "parameters": {"size": "1024x1024"},
@@ -179,7 +179,7 @@ def test_generation_jobs_are_listed_by_job_created_time_not_uuid() -> None:
                     session_id=session["id"],
                     job_id="job-old",
                     provider="alibaba",
-                    model="qwen-image",
+                    model="qwen-image-2.0-pro",
                     kind="image",
                     request={"prompt": "old"},
                 ),
@@ -189,7 +189,7 @@ def test_generation_jobs_are_listed_by_job_created_time_not_uuid() -> None:
                     session_id=session["id"],
                     job_id="job-new",
                     provider="alibaba",
-                    model="qwen-image",
+                    model="qwen-image-2.0-pro",
                     kind="image",
                     request={"prompt": "new"},
                 ),
@@ -270,7 +270,7 @@ def test_generation_jobs_surface_cost(tmp_path: Path) -> None:
     client = fresh_client()
     ws = client.post("/api/workspaces", json={"name": "W"}).json()
     with SessionLocal() as db:
-        g1 = GenerationJob(workspace_id=ws["id"], provider="alibaba", model="qwen-image", kind="image", request={"prompt": "a"})
+        g1 = GenerationJob(workspace_id=ws["id"], provider="alibaba", model="qwen-image-2.0-pro", kind="image", request={"prompt": "a"})
         g2 = GenerationJob(workspace_id=ws["id"], provider="x", model="y", kind="image", request={"prompt": "b"})
         g3 = GenerationJob(workspace_id=ws["id"], provider="x", model="z", kind="image", request={"prompt": "c"})
         db.add_all([g1, g2, g3])

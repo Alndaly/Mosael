@@ -414,18 +414,14 @@ _ALIBABA_CHAT = [
                          "32K-128K is $0.5/$2.5, 128K-256K is $0.8/$4, 256K-1M is $1.6/$9.6")),
 ]
 
-# 生图(每张)。qwen-image-3.0-pro 按 1K/2K 分两档价,拿不准基础档,不收。
+# 生图(每张)。第一代 qwen-image / -plus / -max、qwen-image-edit / -plus 已下线,不收;
+# qwen-image-3.0-pro 按 1K/2K 分两档价,拿不准基础档,不收。
 _ALIBABA_IMAGE = [
     *[
         _p("alibaba", model, "image", "image", amount, currency, source, region=region)
         for model, cn, intl in (
-            ("qwen-image", "0.25", "0.035"),
-            ("qwen-image-plus", "0.2", "0.03"),
-            ("qwen-image-max", "0.5", "0.075"),
             ("qwen-image-2.0-pro", "0.5", "0.075"),
             ("qwen-image-2.0", "0.2", "0.035"),
-            ("qwen-image-edit", "0.3", "0.045"),
-            ("qwen-image-edit-plus", "0.2", "0.03"),
             ("qwen-image-edit-max", "0.5", "0.075"),
         )
         for amount, currency, source, region in ((cn, "CNY", _BAILIAN_CN, "cn"), (intl, "USD", _BAILIAN_INTL, "intl"))
@@ -506,7 +502,7 @@ _ALIBABA_TTS = [
 # 适配器把它记成 output_tokens(见 adapters/bytedance/ark/video.seedance_usage),所以单位是
 # million_output_token。分「输入含不含视频」两价(只记不含视频那档)、按输出分辨率分档:720P 是基础档,
 # 1080P 另一条;480P 价目页没单列,按基础档估。
-# 已关停的(Seedance 1.5 pro / 1.0 lite、Seedream 3.0、SeedEdit 3.0 在国内)不收;
+# 国内已关停的(Seedance 1.x、Seedream 3.0 / 4.x / 5.0 与 5.0-lite、SeedEdit 3.0)不收;
 # Seedream 5.0 pro 按像素分两档价,拿不准基础档,不收。
 # 豆包对话模型也在这页上,但应用里的方舟连接只做生图/生视频,记了也用不上 —— 不收。
 _ARK_CN = "https://docs.volcengine.com/docs/82379/1544106"
@@ -538,12 +534,6 @@ _BYTEDANCE_PRICES = [
     _seedance("doubao-seedance-2-0-mini-260615", "23", "CNY", _ARK_CN, "cn",
               "原价,输入不含视频;输入含视频为 14 元;企业用户限时 4 折",
               "List price without video input; with video input it is 14 CNY; enterprise accounts get a time-limited 60% off"),
-    _seedance("doubao-seedance-1-0-pro-250528", "15", "CNY", _ARK_CN, "cn",
-              "在线推理价;离线推理 7.5 元;2026-11-24 下线",
-              "Online inference price; offline is 7.5 CNY; retires 2026-11-24"),
-    _seedance("doubao-seedance-1-0-pro-fast-251015", "4.2", "CNY", _ARK_CN, "cn",
-              "在线推理价;离线推理 2.1 元;2026-11-24 下线",
-              "Online inference price; offline is 2.1 CNY; retires 2026-11-24"),
     # 生视频 · 国际(BytePlus ModelArk,id 前缀与国内不同)
     _seedance("dreamina-seedance-2-5-260628", "10.7", "USD", _ARK_INTL, "intl",
               "720P、输入不含视频的价(基础档);输入含视频为 $6.4",
@@ -570,10 +560,6 @@ _BYTEDANCE_PRICES = [
         _p("bytedance", model, "image", "image", amount, "CNY", _ARK_CN, region="cn")
         for model, amount in (
             ("doubao-seedream-5-0-flash-260915", "0.12"),
-            ("doubao-seedream-5-0-260128", "0.22"),
-            ("doubao-seedream-5-0-lite-260128", "0.22"),
-            ("doubao-seedream-4-5-251128", "0.25"),
-            ("doubao-seedream-4-0-250828", "0.2"),
         )
     ],
     *[

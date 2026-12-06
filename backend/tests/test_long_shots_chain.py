@@ -26,7 +26,7 @@ from app.media.probe import probe_media
 from tests.util import fresh_client
 
 CHAT = ModelChoice("c", "anthropic", "claude")
-IMAGE = ModelChoice("i", "bytedance", "doubao-seedream-4-0-250828")
+IMAGE = ModelChoice("i", "bytedance", "doubao-seedream-5-5-261028")
 WAN = ModelChoice("a", "alibaba", "wan2.7-i2v")
 SEEDANCE = ModelChoice("b", "bytedance", "doubao-seedance-2-0-260128")
 

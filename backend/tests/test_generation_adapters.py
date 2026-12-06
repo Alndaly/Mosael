@@ -25,19 +25,17 @@ from app.ai.providers.adapters.openai.image import (
 )
 from app.ai.providers.adapters.alibaba.dashscope.connection import DASHSCOPE_BASE, task_api_base
 from app.ai.providers.adapters.alibaba.dashscope.image import (
-    EDIT_PATH,
+    MULTIMODAL_PATH,
     QwenImageAdapter,
-    build_edit_payload as qwen_edit_payload,
+    build_multimodal_payload as qwen_multimodal_payload,
     build_submit_payload as qwen_payload,
     download_results,
     extract_result_urls,
-    resolve_qwen_edit_base,
+    resolve_multimodal_base,
 )
 from app.ai.providers.adapters.bytedance.ark.video import (
-    ARK_BASE,
     build_submit_payload as seedance_payload,
     extract_video_url,
-    resolve_seedance_base,
 )
 from app.ai.providers.adapters.google.veo import _with_first_frame_inline, build_submit_payload as veo_payload, extract_video_uri
 from app.ai.providers.adapters.evolink.generation import (
@@ -174,9 +172,9 @@ def test_evolink_image_payload_preserves_all_reference_urls() -> None:
     }
 
 
-def test_qwen_prompt_extension_is_explicit_for_supported_models_only() -> None:
+def test_qwen_prompt_extension_is_sent_explicitly_on_both_endpoints() -> None:
     text = GenerationRequest(
-        kind="image", model="qwen-image", prompt="draw", parameters={"prompt_extend": False}
+        kind="image", model="wan2.2-t2i-plus", prompt="draw", parameters={"prompt_extend": False}
     )
     assert qwen_payload(text)["parameters"]["prompt_extend"] is False
 
@@ -186,15 +184,23 @@ def test_qwen_prompt_extension_is_explicit_for_supported_models_only() -> None:
         prompt="edit",
         parameters={"prompt_extend": False, "reference_image_url": "https://x/a.png"},
     )
-    assert qwen_edit_payload(pro)["parameters"]["prompt_extend"] is False
+    assert qwen_multimodal_payload(pro)["parameters"]["prompt_extend"] is False
 
-    legacy_edit = GenerationRequest(
-        kind="image",
-        model="qwen-image-edit",
-        prompt="edit",
-        parameters={"reference_image_url": "https://x/a.png"},
-    )
-    assert "prompt_extend" not in qwen_edit_payload(legacy_edit)["parameters"]
+
+def test_qwen_image_2x_text_to_image_takes_the_multimodal_endpoint() -> None:
+    """Qwen-Image 2.x 一个 id 文生图、编辑两用(接口原话 `0 images = T2I mode`),
+    文生图也走同步多模态接口;别的模型不挂参考图仍走异步文生图。"""
+    from app.ai.providers.adapters.alibaba.dashscope.image import uses_multimodal_endpoint
+
+    assert uses_multimodal_endpoint(GenerationRequest(kind="image", model="qwen-image-2.0-pro", prompt="p"))
+    assert not uses_multimodal_endpoint(GenerationRequest(kind="image", model="wan2.2-t2i-plus", prompt="p"))
+    assert uses_multimodal_endpoint(GenerationRequest(
+        kind="image", model="wan2.2-t2i-plus", prompt="p", parameters={"reference_image_url": "https://x/a.png"},
+    ))
+    payload = qwen_multimodal_payload(GenerationRequest(kind="image", model="qwen-image-2.0-pro", prompt="海边",
+                                                        parameters={"size": "1024x1024"}))
+    assert payload["input"]["messages"][0]["content"] == [{"text": "海边"}]
+    assert payload["parameters"]["size"] == "1024*1024"
 
 
 def test_evolink_uploads_local_inputs_in_semantic_role_order(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -430,7 +436,7 @@ def test_generation_metering_estimates_prompt_tokens() -> None:
     units = metering_from_request(
         GenerationRequest(
             kind="image",
-            model="qwen-image",
+            model="qwen-image-2.0-pro",
             prompt="海边散步的女孩",
             negative_prompt="low quality",
             parameters={"num_images": 2, "size": "1024x1024"},
@@ -445,11 +451,11 @@ def test_generation_metering_estimates_prompt_tokens() -> None:
 
 def test_qwen_payload_shape() -> None:
     request = GenerationRequest(
-        kind="image", model="qwen-image", prompt="p", negative_prompt="n",
+        kind="image", model="wan2.2-t2i-plus", prompt="p", negative_prompt="n",
         parameters={"size": "1024x576", "num_images": 2, "seed": 7},
     )
     payload = qwen_payload(request)
-    assert payload["model"] == "qwen-image"
+    assert payload["model"] == "wan2.2-t2i-plus"
     assert payload["input"] == {"prompt": "p", "negative_prompt": "n"}
     assert payload["parameters"] == {"size": "1024*576", "n": 2, "seed": 7}
 
@@ -459,20 +465,23 @@ def test_qwen_edit_payload_uses_uploaded_reference_image(tmp_path) -> None:
     source.write_bytes(b"image-bytes")
     request = GenerationRequest(
         kind="image",
-        model="qwen-image-edit",
+        model="qwen-image-2.0-pro",
         prompt="把女孩变成男孩",
         negative_prompt="low quality",
         parameters={"num_images": 1, "size": "1024x1024", "seed": 9},
         sources=tuple(SourceAsset(role=REFERENCE_IMAGE, path=p) for p in (source,)),
     )
-    payload = qwen_edit_payload(request)
+    payload = qwen_multimodal_payload(request)
     content = payload["input"]["messages"][0]["content"]
-    assert payload["model"] == "qwen-image-edit"
+    assert payload["model"] == "qwen-image-2.0-pro"
     assert content == [
         {"image": "data:image/png;base64,aW1hZ2UtYnl0ZXM="},
         {"text": "把女孩变成男孩"},
     ]
-    assert payload["parameters"] == {"n": 1, "watermark": False, "negative_prompt": "low quality", "seed": 9}
+    assert payload["parameters"] == {
+        "n": 1, "watermark": False, "negative_prompt": "low quality", "seed": 9,
+        "size": "1024*1024", "prompt_extend": True,
+    }
 
 
 def test_qwen_image_async_tasks_follow_the_connection_base_url_normalized_to_the_native_root() -> None:
@@ -486,7 +495,7 @@ def test_qwen_image_async_tasks_follow_the_connection_base_url_normalized_to_the
     assert task_api_base(context) == "https://llm-example.cn-beijing.maas.aliyuncs.com"
     unset = GenerationAdapterContext(connection_id="p1", vendor_id="alibaba", api_key="sk-test")
     assert task_api_base(unset) == DASHSCOPE_BASE, "没填地址时还是百炼的中国站"
-    assert resolve_qwen_edit_base(context) == "https://llm-example.cn-beijing.maas.aliyuncs.com"
+    assert resolve_multimodal_base(context) == "https://llm-example.cn-beijing.maas.aliyuncs.com"
 
     custom = GenerationAdapterContext(
         connection_id="p1",
@@ -595,7 +604,7 @@ def test_qwen_url_only_reference_uses_edit_endpoint(tmp_path, monkeypatch: pytes
 
     QwenImageAdapter().generate(request, GenerationAdapterContext("p", "alibaba", "secret"), tmp_path)
 
-    assert posted[0][0] == EDIT_PATH
+    assert posted[0][0] == MULTIMODAL_PATH
     content = posted[0][1]["json"]["input"]["messages"][0]["content"]
     assert content[0] == {"image": "https://assets.example/reference.png"}
 
@@ -624,16 +633,17 @@ def test_seedance_payload_shape() -> None:
     assert payload["generate_audio"] is True
 
 
-def test_seedance_1x_sends_declared_seed_and_camera_fixed_even_when_false() -> None:
+def test_seedance_drops_parameters_no_2x_model_takes() -> None:
+    """seed / camera_fixed 只有已关停的 1.x 认;2.x 的文档里没有这两项,发了也不生效。"""
     request = GenerationRequest(
         kind="video",
-        model="doubao-seedance-1-5-pro-251215",
+        model="doubao-seedance-2-5-260628",
         prompt="waves",
         parameters={"seed": 0, "camera_fixed": False},
     )
     payload = seedance_payload(request)
-    assert payload["seed"] == 0
-    assert payload["camera_fixed"] is False
+    assert "seed" not in payload
+    assert "camera_fixed" not in payload
 
 
 def test_seedance_payload_accepts_uploaded_first_frame(tmp_path) -> None:
@@ -655,21 +665,13 @@ def test_seedance_payload_accepts_uploaded_first_frame(tmp_path) -> None:
 def test_seedance_text_to_video_keeps_ratio_as_a_json_parameter() -> None:
     request = GenerationRequest(
         kind="video",
-        model="doubao-seedance-1-0-pro-250528",
+        model="doubao-seedance-2-5-260628",
         prompt="waves",
         parameters={"duration_seconds": 5, "resolution": "720p", "aspect_ratio": "16:9"},
     )
     payload = seedance_payload(request)
     assert payload["content"] == [{"type": "text", "text": "waves"}]
     assert payload["ratio"] == "16:9"
-
-
-def test_seedance_两代都走方舟_没有第二个端点() -> None:
-    """2026-08-27 真机核过:拿方舟密钥打 LAS 一律 401,那是另一套凭据,而设置里只让用户
-    配一份火山密钥 —— 那条分支从来没跑通过。同一把密钥打方舟的 seedance-1 正常出片。"""
-    context = GenerationAdapterContext(None, "bytedance", "sk-test", base_url=ARK_BASE)
-    assert resolve_seedance_base("doubao-seedance-1-0-pro-250528", context) == ARK_BASE
-    assert resolve_seedance_base("doubao-seedance-2-0-260128", context) == ARK_BASE
 
 
 def test_seedance_参考素材每一份都发得出去() -> None:
@@ -914,35 +916,31 @@ def test_seedream_registry_and_payload_shape(tmp_path) -> None:
 
     assert get_generation_adapter("bytedance", "image") is not None
 
-    # 4.x:参考图走 image 数组;尺寸统一成 x 分隔
+    # 5.x:参考图走 image 数组;尺寸统一成 x 分隔
     ref = tmp_path / "ref.png"
     ref.write_bytes(b"\x89PNG\r\n\x1a\n0000")
     payload = build_image_payload(
         GenerationRequest(
             kind="image",
-            model="doubao-seedream-4-0-250828",
+            model="doubao-seedream-5-5-261028",
             prompt="蓝调海边",
             parameters={"size": "2048*2048"},
             sources=tuple(SourceAsset(role=REFERENCE_IMAGE, path=p) for p in (ref,)),
         )
     )
-    assert payload["model"] == "doubao-seedream-4-0-250828"
+    assert payload["model"] == "doubao-seedream-5-5-261028"
     assert payload["size"] == "2048x2048"
     assert payload["watermark"] is False
     assert isinstance(payload["image"], list) and payload["image"][0].startswith("data:image/png;base64,")
     assert "seed" not in payload
 
-    # 3.x t2i:无参考图、支持 seed
-    payload3 = build_image_payload(
-        GenerationRequest(
-            kind="image",
-            model="doubao-seedream-3-0-t2i-250415",
-            prompt="蓝调海边",
-            parameters={"size": "1024x1024", "seed": 42},
-        )
+    # 不挂参考图就是文生图:不发 image;seed 不在 5.x 的参数里，给了也不发
+    text_only = build_image_payload(
+        GenerationRequest(kind="image", model="doubao-seedream-5-5-261028", prompt="蓝调海边",
+                          parameters={"size": "1280x720", "seed": 42})
     )
-    assert payload3["seed"] == 42
-    assert "image" not in payload3
+    assert "image" not in text_only
+    assert "seed" not in text_only
 
     assert extract_image_url({"data": [{"url": "https://cdn/x.png"}]}) == "https://cdn/x.png"
     with pytest.raises(GenerationAdapterError):
