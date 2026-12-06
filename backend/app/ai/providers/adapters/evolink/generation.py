@@ -38,6 +38,7 @@ from app.ai.providers.adapters.shared.audio_files import audio_suffix
 from app.ai.providers.contracts.generation import (
     FIRST_CLIP,
     FIRST_FRAME,
+    FRAME_FIELDS_START_END,
     LAST_FRAME,
     REFERENCE_AUDIO,
     REFERENCE_IMAGE,
@@ -72,6 +73,8 @@ _VIDEO_IMAGE_ROLES = (FIRST_FRAME, LAST_FRAME, REFERENCE_IMAGE)
 #: (文档原文:the first video is the video being edited / extended),其余位置才是参考。
 _VIDEO_VIDEO_ROLES = (SOURCE_VIDEO, FIRST_CLIP, REFERENCE_VIDEO)
 _VIDEO_AUDIO_ROLES = (REFERENCE_AUDIO,)
+#: 网关上出现过的全部视频分辨率档(各型号文档的并集),顺序即报错里列出的顺序。
+_VIDEO_RESOLUTIONS = ("360p", "480p", "720p", "768p", "1080p", "2k", "4k")
 _FAILED_STATUSES = {"failed", "cancelled", "canceled", "expired"}
 
 
@@ -96,6 +99,7 @@ def _parameter_urls(request: GenerationRequest, roles: tuple[str, ...]) -> list[
 
 #: 图像请求里**给了才发**的几项(GPT Image 系列的文档字段):画质和分辨率档决定价钱,不发就落在服务商的默认值上。
 _IMAGE_PASSTHROUGH = ("quality", "resolution", "background", "output_format")
+#: Nano Banana、Seedream 5.5、Qwen Image 3.0 把分辨率档也放在 `quality` 里(1K / 2K …),同一个字段原样透传。
 
 
 def build_image_payload(request: GenerationRequest, image_urls: list[str] | None = None) -> dict[str, Any]:
@@ -107,6 +111,13 @@ def build_image_payload(request: GenerationRequest, image_urls: list[str] | None
     for key in _IMAGE_PASSTHROUGH:
         if request.parameters.get(key):
             payload[key] = str(request.parameters[key])
+    # Qwen Image 3.0 的三项(描述符没声明的型号不会带上它们)。
+    if request.negative_prompt:
+        payload["negative_prompt"] = request.negative_prompt
+    if request.parameters.get("seed") is not None:
+        payload["seed"] = int(request.parameters["seed"])
+    if request.parameters.get("prompt_extend") is not None:
+        payload["prompt_extend"] = bool(request.parameters["prompt_extend"])
     urls = image_urls if image_urls is not None else _parameter_urls(request, (REFERENCE_IMAGE,))
     if urls:
         payload["image_urls"] = urls
@@ -118,7 +129,9 @@ def build_video_payload(
     image_urls: list[str] | None = None,
     video_urls: list[str] | None = None,
     audio_urls: list[str] | None = None,
+    frames: dict[str, str] | None = None,
 ) -> dict[str, Any]:
+    """`frames` 是 image_start / image_end 那一路(描述符说 `frame_fields: start_end` 的型号);走那一路时首尾帧不进 `image_urls`。"""
     payload: dict[str, Any] = {"model": request.model, "prompt": request.prompt}
     if request.parameters.get("duration_seconds") is not None:
         payload["duration"] = int(request.parameters["duration_seconds"])
@@ -128,7 +141,13 @@ def build_video_payload(
         payload["aspect_ratio"] = str(request.parameters["aspect_ratio"])
     if request.parameters.get("generate_audio") is not None:
         payload["generate_audio"] = bool(request.parameters["generate_audio"])
-    images = image_urls if image_urls is not None else _parameter_urls(request, _VIDEO_IMAGE_ROLES)
+    if frames is None and request.frame_fields == FRAME_FIELDS_START_END:
+        frames = _frame_fields(
+            _parameter_urls(request, (FIRST_FRAME,)), _parameter_urls(request, (LAST_FRAME,))
+        )
+    payload.update(frames or {})
+    image_roles = (REFERENCE_IMAGE,) if frames is not None else _VIDEO_IMAGE_ROLES
+    images = image_urls if image_urls is not None else _parameter_urls(request, image_roles)
     if images:
         payload["image_urls"] = images
     # 全能参考与视频编辑/续写走 video_urls / audio_urls(Seedance 2.5 的五份文档,2026-09-01
@@ -375,7 +394,16 @@ def _collect_role_urls(
     return urls
 
 
-def collect_media_urls(request: GenerationRequest, context: GenerationAdapterContext) -> dict[str, list[str]]:
+def _frame_fields(first: list[str], last: list[str]) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    if first:
+        fields["image_start"] = first[0]
+    if last:
+        fields["image_end"] = last[0]
+    return fields
+
+
+def collect_media_urls(request: GenerationRequest, context: GenerationAdapterContext) -> dict[str, Any]:
     """把输入素材按网关的三个数组收齐:image_urls / video_urls / audio_urls。
 
     视频角色排首位的是被处理的那段(见 _VIDEO_VIDEO_ROLES),数组顺序就是语义,
@@ -383,10 +411,19 @@ def collect_media_urls(request: GenerationRequest, context: GenerationAdapterCon
     """
     if request.kind == "image":
         return {
-            "image_urls": _collect_role_urls(request, context, (REFERENCE_IMAGE,), image=True, limit=14, too_many_key="providerErr_tooManyImages")
+            "image_urls": _collect_role_urls(request, context, (REFERENCE_IMAGE,), image=True, limit=16, too_many_key="providerErr_tooManyImages")
         }
+    if request.frame_fields == FRAME_FIELDS_START_END:
+        def one(role: str) -> list[str]:
+            return _collect_role_urls(request, context, (role,), image=True, limit=1, too_many_key="providerErr_tooManyImages")
+
+        frames: dict[str, str] | None = _frame_fields(one(FIRST_FRAME), one(LAST_FRAME))
+        image_roles: tuple[str, ...] = (REFERENCE_IMAGE,)
+    else:
+        frames, image_roles = None, _VIDEO_IMAGE_ROLES
     return {
-        "image_urls": _collect_role_urls(request, context, _VIDEO_IMAGE_ROLES, image=True, limit=30, too_many_key="providerErr_tooManyImages"),
+        "frames": frames,
+        "image_urls": _collect_role_urls(request, context, image_roles, image=True, limit=30, too_many_key="providerErr_tooManyImages"),
         "video_urls": _collect_role_urls(request, context, _VIDEO_VIDEO_ROLES, image=False, limit=10, too_many_key="providerErr_tooManyVideos"),
         "audio_urls": _collect_role_urls(request, context, _VIDEO_AUDIO_ROLES, image=False, limit=10, too_many_key="providerErr_tooManyAudios"),
     }
@@ -444,8 +481,8 @@ class EvolinkGenerationAdapter(GenerationAdapter):
         return self._SURFACE_BY_KIND[self.media_kind]
 
     def validate_request(self, request: GenerationRequest) -> None:
-        # Evolink 网关的协议范围:视频 3–30 秒(Seedance 2.5 已放到 4–30,2026-09-01 文档)、
-        # 最高 4K。每个模型自己的更严限制由描述符在提交前拦,这里只是兜底。
+        # Evolink 网关的协议范围:视频 2–30 秒(万相 3.0 / 2.6 下限 2 秒)、360p 到 4K(Gemini Omni 有 360p,
+        # MiniMax 系列是 768p / 2k)。每个模型自己的更严限制由描述符在提交前拦，这里只是兜底。
         if not request.prompt.strip():
             raise GenerationAdapterError("providerErr_promptEmpty")
         if request.kind == "audio":
@@ -459,11 +496,11 @@ class EvolinkGenerationAdapter(GenerationAdapter):
                 raise GenerationAdapterError("providerErr_numImagesRange", max=10)
         else:
             duration = int(request.parameters.get("duration_seconds", 5))
-            if duration != -1 and not 3 <= duration <= 30:
-                raise GenerationAdapterError("providerErr_durationRange", min=3, max=30)
+            if duration != -1 and not 2 <= duration <= 30:
+                raise GenerationAdapterError("providerErr_durationRange", min=2, max=30)
             quality = str(request.parameters.get("resolution", "720p"))
-            if quality not in {"480p", "720p", "1080p", "4k"}:
-                raise GenerationAdapterError("providerErr_resolutionChoices", choices="480p, 720p, 1080p, 4k")
+            if quality not in _VIDEO_RESOLUTIONS:
+                raise GenerationAdapterError("providerErr_resolutionChoices", choices=", ".join(_VIDEO_RESOLUTIONS))
 
     def generate(self, request: GenerationRequest, context: GenerationAdapterContext, output_dir: Path) -> GenerationResult:
         if not context.api_key:
@@ -480,7 +517,8 @@ class EvolinkGenerationAdapter(GenerationAdapter):
                     build_image_payload(request, media["image_urls"])
                     if self.media_kind == "image"
                     else build_video_payload(
-                        request, media["image_urls"], media.get("video_urls"), media.get("audio_urls")
+                        request, media["image_urls"], media.get("video_urls"), media.get("audio_urls"),
+                        media.get("frames"),
                     )
                 )
             path = f"/{self._PATH_BY_KIND[self.media_kind]}/generations"

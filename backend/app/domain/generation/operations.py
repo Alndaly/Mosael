@@ -443,6 +443,10 @@ def _create_generation_job(
         request["digital_human_consent"] = True
     if workbench_graph is not None:
         request["workbench"] = True
+    frame_fields = resolved.capabilities.get("frame_fields") if resolved.capabilities_known else None
+    if frame_fields:
+        #: 首尾帧放在请求体的哪(见 contracts.generation.FRAME_FIELDS_*):照提交时描述符说的记下，接着取也用这一份。
+        request["frame_fields"] = frame_fields
     job = create_job(
         db,
         workspace_id=workspace_id,

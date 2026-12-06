@@ -190,6 +190,91 @@ EVOLINK_GPT_IMAGE_25_CAPABILITIES = {
     },
 }
 
+#: gpt-image-2.6-flare / -sunburst(image-series/gpt-image-2.6/gpt-image-2.6-image-generation,2026-12-06 核):
+#: 参数面和 2.5 完全一样(画质 low–max、1K/2K/4K、15 种画幅比、参考图 1–16、n 1–10)。gpt-image-2 在 OpenAI
+#: 那边 2027-02-10 停服，2.6 是官方替代。文档另有 gif / svg 输出、complexity、mask / markup,先不开放。
+EVOLINK_GPT_IMAGE_26_CAPABILITIES = EVOLINK_GPT_IMAGE_25_CAPABILITIES
+
+#: Nano Banana 系列(image-series/nanobanana/...):size **只收画幅比**;分辨率档放在 `quality` 字段、按档计价;
+#: 参考图 ≤14 张按张计费;没有 n(一次一张)。默认取最便宜的一档(文档默认 2K)。
+_NANO_BANANA_RATIOS = ["auto", "1:1", "1:4", "4:1", "1:8", "8:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"]
+
+#: gemini-nano-banana-2.1:提示词 ≤4000 token(这里按字数记);quality 1K / 2K / 4K。
+EVOLINK_NANO_BANANA_21_CAPABILITIES = {
+    "modes": ["text-to-image", "image-to-image"],
+    "max_prompt_chars": 4000,
+    "parameter_keys": ["size", "quality", "reference_image"],
+    "parameter_choices": {"quality": ["1K", "2K", "4K"]},
+    "default_quality": "1K",
+    "sizes": _NANO_BANANA_RATIOS,
+    "default_size": "auto",
+    "source_limits": {"reference_image": 14},
+    "max_num_images": 1,
+}
+
+#: gemini-3.1-flash-image-preview(Nano Banana 2):提示词 ≤2000 token;quality 多一档 0.5K。
+EVOLINK_NANO_BANANA_2_CAPABILITIES = {
+    **EVOLINK_NANO_BANANA_21_CAPABILITIES,
+    "max_prompt_chars": 2000,
+    "parameter_choices": {"quality": ["0.5K", "1K", "2K", "4K"]},
+    "default_quality": "0.5K",
+}
+
+#: doubao-seedream-5.5(image-series/seedream-5.5/seedream-5.5-image-generate):旧名 doubao-seedream-4.5 /
+#: 5.0-lite 已被网关路由到它。提示词 ≤4000 token;分辨率档在 `quality`:1K / 1.5K / 2K / 3K(1K 与 1.5K 同价);
+#: 参考图 ≤10 张另计;没有 n;透明背景只能 png。
+EVOLINK_SEEDREAM_55_CAPABILITIES = {
+    "modes": ["text-to-image", "image-to-image"],
+    "max_prompt_chars": 4000,
+    "parameter_keys": ["size", "quality", "reference_image", "background", "output_format"],
+    "parameter_choices": {
+        "quality": ["1K", "1.5K", "2K", "3K"],
+        "background": ["auto", "transparent", "opaque"],
+        "output_format": ["png", "jpeg"],
+    },
+    "default_quality": "1K",
+    "default_background": "auto",
+    "default_output_format": "png",
+    "sizes": ["auto", "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "9:21"],
+    "default_size": "auto",
+    "source_limits": {"reference_image": 10},
+    "max_num_images": 1,
+}
+
+#: qwen-image-3.0 / -3.0-pro(image-series/qwen/...):两者参数一样，只差画质和价钱。不给图文生、给 1–3 张编辑;
+#: 提示词 ≤4500 token、负向 ≤500;quality 1K / 2K(size 为 auto 时不生效，所以默认给 1:1);n 1–6;
+#: prompt_extend 在 Evolink 上**默认关**(直连百炼那份默认开)。
+EVOLINK_QWEN_IMAGE_30_CAPABILITIES = {
+    "modes": ["text-to-image", "image-to-image"],
+    "max_prompt_chars": 4500,
+    "parameter_keys": ["size", "quality", "num_images", "reference_image", "negative_prompt", "seed", "prompt_extend"],
+    "parameter_choices": {"quality": ["1K", "2K"]},
+    "default_quality": "1K",
+    "boolean_parameters": ["prompt_extend"],
+    "default_prompt_extend": False,
+    "sizes": ["auto", "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "9:21"],
+    "default_size": "1:1",
+    "source_limits": {"reference_image": 3},
+    "max_num_images": 6,
+}
+
+#: minimax-h3-image(image-series/minimax-h3-image/...):提示词 ≤32000;resolution 1K / 2K / 4K,**1K 与 2K 同价**
+#: 所以默认 2K;参考图 1–16;n 1–10;不支持透明。prompt_extend 默认开，只有「文生图且 size 不是 auto」时能关
+#: (其它情况服务商回 400),所以这里不开放这个开关。
+EVOLINK_MINIMAX_H3_IMAGE_CAPABILITIES = {
+    "modes": ["text-to-image", "image-to-image"],
+    "max_prompt_chars": 32000,
+    "parameter_keys": ["size", "resolution", "num_images", "reference_image", "output_format"],
+    "parameter_choices": {"output_format": ["jpeg", "png", "webp"]},
+    "default_output_format": "jpeg",
+    "resolutions": ["1K", "2K", "4K"],
+    "default_resolution": "2K",
+    "sizes": ["auto", *_GPT_IMAGE_RATIOS],
+    "default_size": "1:1",
+    "source_limits": {"reference_image": 16},
+    "max_num_images": 10,
+}
+
 #: gpt-image-2-beta(evolink.ai/docs/en/api-manual/image-series/gpt-image-2/gpt-image-2-beta-image-generation):
 #: 固定价一张、只出 1K、n 固定为 1、不开放画质;提示词 2000 字;size = auto / 15 种画幅比;参考图最多 16 张(含在价里)。
 EVOLINK_GPT_IMAGE_2_BETA_CAPABILITIES = {

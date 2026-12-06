@@ -149,6 +149,14 @@ class SourceAsset:
     subject: str = ""
 
 
+#: 首帧 / 尾帧在请求体里放哪(描述符的 `frame_fields`,提交时记进生成记录、由运行器交到这里)。
+#: 默认是 `image_urls` 数组按位置认帧;有的型号用两个单独的字段(Evolink 上的可灵 4 / O3、万相 3.0、MiniMax H3 的
+#: `image_start` / `image_end`)。这是**型号的接口事实**,由描述符说，不由适配器按模型名猜 —— 目录不认识的模型
+#: 一律走默认形状(ADR 0015:请求形状与模型名无关)。
+FRAME_FIELDS_IMAGE_URLS = "image_urls"
+FRAME_FIELDS_START_END = "start_end"
+
+
 @dataclass(frozen=True)
 class GenerationRequest:
     kind: str  # "image" | "video" | "audio"(见 domain/generation_catalog.GENERATION_KINDS)
@@ -164,6 +172,8 @@ class GenerationRequest:
     #: 进程在"请求已发出、回执还没落库"之间死掉时,下一次 `generate` 拿同一个键去提交,远端不会
     #: 再扣一次费。为空时适配器只能退回随机值(如直接调 Adapter 的测试),不保证跨重启幂等。
     idempotency_key: str = ""
+    #: 见 FRAME_FIELDS_*。
+    frame_fields: str = FRAME_FIELDS_IMAGE_URLS
 
     def source_for(self, role: str) -> Path | None:
         """取这个角色的素材;没有就是 None。同一角色给了多份时取第一份。"""

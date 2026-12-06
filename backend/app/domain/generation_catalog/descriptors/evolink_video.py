@@ -227,3 +227,202 @@ EVOLINK_SEEDANCE_25_VIDEO_EXTEND_CAPABILITIES = {
 #: Veo 3.1 Pro 经 Evolink:和那边的文生视频同形,只是原生带音频。**单独一份而不是就地拼**——
 #: 就地 `{**X, ...}` 拼出来的是个匿名对象,名册里指不到它,用户也就没法选它。
 EVOLINK_VEO_31_PRO_CAPABILITIES = {**EVOLINK_VIDEO_T2V_CAPABILITIES, "supports_audio": True}
+
+
+# ---- 2026-12-06 按 Evolink OpenAPI 文档逐字段核对(evolink.ai/docs/en/api-manual/video-series/<型号>/<id>.json)----
+#
+# 首帧 / 尾帧放在请求体的哪由描述符的 `frame_fields` 说(见 contracts.generation.FRAME_FIELDS_*):可灵 4 / O3、
+# 万相 3.0、MiniMax H3 是 `start_end`(两个单独的字段 image_start / image_end),其余缺省为 image_urls 按位置认帧。
+
+#: gemini-omni-1.2-flash-text-to-video:3–15 秒默认 3;360p / 720p / 1080p / 4k 默认 720p(按输出 token 计价,
+#: 约 ⅓× / 1× / 1.5× / 3×);16:9 / 9:16 / auto;原生音频自动生成，没有开关。Veo 3.1 预览版停服后的接替者。
+EVOLINK_GEMINI_OMNI_12_T2V_CAPABILITIES = {
+    "modes": ["text-to-video"],
+    "parameter_keys": ["duration_seconds", "resolution", "aspect_ratio"],
+    "duration_seconds": [],
+    "default_duration_seconds": 3,
+    "min_duration_seconds": 3,
+    "max_duration_seconds": 15,
+    "resolutions": ["360p", "720p", "1080p", "4k"],
+    "default_resolution": "720p",
+    "aspect_ratios": ["16:9", "9:16", "auto"],
+    "default_aspect_ratio": "auto",
+    "supports_audio": True,
+}
+
+#: -image-to-video:image_urls 1–2 张按位置认首帧 / 尾帧，不能只给尾帧;给了尾帧时长上限降到 10 秒。
+EVOLINK_GEMINI_OMNI_12_I2V_CAPABILITIES = {
+    **EVOLINK_GEMINI_OMNI_12_T2V_CAPABILITIES,
+    "modes": ["image-to-video", "keyframes-to-video"],
+    "parameter_keys": ["duration_seconds", "resolution", "aspect_ratio", "first_frame", "last_frame"],
+    "source_limits": {"first_frame": 1, "last_frame": 1},
+    "requires_source": [["first_frame"]],
+    "requires_companion": {"last_frame": ["first_frame"]},
+    "conditional_max_duration_seconds": {"last_frame": 10},
+}
+
+#: kling-v4-text-to-video:提示词 ≤2500;3–30 秒默认 5;720p / 1080p 默认 720p;16:9 / 9:16 / 1:1 / 21:9;没有声音开关。
+EVOLINK_KLING_V4_T2V_CAPABILITIES = {
+    "modes": ["text-to-video"],
+    "max_prompt_chars": 2500,
+    "parameter_keys": ["duration_seconds", "resolution", "aspect_ratio"],
+    "duration_seconds": [],
+    "default_duration_seconds": 5,
+    "min_duration_seconds": 3,
+    "max_duration_seconds": 30,
+    "resolutions": ["720p", "1080p"],
+    "default_resolution": "720p",
+    "aspect_ratios": ["16:9", "9:16", "1:1", "21:9"],
+    "default_aspect_ratio": "16:9",
+}
+
+#: kling-v4-image-to-video:image_start 必填、image_end 可选且要搭着首帧;**不收画幅比**(跟随首帧)。
+#: 文档另有 1–8 张中间帧(keyframes),宿主还没有这个角色，先不开放。
+EVOLINK_KLING_V4_I2V_CAPABILITIES = {
+    **{key: value for key, value in EVOLINK_KLING_V4_T2V_CAPABILITIES.items()
+       if key not in ("aspect_ratios", "default_aspect_ratio")},
+    "modes": ["image-to-video", "keyframes-to-video"],
+    "parameter_keys": ["duration_seconds", "resolution", "first_frame", "last_frame"],
+    "source_limits": {"first_frame": 1, "last_frame": 1},
+    "requires_source": [["first_frame"]],
+    "requires_companion": {"last_frame": ["first_frame"]},
+    "frame_fields": "start_end",
+}
+
+#: kling-v4-flash:只有 720p、3–20 秒;图生只收首帧。
+EVOLINK_KLING_V4_FLASH_T2V_CAPABILITIES = {
+    **EVOLINK_KLING_V4_T2V_CAPABILITIES,
+    "resolutions": ["720p"],
+    "max_duration_seconds": 20,
+}
+EVOLINK_KLING_V4_FLASH_I2V_CAPABILITIES = {
+    **EVOLINK_KLING_V4_I2V_CAPABILITIES,
+    "modes": ["image-to-video"],
+    "parameter_keys": ["duration_seconds", "resolution", "first_frame"],
+    "source_limits": {"first_frame": 1},
+    "requires_companion": {},
+    "resolutions": ["720p"],
+    "max_duration_seconds": 20,
+}
+
+#: wan3.0-text-to-video:提示词 ≤20000(超出自动截断);2–30 秒或 -1(智能时长，按 30 秒预授权、事后多退)默认 5;
+#: 480p / 720p / 1080p 默认 720p(1× / 2× / 4×);adaptive / 16:9 / 9:16 / 1:1 / 4:3 / 3:4;generate_audio 默认开、同价。
+EVOLINK_WAN_30_T2V_CAPABILITIES = {
+    "modes": ["text-to-video"],
+    "max_prompt_chars": 20000,
+    "parameter_keys": ["duration_seconds", "resolution", "aspect_ratio", "generate_audio"],
+    "duration_seconds": [],
+    "duration_special_values": [-1],
+    "default_duration_seconds": 5,
+    "min_duration_seconds": 2,
+    "max_duration_seconds": 30,
+    "resolutions": ["480p", "720p", "1080p"],
+    "default_resolution": "720p",
+    "aspect_ratios": ["adaptive", "16:9", "9:16", "1:1", "4:3", "3:4"],
+    "default_aspect_ratio": "adaptive",
+    "boolean_parameters": ["generate_audio"],
+    "supports_audio": True,
+    "supports_generate_audio": True,
+    "default_generate_audio": True,
+}
+
+#: wan3.0-image-to-video:提示词可选;image_start 必填、image_end 可选(不能只给尾帧)。
+EVOLINK_WAN_30_I2V_CAPABILITIES = {
+    **EVOLINK_WAN_30_T2V_CAPABILITIES,
+    "modes": ["image-to-video", "keyframes-to-video"],
+    "prompt": "optional",
+    "parameter_keys": ["duration_seconds", "resolution", "aspect_ratio", "first_frame", "last_frame", "generate_audio"],
+    "source_limits": {"first_frame": 1, "last_frame": 1},
+    "requires_source": [["first_frame"]],
+    "requires_companion": {"last_frame": ["first_frame"]},
+    "frame_fields": "start_end",
+}
+
+#: minimax-h3-text-to-video:提示词 ≤7000;4–15 秒默认 4;768p / 2k(小写)默认 768p;六种画幅比。
+#: 和直连 MiniMax 那份(大写 768P/2K、默认 6 秒、带参考素材组)不是同一个参数面。
+EVOLINK_MINIMAX_H3_T2V_CAPABILITIES = {
+    "modes": ["text-to-video"],
+    "max_prompt_chars": 7000,
+    "parameter_keys": ["duration_seconds", "resolution", "aspect_ratio"],
+    "duration_seconds": [],
+    "default_duration_seconds": 4,
+    "min_duration_seconds": 4,
+    "max_duration_seconds": 15,
+    "resolutions": ["768p", "2k"],
+    "default_resolution": "768p",
+    "aspect_ratios": ["16:9", "21:9", "4:3", "1:1", "3:4", "9:16"],
+    "default_aspect_ratio": "16:9",
+}
+
+#: minimax-h3-image-to-video:image_start / image_end **至少一个**,允许只给尾帧;不能发画幅比。
+EVOLINK_MINIMAX_H3_I2V_CAPABILITIES = {
+    **{key: value for key, value in EVOLINK_MINIMAX_H3_T2V_CAPABILITIES.items()
+       if key not in ("aspect_ratios", "default_aspect_ratio")},
+    "modes": ["image-to-video", "keyframes-to-video"],
+    "parameter_keys": ["duration_seconds", "resolution", "first_frame", "last_frame"],
+    "source_limits": {"first_frame": 1, "last_frame": 1},
+    "requires_source": [["first_frame", "last_frame"]],
+    "frame_fields": "start_end",
+}
+
+#: happyhorse-1.1-text-to-video:提示词中文 ≤2500(非中文 5000,取严的);3–15 秒默认 5;720p / 1080p;九种画幅比;没有声音开关。
+EVOLINK_HAPPYHORSE_11_T2V_CAPABILITIES = {
+    "modes": ["text-to-video"],
+    "max_prompt_chars": 2500,
+    "parameter_keys": ["duration_seconds", "resolution", "aspect_ratio"],
+    "duration_seconds": [],
+    "default_duration_seconds": 5,
+    "min_duration_seconds": 3,
+    "max_duration_seconds": 15,
+    "resolutions": ["720p", "1080p"],
+    "default_resolution": "720p",
+    "aspect_ratios": ["16:9", "9:16", "1:1", "4:3", "3:4", "4:5", "5:4", "9:21", "21:9"],
+    "default_aspect_ratio": "16:9",
+}
+
+#: happyhorse-1.1-image-to-video:image_urls 恰好 1 张当首帧;提示词可选;不收画幅比。
+EVOLINK_HAPPYHORSE_11_I2V_CAPABILITIES = {
+    **{key: value for key, value in EVOLINK_HAPPYHORSE_11_T2V_CAPABILITIES.items()
+       if key not in ("aspect_ratios", "default_aspect_ratio")},
+    "modes": ["image-to-video"],
+    "prompt": "optional",
+    "parameter_keys": ["duration_seconds", "resolution", "first_frame"],
+    "source_limits": {"first_frame": 1},
+    "requires_source": [["first_frame"]],
+}
+
+#: MiniMax-Hailuo-2.3(video-series/hailuo/hailuo-2-3-video-generate):同一个 id,0 张图文生、1 张图生;
+#: 768p / 1080p;时长只有 6 / 10(1080p 只能 6,由服务商拦);提示词 ≤2000。
+EVOLINK_HAILUO_23_CAPABILITIES = {
+    "modes": ["text-to-video", "image-to-video"],
+    "max_prompt_chars": 2000,
+    "parameter_keys": ["duration_seconds", "resolution", "first_frame"],
+    "duration_seconds": [6, 10],
+    "default_duration_seconds": 6,
+    "resolutions": ["768p", "1080p"],
+    "default_resolution": "768p",
+    "source_limits": {"first_frame": 1},
+}
+
+#: wan2.6-text-to-video / -image-to-video:2–15 秒;720p / 1080p;提示词 ≤1500;图生 1 张首帧、不收画幅比。
+EVOLINK_WAN_26_T2V_CAPABILITIES = {
+    **EVOLINK_VIDEO_T2V_CAPABILITIES,
+    "max_prompt_chars": 1500,
+    "min_duration_seconds": 2,
+    "resolutions": ["720p", "1080p"],
+    "default_resolution": "720p",
+}
+EVOLINK_WAN_26_I2V_CAPABILITIES = {
+    **{key: value for key, value in EVOLINK_WAN_26_T2V_CAPABILITIES.items()
+       if key not in ("aspect_ratios", "default_aspect_ratio")},
+    "modes": ["image-to-video"],
+    "parameter_keys": ["duration_seconds", "resolution", "first_frame"],
+    "source_limits": {"first_frame": 1},
+    "requires_source": [["first_frame"]],
+}
+
+#: kling-o3-image-to-video:通用图生参数面，首尾帧走 image_start / image_end(文档 video-series/kling/kling-o3-image-to-video)。
+EVOLINK_KLING_O3_I2V_CAPABILITIES = {
+    **EVOLINK_VIDEO_I2V_CAPABILITIES,
+    "frame_fields": "start_end",
+}

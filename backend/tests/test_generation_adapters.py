@@ -126,7 +126,32 @@ def test_evolink_uses_gateway_parameter_names_and_wider_video_limits() -> None:
     provider.validate_request(make_request("video", duration_seconds=30, resolution="4k"))
     with pytest.raises(GenerationAdapterError) as err:
         provider.validate_request(make_request("video", duration_seconds=31))
-    assert err.value.key == "providerErr_durationRange" and err.value.params == {"min": 3, "max": 30}
+    assert err.value.key == "providerErr_durationRange" and err.value.params == {"min": 2, "max": 30}
+    # 万相 3.0 / 2.6 的 2 秒、Gemini Omni 的 360p、MiniMax 的 768p / 2k 都在网关协议范围里。
+    provider.validate_request(make_request("video", duration_seconds=2, resolution="360p"))
+    provider.validate_request(make_request("video", duration_seconds=4, resolution="2k"))
+
+
+def test_evolink_start_end_frame_models_send_image_start_and_image_end() -> None:
+    """描述符说 `frame_fields: start_end` 的型号(可灵 4、万相 3.0 …):首尾帧走两个单独字段，参考图仍是 image_urls。"""
+    from app.ai.providers.contracts.generation import FRAME_FIELDS_START_END
+
+    request = GenerationRequest(
+        kind="video",
+        model="kling-v4-image-to-video",
+        prompt="p",
+        parameters={"first_frame_url": "https://files.example/first.jpg",
+                    "last_frame_url": "https://files.example/last.jpg"},
+        frame_fields=FRAME_FIELDS_START_END,
+    )
+    payload = evolink_video_payload(request)
+    assert payload["image_start"] == "https://files.example/first.jpg"
+    assert payload["image_end"] == "https://files.example/last.jpg"
+    assert "image_urls" not in payload
+    # 同一个模型名、缺省形状:仍按位置进 image_urls —— 形状由描述符说，不由模型名猜。
+    default = evolink_video_payload(GenerationRequest(kind="video", model="kling-v4-image-to-video", prompt="p",
+                                                      parameters=dict(request.parameters)))
+    assert default["image_urls"] == ["https://files.example/first.jpg", "https://files.example/last.jpg"]
 
 
 def test_evolink_image_payload_preserves_all_reference_urls() -> None:
