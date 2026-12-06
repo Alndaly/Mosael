@@ -141,10 +141,13 @@ class Test按描述符校验:
             _check("minimax", "MiniMax-H3", "video", {"seed": 42})
         _check("alibaba", "qwen-image-2.0-pro", "image", {"seed": 42, "negative_prompt": "模糊"})
 
-    def test_高分辨率可以约束合法时长组合(self) -> None:
-        _check("google", "veo", "video", {"resolution": "4k", "duration_seconds": 8})
-        with pytest.raises(GenerationDomainError, match="4k.*8"):
-            _check("google", "veo", "video", {"resolution": "4k", "duration_seconds": 4})
+    def test_给了尾帧时长上限收窄(self) -> None:
+        """Gemini Omni:单张首帧能到 15 秒，首尾帧插值只到 10 秒(超了上游 400)。"""
+        frames = {"first_frame_url": "https://x/a.png", "last_frame_url": "https://x/b.png"}
+        _check("google", "gemini-omni-1.2-flash", "video", {**frames, "duration_seconds": 10})
+        _check("google", "gemini-omni-1.2-flash", "video", {"first_frame_url": "https://x/a.png", "duration_seconds": 15})
+        with pytest.raises(GenerationDomainError):
+            _check("google", "gemini-omni-1.2-flash", "video", {**frames, "duration_seconds": 12})
 
     def test_布尔参数拒绝真值字符串(self) -> None:
         with pytest.raises(GenerationDomainError, match="prompt_extend.*布尔"):

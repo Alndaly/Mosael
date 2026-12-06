@@ -502,13 +502,13 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
     "google": {
         # 对话由 pi 的**原生** Gemini Provider 承载(`pi_provider`),不走 Gemini 的 OpenAI 兼容层:Gemini 3 在多轮
         # 工具调用里要把每次函数调用带回来的思考签名(thoughtSignature)原样发回去,兼容层把它丢了,第二步起
-        # 整轮 400「Function call is missing a thought_signature」。Veo / Lyria 仍由后端自己的 Adapter 直连。
+        # 整轮 400「Function call is missing a thought_signature」。视频(Gemini Omni)/ Lyria 仍由后端自己的 Adapter 直连。
         #
         # **只收 API Key,没有订阅登录。**Gemini 订阅(Google AI Pro / Ultra,即 Gemini CLI / Antigravity 的那种
         # 登录)自 2026-03 起明确禁止第三方使用 —— 这里不提供、也不该加。
-        "label": "Google AI Studio(Gemini / Veo / Lyria)",
+        "label": "Google AI Studio(Gemini / Omni / Lyria)",
         "base_url": "https://generativelanguage.googleapis.com/v1beta",
-        "capabilities": "对话(Gemini)、视频生成(Veo)与音乐生成(Lyria 3 / 3.5)。Imagen 与 Embedding 待接入。"
+        "capabilities": "对话(Gemini)、视频生成(Gemini Omni)与音乐生成(Lyria 3 / 3.5)。Imagen 与 Embedding 待接入。"
         "Gemini 订阅(Google AI Pro/Ultra)不能给第三方用,这里填 AI Studio 的 API Key。",
         "capability_ids": ["chat", "video", "audio"],
         "auth": ["api_key"],
@@ -527,7 +527,7 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
                 "label": "Generative Language Endpoint",
                 "storage": "base_url",
                 "default": "https://generativelanguage.googleapis.com/v1beta",
-                "hint": "通常保持默认。Gemini 对话、Veo、Lyria 共用这一个地址。",
+                "hint": "通常保持默认。Gemini 对话、Omni 视频、Lyria 共用这一个地址。",
             },
             {
                 "key": "default_model",
@@ -541,7 +541,7 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
         "label": "Evolink AI",
         "base_url": "https://api.evolink.ai/v1",
         "health_path": "/models",
-        "capabilities": "统一图像/视频/音乐生成网关：Seedance、Kling、Veo、Hailuo、WAN、Sora、GPT Image、Gemini、Seedream、Suno 等共用一把 Key。",
+        "capabilities": "统一图像/视频/音乐生成网关：Seedance、Kling、Gemini Omni、Hailuo、WAN、GPT Image、Gemini、Seedream、Suno 等共用一把 Key。",
         "capability_ids": ["image", "video", "audio"],
         "fields": [
             {

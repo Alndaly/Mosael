@@ -26,11 +26,13 @@ from sqlalchemy.orm import Session
 from app.db.models import ProviderProfile
 from app.domain.providers import models as provider_models
 
-#: (db, 连接 id, 旧名字 → 新名字, *, why)。`why`:`"moved"` 插件报的一次性改名;`"renamed"` 在 Mosael 的工作流库里改名、挪目录。
+#: (db, 连接 id, 旧名字 → 新名字, *, why)。`why`:`"moved"` 插件报的一次性改名;`"renamed"` 在 Mosael 的工作流库里改名、挪目录;
+#: `"retired"` 服务商下线了旧模型、由新模型接替(迁移里做，例如 Veo → Gemini Omni)。
 Listener = Callable[..., None]
 #: 改名是怎么来的
 MOVED = "moved"
 RENAMED = "renamed"
+RETIRED = "retired"
 _listeners: list[Listener] = []
 
 #: 生成选项 id 里的种类(见 generation.resolution.generation_options)。
@@ -69,4 +71,4 @@ def renamed(value: Any, profile_id: str, renames: dict[str, str]) -> Any:
     return value
 
 
-__all__ = ["MOVED", "RENAMED", "apply", "on_moved", "renamed"]
+__all__ = ["MOVED", "RENAMED", "RETIRED", "apply", "on_moved", "renamed"]

@@ -19,12 +19,15 @@ import logging
 import re
 from typing import Any
 
-from sqlalchemy import inspect, text
+from sqlalchemy import inspect, select, text
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import Base, PARTITION_PREFIX, engine
 from app.db.migration_runner import MigrationPhase, MigrationPlan, MigrationStep
+from app.db.models import ProviderModel, ProviderProfile
 from app.db.safety import DATABASE_SCHEMA_VERSION, mark_database_version, snapshot_before_upgrade
+from app.domain.providers import moved_models
 
 logger = logging.getLogger(__name__)
 
@@ -250,6 +253,63 @@ def init_db() -> None:
     )
     plan.run()
     mark_database_version(settings.db_path, DATABASE_SCHEMA_VERSION)
+
+
+#: Google 原生视频的接替者(2026-12-06):Veo 3.1 全系 2026-10-22 在 Gemini API 停服，由 Gemini Omni 1.2 Flash 接替;
+#: 能力档案跟着从 `google-veo-video` 换成 `google-omni-video`。
+_GEMINI_OMNI_VIDEO_MODEL = "gemini-omni-1.2-flash"
+_GOOGLE_VIDEO_PROFILE_RENAME = ("google-veo-video", "google-omni-video")
+
+
+def _migrate_google_veo_becomes_gemini_omni() -> None:
+    """Google 连接上的 Veo 模型改成 Gemini Omni,存着的引用一起改。
+
+    两件事:
+    1. 每条 Google 连接上的 `veo`(内置目录此前的别名)与 `veo-*` 模型改成 Omni,引用跟着改(见 `_move_retired_models`);
+    2. 能力档案指针 `profile:google-veo-video` → `profile:google-omni-video`(两处，同 retired-capability 那一步)。
+    幂等:改过之后再没有 Veo 的模型名和档案 id 可匹配。
+    """
+    tables = set(inspect(engine).get_table_names())
+    if not {"provider_profiles", "provider_models"} <= tables:
+        return
+    _move_retired_models(
+        "google", lambda model_id: model_id == "veo" or model_id.startswith("veo-"), _GEMINI_OMNI_VIDEO_MODEL,
+        aliases=("veo",),
+    )
+
+    retired, successor = _GOOGLE_VIDEO_PROFILE_RENAME
+    with engine.begin() as conn:
+        for table, column in (
+            ("generation_capability_declarations", "catalog_ref"),
+            ("provider_models", "generation_capability_ref"),
+        ):
+            if table in tables:
+                conn.execute(
+                    text(f"UPDATE {table} SET {column} = :successor WHERE {column} = :retired"),
+                    {"successor": f"profile:{successor}", "retired": f"profile:{retired}"},
+                )
+
+
+def _move_retired_models(vendor: str, retired: Any, successor: str, *, aliases: tuple[str, ...] = ()) -> None:
+    """这家供应商下线了一批模型、由 `successor` 接替:每条连接上的那几行改名，存着的引用跟着改。
+
+    按「连接上的模型改了名」处理(providers.moved_models.apply,`why=retired`):模型行原地改名，生成记录、用量、定时任务、
+    画板、工作流里存着的引用由各领域自己的监听跟着改(组装根在导入 app.main 时就登记好了，早于建库迁移)。一条连接上
+    有几行旧模型只有第一行能改名，其余的(以及原本就有一行接替者的)引用照样改过去，留下的旧行删掉 —— 它们已经调不通了。
+    `retired(model_id)` 认旧模型;`aliases` 是没有行、却可能被引用的旧名字(内置目录此前的别名)。
+    """
+    with Session(engine) as db:
+        for profile in db.scalars(select(ProviderProfile).where(ProviderProfile.vendor == vendor)):
+            rows = [
+                row for row in db.scalars(select(ProviderModel).where(ProviderModel.provider_profile_id == profile.id))
+                if retired(row.model_id)
+            ]
+            renames = {**dict.fromkeys(aliases, successor), **{row.model_id: successor for row in rows}}
+            moved_models.apply(db, profile, renames, why=moved_models.RETIRED)
+            for row in rows:
+                if row.model_id != successor:
+                    db.delete(row)
+        db.commit()
 
 
 def _drop_venvs_built_on_another_python() -> None:
@@ -1362,6 +1422,8 @@ def migration_plan() -> MigrationPlan:
             _migrate_agent_timelines_name_the_invoked_tool,
             # 2026-12:方舟、百炼旧代模型下线,能力档案指针改指接替的那份。
             _migrate_retired_capability_profiles_point_at_their_successor,
+            # 2026-12:Veo 停服,Google 原生视频换成 Gemini Omni(模型名、引用、能力档案一起改)。
+            _migrate_google_veo_becomes_gemini_omni,
         ),
         *_recurring(
             MigrationPhase.AFTER_SCHEMA,

@@ -37,7 +37,7 @@ from app.ai.providers.adapters.bytedance.ark.video import (
     build_submit_payload as seedance_payload,
     extract_video_url,
 )
-from app.ai.providers.adapters.google.veo import _with_first_frame_inline, build_submit_payload as veo_payload, extract_video_uri
+from app.ai.providers.adapters.google import omni
 from app.ai.providers.adapters.evolink.generation import (
     _upload as evolink_upload,
     build_image_payload as evolink_image_payload,
@@ -788,65 +788,135 @@ def test_openai_url_only_reference_uses_edit_endpoint_without_forwarding_api_key
     assert result.output_paths[0].read_bytes() == b"result"
 
 
-def test_veo_payload_and_parsing() -> None:
+def test_omni_text_only_sends_the_prompt_as_input_and_the_shape_in_response_format() -> None:
     request = GenerationRequest(
-        kind="video",
-        model="veo",
-        prompt="p",
-        parameters={"aspect_ratio": "9:16", "duration_seconds": 8, "resolution": "1080p", "seed": 12},
+        kind="video", model="gemini-omni-1.2-flash", prompt="p",
+        parameters={"aspect_ratio": "9:16", "duration_seconds": 12, "resolution": "1080p"},
     )
-    payload = veo_payload(request)
-    assert payload == {
-        "instances": [{"prompt": "p"}],
-        "parameters": {"numberOfVideos": 1, "aspectRatio": "9:16", "durationSeconds": "8", "resolution": "1080p", "seed": 12},
-    }
-    assert extract_video_uri({"done": False}) is None
-    assert (
-        extract_video_uri(
-            {"done": True, "response": {"generateVideoResponse": {"generatedSamples": [{"video": {"uri": "https://x/v.mp4"}}]}}}
-        )
-        == "https://x/v.mp4"
-    )
-    with pytest.raises(GenerationAdapterError):
-        extract_video_uri({"error": {"message": "blocked"}})
-
-
-def test_veo_payload_accepts_uploaded_first_frame(tmp_path) -> None:
-    first_frame = tmp_path / "first.jpg"
-    first_frame.write_bytes(b"image-bytes")
-    request = GenerationRequest(
-        kind="video",
-        model="veo",
-        prompt="p",
-        sources=tuple(SourceAsset(role=FIRST_FRAME, path=p) for p in (first_frame,)),
-    )
-    payload = veo_payload(_with_first_frame_inline(request, "sk-test"))
-    assert payload["instances"][0]["image"]["inlineData"] == {
-        "mimeType": "image/jpeg",
-        "data": "aW1hZ2UtYnl0ZXM=",
+    assert omni.build_interaction_payload(request, []) == {
+        "model": "gemini-omni-1.2-flash",
+        "input": "p",
+        "response_format": {"type": "video", "delivery": "uri", "aspect_ratio": "9:16", "resolution": "1080p",
+                            "duration": "12s"},
+        "store": True,
     }
 
 
-def test_veo_fetching_external_first_frame_never_leaks_google_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_omni_images_go_first_frame_last_frame_then_references_and_references_declare_the_task(tmp_path) -> None:
+    """首尾帧没有字段，只靠先后;参考图也是一串图片 —— 有参考图时声明 reference_to_video,否则一张参考图会被当成首帧。"""
+    first, last = tmp_path / "first.jpg", tmp_path / "last.png"
+    first.write_bytes(b"first")
+    last.write_bytes(b"last")
+    keyframes = GenerationRequest(
+        kind="video", model="gemini-omni-1.2-flash", prompt="p",
+        sources=(SourceAsset(role=LAST_FRAME, path=last), SourceAsset(role=FIRST_FRAME, path=first)),
+    )
+    payload = omni.build_interaction_payload(keyframes, omni._image_parts(keyframes, "sk"))
+    assert payload["input"] == [
+        {"type": "image", "data": "Zmlyc3Q=", "mime_type": "image/jpeg"},
+        {"type": "image", "data": "bGFzdA==", "mime_type": "image/png"},
+        {"type": "text", "text": "p"},
+    ]
+    assert "generation_config" not in payload, "首尾帧照文档的建议交给模型推断，不设 task"
+
+    references = GenerationRequest(
+        kind="video", model="gemini-omni-1.2-flash", prompt="p",
+        sources=(SourceAsset(role=REFERENCE_IMAGE, path=first), SourceAsset(role=REFERENCE_IMAGE, path=last)),
+    )
+    payload = omni.build_interaction_payload(references, omni._image_parts(references, "sk"))
+    assert len(payload["input"]) == 3
+    assert payload["generation_config"] == {"video_config": {"task": "reference_to_video"}}
+
+
+def test_omni_fetching_an_external_image_never_leaks_the_google_key(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, object] = {}
 
     def fake_fetch(url: str, **kwargs) -> DownloadedBytes:
         captured.update(url=url, kwargs=kwargs)
         return DownloadedBytes(b"image", "image/png")
 
-    monkeypatch.setattr("app.ai.providers.adapters.google.veo.fetch_bytes", fake_fetch)
+    monkeypatch.setattr(omni, "fetch_bytes", fake_fetch)
     request = GenerationRequest(
-        kind="video",
-        model="veo",
-        prompt="p",
+        kind="video", model="gemini-omni-1.2-flash", prompt="p",
         parameters={"first_frame_url": "https://assets.example/frame.png"},
     )
-
-    converted = _with_first_frame_inline(request, "secret-google-key")
-
-    assert converted.parameters["first_frame_base64"] == "aW1hZ2U="
+    assert omni._image_parts(request, "secret-google-key") == [
+        (FIRST_FRAME, {"type": "image", "data": "aW1hZ2U=", "mime_type": "image/png"}),
+    ]
     assert captured["url"] == "https://assets.example/frame.png"
     assert "trusted_headers" not in captured["kwargs"]
+
+
+def test_omni_reads_the_video_from_the_model_output_step() -> None:
+    video = {"type": "video", "mime_type": "video/mp4", "uri": "https://g/v1beta/files/abc-1:download?alt=media"}
+    interaction = {"status": "completed", "steps": [
+        {"type": "user_input", "content": [{"type": "text", "text": "p"}]},
+        {"type": "thought", "content": [{"type": "thought", "text": "..."}]},
+        {"type": "model_output", "content": [video]},
+    ]}
+    assert omni.generated_video(interaction) == video
+    assert omni.file_poll_path(video["uri"]) == "/files/abc-1"
+    with pytest.raises(GenerationAdapterError):
+        omni.generated_video({"status": "failed", "errors": [{"code": "RESOURCE_EXHAUSTED", "message": "quota"}]})
+    with pytest.raises(GenerationAdapterError):
+        omni.generated_video({"status": "completed", "steps": [{"type": "model_output", "content": []}]})
+    assert omni.file_ready({"state": "PROCESSING"}) is None
+    assert omni.file_ready({"state": "ACTIVE"}) is True
+    with pytest.raises(GenerationAdapterError):
+        omni.file_ready({"state": "FAILED"})
+
+
+def test_omni_generate_waits_for_the_hosted_file_then_downloads_it_with_the_key(monkeypatch, tmp_path) -> None:
+    from tests.util import stub_client
+
+    posted: list[tuple[str, dict]] = []
+    polled: list[str] = []
+    downloads: list[tuple[str, dict]] = []
+
+    def fake_post(url, **kwargs):
+        posted.append((url, kwargs["json"]))
+        return httpx.Response(200, json={"status": "completed", "steps": [{"type": "model_output", "content": [
+            {"type": "video", "uri": "https://generativelanguage.googleapis.com/v1beta/files/f1:download?alt=media"},
+        ]}]}, request=httpx.Request("POST", url))
+
+    states = iter(["PROCESSING", "ACTIVE"])
+
+    def fake_get(url, **kwargs):
+        polled.append(url)
+        return httpx.Response(200, json={"state": next(states)}, request=httpx.Request("GET", url))
+
+    def fake_download(url, target, **kwargs):
+        downloads.append((url, kwargs))
+        target.write_bytes(b"mp4")
+        return url
+
+    monkeypatch.setattr(omni, "RetryingClient", stub_client(get=fake_get, post=fake_post))
+    monkeypatch.setattr(omni, "download_to_path", fake_download)
+    monkeypatch.setattr("app.ai.providers.adapters.shared.polling.time.sleep", lambda _s: None)
+    request = GenerationRequest(kind="video", model="gemini-omni-1.2-flash", prompt="p")
+    context = GenerationAdapterContext("p", "google", "gk", base_url="https://generativelanguage.googleapis.com/v1beta")
+
+    result = omni.OmniVideoAdapter().generate(request, context, tmp_path)
+
+    assert posted[0][0] == "/interactions" and posted[0][1]["store"] is True
+    assert polled == ["/files/f1", "/files/f1"]
+    assert downloads[0][0] == "https://generativelanguage.googleapis.com/v1beta/files/f1:download?alt=media"
+    assert downloads[0][1]["trusted_headers"] == {"x-goog-api-key": "gk"}
+    assert result.output_paths[0].read_bytes() == b"mp4"
+
+
+def test_omni_generate_writes_inline_video_data(monkeypatch, tmp_path) -> None:
+    from tests.util import stub_client
+
+    def fake_post(url, **kwargs):
+        return httpx.Response(200, json={"status": "completed", "steps": [{"type": "model_output", "content": [
+            {"type": "video", "data": "bXA0"},
+        ]}]}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(omni, "RetryingClient", stub_client(post=fake_post))
+    request = GenerationRequest(kind="video", model="gemini-omni-1.2-flash", prompt="p")
+    result = omni.OmniVideoAdapter().generate(request, GenerationAdapterContext("p", "google", "gk"), tmp_path)
+    assert result.output_paths[0].read_bytes() == b"mp4"
 
 
 def test_kling_payload_and_parsing() -> None:

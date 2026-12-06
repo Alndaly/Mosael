@@ -43,7 +43,7 @@
 ## 未收录(2026-09 这一轮)
 
 - **价目页上已经没有的**:deepseek-chat / deepseek-reasoner、moonshot-v1-* / kimi-latest、MiniMax-M1 /
-  Text-01、Veo 3.0 / 2.0、方舟在国内已关停的 Seedance 1.5 pro / 1.0 lite、Seedream 3.0、SeedEdit 3.0。
+  Text-01、Veo 全系、方舟在国内已关停的 Seedance 1.5 pro / 1.0 lite、Seedream 3.0、SeedEdit 3.0。
 - **只给比例、不给数字的**:百炼的缓存命中价(「标准输入价的 20% / 10%」);qwen3.8-max / flash 的缓存价
   只在控制台里有。
 - **拿不准基础档的**:wan2.2-t2v-plus(没有 720P 档)、wan2.6-i2v-flash(有声 / 无声两价,适配器不指定)、
@@ -726,24 +726,23 @@ _OPENAI_PRICES = [
        remark=("官方价 $30/百万字符", "Listed at $30 per 1M characters")),
 ]
 
-# —— Google(Gemini 对话、Veo)——(Gemini 生图 / Imagen 的价查到了,应用里的 Google 连接还不做,不收)
-# Veo 只公布了「带音频(默认)」的价,按输出分辨率分档:720P 是基础档,其余档各一条。
-# Veo 3.0 / 2.0 已于 2026-06-30 下线,价目页不再列,不收。
+# —— Google(Gemini 对话、Gemini Omni 视频)——(Gemini 生图 / Imagen 的价查到了,应用里的 Google 连接还不做,不收)
+# Gemini Omni 1.2 Flash 按**输出 token**计价(视频 $12 / 百万 token),价目页给了每档分辨率每秒折合多少 token:
+# 360p 1,931、720p 5,792、1080p(放大)8,688、4K(放大)17,376。这里折成每秒的价，按分辨率分档,720P 是基础档。
+# Veo 3.1 全系 2026-10-22 停服，价目页不再列，不收。
 _GOOGLE = "https://ai.google.dev/gemini-api/docs/pricing"
 _VOLCANO_MUSIC = "https://www.volcengine.com/docs/84992/1404661"
-def _veo(model: str, amount: str, zh: str, en: str, resolution: str = "") -> ListPrice:
-    return _p("google", model, "video", "video_second", amount, "USD", _GOOGLE, resolution=resolution,
-              remark=(f"带音频(默认)、{zh}", f"With-audio (default) {en}"))
+def _omni(amount: str, tokens_per_second: str, resolution: str = "") -> ListPrice:
+    return _p("google", "gemini-omni-1.2-flash", "video", "video_second", amount, "USD", _GOOGLE, resolution=resolution,
+              remark=(f"按输出 token 计价($12/百万),每秒 {tokens_per_second} token",
+                      f"Billed by output tokens ($12 per 1M), {tokens_per_second} tokens per second"))
 
 
 _GOOGLE_PRICES = [
-    _veo("veo-3.1-generate-preview", "0.4", "720P 与 1080P 同价(基础档)", "price, same for 720p and 1080p (base tier)"),
-    _veo("veo-3.1-generate-preview", "0.6", "4K 的价", "4K price", "4k"),
-    _veo("veo-3.1-fast-generate-preview", "0.1", "720P 的价(基础档)", "720p price (base tier)"),
-    _veo("veo-3.1-fast-generate-preview", "0.12", "1080P 的价", "1080p price", "1080p"),
-    _veo("veo-3.1-fast-generate-preview", "0.3", "4K 的价", "4K price", "4k"),
-    _veo("veo-3.1-lite-generate-preview", "0.05", "720P 的价(基础档)", "720p price (base tier)"),
-    _veo("veo-3.1-lite-generate-preview", "0.08", "1080P 的价", "1080p price", "1080p"),
+    _omni("0.069504", "5,792"),
+    _omni("0.023172", "1,931", "360p"),
+    _omni("0.104256", "8,688", "1080p"),
+    _omni("0.208512", "17,376", "4k"),
 ]
 
 # Gemini 对话(2026-10 查证,同一页):记的是 Standard 档(Batch / Flex / Priority 是**调用方式**,应用不用),

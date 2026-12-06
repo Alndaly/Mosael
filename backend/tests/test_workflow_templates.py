@@ -789,7 +789,7 @@ def test_带货短片的画面必须按拍顺序落位() -> None:
     assert _node(graph, "shoot_beats")["config"]["concurrency"] == 1
 
 
-VEO = ModelChoice(profile_id="video-profile", provider="google", model="veo")
+OMNI = ModelChoice(profile_id="video-profile", provider="google", model="gemini-omni-1.2-flash")
 
 
 def _pitch(*, presenter: bool, video: ModelChoice | None) -> dict[str, Any]:
@@ -807,7 +807,7 @@ def _beats_wires(graph: dict[str, Any]) -> set[tuple[str, str | None, str, str |
 
 
 @pytest.mark.parametrize("presenter", [False, True], ids=["不出镜", "出镜"])
-@pytest.mark.parametrize("video", [None, SEEDANCE, VEO], ids=["没有视频模型", "seedance-2", "veo"])
+@pytest.mark.parametrize("video", [None, SEEDANCE, OMNI], ids=["没有视频模型", "seedance-2", "gemini-omni"])
 def test_带货口播的图和循环体都成立_动不动起来都是(presenter: bool, video: ModelChoice | None) -> None:
     graph = _pitch(presenter=presenter, video=video)
     assert validate_graph(graph, require_config=False) == []
@@ -870,10 +870,10 @@ def test_带货口播_每一拍的视频铺上去就静音_出片时就关掉声
     capabilities = known_capabilities_for(SEEDANCE.provider, SEEDANCE.model, "video")
     assert capabilities and capabilities.get("default_generate_audio") is True
     assert with_declared_defaults(clip["parameters"], capabilities, "video")["generate_audio"] is False
-    #: Veo 没有这个开关(总是出声):不写这个键,照旧靠时间线上的静音。
-    veo = _beats_body(_pitch(presenter=presenter, video=VEO))
-    assert "generate_audio" not in veo["beat_clip"]["config"]["parameters"]
-    assert "mute_clip" in veo
+    #: Gemini Omni 没有这个开关(总是出声):不写这个键,照旧靠时间线上的静音。
+    omni = _beats_body(_pitch(presenter=presenter, video=OMNI))
+    assert "generate_audio" not in omni["beat_clip"]["config"]["parameters"]
+    assert "mute_clip" in omni
 
 
 def test_模特上身图的视频是交付的素材_不替人关声音() -> None:
@@ -886,8 +886,8 @@ def test_模特上身图的视频是交付的素材_不替人关声音() -> None
 
 
 def test_带货口播_每拍秒数取视频模型出得了的那一档() -> None:
-    """Veo 只出 4 / 6 / 8 秒(默认 8):写死 5 秒的话它必败。"""
-    assert _node(_pitch(presenter=False, video=VEO), "start")["config"]["params"]["beat_seconds"] == 8
+    """取这个模型的默认档,而不是写死 5 秒:Gemini Omni 默认 10 秒。"""
+    assert _node(_pitch(presenter=False, video=OMNI), "start")["config"]["params"]["beat_seconds"] == 10
 
 
 @pytest.mark.parametrize("presenter", [False, True], ids=["不出镜", "出镜"])

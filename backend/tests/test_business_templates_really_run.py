@@ -48,7 +48,7 @@ from tests.util import fresh_client, make_voice
 CHAT = ModelChoice(profile_id="chat", provider="openai", model="chat-model")
 SEEDREAM = ModelChoice(profile_id="image", provider="bytedance", model="doubao-seedream-5-5-261028")
 SEEDANCE = ModelChoice(profile_id="video", provider="bytedance", model="doubao-seedance-2-0-260128")
-VEO = ModelChoice(profile_id="video", provider="google", model="veo")
+OMNI = ModelChoice(profile_id="video", provider="google", model="gemini-omni-1.2-flash")
 
 
 class Studio:
@@ -859,7 +859,7 @@ def _lookbook(*, motion: bool) -> dict[str, Any]:
 
 
 class Test上身图真跑:
-    @pytest.mark.parametrize("video", [SEEDANCE, VEO], ids=["seedance-2", "veo"])
+    @pytest.mark.parametrize("video", [SEEDANCE, OMNI], ids=["seedance-2", "gemini-omni"])
     def test_带视频_首帧就是上身图_图和视频都进项目_循环交出的是图(self, monkeypatch, video: ModelChoice) -> None:
         ws = _workspace()
         studio = Studio(monkeypatch, ws, {"product_lookbook_plan": _lookbook(motion=True)})
@@ -1363,7 +1363,7 @@ class Test带货口播动起来_建图与运行前:
         assert "beat_clip" in _loop_body_ids(graph, "shoot_beats")
 
     def test_选的视频模型出不了每拍秒数_运行前就拦_一个节点都不排(self) -> None:
-        """Veo 只出 4 / 6 / 8 秒。每拍秒数是开始参数,跑之前就知道:改成 5 秒要在写脚本、出图之前就拦下。"""
+        """可灵(旧接口)只出 5 / 10 秒。每拍秒数是开始参数,跑之前就知道:改成 8 秒要在写脚本、出图之前就拦下。"""
         from sqlalchemy import select
 
         from app.core.db import SessionLocal
@@ -1376,27 +1376,27 @@ class Test带货口播动起来_建图与运行前:
 
         ws = _workspace()
         with SessionLocal() as db:
-            profile = add_provider(db, name="Google", vendor="google", api_key="k", model="veo", capability_ids=["video"])
+            profile = add_provider(db, name="可灵", vendor="kuaishou", api_key="k", model="kling", capability_ids=["video"])
             db.commit()
-            veo = ModelChoice(profile_id=profile.id, provider="google", model="veo")
-        graph = product_pitch_short_graph(chat=CHAT, image=SEEDREAM, video=veo, voice_id="")
-        assert next(one for one in graph["nodes"] if one["id"] == "start")["config"]["params"]["beat_seconds"] == 8
+            kling = ModelChoice(profile_id=profile.id, provider="kuaishou", model="kling")
+        graph = product_pitch_short_graph(chat=CHAT, image=SEEDREAM, video=kling, voice_id="")
+        assert next(one for one in graph["nodes"] if one["id"] == "start")["config"]["params"]["beat_seconds"] == 5
         _pick(graph, "product_photo", asset_id=_asset(ws, "image", "毛衣"))
         params = {"product_name": "羊毛衫", "selling_points": "不起球"}
         with SessionLocal() as db:
             workflow = create_workflow(db, workspace_id=ws, name="带货", graph=graph, created_by=user_id())
             db.commit()
             with pytest.raises((WorkflowDomainError, GenerationDomainError)) as refused:
-                start_workflow_job(db, workflow, created_by=user_id(), params={**params, "beat_seconds": 5})
+                start_workflow_job(db, workflow, created_by=user_id(), params={**params, "beat_seconds": 8})
             assert refused.value.key == "genErr_durationChoices", refused.value
             assert list(db.scalars(select(Job).where(Job.workspace_id == ws))) == [], "一个节点都没排"
             #: 它出得了的时长照常放行(只查,不排任务)。
-            check_runnable(db, workflow, {**params, "beat_seconds": 6}, user_id())
+            check_runnable(db, workflow, {**params, "beat_seconds": 10}, user_id())
 
 
 class Test整片改画幅:
     def test_视频模型不收这个画幅_运行前就拦_一个节点都不排(self) -> None:
-        """Veo 只收 16:9 / 9:16。此前改成 1:1 要等五次对话、三视图和关键帧都付完钱,生成视频那一步才被拒。"""
+        """Gemini Omni 只收 16:9 / 9:16。此前改成 1:1 要等五次对话、三视图和关键帧都付完钱,生成视频那一步才被拒。"""
         from sqlalchemy import select
 
         from app.core.db import SessionLocal
@@ -1408,11 +1408,12 @@ class Test整片改画幅:
 
         ws = _workspace()
         with SessionLocal() as db:
-            #: 真的一条 Veo 连接:运行前检查按跑的人解析模型,和执行时漏斗同一种解析。
-            profile = add_provider(db, name="Google", vendor="google", api_key="k", model="veo", capability_ids=["video"])
+            #: 真的一条 Google 连接:运行前检查按跑的人解析模型,和执行时漏斗同一种解析。
+            profile = add_provider(db, name="Google", vendor="google", api_key="k", model="gemini-omni-1.2-flash",
+                                   capability_ids=["video"])
             db.commit()
-            veo = ModelChoice(profile_id=profile.id, provider="google", model="veo")
-        graph = full_video_generation_graph(chat=CHAT, image=SEEDREAM, video=veo)
+            omni = ModelChoice(profile_id=profile.id, provider="google", model="gemini-omni-1.2-flash")
+        graph = full_video_generation_graph(chat=CHAT, image=SEEDREAM, video=omni)
         with SessionLocal() as db:
             workflow = create_workflow(db, workspace_id=ws, name="整片", graph=graph, created_by=user_id())
             db.commit()

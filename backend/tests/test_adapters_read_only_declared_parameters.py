@@ -47,13 +47,8 @@ _READS = re.compile(r'(?:request\.)?parameters(?:\.get\(|\[)\s*["\']([a-z_0-9]+)
 _NOT_GENERATION_DIRS: set[str] = set()
 _NOT_GENERATION_FILES = {"speech.py", "edge_speech.py", "podcast.py", "podcast_protocol.py"}
 
-#: Veo 把本地文件/不可信 URL 归一化为 inlineData 后写入的内部传输字段。调用方只能给
-#: first_frame，不能绕过素材下载边界直接给 base64/MIME。
-_INTERNAL_PARAMETERS = {
-    ("veo.py", "first_frame_base64"),
-    ("veo.py", "first_frame_mime_type"),
-    ("veo.py", "image_base64"),
-}
+#: 目前没有:Google 视频(此前的 Veo)改成 Gemini Omni 之后，素材内联在适配器里就地完成，不再借参数传。
+_INTERNAL_PARAMETERS: set[tuple[str, str]] = set()
 
 
 def _allowed_by_vendor() -> dict[str, set[str]]:

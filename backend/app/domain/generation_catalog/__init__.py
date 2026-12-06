@@ -48,7 +48,7 @@ from app.domain.generation_catalog.descriptors.video import (
     HAPPYHORSE_11_I2V_CAPABILITIES,
     HAPPYHORSE_11_R2V_CAPABILITIES,
     MINIMAX_VIDEO_CAPABILITIES,
-    GOOGLE_VEO_VIDEO_CAPABILITIES,
+    GOOGLE_OMNI_VIDEO_CAPABILITIES,
 )
 from app.domain.generation_catalog.descriptors.evolink_video import (
     EVOLINK_GEMINI_OMNI_12_T2V_CAPABILITIES,
@@ -227,7 +227,7 @@ CAPABILITY_PROFILES: dict[str, dict[str, Any]] = {
     "evolink-minimax-h3-image": EVOLINK_MINIMAX_H3_IMAGE_CAPABILITIES,
     "evolink-gpt-image-15": EVOLINK_GPT_IMAGE_15_CAPABILITIES,
     "evolink-veo-31-pro": EVOLINK_VEO_31_PRO_CAPABILITIES,
-    "google-veo-video": GOOGLE_VEO_VIDEO_CAPABILITIES,
+    "google-omni-video": GOOGLE_OMNI_VIDEO_CAPABILITIES,
     "evolink-suno": EVOLINK_SUNO_CAPABILITIES,
     "evolink-suno-v4": EVOLINK_SUNO_V4_CAPABILITIES,
     "evolink-suno-v55": EVOLINK_SUNO_V55_CAPABILITIES,

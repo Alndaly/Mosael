@@ -492,6 +492,14 @@ def follow_moved_tools(db: Session, instance: PluginInstance, renames: dict[str,
     return changed
 
 
+#: 修订说明按改名的来由写(见 providers.moved_models 的 `why`)。
+_MOVED_MODEL_NOTES = {
+    moved_models.MOVED: "连接上的模型改了名:这里选的那一个现在叫新名字(ComfyUI 有表单的工作流,表单成了它的一个入口)",
+    moved_models.RENAMED: _RENAMED_NOTE,
+    moved_models.RETIRED: "服务商下线了这里选的模型:改用接替它的那一个",
+}
+
+
 def follow_moved_models(db: Session, profile_id: str, renames: dict[str, str], *, why: str = "moved") -> int:
     """工作流里选着这条连接旧模型名的(生成节点、按生成选项选模型的那几格)改到新名字。不提交。返回改了几个工作流。"""
 
@@ -499,8 +507,7 @@ def follow_moved_models(db: Session, profile_id: str, renames: dict[str, str], *
     for workflow in db.scalars(select(Workflow)):
         if profile_id not in str(workflow.graph) or renamed(workflow.graph, profile_id, renames) == workflow.graph:
             continue
-        note = _RENAMED_NOTE if why == "renamed" else \
-            "连接上的模型改了名:这里选的那一个现在叫新名字(ComfyUI 有表单的工作流,表单成了它的一个入口)"
+        note = _MOVED_MODEL_NOTES[why]
         if _commit_mechanical_revision(db, workflow, lambda graph: renamed(graph, profile_id, renames), note,
                                        source="rename" if why == "renamed" else "migration"):
             changed += 1

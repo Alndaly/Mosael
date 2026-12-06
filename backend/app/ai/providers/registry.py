@@ -29,7 +29,7 @@ from app.ai.providers.adapters.evolink.generation import EvolinkGenerationAdapte
 from app.ai.providers.adapters.google.lyria import LyriaAdapter
 from app.ai.providers.adapters.hedra.video import HedraVideoAdapter
 from app.ai.providers.adapters.heygen.video import HeyGenVideoAdapter
-from app.ai.providers.adapters.google.veo import VeoAdapter
+from app.ai.providers.adapters.google.omni import OmniVideoAdapter
 from app.ai.providers.adapters.kuaishou.kling.audio import KlingAudioAdapter
 from app.ai.providers.adapters.kuaishou.kling.video import KlingVideoAdapter
 from app.ai.providers.adapters.local.demucs_separation import DemucsSeparationAdapter
@@ -63,7 +63,7 @@ def _generation_adapters() -> tuple[GenerationAdapter, ...]:
         MiniMaxVideoAdapter(),
         MosaelCloudJobAdapter("image"),
         MosaelCloudJobAdapter("video"),
-        VeoAdapter(),
+        OmniVideoAdapter(),
         KlingVideoAdapter(),
         OpenAIImageAdapter("openai"),
         OpenAIImageAdapter("openai-compatible"),

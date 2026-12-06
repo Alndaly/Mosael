@@ -171,15 +171,18 @@ class Test海螺视频:
         assert set(video.MINIMAX_VIDEO_CAPABILITIES["resolutions"]) == {"768P", "2K"}
 
 
-class TestVeo31官方文档:
-    """Google Gemini API 文档，2026-09-01：Veo 3.1 支持 720p/1080p/4k；后两档只支持 8 秒。"""
+class TestGeminiOmni官方文档:
+    """aistudio.google.com/docs/omni,2026-12-06:Veo 3.1 已停服,Google 原生视频换成 Gemini Omni 1.2 Flash。"""
 
-    def test_4k在目录且默认是720p(self) -> None:
-        model = next(item for item in builtin.BUILTIN_MODELS if item["id"] == "google:veo:video")
+    def test_时长分辨率与首尾帧上限照文档(self) -> None:
+        model = next(item for item in builtin.BUILTIN_MODELS if item["id"] == "google:gemini-omni-1.2-flash:video")
         cap = model["capabilities"]
-        assert cap["resolutions"] == ["720p", "1080p", "4k"]
+        assert (cap["min_duration_seconds"], cap["max_duration_seconds"], cap["default_duration_seconds"]) == (3, 15, 10)
+        assert cap["conditional_max_duration_seconds"] == {"last_frame": 10}, "首尾帧插值只到 10 秒"
+        assert cap["resolutions"] == ["360p", "720p", "1080p", "4k"]
         assert cap["default_resolution"] == "720p"
-        assert cap["duration_by_resolution"] == {"1080p": [8], "4k": [8]}
+        assert cap["source_limits"]["reference_image"] == 6
+        assert "seed" not in cap["parameter_keys"], "Omni 没有 seed"
         assert cap["supports_audio"] is True
 
 

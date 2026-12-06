@@ -180,9 +180,9 @@ def test_模型行没写能力时_只有_gemini_对话模型被认成对话() ->
     evidenced = provider_models.evidenced_capabilities
     assert evidenced("google", "gemini-2.5-flash") == ["chat"]
     assert evidenced("google", "gemini-3.9-flash") == ["chat"], "目录外的新型号照样能对话"
-    assert evidenced("google", "veo") == ["video"]
+    assert evidenced("google", "gemini-omni-1.2-flash") == ["video"], "内置目录里的 Omni 是视频，不是对话"
     assert evidenced("google", "lyria-3.5") == ["audio"]
-    assert evidenced("google", "veo-3.1-generate-preview") == [], "内置目录外的 Veo 型号要用户标能力,但绝不是对话模型"
+    assert evidenced("google", "gemini-omni-1.1-flash") == [], "内置目录外的 Omni 型号要用户标能力,但绝不是对话模型"
     assert evidenced("google", "imagen-4.0-generate-001") == [], "手动加进来的 Imagen 不能冒充对话模型"
     assert evidenced("google", "gemini-2.5-flash-preview-tts") == []
     assert evidenced("google", "gemini-3-pro-image") == []

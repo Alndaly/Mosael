@@ -34,7 +34,7 @@ from app.domain.generation_catalog.descriptors.avatar import (
     WAN_22_S2V_CAPABILITIES,
 )
 from app.domain.generation_catalog.descriptors.video import (
-    GOOGLE_VEO_VIDEO_CAPABILITIES,
+    GOOGLE_OMNI_VIDEO_CAPABILITIES,
     KLING_LEGACY_VIDEO_CAPABILITIES,
     KLING_V3_OMNI_VIDEO_CAPABILITIES,
     KLING_V3_VIDEO_CAPABILITIES,
@@ -469,11 +469,11 @@ BUILTIN_MODELS = [
         "capabilities": SEEDANCE_2_SMALL_VIDEO_CAPABILITIES,
     },
     {
-        "id": "google:veo:video",
+        "id": "google:gemini-omni-1.2-flash:video",
         "provider": "google",
         "kind": "video",
-        "model": "veo",
-        "capabilities": GOOGLE_VEO_VIDEO_CAPABILITIES,
+        "model": "gemini-omni-1.2-flash",
+        "capabilities": GOOGLE_OMNI_VIDEO_CAPABILITIES,
     },
     {
         # 旧接口那一代(2.x):参数平铺,只有首尾帧,没有主体。

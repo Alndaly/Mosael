@@ -1,4 +1,4 @@
-"""视频生成的能力描述符:万相、可灵、方舟 Seedance、MiniMax、Google Veo 这些原厂直连的。
+"""视频生成的能力描述符:万相、可灵、方舟 Seedance、MiniMax、Google Gemini Omni 这些原厂直连的。
 
 由 domain/generation_catalog 统一重新导出;调用方照旧从 catalog 取,这里只放数据。
 """
@@ -426,20 +426,28 @@ MINIMAX_VIDEO_CAPABILITIES = {
     "supports_audio": True,
 }
 
-GOOGLE_VEO_VIDEO_CAPABILITIES = {
-    "modes": ["text-to-video", "image-to-video"],
-    "parameter_keys": ["duration_seconds", "resolution", "aspect_ratio", "first_frame", "seed"],
-    # 没有 Google 密钥,这一份仍是照文档写的 —— Veo 3.x 文档上还有参考图和续写,
-    # 都没接,等有密钥再核。
-    "source_limits": {"first_frame": 1},
-    "duration_seconds": [4, 6, 8],
-    "default_duration_seconds": 8,
-    "resolutions": ["720p", "1080p", "4k"],
+#: Google Gemini Omni 1.2 Flash(`gemini-omni-1.2-flash`,经 Interactions API,见
+#: ``ai/providers/adapters/google/omni.py``)。Veo 3.1 全系 2026-10-22 在 Gemini API 停服后的接替者。
+#: 照官方文档(aistudio.google.com/docs/omni,2026-12-06)逐条写，没有 Google 密钥真机核过:
+#:   · 时长 3–15 秒任意整秒，默认 10;首尾帧插值只到 10 秒(超了 400);
+#:   · 分辨率 360p / 720p(默认)/ 1080p / 4k(后两档是放大);画幅 16:9(默认)/ 9:16;
+#:   · 参考图最多 6 张(每个角色至多 3 张、至多 2 个角色);参考视频按时长分档、编辑与续写要 Files API,这一版不接;
+#:   · 首帧 / 尾帧 / 参考图都是输入数组里的图片，只靠先后区分 —— 混着给模型就分不清谁是谁，所以两组互斥;
+#:   · 没有 seed、反向提示词、音频输入;原生生成音频，没有开关。
+GOOGLE_OMNI_VIDEO_CAPABILITIES = {
+    "modes": ["text-to-video", "image-to-video", "keyframes-to-video", "reference-to-video"],
+    "parameter_keys": ["duration_seconds", "resolution", "aspect_ratio", "first_frame", "last_frame", "reference_image"],
+    "source_limits": {"first_frame": 1, "last_frame": 1, "reference_image": 6},
+    "exclusive_source_groups": [KEYFRAME_GROUP, REFERENCE_GROUP],
+    "requires_companion": {"last_frame": ["first_frame"]},
+    "duration_seconds": [],
+    "default_duration_seconds": 10,
+    "min_duration_seconds": 3,
+    "max_duration_seconds": 15,
+    "conditional_max_duration_seconds": {"last_frame": 10},
+    "resolutions": ["360p", "720p", "1080p", "4k"],
     "default_resolution": "720p",
-    "duration_by_resolution": {"1080p": [8], "4k": [8]},
     "aspect_ratios": ["16:9", "9:16"],
     "default_aspect_ratio": "16:9",
-    "max_duration_seconds": 8,
-    # Veo 3.x 原生生成音频；它没有 generate_audio 开关。
     "supports_audio": True,
 }
