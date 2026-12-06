@@ -928,6 +928,7 @@
     "id",
     "workspace_id",
     "session_id",
+    "turn_id",
     "tool_call_id",
     "feishu_message_id",
     "tool",

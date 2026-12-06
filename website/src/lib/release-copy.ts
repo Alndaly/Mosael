@@ -1,5 +1,19 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.14.0": {
+    zh: [
+      "**手机在外也能点对点直连。** 打洞支持 IPv6:运营商的 IPv4 NAT 打不穿时，两头的公网 IPv6 直接连上，不经 Cloud 中转。",
+      "**直连更稳，失败也说得清。** 修掉了让打洞时灵时不灵的两个问题；没打通时「我的」页写明卡在哪一步、每个地址停在哪。",
+      "**系统通知说清是哪件事。** 推送写明任务、结果和来自哪台电脑，点开直达；通知内容端到端加密。",
+      "**iPhone 端更顺手。** 素材本地缓存、离线先看上次的列表；创作页写字区撑满整页，空状态统一居中。",
+    ],
+    en: [
+      "**Direct connections from anywhere.** Hole punching now works over IPv6: when the carrier's IPv4 NAT can't be crossed, the phone and computer connect over public IPv6 without going through the Cloud relay.",
+      "**Steadier direct connections, clearer failures.** Two bugs that made punching hit-or-miss are fixed; when it fails, the Me tab shows which step stopped and where each address got stuck.",
+      "**Notifications say what happened.** Pushes name the task, its result and which computer it came from, and open straight to it; contents are end-to-end encrypted.",
+      "**A smoother iPhone app.** Assets are cached locally and lists show the last snapshot offline; the create page's writing area fills the screen and empty states are centered consistently.",
+    ],
+  },
   "v2.13.0": {
     zh: [
       "**统一能力目录，工具按需加载。** 桌面、浏览器和插件工具共用一个入口：模型先搜再调，一轮最多发 12 个插件工具的完整定义，其余留在目录里随时可用；用过的下一轮自动进工具表，按中文名、工具名或工作流路径都能找到。",
