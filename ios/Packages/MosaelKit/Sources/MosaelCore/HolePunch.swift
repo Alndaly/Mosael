@@ -57,7 +57,7 @@ enum HolePunch {
         let udp = NWParameters.udp
         udp.allowLocalEndpointReuse = true
         let probe = NWConnection(to: stunEndpoint, using: udp)
-        defer { probe.cancel() }  // 撑到这里:QUIC 已经起来(或都失败了),这个口不用再替它占着
+        defer { probe.cancel() }  // 中途失败时也放掉;走到起 QUIC 之前会先放(见下)
         do {
             try await probe.ready()
         } catch {
@@ -87,7 +87,9 @@ enum HolePunch {
         }
 
         trace.enter(.connect, known: phone + " · " + String(localized: "电脑地址 \(theirs.joined(separator: ", "))", bundle: .module))
-        let attempts = theirs.prefix(maxCandidates).compactMap(endpoint).map { target in
+        //: 问 STUN 的口先放掉:它占着,QUIC 绑不上同一个口(实测 EADDRINUSE)。NAT 的映射不跟着套接字走,放掉也还在。
+        probe.cancel()
+        let attempts = firstOfEachFamily(theirs.prefix(maxCandidates).compactMap(endpoint)).map { target in
             { @Sendable in await attempt(target, from: localPort, handshake: handshake, within: budget, trace: trace) }
         }
         let outcome = await HostChannel.race(attempts, within: budget)
@@ -95,6 +97,15 @@ enum HolePunch {
             return .punchFailed(trace.fail(String(localized: "这些地址都没握上手", bundle: .module)))
         }
         return outcome
+    }
+
+    /// 每个地址族只连电脑排在最前的那一个。一个本地口上只起得来一条 QUIC 连接(同时起第二条,系统回 EADDRINUSE),
+    /// 而打洞要求从报出去的那个口出去 —— 所以同一族里只能挑一个。电脑已经按「最可能连得进来」排好了:
+    /// IPv4 是 STUN 问出的公网地址,IPv6 是它朝手机发打洞包的那个源地址(防火墙只在它上面开门)。
+    static func firstOfEachFamily(_ targets: [NWEndpoint]) -> [NWEndpoint] {
+        let firstIPv6 = targets.first { if case .hostPort(.ipv6, _) = $0 { true } else { false } }
+        let firstIPv4 = targets.first { if case .hostPort(.ipv6, _) = $0 { false } else { true } }
+        return [firstIPv6, firstIPv4].compactMap(\.self)
     }
 
     /// 手机这头报出去的地址,一句话:IPv4 公网地址问到没有、有没有公网 IPv6、本机 IPv4 是哪些。

@@ -11,6 +11,9 @@
 
 **两个地址族各一个口,同一个端口号**:IPv4 口走上面那套(STUN 问公网地址、穿 NAT);IPv6 口直接报本机的公网 IPv6 ——
 两头都有 IPv6 时中间没有地址转换,只有路由器上的有状态防火墙,同样的「先朝对面发一个包」就能开门。
+防火墙的门是按「本机哪个地址 ↔ 对面哪个地址」开的,而一张网卡上常挂着好几个公网 IPv6(一个固定的、几个轮换的临时地址),
+打洞包只会从系统挑的那一个出去 —— 所以**只报系统朝手机发包时会用的那个源地址**(`ipv6_source_toward`),
+报了别的,手机朝它连,包就挡在路由器上(实测:报三个时手机连到了没开门的那个,一个包也进不来)。
 手机运营商的 IPv4 NAT 常是每连一个新目标换一个端口的那种(实测中国移动 5G:5854 → 5855),碰上家里只认端口的路由器就打不通;
 IPv6 这条路不经过它。候选地址 IPv4 写 `ip:端口`,IPv6 写 `[ip]:端口`。
 
@@ -30,8 +33,6 @@ import ipaddress
 import logging
 import socket
 from functools import partial
-
-import ifaddr
 
 from aioquic.asyncio.protocol import QuicConnectionProtocol
 from aioquic.asyncio.server import QuicServer
@@ -61,8 +62,6 @@ PUNCH_SECONDS = 3.0
 STUN_TIMEOUT_SECONDS = 0.8
 #: 一方最多报几个候选。
 MAX_CANDIDATES = 8
-#: 其中 IPv6 最多几个:macOS 一张网卡上常挂着一个固定的、几个轮换的临时地址,收得进来的都一样,报几个就够。
-MAX_IPV6_CANDIDATES = 3
 #: 没有任何包来往这么久就断开(手机每 15 秒一个保活)。
 IDLE_TIMEOUT_SECONDS = 60.0
 #: 关掉一条流之后,多等这一会儿再关整条连接:让关闭码和最后几帧送到对面。
@@ -92,21 +91,19 @@ def format_candidate(ip: str, port: int) -> str:
     return f"[{ip}]:{port}" if ":" in ip else f"{ip}:{port}"
 
 
-def global_ipv6_addresses() -> list[str]:
-    """本机的公网 IPv6(2000::/3 里的;链路本地、ULA —— 包括 tailnet 的 fd7a:: —— 都不算)。
+def ipv6_source_toward(destination: str) -> str | None:
+    """系统朝 `destination` 发 IPv6 包时用哪个本机地址;不是公网地址(链路本地、ULA —— 包括 tailnet 的 fd7a:: —— 都不算)、
+    或者根本没有去那儿的路,回 None。
 
-    家里宽带和手机蜂窝都有 IPv6 时,两头之间没有地址转换,只隔着路由器上的有状态防火墙:两边同时朝对方发包就开了门。
-    IPv4 那条路碰上「手机运营商每连一个新目标换一个端口」的 NAT 就打不通,这条路不受它影响。
+    UDP 的 `connect` 不发包,只让系统选好路由和源地址;`getsockname` 读出来的就是打洞包会从哪个地址出去。
     """
-    found: list[str] = []
-    for adapter in ifaddr.get_adapters():
-        for ip in adapter.ips:
-            if not ip.is_IPv6:
-                continue
-            address = ipaddress.IPv6Address(ip.ip[0].split("%", 1)[0])
-            if address.is_global and str(address) not in found:
-                found.append(str(address))
-    return found[:MAX_IPV6_CANDIDATES]
+    with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect((destination, 9))
+        except OSError:
+            return None
+        source = ipaddress.IPv6Address(probe.getsockname()[0].split("%", 1)[0])
+    return str(source) if source.is_global else None
 
 
 def _may_punch(address: str) -> bool:
@@ -222,20 +219,13 @@ class PunchPort:
         """一次打洞:交回自己的候选,并开始朝手机的候选发打洞包。口没开着回空的(手机就去走中转)。
 
         自己的候选按「从外面最可能连得进来」排:STUN 问出的 IPv4 公网地址、公网 IPv6、局域网 IPv4。
+        公网 IPv6 只报朝手机发包时的源地址(手机没报 IPv6 就不报):门只在那个地址上开。
         手机的候选按地址族分给两个口,各从各的口发打洞包 —— 门是按「这个口 ↔ 那个地址」开的。
         """
         if not self._endpoints:
             return []
         v4 = self._endpoints.get(socket.AF_INET)
         v6 = self._endpoints.get(socket.AF_INET6)
-        mine: list[str] = []
-        if v4 is not None and stun_address and (reflexive := await self._reflexive(v4, stun_address)):
-            mine.append(reflexive)
-        if v6 is not None:
-            mine += [format_candidate(ip, v6.port) for ip in await asyncio.to_thread(global_ipv6_addresses)]
-        if v4 is not None:
-            mine += [f"{ip}:{v4.port}" for ip in await asyncio.to_thread(local_addresses)]
-
         targets: list[tuple[_Endpoint, tuple[str, int]]] = []
         for candidate in device_candidates[:MAX_CANDIDATES]:
             parsed = parse_candidate(candidate)
@@ -244,6 +234,16 @@ class PunchPort:
             endpoint = v6 if ":" in parsed[0] else v4
             if endpoint is not None:
                 targets.append((endpoint, parsed))
+
+        mine: list[str] = []
+        if v4 is not None and stun_address and (reflexive := await self._reflexive(v4, stun_address)):
+            mine.append(reflexive)
+        if v6 is not None:
+            phone_v6 = [address for endpoint, (address, _) in targets if endpoint is v6]
+            sources = await asyncio.gather(*(asyncio.to_thread(ipv6_source_toward, address) for address in phone_v6))
+            mine += [format_candidate(source, v6.port) for source in sources if source]
+        if v4 is not None:
+            mine += [f"{ip}:{v4.port}" for ip in await asyncio.to_thread(local_addresses)]
         if targets:
             self._keep(asyncio.create_task(self._punch(targets)))
         return list(dict.fromkeys(mine))[:MAX_CANDIDATES]

@@ -43,7 +43,8 @@ from app.domain.remote_access import host as remote_host
 from app.domain.remote_access import pairing, seal
 from app.domain.remote_access import runtime as runtime_module
 from app.domain.remote_access.frames import MAX_PAYLOAD, Frame, FrameType, json_frame
-from app.domain.remote_access.punch import ALPN, PUNCH_PACKET, format_candidate, parse_candidate
+from app.domain.remote_access import punch as punch_module
+from app.domain.remote_access.punch import ALPN, PUNCH_PACKET, format_candidate, ipv6_source_toward, parse_candidate
 from app.main import app
 from tests.util import free_port, fresh_client, until
 
@@ -702,13 +703,19 @@ def test_打洞__控制通道上收到_punch_就交回候选__并朝手机的候
             "第一个候选是从打洞口自己问 STUN 问出来的地址(回环上就是它自己)"
         assert state.stun.asked >= 1
         assert until(lambda: PUNCH_PACKET in phone.received, timeout=5), "主机朝手机的候选发打洞包"
+        assert not any(candidate.startswith("[") for candidate in answer["candidates"]), \
+            "手机没报 IPv6,主机也不报:这条路要两头都有"
     finally:
         transport.close()
 
 
-def test_打洞__IPv6_的候选从_IPv6_口发打洞包__IPv4_的照旧(world) -> None:
-    """两个地址族各一个口:手机报来的 `[ip]:端口` 从 IPv6 口打过去,`ip:端口` 从 IPv4 口。门是按「这个口 ↔ 那个地址」开的。"""
+def test_打洞__IPv6_的候选从_IPv6_口发打洞包__IPv4_的照旧(world, monkeypatch) -> None:
+    """两个地址族各一个口:手机报来的 `[ip]:端口` 从 IPv6 口打过去,`ip:端口` 从 IPv4 口。门是按「这个口 ↔ 那个地址」开的。
+
+    主机的公网 IPv6 只报朝手机发包时的源地址(回环上没有公网地址,这里替系统答一个)。
+    """
     state, _client = world
+    monkeypatch.setattr(punch_module, "ipv6_source_toward", lambda destination: "2409:8a28::7")
 
     class Phone(asyncio.DatagramProtocol):
         def __init__(self) -> None:
@@ -732,6 +739,9 @@ def test_打洞__IPv6_的候选从_IPv6_口发打洞包__IPv4_的照旧(world) -
         assert until(lambda: (PUNCH_PACKET, state.punch_port) in v6_phone.received, timeout=5), \
             "IPv6 的候选从同端口号的 IPv6 口打过去"
         assert until(lambda: (PUNCH_PACKET, state.punch_port) in v4_phone.received, timeout=5)
+        answer = next(event for event in state.cloud.events if event.get("session") == "p6")
+        assert [c for c in answer["candidates"] if c.startswith("[")] == [f"[2409:8a28::7]:{state.punch_port}"], \
+            "只报打洞包出去的那个 IPv6 源地址:门只在它上面开"
     finally:
         v6_transport.close()
         v4_transport.close()
@@ -747,6 +757,11 @@ def test_打洞口__经_IPv6_也能进来握手(world) -> None:
         assert phone.request("GET", "/api/auth/me")[0] == 200
     finally:
         phone.close()
+
+
+def test_IPv6_源地址__不是公网地址就不报() -> None:
+    assert ipv6_source_toward("::1") is None, "回环不是公网地址"
+    assert ipv6_source_toward("fe80::1") is None
 
 
 def test_候选地址__IPv6_带方括号__两种写法来回一致() -> None:

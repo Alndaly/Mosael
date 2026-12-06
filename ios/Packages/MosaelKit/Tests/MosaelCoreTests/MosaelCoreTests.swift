@@ -211,6 +211,14 @@ struct HolePunchTests {
         #expect(!LocalAddresses.isGlobalUnicast(Data(IPv6Address("fd7a:115c:a1e0::1")!.rawValue)), "ULA(tailnet)出不了这个网")
     }
 
+    @Test func dialsOnlyTheFirstTargetOfEachFamily() {
+        let targets = ["112.10.203.1:4251", "[2409:8a28::7]:47615", "[2409:8a28::8]:47615", "192.168.5.57:47615"]
+            .compactMap(HolePunch.endpoint)
+        #expect(HolePunch.firstOfEachFamily(targets).map(HolePunch.describe) == ["[2409:8a28::7]:47615", "112.10.203.1:4251"],
+                "一个本地口只起得来一条 QUIC:每族只连电脑排在最前的那个")
+        #expect(HolePunch.firstOfEachFamily([]).isEmpty)
+    }
+
     /// 记下被关掉没有的假管子。
     final class FakePipe: MessagePipe, @unchecked Sendable {
         private let lock = NSLock()
