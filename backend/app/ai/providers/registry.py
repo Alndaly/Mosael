@@ -235,7 +235,7 @@ def build_speech_adapter(
     if adapter is EdgeSpeechAdapter:
         return adapter(voice=voice)
     if adapter is OpenAISpeechAdapter:
-        return adapter(api_key=api_key, model=model or "gpt-4o-mini-tts", base_url=base_url)
+        return adapter(api_key=api_key, model=model, base_url=base_url)
     return adapter(api_key=api_key, voice=voice, model=model, base_url=base_url)
 
 

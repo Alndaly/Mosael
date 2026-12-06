@@ -88,7 +88,7 @@ def test_正面证据各自都算数() -> None:
     me = user_id()
     with SessionLocal() as db:
         catalog = _row(db, "openai-compatible", "gpt-image-2")
-        named = _row(db, "openai", "gpt-4o-mini-tts")
+        named = _row(db, "openai", "gpt-realtime-2.1-mini")
         tagged = _row(db, "openai-compatible", "my-flux", capability_ids=["image"])
         declared = _row(db, "evolink", "brand-new-video-model")
         declared.declared_capabilities = {"video": {"parameter_keys": []}}

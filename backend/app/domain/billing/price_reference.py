@@ -48,7 +48,7 @@
   只在控制台里有。
 - **拿不准基础档的**:wan2.2-t2v-plus(没有 720P 档)、wan2.6-i2v-flash(有声 / 无声两价,适配器不指定)、
   qwen-image-3.0-pro(1K / 2K 两价)、Seedream 5.0 pro(按像素两档)、MiniMax-H3-Max(480P / 768P)。
-- **计量对不上的**:qwen-tts-flash、gpt-4o-mini-tts 按 token 计价,而语音合成记的是字符数。
+- **计量对不上的**:qwen-tts-flash、gpt-realtime-2.1-mini 按 token 计价,而语音合成记的是字符数。
 - **对应关系要靠推断的**:火山 seed-tts-1.0(价目页不用这个名字)。
 - **应用里的连接做不了的**:方舟的豆包对话模型、MiniMax 语音与生图、Gemini 生图(Nano Banana)与 Imagen —— 价查到了,
   等对应的适配器接入、预设声明了能力再收(测试盯着「能力必须是这家连接提供的」)。
@@ -650,7 +650,8 @@ _MINIMAX_PRICES = [
 # GPT Image 按 token 计价,三种 token 三个价:文字输入、参考图(图像)输入、图像输出。适配器从回包
 # usage 里分三格取数(见 adapters/openai/image.image_usage);没回 usage 的兼容端点只剩按提示词估的
 # token,估出来的数不计价(见 domain/billing/usage.price_usage),账上照实是未定价,不会「只算了输入」。
-# gpt-4o-mini-tts 按 token 计价,而语音合成的计量是字符数,不收。
+# 念字的 gpt-realtime-2.1-mini 按音频 token 计价,而语音合成的计量是字符数,不收;tts-1 / tts-1-hd / gpt-4o-mini-tts
+# 2027-01-06 停服,不再收。
 _OPENAI = "https://developers.openai.com/api/docs/pricing"
 _OPENAI_LONG = ("输入不超过 272K 的价;超过的请求整单按输入与缓存 2 倍、输出 1.5 倍计",
                 "Price for prompts up to 272K; longer requests are billed at 2x input/cache and 1.5x output for the whole request")
@@ -720,10 +721,6 @@ _OPENAI_PRICES = [
            remark=(f"{zh};{_GPT_IMAGE_2_CLIENT_REMARK[0]}", f"{en}; {_GPT_IMAGE_2_CLIENT_REMARK[1]}"))
         for (unit, zh, en), amount in zip(_GPT_IMAGE_UNITS, ("5", "8", "30"))
     ],
-    _p("openai", "tts-1", "tts", "character", "15", "USD", _OPENAI, per=1_000_000,
-       remark=("官方价 $15/百万字符", "Listed at $15 per 1M characters")),
-    _p("openai", "tts-1-hd", "tts", "character", "30", "USD", _OPENAI, per=1_000_000,
-       remark=("官方价 $30/百万字符", "Listed at $30 per 1M characters")),
 ]
 
 # —— Google(Gemini 对话、Gemini Omni 视频)——(Gemini 生图 / Imagen 的价查到了,应用里的 Google 连接还不做,不收)

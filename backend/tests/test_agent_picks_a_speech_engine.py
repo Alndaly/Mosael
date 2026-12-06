@@ -118,7 +118,7 @@ def test_什么都没给_不替人挑_说清能用哪些_免费的是哪个() ->
 def test_点名一个没配好的云端引擎_开卡时就说_不等批准之后() -> None:
     chat = Chat()
 
-    refused = chat.speak(engine="builtin:openai", voice="nova")
+    refused = chat.speak(engine="builtin:openai", voice="cedar")
 
     assert "result" not in refused, "没配连接的引擎开出卡来,批准之后必然失败"
     assert "还用不了" in refused["error"]

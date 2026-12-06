@@ -338,7 +338,7 @@ def test_generate_image_confirmation_keeps_the_full_prompt() -> None:
 
 def test_配音按音色认出配好了的云端引擎(monkeypatch) -> None:
     """配音没有默认(引擎和音色成对选):此前留空引擎就去查「语音合成的默认模型」,把连接的 vendor(`openai`)
-    当引擎 id 传下去 —— 合成那一步不认它,而界面上根本设不了那一格。现在按音色认:`nova` 是 OpenAI 的。
+    当引擎 id 传下去 —— 合成那一步不认它,而界面上根本设不了那一格。现在按音色认:`cedar` 是 OpenAI 的。
     合成本身会联网,这里只截住任务的起点,看它拿到的是不是一对认得出的 (引擎 id, 音色)。"""
     from app.domain.jobs import create_job
 
@@ -363,7 +363,7 @@ def test_配音按音色认出配好了的云端引擎(monkeypatch) -> None:
         json={
             "workspace_id": ws["id"],
             "tool": "generate_audio",
-            "payload": {"text": "旁白测试", "voice": "nova"},
+            "payload": {"text": "旁白测试", "voice": "cedar"},
         },
     ).json()
     assert data["permission"] == "ai-cost"
@@ -373,7 +373,7 @@ def test_配音按音色认出配好了的云端引擎(monkeypatch) -> None:
     assert approved["result"]["job_id"] == made[0]
     assert approved["result"]["session_id"], "念的那一段记成创作页里的一条新会话(ADR 0055)"
     #: 没点名模型:那把嗓子不带模型,合成时用连接自己的(语音合成没有「默认模型」那一格,ADR 0087)。
-    assert captured["voice"] == VoiceRef("builtin:openai", voice="nova")
+    assert captured["voice"] == VoiceRef("builtin:openai", voice="cedar")
 
 
 def test_invalid_payloads_rejected() -> None:

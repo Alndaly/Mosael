@@ -59,10 +59,10 @@ _CAPABILITY_HINTS: dict[str, tuple[tuple[tuple[str, ...], str], ...]] = {
         (("cosyvoice", "-tts", "tts-"), "tts"),
         (("-image", "image-", "wanx"), "image"),
     ),
-    #: OpenAI 自家的命名是定死的:`tts-1` / `gpt-4o-mini-tts` 念字,`gpt-image-*` / `dall-e-*` 出图。
-    #: 生成能力不再由预设兜底之后,认不出它们就等于把 OpenAI 的配音和生图模型当成对话模型。
+    #: OpenAI 自家的命名是定死的:`gpt-realtime-*` 念字(经 Realtime 接口,见 adapters/openai/speech),
+    #: `gpt-image-*` / `dall-e-*` 出图。生成能力不再由预设兜底之后,认不出它们就等于把 OpenAI 的配音和生图模型当成对话模型。
     "openai": (
-        (("tts",), "tts"),
+        (("realtime",), "tts"),
         (("gpt-image", "dall-e"), "image"),
     ),
     #: 中转上的 OpenAI 图像模型叫同一个名字,走同一个 `/images/generations`。只写这一族 ——

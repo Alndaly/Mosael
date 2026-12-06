@@ -251,7 +251,7 @@ def test_provider_defaults_require_matching_capability() -> None:
     assert (
         client.put(
             "/api/settings/provider-defaults/tts",
-            json={"provider_profile_id": openai_tts["id"], "model": "gpt-4o-mini-tts"},
+            json={"provider_profile_id": openai_tts["id"], "model": "gpt-realtime-2.1-mini"},
         ).status_code
         == 404
     )

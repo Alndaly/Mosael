@@ -40,7 +40,7 @@ class WorkflowRevisionError(LocalizedError, RuntimeError):
 #: 存出新的一版之后要告诉谁:(db, 工作流, 新的这一版)。ADR 0047 —— 别人的定时任务绑着这张图(或调用它的图)时,
 #: 这一版要等任务主人认可才会花他的钥匙和额度,得告诉他。工作流不认识定时任务(定时任务依赖工作流),由组装根
 #: 登记(app.main._wire_seams)。机械改写(MECHANICAL_SOURCES)不通知:它沿用上一版的担保人
-#: (见 plugin_references._commit_mechanical_revision),没有什么要谁去认可。
+#: (见 commit_mechanical_revision),没有什么要谁去认可。
 RevisionSaved = Callable[[Session, Workflow, WorkflowRevision], None]
 
 #: 机械改写落的修订:升级迁移(`migration`),和在工作流库里改名、挪目录时引用跟着改(`rename`,ADR 0045 修订之二)。
@@ -346,6 +346,24 @@ def restore_workflow_revision(
     db.flush()
     db.refresh(workflow)
     return restored
+
+
+def commit_mechanical_revision(db: Session, workflow: Workflow, rewrite: GraphChange, note: str, *,
+                               source: str = "migration") -> bool:
+    """机械改写落一版修订(`source = "migration"`;工作流库里改名时跟着改的是 `"rename"`):作者沿用上一版,认可过上一版的人
+    照样为这一版担保 —— 机械改写不该让一条跑得好好的流程停下来等人认可。改写不改执行语义时不落修订，回 False。不提交。
+
+    用的人:插件节点改写、连接上的模型改名(domain/workflows/plugin_references)、数据迁移里改存着的选择(db/migrations)。"""
+
+    previous = current_workflow_revision(db, workflow)
+    vouchers = revision_vouchers(db, previous)
+    revision = commit_graph_revision(db, workflow, rewrite, source=source, created_by=previous.created_by,
+                                     note=note[:2000])
+    if revision is None:
+        return False
+    for user in vouchers - {revision.created_by}:
+        db.add(WorkflowRevisionAttestation(revision_id=revision.id, user_id=user))
+    return True
 
 
 def revision_vouchers(db: Session, revision: WorkflowRevision) -> frozenset[str]:

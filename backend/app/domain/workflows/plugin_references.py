@@ -46,14 +46,14 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import PluginInstance, Workflow, WorkflowRevisionAttestation
+from app.db.models import PluginInstance, Workflow
 from app.domain.plugins.nodes import PLUGIN_NODE_PREFIX, declared_outputs, parse_node_type
 from app.domain.plugins import dynamic_tools, moves, tools as plugins_tools
 from app.domain.plugins.errors import PluginDomainError
 from app.domain.providers import moved_models
 from app.domain.providers.moved_models import renamed
 from app.domain.workflows.graph_rules import NESTED_BODY_RAW_KEYS, NESTED_BODY_TYPES
-from app.domain.workflows.revisions import commit_graph_revision, current_workflow_revision, revision_vouchers
+from app.domain.workflows.revisions import commit_mechanical_revision
 
 logger = logging.getLogger(__name__)
 
@@ -416,28 +416,12 @@ def rewrite_replaced_tools(db: Session) -> int:
         if unchecked:
             # 口改了名,引用带着子路径:新口的值形状可能不一样,取到空也不会报错 —— 说出来让人核对
             note += "。这些下游引用跟着输出口改了名,但带着子路径(新口的值未必是同一个形状,对不上会取到空),请核对:" + "、".join(unchecked)
-        if _commit_mechanical_revision(db, workflow, lambda graph: rewrite_graph(graph, found), note):
+        if commit_mechanical_revision(db, workflow, lambda graph: rewrite_graph(graph, found), note):
             changed += 1
     db.commit()
     if changed:
         logger.info("把 %d 个工作流里的老插件节点改写成了取代它的工具", changed)
     return changed
-
-
-def _commit_mechanical_revision(db: Session, workflow: Workflow, rewrite: Any, note: str, *,
-                                source: str = "migration") -> bool:
-    """机械改写落一版修订(`source = "migration"`;工作流库里改名时跟着改的是 `"rename"`):作者沿用上一版,认可过上一版的人
-    照样为这一版担保 —— 机械改写不该让一条跑得好好的流程停下来等人认可。不提交。"""
-
-    previous = current_workflow_revision(db, workflow)
-    vouchers = revision_vouchers(db, previous)
-    revision = commit_graph_revision(db, workflow, rewrite, source=source, created_by=previous.created_by,
-                                     note=note[:2000])
-    if revision is None:
-        return False
-    for user in vouchers - {revision.created_by}:
-        db.add(WorkflowRevisionAttestation(revision_id=revision.id, user_id=user))
-    return True
 
 
 # ── 一次性的改名(ADR 0045,见 domain/plugins/moves) ──────────────────────────────────
@@ -486,7 +470,7 @@ def follow_moved_tools(db: Session, instance: PluginInstance, renames: dict[str,
             "插件的工具改了名:这个节点以前选的那件事现在叫新名字(ComfyUI 有表单的工作流,表单成了它的一个入口)"
         if dropped:
             note += "。新名字的入参里没有这几格,没带过去(以前跑的时候也不认):" + "、".join(dropped)
-        if _commit_mechanical_revision(db, workflow, lambda graph: rewrite_graph(graph, found), note,
+        if commit_mechanical_revision(db, workflow, lambda graph: rewrite_graph(graph, found), note,
                                        source="rename" if why == "renamed" else "migration"):
             changed += 1
     return changed
@@ -508,7 +492,7 @@ def follow_moved_models(db: Session, profile_id: str, renames: dict[str, str], *
         if profile_id not in str(workflow.graph) or renamed(workflow.graph, profile_id, renames) == workflow.graph:
             continue
         note = _MOVED_MODEL_NOTES[why]
-        if _commit_mechanical_revision(db, workflow, lambda graph: renamed(graph, profile_id, renames), note,
+        if commit_mechanical_revision(db, workflow, lambda graph: renamed(graph, profile_id, renames), note,
                                        source="rename" if why == "renamed" else "migration"):
             changed += 1
     return changed

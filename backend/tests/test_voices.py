@@ -188,7 +188,7 @@ def test_自建兼容端点的_base_url_能走到引擎() -> None:
             vendor="openai",
             api_key="k",
             base_url="https://proxy.test/v1",
-            model="custom-tts",
+            model="custom-realtime",
         )
         db.commit()
 
@@ -219,7 +219,7 @@ def test_自建兼容端点的_base_url_能走到引擎() -> None:
 
     assert seen.get("base_url") == "https://proxy.test/v1", seen
     assert seen.get("api_key") == "k"
-    assert seen.get("model") == "custom-tts"
+    assert seen.get("model") == "custom-realtime"
 
 
 def test_the_voice_resource_survives_the_hand_off_to_the_job_thread() -> None:

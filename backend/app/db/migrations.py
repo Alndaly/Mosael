@@ -25,9 +25,10 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.db import Base, PARTITION_PREFIX, engine
 from app.db.migration_runner import MigrationPhase, MigrationPlan, MigrationStep
-from app.db.models import ProviderModel, ProviderProfile
+from app.db.models import ProviderModel, ProviderProfile, Workflow
 from app.db.safety import DATABASE_SCHEMA_VERSION, mark_database_version, snapshot_before_upgrade
 from app.domain.providers import moved_models
+from app.domain.workflows.revisions import commit_mechanical_revision
 
 logger = logging.getLogger(__name__)
 
@@ -309,6 +310,73 @@ def _move_retired_models(vendor: str, retired: Any, successor: str, *, aliases: 
             for row in rows:
                 if row.model_id != successor:
                     db.delete(row)
+        db.commit()
+
+
+#: OpenAI 念字的接替者(2026-12-06):`gpt-4o-mini-tts`(含快照)、`tts-1`、`tts-1-hd` 连同 `/v1/audio/speech` 2027-01-06
+#: 停服，由 Realtime 接口上的 `gpt-realtime-2.1-mini` 接替。Realtime 没有的三个旧音色换成最接近的那个(都是官方内置音色)。
+_OPENAI_SPEECH_MODEL = "gpt-realtime-2.1-mini"
+_OPENAI_RETIRED_SPEECH_MODELS = frozenset({
+    "gpt-4o-mini-tts", "gpt-4o-mini-tts-2025-03-20", "gpt-4o-mini-tts-2025-12-15", "tts-1", "tts-1-hd",
+})
+_OPENAI_RETIRED_VOICES = {"nova": "marin", "onyx": "cedar", "fable": "verse"}
+_OPENAI_SPEECH_ENGINE = "builtin:openai"
+
+
+def _retarget_openai_voice_refs(value: Any) -> Any:
+    """一份存着的数据(任意嵌套)里，OpenAI 引擎的音色选择(`VoiceRef`)改到 Realtime:停服的模型换成接替者，没有的旧音色换掉。"""
+    if isinstance(value, list):
+        return [_retarget_openai_voice_refs(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    out = {key: _retarget_openai_voice_refs(item) for key, item in value.items()}
+    if out.get("engine") == _OPENAI_SPEECH_ENGINE:
+        if out.get("model") in _OPENAI_RETIRED_SPEECH_MODELS:
+            out["model"] = _OPENAI_SPEECH_MODEL
+        if out.get("voice") in _OPENAI_RETIRED_VOICES:
+            out["voice"] = _OPENAI_RETIRED_VOICES[out["voice"]]
+    return out
+
+
+def _migrate_openai_speech_moves_to_realtime() -> None:
+    """OpenAI 念字从 `/v1/audio/speech` 换到 Realtime:连接上的模型行、以及存着的音色选择一起改。
+
+    1. 每条 OpenAI 连接上停服的念字模型行 → `gpt-realtime-2.1-mini`(`_move_retired_models`,引用跟着改);
+    2. 音色选择(`VoiceRef`)存在这几处：语音对话的音色、配音默认、人物资产的 `attributes.voice`、画板、工作流。
+       前四处直接改列;工作流追加一版 migration 修订(和插件节点改写同一条路，作者与认可沿用上一版)。
+    生成记录与任务里的旧音色是历史，照原样留着。幂等：改过之后再没有可匹配的旧模型和旧音色。
+    """
+    tables = set(inspect(engine).get_table_names())
+    if {"provider_profiles", "provider_models"} <= tables:
+        _move_retired_models("openai", _OPENAI_RETIRED_SPEECH_MODELS.__contains__, _OPENAI_SPEECH_MODEL)
+
+    with engine.begin() as conn:
+        for table, column in (
+            ("agent_voice_prefs", "voice"), ("voice_default_config", "voice"), ("entities", "attributes"),
+            ("boards", "canvas"),
+        ):
+            if table not in tables:
+                continue
+            for row_id, raw in conn.execute(text(f"SELECT rowid, {column} FROM {table}")).fetchall():
+                if not raw or _OPENAI_SPEECH_ENGINE not in str(raw):
+                    continue
+                doc = json.loads(raw) if isinstance(raw, str) else raw
+                retargeted = _retarget_openai_voice_refs(doc)
+                if retargeted != doc:
+                    conn.execute(
+                        text(f"UPDATE {table} SET {column} = :doc WHERE rowid = :id"),
+                        {"doc": json.dumps(retargeted, ensure_ascii=False), "id": row_id},
+                    )
+
+    if "workflows" not in tables:
+        return
+    with Session(engine) as db:
+        for workflow in db.scalars(select(Workflow)):
+            if _OPENAI_SPEECH_ENGINE not in str(workflow.graph) or _retarget_openai_voice_refs(workflow.graph) == workflow.graph:
+                continue
+            commit_mechanical_revision(
+                db, workflow, _retarget_openai_voice_refs, "OpenAI 念字换到 Realtime:停服的模型与没有了的音色改用接替它们的那一个",
+            )
         db.commit()
 
 
@@ -1424,6 +1492,8 @@ def migration_plan() -> MigrationPlan:
             _migrate_retired_capability_profiles_point_at_their_successor,
             # 2026-12:Veo 停服,Google 原生视频换成 Gemini Omni(模型名、引用、能力档案一起改)。
             _migrate_google_veo_becomes_gemini_omni,
+            # 2026-12:OpenAI 念字的旧模型停服,改走 Realtime(模型行、音色选择一起改)。
+            _migrate_openai_speech_moves_to_realtime,
         ),
         *_recurring(
             MigrationPhase.AFTER_SCHEMA,

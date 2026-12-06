@@ -501,7 +501,7 @@ def test_the_assembly_root_wires_the_run_authority_into_the_gate() -> None:
 def test_a_mechanical_rewrite_keeps_the_vouchers_and_reminds_nobody(team, source) -> None:
     """机械改写(升级迁移;在工作流库里改名时引用跟着改,ADR 0045 修订之二)沿用上一版的作者和认可,不提醒谁去认可 ——
     此前只认 `migration`:改名落的那一版以上一版作者的名义告诉任务主人「存了新的一版、等你认可」,而谁都没改过这张图。"""
-    from app.domain.workflows.plugin_references import _commit_mechanical_revision
+    from app.domain.workflows.revisions import commit_mechanical_revision
     from app.domain.workflows.revisions import current_workflow_revision, revision_vouchers
 
     workflow = _workflow(team.owner, team.workspace["id"], _llm_graph())
@@ -528,7 +528,7 @@ def test_a_mechanical_rewrite_keeps_the_vouchers_and_reminds_nobody(team, source
     with SessionLocal() as db:
         row = db.get(Workflow, workflow["id"])
         before = revision_vouchers(db, current_workflow_revision(db, row))
-        assert _commit_mechanical_revision(db, row, rewrite, "机械改写", source=source)
+        assert commit_mechanical_revision(db, row, rewrite, "机械改写", source=source)
         db.commit()
         after = current_workflow_revision(db, row)
         assert after.source == source and revision_vouchers(db, after) == before

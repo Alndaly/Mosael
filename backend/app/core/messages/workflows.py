@@ -747,8 +747,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Free online synthesis, no setup; needs internet. Same voices as Microsoft Edge.",
     },
     "ttsProviderNote_openai": {
-        "zh": "预置音色,不需要参考音频。自建 /audio/speech 兼容端点填档案里的 Endpoint 即可,不必另建一项。",
-        "en": "Preset voices, no reference audio needed. For a self-hosted /audio/speech endpoint just set Endpoint on the profile — no separate entry required.",
+        "zh": "预置音色,不需要参考音频。经 Realtime 接口念(gpt-realtime-2.1-mini),语速由应用在合成后调整。自建兼容 Realtime 的端点填档案里的 Endpoint 即可。",
+        "en": "Preset voices, no reference audio needed. Spoken through the Realtime API (gpt-realtime-2.1-mini); speed is adjusted by the app after synthesis. For a self-hosted Realtime-compatible endpoint just set Endpoint on the profile.",
     },
     "ttsProvider_openai": {"zh": "OpenAI 语音合成(含兼容端点)", "en": "OpenAI speech (incl. compatible endpoints)"},
     "ttsProvider_edge": {"zh": "Edge 免费语音(微软)", "en": "Edge free voices (Microsoft)"},
