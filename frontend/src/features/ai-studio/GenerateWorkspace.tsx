@@ -2006,8 +2006,7 @@ export function GenerateWorkspace({
 }
 
 /**
- * 生成出来的那段视频。框按片子自己的比例(元数据回来之前先按 16:9),最高 420px —— 竖屏片子在框里左右留黑,
- * 不把气泡撑得一屏高。
+ * 生成出来的那段视频。框按片子自己的比例(元数据回来之前先按 16:9),贴着片子大小走,不留黑边(见 videoFrameStyle)。
  */
 function GeneratedVideo({ assetId, onExpand }: { assetId: string; onExpand: (src: string) => void }) {
   const [ratio, setRatio] = React.useState(16 / 9);
@@ -2016,7 +2015,7 @@ function GeneratedVideo({ assetId, onExpand }: { assetId: string; onExpand: (src
     <div
       data-generated-video={assetId}
       className={VIDEO_FRAME_CLASS}
-      style={{ aspectRatio: ratio }}
+      style={videoFrameStyle(ratio)}
     >
       <VideoPlayer
         key={assetId}
@@ -2045,11 +2044,28 @@ const TURN_RESULT_ROW_CLASS = "grid min-h-7 justify-items-start gap-2 pb-2 pt-0.
  */
 const TURN_META_ROW_CLASS = "justify-self-start";
 const TURN_META_CLASS = "flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-ui-xs text-muted-foreground";
-/** 结果卡的框:图一行几张(画的是缩略图,320px 宽、最高 360px)、视频一格(最宽 560px、最高 420px,元数据回来之前按 16:9)。 */
+/** 结果卡的框:图一行几张(画的是缩略图,320px 宽、最高 360px)、视频一格(最宽 560px、最高 420px、贴着片子的比例，元数据回来之前按 16:9)。 */
 const IMAGE_ROW_CLASS = "flex max-w-[min(720px,100%)] flex-wrap gap-1.5";
 const IMAGE_FRAME_CLASS = "block rounded-lg border border-border";
 const IMAGE_SINGLE_CLASS = "max-h-[360px] w-auto max-w-full";
-const VIDEO_FRAME_CLASS = "max-h-[420px] w-full max-w-[min(560px,100%)] overflow-hidden rounded-lg border border-border";
+const VIDEO_FRAME_CLASS = "overflow-hidden rounded-lg border border-border";
+const VIDEO_FRAME_MAX_WIDTH = 560;
+const VIDEO_FRAME_MAX_HEIGHT = 420;
+
+/**
+ * 视频框的尺寸:宽占满行，但最多 min(560, 420 × 宽高比),高由 aspect-ratio 推出来。
+ *
+ * **高度上限得折算成宽度上限。** 此前写的是 `w-full` + `max-h-[420px]`:竖屏片子按比例要的高度超过 420,
+ * 高被夹住、宽还是占满的 560,aspect-ratio 就失效了 —— 9:16 的片子在 560 宽的框里两侧各留一大片黑。
+ * 把「最高 420」换算成「最宽 420 × 比例」,宽和高同时受约束，框正好贴着片子。
+ */
+function videoFrameStyle(ratio: number): React.CSSProperties {
+  return {
+    aspectRatio: ratio,
+    width: "100%",
+    maxWidth: Math.min(VIDEO_FRAME_MAX_WIDTH, Math.round(VIDEO_FRAME_MAX_HEIGHT * ratio)),
+  };
+}
 
 /**
  * 第一次打开一条会话、记录还没到时的一轮:**按这条会话的种类**摆 —— 外壳是真的那几个类(见上),结果那一格是真卡片的框:
@@ -2073,7 +2089,7 @@ function GenerationTurnSkeleton({ kind, bubble }: { kind: string; bubble: string
             {kind === "podcast" && <PodcastDialogueSkeleton />}
           </>
         ) : kind === "video" ? (
-          <div className={VIDEO_FRAME_CLASS} style={{ aspectRatio: 16 / 9 }} data-skeleton-frame="video">
+          <div className={VIDEO_FRAME_CLASS} style={videoFrameStyle(16 / 9)} data-skeleton-frame="video">
             <Skeleton surface className="h-full w-full rounded-none" />
           </div>
         ) : (

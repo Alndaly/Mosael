@@ -531,6 +531,25 @@ describe("出图按高度定尺寸,不铺满", () => {
     expect(lightbox.querySelector("video")).not.toBeNull();
   });
 
+  //: 竖屏片子:框的宽要按「最高 420」折算(420 × 9/16 ≈ 236),不能占满 560 再在两侧留黑。
+  it("视频框贴着片子的比例:竖屏不撑满行宽", async () => {
+    const clip = { ...done(["v1"]), id: "g2", kind: "video", request: { prompt: "冰箱" }, created_at: "2026-10-05T00:02:00Z" };
+    renderStudio({ generations: [clip] });
+    const frame = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-generated-video="v1"]');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    // 元数据回来之前按 16:9,宽受 560 约束。
+    expect(frame.style.maxWidth).toBe("560px");
+    const video = frame.querySelector("video")!;
+    Object.defineProperty(video, "videoWidth", { value: 720, configurable: true });
+    Object.defineProperty(video, "videoHeight", { value: 1280, configurable: true });
+    fireEvent.loadedMetadata(video);
+    await waitFor(() => expect(frame.style.maxWidth).toBe("236px"));
+    expect(frame.className).not.toMatch(/max-h-/);
+  });
+
   it("一张:最高 360px,宽跟着比例走", async () => {
     renderStudio({ generations: [done(["a1"])] });
     const [button] = await screen.findAllByRole("button", { name: "imagePreviewTitle" });
