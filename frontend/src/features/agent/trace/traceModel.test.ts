@@ -112,6 +112,22 @@ describe("轨迹统计", () => {
     expect(traceStats(overlapping, []).llmSeconds).toBe(0);
   });
 
+  it("进行中的一轮带时钟时,耗时实时计入,不等这一轮答完", () => {
+    // 第一轮正在跑:还没有落库的助手消息,工具一个跑完、一个还在跑。
+    const finished = tool({ id: "t1" });
+    const running = tool({ id: "t2", status: "running", usage: { started_at: "2026-08-15T10:00:05.000Z" } });
+    const turns = buildTurns([message({ id: "u", role: "user", content: "a" })], [finished, running]);
+
+    // 没时钟:进行中的轮没有时长 —— 这正是原来「模型 —」的样子。
+    expect(traceStats(turns, []).llmSeconds).toBeNull();
+
+    const now = Date.parse("2026-08-15T10:00:08.000Z");
+    const stats = traceStats(turns, [], { turnSeconds: 10, now });
+    expect(stats.totalSeconds).toBe(10);
+    expect(stats.toolSeconds).toBe(5); // 跑完的 2s + 进行中的已用 3s
+    expect(stats.llmSeconds).toBe(5);
+  });
+
   it("按用户消息分轮,提问本身算这一轮的第一条记录", () => {
     const turns = buildTurns([
       message({ id: "u1", role: "user", content: "第一问" }),

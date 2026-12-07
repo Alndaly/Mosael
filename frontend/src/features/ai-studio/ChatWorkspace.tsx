@@ -305,6 +305,12 @@ export function ChatWorkspace({
     () => buildTurns(transcriptMessages, running ? streamTimeline : [], usageEvents.data ?? []),
     [transcriptMessages, running, streamTimeline, usageEvents.data],
   );
+  //: 正在跑的这一轮的时钟。elapsedSeconds 每秒走一格,统计条跟着它重算 —— 不然进行中的轮没有
+  //: 时长,「模型 / 工具」要等这一轮答完才出数(第一轮里一直是「模型 —」)。
+  const statsLive = React.useMemo(
+    () => (running ? { turnSeconds: elapsedSeconds, now: Date.now() } : null),
+    [running, elapsedSeconds],
+  );
 
   // —— 可拉伸分栏(照剪辑页的模式:pointer 拖拽 + localStorage 持久化 + 边界钳制)——
   // clamp 在**读取**时也做:localStorage 里可能躺着旧版本写的越界值。
@@ -684,6 +690,7 @@ export function ChatWorkspace({
             <TraceStatsBar
               turns={statsTurns}
               usageEvents={usageEvents.data ?? []}
+              live={statsLive}
               pending={sessionLoading && !running}
               className={cn(COMPOSER_COLUMN, "-mt-2 mb-2 px-3")}
             />

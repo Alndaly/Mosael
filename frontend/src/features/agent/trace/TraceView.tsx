@@ -25,7 +25,7 @@ import type { AgentTimelineItem } from "@/features/agent/ToolCalls";
 import type { AgentUsageEvent } from "@/features/agent/messageUsage";
 import { formatElapsedSeconds } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { buildTurns, traceStats, type TraceEvent, type TraceTurn } from "./traceModel";
+import { buildTurns, traceStats, type TraceEvent, type TraceLiveClock, type TraceTurn } from "./traceModel";
 import { deriveTraceTimeline, type TraceTimelineMode } from "./traceTimeline";
 import { formatCompactTokens } from "../tokenCount";
 
@@ -161,17 +161,20 @@ const TRACE_STATS_BAR_CLASS = "flex flex-wrap items-center gap-x-2 gap-y-0.5 tex
 export function TraceStatsBar({
   turns,
   usageEvents,
+  live = null,
   pending = false,
   className,
 }: {
   turns: TraceTurn[];
   usageEvents: AgentUsageEvent[];
+  /** 有一轮正在跑时给它的时钟:耗时随之实时走,不必等这一轮答完(见 TraceLiveClock)。 */
+  live?: TraceLiveClock | null;
   /** 会话还没读到:同一个外框里摆一行骨架,占住这一行字的高度 —— 不然消息一到,这一行冒出来,输入框整个往上跳一行。 */
   pending?: boolean;
   className?: string;
 }) {
   const t = useI18n();
-  const stats = React.useMemo(() => traceStats(turns, usageEvents), [turns, usageEvents]);
+  const stats = React.useMemo(() => traceStats(turns, usageEvents, live), [turns, usageEvents, live]);
   if (pending) {
     return (
       <div aria-hidden className={cn(TRACE_STATS_BAR_CLASS, className)} data-trace-stats-skeleton="">

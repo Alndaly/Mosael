@@ -58,6 +58,17 @@ export type TraceTurn = {
   toolSeconds: number | null;
 };
 
+/**
+ * 正在跑的这一轮的时钟。进行中的轮还没落库，没有 `durationSeconds`;进行中的工具也还没报耗时 ——
+ * 不给时钟的话,统计条上的「模型 / 工具」要等这一轮答完才动(第一轮里一直是「模型 —」)。
+ */
+export type TraceLiveClock = {
+  /** 这一轮已经跑了多久(秒),与输入框上方「已用」同一个计时。 */
+  turnSeconds: number;
+  /** 当前时刻(epoch ms),用来量进行中的工具已经跑了多久。 */
+  now: number;
+};
+
 export type TraceStats = {
   turns: number;
   steps: number;
@@ -427,7 +438,11 @@ export function buildTurns(
  * 首 token 延迟、每秒 token 数**不在这里** —— 后端没记这两个数,凑一个出来只会得到一个看着
  * 精确的假数字。要它们得先在 host 里打点。
  */
-export function traceStats(turns: TraceTurn[], usageEvents: AgentUsageEvent[]): TraceStats {
+export function traceStats(
+  turns: TraceTurn[],
+  usageEvents: AgentUsageEvent[],
+  live: TraceLiveClock | null = null,
+): TraceStats {
   const events = turns.flatMap((turn) => turn.events);
   // **只算顶层工具**:subtool 的时间发生在父 run_subagent 的计时里,一起累计会把
   // 「工具 2m」虚增将近一倍 —— 同一段时间被父子各记了一遍。
@@ -436,10 +451,12 @@ export function traceStats(turns: TraceTurn[], usageEvents: AgentUsageEvent[]): 
   const turnDurations = turns
     .map((turn) => turn.durationSeconds)
     .filter((value): value is number => typeof value === "number");
+  // 进行中的那一轮按已用时长计入:它就是此刻最该被看见的一段。
+  if (live) turnDurations.push(live.turnSeconds);
   const totalSeconds = turnDurations.length > 0 ? turnDurations.reduce((a, b) => a + b, 0) : null;
 
   const toolDurations = toolEvents
-    .map((event) => event.durationSeconds)
+    .map((event) => event.durationSeconds ?? runningToolSeconds(event, live))
     .filter((value): value is number => typeof value === "number");
   const toolSeconds = toolEvents.length === 0 ? 0 : toolDurations.length > 0 ? toolDurations.reduce((a, b) => a + b, 0) : null;
 
@@ -484,6 +501,12 @@ export function traceStats(turns: TraceTurn[], usageEvents: AgentUsageEvent[]): 
     firstTokenSamples: firstTokens.length,
     outputTokensPerSecond: outputTokens != null && outputTokens > 0 && decodeSeconds > 0 ? outputTokens / decodeSeconds : null,
   };
+}
+
+/** 还在跑的工具已经跑了多久。没有时钟、没有开始时间、或已经结束(结束的自带耗时)都不推算。 */
+function runningToolSeconds(event: TraceEvent, live: TraceLiveClock | null): number | null {
+  if (!live || event.status !== "running" || event.startedAt == null) return null;
+  return Math.max(0, (live.now - event.startedAt) / 1000);
 }
 
 /**
