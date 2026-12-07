@@ -56,7 +56,9 @@ const text = `${JSON.stringify({ source: `@earendil-works/pi-ai@${piVersion}`, m
 if (process.argv.includes("--check")) {
   let current = "";
   try {
-    current = readFileSync(output, "utf8");
+    // 比的是内容，不是换行符:Windows 上 git 检出会把 LF 换成 CRLF(发布构建的 Windows 任务就是这样),
+    // 逐字节比会把一份最新的表误报成过期。生成时总写 LF。
+    current = readFileSync(output, "utf8").replace(/\r\n/g, "\n");
   } catch {
     // 没有文件就是过期。
   }
