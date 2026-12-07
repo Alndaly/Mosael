@@ -2,7 +2,7 @@
  * 渲染了 sonner `<Toaster>` 的测试文件都调 `installToasterTimers()`,不然 sonner 卸载时不清的计时器会在 jsdom 拆掉后才响。
  *
  * 那个计时器响在测试文件跑完之后:用例全绿,Vitest 却报一条「ReferenceError: window is not defined」的 unhandled error,
- * 整轮 `test / frontend` 红;本机 worker 往往先退出,复现不出来(main 上连红过两次,见 test/toaster.ts 的说明)。
+ * 整轮 `test / frontend` 红;本机 worker 往往先退出,复现不出来(main 上连红过两次,见 frontend/src/test/toaster.ts 的说明)。
  * 在用例里「等提示条从 DOM 里消失」不够 —— 同一条提示走两次会排两个计时器,DOM 清空时第二个还在路上。
  */
 // 这条测试是一道**棘轮**:它进 docs/CONVENTIONS.md 的清单,由 scripts/sync-ratchet-docs.py 生成。

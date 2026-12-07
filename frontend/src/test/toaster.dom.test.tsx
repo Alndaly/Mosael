@@ -3,7 +3,7 @@
 /**
  * `installToasterTimers` 收住的正是 sonner 卸载后还挂着的那个计时器:点了提示条上的按钮(sonner 自己开始收)、
  * 再 `toast.dismiss()`(收尾时的常规动作),卸载之后它还在 —— 而且在假时钟手里,收尾能整批丢掉。
- * 这条红了,说明 sonner 的计时器不再走 `setTimeout`(或不再漏),回头看 test/toaster.ts 还要不要。
+ * 这条红了,说明 sonner 的计时器不再走 `setTimeout`(或不再漏),回头看 frontend/src/test/toaster.ts 还要不要。
  */
 import React from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";

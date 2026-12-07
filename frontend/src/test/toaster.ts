@@ -16,7 +16,7 @@ import { afterEach, beforeEach, vi } from "vitest";
  * - 收尾先卸载(之后 sonner 再排不出新的计时器),再把 sonner 的全局表清掉、把它留下的计时器整批丢掉,最后换回真计时器。
  *
  * 文件里自己的 `afterEach` 先跑(钩子按注册顺序倒着跑),它里面要等的东西照样有时钟推着。
- * `design/toasterTimers.test.ts` 守着:渲染 Toaster 的测试文件都得调它。
+ * `frontend/src/design/toasterTimers.test.ts` 守着:渲染 Toaster 的测试文件都得调它。
  */
 export function installToasterTimers(): void {
   beforeEach(() => {
