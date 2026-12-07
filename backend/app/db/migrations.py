@@ -949,23 +949,6 @@ def _shots_use_shot_angle(content: Any) -> bool:
     return changed
 
 
-def _migrate_assets_content_hash() -> None:
-    """assets 新增内容 SHA-256（导入去重与共享文件的生命周期依据）。
-
-    老素材不在这里逐个读文件回填：启动时扫整个媒体库可能很慢，而且旧的素材没有哈希也仍能正常读写。
-    新导入的素材会算；等它们需要共享时，只有带哈希的行会被找到。列在 SCHEMA 之前加，已有库才能通过 ORM 启动。
-    """
-    inspector = inspect(engine)
-    if "assets" not in set(inspector.get_table_names()):
-        return
-    columns = {column["name"] for column in inspector.get_columns("assets")}
-    if "content_sha256" in columns:
-        return
-    with engine.begin() as conn:
-        conn.execute(text("ALTER TABLE assets ADD COLUMN content_sha256 VARCHAR(64) NOT NULL DEFAULT ''"))
-        conn.execute(text("CREATE INDEX IF NOT EXISTS idx_assets_workspace_content ON assets (workspace_id, content_sha256)"))
-
-
 def _migrate_entities_carry_a_character_sheet() -> None:
     """资产成了一张设定卡(ADR 0058):资产补关键词 `keywords`、配色 `palette` 两列,参考图补「在组里叫什么」`label`。
 
@@ -1536,7 +1519,7 @@ def _recurring(phase: MigrationPhase, *operations: Any) -> tuple[MigrationStep, 
 
 
 def migration_plan() -> MigrationPlan:
-    """Startup migration plan inside the rolling v2.10.0+ support window.
+    """Startup migration plan inside the rolling v2.10.1+ support window.
 
     Only migrations added after the oldest supported Release remain one-time steps; older
     shapes are already reached by upgrading through that Release. Recurring reconciliation
@@ -1563,7 +1546,6 @@ def migration_plan() -> MigrationPlan:
             _migrate_cloud_login_keeps_a_device_token,
             # ADR 0093:ORM 上 assets 多了 voices 一列,排在 SCHEMA 之前。
             _migrate_assets_record_their_voices,
-            _migrate_assets_content_hash,
             # ADR 0058:ORM 上的 Entity / EntityReference 指望设定卡那三列在(关键词、配色、组里的名字)。
             _migrate_entities_carry_a_character_sheet,
         ),

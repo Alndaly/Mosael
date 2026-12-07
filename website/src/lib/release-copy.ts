@@ -1,5 +1,19 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.16.0": {
+    zh: [
+      "**单条字幕一键转成花字。** 某一条要单独变样时，在检查器里点「转成花字」,外观、位置和动效照搬，之后单独改，一步撤销。",
+      "**网络素材可以标「场景示意」,署名清单单独下载。** 示意画面左上角一键压一行小字;导出后把素材署名存成能直接贴进简介的文本。",
+      "**兼容方舟 /api/v3 的中转直接接。** 填中转地址和它自己的 Key 就能用 Seedance 等方舟模型;目录取不到时说明原因。",
+      "**手机上直接批准确认卡，开着代理也能直连。** 长按通知即可批准或拒绝;打洞绕开代理 VPN 的隧道网卡。",
+    ],
+    en: [
+      "**Turn a single subtitle into a title.** When one line needs its own look, click Turn into a title in the inspector: look, position and animation carry over, then style it on its own. One undo step.",
+      "**Mark stock footage as illustrative, and download credits.** Put a small note in the corner of illustrative shots in one click; after export, save the media credits as text ready for a video description.",
+      "**Ark /api/v3-compatible relays just work.** Enter the relay's address and its own key to use Seedance and other Ark models; when a catalog can't be fetched, the reason is shown.",
+      "**Approve from the notification; direct connections work behind a proxy VPN.** Long-press a confirmation notification to approve or reject; hole punching avoids the proxy's tunnel interface.",
+    ],
+  },
   "v2.15.0": {
     zh: [
       "**资产是一张设定卡。** 参考图按角度和用途分组摆放，带关键词与配色;生成时在资产小条的预览里点名这次用哪套造型、表情或氛围，详情页一键「用它生成」。",

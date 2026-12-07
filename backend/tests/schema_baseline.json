@@ -145,6 +145,7 @@
     "name_sort_key",
     "original_filename",
     "file_key",
+    "content_sha256",
     "media_info",
     "tags",
     "derived_from",
