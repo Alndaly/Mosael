@@ -503,6 +503,22 @@ export function insertTextClip(
   return edit(sequence, "/text-clips", { method: "POST", body: JSON.stringify(body) });
 }
 
+/**
+ * 几条字幕各自转成花字(后端 subtitles_to_titles,ADR 0117 §3):外观、位置、入场 / 出场照搬当前的字幕样式,
+ * 花字落在 `track_id` 这条视频轨上同一段时间,原字幕拿掉;整批一步撤销。新花字的 id 由调用方对比前后两版得出。
+ */
+export function subtitlesToTitles(sequence: SequenceRef, body: { clip_ids: string[]; track_id: string }): Promise<Sequence> {
+  return edit(sequence, "/subtitles/to-titles", { method: "POST", body: JSON.stringify(body) });
+}
+
+/**
+ * 几段画面各压一行「场景示意」小字(后端 mark_illustration,ADR 0117 §6):花字模板 scene-note、画面左上角,
+ * 落在 `track_id` 这条视频轨上、和画面同一段时间;整批一步撤销。
+ */
+export function markIllustration(sequence: SequenceRef, body: { clip_ids: string[]; track_id: string; text: string }): Promise<Sequence> {
+  return edit(sequence, "/clips/illustration-mark", { method: "POST", body: JSON.stringify(body) });
+}
+
 export function setClipText(sequence: SequenceRef, clipId: string, text: string): Promise<Sequence> {
   return edit(sequence, `/clips/${clipId}/text`, { method: "PATCH", body: JSON.stringify({ text }) });
 }

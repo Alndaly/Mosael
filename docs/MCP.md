@@ -327,7 +327,7 @@ plain-text notice that says which switches to flip — it does not fail silently
 
 <!-- BEGIN generated: timeline-ops -->
 
-`edit_timeline` 认 **32** 种算子(`?` 是可选参数;`*` 是默认带上同一链接组的片段,`linked: false` 只动点名的这一段):
+`edit_timeline` 认 **34** 种算子(`?` 是可选参数;`*` 是默认带上同一链接组的片段,`linked: false` 只动点名的这一段):
 
 - `insert_clip(track_id, asset_id, timeline_start, src_out, src_in?, ripple?, speed?)`
 - `move_clip*(clip_id, timeline_start, track_id?, ripple?)`
@@ -352,13 +352,15 @@ plain-text notice that says which switches to flip — it does not fail silently
 - `set_clip_gain(clip_id, gain?, muted?) — omitted = unchanged`
 - `set_sequence_reframe(width, height, fill_mode?:cover|contain|blur)`
 - `insert_text_clip(track_id, text, timeline_start, duration) — a subtitle cue`
-- `insert_title(enter?, exit?, loop?, enter_duration?, exit_duration?, track_id, text, timeline_start, duration, preset?, style?, x?, y?, scale?, rotation?) — an artistic title on a video track, placed anywhere; presets: plain, outline, variety, shadow, candy, neon, sunset, ocean, gold, label-dark, label-yellow, label-red, bubble, cinema, retro; enter: fade-in, slide-up, slide-down, slide-left, slide-right, zoom-in, pop, drop, spin-in, typewriter; exit: fade-out, slide-up-out, slide-down-out, zoom-out, shrink; loop: pulse, float, shake, swing, blink`
-- `set_text_style(clip_ids, preset?, style?) — title look; presets: plain, outline, variety, shadow, candy, neon, sunset, ocean, gold, label-dark, label-yellow, label-red, bubble, cinema, retro; enter: fade-in, slide-up, slide-down, slide-left, slide-right, zoom-in, pop, drop, spin-in, typewriter; exit: fade-out, slide-up-out, slide-down-out, zoom-out, shrink; loop: pulse, float, shake, swing, blink`
-- `set_text_animation(enter?, exit?, loop?, enter_duration?, exit_duration?, clip_ids) — title animation; presets: plain, outline, variety, shadow, candy, neon, sunset, ocean, gold, label-dark, label-yellow, label-red, bubble, cinema, retro; enter: fade-in, slide-up, slide-down, slide-left, slide-right, zoom-in, pop, drop, spin-in, typewriter; exit: fade-out, slide-up-out, slide-down-out, zoom-out, shrink; loop: pulse, float, shake, swing, blink`
+- `insert_title(enter?, exit?, loop?, enter_duration?, exit_duration?, track_id, text, timeline_start, duration, preset?, style?, x?, y?, scale?, rotation?) — an artistic title on a video track, placed anywhere; presets: plain, outline, variety, shadow, candy, neon, sunset, ocean, gold, label-dark, label-yellow, label-red, bubble, cinema, retro, scene-note; enter: fade-in, slide-up, slide-down, slide-left, slide-right, zoom-in, pop, drop, spin-in, typewriter; exit: fade-out, slide-up-out, slide-down-out, zoom-out, shrink; loop: pulse, float, shake, swing, blink`
+- `set_text_style(clip_ids, preset?, style?) — title look; presets: plain, outline, variety, shadow, candy, neon, sunset, ocean, gold, label-dark, label-yellow, label-red, bubble, cinema, retro, scene-note; enter: fade-in, slide-up, slide-down, slide-left, slide-right, zoom-in, pop, drop, spin-in, typewriter; exit: fade-out, slide-up-out, slide-down-out, zoom-out, shrink; loop: pulse, float, shake, swing, blink`
+- `set_text_animation(enter?, exit?, loop?, enter_duration?, exit_duration?, clip_ids) — title animation; presets: plain, outline, variety, shadow, candy, neon, sunset, ocean, gold, label-dark, label-yellow, label-red, bubble, cinema, retro, scene-note; enter: fade-in, slide-up, slide-down, slide-left, slide-right, zoom-in, pop, drop, spin-in, typewriter; exit: fade-out, slide-up-out, slide-down-out, zoom-out, shrink; loop: pulse, float, shake, swing, blink`
 - `generate_subtitles(track_id, cues:[{text, timeline_start, duration}])`
 - `set_clip_text(clip_id, text)`
 - `set_clip_texts_batch(texts:[{clip_id, text}])`
-- `set_subtitle_style(preset?, style?, place?:bottom|center|top, x?, y?, anchor?:bottom|center|top, enter?, exit?, enter_duration?, exit_duration?) — subtitle look/position/animation for the whole sequence; presets: plain, outline, variety, shadow, candy, neon, sunset, ocean, gold, label-dark, label-yellow, label-red, bubble, cinema, retro; enter: fade-in, slide-up, slide-down, slide-left, slide-right, zoom-in, pop, drop, spin-in, typewriter; exit: fade-out, slide-up-out, slide-down-out, zoom-out, shrink; loop: pulse, float, shake, swing, blink`
+- `set_subtitle_style(preset?, style?, place?:bottom|center|top, x?, y?, anchor?:bottom|center|top, enter?, exit?, enter_duration?, exit_duration?) — subtitle look/position/animation for the whole sequence; presets: plain, outline, variety, shadow, candy, neon, sunset, ocean, gold, label-dark, label-yellow, label-red, bubble, cinema, retro, scene-note; enter: fade-in, slide-up, slide-down, slide-left, slide-right, zoom-in, pop, drop, spin-in, typewriter; exit: fade-out, slide-up-out, slide-down-out, zoom-out, shrink; loop: pulse, float, shake, swing, blink`
+- `subtitles_to_titles(clip_ids, track_id) — each subtitle becomes a title with the current subtitle look, position and animation; the subtitle is removed`
+- `mark_illustration(clip_ids, track_id, text?) — a small corner note over picture clips used as illustration (stock footage, b-roll), so viewers don't take it as real`
 - `undo(expected_revision?) — refused if the revision moved`
 - `redo(expected_revision?) — refused if the revision moved`
 

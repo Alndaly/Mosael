@@ -21,7 +21,8 @@ from PIL import Image
 from app.core.config import settings
 from app.media import render_executor
 from app.media.text_render import Raster
-from app.media.render_executor import _subtitle_overlay_pos, build_ffmpeg_command, compose_text_layers
+from app.media.render_executor import build_ffmpeg_command, compose_text_layers
+from app.media.render_plan import subtitle_box_origin
 from app.media.render_plan import build_render_plan
 
 pytestmark = pytest.mark.skipif(shutil.which(settings.ffmpeg) is None, reason="ffmpeg not installed")
@@ -87,8 +88,8 @@ def test_字幕一路输入_出现消失的帧和逐条叠时一样(tmp_path: Pa
     assert str(red[0]) not in command and str(green[0]) not in command
 
     frames = _render(tmp_path, plan, pngs)
-    rx, ry = _subtitle_overlay_pos(plan.subtitle_style, 60, 20, W, H)
-    gx, gy = _subtitle_overlay_pos(plan.subtitle_style, 40, 10, W, H)
+    rx, ry = subtitle_box_origin(plan.subtitle_style, 60, 20, W, H)
+    gx, gy = subtitle_box_origin(plan.subtitle_style, 40, 10, W, H)
     red_only = (ry + 2, rx + 2)  # 红块的左上角:绿块盖不到
     green_px = (gy + 5, gx + 20)
     expect = {4: "none", 5: "red", 14: "red", 15: "green", 24: "green", 25: "none", 34: "none", 35: "red",
@@ -182,7 +183,7 @@ def test_起止不在帧格上_每一帧都按右开的边界出现消失(tmp_pa
     raw = subprocess.run([settings.ffmpeg, "-v", "error", "-i", str(out), "-f", "rawvideo", "-pix_fmt", "gray", "-"],
                          capture_output=True, check=True, timeout=60).stdout
     frames = np.frombuffer(raw, np.uint8).reshape(-1, h, w)
-    x, y = _subtitle_overlay_pos(plan.subtitle_style, 40, 10, w, h)
+    x, y = subtitle_box_origin(plan.subtitle_style, 40, 10, w, h)
     seen = [bool(frame[y + 5, x + 20] > 128) for frame in frames]
     #: _shown_during 的 [start − 半帧, end − 半帧):第 k 帧在 start·fps − ½ ≤ k < end·fps − ½ 时出现。
     expected = [any(start * fps - 0.5 <= k < (start + length) * fps - 0.5 for start, length in windows)

@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from app.media.render_executor import _build_ass, _subtitle_overlay_pos
+from app.media.render_executor import _build_ass
+from app.media.render_plan import subtitle_box_origin
 from app.media.render_plan import DEFAULT_SUBTITLE_STYLE, build_render_plan, emphasis_segments, read_subtitle_style
 
 _CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "subtitle-cases.json"
@@ -36,7 +37,7 @@ def test_style_reads_like_the_frontend(case: dict) -> None:
 @pytest.mark.parametrize("case", _CASES, ids=[case["name"] for case in _CASES])
 def test_box_lands_on_the_same_pixel(case: dict) -> None:
     style = read_subtitle_style(case["style"])
-    x, y = _subtitle_overlay_pos(style, case["box"]["w"], case["box"]["h"], case["frame"]["w"], case["frame"]["h"])
+    x, y = subtitle_box_origin(style, case["box"]["w"], case["box"]["h"], case["frame"]["w"], case["frame"]["h"])
     assert {"x": x, "y": y} == case["placement"]
 
 
@@ -47,18 +48,18 @@ def test_the_empty_style_is_the_default() -> None:
 def test_safe_area_clamps_a_landscape_subtitle_above_the_caption_bar() -> None:
     style = read_subtitle_style({"safe_area": True})
     #: 横屏画面 1080 高、底部说明栏 12%(129.6):默认框的顶边从 938 拉到 894。
-    assert _subtitle_overlay_pos(style, 220, 56, 1920, 1080) == (850, 894)
+    assert subtitle_box_origin(style, 220, 56, 1920, 1080) == (850, 894)
 
 
 def test_safe_area_clamps_a_portrait_subtitle_off_the_side_buttons_and_bottom() -> None:
     style = read_subtitle_style({"x": 0.6, "y": 0.9, "anchor": "center", "safe_area": True})
     #: 竖屏 1080 宽右侧按钮 15%(162)、1920 高底部说明栏 20%(384):左 614→418,上 1789→1466。
-    assert _subtitle_overlay_pos(style, 500, 70, 1080, 1920) == (418, 1466)
+    assert subtitle_box_origin(style, 500, 70, 1080, 1920) == (418, 1466)
 
 
 def test_disabled_safe_area_leaves_a_saved_position_outside_it() -> None:
     style = read_subtitle_style({"safe_area": False})
-    assert _subtitle_overlay_pos(style, 220, 56, 1920, 1080) == (850, 938)
+    assert subtitle_box_origin(style, 220, 56, 1920, 1080) == (850, 938)
 
 
 def test_ass_fallback_strips_emphasis_markers_and_colours_the_run() -> None:

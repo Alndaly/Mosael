@@ -34,6 +34,8 @@ JOURNALED_KINDS = (
     "detach_clip_audio",
     "replace_clip_media",
     "duplicate_clips",
+    "subtitles_to_titles",
+    "mark_illustration",
 )
 
 

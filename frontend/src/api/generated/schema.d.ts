@@ -3550,6 +3550,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sequences/{sequence_id}/subtitles/to-titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Subtitles To Titles
+         * @description 几条字幕各自转成花字(ADR 0117 §3):外观、位置、动效照搬当前字幕样式,原字幕拿掉,一步撤销。
+         */
+        post: operations["subtitles_to_titles_api_sequences__sequence_id__subtitles_to_titles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sequences/{sequence_id}/clips/illustration-mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Illustration
+         * @description 几段画面各压一行「场景示意」小字(ADR 0117 §6):花字模板 scene-note、左上角,一步撤销。
+         */
+        post: operations["mark_illustration_api_sequences__sequence_id__clips_illustration_mark_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sequences/{sequence_id}/clips/texts": {
         parameters: {
             query?: never;
@@ -16613,6 +16653,18 @@ export interface components {
             name: string;
         };
         /**
+         * MarkIllustrationRequest
+         * @description 给几段画面加「场景示意」标注(ADR 0117 §6):每段上方一条小字花字,落在 `track_id` 这条视频轨上。
+         */
+        MarkIllustrationRequest: {
+            /** Clip Ids */
+            clip_ids: string[];
+            /** Track Id */
+            track_id: string;
+            /** Text */
+            text: string;
+        };
+        /**
          * MaskAssetRequest
          * @description 按亮度 / alpha 从这张图算一张蒙版,存成一份**新**素材;原图不动(ADR 0056 决定 6)。
          *
@@ -21275,6 +21327,16 @@ export interface components {
             /** Dropped */
             dropped: number;
             sequence: components["schemas"]["SequenceOut"];
+        };
+        /**
+         * SubtitlesToTitlesRequest
+         * @description 几条字幕各自转成花字(ADR 0117 §3):花字落在 `track_id` 这条视频轨上同一段时间。
+         */
+        SubtitlesToTitlesRequest: {
+            /** Clip Ids */
+            clip_ids: string[];
+            /** Track Id */
+            track_id: string;
         };
         /**
          * SynthesizeRequest
@@ -30660,6 +30722,82 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["InsertTextClipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SequenceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    subtitles_to_titles_api_sequences__sequence_id__subtitles_to_titles_post: {
+        parameters: {
+            query?: {
+                /** @description 这一步是照着第几版时间线做的。落后且与中间的改动冲突时回 409,detail 里带最新的序列。 */
+                base_revision?: number | null;
+            };
+            header?: never;
+            path: {
+                sequence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitlesToTitlesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SequenceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_illustration_api_sequences__sequence_id__clips_illustration_mark_post: {
+        parameters: {
+            query?: {
+                /** @description 这一步是照着第几版时间线做的。落后且与中间的改动冲突时回 409,detail 里带最新的序列。 */
+                base_revision?: number | null;
+            };
+            header?: never;
+            path: {
+                sequence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkIllustrationRequest"];
             };
         };
         responses: {

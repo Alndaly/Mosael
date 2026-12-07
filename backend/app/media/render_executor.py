@@ -28,12 +28,11 @@ from app.media.render_plan import (
     RenderPlan,
     Segment,
     ShadowSpec,
-    SubtitleStyleSpec,
     TextOverlayItem,
     Transform,
     bake_transform,
     emphasis_segments,
-    subtitle_safe_insets,
+    subtitle_box_origin,
 )
 from app.media import line_breaks, text_render
 
@@ -913,28 +912,6 @@ def _ai_label_position(label: AiLabelItem, pw: int, ph: int, w: int, h: int) -> 
     return int(round(label.margin)), int(round(label.margin))
 
 
-def _subtitle_overlay_pos(style: SubtitleStyleSpec, bw: float, bh: float, w: int, h: int) -> tuple[int, int]:
-    """字幕框左上角坐标(ADR 0117 §3):`x` 是框的水平中心,`y` 是 `anchor` 那条边 —— 底部锚点时框往上长、
-    顶部锚点往下长、居中上下各长一半。坐标和 transform 同一套半帧单位(镜像预览 subtitlePlacementCss)。
-
-    开了平台安全区(ADR 0117 §6)时再整体拉进避让区以内 —— 先算、后钳,最后才四舍五入;预览拖放用同一组
-    比例按实际框矩形吸回去,`subtitleBoxOrigin` 这里是同一个式子。
-
-    由 contracts/subtitle-cases.json 钉住,前端 subtitleStyle.parity.test.ts 跑同一份语料。`bw / bh` 是**框**的尺寸
-    (渲出来的 PNG 四周还有一圈留给描边投影的边,调用方自己减)。"""
-    cx = (0.5 + style.x * 0.5) * w
-    ay = (0.5 + style.y * 0.5) * h
-    left = cx - bw / 2
-    top = {"bottom": ay - bh, "center": ay - bh / 2}.get(style.anchor, ay)
-    if style.safe_area:
-        top_inset, right_inset, bottom_inset, left_inset = subtitle_safe_insets(w, h)
-        #: 框比安全区还宽 / 高时贴住安全区的左上角,不反向钳。
-        left = max(left_inset * w, min(w - right_inset * w - bw, left))
-        top = max(top_inset * h, min(h - bottom_inset * h - bh, top))
-    #: 四舍五入(.5 进位,和前端 Math.round 一致;Python 的 round 是银行家舍入)
-    return math.floor(left + 0.5), math.floor(top + 0.5)
-
-
 class TextTrack(NamedTuple):
     """字幕(和能并进来的静止花字)合成的**一路**透明画面:一份 ffconcat,每一段是一张画布大小的 PNG +
     它在画面上停多久。画布只有所有字的外接框那么大,叠在 (x, y)。"""
@@ -1009,7 +986,7 @@ def compose_text_layers(plan: RenderPlan, pngs: dict, workdir: Path) -> BurnedTe
     layers: list[_TrackLayer] = []
     moving_subtitles: list[tuple[int, Path, Transform]] = []
     for index, (item, (png, pw, ph, pad)) in enumerate(zip(plan.subtitles, pngs.get("subtitles", []))):
-        bx, by = _subtitle_overlay_pos(plan.subtitle_style, pw - 2 * pad, ph - 2 * pad, width, height)
+        bx, by = subtitle_box_origin(plan.subtitle_style, pw - 2 * pad, ph - 2 * pad, width, height)
         sx, sy = bx - pad, by - pad
         if item.animation is not None:
             #: 动效的偏移加在「摆好的那个位置」上:中心换成半帧单位,交给和花字同一套烘焙。

@@ -407,6 +407,28 @@ DEFAULT_SUBTITLE_STYLE = SubtitleStyleSpec(
 )
 
 
+def subtitle_box_origin(style: SubtitleStyleSpec, bw: float, bh: float, w: int, h: int) -> tuple[int, int]:
+    """字幕框左上角坐标(ADR 0117 §3):`x` 是框的水平中心,`y` 是 `anchor` 那条边 —— 底部锚点时框往上长、
+    顶部锚点往下长、居中上下各长一半。坐标和 transform 同一套半帧单位(镜像预览 subtitlePlacementCss)。
+
+    开了平台安全区(ADR 0117 §6)时再整体拉进避让区以内 —— 先算、后钳,最后才四舍五入;预览拖放用同一组
+    比例按实际框矩形吸回去,`subtitleBoxOrigin` 这里是同一个式子。
+
+    由 contracts/subtitle-cases.json 钉住,前端 subtitleStyle.parity.test.ts 跑同一份语料。`bw / bh` 是**框**的尺寸
+    (渲出来的 PNG 四周还有一圈留给描边投影的边,调用方自己减)。"""
+    cx = (0.5 + style.x * 0.5) * w
+    ay = (0.5 + style.y * 0.5) * h
+    left = cx - bw / 2
+    top = {"bottom": ay - bh, "center": ay - bh / 2}.get(style.anchor, ay)
+    if style.safe_area:
+        top_inset, right_inset, bottom_inset, left_inset = subtitle_safe_insets(w, h)
+        #: 框比安全区还宽 / 高时贴住安全区的左上角,不反向钳。
+        left = max(left_inset * w, min(w - right_inset * w - bw, left))
+        top = max(top_inset * h, min(h - bottom_inset * h - bh, top))
+    #: 四舍五入(.5 进位,和前端 Math.round 一致;Python 的 round 是银行家舍入)
+    return math.floor(left + 0.5), math.floor(top + 0.5)
+
+
 @dataclass(frozen=True)
 class TextOverlayItem:
     """video 轨上的花字:文字 + 逐条样式 + transform 定位(与画面自由元素同一套 transform)。"""

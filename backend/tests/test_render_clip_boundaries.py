@@ -18,7 +18,8 @@ import numpy as np
 import pytest
 
 from app.core.config import settings
-from app.media.render_executor import _subtitle_overlay_pos, build_ffmpeg_command, compose_text_layers
+from app.media.render_executor import build_ffmpeg_command, compose_text_layers
+from app.media.render_plan import subtitle_box_origin
 from app.media.render_plan import build_render_plan
 
 pytestmark = pytest.mark.skipif(shutil.which(settings.ffmpeg) is None, reason="ffmpeg not installed")
@@ -89,7 +90,7 @@ def test_相邻两条字幕_交界帧只有后一条(tmp_path) -> None:
     subprocess.run(build_ffmpeg_command(plan, lambda key: tmp_path / key, out, force_software=True, text_layers=layers),
                    check=True, capture_output=True, timeout=60)
     frames = _frames(out)
-    x, y = _subtitle_overlay_pos(plan.subtitle_style, 80, 20, W, H)
+    x, y = subtitle_box_origin(plan.subtitle_style, 80, 20, W, H)
     corner = (y + 2, x + 2)  # 大红块的左上角:小蓝块盖不到这里
     boundary = 2 * FPS
     assert _is(frames[boundary - 1][corner], (255, 0, 0)), "交界前一帧是前一条"

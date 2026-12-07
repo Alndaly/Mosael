@@ -66,7 +66,7 @@ export function subtitleLayout(frameWidth: number): TextLayout {
 
 /**
  * 平台安全区(ADR 0117 §6):右侧按钮、底部说明栏压住画面的那一圈。按画幅朝向给两组比例
- * (竖屏右侧按钮更宽、底部说明栏更高),导出 `_subtitle_overlay_pos` 是同一组数 / 同一个式子,
+ * (竖屏右侧按钮更宽、底部说明栏更高),导出 `subtitle_box_origin` 是同一组数 / 同一个式子,
  * 由 contracts/subtitle-cases.json 钉住。
  */
 export type SafeInsets = { top: number; right: number; bottom: number; left: number };
@@ -121,7 +121,7 @@ export function subtitleLook(style: SubtitleStyle): TextStyle {
 
 /**
  * 字幕框左上角在画面里的像素位置:`x` 是框的水平中心,`y` 是 `anchor` 那条边。和导出侧
- * `render_executor._subtitle_overlay_pos` 同一个式子(contracts/subtitle-cases.json)。
+ * `render_plan.subtitle_box_origin` 同一个式子(contracts/subtitle-cases.json)。
  * 开了安全区时再把框整体拉进避让区以内(先算、后钳,再按 .5 进位取整,两侧同一顺序)。
  */
 export function subtitleBoxOrigin(style: Pick<SubtitleStyle, "x" | "y" | "anchor" | "safe_area">, boxWidth: number, boxHeight: number,

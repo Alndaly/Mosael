@@ -50,6 +50,8 @@ export const plugins = {
   jobDetailExportBlackSpans: '{count} black span(s)',
   jobDetailExportFailed: 'Decode failed',
   jobDetailCredits: 'Media credits',
+  jobDetailCreditsDownload: "Download credits",
+  jobDetailCreditsFile: "media-credits.txt",
   jobDetailEvents: "Execution log",
   jobDetailNoEvents: "No execution events yet.",
   jobDetailEventPayload: "Full event data",

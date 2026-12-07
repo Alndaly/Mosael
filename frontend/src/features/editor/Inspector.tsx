@@ -1,5 +1,5 @@
 import React from "react";
-import { AlignCenter, AlignLeft, AlignRight, Bold, Diamond, Italic, RotateCcw, Trash2, Upload, X } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Bold, Diamond, Italic, RotateCcw, Tag, Trash2, Type, Upload, X } from "lucide-react";
 
 import type { Asset, Clip, Font } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -63,6 +63,8 @@ export function Inspector({
   onSetSpeed,
   onSetGain,
   onSetText,
+  onSubtitleToTitle,
+  onMarkIllustration,
   fonts,
   onUploadFont,
   onDeleteFont,
@@ -81,6 +83,10 @@ export function Inspector({
   onSetSpeed?: (clipId: string, speed: number) => void;
   onSetGain?: (clipId: string, gain: number, muted: boolean) => void;
   onSetText?: (clipId: string, text: string) => void;
+  /** 字幕「转成花字」(ADR 0117 §3):这一条要单独的样子时。只对字幕轨上的字幕给。 */
+  onSubtitleToTitle?: (clipId: string) => void;
+  /** 网络素材当示意画面用时,在画面角上标「场景示意」(ADR 0117 §6)。只对来自网络素材的画面片段给。 */
+  onMarkIllustration?: (clipId: string) => void;
   /** 花字字体:工作区上传字体列表 + 上传/删除(与字幕共用一套基础设施)。 */
   fonts?: Font[];
   onUploadFont?: (file: File) => void;
@@ -99,6 +105,8 @@ export function Inspector({
   const offlineAsset = (selectedClip.offline_asset ?? null) as { name?: string } | null;
   //: 脱机片段的 asset_id 同样为空,但它不是文字片段 —— 少了这一项,一段被删掉素材的画面
   //: 会被当成花字,右栏给出一个空的文本框让用户去改。
+  //: 素材是从网络素材导入的(导入时平台、作者、许可写进 media_info.stock)。
+  const fromStock = Boolean((asset?.media_info as { stock?: unknown } | undefined)?.stock);
   const isTextClip = !selectedClip.asset_id && !offlineAsset && selectedClip.text_override != null;
   // 哪些区块出现由**素材类型**决定,不由轨道决定:音频没有画面(调色、变换、画面淡入淡出),
   // 图片没有声音(音量、声音淡入淡出)。
@@ -257,6 +265,15 @@ export function Inspector({
             <dt>{t("speed")}</dt>
             <dd className="timecode">{selectedClip.speed.toFixed(2)}x</dd>
           </dl>
+          {isVisualClip && fromStock && onMarkIllustration && (
+            <p className="m-0 flex flex-wrap items-center gap-x-1 text-ui-xs text-muted-foreground" data-illustration-mark="">
+              <span>{t("illustrationMarkHint")}</span>
+              <Button variant="inline" onClick={() => onMarkIllustration(selectedClip.id)}>
+                <Tag />
+                {t("illustrationMark")}
+              </Button>
+            </p>
+          )}
           {offlineAsset && (
             /* 说清楚**现在怎么办**:这一段还在时间线上占着位置,但导出会被拒。
                只说"素材已删除"的话,用户下一步不知道该做什么。 */
@@ -276,6 +293,16 @@ export function Inspector({
                   if (value && value !== selectedClip.text_override) onSetText(selectedClip.id, value);
                 }}
               />
+              {/* 字幕的样子整条共用一套(字幕面板里的「字幕样式」);这一条要单独的样子,就把它转成花字。 */}
+              {!isTitleText && onSubtitleToTitle && (
+                <p className="m-0 flex flex-wrap items-center gap-x-1 text-ui-xs text-muted-foreground" data-subtitle-to-title="">
+                  <span>{t("subtitleToTitleHint")}</span>
+                  <Button variant="inline" onClick={() => onSubtitleToTitle(selectedClip.id)}>
+                    <Type />
+                    {t("subtitleToTitle")}
+                  </Button>
+                </p>
+              )}
             </InspectorSection>
           )}
           {isTitleText && (

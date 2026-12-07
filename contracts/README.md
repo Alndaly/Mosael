@@ -67,14 +67,14 @@
 | 实现 | 位置 | 测试 |
 | --- | --- | --- |
 | 预览 | `frontend/src/features/editor/subtitleStyle.ts`(`readSubtitleStyle`、`subtitleBoxOrigin`、`subtitlePlacementCss`) | `subtitleStyle.parity.test.ts` |
-| 导出 | `backend/app/media/render_plan.py`(`read_subtitle_style`)+ `render_executor._subtitle_overlay_pos` | `backend/tests/test_subtitle_parity.py` |
+| 导出 | `backend/app/media/render_plan.py`(`read_subtitle_style`、`subtitle_box_origin`) | `backend/tests/test_subtitle_parity.py` |
 
 **外观不再是两份**(ADR 0117 §3):字幕和花字一样由 `TextLook` 组件画,导出时无头 Chromium 打开 `text-raster.html` 用同一个组件
 渲 PNG —— 圆角、内边距、行高、最大宽这些数字只在前端写一次(外观字段的读取由 `text-style-cases.json` 钉住)。
 两侧仍各写一份的是**读样式**(补默认、钳范围、认锚点与动效)和**定位**:预览用 `left / top` 百分比加按锚点平移(交给浏览器解析),
 导出直接算 overlay 坐标。语料记两者在画幅原生尺寸上的共同结果;框的尺寸(几行、多宽)由浏览器排版决定,当作输入。
 
-`style.safe_area`(ADR 0117 §6)是平台安全区开关:开着时 `subtitleBoxOrigin` / `_subtitle_overlay_pos` 把框拉进避让
+`style.safe_area`(ADR 0117 §6)是平台安全区开关:开着时 `subtitleBoxOrigin` / `subtitle_box_origin` 把框拉进避让
 区以内(竖屏 top 8% / right 15% / bottom 20% / left 5%,横屏 8% / 8% / 12% / 8%,两侧同一组数);关着时位置一字不改。
 语料里开了的用例另记 `placement_raw` —— 预览照存下来的位置画(框可以停在安全区外),拖动 / 导出时才吸回去。
 

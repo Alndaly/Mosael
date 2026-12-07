@@ -44,7 +44,15 @@ from app.domain.sequences.placement import (
     RippleDeleteClip,
     TrimClip,
 )
-from app.domain.sequences.text import GenerateSubtitles, InsertTextClip, SetClipText, SetClipTextsBatch, SetSubtitleStyle
+from app.domain.sequences.text import (
+    GenerateSubtitles,
+    InsertTextClip,
+    MarkIllustration,
+    SetClipText,
+    SetClipTextsBatch,
+    SetSubtitleStyle,
+    SubtitlesToTitles,
+)
 from app.domain.sequences.tracks import AddTrack, RemoveTrack, SetTrackState
 from app.media import text_looks
 from app.media.looks import catalog
@@ -525,6 +533,27 @@ class SetSubtitleStyleArgs(OpArgs):
         if not patch:
             raise SequenceDomainError("seqErr_opsEmpty")
         return SetSubtitleStyle(style=patch, actor_id=actor_id)
+
+
+class SubtitlesToTitlesArgs(OpArgs):
+    note = "each subtitle becomes a title with the current subtitle look, position and animation; the subtitle is removed"
+    clip_ids: list[str] = Field(min_length=1, max_length=2000)
+    #: 花字落在哪条视频轨(要压在画面之上:没有空的就先 add_track)
+    track_id: str
+
+    def to_request(self, actor_id: str | None) -> SubtitlesToTitles:
+        return SubtitlesToTitles(clip_ids=tuple(self.clip_ids), track_id=self.track_id, actor_id=actor_id)
+
+
+class MarkIllustrationArgs(OpArgs):
+    note = "a small corner note over picture clips used as illustration (stock footage, b-roll), so viewers don't take it as real"
+    clip_ids: list[str] = Field(min_length=1, max_length=500)
+    #: 标注落在哪条视频轨(在画面那条轨之上;没有空的就先 add_track)
+    track_id: str
+    text: str = Field(default="场景示意", min_length=1, max_length=40)
+
+    def to_request(self, actor_id: str | None) -> MarkIllustration:
+        return MarkIllustration(clip_ids=tuple(self.clip_ids), track_id=self.track_id, text=self.text, actor_id=actor_id)
 
 
 class HistoryArgs(OpArgs):

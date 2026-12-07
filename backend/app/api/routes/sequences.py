@@ -23,6 +23,7 @@ from app.api.schemas import (
     AppendAssetRequest,
     InsertClipRequest,
     InsertTextClipRequest,
+    MarkIllustrationRequest,
     JobOut,
     MoveClipRequest,
     ClipIdsRequest,
@@ -33,6 +34,7 @@ from app.api.schemas import (
     SequenceDuplicate,
     SequenceOut,
     SubtitleImportOut,
+    SubtitlesToTitlesRequest,
     ReplaceClipMediaRequest,
     ClipAudioRequest,
     SequenceRename,
@@ -109,12 +111,16 @@ from app.domain.sequences.placement import (
 from app.domain.sequences.text import (
     GenerateSubtitles,
     InsertTextClip,
+    MarkIllustration,
     SetClipText,
     SetClipTextsBatch,
     SetSubtitleStyle,
+    SubtitlesToTitles,
     set_subtitle_style as set_subtitle_style_operation,
+    subtitles_to_titles as subtitles_to_titles_operation,
     generate_subtitles as generate_subtitles_operation,
     insert_text_clip as insert_text_clip_operation,
+    mark_illustration as mark_illustration_operation,
     set_clip_text as set_clip_text_operation,
     set_clip_texts_batch as set_clip_texts_batch_operation,
 )
@@ -547,6 +553,24 @@ def insert_text_clip(
 ) -> Response:
     op = InsertTextClip(**body.model_dump())
     return _edit(db, user, sequence_id, base_revision, insert_text_clip_operation, op, perm="edit")
+
+
+@router.post("/sequences/{sequence_id}/subtitles/to-titles", response_model=SequenceOut)
+def subtitles_to_titles(
+    sequence_id: str, body: SubtitlesToTitlesRequest, db: Tx, user: CurrentUser, base_revision: BaseRevision = None
+) -> Response:
+    """几条字幕各自转成花字(ADR 0117 §3):外观、位置、动效照搬当前字幕样式,原字幕拿掉,一步撤销。"""
+    op = SubtitlesToTitles(clip_ids=tuple(body.clip_ids), track_id=body.track_id)
+    return _edit(db, user, sequence_id, base_revision, subtitles_to_titles_operation, op, perm="edit")
+
+
+@router.post("/sequences/{sequence_id}/clips/illustration-mark", response_model=SequenceOut)
+def mark_illustration(
+    sequence_id: str, body: MarkIllustrationRequest, db: Tx, user: CurrentUser, base_revision: BaseRevision = None
+) -> Response:
+    """几段画面各压一行「场景示意」小字(ADR 0117 §6):花字模板 scene-note、左上角,一步撤销。"""
+    op = MarkIllustration(clip_ids=tuple(body.clip_ids), track_id=body.track_id, text=body.text)
+    return _edit(db, user, sequence_id, base_revision, mark_illustration_operation, op, perm="edit")
 
 
 @router.patch("/sequences/{sequence_id}/clips/texts", response_model=SequenceOut)

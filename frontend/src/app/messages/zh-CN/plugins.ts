@@ -54,6 +54,8 @@ export const plugins = {
   jobDetailExportBlackSpans: '检查到 {count} 处黑场',
   jobDetailExportFailed: '解码失败',
   jobDetailCredits: '素材署名',
+  jobDetailCreditsDownload: "下载署名清单",
+  jobDetailCreditsFile: "素材署名.txt",
   jobDetailEvents: "执行记录",
   jobDetailNoEvents: "暂无执行事件。",
   jobDetailEventPayload: "完整事件数据",

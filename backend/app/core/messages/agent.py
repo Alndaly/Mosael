@@ -356,6 +356,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "This is the last video track; without it there is nowhere to put picture. Add another video track first.",
     },
     "seqErr_clipTooShort": {"zh": "片段要长于 {min} 秒", "en": "A clip must be longer than {min}s."},
+    "seqErr_titleNeedsVideoTrack": {"zh": "花字要放在视频轨上", "en": "Titles go on a video track."},
+    "seqErr_noSubtitleSelected": {"zh": "没有要转的字幕", "en": "No subtitles to convert."},
+    "seqErr_markNeedsPicture": {"zh": "示意标注要加在视频轨上的画面片段上", "en": "An illustration note goes on a picture clip on a video track."},
+    "seqErr_markSameTrack": {"zh": "标注要放在画面上面的另一条视频轨上", "en": "Put the note on another video track above the picture."},
+    "seqErr_notASubtitle": {"zh": "只有字幕轨上的字幕能转成花字", "en": "Only subtitles on a subtitle track can be turned into titles."},
     "seqErr_musicNotAudio": {"zh": "配乐要是一份音频素材", "en": "The background music must be an audio asset."},
     "seqErr_nothingToScore": {
         "zh": "时间线上还没有内容,配乐不知道铺多长:先把画面或旁白铺上",

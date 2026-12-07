@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import math
 from dataclasses import dataclass
 from typing import Any
@@ -23,7 +24,15 @@ from app.domain.sequences.clip_properties import clean_effects, clean_text_anima
 from app.domain.sequences.coverage import TrackCover, clear_range, clip_end, clips_on_track
 from app.domain.sequences.errors import SequenceDomainError
 from app.domain.sequences.journal import Journal
-from app.media.render_plan import read_subtitle_style
+from app.media import text_looks
+from app.media.render_plan import (
+    SUBTITLE_LINE_HEIGHT,
+    SUBTITLE_MAX_WIDTH_RATIO,
+    SubtitleStyleSpec,
+    emphasis_visible_text,
+    read_subtitle_style,
+    subtitle_box_origin,
+)
 
 
 @dataclass(frozen=True)
@@ -191,6 +200,195 @@ def insert_text_clip(db: Session, sequence_id: str, op: InsertTextClip) -> Seque
         actor_id=op.actor_id,
     )
     return sequence
+
+
+@dataclass(frozen=True)
+class SubtitlesToTitles:
+    """把几条字幕各自转成一条花字(ADR 0117 §3「转成花字」):单条字幕要单独的样子时用。
+
+    花字落在 `track_id`(一条视频轨)上同一段时间,外观是**转换那一刻**的字幕样式(同一份 TextLook)、
+    入场 / 出场照搬,位置是字幕框在画面上的中心 —— 转完和转之前是同一个画面,之后各改各的。
+    原字幕从字幕轨上拿掉;整批一步撤销。"""
+
+    clip_ids: tuple[str, ...]
+    track_id: str
+    actor_id: str | None = None
+
+
+def subtitles_to_titles(db: Session, sequence_id: str, op: SubtitlesToTitles) -> Sequence:
+    sequence = _require_sequence(db, sequence_id)
+    target = _require_target_track(db, sequence_id, op.track_id)
+    if target.kind != "video":
+        raise SequenceDomainError("seqErr_titleNeedsVideoTrack")
+    if not op.clip_ids:
+        raise SequenceDomainError("seqErr_noSubtitleSelected")
+    subtitles: list[Clip] = []
+    for clip_id in dict.fromkeys(op.clip_ids):
+        clip = _require_clip(db, sequence_id, clip_id)
+        if clip.track.kind != "subtitle" or not (clip.text_override or "").strip():
+            raise SequenceDomainError("seqErr_notASubtitle")
+        subtitles.append(clip)
+
+    style = read_subtitle_style(sequence.subtitle_style)
+    effects: dict[str, Any] = {"text_style": style.look.view()}
+    if style.animation:
+        effects["text_animation"] = style.animation_raw()
+    journal = Journal(db, sequence)
+    created: set[str] = set()
+    for subtitle in sorted(subtitles, key=lambda one: one.timeline_start):
+        text = subtitle.text_override or ""
+        start, duration = subtitle.timeline_start, clip_end(subtitle) - subtitle.timeline_start
+        journal.delete(subtitle)
+        title = journal.create(
+            Clip(
+                workspace_id=sequence.workspace_id,
+                sequence_id=sequence.id,
+                track_id=target.id,
+                asset_id=None,
+                timeline_start=start,
+                src_in=0,
+                src_out=duration,
+                text_override=text,
+                effects=clean_effects(effects),
+                transform=clean_transform(subtitle_title_transform(style, text, sequence.width, sequence.height)),
+            )
+        )
+        created.add(title.id)
+        clear_range(journal, target.id, start, start + duration, keep=created)
+    _record_operation(
+        db,
+        sequence,
+        kind="subtitles_to_titles",
+        payload={"changes": journal.entries},
+        summary={"operation": "subtitles_to_titles", "count": len(created)},
+        actor_id=op.actor_id,
+    )
+    return sequence
+
+
+#: 量字宽用的字形宽度(字号的倍数):全角字一个字号宽,其余按半宽多一点算。只用来估字幕框有多大 ——
+#: 真实宽度要等浏览器排版,这里只要中心点落对、单行花字不出画面。
+_WIDE_GLYPH = 1.0
+_NARROW_GLYPH = 0.56
+
+
+def _line_width(line: str, font_size: float, letter_spacing: float) -> float:
+    glyphs = sum(_WIDE_GLYPH if ord(char) >= 0x2E80 else _NARROW_GLYPH for char in line)
+    return (glyphs + letter_spacing * len(line)) * font_size
+
+
+def subtitle_title_transform(style: SubtitleStyleSpec, text: str, width: int, height: int) -> dict[str, float]:
+    """这条字幕转成花字后的 transform:中心落在字幕框的中心(锚点、平台安全区都算进去,和导出同一个
+    `subtitle_box_origin`)。
+
+    字幕会折行、花字不会:按行估出的单行宽度超过字幕框的最宽(画面宽的 86%)就把花字整体缩到那么宽,
+    折成两行的长句转过去不至于冲出画面。框的大小是估的 —— 中心点不受估差影响太多,用户之后照样能拖。"""
+    look = style.look
+    pad_x, pad_y = ((look.box[3], look.box[4]) if look.box else (0.0, 0.0))
+    lines = emphasis_visible_text(text).split("\n") or [""]
+    natural = max(_line_width(line, look.font_size, look.letter_spacing) for line in lines)
+    room = SUBTITLE_MAX_WIDTH_RATIO * width - 2 * pad_x * look.font_size
+    scale = 1.0 if natural <= room or natural <= 0 else max(0.1, room / natural)
+    box_w = (natural + 2 * pad_x * look.font_size) * scale
+    box_h = (len(lines) * SUBTITLE_LINE_HEIGHT + 2 * pad_y) * look.font_size * scale
+    left, top = subtitle_box_origin(style, box_w, box_h, width, height)
+    return {
+        "x": round(((left + box_w / 2) / width - 0.5) * 2, 4),
+        "y": round(((top + box_h / 2) / height - 0.5) * 2, 4),
+        "scale": round(scale, 4),
+    }
+
+
+#: 示意标注用的花字模板(目录 text_presets.json)。
+ILLUSTRATION_PRESET = "scene-note"
+#: 标注的字号是画面短边的这么多 —— 1080p 约 38 像素,横竖屏一样大;离左边、上边各留短边的 4%。
+_MARK_FONT_RATIO = 0.035
+_MARK_MARGIN_RATIO = 0.04
+#: 花字单行的行高(字号的倍数),估标注框有多高用。
+_TITLE_LINE_HEIGHT = 1.2
+
+
+@dataclass(frozen=True)
+class MarkIllustration:
+    """给几段画面加「场景示意」标注(ADR 0117 §6):网络素材、空镜拿来当示意画面时,在画面左上角压一行小字,
+    别让观众把它当成现场拍的。
+
+    每段画面上方放一条花字(模板 `scene-note`),时间和这段画面一样长,落在 `track_id` 这条视频轨上;
+    它就是一条普通花字,之后改字、拖位置、删掉都照常。整批一步撤销。"""
+
+    clip_ids: tuple[str, ...]
+    track_id: str
+    text: str
+    actor_id: str | None = None
+
+
+def mark_illustration(db: Session, sequence_id: str, op: MarkIllustration) -> Sequence:
+    sequence = _require_sequence(db, sequence_id)
+    target = _require_target_track(db, sequence_id, op.track_id)
+    if target.kind != "video":
+        raise SequenceDomainError("seqErr_titleNeedsVideoTrack")
+    text = op.text.strip()
+    if not text:
+        raise SequenceDomainError("Text must not be empty")
+    pictures: list[Clip] = []
+    for clip_id in dict.fromkeys(op.clip_ids):
+        clip = db.get(Clip, clip_id)
+        if clip is None or clip.sequence_id != sequence_id:
+            raise SequenceDomainError("seqErr_markNeedsPicture")
+        if clip.track.kind != "video" or not clip.asset_id:
+            raise SequenceDomainError("seqErr_markNeedsPicture")
+        if clip.track_id == target.id:
+            raise SequenceDomainError("seqErr_markSameTrack")
+        pictures.append(clip)
+    if not pictures:
+        raise SequenceDomainError("seqErr_markNeedsPicture")
+
+    style = {**(text_looks.preset_patch(ILLUSTRATION_PRESET) or {}),
+             "font_size": max(16.0, round(min(sequence.width, sequence.height) * _MARK_FONT_RATIO))}
+    effects = clean_effects({"text_style": style})
+    transform = clean_transform(illustration_mark_transform(effects["text_style"], text, sequence.width, sequence.height))
+    journal = Journal(db, sequence)
+    created: set[str] = set()
+    for picture in sorted(pictures, key=lambda one: one.timeline_start):
+        start, end = picture.timeline_start, clip_end(picture)
+        mark = journal.create(
+            Clip(
+                workspace_id=sequence.workspace_id,
+                sequence_id=sequence.id,
+                track_id=target.id,
+                asset_id=None,
+                timeline_start=start,
+                src_in=0,
+                src_out=end - start,
+                text_override=text,
+                effects=copy.deepcopy(effects),
+                transform=dict(transform),
+            )
+        )
+        created.add(mark.id)
+        clear_range(journal, target.id, start, end, keep=created)
+    _record_operation(
+        db,
+        sequence,
+        kind="mark_illustration",
+        payload={"changes": journal.entries},
+        summary={"operation": "mark_illustration", "count": len(created)},
+        actor_id=op.actor_id,
+    )
+    return sequence
+
+
+def illustration_mark_transform(style: dict[str, Any], text: str, width: int, height: int) -> dict[str, float]:
+    """标注贴在画面左上角:框的左边、上边各离画面边缘短边的 4%(框的大小是估的,见 _line_width)。"""
+    font_size = float(style["font_size"])
+    box = style.get("box") or {}
+    box_w = _line_width(text, font_size, float(style.get("letter_spacing") or 0)) + 2 * float(box.get("padding_x", 0)) * font_size
+    box_h = (_TITLE_LINE_HEIGHT + 2 * float(box.get("padding_y", 0))) * font_size
+    margin = min(width, height) * _MARK_MARGIN_RATIO
+    return {
+        "x": round((margin + box_w / 2) / width * 2 - 1, 4),
+        "y": round((margin + box_h / 2) / height * 2 - 1, 4),
+    }
 
 
 @dataclass(frozen=True)

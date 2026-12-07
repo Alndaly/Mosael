@@ -1,9 +1,10 @@
 import React from "react";
-import { FileText, Film, Music } from "lucide-react";
+import { Download, FileText, Film, Music } from "lucide-react";
 
 import { assetFileUrl, assetPreviewUrl, assetThumbnailUrl, type Job } from "@/api/client";
 import { AudioPlayerBar } from "@/components/app/media-playback";
 import { FailureCard } from "@/components/failure/FailureCard";
+import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { FallbackImage } from "@/components/ui/fallback-image";
 import { Truncate } from "@/components/ui/truncate";
@@ -11,6 +12,8 @@ import { noteHref } from "@/lib/deepLink";
 import { useAssetDetails } from "@/lib/assetQueries";
 import { useI18n } from "@/app/preferences";
 import { useImagePreview, type ImagePreviewItem } from "@/components/app/image-preview";
+import { readStockCredits, stockCreditsText } from "@/components/jobs/stockCredits";
+import { saveBlobToDisk } from "@/lib/download";
 
 /**
  * 一个任务**交回了什么**。和后端 boards/canvas.outputs_of 同一张表 —— 各种任务的结果本来就长得不一样:
@@ -57,9 +60,7 @@ export function JobResult({ job }: { job: Job }) {
   const check = result?.check && typeof result.check === "object" ? result.check as {
     decode_ok?: boolean; black_spans?: unknown[]; error?: string;
   } : null;
-  const credits = Array.isArray(result?.credits)
-    ? (result.credits as Record<string, unknown>[]).filter((one) => one && typeof one === "object")
-    : [];
+  const credits = readStockCredits(result);
   const assetIds = outputs.flatMap((one) => (one.type === "asset" ? [one.asset_id] : []));
   //: 只取这次任务交出来的那几份(按 id 走详情缓存),不为了认出三张图把整个素材库拉回来。
   const { byId } = useAssetDetails(assetIds);
@@ -97,14 +98,25 @@ export function JobResult({ job }: { job: Job }) {
       ))}
       {credits.length > 0 && (
         <div className="grid gap-1 rounded-md bg-secondary/40 px-2.5 py-2 text-ui-xs" data-job-credits="">
-          <span className="font-medium text-foreground">{t("jobDetailCredits")}</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium text-foreground">{t("jobDetailCredits")}</span>
+            {/* 单独一份文件:发布时贴进视频简介(ADR 0117 §6)。 */}
+            <Button
+              variant="inline"
+              onClick={() => saveBlobToDisk(
+                new Blob([stockCreditsText(credits, t("jobDetailCredits"))], { type: "text/plain;charset=utf-8" }),
+                t("jobDetailCreditsFile"),
+              )}
+            >
+              <Download />
+              {t("jobDetailCreditsDownload")}
+            </Button>
+          </div>
           {credits.map((one, index) => {
-            const title = String(one.title || one.asset_name || one.provider || "");
-            const creator = String(one.creator || "");
-            const license = String(one.license || "");
-            const href = typeof one.page_url === "string" ? one.page_url : "";
+            const title = one.title || one.provider;
+            const { creator, license, page_url: href } = one;
             return (
-              <div key={`${String(one.provider)}-${String(one.item_id)}-${index}`} className="flex min-w-0 flex-wrap gap-x-1.5 text-muted-foreground">
+              <div key={`${one.provider}-${one.page_url}-${index}`} className="flex min-w-0 flex-wrap gap-x-1.5 text-muted-foreground">
                 {href ? (
                   <a href={href} target="_blank" rel="noreferrer" className="min-w-0 text-primary hover:underline">
                     <Truncate>{title}</Truncate>

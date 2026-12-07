@@ -34,9 +34,11 @@ from app.domain.sequences.placement import (
 from app.domain.sequences.text import (
     generate_subtitles,
     insert_text_clip,
+    mark_illustration,
     set_clip_text,
     set_clip_texts_batch,
     set_subtitle_style,
+    subtitles_to_titles,
 )
 from app.domain.sequences.tracks import add_track, remove_track, set_track_state
 from app.domain.sequences import history, op_args
@@ -105,6 +107,10 @@ _EDIT_OPS: dict[str, tuple[type[op_args.OpArgs], Any]] = {
     "set_clip_text": (op_args.SetClipTextArgs, set_clip_text),
     "set_clip_texts_batch": (op_args.SetClipTextsBatchArgs, set_clip_texts_batch),
     "set_subtitle_style": (op_args.SetSubtitleStyleArgs, set_subtitle_style),
+    #: 单条字幕要单独的样子:转成花字(外观、位置、动效照搬),原字幕拿掉,一步撤销(ADR 0117 §3)。
+    "subtitles_to_titles": (op_args.SubtitlesToTitlesArgs, subtitles_to_titles),
+    #: 网络素材 / 空镜当示意画面:左上角压一行「场景示意」(ADR 0117 §6),一步撤销。
+    "mark_illustration": (op_args.MarkIllustrationArgs, mark_illustration),
     "undo": (op_args.HistoryArgs, history.undo_step),
     "redo": (op_args.HistoryArgs, history.redo_step),
 }

@@ -48,7 +48,7 @@ CI 注释自述："三千多条测试"（`.github/workflows/ci.yml` 第 5 行）
 | 语料 | 预览侧（TS） | 导出/后端侧（Py） | 前端测试 | 后端测试 |
 | --- | --- | --- | --- | --- |
 | scene-cases | `frontend/src/features/editor/playback/sceneModel.ts` | `backend/app/media/scene.py` | `sceneModel.parity.test.ts` | `test_scene_parity.py` |
-| subtitle-cases | `subtitleStyle.ts` | `media/text_render.py` + `render_executor._subtitle_overlay_pos` | `subtitleStyle.parity.test.ts` | `test_subtitle_parity.py` |
+| subtitle-cases | `subtitleStyle.ts` | `media/text_render.py` + `render_plan.subtitle_box_origin` | `subtitleStyle.parity.test.ts` | `test_subtitle_parity.py` |
 | context-meter-cases | `agent-sidecar/src/compaction.ts` | `domain/context_meter.py` | `agent-sidecar/test/context-meter.parity.test.mjs` | `test_context_meter_parity.py` |
 | transform-cases | `TransformOverlay.ts` + `keyframes.ts` | `render_plan.py` + `render_executor._kf_sample` | `transform.parity.test.ts` | `test_transform_parity.py` |
 | clip-appearance-cases | `clipAppearance.ts` | `render_plan.py._read_appearance` | `clipAppearance.parity.test.ts` | `test_clip_appearance_parity.py` |

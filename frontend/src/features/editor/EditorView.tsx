@@ -207,6 +207,8 @@ function Editor({ workspace, project }: { workspace: Workspace; project: Project
     subtitles: {
       addSubtitleMutation,
       addTextMutation,
+      subtitlesToTitlesMutation,
+      markIllustrationMutation,
       generateSubtitlesMutation,
       importSubtitleMutation,
       subtitleStyleMutation,
@@ -723,6 +725,8 @@ function Editor({ workspace, project }: { workspace: Workspace; project: Project
               onSetSpeed={(clipId, speed) => setSpeedMutation.mutate({ clipId, speed })}
               onSetGain={(clipId, gain, muted) => setGainMutation.mutate({ clipId, gain, muted })}
               onSetText={(clipId, text) => setTextMutation.mutate({ clipId, text })}
+              onSubtitleToTitle={(clipId) => subtitlesToTitlesMutation.mutate([clipId])}
+              onMarkIllustration={(clipId) => markIllustrationMutation.mutate([clipId])}
               fonts={fonts.data ?? []}
               onUploadFont={(file) => uploadFontMutation.mutate(file)}
               onDeleteFont={(fontId) => deleteFontMutation.mutate(fontId)}

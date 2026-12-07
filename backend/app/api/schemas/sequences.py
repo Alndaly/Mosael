@@ -171,6 +171,21 @@ class RippleDeleteClipsRequest(ClipIdsRequest):
     all_tracks: bool = False
 
 
+class SubtitlesToTitlesRequest(ApiModel):
+    """几条字幕各自转成花字(ADR 0117 §3):花字落在 `track_id` 这条视频轨上同一段时间。"""
+
+    clip_ids: list[str] = Field(min_length=1, max_length=2000)
+    track_id: str
+
+
+class MarkIllustrationRequest(ApiModel):
+    """给几段画面加「场景示意」标注(ADR 0117 §6):每段上方一条小字花字,落在 `track_id` 这条视频轨上。"""
+
+    clip_ids: list[str] = Field(min_length=1, max_length=500)
+    track_id: str
+    text: str = Field(min_length=1, max_length=40)
+
+
 class DuplicateClipsRequest(ApiModel):
     """复制几段片段(复制粘贴、Alt 拖复制):位置之外的一切照原样,放下是覆盖,整批一步撤销。"""
 

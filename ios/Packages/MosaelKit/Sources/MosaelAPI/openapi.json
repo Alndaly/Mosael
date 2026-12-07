@@ -9615,6 +9615,134 @@
         }
       }
     },
+    "/api/sequences/{sequence_id}/subtitles/to-titles": {
+      "post": {
+        "tags": [
+          "sequences"
+        ],
+        "summary": "Subtitles To Titles",
+        "description": "几条字幕各自转成花字(ADR 0117 §3):外观、位置、动效照搬当前字幕样式,原字幕拿掉,一步撤销。",
+        "operationId": "subtitles_to_titles_api_sequences__sequence_id__subtitles_to_titles_post",
+        "parameters": [
+          {
+            "name": "sequence_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sequence Id"
+            }
+          },
+          {
+            "name": "base_revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "这一步是照着第几版时间线做的。落后且与中间的改动冲突时回 409,detail 里带最新的序列。",
+              "title": "Base Revision"
+            },
+            "description": "这一步是照着第几版时间线做的。落后且与中间的改动冲突时回 409,detail 里带最新的序列。"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubtitlesToTitlesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SequenceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sequences/{sequence_id}/clips/illustration-mark": {
+      "post": {
+        "tags": [
+          "sequences"
+        ],
+        "summary": "Mark Illustration",
+        "description": "几段画面各压一行「场景示意」小字(ADR 0117 §6):花字模板 scene-note、左上角,一步撤销。",
+        "operationId": "mark_illustration_api_sequences__sequence_id__clips_illustration_mark_post",
+        "parameters": [
+          {
+            "name": "sequence_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sequence Id"
+            }
+          },
+          {
+            "name": "base_revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "这一步是照着第几版时间线做的。落后且与中间的改动冲突时回 409,detail 里带最新的序列。",
+              "title": "Base Revision"
+            },
+            "description": "这一步是照着第几版时间线做的。落后且与中间的改动冲突时回 409,detail 里带最新的序列。"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkIllustrationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SequenceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sequences/{sequence_id}/clips/texts": {
       "patch": {
         "tags": [
@@ -41522,6 +41650,37 @@
         ],
         "title": "LutUpdate"
       },
+      "MarkIllustrationRequest": {
+        "properties": {
+          "clip_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Clip Ids"
+          },
+          "track_id": {
+            "type": "string",
+            "title": "Track Id"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clip_ids",
+          "track_id",
+          "text"
+        ],
+        "title": "MarkIllustrationRequest",
+        "description": "给几段画面加「场景示意」标注(ADR 0117 §6):每段上方一条小字花字,落在 `track_id` 这条视频轨上。"
+      },
       "MaskAssetRequest": {
         "properties": {
           "source": {
@@ -49681,6 +49840,30 @@
         ],
         "title": "SubtitleImportOut",
         "description": "导入 .srt / .vtt 的结果:落到了哪条轨、落了几条、几条因为在时间线内容之外没落,以及改完的整条序列。"
+      },
+      "SubtitlesToTitlesRequest": {
+        "properties": {
+          "clip_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Clip Ids"
+          },
+          "track_id": {
+            "type": "string",
+            "title": "Track Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clip_ids",
+          "track_id"
+        ],
+        "title": "SubtitlesToTitlesRequest",
+        "description": "几条字幕各自转成花字(ADR 0117 §3):花字落在 `track_id` 这条视频轨上同一段时间。"
       },
       "SynthesizeRequest": {
         "properties": {

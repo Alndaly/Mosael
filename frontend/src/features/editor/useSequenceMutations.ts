@@ -19,6 +19,7 @@ import {
   importSubtitleFile,
   insertClip,
   insertTextClip,
+  markIllustration,
   moveClip,
   moveClipsBatch,
   moveTrack,
@@ -39,6 +40,7 @@ import {
   setTrackState,
   splitClip,
   splitClipAtPointsBatch,
+  subtitlesToTitles,
   trimClip,
   undoSequence,
   type ClipAudioAction,
@@ -48,7 +50,8 @@ import {
 } from "@/api/client";
 import { toast } from "sonner";
 import { useI18n } from "@/app/preferences";
-import { frameAt, frameTime, snapToFrame } from "@/domain/timeline/geometry";
+import { clipEnd, frameAt, frameTime, snapToFrame } from "@/domain/timeline/geometry";
+import { freeTitleLayer } from "@/domain/timeline/titleLayer";
 import { rippleTrimCuts, splitPointAt, splitPointsAcrossTracks } from "@/domain/timeline/editTargets";
 import { projectTranscript, transcriptSegmentsFromApi, type SegmentLike } from "@/domain/timeline/transcriptProjection";
 import { transcriptSourceClips } from "@/domain/timeline/transcriptSources";
@@ -294,23 +297,55 @@ export function useSequenceMutations({
     },
     onSuccess: applyAndSelectCreated,
   });
-  // 加花字:放到专用图层——复用一条没有画面素材的 video 轨(纯花字/空轨),没有则新建一条,
-  // 避免与 base 视频在同轨重叠。花字每条自带样式、用 transform 定位,区别于底部统一字幕。
+  //: 花字要落的那条图层:那段时间空着的花字图层(见 freeTitleLayer),没有就在最上面新建一条视频轨。
+  const titleLayerFor = async (spans: { start: number; end: number }[]) => {
+    const found = freeTitleLayer(latestSequence()?.tracks ?? [], spans);
+    if (found) return found.id;
+    const before = new Set((latestSequence()?.tracks ?? []).map((tk) => tk.id));
+    const updated = await addTrack(latestSequence()!, "video");
+    applySequence(updated);
+    return (updated.tracks ?? []).find((tk) => tk.kind === "video" && !before.has(tk.id))?.id;
+  };
+  // 加花字:放到专用图层,避免与 base 视频在同轨重叠、也不盖住图层上已有的花字。
+  // 花字每条自带样式、用 transform 定位,区别于底部统一字幕。
   const addTextMutation = useMutation({
     scope: editScope,
     mutationFn: async () => {
-      let track = (latestSequence()?.tracks ?? []).find(
-        (item) => item.kind === "video" && !item.locked && (item.clips ?? []).every((c) => !c.asset_id),
-      );
-      if (!track) {
-        const before = new Set((latestSequence()?.tracks ?? []).map((tk) => tk.id));
-        const updated = await addTrack(latestSequence()!, "video");
-        track = (updated.tracks ?? []).find((tk) => tk.kind === "video" && !before.has(tk.id));
-      }
-      if (!track) return undefined;
-      return insertTextAndSelect(track.id, t("textDefaultText"), 3);
+      const start = snapToFrame(useEditorStore.getState().playhead, sequence!.fps);
+      const trackId = await titleLayerFor([{ start, end: start + 3 }]);
+      if (!trackId) return undefined;
+      return insertTextAndSelect(trackId, t("textDefaultText"), 3);
     },
     onSuccess: applyAndSelectCreated,
+  });
+  // 字幕「转成花字」(ADR 0117 §3):这几条要单独的样子 —— 转成外观、位置、动效照搬的花字,选中新的那几条,
+  // 下一步就是在检查器里改它们的样子。
+  // 网络素材当示意画面:在这几段画面的左上角压一行「场景示意」(ADR 0117 §6),选中新的标注,改字、挪位置照常。
+  const markIllustrationMutation = useMutation({
+    scope: editScope,
+    mutationFn: async (clipIds: string[]) => {
+      const pictures = clipsOf(latestSequence()!).filter((clip) => clipIds.includes(clip.id));
+      const trackId = await titleLayerFor(pictures.map((clip) => ({ start: clip.timeline_start, end: clipEnd(clip) })));
+      if (!trackId) return undefined;
+      const before = new Set(clipIdsOf(latestSequence()!));
+      const updated = await markIllustration(latestSequence()!, { clip_ids: clipIds, track_id: trackId, text: t("illustrationMarkText") });
+      return { updated, created: clipIdsOf(updated).filter((id) => !before.has(id)) };
+    },
+    onSuccess: applyAndSelectCreated,
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const subtitlesToTitlesMutation = useMutation({
+    scope: editScope,
+    mutationFn: async (clipIds: string[]) => {
+      const cues = clipsOf(latestSequence()!).filter((clip) => clipIds.includes(clip.id));
+      const trackId = await titleLayerFor(cues.map((clip) => ({ start: clip.timeline_start, end: clipEnd(clip) })));
+      if (!trackId) return undefined;
+      const before = new Set(clipIdsOf(latestSequence()!));
+      const updated = await subtitlesToTitles(latestSequence()!, { clip_ids: clipIds, track_id: trackId });
+      return { updated, created: clipIdsOf(updated).filter((id) => !before.has(id)) };
+    },
+    onSuccess: applyAndSelectCreated,
+    onError: (error: Error) => toast.error(error.message),
   });
   // 一键从逐字稿生成字幕:拉齐所有视频/音频片段的转写,投影到时间线句子,批量插到字幕轨。
   // One pipeline, two entry points. Passing a target language inserts a translation step
@@ -709,6 +744,8 @@ export function useSequenceMutations({
     subtitles: {
       addSubtitleMutation,
       addTextMutation,
+      subtitlesToTitlesMutation,
+      markIllustrationMutation,
       generateSubtitlesMutation,
       importSubtitleMutation,
       subtitleStyleMutation,
