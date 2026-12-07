@@ -1,0 +1,163 @@
+# 0123 — Computer Use 实用性差距(对照 omp):诊断与改造方案
+
+- 状态：**Proposed（提议中）** — 2026-12-07 提出，等维护者拍板文末四个问题；拍板前不动代码
+- 日期：2026-12-07
+- 相关：[ADR 0075](0075-computer-use.md)（三层边界与安全模型）、[ADR 0081](0081-desktop-driver-and-model-driven-web.md)（DesktopDriver 端口、L3 自研）、
+  [ADR 0112](0112-agent-tools-on-demand.md) / [ADR 0119](0119-capability-catalog-and-progressive-disclosure.md)（按需工具、能力目录）
+- 对照对象：omp（oh-my-pi）18.13.3，本机 `~/.bun/install/global/node_modules/@oh-my-pi/pi-coding-agent`：
+  `src/tools/computer.ts`、`src/prompts/tools/computer.md`、`src/prompts/system/computer-use.md`
+
+## 背景
+
+维护者反馈：「mosael 实际使用 computer use 的能力完全不及 omp，怎么回事」。
+
+现场是 AI Studio 对话「iPhone镜像微信搜索邵逸夫」（会话 `89bce26d…`，模型 CommandCode · deepseek）。
+用户的话是「我打开了 iphone mirror，请你打开该应用内的微信并搜索邵逸夫」。从本机库里取出的工具时间线如下：
+
+| 轮 | 实际调用 | 结果 |
+| --- | --- | --- |
+| 1 | `capability_search` ×2 → 按名字查 6 个工具的 schema → `computer_desktop_windows` → `computer_desktop_full_screenshot` | 全屏截图因「屏幕录制」权限失败；之后搜「iPhone Mirroring」「launch app」都是空 |
+| 2 | 又搜一遍、**又按名字把同样 6 个 schema 查一遍**（13 次 `capability_search`）→ `computer_desktop_screenshot(1922)` | 截图成功，但模型收到的是「工具返回了图片，但当前模型不支持看图，未发送」 |
+| 2 | `computer_desktop_ocr(1922)` | 28.5 s；只有文字、**没有坐标**；中文全错（「微信(3)」识成 `11(3)`，「七月」识成 `₺7฿`） |
+| 2 | `computer_desktop_accessibility` | 辅助功能权限没开，失败 |
+| 2 | `run_host_code` ×3 | 自己用 `screencapture` + PyObjC/JXA 调 Vision 拿**带框的中文 OCR**，桥接参数传不过去，又打算装 tesseract 中文包 |
+| 3 | `ask_user` → 用户开了辅助功能 | AX 树里只有窗口本身（iPhone 镜像是视频流），又回到 OCR 那条路 |
+
+35 次工具调用里 **24 次是 `capability_search`**，没有一次点击真正发出去。模型最后去 `run_host_code` 里做的事，
+其实就是**自己重写一个「带坐标、认中文的 OCR」**——那正是我们桌面工具该给、却没给的东西。
+
+## 根因（按影响排序）
+
+### 1. 看不见图的模型没有可用的落地通道（直接导致退回 `run_host_code`）
+
+- DeepSeek 是纯文本模型：sidecar 按 `model.input` 把工具图片换成占位文字
+  （`agent-sidecar/src/toolImages.ts:21`、`agent-sidecar/src/pi.ts:867`）。所以桌面截图对它是空的。
+- 唯一的文字通道 OCR 把 Vision 给的框丢了：`electron/computerUse/macosWindowTools.swift:130` 只取
+  `topCandidates(1).first?.string`，`boundingBox` 只拿来排序；`desktopDriverMac.cjs:180-191` 也只回 `{text, lines}`。
+- OCR **没设识别语言**（`macosWindowTools.swift:118-120` 只设了 `.accurate` 和 `usesLanguageCorrection`），
+  Vision 默认按英文认，中文界面基本不可读。
+- OCR 结果**不带 `capture_id`**：即使有坐标，也没法交给 `computer_desktop_click(capture_id, x, y)`，
+  因为点击只认「某一张截图」的像素（ADR 0081 决定 2）。
+- 模型在开工前并不知道自己看不见图，第一次截图之后才发现，于是临时改路。
+
+omp 在这一条上**并不比我们强**：它不做 OCR，靠视觉 + AX。维护者在 omp 里用的如果是看得见图的模型，
+这一条的差距有一部分来自模型本身，不全是架构问题（见文末问题 3）。但「看不见图的模型也能点准文字」是我们能补、
+而且只要补一处的地方。
+
+### 2. 桌面工具藏在能力目录里，而且永远进不了工具表
+
+- `computer_` 整族被前缀规则排除在主工具表外（`backend/app/domain/agent/tools/manifest.py:107`、`:387-389`；
+  `agent-sidecar/src/tools.ts:43`）。模型要先 `capability_search` 搜、再按名字取 schema、再经 `run_capability(name, arguments)` 转手。
+- **用过也不升级**：插件工具「这段对话调过 / 查过」下一轮就进工具表（`manifest.py:100-103` 的 `Turn.called`），
+  桌面族没有这条，`visible_tool_specs` 无条件剥掉。所以第 2 轮把第 1 轮查过的 6 个 schema 又查了一遍。
+- `run_capability` 的参数是一个自由的 `arguments` 对象（`tools.ts:542-564`），模型拿不到目标工具的强类型 schema，
+  对较弱的模型尤其吃亏。
+- 中文搜索靠一行写死的同义词（`backend/app/domain/agent/tools/capabilities.py:28`），「iPhone」「微信」「打开应用」都搜不到。
+- ADR 0112 的「后果」一节自己写过：「如果某类工具需要经常用，应该进主表（或按地点成为 kit），而不是让模型每轮都搜一次」。
+
+### 3. 系统提示词把桌面能力「说没了」，而 `run_host_code` 是唯一自称「操作这台电脑」的常驻工具
+
+- 提示词第一句是「你**唯一的**工作对象是 Mosael 里的素材、时间线与生成能力」（`backend/app/domain/agent/prompt.py:28`），
+  末尾是「不要执行 shell 命令」（`:105`）。浏览器有一整段用法（`:85-99`），**桌面操作一个字都没有**。
+- 常驻工具表里，`run_host_code` 的说明是「For work whose whole point is the local machine」（`backend/app/agent_tools/host.py:291-301`）。
+  模型找不到桌面工具、或者桌面工具不好用时，它就是最自然的退路。
+- omp 的系统提示词专门写了一条路由规则（`prompts/system/computer-use.md`）：桌面请求**禁止**用 Bash、AppleScript、
+  `screencapture` 去替代，除非用户点名或 computer 报错；有 AX 的控件走 AX，画布 / **镜像设备**走截图像素；
+  AX 里没有目标控件就立刻换像素，不要反复读同一棵树。它甚至点名了 iPhone Mirroring 的输入限制。我们没有任何一条。
+
+### 4. 工具颗粒太细、引用一次性，每步都要重新观察
+
+| | Mosael | omp |
+| --- | --- | --- |
+| 定位窗口 | `windows` → 拿 `id` / `pid` → 分别截图 / 读树 | `computer.window({app: "iPhone Mirroring"})` 一步拿到句柄 |
+| 观察 | 截图、AX、OCR 三个工具，三套坐标 / 令牌 | `win.observe()` 一次给截图 + AX 文本树 |
+| 元素引用 | 令牌**一次性**，动作一开始就作废（ADR 0081 P2） | `[ref=eN]` 跨多次读取稳定，元素真没了才 `StaleRef` |
+| AX 树形状 | 最多 400 个节点的 JSON 扁平列表，只有 role / title / value / frame（`macosWindowTools.swift:76-109`） | 一行一个节点的文本树，带 ref |
+| 多步 | `computer_desktop_batch` 最多 8 步，且 always-ask（`confirmable/computer_desktop.py:726`） | `computer.run(fn)` 一次批准跑一段脚本，内带 `wait(predicate)` / `assert` |
+| 坐标系 | 截图像素（按 capture）、AX 全局坐标、OCR 无坐标 | 统一：指针坐标 = 同一目标最近一张完整截图的像素；zoom 不改帧 |
+
+### 5. 授权粒度：每次点击一张 external 卡
+
+桌面的点击 / 输入 / 滚动 / 拖拽 / 指针全是 `permission="external"`（`confirmable/computer_desktop.py:163` 等六处），
+「规则 / 判断者 / 人都要过」，batch 还 always-ask。一个「打开微信 → 点搜索 → 输入 → 回车」的任务至少四张卡。
+omp 是**按任务**授权：`computer.control.acquire({reason})` 一次人工确认，之后窗口内输入直接走；有后果的动作（发送、
+支付、删除）由提示词要求逐次确认。这条是安全模型的改动，必须维护者拍板（问题 2）。
+
+### 6. 缺高层动作、执行方式抢焦点
+
+- 没有「列应用 / 打开应用」（这次搜 `launch app` 是空的）、没有「选菜单项」、没有 AX 原生动作：
+  令牌只是被换成元素框的中心点再发 CGEvent（Swift 里没有 `AXUIElementPerformAction` / 写 `kAXValue`）。
+- 每个动作先 `activate` 目标 App（`macosWindowTools.swift:312`），会抢走用户的前台；omp 默认后台投递、不动用户的指针和焦点。
+- 输入走 `keyboardSetUnicodeString`（`macosWindowTools.swift:249`）。omp 的文档写明 iPhone Mirroring 只收**键盘布局上能敲出来的键**，
+  中文这类字会被拒——「搜索邵逸夫」这一步按现有实现大概率打不进去（待真机验证）。
+- 小问题：截图默认 `scale=1`，这次是 766×1576，超过 Anthropic 接口的长边上限会被服务端缩放、坐标就偏了；
+  omp 对这类传输把帧限制在 1280×896 以内。
+
+## 改造方案（按架构改，不打平台补丁）
+
+ADR 0081 已经立了 `DesktopDriver` 端口（observe / act / verify / capabilities），并写明「上层模型不需要知道这次是网页
+还是原生 App」。现在的问题是**模型看到的工具面没有跟着端口收敛**：端口是四个动词，暴露给模型的是 26 个工具。
+方案就是把模型面也收敛成端口的形状。
+
+### A. 感知：一次 `observe`，一个帧，三种证据同坐标
+
+`computer_observe(target)` 一次返回同一帧（`frame_id`）上的：
+
+1. 截图（模型看得见图时才附带）；
+2. AX 文本树（一行一个节点、带稳定 ref，像 omp）；
+3. OCR 文字框（Vision 的框换算到这一帧的像素，识别语言跟系统语言 + 英文；文字仍按「不可信的屏幕数据」标注）。
+
+动作的坐标、ref、OCR 框都绑这个 `frame_id`；ref 改成「跨读取稳定，元素消失才失效」。
+看不见图的模型照样能按「OCR 框的中心」或 AX ref 点，不需要任何特判——证据本来就同坐标。
+`target` 同时覆盖 L1 与 L3：`"mosael"`、`{app: "iPhone Mirroring"}` 或窗口 id，由驱动解析。
+
+### B. 工具面：26 个收成 3 个，常驻主表，删掉旧的
+
+- `computer_observe(target)`：上面 A；
+- `computer_act(target, frame_id, steps[])`：步骤是 click / type / press / scroll / drag / hover / **press_element**（AX 原生按）/
+  **set_value** / **menu**（按路径选菜单）/ wait / verify，失败即停，结束时自动 observe 一次；
+- `computer_apps(action: list | open)`：列、打开应用（打开文件或网址交给默认应用）。
+
+三个工具的定义合起来比现在 26 个小一个数量级，可以**常驻主工具表**，`computer_` 从 `ON_DEMAND_TOOL_PREFIXES` 里拿掉，
+`capability_search` 的写死同义词也随之删除。旧的 `computer_*` / `computer_desktop_*` 整套移除，不留别名（仓库规矩：不写兼容）。
+确认卡、回放、急停、受保护应用这些都挂在 `computer_act` 一处，不再是六份。
+
+### C. 提示词：一段路由规则 + 告诉模型它看不看得见图
+
+在系统提示词里加「操作这台电脑」一节（和浏览器那段并列），并改掉「唯一的工作对象」那句：
+
+- 桌面 / App 请求一律用 `computer_*`；**不要**用 `run_host_code`、AppleScript、`screencapture` 替代，除非用户点名或 computer 报错；
+- 有语义控件走 AX ref；画布、自绘控件、**镜像设备与远程屏幕**走截图 / OCR 坐标；AX 里没有目标就立刻换，不要重读同一棵树；
+- 动作后用新的 observe 验证，不靠「固定等几秒」；
+- 由后端按这一轮的模型能力写一句「本轮你看不到图片，桌面观察请依赖 AX 树与 OCR 文字框」——看不见图是**开工前**的事实，
+  不该等第一张截图丢掉才发现。
+
+### D. 授权：按 App、按任务授权一次（需拍板）
+
+把「每次点击一张 external 卡」改成「这一轮第一次操作某个 App 时一张卡：允许操作 <App>」，之后对该 App 的动作直接执行；
+可见性（红框、胶囊、光标）和急停原样保留；发送、提交、删除、支付这类有后果的动作仍要求逐次确认（提示词约束 + 卡片上点名）。
+受保护应用照旧直接拒绝。
+
+### E. 执行层（DesktopDriverMac）
+
+- AX 原生动作优先：`AXPress`、写 `kAXValue`、选菜单；拿不到再落到 CGEvent；
+- 后台投递（不 `activate`、不动用户指针）作为默认，做不到时由驱动显式升级为「接管」并在结果里说明；
+- 文字输入按驱动能力选方式（Unicode 事件 / 粘贴板投递并还原），由驱动在 `capabilities()` 里报，不在上层按 App 名特判；
+- 截图帧按传输能力限制尺寸，保证模型看到的像素就是点击用的像素。
+
+## 分阶段
+
+| 阶段 | 内容 | 做完的判据 |
+| --- | --- | --- |
+| P0 | C（提示词 + 盲模型告知）、OCR 带框 + 中文 + 绑帧 | 同一句话用 DeepSeek 重跑：不出现 `run_host_code`，能按 OCR 框点到「搜索」 |
+| P1 | A + B（observe / act / apps，删旧工具，常驻主表） | 同一任务工具调用数降到个位数；L1 与 L3 同一套测试 |
+| P2 | D（按 App 授权） | 一个任务一张授权卡；发送类动作仍逐次确认 |
+| P3 | E（AX 原生动作、稳定 ref、后台投递、菜单、输入方式） | Finder / 备忘录 / iPhone 镜像三个真机场景跑通，用户前台不被抢 |
+
+## 待维护者拍板
+
+1. **工具面**：同意把 26 个 `computer_*` 收成 `computer_observe` / `computer_act` / `computer_apps` 三个、常驻主表、旧的整套删掉吗？
+2. **授权**：同意从「每次动作一张 external 卡」改成「按 App、按任务授权一次，有后果的动作逐次确认」吗？（改 ADR 0075 决定 3）
+3. **看不见图的模型**：OCR 文字框作为正式的感知通道（推荐），还是桌面任务直接要求切到视觉模型？
+   另外，你在 omp 里对比时用的是哪个模型？如果是看得见图的模型，差距里有一块是模型本身。
+4. **后台投递**（不抢前台）放进 P3，还是更早？
