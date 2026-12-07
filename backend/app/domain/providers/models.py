@@ -22,7 +22,7 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
-from app.ai import gemini_models, model_catalog
+from app.ai import gemini_models, model_catalog, model_reference
 from app.ai.model_catalog import CatalogModel, CatalogProblem, fetch_models
 from app.core.i18n import tr
 from app.db.models import GenerationCapabilityDeclaration, ProviderModel, ProviderProfile
@@ -323,6 +323,11 @@ def runtime_limits(model: ProviderModel | None) -> dict[str, Any]:
         value = getattr(model, field, None)
         if value is not None:
             values[field] = value
+    # 看图：用户没设时按参考表(端点的 /models 多半不报模态)。参考表也说不上来就不带,运行时按保守值。
+    if "vision" not in values:
+        reference = model_reference.reference_vision(model.model_id)
+        if reference is not None:
+            values["vision"] = reference
     # 各家的思考参数不是同一套词,而**猜错一个值就是整轮 400**。查证过的按 vendor 给,
     # 其余不声明(见 domain/providers/thinking)。pi 拿 thinkingLevelMap 决定某一档发什么、发不发。
     profile = thinking.profile_for(model.profile.vendor if model.profile else "", model.model_id)

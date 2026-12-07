@@ -146,16 +146,31 @@ describe("DesktopDriverMac(ADR 0081)", () => {
     expect(result.found).toBe(true);
   });
 
-  it("ocrImage 把本地 Vision 结果交回", async () => {
+  it("ocrImage 交回每行的文字与它在这张图里的像素框", async () => {
     const runner = vi.fn(async (_file: string, args: string[]) => {
       if (args[0] === "ocr") {
-        return { stdout: JSON.stringify({ text: "保存\n完成", lines: ["保存", "完成"] }), stderr: "" };
+        return {
+          stdout: JSON.stringify({
+            text: "微信(3)\n搜索",
+            lines: [
+              { text: "微信(3)", confidence: 0.98, x: 330, y: 120, width: 100, height: 30 },
+              { text: "搜索", confidence: 0.9, x: 360, y: 205, width: 48, height: 26.4 },
+            ],
+          }),
+          stderr: "",
+        };
       }
       return { stdout: "", stderr: "" };
     });
     const driver = new DesktopDriverMac({ binaryPath: "/fake/tool", runner });
     const result = await driver.ocrImage("png");
-    expect(result).toEqual({ text: "保存\n完成", lines: ["保存", "完成"] });
+    expect(result).toEqual({
+      text: "微信(3)\n搜索",
+      lines: [
+        { text: "微信(3)", confidence: 0.98, x: 330, y: 120, width: 100, height: 30 },
+        { text: "搜索", confidence: 0.9, x: 360, y: 205, width: 48, height: 26 },
+      ],
+    });
   });
 
   it("fullScreenshot 拍整屏,受保护应用在屏时拒绝", async () => {

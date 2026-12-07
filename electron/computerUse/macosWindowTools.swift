@@ -109,6 +109,9 @@ func accessibilityTree(_ pid: Int32) -> [String: Any] {
     return ["snapshot_id": snapshot, "elements": elements]
 }
 
+/// OCR 一张截图。每行带它在**这张图**里的像素框(左上为原点),所以和截图绑定的点击坐标是同一个坐标系
+/// —— 看不见图的模型也能按文字的位置点(ADR 0123)。识别语言跟系统偏好走、再加上中英文,
+/// 不设的话 Vision 只按英文认，中文界面基本不可读。
 func ocrImage(_ encoded: String) -> [String: Any] {
     guard let data = Data(base64Encoded: encoded),
           let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -118,6 +121,15 @@ func ocrImage(_ encoded: String) -> [String: Any] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     request.usesLanguageCorrection = true
+    request.automaticallyDetectsLanguage = true
+    let supported = (try? request.supportedRecognitionLanguages()) ?? []
+    var wanted: [String] = []
+    for language in Locale.preferredLanguages + ["zh-Hans", "zh-Hant", "en-US"] {
+        if let match = supported.first(where: { language.hasPrefix($0) || $0.hasPrefix(language) }), !wanted.contains(match) {
+            wanted.append(match)
+        }
+    }
+    if !wanted.isEmpty { request.recognitionLanguages = wanted }
     let handler = VNImageRequestHandler(cgImage: image, options: [:])
     do {
         try handler.perform([request])
@@ -127,8 +139,23 @@ func ocrImage(_ encoded: String) -> [String: Any] {
             }
             return a.boundingBox.minX < b.boundingBox.minX
         }
-        let lines = observations.compactMap { $0.topCandidates(1).first?.string }
-        return ["text": lines.joined(separator: "\n"), "lines": lines]
+        let width = Double(image.width)
+        let height = Double(image.height)
+        let lines: [[String: Any]] = observations.compactMap { observation in
+            guard let candidate = observation.topCandidates(1).first else { return nil }
+            // Vision 的框是归一化、左下为原点;换成这张图的像素、左上为原点。
+            let box = observation.boundingBox
+            return [
+                "text": candidate.string,
+                "confidence": Double(candidate.confidence),
+                "x": Int((box.minX * width).rounded()),
+                "y": Int(((1 - box.maxY) * height).rounded()),
+                "width": Int((box.width * width).rounded()),
+                "height": Int((box.height * height).rounded()),
+            ]
+        }
+        let text = lines.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        return ["text": text, "lines": lines, "width": Int(width), "height": Int(height)]
     } catch {
         return ["error": ["message": "OCR failed: \(error)"]]
     }

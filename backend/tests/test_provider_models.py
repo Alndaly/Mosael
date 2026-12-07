@@ -77,6 +77,23 @@ def test_runtime_limits_只带设过的键():
     assert provider_models.runtime_limits(None) == {}
 
 
+def test_看图没设时按参考表_设了以用户为准():
+    """OpenAI 兼容端点的 /models 不报模态(CommandCode 就是):没设「看图」时按模型参考表,
+    否则收图的 DeepSeek V4.1 会被当成纯文本，截图全被换成占位(ADR 0123)。参考表说不上来就不带这一键。"""
+    fresh_client()
+    with SessionLocal() as db:
+        profile = _profile(db)
+        sees = provider_models.upsert(db, profile, "deepseek/deepseek-v4.1-flash-fast")
+        blind = provider_models.upsert(db, profile, "deepseek/deepseek-v4-flash")
+        overridden = provider_models.upsert(db, profile, "deepseek/deepseek-v4.1-flash", vision=False)
+        unknown = provider_models.upsert(db, profile, "my-private-finetune")
+        db.commit()
+        assert provider_models.runtime_limits(sees)["vision"] is True
+        assert provider_models.runtime_limits(blind)["vision"] is False
+        assert provider_models.runtime_limits(overridden)["vision"] is False
+        assert "vision" not in provider_models.runtime_limits(unknown)
+
+
 def test_默认指向的模型被删掉之后不会静默换一个():
     """**这条曾经断言相反的行为**:退回"该能力下第一个可用模型"。
 

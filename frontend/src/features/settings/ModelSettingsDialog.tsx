@@ -85,11 +85,14 @@ function AdvancedToggle({
   label,
   hint,
   value,
+  fallback = null,
   onChange,
 }: {
   label: string;
   hint: string;
   value: boolean | null | undefined;
+  /** 没设时运行时按什么来(后端查到的结论,如模型参考表里的「看图」)。没有结论就是关。 */
+  fallback?: boolean | null;
   onChange: (next: boolean | null) => void;
 }) {
   const t = useI18n();
@@ -110,7 +113,7 @@ function AdvancedToggle({
         </span>
         <span className="text-ui-xs leading-[1.45] text-muted-foreground">{hint}</span>
       </div>
-      <Switch className="shrink-0" checked={Boolean(value)} onCheckedChange={(next) => onChange(next)} />
+      <Switch className="shrink-0" checked={set ? value : Boolean(fallback)} onCheckedChange={(next) => onChange(next)} />
     </div>
   );
 }
@@ -547,6 +550,7 @@ export function ModelSettingsDialog({
                   label={t("modelSettingsVision")}
                   hint={t("modelSettingsVisionHint")}
                   value={current.vision}
+                  fallback={settings.data?.known_vision ?? null}
                   onChange={(next) => setDraft((prev) => (prev ? { ...prev, vision: next } : prev))}
                 />
                 <AdvancedToggle

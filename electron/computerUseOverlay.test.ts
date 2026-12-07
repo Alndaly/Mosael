@@ -1,102 +1,128 @@
 /**
- * Computer Use 的屏幕四角描边(ADR 0075 安全 2)。
+ * Computer Use「被控制中」的系统级可见性(ADR 0075 安全 3)。
  *
- * 不建真的窗口:这里用替身 BrowserWindow / screen,钉住 —— 每个显示器一块、透明且**不接鼠标**
- * (点了会穿透到下面的页面)、不抢焦点;显示/收掉各做一次(重复调用不叠窗口);文字进 HTML 前转义。
+ * 不建真的窗口：这里用替身 BrowserWindow / screen,钉住 ——
+ * - 每个显示器一圈红边：透明、**不接鼠标**(点了会穿透)、不抢焦点，盖满整块屏幕(不被系统挤出菜单栏、
+ *   裁掉下沿 —— 维护者 2026-12-07 截图里底边就是这么没的);
+ * - 主屏顶部一颗状态胶囊：能点(它带「停止」),放在菜单栏下沿，点「停止」走 onStop,别的导航一律拦掉;
+ * - 显示 / 收掉各做一次(重复调用不叠窗口);文字进 HTML 前转义。
  */
 import { describe, expect, it, vi } from "vitest";
 
 // CommonJS is intentional: main.cjs loads this exact module.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { createComputerUseOverlay, computerUseOverlayHtml } = require("./computerUseOverlay.cjs") as {
-  createComputerUseOverlay: (options: {
-    BrowserWindow: new (options: Record<string, unknown>) => {
-      setIgnoreMouseEvents: (value: boolean) => void;
-      setAlwaysOnTop: (value: boolean, level: string) => void;
-      loadURL: (url: string) => Promise<void>;
-      once: (event: string, listener: () => void) => void;
-      showInactive: () => void;
-      destroy: () => void;
-      options: Record<string, unknown>;
-      shown: boolean;
-      destroyed: boolean;
-    };
-    screen: { getAllDisplays: () => Array<{ bounds: { x: number; y: number; width: number; height: number } }> };
-    label: () => string;
-  }) => { show: () => void; hide: () => void; count: () => number };
-  computerUseOverlayHtml: (options?: string | { label?: string; hint?: string; showStatus?: boolean }) => string;
+const overlayModule = require("./computerUseOverlay.cjs") as {
+  createComputerUseOverlay: (options: Record<string, unknown>) => { show: () => void; hide: () => void; count: () => number };
+  computerUseBorderHtml: () => string;
+  computerUseStatusHtml: (options: { label?: string; hint?: string; stop?: string }) => string;
+  STOP_URL: string;
 };
+const { createComputerUseOverlay, computerUseBorderHtml, computerUseStatusHtml, STOP_URL } = overlayModule;
+
+type Bounds = { x: number; y: number; width: number; height: number };
 
 function fakeElectron(displays: number) {
-  const created: Array<{
-    setIgnoreMouseEvents: ReturnType<typeof vi.fn>;
-    setAlwaysOnTop: ReturnType<typeof vi.fn>;
-    loadURL: ReturnType<typeof vi.fn>;
-    once: ReturnType<typeof vi.fn>;
-    showInactive: ReturnType<typeof vi.fn>;
-    destroy: ReturnType<typeof vi.fn>;
-    options: Record<string, unknown>;
-  }> = [];
+  const created: FakeBrowserWindow[] = [];
   class FakeBrowserWindow {
     options: Record<string, unknown>;
     setIgnoreMouseEvents = vi.fn();
     setAlwaysOnTop = vi.fn();
+    setBounds = vi.fn();
     loadURL = vi.fn(async () => undefined);
     once = vi.fn();
     showInactive = vi.fn();
     destroy = vi.fn();
+    isDestroyed = () => false;
+    listeners = new Map<string, (...args: unknown[]) => void>();
+    webContents = {
+      on: (event: string, listener: (...args: unknown[]) => void) => this.listeners.set(event, listener),
+      once: (event: string, listener: (...args: unknown[]) => void) => this.listeners.set(event, listener),
+      executeJavaScript: vi.fn(async () => [300, 32]),
+    };
     constructor(options: Record<string, unknown>) {
       this.options = options;
       created.push(this);
     }
   }
-  const screen = {
-    getAllDisplays: () => Array.from({ length: displays }, (_, index) => ({ bounds: { x: index * 1920, y: 0, width: 1920, height: 1080 } })),
-  };
+  const all = Array.from({ length: displays }, (_, index) => ({
+    bounds: { x: index * 1728, y: 0, width: 1728, height: 1117 },
+    workArea: { x: index * 1728, y: 33, width: 1728, height: 1084 },
+  }));
+  const screen = { getAllDisplays: () => all, getPrimaryDisplay: () => all[0] };
   return { BrowserWindow: FakeBrowserWindow, screen, created };
 }
 
-describe("屏幕四角描边", () => {
-  it("每个显示器一块,透明、不接鼠标、不抢焦点,显示再收掉", () => {
+function html(window: { loadURL: ReturnType<typeof vi.fn> }) {
+  return decodeURIComponent(String(window.loadURL.mock.calls[0]?.[0]));
+}
+
+describe("被控制中的红边与状态胶囊", () => {
+  it("每个显示器一圈盖满整屏、穿透点击的红边，主屏再加一颗能点的胶囊", () => {
     const { BrowserWindow, screen, created } = fakeElectron(2);
-    const overlay = createComputerUseOverlay({ BrowserWindow, screen, label: () => "Computer Use 正在操作 Mosael" });
+    const overlay = createComputerUseOverlay({
+      BrowserWindow,
+      screen,
+      label: () => "Mosael 正在操作这台电脑",
+      hint: () => "⌘⇧Esc 急停",
+      stopLabel: () => "停止",
+    });
 
     overlay.show();
-    expect(created).toHaveLength(2);
-    expect(created[0].options).toMatchObject({
-      frame: false,
-      transparent: true,
-      focusable: false,
-      skipTaskbar: true,
-      hasShadow: false,
-    });
-    expect(created[0].setIgnoreMouseEvents).toHaveBeenCalledWith(true);
-    expect(created[0].setAlwaysOnTop).toHaveBeenCalledWith(true, "screen-saver");
-    expect(decodeURIComponent(String(created[0].loadURL.mock.calls[0]?.[0]))).toContain("Computer Use 正在操作 Mosael");
-    expect(decodeURIComponent(String(created[1].loadURL.mock.calls[0]?.[0]))).not.toContain("Computer Use 正在操作 Mosael");
+    expect(created).toHaveLength(3);
+    const [first, second, status] = created;
+    for (const border of [first, second]) {
+      expect(border.options).toMatchObject({ frame: false, transparent: true, focusable: false, enableLargerThanScreen: true });
+      expect(border.setIgnoreMouseEvents).toHaveBeenCalledWith(true);
+      expect(border.setAlwaysOnTop).toHaveBeenCalledWith(true, "screen-saver");
+      expect(html(border)).not.toContain("Mosael 正在操作");
+    }
+    // 置顶之后再按整块屏幕定一次位置：下沿不能被系统裁掉。
+    expect(first.setBounds).toHaveBeenCalledWith({ x: 0, y: 0, width: 1728, height: 1117 });
+    expect(second.setBounds).toHaveBeenCalledWith({ x: 1728, y: 0, width: 1728, height: 1117 });
+
+    expect(status.setIgnoreMouseEvents).not.toHaveBeenCalled();
+    const placed = status.setBounds.mock.calls[0]?.[0] as Bounds;
+    expect(placed.y).toBe(33 + 8); // 菜单栏下沿往下一档
+    expect(html(status)).toContain("Mosael 正在操作这台电脑");
+    expect(html(status)).toContain("⌘⇧Esc 急停");
+    expect(html(status)).toContain(STOP_URL);
 
     overlay.show(); // 重复显示不叠窗口
-    expect(created).toHaveLength(2);
+    expect(created).toHaveLength(3);
 
     overlay.hide();
-    expect(created[0].destroy).toHaveBeenCalled();
+    expect(created.every((window) => window.destroy.mock.calls.length === 1)).toBe(true);
     expect(overlay.count()).toBe(0);
   });
 
-  it("默认只有红边;主屏状态胶囊只在启用时出现", () => {
-    const plain = computerUseOverlayHtml();
-    expect(plain).toContain("border:3px solid");
-    expect(plain).not.toContain("Computer Use");
+  it("胶囊上的「停止」走 onStop;别的导航都拦下", () => {
+    const { BrowserWindow, screen, created } = fakeElectron(1);
+    const onStop = vi.fn();
+    createComputerUseOverlay({ BrowserWindow, screen, label: "x", stopLabel: "停止", onStop }).show();
+    const navigate = created[1].listeners.get("will-navigate")!;
 
-    const html = computerUseOverlayHtml({
-      showStatus: true,
-      label: "Computer Use 正在操作 Mosael",
-      hint: "⌘⇧Esc 随时急停",
-    });
-    expect(html).toContain("top:52px");
-    expect(html).toContain("Computer Use 正在操作 Mosael");
-    expect(html).toContain("⌘⇧Esc 随时急停");
-    expect(computerUseOverlayHtml({ showStatus: true, label: "<script>alert(1)</script>" }))
-      .toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    const stop = { preventDefault: vi.fn() };
+    navigate(stop, STOP_URL);
+    expect(stop.preventDefault).toHaveBeenCalled();
+    expect(onStop).toHaveBeenCalledTimes(1);
+
+    const other = { preventDefault: vi.fn() };
+    navigate(other, "https://example.com");
+    expect(other.preventDefault).toHaveBeenCalled();
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("胶囊窗口收紧到胶囊本身，不留透明边角挡住下面的点击", async () => {
+    const { BrowserWindow, screen, created } = fakeElectron(1);
+    createComputerUseOverlay({ BrowserWindow, screen, label: "x" }).show();
+    const status = created[1];
+    status.listeners.get("did-finish-load")!();
+    await vi.waitFor(() => expect(status.setBounds).toHaveBeenCalledTimes(2));
+    expect(status.setBounds.mock.calls[1]?.[0]).toEqual({ x: Math.round((1728 - 300) / 2), y: 41, width: 300, height: 32 });
+  });
+
+  it("红边只描边;胶囊文字进 HTML 前转义", () => {
+    expect(computerUseBorderHtml()).toContain("border:3px solid");
+    expect(computerUseStatusHtml({ label: "<script>alert(1)</script>" })).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
 });

@@ -49,3 +49,18 @@ def sidecar_provider(db: Session, profile: ResolvedConnection, model: str) -> di
         payload["max_output_tokens"] = resolved.effective_max_output_tokens
     payload.update(provider_models.runtime_limits(row))
     return payload
+
+
+def sees_images(provider: dict | None) -> bool | None:
+    """这一轮模型收不收得到图片 —— 和 sidecar 拼 `input` 用的是同一条规则(agent-sidecar/src/pi.ts)。
+
+    - 带了 `vision`(用户设过,或参考表查得到):就是它;
+    - 没带、走 pi 原生 Provider 的(订阅 / Gemini):pi 自己的目录说了算,这边**不知道** → None;
+    - 没带、走 OpenAI 兼容端点的:sidecar 按保守值只发文字 → False。
+    """
+    if not provider:
+        return None
+    vision = provider.get("vision")
+    if isinstance(vision, bool):
+        return vision
+    return None if provider.get("pi_provider") else False

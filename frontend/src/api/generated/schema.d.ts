@@ -19109,6 +19109,8 @@ export interface components {
             structured_output?: boolean | null;
             /** Known Structured Output */
             known_structured_output?: boolean | null;
+            /** Known Vision */
+            known_vision?: boolean | null;
             /** Thinking Levels */
             thinking_levels?: string[];
             /** Generation Capability Ref */

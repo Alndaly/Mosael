@@ -251,12 +251,27 @@ def ocr() -> dict[str, Any]:
 
 
 def desktop_ocr(window_id: object) -> dict[str, Any]:
-    """对一个桌面窗口做本地 OCR;窗口受保护时驱动会拒绝。只读。"""
+    """对一个桌面窗口做本地 OCR;窗口受保护时驱动会拒绝。只读。
+
+    每行带它在**那次截图**里的像素框，一并交回那次截图的 `capture_id`:框的中心可以原样交给按截图坐标的点击
+    (scale 1),看不见图的模型也能点准文字(ADR 0123)。
+    """
     target = _desktop_id(window_id, "window_id")
     answer = _host_call(DESKTOP_OCR_CHANNEL, {"windowNumber": target})
     if not isinstance(answer, dict) or not isinstance(answer.get("text"), str):
         raise ComputerUseError("The desktop OCR bridge answered without text.")
-    return {"window_id": target, "text": answer["text"], "lines": answer.get("lines") or []}
+    meta = answer.get("meta") if isinstance(answer.get("meta"), dict) else {}
+    capture_id = str(meta.get("capture_id") or "")
+    if not capture_id:
+        raise ComputerUseError("The desktop OCR bridge answered without a capture binding.")
+    return {
+        "window_id": target,
+        "capture_id": capture_id,
+        "width": answer.get("width"),
+        "height": answer.get("height"),
+        "text": answer["text"],
+        "lines": answer.get("lines") or [],
+    }
 
 
 def desktop_full_screenshot(scale: float = DEFAULT_SCALE) -> dict[str, Any]:

@@ -48719,6 +48719,17 @@
             ],
             "title": "Known Structured Output"
           },
+          "known_vision": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Vision"
+          },
           "thinking_levels": {
             "items": {
               "type": "string"

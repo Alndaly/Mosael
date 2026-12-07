@@ -58,8 +58,11 @@ const MESSAGES = {
   common_untitled: { zh: "未命名", en: "Untitled" },
 
   // ---- 托盘 ----
-  // Computer Use(ADR 0075):托盘菜单上的字。四角描边只画边、不写字(同一句话窗口里的提示条已经在说)。
+  // Computer Use(ADR 0075):托盘菜单与主屏顶部状态胶囊上的字(computerUseOverlay.cjs)。
   computerUse_stop: { zh: "停止 Computer Use", en: "Stop Computer Use" },
+  computerUse_active: { zh: "Mosael 正在操作这台电脑", en: "Mosael is controlling this computer" },
+  computerUse_hint: { zh: "⌘⇧Esc 急停", en: "⌘⇧Esc to stop" },
+  computerUse_stopAction: { zh: "停止", en: "Stop" },
   desktopPermission_title: { zh: "Computer Use 需要系统权限", en: "Computer Use needs system permission" },
   desktopPermission_accessibilityMessage: {
     zh: "允许 Mosael 读取其他应用的控件，才能使用桌面辅助功能。",

@@ -59,6 +59,8 @@ class ProviderModelOut(ApiModel):
     #: 查证过的结论:True/False = 已知,None = 没查证过(维持现状:照发,被拒了再降级)。
     #: 和上面那一格是两回事 —— 那是"用户填了什么",这是"我们知道什么"。
     known_structured_output: bool | None = None
+    #: 「看图」没填时运行时用的值(模型参考表，见 app/ai/model_reference);None = 参考表也说不上来，按不看图。
+    known_vision: bool | None = None
     #: 这个模型**真正发得出去**的思考档位(见 domain/providers/thinking)。空 = 一档都发不出。
     #: 设置页据此在「推理模型」旁边说清楚:开着这个开关也不会有档位可选,那不是配错了。
     thinking_levels: list[str] = Field(default_factory=list)

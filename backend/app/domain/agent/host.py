@@ -49,7 +49,7 @@ from app.domain.providers import (
     credentials as provider_credentials,
     selection as providers_selection,
 )
-from app.domain.providers.runtime import sidecar_provider
+from app.domain.providers.runtime import sees_images, sidecar_provider
 from app.domain.context_meter import CHARS_PER_TOKEN, context_breakdown, context_tokens
 from app.domain.providers.model_limits import fallback_context_window
 from app.core.config import settings
@@ -945,7 +945,6 @@ def _prepare_turn(run: _TurnRun) -> bool:
         # prompt) must still write an error message and reset session.status — otherwise the
         # worker dies silently and the session hangs in "running" forever.
         try:
-            run.system_prompt = build_system_prompt(db, session)
             # pi 适配器的对话模型:优先用会话选定的供应商+模型,否则回退第一个启用供应商及其默认模型
             provider_dict: dict | None = None
             agent_model: str | None = None
@@ -959,6 +958,8 @@ def _prepare_turn(run: _TurnRun) -> bool:
                     run.provider_profile_id = profile.id
                     run.provider_vendor = profile.vendor
                     run.provider_model = agent_model or ""
+            # 先解析模型再拼提示:提示里要告诉模型这一轮看不看得见图(ADR 0123)。
+            run.system_prompt = build_system_prompt(db, session, sees_images=sees_images(provider_dict))
             run.turn_kwargs = {
                 "prompt": run.prompt,
                 "system_prompt": run.system_prompt,
@@ -1941,7 +1942,7 @@ def session_context(db: Session, session: AgentSession) -> dict | None:
         # 出来,而猜出来的分项比没有分项更糟 —— 它看起来是测量结果。
         **context_breakdown(
             session.adapter_state,
-            system_prompt=build_system_prompt(db, session),
+            system_prompt=build_system_prompt(db, session, sees_images=sees_images(provider_dict)),
             tool_tokens=tool_definition_tokens(db, session),
             window=window,
         ),

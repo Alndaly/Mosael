@@ -1,6 +1,6 @@
 # 0123 — Computer Use 实用性差距(对照 omp):诊断与改造方案
 
-- 状态：**Proposed（提议中）** — 2026-12-07 提出，等维护者拍板文末四个问题；拍板前不动代码
+- 状态：**部分采纳** — 2026-12-07 提出；同日维护者拍板问题 1、3「按建议来」，问题 2（授权粒度）、4（后台投递）待定（见文末）
 - 日期：2026-12-07
 - 相关：[ADR 0075](0075-computer-use.md)（三层边界与安全模型）、[ADR 0081](0081-desktop-driver-and-model-driven-web.md)（DesktopDriver 端口、L3 自研）、
   [ADR 0112](0112-agent-tools-on-demand.md) / [ADR 0119](0119-capability-catalog-and-progressive-disclosure.md)（按需工具、能力目录）
@@ -28,10 +28,13 @@
 
 ## 根因（按影响排序）
 
-### 1. 看不见图的模型没有可用的落地通道（直接导致退回 `run_host_code`）
+### 1. 模型其实看得见图，却被当成看不见；看不见图时又没有能用的文字通道（直接导致退回 `run_host_code`）
 
-- DeepSeek 是纯文本模型：sidecar 按 `model.input` 把工具图片换成占位文字
-  （`agent-sidecar/src/toolImages.ts:21`、`agent-sidecar/src/pi.ts:867`）。所以桌面截图对它是空的。
+- **误判看不见图**（维护者 2026-12-07 指出「我用的 deepseek 是支持视觉的」）：CommandCode 上的
+  `deepseek/deepseek-v4.1-flash-fast` 收图片（pi 的目录里 vercel-ai-gateway 同名型号、omp 的 commandcode 目录都写着
+  `input: ["text", "image"]`），但 CommandCode 的 `GET /models` 只报 id 和窗口，不报模态；模型行上的「看图」没填，
+  运行时按保守值当成纯文本（`agent-sidecar/src/pi.ts:427`），sidecar 于是把截图换成占位文字（`agent-sidecar/src/toolImages.ts:21`）。
+  这是**能力识别的缺口**，不是模型的限制。已修：见下文「已交付 · 看图能力识别」。
 - 唯一的文字通道 OCR 把 Vision 给的框丢了：`electron/computerUse/macosWindowTools.swift:130` 只取
   `topCandidates(1).first?.string`，`boundingBox` 只拿来排序；`desktopDriverMac.cjs:180-191` 也只回 `{text, lines}`。
 - OCR **没设识别语言**（`macosWindowTools.swift:118-120` 只设了 `.accurate` 和 `usesLanguageCorrection`），
@@ -39,10 +42,6 @@
 - OCR 结果**不带 `capture_id`**：即使有坐标，也没法交给 `computer_desktop_click(capture_id, x, y)`，
   因为点击只认「某一张截图」的像素（ADR 0081 决定 2）。
 - 模型在开工前并不知道自己看不见图，第一次截图之后才发现，于是临时改路。
-
-omp 在这一条上**并不比我们强**：它不做 OCR，靠视觉 + AX。维护者在 omp 里用的如果是看得见图的模型，
-这一条的差距有一部分来自模型本身，不全是架构问题（见文末问题 3）。但「看不见图的模型也能点准文字」是我们能补、
-而且只要补一处的地方。
 
 ### 2. 桌面工具藏在能力目录里，而且永远进不了工具表
 
@@ -154,10 +153,44 @@ ADR 0081 已经立了 `DesktopDriver` 端口（observe / act / verify / capabili
 | P2 | D（按 App 授权） | 一个任务一张授权卡；发送类动作仍逐次确认 |
 | P3 | E（AX 原生动作、稳定 ref、后台投递、菜单、输入方式） | Finder / 备忘录 / iPhone 镜像三个真机场景跑通，用户前台不被抢 |
 
-## 待维护者拍板
+## 已交付 · 看图能力识别（2026-12-07）
+
+- `scripts/sync-model-reference.mjs` 从 sidecar 依赖的 pi 目录生成 `backend/app/ai/model_reference.json`：
+  同一个型号 id 在各家目录里**说法一致**才收（1221 个），有分歧的不收；升级 pi-ai 后重跑，sidecar 测试用 `--check` 盯着。
+- 优先级：用户在模型行上显式设的 > 参考表 > 保守默认（不看图）。落在 `domain/providers/models.runtime_limits` 一处，
+  运行时与设置页同一个答案：设置页的「看图」开关没填时显示参考表给的默认值（`known_vision`）。
+
+## 已交付 · 「被控制中」的可见性（2026-12-07，维护者截图指出三处）
+
+- 顶部胶囊显示的是文案 key（`computerUseActive`）：主进程的文案表里没有这两条，改为主进程自己的
+  `computerUse_active` / `computerUse_hint` / `computerUse_stopAction`，并改成「Mosael 正在操作这台电脑」（它不只操作 Mosael）。
+- 红边没有下沿：macOS 把窗口挤出菜单栏、按可见区域裁掉了下沿。改为 `enableLargerThanScreen` + 置顶后再按整块屏幕定位。
+- 同一件事画了两遍：运行中窗口左下角还有一条一样的提示，并压住侧栏底部。现在运行中只有红边 + 顶部胶囊
+  （胶囊带「停止」，窗口收紧到胶囊本身、不挡下面的点击）；窗口内提示条只在急停之后出现，带「恢复」，放在底部居中。
+
+## 已交付 · 提示词路由与 OCR 文字框（2026-12-07，P0）
+
+- 「唯一的工作对象」改成「主要的工作对象」；系统提示里只留一行路由（只用 `computer_desktop_*`，绝不拿 `run_host_code`、
+  AppleScript 代替，动手前先 `use_skill("computer-use")`）。完整做法进内置技能 `computer-use`
+  （控件走无障碍树 → 树里没有就立刻换 OCR 文字框 / 截图像素 → 每步确认），遵守 ADR 0040 的提示词 5000 字上限。
+- 看不看得见图由 `providers.runtime.sees_images` 判定，和 sidecar 拼 `input` 同一条规则：显式值说了算；没带时
+  原生 Provider 交给 pi 目录（不提），OpenAI 兼容端点按保守值（看不见）。看不见时 `build_system_prompt` 追加一段，
+  开工前就讲明，而不是等第一张截图被换成占位字。
+- `computer_desktop_ocr` 返回每行文字的框（截图像素，左上角原点）和这张截图的 `capture_id`；识别开自动语言检测并带上
+  简繁中文。拿真机微信截图实测，读出了「微信（3）」和「搜索」框。
+- P0 判据里的「同一句话用 DeepSeek 重跑」还要维护者在桌面版里重跑一遍；工具面收口（P1）接着做。
+
+## 已拍板（2026-12-07）
+
+- **问题 1 工具面**：按建议，收成 `computer_observe` / `computer_act` / `computer_apps` 三个、常驻主表，旧的整套删掉。
+- **问题 3 看不见图的模型**：按建议，OCR 文字框作为正式感知通道，并在开工前告诉模型这一轮看不看得见图。
+  同时修掉「看得见却被当成看不见」的识别缺口（上一节）。
+- 问题 2、4 仍待定。
+
+## 待维护者拍板（原文）
 
 1. **工具面**：同意把 26 个 `computer_*` 收成 `computer_observe` / `computer_act` / `computer_apps` 三个、常驻主表、旧的整套删掉吗？
 2. **授权**：同意从「每次动作一张 external 卡」改成「按 App、按任务授权一次，有后果的动作逐次确认」吗？（改 ADR 0075 决定 3）
 3. **看不见图的模型**：OCR 文字框作为正式的感知通道（推荐），还是桌面任务直接要求切到视觉模型？
-   另外，你在 omp 里对比时用的是哪个模型？如果是看得见图的模型，差距里有一块是模型本身。
+   （维护者答：用的同一个 DeepSeek，而它收图 —— 差距来自我们的能力识别，已在上文修掉。）
 4. **后台投递**（不抢前台）放进 P3，还是更早？

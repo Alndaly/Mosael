@@ -27,7 +27,7 @@ from mosael_formats.agent_skill import SkillDoc
 from tests.turn_runtime_fake import use_fake_turn_runtime
 from tests.util import add_provider, fresh_client
 
-BUILTINS = ("3d-scene", "creative-board", "episodic-series", "workflow-canvas")
+BUILTINS = ("3d-scene", "computer-use", "creative-board", "episodic-series", "workflow-canvas")
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -75,7 +75,7 @@ def test_内置技能都合规范_默认开着_按名字排() -> None:
     builtins = listed[:len(BUILTINS)]
     assert [one["ref"] for one in builtins] == list(BUILTINS)
     assert all(one["enabled"] and not one["problem"] for one in builtins)
-    assert {one["title"] for one in builtins} == {"3D 场景与建模", "创意画板", "做连续剧", "搭工作流"}
+    assert {one["title"] for one in builtins} == {"3D 场景与建模", "操作这台电脑", "创意画板", "做连续剧", "搭工作流"}
     assert {one["source_label"] for one in builtins} == {"Mosael 内置"}
     builtin = [one for one in _skills(ws).values() if one.source == catalog.BUILTIN]
     assert all(not one.editable and one.doc and one.doc.name == one.name for one in builtin), "文件夹名就是 name"

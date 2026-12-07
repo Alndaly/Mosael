@@ -45714,6 +45714,10 @@
             "type": "boolean",
             "title": "Known Structured Output"
           },
+          "known_vision": {
+            "type": "boolean",
+            "title": "Known Vision"
+          },
           "thinking_levels": {
             "items": {
               "type": "string"

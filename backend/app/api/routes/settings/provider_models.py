@@ -4,6 +4,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Response
 
+from app.ai import model_reference
 from app.core.i18n import tr
 from app.api.deps import CurrentUser, DbSession
 from app.api.schemas import ProviderCatalogStatusOut, ProviderModelOut, ProviderModelUpdate
@@ -94,6 +95,8 @@ def _known_fields(
         "thinking_levels": thinking.profile_for(vendor, model_id).levels(),
         # 查证过的结论。和模型行上那一格分开给 —— 界面要能说出「你没填,而我们知道这个端点不支持」。
         "known_structured_output": structured_output.known_support(vendor),
+        # 「看图」没填时运行时按什么来(参考表,见 app/ai/model_reference)。开关据此显示默认是开是关。
+        "known_vision": model_reference.reference_vision(model_id),
     }
 
 

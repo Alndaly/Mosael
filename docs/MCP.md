@@ -72,7 +72,7 @@
 | `computer_desktop_drag` | 确认卡 | Confirmation required: drag between two points in another desktop app. |
 | `computer_desktop_full_screenshot` | 直接执行 | Read-only: capture the whole desktop, including all visible apps. |
 | `computer_desktop_input` | 确认卡 | Confirmation required: type text or press a key in another desktop app. |
-| `computer_desktop_ocr` | 直接执行 | Read-only: OCR one desktop window with local macOS Vision. |
+| `computer_desktop_ocr` | 直接执行 | Read-only: OCR one desktop window with local macOS Vision (Chinese and English). |
 | `computer_desktop_pointer` | 确认卡 | Confirmation required: hover or press/release a mouse button in another desktop app. |
 | `computer_desktop_screenshot` | 直接执行 | Read-only: capture another app's visible desktop window by `window_id`. |
 | `computer_desktop_scroll` | 确认卡 | Confirmation required: scroll over a token or captured point in another desktop app. |

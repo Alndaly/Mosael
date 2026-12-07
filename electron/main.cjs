@@ -376,8 +376,11 @@ function pushComputerUseState(state) {
 const computerUseOverlay = createComputerUseOverlay({
   BrowserWindow,
   screen,
-  label: () => t("computerUseActive"),
-  hint: () => t("computerUseHint"),
+  label: () => t("computerUse_active"),
+  hint: () => t("computerUse_hint"),
+  stopLabel: () => t("computerUse_stopAction"),
+  // 胶囊上的「停止」和托盘、全局热键是同一次急停(computerUseGuard 在下面才建好，调用时已经在了)。
+  onStop: () => computerUseGuard.stop("overlay"),
 });
 const computerUseCursor = createComputerUseCursor({ BrowserWindow });
 

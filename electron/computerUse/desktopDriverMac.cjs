@@ -78,6 +78,19 @@ async function ensureBinary(cacheDir) {
   return target;
 }
 
+/** 一行 OCR 结果，数字缺了就是 0(框不可信时宁可是 0 宽，也不编一个位置)。 */
+function ocrLine(line) {
+  const number = (value) => (Number.isFinite(Number(value)) ? Math.round(Number(value)) : 0);
+  return {
+    text: String(line?.text ?? ""),
+    confidence: Number.isFinite(Number(line?.confidence)) ? Number(line.confidence) : 0,
+    x: number(line?.x),
+    y: number(line?.y),
+    width: number(line?.width),
+    height: number(line?.height),
+  };
+}
+
 function parse(stdout) {
   const parsed = JSON.parse(stdout);
   if (parsed && typeof parsed === "object" && parsed.error) {
@@ -177,17 +190,19 @@ class DesktopDriverMac {
   }
 
   /** 整个桌面的截图。受保护窗口只要在屏就拒绝,避免把密码管理器等整屏拍下来。 */
+  /** OCR 一张图：每行 `{text, confidence, x, y, width, height}`,框是这张图的像素(左上为原点)。 */
   async ocrImage(image) {
     const binary = await this.binary();
     const { stdout } = await this.runner(binary, ["ocr"], 30000, JSON.stringify({ image }));
     const result = parse(stdout);
-    return { text: String(result.text || ""), lines: Array.isArray(result.lines) ? result.lines.map(String) : [] };
+    return { text: String(result.text || ""), lines: Array.isArray(result.lines) ? result.lines.map(ocrLine) : [] };
   }
 
+  /** OCR 一个窗口，并交回那次截图的 `capture_id`:框是那张截图的像素，可以原样交给按截图坐标的点击。 */
   async ocrWindow(windowNumber) {
     const shot = await this.observe({ windowNumber });
     const result = await this.ocrImage(shot.image);
-    return { ...result, window_id: windowNumber, meta: shot.meta };
+    return { ...result, window_id: windowNumber, width: shot.width, height: shot.height, meta: shot.meta };
   }
 
   async fullScreenshot() {

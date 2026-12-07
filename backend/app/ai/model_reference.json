@@ -1,0 +1,3668 @@
+{
+ "source": "@earendil-works/pi-ai@1.7.0",
+ "models": {
+  "@cf/daily-co/phonellm-mini-alpha-2": {
+   "vision": false
+  },
+  "@cf/deepseek-ai/deepseek-v4.1-flash-1017": {
+   "vision": true
+  },
+  "@cf/google/gemma-4-26b-a4b-it": {
+   "vision": true
+  },
+  "@cf/ibm-granite/granite-4.0-h-micro": {
+   "vision": false
+  },
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast": {
+   "vision": false
+  },
+  "@cf/meta/llama-4-scout-17b-16e-instruct": {
+   "vision": true
+  },
+  "@cf/mistralai/mistral-small-3.1-24b-instruct": {
+   "vision": true
+  },
+  "@cf/openai/gpt-oss-120b": {
+   "vision": false
+  },
+  "@cf/openai/gpt-oss-20b": {
+   "vision": false
+  },
+  "@cf/qwen/qwen3.8-27b": {
+   "vision": true
+  },
+  "@cf/thinkingmachines/inkling-2-small": {
+   "vision": true
+  },
+  "@cf/zai-org/glm-4.7-flash": {
+   "vision": false
+  },
+  "@cf/zai-org/glm-5.3": {
+   "vision": false
+  },
+  "CohereLabs/command-a-plus-05-2026-bf16": {
+   "vision": true
+  },
+  "Ling-3.0-flash": {
+   "vision": false
+  },
+  "Ling-3.0-flash-VL": {
+   "vision": true
+  },
+  "Ling-3.0-tiny": {
+   "vision": false
+  },
+  "Ling-3.1-flash": {
+   "vision": false
+  },
+  "Ling-3.2-flash": {
+   "vision": true
+  },
+  "MiniMax-M2.5": {
+   "vision": false
+  },
+  "MiniMax-M2.7": {
+   "vision": false
+  },
+  "MiniMax-M2.7-highspeed": {
+   "vision": false
+  },
+  "MiniMax-M3": {
+   "vision": true
+  },
+  "MiniMax-M3.1-Flash": {
+   "vision": true
+  },
+  "MiniMaxAI/MiniMax-M2": {
+   "vision": false
+  },
+  "MiniMaxAI/MiniMax-M2.1": {
+   "vision": false
+  },
+  "MiniMaxAI/MiniMax-M2.5": {
+   "vision": false
+  },
+  "MiniMaxAI/MiniMax-M2.7": {
+   "vision": false
+  },
+  "MiniMaxAI/MiniMax-M3": {
+   "vision": true
+  },
+  "MiniMaxAI/MiniMax-M3.1-Flash": {
+   "vision": true
+  },
+  "NousResearch/Hermes-3-Llama-3.1-70B": {
+   "vision": false
+  },
+  "Prism-ML/Ternary-Bonsai-27B": {
+   "vision": true
+  },
+  "Qwen/Qwen2.5-Coder-32B-Instruct": {
+   "vision": false
+  },
+  "Qwen/Qwen2.5-VL-72B-Instruct": {
+   "vision": true
+  },
+  "Qwen/Qwen3-235B-A22B-Instruct-2507": {
+   "vision": false
+  },
+  "Qwen/Qwen3-235B-A22B-Thinking-2507": {
+   "vision": false
+  },
+  "Qwen/Qwen3-30B-A3B": {
+   "vision": false
+  },
+  "Qwen/Qwen3-30B-A3B-Instruct-2507": {
+   "vision": false
+  },
+  "Qwen/Qwen3-32B": {
+   "vision": false
+  },
+  "Qwen/Qwen3-8B": {
+   "vision": false
+  },
+  "Qwen/Qwen3-Coder-30B-A3B-Instruct": {
+   "vision": false
+  },
+  "Qwen/Qwen3-Coder-480B-A35B-Instruct": {
+   "vision": false
+  },
+  "Qwen/Qwen3-Coder-Next": {
+   "vision": false
+  },
+  "Qwen/Qwen3-Next-80B-A3B-Instruct": {
+   "vision": false
+  },
+  "Qwen/Qwen3-VL-235B-A22B-Instruct": {
+   "vision": true
+  },
+  "Qwen/Qwen3-VL-30B-A3B-Instruct": {
+   "vision": true
+  },
+  "Qwen/Qwen3.5-122B-A10B": {
+   "vision": true
+  },
+  "Qwen/Qwen3.5-27B": {
+   "vision": true
+  },
+  "Qwen/Qwen3.5-35B-A3B": {
+   "vision": true
+  },
+  "Qwen/Qwen3.5-397B-A17B": {
+   "vision": true
+  },
+  "Qwen/Qwen3.5-9B": {
+   "vision": true
+  },
+  "Qwen/Qwen3.6-27B": {
+   "vision": true
+  },
+  "Qwen/Qwen3.6-35B-A3B": {
+   "vision": true
+  },
+  "Qwen/Qwen3.6-Plus": {
+   "vision": false
+  },
+  "Qwen/Qwen3.7-Max": {
+   "vision": false
+  },
+  "Qwen/Qwen3.7-Plus": {
+   "vision": false
+  },
+  "Qwen/Qwen3.8-2.4T-A95B": {
+   "vision": false
+  },
+  "Qwen/Qwen3.8-27B": {
+   "vision": true
+  },
+  "Qwen/Qwen3.8-Flash": {
+   "vision": true
+  },
+  "Qwen/Qwen3.8-Flash-Next": {
+   "vision": true
+  },
+  "Qwen/Qwen3.8-Flash-Next-FP8": {
+   "vision": true
+  },
+  "Qwen/Qwen4-Max": {
+   "vision": true
+  },
+  "RekaAI/reka-edge-2603": {
+   "vision": true
+  },
+  "XiaomiMiMo/MiMo-V2.5": {
+   "vision": false
+  },
+  "XiaomiMiMo/MiMo-V2.5-Pro": {
+   "vision": false
+  },
+  "XiaomiMiMo/MiMo-V2.6-Flash-MOPD": {
+   "vision": false
+  },
+  "XiaomiMiMo/MiMo-V2.6-Flash-RL": {
+   "vision": false
+  },
+  "XiaomiMiMo/MiMo-V2.6-Pro-RL": {
+   "vision": false
+  },
+  "accounts/fireworks/models/deepseek-v4p1-flash": {
+   "vision": true
+  },
+  "accounts/fireworks/models/deepseek-v4p1-flash-1017": {
+   "vision": true
+  },
+  "accounts/fireworks/models/ember-1": {
+   "vision": true
+  },
+  "accounts/fireworks/models/glm-5p3": {
+   "vision": false
+  },
+  "accounts/fireworks/models/glm-5p3-flash": {
+   "vision": true
+  },
+  "accounts/fireworks/models/hy4-flash": {
+   "vision": true
+  },
+  "accounts/fireworks/models/inkling-2-mini": {
+   "vision": true
+  },
+  "accounts/fireworks/models/inkling-2-small": {
+   "vision": true
+  },
+  "accounts/fireworks/models/kimi-k3": {
+   "vision": true
+  },
+  "accounts/fireworks/models/kimi-k3p1-pro": {
+   "vision": true
+  },
+  "accounts/fireworks/models/minimax-m3": {
+   "vision": false
+  },
+  "accounts/fireworks/models/minimax-m3p1-flash": {
+   "vision": true
+  },
+  "accounts/fireworks/models/muse-spark-open": {
+   "vision": true
+  },
+  "accounts/fireworks/models/nemotron-3-ultra-nvfp4": {
+   "vision": false
+  },
+  "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b": {
+   "vision": false
+  },
+  "accounts/fireworks/models/qwen3p8-2p4t-a95b": {
+   "vision": false
+  },
+  "accounts/fireworks/models/qwen3p8-max": {
+   "vision": true
+  },
+  "accounts/fireworks/models/qwen4-max": {
+   "vision": true
+  },
+  "accounts/fireworks/models/ultramarine-1-flash-us": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-flash-latest": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-1017-spot": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-1017-us": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-spot": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-us": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/glm-5p3-fast": {
+   "vision": false
+  },
+  "accounts/fireworks/routers/glm-5p3-flash-flex": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/glm-5p3-flex": {
+   "vision": false
+  },
+  "accounts/fireworks/routers/glm-5p3-spot": {
+   "vision": false
+  },
+  "accounts/fireworks/routers/glm-5p3-us": {
+   "vision": false
+  },
+  "accounts/fireworks/routers/glm-fast-latest": {
+   "vision": false
+  },
+  "accounts/fireworks/routers/glm-flash-latest": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/glm-latest": {
+   "vision": false
+  },
+  "accounts/fireworks/routers/kimi-fast-latest": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/kimi-k3-fast": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/kimi-k3-us": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/kimi-k3p1-pro-ultrafast": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/kimi-k3p1-pro-us": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/kimi-latest": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/minimax-latest": {
+   "vision": false
+  },
+  "accounts/fireworks/routers/qwen-max-latest": {
+   "vision": true
+  },
+  "aion-labs/aion-2.0": {
+   "vision": false
+  },
+  "aion-labs/aion-3.0": {
+   "vision": false
+  },
+  "aion-labs/aion-3.0-mini": {
+   "vision": false
+  },
+  "aion-labs/aion-3.5": {
+   "vision": false
+  },
+  "aion-labs/aion-3.5-mini": {
+   "vision": false
+  },
+  "alibaba/qwen-3-14b": {
+   "vision": false
+  },
+  "alibaba/qwen-3-30b": {
+   "vision": false
+  },
+  "alibaba/qwen-3-32b": {
+   "vision": false
+  },
+  "alibaba/qwen3-coder-30b-a3b": {
+   "vision": false
+  },
+  "alibaba/qwen3-coder-next": {
+   "vision": false
+  },
+  "alibaba/qwen3-next-80b-a3b-instruct": {
+   "vision": false
+  },
+  "alibaba/qwen3-vl-instruct": {
+   "vision": true
+  },
+  "alibaba/qwen3.5-flash": {
+   "vision": true
+  },
+  "alibaba/qwen3.5-plus": {
+   "vision": true
+  },
+  "alibaba/qwen3.6-27b": {
+   "vision": true
+  },
+  "alibaba/qwen3.6-35b-a3b": {
+   "vision": true
+  },
+  "alibaba/qwen3.6-plus": {
+   "vision": true
+  },
+  "alibaba/qwen3.7-flash": {
+   "vision": true
+  },
+  "alibaba/qwen3.7-max": {
+   "vision": false
+  },
+  "alibaba/qwen3.7-plus": {
+   "vision": true
+  },
+  "alibaba/qwen3.8-2.4t-a95b": {
+   "vision": true
+  },
+  "alibaba/qwen3.8-27b": {
+   "vision": true
+  },
+  "alibaba/qwen3.8-flash": {
+   "vision": true
+  },
+  "alibaba/qwen3.8-max": {
+   "vision": true
+  },
+  "alibaba/qwen3.8-max-0902": {
+   "vision": true
+  },
+  "alibaba/qwen3.8-max-prime": {
+   "vision": true
+  },
+  "alibaba/qwen3.8-omni-flash": {
+   "vision": true
+  },
+  "alibaba/qwen4-max": {
+   "vision": true
+  },
+  "amazon.nova-2-lite-v1:0": {
+   "vision": true
+  },
+  "amazon.nova-lite-v1:0": {
+   "vision": true
+  },
+  "amazon.nova-micro-v1:0": {
+   "vision": false
+  },
+  "amazon.nova-pro-v1:0": {
+   "vision": true
+  },
+  "amazon/nova-2-lite": {
+   "vision": true
+  },
+  "amazon/nova-2-lite-v1": {
+   "vision": true
+  },
+  "amazon/nova-lite": {
+   "vision": true
+  },
+  "amazon/nova-lite-v1": {
+   "vision": true
+  },
+  "amazon/nova-micro": {
+   "vision": false
+  },
+  "amazon/nova-micro-v1": {
+   "vision": false
+  },
+  "amazon/nova-premier-v1": {
+   "vision": true
+  },
+  "amazon/nova-pro": {
+   "vision": true
+  },
+  "amazon/nova-pro-v1": {
+   "vision": true
+  },
+  "anthropic.claude-fable-5": {
+   "vision": true
+  },
+  "anthropic.claude-fable-5-1": {
+   "vision": true
+  },
+  "anthropic.claude-fable-5-2": {
+   "vision": true
+  },
+  "anthropic.claude-haiku-4-5-20251001-v1:0": {
+   "vision": true
+  },
+  "anthropic.claude-haiku-5-5": {
+   "vision": true
+  },
+  "anthropic.claude-opus-4-1-20250805-v1:0": {
+   "vision": true
+  },
+  "anthropic.claude-opus-4-5-20251101-v1:0": {
+   "vision": true
+  },
+  "anthropic.claude-opus-4-6-v1": {
+   "vision": true
+  },
+  "anthropic.claude-opus-4-7": {
+   "vision": true
+  },
+  "anthropic.claude-opus-4-8": {
+   "vision": true
+  },
+  "anthropic.claude-opus-5-5": {
+   "vision": true
+  },
+  "anthropic.claude-sonnet-4-5-20250929-v1:0": {
+   "vision": true
+  },
+  "anthropic.claude-sonnet-4-6": {
+   "vision": true
+  },
+  "anthropic.claude-sonnet-5": {
+   "vision": true
+  },
+  "anthropic.claude-sonnet-5-5": {
+   "vision": true
+  },
+  "anthropic/claude-fable-5": {
+   "vision": true
+  },
+  "anthropic/claude-fable-5-batch": {
+   "vision": true
+  },
+  "anthropic/claude-fable-5.1": {
+   "vision": true
+  },
+  "anthropic/claude-fable-5.1-batch": {
+   "vision": true
+  },
+  "anthropic/claude-fable-5.1:batch": {
+   "vision": true
+  },
+  "anthropic/claude-fable-5.2": {
+   "vision": true
+  },
+  "anthropic/claude-fable-5.2-batch": {
+   "vision": true
+  },
+  "anthropic/claude-fable-5.2-fast": {
+   "vision": true
+  },
+  "anthropic/claude-fable-5.2:batch": {
+   "vision": true
+  },
+  "anthropic/claude-fable-5:batch": {
+   "vision": true
+  },
+  "anthropic/claude-haiku-4.5": {
+   "vision": true
+  },
+  "anthropic/claude-haiku-4.5-batch": {
+   "vision": true
+  },
+  "anthropic/claude-haiku-4.5:batch": {
+   "vision": true
+  },
+  "anthropic/claude-haiku-5.5": {
+   "vision": true
+  },
+  "anthropic/claude-haiku-5.5-batch": {
+   "vision": true
+  },
+  "anthropic/claude-haiku-5.5:batch": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.1": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.1:batch": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.5": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.5-batch": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.5:batch": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.6": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.6-batch": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.6:batch": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.7": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.7-batch": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.7:batch": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.8": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.8-batch": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.8-fast": {
+   "vision": true
+  },
+  "anthropic/claude-opus-4.8:batch": {
+   "vision": true
+  },
+  "anthropic/claude-opus-5": {
+   "vision": true
+  },
+  "anthropic/claude-opus-5-batch": {
+   "vision": true
+  },
+  "anthropic/claude-opus-5-fast": {
+   "vision": true
+  },
+  "anthropic/claude-opus-5.5": {
+   "vision": true
+  },
+  "anthropic/claude-opus-5.5-batch": {
+   "vision": true
+  },
+  "anthropic/claude-opus-5.5-fast": {
+   "vision": true
+  },
+  "anthropic/claude-opus-5.5:batch": {
+   "vision": true
+  },
+  "anthropic/claude-opus-5:batch": {
+   "vision": true
+  },
+  "anthropic/claude-sonnet-4.5": {
+   "vision": true
+  },
+  "anthropic/claude-sonnet-4.5:batch": {
+   "vision": true
+  },
+  "anthropic/claude-sonnet-4.6": {
+   "vision": true
+  },
+  "anthropic/claude-sonnet-4.6-batch": {
+   "vision": true
+  },
+  "anthropic/claude-sonnet-4.6:batch": {
+   "vision": true
+  },
+  "anthropic/claude-sonnet-5": {
+   "vision": true
+  },
+  "anthropic/claude-sonnet-5-batch": {
+   "vision": true
+  },
+  "anthropic/claude-sonnet-5.5": {
+   "vision": true
+  },
+  "anthropic/claude-sonnet-5.5-batch": {
+   "vision": true
+  },
+  "anthropic/claude-sonnet-5.5:batch": {
+   "vision": true
+  },
+  "anthropic/claude-sonnet-5:batch": {
+   "vision": true
+  },
+  "apac.amazon.nova-lite-v1:0": {
+   "vision": true
+  },
+  "apac.amazon.nova-micro-v1:0": {
+   "vision": false
+  },
+  "apac.amazon.nova-pro-v1:0": {
+   "vision": true
+  },
+  "au.anthropic.claude-haiku-4-5-20251001-v1:0": {
+   "vision": true
+  },
+  "au.anthropic.claude-haiku-5-5": {
+   "vision": true
+  },
+  "au.anthropic.claude-opus-4-6-v1": {
+   "vision": true
+  },
+  "au.anthropic.claude-opus-4-7": {
+   "vision": true
+  },
+  "au.anthropic.claude-opus-4-8": {
+   "vision": true
+  },
+  "au.anthropic.claude-opus-5": {
+   "vision": true
+  },
+  "au.anthropic.claude-opus-5-5": {
+   "vision": true
+  },
+  "au.anthropic.claude-sonnet-4-5-20250929-v1:0": {
+   "vision": true
+  },
+  "au.anthropic.claude-sonnet-4-6": {
+   "vision": true
+  },
+  "au.anthropic.claude-sonnet-5": {
+   "vision": true
+  },
+  "au.anthropic.claude-sonnet-5-5": {
+   "vision": true
+  },
+  "auto": {
+   "vision": true
+  },
+  "baidu/ernie-5.5-flash-preview:free": {
+   "vision": false
+  },
+  "baidu/ernie-light-dt-1.0-intl": {
+   "vision": false
+  },
+  "balanced": {
+   "vision": true
+  },
+  "beam-free": {
+   "vision": false
+  },
+  "big-pickle": {
+   "vision": false
+  },
+  "bytedance-seed/seed-2-1-turbo": {
+   "vision": true
+  },
+  "bytedance-seed/seed-2.0-lite": {
+   "vision": true
+  },
+  "bytedance-seed/seed-2.0-mini": {
+   "vision": true
+  },
+  "bytedance/seed-2.1-turbo": {
+   "vision": true
+  },
+  "ca.amazon.nova-lite-v1:0": {
+   "vision": true
+  },
+  "ca.anthropic.claude-haiku-5-5": {
+   "vision": true
+  },
+  "ca.anthropic.claude-sonnet-5-5": {
+   "vision": true
+  },
+  "callstack/apex": {
+   "vision": true
+  },
+  "chat-latest": {
+   "vision": true
+  },
+  "cheap": {
+   "vision": true
+  },
+  "claude-fable-5": {
+   "vision": true
+  },
+  "claude-fable-5-1": {
+   "vision": true
+  },
+  "claude-fable-5-2": {
+   "vision": true
+  },
+  "claude-fable-5.1": {
+   "vision": true
+  },
+  "claude-fable-5.2": {
+   "vision": true
+  },
+  "claude-haiku-4-5": {
+   "vision": true
+  },
+  "claude-haiku-4-5-20251001": {
+   "vision": true
+  },
+  "claude-haiku-4.5": {
+   "vision": true
+  },
+  "claude-haiku-5-5": {
+   "vision": true
+  },
+  "claude-haiku-5.5": {
+   "vision": true
+  },
+  "claude-opus-4-5": {
+   "vision": true
+  },
+  "claude-opus-4-5-20251101": {
+   "vision": true
+  },
+  "claude-opus-4-6": {
+   "vision": true
+  },
+  "claude-opus-4-7": {
+   "vision": true
+  },
+  "claude-opus-4-8": {
+   "vision": true
+  },
+  "claude-opus-4.8": {
+   "vision": true
+  },
+  "claude-opus-5": {
+   "vision": true
+  },
+  "claude-opus-5-5": {
+   "vision": true
+  },
+  "claude-opus-5.5": {
+   "vision": true
+  },
+  "claude-sonnet-4-5": {
+   "vision": true
+  },
+  "claude-sonnet-4-5-20250929": {
+   "vision": true
+  },
+  "claude-sonnet-4-6": {
+   "vision": true
+  },
+  "claude-sonnet-4.6": {
+   "vision": true
+  },
+  "claude-sonnet-5": {
+   "vision": true
+  },
+  "claude-sonnet-5-5": {
+   "vision": true
+  },
+  "claude-sonnet-5.5": {
+   "vision": true
+  },
+  "codestral-2508": {
+   "vision": false
+  },
+  "codestral-latest": {
+   "vision": false
+  },
+  "cohere/command-a": {
+   "vision": false
+  },
+  "cohere/command-a-plus": {
+   "vision": true
+  },
+  "cohere/command-r-08-2024": {
+   "vision": false
+  },
+  "cohere/command-r-plus-08-2024": {
+   "vision": false
+  },
+  "cohere/command-r7b-12-2024": {
+   "vision": false
+  },
+  "deep-research-max-preview-04-2026": {
+   "vision": true
+  },
+  "deep-research-preview-04-2026": {
+   "vision": true
+  },
+  "deepseek-ai/DeepSeek-R1": {
+   "vision": false
+  },
+  "deepseek-ai/DeepSeek-R1-0528": {
+   "vision": false
+  },
+  "deepseek-ai/DeepSeek-V3": {
+   "vision": false
+  },
+  "deepseek-ai/DeepSeek-V3-0324": {
+   "vision": false
+  },
+  "deepseek-ai/DeepSeek-V3.1": {
+   "vision": false
+  },
+  "deepseek-ai/DeepSeek-V3.2": {
+   "vision": false
+  },
+  "deepseek-ai/DeepSeek-V4-Flash": {
+   "vision": false
+  },
+  "deepseek-ai/DeepSeek-V4-Flash-0731": {
+   "vision": false
+  },
+  "deepseek-ai/DeepSeek-V4-Flash-Vision-Exp": {
+   "vision": true
+  },
+  "deepseek-ai/DeepSeek-V4-Pro": {
+   "vision": false
+  },
+  "deepseek-ai/DeepSeek-V4-Pro-0813": {
+   "vision": false
+  },
+  "deepseek-ai/DeepSeek-V4.1-Flash": {
+   "vision": true
+  },
+  "deepseek-ai/DeepSeek-V4.1-Flash-1017": {
+   "vision": true
+  },
+  "deepseek-ai/DeepSeek-V4.1-Flash-1017-Fast": {
+   "vision": true
+  },
+  "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast": {
+   "vision": true
+  },
+  "deepseek-ai/DeepSeek-V4.1-Flash-Fast": {
+   "vision": true
+  },
+  "deepseek-flash": {
+   "vision": true
+  },
+  "deepseek-v4-1-flash-1017": {
+   "vision": true
+  },
+  "deepseek-v4-flash-0731": {
+   "vision": false
+  },
+  "deepseek-v4-pro": {
+   "vision": false
+  },
+  "deepseek-v4-pro-0813": {
+   "vision": false
+  },
+  "deepseek-v4.1-flash": {
+   "vision": true
+  },
+  "deepseek-v4.1-flash-1017": {
+   "vision": true
+  },
+  "deepseek-v4.1-flash-free": {
+   "vision": true
+  },
+  "deepseek.v3-v1:0": {
+   "vision": false
+  },
+  "deepseek.v3.2": {
+   "vision": false
+  },
+  "deepseek/deepseek-chat": {
+   "vision": false
+  },
+  "deepseek/deepseek-chat-v3-0324": {
+   "vision": false
+  },
+  "deepseek/deepseek-chat-v3.1": {
+   "vision": false
+  },
+  "deepseek/deepseek-r1": {
+   "vision": false
+  },
+  "deepseek/deepseek-r1-0528": {
+   "vision": false
+  },
+  "deepseek/deepseek-v3.1": {
+   "vision": false
+  },
+  "deepseek/deepseek-v3.1-terminus": {
+   "vision": false
+  },
+  "deepseek/deepseek-v3.2": {
+   "vision": false
+  },
+  "deepseek/deepseek-v3.2-exp": {
+   "vision": false
+  },
+  "deepseek/deepseek-v3.2-thinking": {
+   "vision": false
+  },
+  "deepseek/deepseek-v4-flash": {
+   "vision": false
+  },
+  "deepseek/deepseek-v4-flash-0731": {
+   "vision": false
+  },
+  "deepseek/deepseek-v4-flash-0731:batch": {
+   "vision": false
+  },
+  "deepseek/deepseek-v4-flash-vision-exp": {
+   "vision": true
+  },
+  "deepseek/deepseek-v4-pro": {
+   "vision": false
+  },
+  "deepseek/deepseek-v4-pro-0813": {
+   "vision": false
+  },
+  "deepseek/deepseek-v4.1-flash": {
+   "vision": true
+  },
+  "deepseek/deepseek-v4.1-flash-1017": {
+   "vision": true
+  },
+  "deepseek/deepseek-v4.1-flash-1017-fast": {
+   "vision": true
+  },
+  "deepseek/deepseek-v4.1-flash-1017-ultrafast": {
+   "vision": true
+  },
+  "deepseek/deepseek-v4.1-flash-1017:batch": {
+   "vision": true
+  },
+  "deepseek/deepseek-v4.1-flash-fast": {
+   "vision": true
+  },
+  "deepseek/deepseek-v4.1-flash:batch": {
+   "vision": true
+  },
+  "elorian-labs/glimpse-1.0": {
+   "vision": true
+  },
+  "elorian/glimpse": {
+   "vision": true
+  },
+  "eu.amazon.nova-2-lite-v1:0": {
+   "vision": true
+  },
+  "eu.amazon.nova-lite-v1:0": {
+   "vision": true
+  },
+  "eu.amazon.nova-micro-v1:0": {
+   "vision": false
+  },
+  "eu.amazon.nova-pro-v1:0": {
+   "vision": true
+  },
+  "eu.anthropic.claude-haiku-4-5-20251001-v1:0": {
+   "vision": true
+  },
+  "eu.anthropic.claude-haiku-5-5": {
+   "vision": true
+  },
+  "eu.anthropic.claude-opus-4-5-20251101-v1:0": {
+   "vision": true
+  },
+  "eu.anthropic.claude-opus-4-6-v1": {
+   "vision": true
+  },
+  "eu.anthropic.claude-opus-4-7": {
+   "vision": true
+  },
+  "eu.anthropic.claude-opus-4-8": {
+   "vision": true
+  },
+  "eu.anthropic.claude-opus-5": {
+   "vision": true
+  },
+  "eu.anthropic.claude-opus-5-5": {
+   "vision": true
+  },
+  "eu.anthropic.claude-sonnet-4-5-20250929-v1:0": {
+   "vision": true
+  },
+  "eu.anthropic.claude-sonnet-4-6": {
+   "vision": true
+  },
+  "eu.anthropic.claude-sonnet-5": {
+   "vision": true
+  },
+  "eu.anthropic.claude-sonnet-5-5": {
+   "vision": true
+  },
+  "eu.mistral.pixtral-large-2502-v1:0": {
+   "vision": true
+  },
+  "fireworks/ember-1": {
+   "vision": true
+  },
+  "flint-40b-free": {
+   "vision": false
+  },
+  "gemini-2.5-flash": {
+   "vision": true
+  },
+  "gemini-2.5-flash-lite": {
+   "vision": true
+  },
+  "gemini-2.5-pro": {
+   "vision": true
+  },
+  "gemini-3-flash-preview": {
+   "vision": true
+  },
+  "gemini-3.1-flash-lite": {
+   "vision": true
+  },
+  "gemini-3.1-pro-preview": {
+   "vision": true
+  },
+  "gemini-3.1-pro-preview-customtools": {
+   "vision": true
+  },
+  "gemini-3.5-flash": {
+   "vision": true
+  },
+  "gemini-3.5-flash-lite": {
+   "vision": true
+  },
+  "gemini-3.6-flash": {
+   "vision": true
+  },
+  "gemini-3.7-flash": {
+   "vision": true
+  },
+  "gemini-3.8-flash": {
+   "vision": true
+  },
+  "gemini-4-argon": {
+   "vision": true
+  },
+  "gemini-4-carbon": {
+   "vision": true
+  },
+  "gemini-4-hydrogen": {
+   "vision": true
+  },
+  "gemini-4-neon": {
+   "vision": true
+  },
+  "gemini-flash-latest": {
+   "vision": true
+  },
+  "gemini-flash-lite-latest": {
+   "vision": true
+  },
+  "gemini-pro-latest": {
+   "vision": true
+  },
+  "gemini-robotics-er-2-preview": {
+   "vision": true
+  },
+  "gemma-4-26b-a4b-it": {
+   "vision": true
+  },
+  "gemma-4-31b-it": {
+   "vision": true
+  },
+  "glm-4.6v": {
+   "vision": true
+  },
+  "glm-4.7": {
+   "vision": false
+  },
+  "glm-5": {
+   "vision": false
+  },
+  "glm-5-2": {
+   "vision": false
+  },
+  "glm-5-turbo": {
+   "vision": false
+  },
+  "glm-5.1": {
+   "vision": false
+  },
+  "glm-5.2": {
+   "vision": false
+  },
+  "glm-5.2-highspeed": {
+   "vision": false
+  },
+  "glm-5.3": {
+   "vision": false
+  },
+  "glm-5.3-flash": {
+   "vision": true
+  },
+  "glm-5.3-highspeed": {
+   "vision": false
+  },
+  "glm-5.4": {
+   "vision": true
+  },
+  "global.amazon.nova-2-lite-v1:0": {
+   "vision": true
+  },
+  "global.anthropic.claude-fable-5": {
+   "vision": true
+  },
+  "global.anthropic.claude-fable-5-1": {
+   "vision": true
+  },
+  "global.anthropic.claude-fable-5-2": {
+   "vision": true
+  },
+  "global.anthropic.claude-haiku-4-5-20251001-v1:0": {
+   "vision": true
+  },
+  "global.anthropic.claude-haiku-5-5": {
+   "vision": true
+  },
+  "global.anthropic.claude-opus-4-5-20251101-v1:0": {
+   "vision": true
+  },
+  "global.anthropic.claude-opus-4-6-v1": {
+   "vision": true
+  },
+  "global.anthropic.claude-opus-4-7": {
+   "vision": true
+  },
+  "global.anthropic.claude-opus-4-8": {
+   "vision": true
+  },
+  "global.anthropic.claude-opus-5": {
+   "vision": true
+  },
+  "global.anthropic.claude-opus-5-5": {
+   "vision": true
+  },
+  "global.anthropic.claude-sonnet-4-5-20250929-v1:0": {
+   "vision": true
+  },
+  "global.anthropic.claude-sonnet-4-6": {
+   "vision": true
+  },
+  "global.anthropic.claude-sonnet-5": {
+   "vision": true
+  },
+  "global.anthropic.claude-sonnet-5-5": {
+   "vision": true
+  },
+  "global.moonshotai.kimi-k3": {
+   "vision": true
+  },
+  "global.moonshotai.kimi-k3.1": {
+   "vision": true
+  },
+  "global.openai.gpt-5.6-luna": {
+   "vision": true
+  },
+  "global.openai.gpt-5.6-sol": {
+   "vision": true
+  },
+  "global.openai.gpt-5.6-terra": {
+   "vision": true
+  },
+  "global.openai.gpt-6-astra": {
+   "vision": true
+  },
+  "global.openai.gpt-6-luna": {
+   "vision": true
+  },
+  "global.openai.gpt-6-sol": {
+   "vision": true
+  },
+  "global.openai.gpt-6.1-sol": {
+   "vision": true
+  },
+  "global.openai.gpt-6.1-terra": {
+   "vision": true
+  },
+  "global.openai.gpt-6.2-astra": {
+   "vision": true
+  },
+  "global.openai.gpt-6.2-sol": {
+   "vision": true
+  },
+  "global.xai.grok-4.6": {
+   "vision": true
+  },
+  "global.xai.grok-4.7": {
+   "vision": true
+  },
+  "global.zai.glm-5.3": {
+   "vision": false
+  },
+  "google.gemma-4-26b-a4b": {
+   "vision": true
+  },
+  "google.gemma-4-31b": {
+   "vision": true
+  },
+  "google.gemma-4-e2b": {
+   "vision": true
+  },
+  "google/gemini-2.5-flash": {
+   "vision": true
+  },
+  "google/gemini-2.5-flash-batch": {
+   "vision": true
+  },
+  "google/gemini-2.5-flash-lite": {
+   "vision": true
+  },
+  "google/gemini-2.5-flash-lite-batch": {
+   "vision": true
+  },
+  "google/gemini-2.5-pro": {
+   "vision": true
+  },
+  "google/gemini-2.5-pro-batch": {
+   "vision": true
+  },
+  "google/gemini-2.5-pro-preview": {
+   "vision": true
+  },
+  "google/gemini-3-flash": {
+   "vision": true
+  },
+  "google/gemini-3-flash-batch": {
+   "vision": true
+  },
+  "google/gemini-3-flash-preview": {
+   "vision": true
+  },
+  "google/gemini-3-flash-preview:batch": {
+   "vision": true
+  },
+  "google/gemini-3-pro-image": {
+   "vision": true
+  },
+  "google/gemini-3.1-flash-lite": {
+   "vision": true
+  },
+  "google/gemini-3.1-flash-lite-batch": {
+   "vision": true
+  },
+  "google/gemini-3.1-flash-lite-preview": {
+   "vision": true
+  },
+  "google/gemini-3.1-flash-lite:batch": {
+   "vision": true
+  },
+  "google/gemini-3.1-pro-preview": {
+   "vision": true
+  },
+  "google/gemini-3.1-pro-preview-batch": {
+   "vision": true
+  },
+  "google/gemini-3.1-pro-preview-customtools": {
+   "vision": true
+  },
+  "google/gemini-3.1-pro-preview:batch": {
+   "vision": true
+  },
+  "google/gemini-3.5-flash": {
+   "vision": true
+  },
+  "google/gemini-3.5-flash-lite": {
+   "vision": true
+  },
+  "google/gemini-3.5-flash-lite-batch": {
+   "vision": true
+  },
+  "google/gemini-3.5-flash-lite:batch": {
+   "vision": true
+  },
+  "google/gemini-3.5-flash:batch": {
+   "vision": true
+  },
+  "google/gemini-3.6-flash": {
+   "vision": true
+  },
+  "google/gemini-3.6-flash-batch": {
+   "vision": true
+  },
+  "google/gemini-3.6-flash:batch": {
+   "vision": true
+  },
+  "google/gemini-3.7-flash": {
+   "vision": true
+  },
+  "google/gemini-3.7-flash:batch": {
+   "vision": true
+  },
+  "google/gemini-3.8-flash": {
+   "vision": true
+  },
+  "google/gemini-3.8-flash:batch": {
+   "vision": true
+  },
+  "google/gemini-4-argon": {
+   "vision": true
+  },
+  "google/gemini-4-argon:batch": {
+   "vision": true
+  },
+  "google/gemini-4-carbon": {
+   "vision": true
+  },
+  "google/gemini-4-carbon:batch": {
+   "vision": true
+  },
+  "google/gemini-4-hydrogen": {
+   "vision": true
+  },
+  "google/gemini-4-hydrogen:batch": {
+   "vision": true
+  },
+  "google/gemini-4-neon": {
+   "vision": true
+  },
+  "google/gemini-4-neon-fast": {
+   "vision": true
+  },
+  "google/gemini-4-neon:batch": {
+   "vision": true
+  },
+  "google/gemini-nano-banana-2.1": {
+   "vision": true
+  },
+  "google/gemma-3-12b-it": {
+   "vision": true
+  },
+  "google/gemma-3-27b-it": {
+   "vision": true
+  },
+  "google/gemma-3-4b-it": {
+   "vision": true
+  },
+  "google/gemma-4-26B-A4B-it": {
+   "vision": true
+  },
+  "google/gemma-4-26b-a4b-it": {
+   "vision": true
+  },
+  "google/gemma-4-26b-a4b-it:free": {
+   "vision": true
+  },
+  "google/gemma-4-31B-it": {
+   "vision": true
+  },
+  "google/gemma-4-31b-it": {
+   "vision": true
+  },
+  "google/gemma-4-31b-it:free": {
+   "vision": true
+  },
+  "gpt-4.1": {
+   "vision": true
+  },
+  "gpt-4.1-mini": {
+   "vision": true
+  },
+  "gpt-4.1-nano": {
+   "vision": true
+  },
+  "gpt-4o": {
+   "vision": true
+  },
+  "gpt-4o-2024-08-06": {
+   "vision": true
+  },
+  "gpt-4o-2024-11-20": {
+   "vision": true
+  },
+  "gpt-4o-mini": {
+   "vision": true
+  },
+  "gpt-5": {
+   "vision": true
+  },
+  "gpt-5-codex": {
+   "vision": true
+  },
+  "gpt-5-mini": {
+   "vision": true
+  },
+  "gpt-5-nano": {
+   "vision": true
+  },
+  "gpt-5-pro": {
+   "vision": true
+  },
+  "gpt-5.1": {
+   "vision": true
+  },
+  "gpt-5.1-codex": {
+   "vision": true
+  },
+  "gpt-5.1-codex-max": {
+   "vision": true
+  },
+  "gpt-5.1-codex-mini": {
+   "vision": true
+  },
+  "gpt-5.2": {
+   "vision": true
+  },
+  "gpt-5.2-codex": {
+   "vision": true
+  },
+  "gpt-5.2-pro": {
+   "vision": true
+  },
+  "gpt-5.3-codex": {
+   "vision": true
+  },
+  "gpt-5.4": {
+   "vision": true
+  },
+  "gpt-5.4-mini": {
+   "vision": true
+  },
+  "gpt-5.4-nano": {
+   "vision": true
+  },
+  "gpt-5.4-pro": {
+   "vision": true
+  },
+  "gpt-5.5": {
+   "vision": true
+  },
+  "gpt-5.5-pro": {
+   "vision": true
+  },
+  "gpt-5.6-cyber": {
+   "vision": true
+  },
+  "gpt-5.6-luna": {
+   "vision": true
+  },
+  "gpt-5.6-sol": {
+   "vision": true
+  },
+  "gpt-5.6-terra": {
+   "vision": true
+  },
+  "gpt-6-astra": {
+   "vision": true
+  },
+  "gpt-6-astra-healthcare": {
+   "vision": true
+  },
+  "gpt-6-cyber": {
+   "vision": true
+  },
+  "gpt-6-luna": {
+   "vision": true
+  },
+  "gpt-6-sol": {
+   "vision": true
+  },
+  "gpt-6.1-sol": {
+   "vision": true
+  },
+  "gpt-6.1-sol-healthcare": {
+   "vision": true
+  },
+  "gpt-6.1-terra": {
+   "vision": true
+  },
+  "gpt-6.2-astra": {
+   "vision": true
+  },
+  "gpt-6.2-astra-healthcare": {
+   "vision": true
+  },
+  "gpt-6.2-sol": {
+   "vision": true
+  },
+  "gpt-6.2-sol-healthcare": {
+   "vision": true
+  },
+  "gpt-daybreak-blue-latest": {
+   "vision": true
+  },
+  "gpt-daybreak-red-latest": {
+   "vision": true
+  },
+  "gpt-oss-120b": {
+   "vision": false
+  },
+  "grok-4.3": {
+   "vision": true
+  },
+  "grok-4.5": {
+   "vision": true
+  },
+  "grok-4.6": {
+   "vision": true
+  },
+  "grok-4.7": {
+   "vision": true
+  },
+  "grok-build-0.1": {
+   "vision": true
+  },
+  "humansand/ampersand-v0.1": {
+   "vision": false
+  },
+  "hungerg-free": {
+   "vision": true
+  },
+  "hy3": {
+   "vision": false
+  },
+  "hy4": {
+   "vision": true
+  },
+  "hy4-flash-free": {
+   "vision": true
+  },
+  "hy4-preview": {
+   "vision": false
+  },
+  "ibm-granite/granite-4.2-8b": {
+   "vision": false
+  },
+  "iceman-contributor-free": {
+   "vision": false
+  },
+  "iceman-free": {
+   "vision": false
+  },
+  "in.anthropic.claude-haiku-4-5-20251001-v1:0": {
+   "vision": true
+  },
+  "in.anthropic.claude-opus-5": {
+   "vision": true
+  },
+  "in.anthropic.claude-sonnet-5": {
+   "vision": true
+  },
+  "in.moonshotai.kimi-k3": {
+   "vision": true
+  },
+  "in.moonshotai.kimi-k3.1": {
+   "vision": true
+  },
+  "in.openai.gpt-5.6-luna": {
+   "vision": true
+  },
+  "in.openai.gpt-5.6-terra": {
+   "vision": true
+  },
+  "inception/mercury-3": {
+   "vision": false
+  },
+  "inclusionAI/Ling-3.0-flash": {
+   "vision": false
+  },
+  "inclusionAI/Ling-3.0-flash-Fin": {
+   "vision": false
+  },
+  "inclusionAI/Ling-3.0-flash-VL": {
+   "vision": true
+  },
+  "inclusionAI/Ling-3.1-flash": {
+   "vision": false
+  },
+  "inclusionAI/LingSante-3.1-air-VL": {
+   "vision": true
+  },
+  "inclusionai/ling-3.0-flash": {
+   "vision": false
+  },
+  "inclusionai/ling-3.0-flash-fin": {
+   "vision": false
+  },
+  "inclusionai/ling-3.0-flash-sante": {
+   "vision": false
+  },
+  "inclusionai/ling-3.0-flash-vl": {
+   "vision": true
+  },
+  "inclusionai/ling-3.0-tiny": {
+   "vision": false
+  },
+  "inclusionai/ling-3.1-flash": {
+   "vision": false
+  },
+  "inclusionai/ling-3.1-flash-1019": {
+   "vision": false
+  },
+  "inclusionai/ling-3.2-flash": {
+   "vision": true
+  },
+  "inclusionai/lingsante-3.1-air-vl": {
+   "vision": true
+  },
+  "interfaze/interfaze-beta": {
+   "vision": true
+  },
+  "jp.amazon.nova-2-lite-v1:0": {
+   "vision": true
+  },
+  "jp.anthropic.claude-haiku-4-5-20251001-v1:0": {
+   "vision": true
+  },
+  "jp.anthropic.claude-haiku-5-5": {
+   "vision": true
+  },
+  "jp.anthropic.claude-opus-4-7": {
+   "vision": true
+  },
+  "jp.anthropic.claude-opus-4-8": {
+   "vision": true
+  },
+  "jp.anthropic.claude-opus-5-5": {
+   "vision": true
+  },
+  "jp.anthropic.claude-sonnet-4-5-20250929-v1:0": {
+   "vision": true
+  },
+  "jp.anthropic.claude-sonnet-4-6": {
+   "vision": true
+  },
+  "k3": {
+   "vision": true
+  },
+  "k3-256k": {
+   "vision": true
+  },
+  "k3.1-pro": {
+   "vision": true
+  },
+  "k3.1-pro-highspeed": {
+   "vision": true
+  },
+  "kimi-for-coding": {
+   "vision": true
+  },
+  "kimi-for-coding-highspeed": {
+   "vision": true
+  },
+  "kimi-k2.5": {
+   "vision": true
+  },
+  "kimi-k2.6": {
+   "vision": true
+  },
+  "kimi-k2.7-code": {
+   "vision": true
+  },
+  "kimi-k2.7-code-highspeed": {
+   "vision": true
+  },
+  "kimi-k3": {
+   "vision": true
+  },
+  "kimi-k3.1-pro": {
+   "vision": true
+  },
+  "kimi-k3.1-pro-highspeed": {
+   "vision": true
+  },
+  "kt/midm-k-3.0-pro": {
+   "vision": false
+  },
+  "liquid/lfm-2.5-24b-a2b": {
+   "vision": false
+  },
+  "liquid/lfm-3-1.7b": {
+   "vision": false
+  },
+  "liquid/lfm-3-1.7b:free": {
+   "vision": false
+  },
+  "liquid/lfm2.5-24b-a2b": {
+   "vision": false
+  },
+  "longcat-2.5": {
+   "vision": true
+  },
+  "magistral-medium-latest": {
+   "vision": true
+  },
+  "mai-code-1.1-flash": {
+   "vision": true
+  },
+  "mai-code-2": {
+   "vision": true
+  },
+  "mai-code-2-flash": {
+   "vision": true
+  },
+  "meituan/longcat-2.5": {
+   "vision": true
+  },
+  "meta-llama/Llama-3.1-70B-Instruct": {
+   "vision": false
+  },
+  "meta-llama/Llama-3.1-8B-Instruct": {
+   "vision": false
+  },
+  "meta-llama/Llama-3.2-1B-Instruct": {
+   "vision": false
+  },
+  "meta-llama/Llama-3.2-3B-Instruct": {
+   "vision": false
+  },
+  "meta-llama/Llama-3.3-70B-Instruct": {
+   "vision": false
+  },
+  "meta-llama/Llama-4-Maverick-17B-128E-Instruct": {
+   "vision": true
+  },
+  "meta-llama/Llama-4-Scout-17B-16E-Instruct": {
+   "vision": true
+  },
+  "meta-llama/llama-3.1-70b-instruct": {
+   "vision": false
+  },
+  "meta-llama/llama-3.1-8b-instruct": {
+   "vision": false
+  },
+  "meta-llama/llama-3.3-70b-instruct": {
+   "vision": false
+  },
+  "meta-llama/llama-4-maverick": {
+   "vision": true
+  },
+  "meta-llama/llama-4-scout": {
+   "vision": true
+  },
+  "meta-models/Muse-Glimmer-30B": {
+   "vision": true
+  },
+  "meta-models/Muse-Spark-Open-816B-A42B": {
+   "vision": true
+  },
+  "meta-models/muse-spark-open": {
+   "vision": true
+  },
+  "meta.llama3-1-70b-instruct-v1:0": {
+   "vision": false
+  },
+  "meta.llama3-1-8b-instruct-v1:0": {
+   "vision": false
+  },
+  "meta.llama3-3-70b-instruct-v1:0": {
+   "vision": false
+  },
+  "meta.llama4-maverick-17b-instruct-v1:0": {
+   "vision": true
+  },
+  "meta.llama4-scout-17b-instruct-v1:0": {
+   "vision": true
+  },
+  "meta/llama-3.1-70b": {
+   "vision": false
+  },
+  "meta/llama-3.1-8b": {
+   "vision": false
+  },
+  "meta/llama-3.3-70b": {
+   "vision": false
+  },
+  "meta/llama-4-maverick": {
+   "vision": true
+  },
+  "meta/llama-4-scout": {
+   "vision": true
+  },
+  "meta/muse-ember": {
+   "vision": true
+  },
+  "meta/muse-glimmer-30b": {
+   "vision": true
+  },
+  "meta/muse-glimmer-30b:batch": {
+   "vision": true
+  },
+  "meta/muse-spark-1.1": {
+   "vision": true
+  },
+  "meta/muse-spark-1.2": {
+   "vision": true
+  },
+  "meta/muse-spark-1.2-contributor": {
+   "vision": true
+  },
+  "meta/muse-spark-1.3": {
+   "vision": true
+  },
+  "meta/muse-spark-1.3-contributor": {
+   "vision": true
+  },
+  "meta/muse-spark-open": {
+   "vision": true
+  },
+  "meta/muse-wonder": {
+   "vision": true
+  },
+  "meta/muse-wonder-1.0": {
+   "vision": true
+  },
+  "mimo-v2.6-flash": {
+   "vision": true
+  },
+  "mimo-v2.6-flash-free": {
+   "vision": true
+  },
+  "mimo-v2.6-pro": {
+   "vision": true
+  },
+  "mimo-v2.6-pro-ultraspeed": {
+   "vision": true
+  },
+  "minimax-m2.5": {
+   "vision": false
+  },
+  "minimax-m2.7": {
+   "vision": false
+  },
+  "minimax-m3": {
+   "vision": true
+  },
+  "minimax-m3.1-flash": {
+   "vision": true
+  },
+  "minimax.minimax-m2": {
+   "vision": false
+  },
+  "minimax.minimax-m2.1": {
+   "vision": false
+  },
+  "minimax.minimax-m2.5": {
+   "vision": false
+  },
+  "minimax/minimax-m2.1": {
+   "vision": false
+  },
+  "minimax/minimax-m2.5": {
+   "vision": false
+  },
+  "minimax/minimax-m2.7": {
+   "vision": false
+  },
+  "minimax/minimax-m3": {
+   "vision": true
+  },
+  "minimax/minimax-m3.1-flash": {
+   "vision": true
+  },
+  "minimax/minimax-m3:batch": {
+   "vision": true
+  },
+  "minimaxai/minimax-m3.1-flash": {
+   "vision": true
+  },
+  "ministral-14b-2512": {
+   "vision": true
+  },
+  "ministral-14b-latest": {
+   "vision": true
+  },
+  "ministral-3b-2512": {
+   "vision": true
+  },
+  "ministral-3b-latest": {
+   "vision": true
+  },
+  "ministral-8b-2512": {
+   "vision": true
+  },
+  "ministral-8b-latest": {
+   "vision": true
+  },
+  "mistral-large-2512": {
+   "vision": true
+  },
+  "mistral-large-4": {
+   "vision": true
+  },
+  "mistral-large-latest": {
+   "vision": true
+  },
+  "mistral-medium-2604": {
+   "vision": true
+  },
+  "mistral-medium-latest": {
+   "vision": true
+  },
+  "mistral-small-2603": {
+   "vision": true
+  },
+  "mistral-small-latest": {
+   "vision": true
+  },
+  "mistral.devstral-2-123b": {
+   "vision": false
+  },
+  "mistral.magistral-small-2509": {
+   "vision": true
+  },
+  "mistral.ministral-3-14b-instruct": {
+   "vision": true
+  },
+  "mistral.ministral-3-3b-instruct": {
+   "vision": true
+  },
+  "mistral.ministral-3-8b-instruct": {
+   "vision": true
+  },
+  "mistral.mistral-large-3-675b-instruct": {
+   "vision": true
+  },
+  "mistral.pixtral-large-2502-v1:0": {
+   "vision": true
+  },
+  "mistral.voxtral-mini-3b-2507": {
+   "vision": false
+  },
+  "mistral.voxtral-small-24b-2507": {
+   "vision": false
+  },
+  "mistral/codestral": {
+   "vision": false
+  },
+  "mistral/ministral-14b": {
+   "vision": true
+  },
+  "mistral/ministral-3b": {
+   "vision": true
+  },
+  "mistral/ministral-8b": {
+   "vision": true
+  },
+  "mistral/mistral-large-3": {
+   "vision": true
+  },
+  "mistral/mistral-large-4": {
+   "vision": true
+  },
+  "mistral/mistral-medium-3.5": {
+   "vision": true
+  },
+  "mistral/mistral-nemo": {
+   "vision": false
+  },
+  "mistral/mistral-small": {
+   "vision": true
+  },
+  "mistralai/Mistral-Large-4-1T-A52B": {
+   "vision": true
+  },
+  "mistralai/codestral-2508": {
+   "vision": false
+  },
+  "mistralai/codestral-2508:batch": {
+   "vision": false
+  },
+  "mistralai/devstral-2512": {
+   "vision": false
+  },
+  "mistralai/ministral-14b-2512": {
+   "vision": true
+  },
+  "mistralai/ministral-3b-2512": {
+   "vision": true
+  },
+  "mistralai/ministral-8b-2512": {
+   "vision": true
+  },
+  "mistralai/ministral-8b-2512:batch": {
+   "vision": true
+  },
+  "mistralai/mistral-large": {
+   "vision": false
+  },
+  "mistralai/mistral-large-2407": {
+   "vision": false
+  },
+  "mistralai/mistral-large-2512": {
+   "vision": true
+  },
+  "mistralai/mistral-large-2512:batch": {
+   "vision": true
+  },
+  "mistralai/mistral-large-4-0": {
+   "vision": true
+  },
+  "mistralai/mistral-medium-3-5": {
+   "vision": true
+  },
+  "mistralai/mistral-medium-3-5:batch": {
+   "vision": true
+  },
+  "mistralai/mistral-nemo": {
+   "vision": false
+  },
+  "mistralai/mistral-saba": {
+   "vision": false
+  },
+  "mistralai/mistral-small-2603": {
+   "vision": true
+  },
+  "mistralai/mistral-small-2603:batch": {
+   "vision": true
+  },
+  "mistralai/mistral-small-3.1-24b-instruct": {
+   "vision": true
+  },
+  "mistralai/mistral-small-3.2-24b-instruct": {
+   "vision": true
+  },
+  "mistralai/mixtral-8x22b-instruct": {
+   "vision": false
+  },
+  "mistralai/voxtral-small-24b-2507": {
+   "vision": false
+  },
+  "mixedbread/toast-1": {
+   "vision": false
+  },
+  "moonshot.kimi-k2-thinking": {
+   "vision": false
+  },
+  "moonshotai.kimi-k2.5": {
+   "vision": true
+  },
+  "moonshotai/Kimi-K2-Instruct": {
+   "vision": false
+  },
+  "moonshotai/Kimi-K2-Instruct-0905": {
+   "vision": false
+  },
+  "moonshotai/Kimi-K2-Thinking": {
+   "vision": false
+  },
+  "moonshotai/Kimi-K2.5": {
+   "vision": true
+  },
+  "moonshotai/Kimi-K2.6": {
+   "vision": true
+  },
+  "moonshotai/Kimi-K2.7-Code": {
+   "vision": true
+  },
+  "moonshotai/Kimi-K3": {
+   "vision": true
+  },
+  "moonshotai/Kimi-K3.1-Pro": {
+   "vision": true
+  },
+  "moonshotai/kimi-k2": {
+   "vision": false
+  },
+  "moonshotai/kimi-k2-0905": {
+   "vision": false
+  },
+  "moonshotai/kimi-k2.5": {
+   "vision": true
+  },
+  "moonshotai/kimi-k2.6": {
+   "vision": true
+  },
+  "moonshotai/kimi-k2.7-code": {
+   "vision": true
+  },
+  "moonshotai/kimi-k2.7-code-highspeed": {
+   "vision": true
+  },
+  "moonshotai/kimi-k3": {
+   "vision": true
+  },
+  "moonshotai/kimi-k3-fast": {
+   "vision": true
+  },
+  "moonshotai/kimi-k3.1-pro": {
+   "vision": true
+  },
+  "moonshotai/kimi-k3.1-pro-highspeed": {
+   "vision": true
+  },
+  "moonshotai/kimi-k3.1-pro:batch": {
+   "vision": true
+  },
+  "moonshotai/kimi-k3:batch": {
+   "vision": true
+  },
+  "motif-technologies/motif-3": {
+   "vision": false
+  },
+  "muse-ember-1.0": {
+   "vision": true
+  },
+  "muse-spark-1.1": {
+   "vision": true
+  },
+  "muse-spark-1.2": {
+   "vision": true
+  },
+  "muse-spark-1.2-contributor": {
+   "vision": true
+  },
+  "muse-spark-1.3": {
+   "vision": true
+  },
+  "muse-spark-1.3-contributor": {
+   "vision": true
+  },
+  "muse-wonder-1.0": {
+   "vision": true
+  },
+  "nemotron-3.5-lightning-free": {
+   "vision": false
+  },
+  "nemotron-3.5-super-vl-free": {
+   "vision": true
+  },
+  "nex-agi/nex-n2.5-pro": {
+   "vision": true
+  },
+  "nex-agi/nex-n2.6": {
+   "vision": true
+  },
+  "nvidia.nemotron-nano-12b-v2": {
+   "vision": true
+  },
+  "nvidia.nemotron-nano-3-30b": {
+   "vision": false
+  },
+  "nvidia.nemotron-nano-9b-v2": {
+   "vision": false
+  },
+  "nvidia.nemotron-super-3-120b": {
+   "vision": false
+  },
+  "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16": {
+   "vision": false
+  },
+  "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8": {
+   "vision": false
+  },
+  "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B": {
+   "vision": false
+  },
+  "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16": {
+   "vision": false
+  },
+  "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": {
+   "vision": false
+  },
+  "nvidia/NVIDIA-Nemotron-3.5-Super-VL": {
+   "vision": true
+  },
+  "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B": {
+   "vision": true
+  },
+  "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16": {
+   "vision": true
+  },
+  "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4": {
+   "vision": true
+  },
+  "nvidia/cosmos-reason2-8b": {
+   "vision": true
+  },
+  "nvidia/nemotron-3-nano-30b-a3b": {
+   "vision": false
+  },
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": {
+   "vision": true
+  },
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+   "vision": true
+  },
+  "nvidia/nemotron-3-super-120b-a12b": {
+   "vision": false
+  },
+  "nvidia/nemotron-3-ultra-550b-a55b": {
+   "vision": false
+  },
+  "nvidia/nemotron-3-ultra-550b-a55b:free": {
+   "vision": false
+  },
+  "nvidia/nemotron-3.5-lightning": {
+   "vision": false
+  },
+  "nvidia/nemotron-3.5-lightning-30b-a3b": {
+   "vision": false
+  },
+  "nvidia/nemotron-3.5-lightning-free": {
+   "vision": false
+  },
+  "nvidia/nemotron-3.5-lightning:free": {
+   "vision": false
+  },
+  "nvidia/nemotron-3.5-super-vl": {
+   "vision": true
+  },
+  "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+   "vision": true
+  },
+  "nvidia/nemotron-3.5-super-vl:free": {
+   "vision": true
+  },
+  "nvidia/nemotron-nano-12b-v2-vl": {
+   "vision": true
+  },
+  "nvidia/nemotron-nano-9b-v2": {
+   "vision": false
+  },
+  "o3": {
+   "vision": true
+  },
+  "o3-mini": {
+   "vision": false
+  },
+  "o3-pro": {
+   "vision": true
+  },
+  "o4-mini": {
+   "vision": true
+  },
+  "openai.gpt-5.4": {
+   "vision": true
+  },
+  "openai.gpt-5.5": {
+   "vision": true
+  },
+  "openai.gpt-5.6-luna": {
+   "vision": true
+  },
+  "openai.gpt-5.6-sol": {
+   "vision": true
+  },
+  "openai.gpt-5.6-terra": {
+   "vision": true
+  },
+  "openai.gpt-6-astra": {
+   "vision": true
+  },
+  "openai.gpt-6-luna": {
+   "vision": true
+  },
+  "openai.gpt-6-sol": {
+   "vision": true
+  },
+  "openai.gpt-6.1-sol": {
+   "vision": true
+  },
+  "openai.gpt-6.1-terra": {
+   "vision": true
+  },
+  "openai.gpt-6.2-astra": {
+   "vision": true
+  },
+  "openai.gpt-6.2-sol": {
+   "vision": true
+  },
+  "openai.gpt-oss-120b": {
+   "vision": false
+  },
+  "openai.gpt-oss-120b-1:0": {
+   "vision": false
+  },
+  "openai.gpt-oss-20b": {
+   "vision": false
+  },
+  "openai.gpt-oss-20b-1:0": {
+   "vision": false
+  },
+  "openai.gpt-oss-safeguard-120b": {
+   "vision": false
+  },
+  "openai.gpt-oss-safeguard-20b": {
+   "vision": false
+  },
+  "openai/gpt-3.5-turbo-0613": {
+   "vision": false
+  },
+  "openai/gpt-3.5-turbo-16k": {
+   "vision": false
+  },
+  "openai/gpt-4": {
+   "vision": false
+  },
+  "openai/gpt-4-turbo:batch": {
+   "vision": true
+  },
+  "openai/gpt-4.1": {
+   "vision": true
+  },
+  "openai/gpt-4.1-batch": {
+   "vision": true
+  },
+  "openai/gpt-4.1-fast": {
+   "vision": true
+  },
+  "openai/gpt-4.1-mini": {
+   "vision": true
+  },
+  "openai/gpt-4.1-mini-batch": {
+   "vision": true
+  },
+  "openai/gpt-4.1-mini-fast": {
+   "vision": true
+  },
+  "openai/gpt-4.1-mini:batch": {
+   "vision": true
+  },
+  "openai/gpt-4.1-nano": {
+   "vision": true
+  },
+  "openai/gpt-4.1-nano:batch": {
+   "vision": true
+  },
+  "openai/gpt-4.1:batch": {
+   "vision": true
+  },
+  "openai/gpt-4o": {
+   "vision": true
+  },
+  "openai/gpt-4o-2024-05-13": {
+   "vision": true
+  },
+  "openai/gpt-4o-2024-08-06": {
+   "vision": true
+  },
+  "openai/gpt-4o-2024-11-20": {
+   "vision": true
+  },
+  "openai/gpt-4o-batch": {
+   "vision": true
+  },
+  "openai/gpt-4o-fast": {
+   "vision": true
+  },
+  "openai/gpt-4o-mini": {
+   "vision": true
+  },
+  "openai/gpt-4o-mini-2024-07-18": {
+   "vision": true
+  },
+  "openai/gpt-4o-mini-batch": {
+   "vision": true
+  },
+  "openai/gpt-4o-mini-fast": {
+   "vision": true
+  },
+  "openai/gpt-4o-mini:batch": {
+   "vision": true
+  },
+  "openai/gpt-4o:batch": {
+   "vision": true
+  },
+  "openai/gpt-5": {
+   "vision": true
+  },
+  "openai/gpt-5-batch": {
+   "vision": true
+  },
+  "openai/gpt-5-codex": {
+   "vision": true
+  },
+  "openai/gpt-5-fast": {
+   "vision": true
+  },
+  "openai/gpt-5-mini": {
+   "vision": true
+  },
+  "openai/gpt-5-mini-batch": {
+   "vision": true
+  },
+  "openai/gpt-5-mini-fast": {
+   "vision": true
+  },
+  "openai/gpt-5-mini:batch": {
+   "vision": true
+  },
+  "openai/gpt-5-nano": {
+   "vision": true
+  },
+  "openai/gpt-5-nano-batch": {
+   "vision": true
+  },
+  "openai/gpt-5-nano:batch": {
+   "vision": true
+  },
+  "openai/gpt-5-pro": {
+   "vision": true
+  },
+  "openai/gpt-5-pro-batch": {
+   "vision": true
+  },
+  "openai/gpt-5-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.1": {
+   "vision": true
+  },
+  "openai/gpt-5.1-codex": {
+   "vision": true
+  },
+  "openai/gpt-5.1-codex-max": {
+   "vision": true
+  },
+  "openai/gpt-5.1-codex-mini": {
+   "vision": true
+  },
+  "openai/gpt-5.1-thinking": {
+   "vision": true
+  },
+  "openai/gpt-5.1-thinking-fast": {
+   "vision": true
+  },
+  "openai/gpt-5.1:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.2": {
+   "vision": true
+  },
+  "openai/gpt-5.2-batch": {
+   "vision": true
+  },
+  "openai/gpt-5.2-chat": {
+   "vision": true
+  },
+  "openai/gpt-5.2-codex": {
+   "vision": true
+  },
+  "openai/gpt-5.2-fast": {
+   "vision": true
+  },
+  "openai/gpt-5.2-pro": {
+   "vision": true
+  },
+  "openai/gpt-5.2-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.2:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.3-codex": {
+   "vision": true
+  },
+  "openai/gpt-5.3-codex-fast": {
+   "vision": true
+  },
+  "openai/gpt-5.4": {
+   "vision": true
+  },
+  "openai/gpt-5.4-batch": {
+   "vision": true
+  },
+  "openai/gpt-5.4-fast": {
+   "vision": true
+  },
+  "openai/gpt-5.4-mini": {
+   "vision": true
+  },
+  "openai/gpt-5.4-mini-batch": {
+   "vision": true
+  },
+  "openai/gpt-5.4-mini-fast": {
+   "vision": true
+  },
+  "openai/gpt-5.4-mini:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.4-nano": {
+   "vision": true
+  },
+  "openai/gpt-5.4-nano-batch": {
+   "vision": true
+  },
+  "openai/gpt-5.4-nano:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.4-pro": {
+   "vision": true
+  },
+  "openai/gpt-5.4-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.4:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.5": {
+   "vision": true
+  },
+  "openai/gpt-5.5-batch": {
+   "vision": true
+  },
+  "openai/gpt-5.5-fast": {
+   "vision": true
+  },
+  "openai/gpt-5.5-pro": {
+   "vision": true
+  },
+  "openai/gpt-5.5-pro-batch": {
+   "vision": true
+  },
+  "openai/gpt-5.5-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.5:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.6-luna": {
+   "vision": true
+  },
+  "openai/gpt-5.6-luna-batch": {
+   "vision": true
+  },
+  "openai/gpt-5.6-luna-fast": {
+   "vision": true
+  },
+  "openai/gpt-5.6-luna-pro": {
+   "vision": true
+  },
+  "openai/gpt-5.6-luna-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.6-luna:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.6-sol": {
+   "vision": true
+  },
+  "openai/gpt-5.6-sol-batch": {
+   "vision": true
+  },
+  "openai/gpt-5.6-sol-fast": {
+   "vision": true
+  },
+  "openai/gpt-5.6-sol-pro": {
+   "vision": true
+  },
+  "openai/gpt-5.6-sol-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.6-sol:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.6-terra": {
+   "vision": true
+  },
+  "openai/gpt-5.6-terra-batch": {
+   "vision": true
+  },
+  "openai/gpt-5.6-terra-fast": {
+   "vision": true
+  },
+  "openai/gpt-5.6-terra-pro": {
+   "vision": true
+  },
+  "openai/gpt-5.6-terra-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-5.6-terra:batch": {
+   "vision": true
+  },
+  "openai/gpt-5:batch": {
+   "vision": true
+  },
+  "openai/gpt-6-astra": {
+   "vision": true
+  },
+  "openai/gpt-6-astra-batch": {
+   "vision": true
+  },
+  "openai/gpt-6-astra-fast": {
+   "vision": true
+  },
+  "openai/gpt-6-astra-pro": {
+   "vision": true
+  },
+  "openai/gpt-6-astra-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-6-astra:batch": {
+   "vision": true
+  },
+  "openai/gpt-6-luna": {
+   "vision": true
+  },
+  "openai/gpt-6-luna-batch": {
+   "vision": true
+  },
+  "openai/gpt-6-luna-fast": {
+   "vision": true
+  },
+  "openai/gpt-6-luna-pro": {
+   "vision": true
+  },
+  "openai/gpt-6-luna-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-6-luna:batch": {
+   "vision": true
+  },
+  "openai/gpt-6-sol": {
+   "vision": true
+  },
+  "openai/gpt-6-sol-batch": {
+   "vision": true
+  },
+  "openai/gpt-6-sol-fast": {
+   "vision": true
+  },
+  "openai/gpt-6-sol-pro": {
+   "vision": true
+  },
+  "openai/gpt-6-sol-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-6-sol:batch": {
+   "vision": true
+  },
+  "openai/gpt-6.1-sol": {
+   "vision": true
+  },
+  "openai/gpt-6.1-sol-batch": {
+   "vision": true
+  },
+  "openai/gpt-6.1-sol-fast": {
+   "vision": true
+  },
+  "openai/gpt-6.1-sol-pro": {
+   "vision": true
+  },
+  "openai/gpt-6.1-sol-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-6.1-sol:batch": {
+   "vision": true
+  },
+  "openai/gpt-6.1-terra": {
+   "vision": true
+  },
+  "openai/gpt-6.1-terra-fast": {
+   "vision": true
+  },
+  "openai/gpt-6.1-terra-pro": {
+   "vision": true
+  },
+  "openai/gpt-6.1-terra-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-6.1-terra:batch": {
+   "vision": true
+  },
+  "openai/gpt-6.2-astra": {
+   "vision": true
+  },
+  "openai/gpt-6.2-astra-fast": {
+   "vision": true
+  },
+  "openai/gpt-6.2-astra-pro": {
+   "vision": true
+  },
+  "openai/gpt-6.2-astra-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-6.2-astra:batch": {
+   "vision": true
+  },
+  "openai/gpt-6.2-sol": {
+   "vision": true
+  },
+  "openai/gpt-6.2-sol-fast": {
+   "vision": true
+  },
+  "openai/gpt-6.2-sol-pro": {
+   "vision": true
+  },
+  "openai/gpt-6.2-sol-pro:batch": {
+   "vision": true
+  },
+  "openai/gpt-6.2-sol:batch": {
+   "vision": true
+  },
+  "openai/gpt-audio": {
+   "vision": false
+  },
+  "openai/gpt-audio-mini": {
+   "vision": false
+  },
+  "openai/gpt-chat-latest": {
+   "vision": true
+  },
+  "openai/gpt-oss-120b": {
+   "vision": false
+  },
+  "openai/gpt-oss-120b:batch": {
+   "vision": false
+  },
+  "openai/gpt-oss-20b": {
+   "vision": false
+  },
+  "openai/gpt-oss-20b:batch": {
+   "vision": false
+  },
+  "openai/gpt-oss-safeguard-120b": {
+   "vision": false
+  },
+  "openai/gpt-oss-safeguard-20b": {
+   "vision": false
+  },
+  "openai/o1": {
+   "vision": true
+  },
+  "openai/o3": {
+   "vision": true
+  },
+  "openai/o3-fast": {
+   "vision": true
+  },
+  "openai/o3-mini": {
+   "vision": false
+  },
+  "openai/o3-mini:batch": {
+   "vision": false
+  },
+  "openai/o3-pro": {
+   "vision": true
+  },
+  "openai/o3:batch": {
+   "vision": true
+  },
+  "openai/o4-mini": {
+   "vision": true
+  },
+  "openai/o4-mini:batch": {
+   "vision": true
+  },
+  "openrouter/auto": {
+   "vision": true
+  },
+  "openrouter/auto-beta": {
+   "vision": true
+  },
+  "openrouter/auto-code": {
+   "vision": true
+  },
+  "openrouter/free": {
+   "vision": true
+  },
+  "openrouter/fusion": {
+   "vision": false
+  },
+  "openrouter/pareto-code": {
+   "vision": false
+  },
+  "paperinstruments/ultramarine-1-flash": {
+   "vision": true
+  },
+  "particle-ai/particle-1": {
+   "vision": true
+  },
+  "particle-ai/particle-1:free": {
+   "vision": true
+  },
+  "particle/particle-1": {
+   "vision": true
+  },
+  "perceptron/perceptron-mk1.5": {
+   "vision": true
+  },
+  "poolside/laguna-xs-2.1": {
+   "vision": false
+  },
+  "precise": {
+   "vision": true
+  },
+  "prism-ml/ternary-bonsai-2-27b": {
+   "vision": true
+  },
+  "prism-ml/ternary-bonsai-2-9b": {
+   "vision": true
+  },
+  "quiverai/arrow-2": {
+   "vision": true
+  },
+  "quiverai/arrow-2-telos": {
+   "vision": true
+  },
+  "qwen-3.8-27b": {
+   "vision": true
+  },
+  "qwen.qwen3-235b-a22b-2507-v1:0": {
+   "vision": false
+  },
+  "qwen.qwen3-32b-v1:0": {
+   "vision": false
+  },
+  "qwen.qwen3-coder-30b-a3b-v1:0": {
+   "vision": false
+  },
+  "qwen.qwen3-coder-480b-a35b-v1:0": {
+   "vision": false
+  },
+  "qwen.qwen3-coder-next": {
+   "vision": false
+  },
+  "qwen.qwen3-next-80b-a3b": {
+   "vision": false
+  },
+  "qwen.qwen3-vl-235b-a22b": {
+   "vision": true
+  },
+  "qwen/qwen-2.5-72b-instruct": {
+   "vision": false
+  },
+  "qwen/qwen-plus": {
+   "vision": false
+  },
+  "qwen/qwen3-14b": {
+   "vision": false
+  },
+  "qwen/qwen3-235b-a22b-2507": {
+   "vision": false
+  },
+  "qwen/qwen3-235b-a22b-thinking-2507": {
+   "vision": false
+  },
+  "qwen/qwen3-30b-a3b": {
+   "vision": false
+  },
+  "qwen/qwen3-30b-a3b-instruct-2507": {
+   "vision": false
+  },
+  "qwen/qwen3-32b": {
+   "vision": false
+  },
+  "qwen/qwen3-coder": {
+   "vision": false
+  },
+  "qwen/qwen3-coder-30b-a3b-instruct": {
+   "vision": false
+  },
+  "qwen/qwen3-coder-flash": {
+   "vision": false
+  },
+  "qwen/qwen3-coder-next": {
+   "vision": false
+  },
+  "qwen/qwen3-next-80b-a3b-instruct": {
+   "vision": false
+  },
+  "qwen/qwen3-vl-235b-a22b-instruct": {
+   "vision": true
+  },
+  "qwen/qwen3-vl-30b-a3b-instruct": {
+   "vision": true
+  },
+  "qwen/qwen3-vl-8b-instruct": {
+   "vision": true
+  },
+  "qwen/qwen3.5-122b-a10b": {
+   "vision": true
+  },
+  "qwen/qwen3.5-27b": {
+   "vision": true
+  },
+  "qwen/qwen3.5-35b-a3b": {
+   "vision": true
+  },
+  "qwen/qwen3.5-397b-a17b": {
+   "vision": true
+  },
+  "qwen/qwen3.5-9b": {
+   "vision": true
+  },
+  "qwen/qwen3.5-flash-02-23": {
+   "vision": true
+  },
+  "qwen/qwen3.5-plus-02-15": {
+   "vision": true
+  },
+  "qwen/qwen3.5-plus-20260420": {
+   "vision": true
+  },
+  "qwen/qwen3.6-27b": {
+   "vision": true
+  },
+  "qwen/qwen3.6-35b-a3b": {
+   "vision": true
+  },
+  "qwen/qwen3.6-flash": {
+   "vision": true
+  },
+  "qwen/qwen3.6-plus": {
+   "vision": true
+  },
+  "qwen/qwen3.7-flash": {
+   "vision": true
+  },
+  "qwen/qwen3.7-max": {
+   "vision": false
+  },
+  "qwen/qwen3.7-plus": {
+   "vision": true
+  },
+  "qwen/qwen3.7-plus:batch": {
+   "vision": true
+  },
+  "qwen/qwen3.8-2.4t-a95b": {
+   "vision": false
+  },
+  "qwen/qwen3.8-27b": {
+   "vision": true
+  },
+  "qwen/qwen3.8-27b:batch": {
+   "vision": true
+  },
+  "qwen/qwen3.8-flash": {
+   "vision": true
+  },
+  "qwen/qwen3.8-max-0902": {
+   "vision": true
+  },
+  "qwen/qwen3.8-max-0902:batch": {
+   "vision": true
+  },
+  "qwen/qwen3.8-max-prime": {
+   "vision": true
+  },
+  "qwen/qwen3.8-omni-flash": {
+   "vision": true
+  },
+  "qwen/qwen4-max": {
+   "vision": true
+  },
+  "qwen3.5-plus": {
+   "vision": true
+  },
+  "qwen3.6-flash": {
+   "vision": true
+  },
+  "qwen3.6-plus": {
+   "vision": true
+  },
+  "qwen3.7-max": {
+   "vision": false
+  },
+  "qwen3.7-plus": {
+   "vision": true
+  },
+  "qwen3.8-flash": {
+   "vision": true
+  },
+  "qwen3.8-max": {
+   "vision": true
+  },
+  "qwen4-max": {
+   "vision": true
+  },
+  "radixark/daisyrose-27b": {
+   "vision": true
+  },
+  "recursive/flint": {
+   "vision": false
+  },
+  "recursive/flint-v1.0": {
+   "vision": false
+  },
+  "recursive/flint-v1.0:free": {
+   "vision": false
+  },
+  "reflection/Beam-1.0": {
+   "vision": false
+  },
+  "reflection/Beam-1.0-501B-A23B": {
+   "vision": false
+  },
+  "reflection/beam": {
+   "vision": false
+  },
+  "reflection/beam-1.0-501b-a23b": {
+   "vision": false
+  },
+  "reflection/beam-free": {
+   "vision": false
+  },
+  "rekaai/reka-edge": {
+   "vision": true
+  },
+  "relace/relace-search": {
+   "vision": false
+  },
+  "ricursive-ai/Ripple-65B-Preview": {
+   "vision": false
+  },
+  "ricursiveai/ripple-65b-preview": {
+   "vision": false
+  },
+  "sakana/fugu-max": {
+   "vision": true
+  },
+  "sakana/fugu-ultra": {
+   "vision": true
+  },
+  "sakana/fugu-ultra-v2": {
+   "vision": true
+  },
+  "sakana/namazu": {
+   "vision": true
+  },
+  "sakana/sakana-namazu": {
+   "vision": true
+  },
+  "seaglass-alpha-free": {
+   "vision": false
+  },
+  "spacexai/grok-4.20-multi-agent": {
+   "vision": true
+  },
+  "spacexai/grok-4.20-multi-agent-batch": {
+   "vision": true
+  },
+  "spacexai/grok-4.20-multi-agent-beta": {
+   "vision": true
+  },
+  "spacexai/grok-4.20-non-reasoning": {
+   "vision": true
+  },
+  "spacexai/grok-4.20-non-reasoning-batch": {
+   "vision": true
+  },
+  "spacexai/grok-4.20-non-reasoning-beta": {
+   "vision": true
+  },
+  "spacexai/grok-4.20-reasoning": {
+   "vision": true
+  },
+  "spacexai/grok-4.20-reasoning-batch": {
+   "vision": true
+  },
+  "spacexai/grok-4.20-reasoning-beta": {
+   "vision": true
+  },
+  "spacexai/grok-4.3": {
+   "vision": true
+  },
+  "spacexai/grok-4.3-batch": {
+   "vision": true
+  },
+  "spacexai/grok-4.5": {
+   "vision": true
+  },
+  "spacexai/grok-4.6": {
+   "vision": true
+  },
+  "spacexai/grok-4.7": {
+   "vision": true
+  },
+  "spacexai/grok-voice-3.0": {
+   "vision": false
+  },
+  "stealth/glyph-cluster": {
+   "vision": false
+  },
+  "step-5-preview": {
+   "vision": true
+  },
+  "stepfun-ai/Step-3.5-Flash": {
+   "vision": false
+  },
+  "stepfun-ai/Step-3.7-Flash": {
+   "vision": true
+  },
+  "stepfun-ai/step-5-preview": {
+   "vision": true
+  },
+  "stepfun/step-3.7-flash": {
+   "vision": true
+  },
+  "stepfun/step-5-preview": {
+   "vision": true
+  },
+  "tencent/Hy3": {
+   "vision": false
+  },
+  "tencent/Hy4": {
+   "vision": true
+  },
+  "tencent/Hy4-flash": {
+   "vision": true
+  },
+  "tencent/Hy4-preview": {
+   "vision": false
+  },
+  "tencent/hy3": {
+   "vision": false
+  },
+  "tencent/hy4": {
+   "vision": true
+  },
+  "tencent/hy4-flash": {
+   "vision": true
+  },
+  "tencent/hy4-preview": {
+   "vision": false
+  },
+  "thinkingmachines/Inkling": {
+   "vision": true
+  },
+  "thinkingmachines/Inkling-2-Mini": {
+   "vision": true
+  },
+  "thinkingmachines/Inkling-2-Small": {
+   "vision": true
+  },
+  "thinkingmachines/Inkling-Small": {
+   "vision": true
+  },
+  "thinkingmachines/inkling": {
+   "vision": true
+  },
+  "thinkingmachines/inkling-2-mini": {
+   "vision": true
+  },
+  "thinkingmachines/inkling-2-small": {
+   "vision": true
+  },
+  "thinkingmachines/inkling-small": {
+   "vision": true
+  },
+  "thinkingmachines/inkling-small:batch": {
+   "vision": true
+  },
+  "tidepool-alpha-free": {
+   "vision": false
+  },
+  "typesafe/jev-router": {
+   "vision": true
+  },
+  "upstage/solar-mini-4-5": {
+   "vision": false
+  },
+  "upstage/solar-mini4": {
+   "vision": false
+  },
+  "upstage/solar-pro-4-contributor": {
+   "vision": false
+  },
+  "upstage/solar-pro4": {
+   "vision": false
+  },
+  "us-gov.openai.gpt-oss-120b-1:0": {
+   "vision": false
+  },
+  "us-gov.openai.gpt-oss-20b-1:0": {
+   "vision": false
+  },
+  "us.amazon.nova-2-lite-v1:0": {
+   "vision": true
+  },
+  "us.amazon.nova-lite-v1:0": {
+   "vision": true
+  },
+  "us.amazon.nova-micro-v1:0": {
+   "vision": false
+  },
+  "us.amazon.nova-pro-v1:0": {
+   "vision": true
+  },
+  "us.anthropic.claude-fable-5": {
+   "vision": true
+  },
+  "us.anthropic.claude-fable-5-1": {
+   "vision": true
+  },
+  "us.anthropic.claude-fable-5-2": {
+   "vision": true
+  },
+  "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
+   "vision": true
+  },
+  "us.anthropic.claude-haiku-5-5": {
+   "vision": true
+  },
+  "us.anthropic.claude-opus-4-1-20250805-v1:0": {
+   "vision": true
+  },
+  "us.anthropic.claude-opus-4-5-20251101-v1:0": {
+   "vision": true
+  },
+  "us.anthropic.claude-opus-4-6-v1": {
+   "vision": true
+  },
+  "us.anthropic.claude-opus-4-7": {
+   "vision": true
+  },
+  "us.anthropic.claude-opus-4-8": {
+   "vision": true
+  },
+  "us.anthropic.claude-opus-5": {
+   "vision": true
+  },
+  "us.anthropic.claude-opus-5-5": {
+   "vision": true
+  },
+  "us.anthropic.claude-sonnet-4-5-20250929-v1:0": {
+   "vision": true
+  },
+  "us.anthropic.claude-sonnet-4-6": {
+   "vision": true
+  },
+  "us.anthropic.claude-sonnet-5": {
+   "vision": true
+  },
+  "us.anthropic.claude-sonnet-5-5": {
+   "vision": true
+  },
+  "us.meta.llama3-1-70b-instruct-v1:0": {
+   "vision": false
+  },
+  "us.meta.llama3-1-8b-instruct-v1:0": {
+   "vision": false
+  },
+  "us.meta.llama3-3-70b-instruct-v1:0": {
+   "vision": false
+  },
+  "us.meta.llama4-maverick-17b-instruct-v1:0": {
+   "vision": true
+  },
+  "us.meta.llama4-scout-17b-instruct-v1:0": {
+   "vision": true
+  },
+  "us.mistral.pixtral-large-2502-v1:0": {
+   "vision": true
+  },
+  "us.moonshotai.kimi-k3": {
+   "vision": true
+  },
+  "us.moonshotai.kimi-k3.1": {
+   "vision": true
+  },
+  "us.openai.gpt-5.6-luna": {
+   "vision": true
+  },
+  "us.openai.gpt-5.6-sol": {
+   "vision": true
+  },
+  "us.openai.gpt-5.6-terra": {
+   "vision": true
+  },
+  "us.openai.gpt-6-astra": {
+   "vision": true
+  },
+  "us.openai.gpt-6-luna": {
+   "vision": true
+  },
+  "us.openai.gpt-6-sol": {
+   "vision": true
+  },
+  "us.openai.gpt-6.1-sol": {
+   "vision": true
+  },
+  "us.openai.gpt-6.1-terra": {
+   "vision": true
+  },
+  "us.openai.gpt-6.2-astra": {
+   "vision": true
+  },
+  "us.openai.gpt-6.2-sol": {
+   "vision": true
+  },
+  "us.writer.palmyra-x4-v1:0": {
+   "vision": false
+  },
+  "us.writer.palmyra-x5-v1:0": {
+   "vision": false
+  },
+  "us.xai.grok-4.6": {
+   "vision": true
+  },
+  "us.xai.grok-4.7": {
+   "vision": true
+  },
+  "us.zai.glm-5.3": {
+   "vision": false
+  },
+  "voxtral-small-2507": {
+   "vision": false
+  },
+  "voxtral-small-latest": {
+   "vision": false
+  },
+  "workers-ai/@cf/daily-co/phonellm-mini-alpha-2": {
+   "vision": false
+  },
+  "workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1017": {
+   "vision": true
+  },
+  "workers-ai/@cf/google/gemma-4-26b-a4b-it": {
+   "vision": true
+  },
+  "workers-ai/@cf/ibm-granite/granite-4.0-h-micro": {
+   "vision": false
+  },
+  "workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast": {
+   "vision": false
+  },
+  "workers-ai/@cf/meta/llama-4-scout-17b-16e-instruct": {
+   "vision": true
+  },
+  "workers-ai/@cf/mistralai/mistral-small-3.1-24b-instruct": {
+   "vision": true
+  },
+  "workers-ai/@cf/openai/gpt-oss-120b": {
+   "vision": false
+  },
+  "workers-ai/@cf/openai/gpt-oss-20b": {
+   "vision": false
+  },
+  "workers-ai/@cf/qwen/qwen3.8-27b": {
+   "vision": true
+  },
+  "workers-ai/@cf/thinkingmachines/inkling-2-small": {
+   "vision": true
+  },
+  "workers-ai/@cf/zai-org/glm-4.7-flash": {
+   "vision": false
+  },
+  "workers-ai/@cf/zai-org/glm-5.3": {
+   "vision": false
+  },
+  "writer.palmyra-x4-v1:0": {
+   "vision": false
+  },
+  "writer.palmyra-x5-v1:0": {
+   "vision": false
+  },
+  "x-ai/grok-4.20": {
+   "vision": true
+  },
+  "x-ai/grok-4.3": {
+   "vision": true
+  },
+  "x-ai/grok-4.3:batch": {
+   "vision": true
+  },
+  "x-ai/grok-4.5": {
+   "vision": true
+  },
+  "x-ai/grok-4.6": {
+   "vision": true
+  },
+  "x-ai/grok-4.6:batch": {
+   "vision": true
+  },
+  "x-ai/grok-4.7": {
+   "vision": true
+  },
+  "x-ai/grok-4.7:batch": {
+   "vision": true
+  },
+  "xai.grok-4.3": {
+   "vision": true
+  },
+  "xai.grok-4.6": {
+   "vision": true
+  },
+  "xiaomi/mimo-v2.6-flash": {
+   "vision": true
+  },
+  "xiaomi/mimo-v2.6-flash-mopd": {
+   "vision": true
+  },
+  "xiaomi/mimo-v2.6-pro": {
+   "vision": true
+  },
+  "xiaomi/mimo-v2.6-pro-ultraspeed": {
+   "vision": true
+  },
+  "z-ai/glm-4.5": {
+   "vision": false
+  },
+  "z-ai/glm-4.5-air": {
+   "vision": false
+  },
+  "z-ai/glm-4.5v": {
+   "vision": true
+  },
+  "z-ai/glm-4.6": {
+   "vision": false
+  },
+  "z-ai/glm-4.6v": {
+   "vision": true
+  },
+  "z-ai/glm-4.7": {
+   "vision": false
+  },
+  "z-ai/glm-4.7-flash": {
+   "vision": false
+  },
+  "z-ai/glm-5": {
+   "vision": false
+  },
+  "z-ai/glm-5-turbo": {
+   "vision": false
+  },
+  "z-ai/glm-5.1": {
+   "vision": false
+  },
+  "z-ai/glm-5.2": {
+   "vision": false
+  },
+  "z-ai/glm-5.2:batch": {
+   "vision": false
+  },
+  "z-ai/glm-5.3": {
+   "vision": false
+  },
+  "z-ai/glm-5.3-flash": {
+   "vision": true
+  },
+  "z-ai/glm-5.3-flash:batch": {
+   "vision": true
+  },
+  "z-ai/glm-5.3-flashx": {
+   "vision": true
+  },
+  "z-ai/glm-5.3-flashx-legal": {
+   "vision": true
+  },
+  "z-ai/glm-5.3-prime": {
+   "vision": false
+  },
+  "z-ai/glm-5.3:batch": {
+   "vision": false
+  },
+  "z-ai/glm-5v-turbo": {
+   "vision": true
+  },
+  "zai-glm-5-2": {
+   "vision": false
+  },
+  "zai-glm-5-3": {
+   "vision": false
+  },
+  "zai-glm-5-3-flash": {
+   "vision": true
+  },
+  "zai-org/GLM-4.5": {
+   "vision": false
+  },
+  "zai-org/GLM-4.5-Air": {
+   "vision": false
+  },
+  "zai-org/GLM-4.5V": {
+   "vision": true
+  },
+  "zai-org/GLM-4.6": {
+   "vision": false
+  },
+  "zai-org/GLM-4.6V": {
+   "vision": true
+  },
+  "zai-org/GLM-4.6V-Flash": {
+   "vision": true
+  },
+  "zai-org/GLM-4.7": {
+   "vision": false
+  },
+  "zai-org/GLM-4.7-Flash": {
+   "vision": false
+  },
+  "zai-org/GLM-5": {
+   "vision": false
+  },
+  "zai-org/GLM-5.1": {
+   "vision": false
+  },
+  "zai-org/GLM-5.2": {
+   "vision": false
+  },
+  "zai-org/GLM-5.2-Fast": {
+   "vision": false
+  },
+  "zai-org/GLM-5.3-Fast": {
+   "vision": true
+  },
+  "zai-org/GLM-5.3-Flash": {
+   "vision": true
+  },
+  "zai.glm-4.7": {
+   "vision": false
+  },
+  "zai.glm-4.7-flash": {
+   "vision": false
+  },
+  "zai.glm-5": {
+   "vision": false
+  },
+  "zai/glm-4.5": {
+   "vision": false
+  },
+  "zai/glm-4.5-air": {
+   "vision": false
+  },
+  "zai/glm-4.5v": {
+   "vision": true
+  },
+  "zai/glm-4.6": {
+   "vision": false
+  },
+  "zai/glm-4.7": {
+   "vision": false
+  },
+  "zai/glm-4.7-flash": {
+   "vision": false
+  },
+  "zai/glm-4.7-flashx": {
+   "vision": false
+  },
+  "zai/glm-5": {
+   "vision": false
+  },
+  "zai/glm-5-turbo": {
+   "vision": false
+  },
+  "zai/glm-5.1": {
+   "vision": false
+  },
+  "zai/glm-5.2": {
+   "vision": false
+  },
+  "zai/glm-5.2-fast": {
+   "vision": false
+  },
+  "zai/glm-5.3": {
+   "vision": false
+  },
+  "zai/glm-5.3-fast": {
+   "vision": false
+  },
+  "zai/glm-5.3-flash": {
+   "vision": true
+  },
+  "zai/glm-5.3-flashx": {
+   "vision": true
+  },
+  "zai/glm-5.3-flashx-legal": {
+   "vision": true
+  },
+  "zai/glm-5v-turbo": {
+   "vision": true
+  },
+  "~anthropic/claude-fable-latest": {
+   "vision": true
+  },
+  "~anthropic/claude-haiku-latest": {
+   "vision": true
+  },
+  "~anthropic/claude-opus-latest": {
+   "vision": true
+  },
+  "~anthropic/claude-sonnet-latest": {
+   "vision": true
+  },
+  "~deepseek/deepseek-flash-latest": {
+   "vision": true
+  },
+  "~deepseek/deepseek-pro-latest": {
+   "vision": false
+  },
+  "~deepseek/deepseek-v4-flash-latest": {
+   "vision": false
+  },
+  "~google/gemini-flash-latest": {
+   "vision": true
+  },
+  "~google/gemini-pro-latest": {
+   "vision": true
+  },
+  "~moonshotai/kimi-latest": {
+   "vision": true
+  },
+  "~openai/gpt-astra-latest": {
+   "vision": true
+  },
+  "~openai/gpt-luna-latest": {
+   "vision": true
+  },
+  "~openai/gpt-mini-latest": {
+   "vision": true
+  },
+  "~openai/gpt-sol-latest": {
+   "vision": true
+  },
+  "~openai/gpt-terra-latest": {
+   "vision": true
+  },
+  "~x-ai/grok-latest": {
+   "vision": true
+  },
+  "~z-ai/glm-flash-latest": {
+   "vision": true
+  },
+  "~z-ai/glm-latest": {
+   "vision": false
+  }
+ }
+}

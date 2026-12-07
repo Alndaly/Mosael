@@ -86,7 +86,7 @@ def test_default_chat_model_uses_its_resolved_profile_catalog_window(monkeypatch
             else []
         ),
     )
-    monkeypatch.setattr(host, "build_system_prompt", lambda *_args: "")
+    monkeypatch.setattr(host, "build_system_prompt", lambda *_args, **_kwargs: "")
     monkeypatch.setattr(host, "tool_definition_tokens", lambda *_args: 0)
 
     context = host.session_context(object(), session)

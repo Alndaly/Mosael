@@ -140,3 +140,28 @@ def test_invalid_desktop_ids_fail_before_the_bridge(monkeypatch, tool: str, argu
     response = client.post(f"/api/agent/tools/{tool}", json={"arguments": arguments})
     assert response.status_code == 200, response.text
     assert "positive integer" in response.json()["error"]
+
+
+def test_desktop_ocr_hands_back_boxes_bound_to_its_capture(monkeypatch) -> None:
+    """OCR 的每行带像素框，并交回那次截图的 capture_id —— 看不见图的模型也能按文字的位置点(ADR 0123)。
+    没有绑定就不交:框没法交给按截图坐标的点击，交出去只会让模型拿它去点。"""
+    lines = [{"text": "搜索", "confidence": 0.9, "x": 343, "y": 279, "width": 87, "height": 30}]
+
+    def fake_host_call(channel: str, payload: dict) -> dict:
+        assert channel == computer_use.DESKTOP_OCR_CHANNEL
+        assert payload == {"windowNumber": 1922}
+        return {"text": "搜索", "lines": lines, "width": 766, "height": 1576, "meta": {"capture_id": "cap-1"}}
+
+    monkeypatch.setattr(computer_use, "_host_call", fake_host_call)
+    assert computer_use.desktop_ocr(1922) == {
+        "window_id": 1922,
+        "capture_id": "cap-1",
+        "width": 766,
+        "height": 1576,
+        "text": "搜索",
+        "lines": lines,
+    }
+
+    monkeypatch.setattr(computer_use, "_host_call", lambda channel, payload: {"text": "x", "lines": []})
+    with pytest.raises(computer_use.ComputerUseError):
+        computer_use.desktop_ocr(1922)
