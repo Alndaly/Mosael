@@ -15,6 +15,8 @@ public struct NotificationDetail: Decodable, Sendable, Equatable {
     /// 通知中心里按它分组:一段对话一组(`chat:<id>`),一个工作区的任务一组。
     public let thread: String
     public let link: NotificationLink?
+    /// 能在通知上直接定的确认卡是哪一张(只有确认卡、而且卡上没有要人拨的开关时才有)。
+    public let decide: NotificationDecision?
 
     /// 按手机的语言挑一份:中文挑 `zh`,其余 `en`(电脑只写这两种)。
     public func text(for languages: [String]) -> Text? {
@@ -74,5 +76,28 @@ extension NotificationLink: Decodable {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown link"))
         }
         self = link
+    }
+}
+
+/// 能在通知上直接批准 / 拒绝的那张确认卡(ADR 0121 拍板 4)。和 `NotificationLink` 一样经 `userInfo` 从扩展交给 App。
+public struct NotificationDecision: Decodable, Sendable, Hashable {
+    public let workspace: String
+    public let card: String
+
+    public init(workspace: String, card: String) {
+        self.workspace = workspace
+        self.card = card
+    }
+
+    static let userInfoKey = "mosael.decide"
+
+    public var userInfo: [String: String] { ["workspace": workspace, "card": card] }
+
+    /// App 收到「按了按钮」时从 `userInfo` 读回来;没有就是 nil。
+    public init?(userInfo: [AnyHashable: Any]) {
+        guard let fields = userInfo[Self.userInfoKey] as? [String: String],
+              let workspace = fields["workspace"], !workspace.isEmpty,
+              let card = fields["card"], !card.isEmpty else { return nil }
+        self.init(workspace: workspace, card: card)
     }
 }

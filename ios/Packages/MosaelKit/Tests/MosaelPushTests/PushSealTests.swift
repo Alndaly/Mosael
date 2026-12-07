@@ -12,6 +12,7 @@ struct PushSealTests {
             let device_private: String
             let seal_key: String
             let sealed: String
+            let detail: NotificationDetail
         }
 
         let cases: [Case]
@@ -32,8 +33,7 @@ struct PushSealTests {
             let key = try Self.key(entry)
             #expect(key.withUnsafeBytes { Data($0) } == Data(base64URL: entry.seal_key))
             let detail = try JSONDecoder().decode(NotificationDetail.self, from: PushSeal.open(entry.sealed, key: key))
-            #expect(detail.text(for: ["zh-Hans-CN"])?.title == "海报配色")
-            #expect(detail.link == .conversation(workspace: "w-1", id: "s-1"))
+            #expect(detail == entry.detail, "拆出来的就是电脑封进去的那一份")
         }
     }
 
@@ -48,6 +48,31 @@ struct PushSealTests {
         #expect(content.threadIdentifier == "chat:s-1")
         #expect(content.userInfo["sealed"] == nil, "密文拆完就不留在通知里")
         #expect(NotificationLink(userInfo: content.userInfo) == .conversation(workspace: "w-1", id: "s-1"))
+    }
+
+    @Test func 改写__能直接定的确认卡换成带按钮的类别__卡带进_userInfo() throws {
+        let entry = try #require(Self.corpus.cases.first { $0.detail.decide != nil })
+        let rewriter = NotificationRewriter(keys: MemorySealKeyStore(try Self.key(entry)), languages: { ["zh-Hans"] })
+        let content = plain(sealed: entry.sealed)
+        content.categoryIdentifier = NotificationCategory.confirmation.rawValue
+        #expect(rewriter.rewrite(content))
+        #expect(content.categoryIdentifier == NotificationCategory.decision.rawValue)
+        #expect(NotificationDecision(userInfo: content.userInfo) == NotificationDecision(workspace: "w-1", card: "c-1"))
+
+        let reply = plain(sealed: Self.corpus.cases[0].sealed)
+        reply.categoryIdentifier = NotificationCategory.reply.rawValue
+        _ = NotificationRewriter(keys: MemorySealKeyStore(try Self.key(Self.corpus.cases[0]))).rewrite(reply)
+        #expect(reply.categoryIdentifier == NotificationCategory.reply.rawValue, "没有 decide 的通知类别不动")
+        #expect(NotificationDecision(userInfo: reply.userInfo) == nil)
+    }
+
+    @Test func 按钮__只有带按钮的类别有__两个都要先解锁() {
+        #expect(NotificationCategory.confirmation.actions.isEmpty, "卡上有开关的那种不给按钮")
+        let actions = NotificationCategory.decision.actions
+        #expect(actions.map(\.identifier) == NotificationVerdict.allCases.map(\.actionIdentifier))
+        #expect(actions.allSatisfy { $0.options.contains(.authenticationRequired) }, "锁屏上谁都按得到:先解锁")
+        #expect(NotificationVerdict(actionIdentifier: "mosael.confirmation.approve") == .approve)
+        #expect(NotificationVerdict(actionIdentifier: UNNotificationDefaultActionIdentifier) == nil, "点通知本身不是批")
     }
 
     @Test func 改写__没钥匙_钥匙不对_没有密文时原样不动__显示明文层() throws {

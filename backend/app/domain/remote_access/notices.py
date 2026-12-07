@@ -3,7 +3,11 @@
 这里写的东西只进密封层(`seal.py`),Cloud 看不见;明文层仍是 `notify.py` 里那几句通用文案。
 每个函数读一次库、回一份「详情」:
 
-    {"v": 1, "text": {"zh": {"title", "subtitle", "body"}, "en": {…}}, "thread": "…", "link": {…} | None}
+    {"v": 1, "text": {"zh": {"title", "subtitle", "body"}, "en": {…}}, "thread": "…", "link": {…} | None,
+     "decide": {"workspace", "card"} | 不带}
+
+`decide` 只有确认卡有:带着它,手机在通知上挂「批准 / 拒绝」两个按钮(ADR 0121 拍板 4)。卡上有开关(`choices`)的不带 ——
+开关要人看着拨，在通知上一按就批等于替人选了默认值;那种卡点开进对话里批。
 
 用户写的内容(对话标题、回复、任务名)两种语言一样,模板句子各写一份,手机按自己的语言挑。
 """
@@ -23,6 +27,7 @@ from mosael_formats.i18n import LOCALES
 from app.core.i18n import render_message, t
 from app.db.models import AgentMessage, AgentSession, Job, ToolConfirmation, Workspace
 from app.domain import cloud_binding
+from app.domain.agent.confirmable.registry import tool_spec
 from app.domain.jobs.catalog import FALLBACK_LABEL_KEY, job_kind
 
 VERSION = 1
@@ -85,7 +90,16 @@ def confirmation_detail(db: Session, card_id: str) -> Detail | None:
                 or t("pushConfirmationBody", locale)}
 
     link = _conversation_link(conversation) if conversation is not None else None
-    return _detail(db, card.workspace_id, text, thread="confirmations", link=link)
+    detail = _detail(db, card.workspace_id, text, thread="confirmations", link=link)
+    if decidable_from_notification(card):
+        detail["decide"] = {"workspace": card.workspace_id, "card": card.id}
+    return detail
+
+
+def decidable_from_notification(card: ToolConfirmation) -> bool:
+    """这张卡能不能在通知上一按就定:还在等、而且卡上没有要人拨的开关(见模块说明)。"""
+    spec = tool_spec(card.tool)
+    return card.status == "pending" and not (spec is not None and spec.choices)
 
 
 def reply_of(db: Session, session_id: str, *, at: datetime) -> Reply | None:

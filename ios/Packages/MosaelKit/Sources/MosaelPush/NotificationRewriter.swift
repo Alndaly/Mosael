@@ -1,7 +1,8 @@
 import Foundation
 import UserNotifications
 
-/// 通知扩展里那一步(ADR 0121 §1):载荷带着给这部手机的密文就拆开,把标题、subtitle、正文、分组、点开去哪儿换上。
+/// 通知扩展里那一步(ADR 0121 §1):载荷带着给这部手机的密文就拆开,把标题、subtitle、正文、分组、点开去哪儿换上;
+/// 能直接定的确认卡再换成带按钮的类别(拍板 4)。
 ///
 /// 拆不开(没钥匙、换了电脑、被改过、版本不认识)就**原样不动** —— 系统显示 Cloud 送来的明文层(任务种类 + 状态),
 /// 不会是空白或半截。
@@ -36,6 +37,11 @@ public struct NotificationRewriter: Sendable {
         var userInfo = content.userInfo
         userInfo[Self.sealedKey] = nil
         if let link = detail.link { userInfo[NotificationLink.userInfoKey] = link.userInfo }
+        //: 能在通知上直接定的卡:换成带「批准 / 拒绝」按钮的那一类(Cloud 看不见卡,这一类只能在这里换)。
+        if let decide = detail.decide {
+            userInfo[NotificationDecision.userInfoKey] = decide.userInfo
+            content.categoryIdentifier = NotificationCategory.decision.rawValue
+        }
         content.userInfo = userInfo
         return true
     }

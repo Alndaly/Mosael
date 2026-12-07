@@ -1,5 +1,6 @@
 import Foundation
 import MosaelAPI
+import MosaelPush
 import Observation
 
 /// 一张等用户拍板的确认卡(智能体要跑一个会改数据 / 花钱 / 动本机的工具)。
@@ -101,6 +102,24 @@ public final class ConfirmationStore {
             await refresh(connection: connection, workspaceID: workspaceID, sessionID: sessionID)
         } catch {
             failure = error.userMessage
+        }
+    }
+}
+
+/// 在通知上按下的「批准 / 拒绝」交给电脑(ADR 0121 拍板 4)。和对话页里按卡上的按钮走同一对接口;
+/// 能在通知上定的卡都没有开关(电脑只给这种卡挂按钮),所以批准时不带 `choices`。
+public enum NotificationDecisions {
+    public static func apply(_ decision: NotificationRouter.Decision, connection: Connection) async throws {
+        switch decision.verdict {
+        case .approve:
+            _ = try await connection.client.approveApiConfirmationsConfirmationIdApprovePost(
+                path: .init(confirmationId: decision.card.card),
+                body: .json(.init(choices: .init(additionalProperties: [:])))
+            ).ok
+        case .reject:
+            _ = try await connection.client.rejectApiConfirmationsConfirmationIdRejectPost(
+                path: .init(confirmationId: decision.card.card)
+            ).ok
         }
     }
 }

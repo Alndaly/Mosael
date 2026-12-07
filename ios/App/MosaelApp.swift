@@ -88,15 +88,21 @@ final class AppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UNUser
     /// 确认卡要人去批,照常弹出来。
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler(notification.request.content.categoryIdentifier == NotificationCategory.confirmation.rawValue
-            ? [.banner, .list, .sound] : [.list])
+        let category = NotificationCategory(rawValue: notification.request.content.categoryIdentifier)
+        completionHandler(category?.isConfirmation == true ? [.banner, .list, .sound] : [.list])
     }
 
     /// 点了通知:通知扩展拆开时放进去的「去哪儿」交给路由(ADR 0121 §4)。拆不开的通知没有它,只是打开 App。
+    /// 按的是确认卡上的「批准 / 拒绝」(拍板 4):这一下也交给路由,App 连上电脑后由 `MainTabs` 去批。
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
-        if let link = NotificationLink(userInfo: response.notification.request.content.userInfo) {
+        let userInfo = response.notification.request.content.userInfo
+        if let link = NotificationLink(userInfo: userInfo) {
             notifications.open(link)
+        }
+        if let verdict = NotificationVerdict(actionIdentifier: response.actionIdentifier),
+           let card = NotificationDecision(userInfo: userInfo) {
+            notifications.decide(card, verdict)
         }
         completionHandler()
     }
@@ -177,6 +183,12 @@ struct CloudTabs: View {
     }
 }
 
+/// `MainTabs` 交「批准 / 拒绝」的时机:按了哪张卡、连上电脑没有,两样变了都再看一眼。
+private struct DecisionTrigger: Equatable {
+    let decision: NotificationRouter.Decision?
+    let connected: Bool
+}
+
 /// 四个分区:创作是中心(移动端 AI 创作 App 的共同形状),对话、素材、我的(含任务)。
 struct MainTabs: View {
     enum Section: Hashable {
@@ -185,6 +197,7 @@ struct MainTabs: View {
 
     @Environment(SessionStore.self) private var session
     @Environment(NotificationRouter.self) private var notifications
+    @Environment(ToastCenter.self) private var toasts
     @State private var section: Section = .create
 
     var body: some View {
@@ -204,6 +217,20 @@ struct MainTabs: View {
                 session.workspace = target
             }
             section = notifications.destination == .chat ? .chat : .create
+        }
+        //: 在确认卡的通知上按了「批准 / 拒绝」(ADR 0121 拍板 4):连上电脑就交过去,结果当场说。
+        //: 冷启动按进来时连接还没好,`id` 里带着「连上没有」,连上那一刻再跑一次。
+        .task(id: DecisionTrigger(decision: notifications.decision, connected: session.connection != nil)) {
+            guard let decision = notifications.decision, let connection = session.connection else { return }
+            defer { notifications.finishDecision() }
+            do {
+                try await NotificationDecisions.apply(decision, connection: connection)
+                toasts.show(decision.verdict == .approve ? String(localized: "已批准") : String(localized: "已拒绝"),
+                            style: .success)
+            } catch {
+                toasts.show(String(format: String(localized: "没能交给电脑:%@", bundle: .main), error.userMessage),
+                            style: .failure)
+            }
         }
         //: 冷启动点进来时工作区列表还没读到:读到了再切一次。
         .onChange(of: session.workspaces) { _, workspaces in

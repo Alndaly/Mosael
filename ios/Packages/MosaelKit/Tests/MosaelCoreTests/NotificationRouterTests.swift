@@ -23,4 +23,13 @@ struct NotificationRouterTests {
         #expect(router.workJob(in: "w-1") == "j-1")
         #expect(router.conversation(in: "w-1") == nil)
     }
+
+    @Test func 通知上按了批准__记下等连上电脑再交__交完清掉() {
+        let router = NotificationRouter()
+        let card = NotificationDecision(workspace: "w-1", card: "c-1")
+        router.decide(card, .approve)
+        #expect(router.decision == .init(card: card, verdict: .approve))
+        router.finishDecision()
+        #expect(router.decision == nil, "结果已经告诉人,不再重放")
+    }
 }

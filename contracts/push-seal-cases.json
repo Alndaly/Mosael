@@ -30,6 +30,40 @@
         }
       },
       "sealed": "yMnKy8zNzs_Q0dLTZFtyflRN7PxR61_3ByB_r4xPe_0-kfytpVqmkuj-4CW9Q756RFrOE-Xi4XXMc6G4AW2CHKKXD-EveKB34sraYlAzl98MSO96mXYEhj5apc8Ddj9l0Ocon4pUNUz_hEVHk_ofFjQ2Kd2d2gTHMJyV1ugMA0vnIg39IGJRwVKUgtKeWHxDVlsj3HCj8SfdODXCDSDRVdCfHy1SaHmVU3GB3DUB--pPmkpgaWZj-wQ0Xp4kGBvzywcKmbgplg9of9bgl2Us2oLUZL-IMnTYfj41Xqn2inQq699Fn2wsSFF3mGZKiIiODRCg6dltxGQ-r0N6ddakGhjgSJAeSdzOLrponOmbw86DMy67jMUSM3lUbzy8Ue1ta2Vo9fV2wU8EZtA-WSuYfY_-ovuCgub5WDYCkhm3VktbeLpLqWb6zUas1EB01CXyChAID5S4JYzUTVuRQqJSEBhWHToWOKZ4PLtG5NFRgMc"
+    },
+    {
+      "host_private": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+      "host_public": "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw",
+      "device_private": "ZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg4Q",
+      "device_public": "VxR2nRFr92Q2rnS8eT0sMK0ZA8WaxSc4BcfiaYtBDDY",
+      "seal_key": "6iduPuxIu0QZx6ybWWa2NVv-k_ZKUlBKOXAJ1ib7LBg",
+      "nonce": "1NXW19jZ2tvc3d7f",
+      "detail": {
+        "v": 1,
+        "text": {
+          "zh": {
+            "title": "整理素材",
+            "subtitle": "Studio-Mac · 默认工作区",
+            "body": "删除 1 个素材(城市夜景.mp4)"
+          },
+          "en": {
+            "title": "整理素材",
+            "subtitle": "Studio-Mac · 默认工作区",
+            "body": "Delete 1 asset (城市夜景.mp4)"
+          }
+        },
+        "thread": "confirmations",
+        "link": {
+          "to": "conversation",
+          "workspace": "w-1",
+          "id": "s-2"
+        },
+        "decide": {
+          "workspace": "w-1",
+          "card": "c-1"
+        }
+      },
+      "sealed": "1NXW19jZ2tvc3d7faBFGbo-YLNiZk9sS6VRcXhAopni9kBkvWbB6gtH-Syxjyqy9Zux1be_XPTfRI8P0B0BCAurjZnZNnvv9YV1JikXALHPR7ImSSQdA5-SiXcIryAlqyXLw-5RR3Fqs3C79JVbBbvDZ1m6ZTbmswY-kc5cYnjiXUaq9ilgnAaI-AiYTBnVESUMAhiJlkMg1uUsBP3Iksu8I_QGTJsJu8edqiJc1saAnyCT2fUCoRaAJJjb9SXZ-af6VzGOTJqNl-n7giT9jaSwV1cIJDmpvqpnf-314oq40fuKtULEUkmOe6oJOGSUHZVEshIkPIc4399lZYPwHlZ_v9HvtYrrRWjplUJ7GWFjzOYdOSzHwX1t2I3THj_I8vJkyu6fh83NgCk4kHI9abjhMxYRnEP8uwPD_yGCI8Nu4wDtt5sw9_oIQRsar8d69Dkxa3UAWLsxj3HtSjigv0KfvxT7ZoinYARW91S5LWz9kr30YNa7vWnAjPR7MEgJa4BEK7gTVYyaP1czVwWmYb4Yfwz8"
     }
   ]
 }
