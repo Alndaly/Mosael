@@ -4,12 +4,12 @@ export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
     zh: [
       "**让智能体操作电脑更靠谱。** 看得见图的模型按型号参考表识别;截图文字带坐标、认中文，看不见图的模型也能照着点;桌面任务只走桌面操作工具。",
       "**被控制时看得清、停得下。** 每块屏幕一圈红边，顶部胶囊写明正在操作和 ⌘⇧Esc 急停。",
-      "**统计实时走，输入框能缩回。** 会话统计在进行中的一轮里实时更新;创作会话的输入框发送后回到原高度。",
+      "**统计实时走，输入框能缩回，竖屏视频不留黑边。** 会话统计在进行中的一轮里实时更新;创作会话的输入框发送后回到原高度;生成的视频卡贴着片子的比例。",
     ],
     en: [
       "**More reliable computer use.** Models that can see images are recognized from a built-in model reference; on-screen text comes with coordinates and Chinese support, so text-only models can click it too; desktop tasks stick to the desktop tools.",
       "**Clear while in control, easy to stop.** A full red border on every screen and a top pill that says Mosael is operating, with ⌘⇧Esc to stop.",
-      "**Live stats, composer that shrinks back.** Session stats update during a running turn; the creation composer returns to its normal height after sending.",
+      "**Live stats, a composer that shrinks back, no black bars on vertical video.** Session stats update during a running turn; the creation composer returns to its normal height after sending; generated video cards fit the clip's aspect ratio.",
     ],
   },
   "v2.16.0": {
