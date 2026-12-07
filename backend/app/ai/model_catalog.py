@@ -6,6 +6,9 @@
 而且同一份清单里混着 Veo、Imagen、向量、语音这些不是对话的模型(见 ai/gemini_models)。把 AI Studio 的 Key
 当 Bearer 发过去,Google 回 401「Expected OAuth 2 access token」—— 目录恒空,探活说「凭据被拒」。
 
+还有一种是**没有**(`NO_CATALOG`):火山方舟的 `/api/v3` 只有生成接口、没有列模型的接口,兼容它的中转也一样。
+去问只会拿到 404,再被界面说成「目录取不到」—— 可这不是故障，是这种协议本来就不列。这类连接的候选只来自内置目录。
+
 为什么单独成模块:这份数据有**两个消费方** —— 设置页的模型选择器,和智能体启动一轮前需要
 知道的 contextWindow / maxTokens。同一个 HTTP 响应各取一次是「同一效果两条链路」的经典形态,
 所以放在这里一处实现、带短 TTL 缓存(一轮对话不该为了拿元数据再打一次网络)。
@@ -107,6 +110,10 @@ _cache: dict[_CacheKey, tuple[float, list[CatalogModel], CatalogProblem | None]]
 _cache_lock = threading.Lock()
 #: 正在后台刷新的键。去重用:同一个端点没必要同时有十个线程去问。
 _refreshing: set[_CacheKey] = set()
+
+
+#: 这家的协议里没有列模型的接口:不问、不缓存、也就没有「取不到」可说(见模块说明)。
+NO_CATALOG = "none"
 
 
 def catalog_headers(protocol: str, api_key: str | None) -> dict[str, str]:
@@ -225,7 +232,7 @@ def fetch_models(
 ) -> list[CatalogModel]:
     """列出该端点的模型。**取不到时返回空列表** —— 调用方自行决定回退。"""
     base = (base_url or "").rstrip("/")
-    if not base:
+    if not base or protocol == NO_CATALOG:
         return []
     key = (base, api_key or "", protocol)
     if use_cache:
@@ -254,7 +261,7 @@ def catalog_problem(base_url: str, api_key: str, *, protocol: str = "openai") ->
     """这个端点上一次取目录**为什么没取到**;取到了、还没取过、或没填地址都是 None。只看缓存,不发请求 ——
     调用方先 `fetch_models` 一次(设置页本来就要),再来问原因。"""
     base = (base_url or "").rstrip("/")
-    if not base:
+    if not base or protocol == NO_CATALOG:
         return None
     with _cache_lock:
         hit = _cache.get((base, api_key or "", protocol))
@@ -286,7 +293,7 @@ def cached_models(
     那里用户正等着结果,阻塞才是对的。
     """
     base = (base_url or "").rstrip("/")
-    if not base:
+    if not base or protocol == NO_CATALOG:
         return []
     key = (base, api_key or "", protocol)
     fresh = _fresh(key)

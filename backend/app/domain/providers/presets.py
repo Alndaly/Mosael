@@ -19,8 +19,9 @@ from typing import Any
 KNOWN_CAPABILITY_IDS = ("chat", "image", "video", "audio", "tts", "podcast")
 KNOWN_AUTH_TYPES = ("oauth", "api_key")
 KNOWN_FIELD_STORAGES = ("api_key", "base_url", "default_model", "extra")
-#: 模型目录怎么问(见 ai/model_catalog):OpenAI 兼容的 `GET /models`,或 Gemini 原生的 `GET /v1beta/models`。
-KNOWN_CATALOG_PROTOCOLS = ("openai", "gemini")
+#: 模型目录怎么问(见 ai/model_catalog):OpenAI 兼容的 `GET /models`、Gemini 原生的 `GET /v1beta/models`,
+#: 或这种协议里根本没有列模型的接口(`none`,例如火山方舟 /api/v3)—— 候选只来自内置目录。
+KNOWN_CATALOG_PROTOCOLS = ("openai", "gemini", "none")
 
 
 @dataclass(frozen=True)
@@ -181,6 +182,10 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
         # 要填两遍,设置页里一个账号占两行。
         "capabilities": "图像生成(Seedream)与视频生成(Seedance)。同一把方舟 Key。",
         "capability_ids": ["image", "video"],
+        # 方舟 /api/v3 只有生成接口，没有 `GET /models`:问了只会 404,探活也会被说成离线。
+        # 目录交给内置表;探活打一次只读的任务列表 —— 这是协议自带的接口，官方方舟与任何兼容它的中转都有。
+        "model_catalog": "none",
+        "health_path": "/contents/generations/tasks?page_num=1&page_size=1",
         "fields": [
             {
                 "key": "api_key",
@@ -191,10 +196,10 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
             },
             {
                 "key": "base_url",
-                "label": "Seedance 2.x Endpoint",
+                "label": "方舟 API Endpoint",
                 "storage": "base_url",
                 "default": "https://ark.cn-beijing.volces.com/api/v3",
-                "hint": "通常保持默认。Seedance 1.x 模型会自动使用 LAS Endpoint。",
+                "hint": "通常保持默认。兼容方舟 /api/v3 协议的中转填它的 …/api/v3 地址，配它自己的 Key。",
             },
             {
                 "key": "default_model",
