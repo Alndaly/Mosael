@@ -33,6 +33,7 @@ from app.ai.providers.adapters.google.omni import OmniVideoAdapter
 from app.ai.providers.adapters.kuaishou.kling.audio import KlingAudioAdapter
 from app.ai.providers.adapters.kuaishou.kling.video import KlingVideoAdapter
 from app.ai.providers.adapters.local.demucs_separation import DemucsSeparationAdapter
+from app.ai.providers.adapters.local.roformer_separation import RoformerSeparationAdapter
 from app.ai.providers.adapters.local.deepfilter_denoise import DeepFilterDenoiseAdapter
 from app.ai.providers.adapters.local.ffmpeg_denoise import FfmpegDenoiseAdapter
 from app.ai.providers.adapters.local.rnnoise_denoise import RnnoiseDenoiseAdapter
@@ -183,7 +184,8 @@ def _index_separation_adapters(adapters: Iterable[SeparationAdapter]) -> dict[st
 
 #: 人声/背景音分离的本机引擎(ADR-0016)。挑哪一家不在这里:它们是能力表 `audio_separation` 的内置提供方,
 #: 和插件连接一起由 domain/audio_capabilities 挑(ADR 0032)。加一个本机引擎就是加一个 Adapter 加一行注册。
-SEPARATION_ADAPTERS = _index_separation_adapters((DemucsSeparationAdapter(),))
+#: **顺序就是默认**:没定过的人自动用第一个(BS-RoFormer,ADR 0122);demucs 留作备选。
+SEPARATION_ADAPTERS = _index_separation_adapters((RoformerSeparationAdapter(), DemucsSeparationAdapter()))
 
 
 def _index_denoise_adapters(adapters: Iterable[DenoiseAdapter]) -> dict[str, DenoiseAdapter]:

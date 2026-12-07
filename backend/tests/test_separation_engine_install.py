@@ -31,6 +31,10 @@ def _clean_store():
     reset()
 
 
+def _row(engine: str) -> dict:
+    return next(row for row in sm.list_status() if row["engine"] == engine)
+
+
 def _says(monkeypatch, *, ready: bool, blame: str = "") -> None:
     """让探测给一个确定的答案,并**当场记进缓存** —— 列状态永远不等后台那次探测。"""
     monkeypatch.setattr(sm, "probe_runtime", lambda engine: (ready, blame))
@@ -43,10 +47,10 @@ def test_没装时是_missing__装上了就是_installed(monkeypatch) -> None:
     """**静息时的事实源是那个 venv 跑不跑得起来**,不是内存里的记录 —— 重启之后内存空了,
     而环境还在,这时状态该是"已安装"而不是"未知"。"""
     _says(monkeypatch, ready=False)
-    assert sm.list_status()[0]["status"] == "missing"
+    assert _row("demucs")["status"] == "missing"
     _says(monkeypatch, ready=True)
-    assert sm.list_status()[0]["status"] == "installed"
-    assert sm.list_status()[0]["runtime_ready"] is True
+    assert _row("demucs")["status"] == "installed"
+    assert _row("demucs")["runtime_ready"] is True
 
 
 def test_解释器在但依赖不全_不算装好(monkeypatch, tmp_path: Path) -> None:
@@ -61,7 +65,7 @@ def test_解释器在但依赖不全_不算装好(monkeypatch, tmp_path: Path) -
     monkeypatch.setattr(sm, "managed_venv_python", lambda engine: python)
     _says(monkeypatch, ready=False, blame="No module named 'numpy'")
 
-    row = sm.list_status()[0]
+    row = _row("demucs")
     assert row["status"] == "missing", "解释器在不等于装好了"
     assert row["message"] == "sepMsg_brokenRuntime", "要说清楚它是坏的,而不是只说「未安装」"
 
@@ -108,7 +112,7 @@ def test_还没测过不是没装(monkeypatch) -> None:
     monkeypatch.setattr(sm, "probe_runtime", lambda engine: (True, ""))
     sm._probes.invalidate()
     monkeypatch.setattr(sm._probes, "probe_in_background", lambda key, probe: None)
-    assert sm.list_status()[0]["runtime_checked"] is False
+    assert _row("demucs")["runtime_checked"] is False
 
 
 def test_装的时候不阻塞请求(monkeypatch) -> None:
@@ -138,20 +142,24 @@ def test_不认识的引擎报_KeyError() -> None:
 
 
 def test_删除运行环境和权重(monkeypatch, tmp_path: Path) -> None:
-    root = tmp_path / "separation"
-    monkeypatch.setattr(sm, "MANAGED_SEPARATION_ROOT", root)
-    monkeypatch.setattr(sm, "TORCH_HOME", root / "torch")
-    python = sm.managed_venv_python("demucs")
-    python.parent.mkdir(parents=True, exist_ok=True)
-    python.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setattr(sm, "MANAGED_SEPARATION_ROOT", tmp_path / "separation")
+    for engine in ("demucs", "roformer"):
+        python = sm.managed_venv_python(engine)
+        python.parent.mkdir(parents=True, exist_ok=True)
+        python.write_text("#!/bin/sh\n", encoding="utf-8")
+        (sm.weights_dir(engine) / "model.bin").parent.mkdir(parents=True, exist_ok=True)
+        (sm.weights_dir(engine) / "model.bin").write_bytes(b"w")
     monkeypatch.setattr(sm, "probe_runtime", lambda engine: (False, ""))
     sm._probes.invalidate()
 
     row = sm.remove("demucs")
 
     assert not sm.managed_venv_dir("demucs").exists()
-    assert not sm.TORCH_HOME.exists()
+    assert not sm.weights_dir("demucs").exists()
     assert row["status"] == "missing"
+    # 权重按引擎分目录:删 demucs 不能带走 roformer 已经下好的模型。
+    assert (sm.weights_dir("roformer") / "model.bin").is_file()
+    assert sm.managed_venv_python("roformer").is_file()
 
 
 def test_正在安装时不许删除(monkeypatch) -> None:
@@ -170,7 +178,7 @@ def test_失败的原因原样留着(monkeypatch) -> None:
 
     monkeypatch.setattr(sm, "ensure_runtime", boom)
     sm._run_install("demucs")
-    row = sm.list_status()[0]
+    row = _row("demucs")
     assert row["status"] == "failed"
     assert "No matching distribution" in row["message"]
 
@@ -186,7 +194,7 @@ def test_装好之后那条记录要清掉(monkeypatch) -> None:
     sm.refresh_runtime_status("demucs")
     sm._run_install("demucs")
     assert sm._store.get("demucs") is None
-    assert sm.list_status()[0]["status"] == "installed"
+    assert _row("demucs")["status"] == "installed"
 
 
 def test_装东西到后端主机上要部署管理员() -> None:
@@ -203,7 +211,6 @@ def test_删除接口会把运行环境从盘上拿走(monkeypatch, tmp_path: Pa
     from tests.util import fresh_client
 
     monkeypatch.setattr(sm, "MANAGED_SEPARATION_ROOT", tmp_path / "separation")
-    monkeypatch.setattr(sm, "TORCH_HOME", tmp_path / "separation" / "torch")
     python = sm.managed_venv_python("demucs")
     python.parent.mkdir(parents=True, exist_ok=True)
     python.write_text("#!/bin/sh\n", encoding="utf-8")

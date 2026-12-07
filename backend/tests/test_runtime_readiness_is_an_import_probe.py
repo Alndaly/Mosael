@@ -67,15 +67,16 @@ def test_分离的探测就是那一处() -> None:
     source = (APP / "ai/runtime/separation_models.py").read_text(encoding="utf-8")
     assert len(_PROBE.findall(source)) == 1, "分离引擎的探测只该有一处(probe_runtime)"
 
-    from app.ai.providers.adapters.local.demucs_separation import DemucsSeparationAdapter
+    from app.ai.providers.registry import SEPARATION_ADAPTERS
 
     adapter_source = Path(
-        str(APP / "ai/providers/adapters/local/demucs_separation.py")
+        str(APP / "ai/providers/adapters/local/local_separation.py")
     ).read_text(encoding="utf-8")
     assert "separation_models.runtime_ready" in adapter_source, (
         "Adapter 要把这个问题转给 separation_models,而不是自己判一遍"
     )
-    assert DemucsSeparationAdapter.engine_id in (spec.id for spec in _specs()), "Adapter 的引擎 id 要在目录里"
+    known = {spec.id for spec in _specs()}
+    assert set(SEPARATION_ADAPTERS) == known, "每个注册的本机 Adapter 都要在引擎目录里,目录里的每家也都要有 Adapter"
 
 
 def _specs():

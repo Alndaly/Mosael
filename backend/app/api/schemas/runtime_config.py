@@ -248,6 +248,10 @@ class SeparationEngineOut(ApiModel):
 
     engine: str
     label: str
+    #: 这一家是什么模型、适合什么(已按读的人的语言翻好)。
+    detail: str
+    #: 装下来大约多大(运行环境 + 权重,已翻好)。
+    size: str
     status: str  # "installed" | "missing" | "installing" | "failed"
     runtime_ready: bool = False
     runtime_checked: bool = False

@@ -59,7 +59,7 @@ class ResolvedAsr:
     """这一次实际用的:哪一家(capability 提供方 id) + 哪一份权重。
 
     `provider_id` 空 = 交给 `capabilities.choose` 按默认挑(和这一版之前完全一致)。
-    `model_id` 空 = 用这个引擎自己的权重(funasr / sherpa-onnx 只有一份;whisperx 读配置里的型号)。
+    `model_id` 空 = 用这个引擎自己的默认档(见 asr_models.entry_for_transcribe)。
     """
 
     provider_id: str
@@ -69,14 +69,6 @@ class ResolvedAsr:
 def model_entry(model_id: str) -> asr_models.ModelEntry | None:
     """模型 id → 目录条目(不认识的回 None:目录会变,库里存的旧 id 不该让整条路炸掉)。"""
     return next((entry for entry in asr_models.CATALOG if entry.id == model_id), None)
-
-
-def whisper_model_size(model_id: str) -> str:
-    """whisperx 的某一档权重对应的型号名(worker 收的 `whisper_model`);不是 whisperx 就是空。"""
-    entry = model_entry(model_id)
-    if entry is None or entry.engine != "whisperx":
-        return ""
-    return str(entry.request.get("whisper_model") or "")
 
 
 def default_model_id(db: Session) -> str:
@@ -180,5 +172,4 @@ __all__ = [
     "model_entry",
     "resolve_asr_model",
     "set_default_model",
-    "whisper_model_size",
 ]

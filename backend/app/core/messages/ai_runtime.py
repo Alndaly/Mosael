@@ -319,9 +319,9 @@ MESSAGES: dict[str, dict[str, str]] = {
     "providerErr_separationTimeout": {"zh": "分离超时", "en": "Separation timed out"},
     "providerErr_separationMissingStems": {"zh": "分离结果里缺少:{stems}", "en": "The separation result is missing: {stems}"},
     "providerErr_separationAudioMissing": {"zh": "找不到要分离的音频:{path}", "en": "Could not find the audio to separate: {path}"},
-    "providerErr_separationNoDemucs": {
-        "zh": "这个运行环境里没有 demucs:{detail}",
-        "en": "demucs is not available in this runtime: {detail}",
+    "providerErr_separationNoEngine": {
+        "zh": "这个运行环境里没有 {engine}:{detail}",
+        "en": "{engine} is not available in this runtime: {detail}",
     },
     "providerErr_separationNoVocals": {
         "zh": "{model} 没有给出人声轨,只有:{stems}",

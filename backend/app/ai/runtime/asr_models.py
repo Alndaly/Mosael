@@ -103,11 +103,12 @@ class SubModel:
 @dataclass(frozen=True)
 class ModelEntry:
     id: str
-    engine: str  # "funasr" | "sherpa-onnx" | "whisperx"
+    engine: str  # ENGINES 里的一个键
     label: str
     detail: str
     sub_models: tuple[SubModel, ...]
-    # extra request params passed to the warmup worker (e.g. whisper_model)
+    #: 交给 worker 的、**这一份权重特有的**请求字段(whisperx 的 `whisper_model`、qwen3-asr 的
+    #: `qwen_model` …)。预热和转写都从这里抄(见 `engine_request`),两边不会对不上。
     request: dict[str, Any]
 
     @property
@@ -116,28 +117,35 @@ class ModelEntry:
         return sum(sub.expected_bytes for sub in self.sub_models)
 
 
-#: 每个引擎的运行依赖。装到托管 venv 里 —— 重的那些(torch 2GB+)落在用户数据目录而不是安装包里。
-#: 和 TTS 那边同一个做法(见 ai/runtime/tts_models.ensure_engine_runtime),理由也同一条:让用户
-#: **不必**去设置里指定 Python 解释器。
-ENGINE_REQUIREMENTS: dict[str, tuple[str, ...]] = {
-    "funasr": ("funasr", "torch", "torchaudio", "modelscope"),
+@dataclass(frozen=True)
+class AsrEngineSpec:
+    """一个转写引擎:托管 venv 里装什么、装完 import 什么来确认跑得起来。
+
+    两件事写在**一起**:装完之后要能 import 的,就是装的那个东西。分成两张按引擎名对齐的表,
+    迟早有人只改其中一张(引擎名 `sherpa-onnx` 和模块名 `sherpa_onnx`、`qwen3-asr` 和
+    `qwen_asr` 都对不上 —— 写错的表现是"环境永远装不上":pip 成功了,import 还是报找不到)。
+    """
+
+    #: 探测时 import 的模块。
+    module: str
+    #: 装进这个引擎自己的托管 venv 的依赖。重的那些(torch 2GB+)落在用户数据目录而不是安装包里 ——
+    #: 和 TTS 那边同一个做法(见 ai/runtime/tts_models.ensure_engine_runtime),让用户**不必**去设置里指定解释器。
+    requirements: tuple[str, ...]
+
+
+ENGINES: dict[str, AsrEngineSpec] = {
+    "funasr": AsrEngineSpec("funasr", ("funasr", "torch", "torchaudio", "modelscope")),
     #: **只有预编译轮子,没有 torch。** 快和轻就是从这儿来的:同一个 SenseVoice 权重,
     #: 跑在 onnxruntime 上而不是 PyTorch 上 —— 依赖从 2GB+ 掉到约 12MB,起进程从"读一遍
     #: torch + 建图"掉到"读一遍 ONNX"。sherpa-onnx 为自己的每个 Python 版本发轮子
     #: (实测 3.10–3.14 都有 macOS arm64 轮子),所以托管 venv 用哪个解释器都装得上。
-    "sherpa-onnx": ("sherpa-onnx",),
-    "whisperx": ("whisperx",),
+    "sherpa-onnx": AsrEngineSpec("sherpa_onnx", ("sherpa-onnx",)),
+    "whisperx": AsrEngineSpec("whisperx", ("whisperx",)),
+    #: 官方 `qwen-asr` 包(transformers 后端)。它钉了 `transformers==4.57.6`,和别的引擎放在一个
+    #: venv 里一定打架 —— 所以和每一家一样,有自己的 venv(ADR 0122)。
+    "qwen3-asr": AsrEngineSpec("qwen_asr", ("qwen-asr",)),
 }
 
-
-def _import_name(engine: str) -> str:
-    """引擎名 → 能 `import` 的那个模块名。
-
-    引擎名同时是 pip 名(连字符合法)和探测时 `import` 的目标(只能是下划线)。funasr 和
-    whisperx 两边写法一致,所以此前不需要这一步;`sherpa-onnx` 是第一个不一致的。
-    探测写错这个名字的表现是"环境永远装不上":pip 装成功了,`import` 还是报 ModuleNotFoundError。
-    """
-    return engine.replace("-", "_")
 
 #: 托管的 ASR 运行环境。和 TTS 那个分开:两边的依赖会打架(不同的 torch 版本),而共用一个
 #: venv 意味着装一边可能弄坏另一边。
@@ -430,7 +438,31 @@ def _whisperx_entry(size: str, label: str, detail: str, expected: int, *, repo: 
     )
 
 
+#: Qwen3-ASR 的强制对齐器:给识别出来的文本配上逐字起止时间(识别器本身只出文本)。
+#: 两档识别权重**共用这一份**,所以删其中一档时不能把它一起删掉(见 `_shared_with_installed`)。
+QWEN3_ALIGNER_REPO = "Qwen/Qwen3-ForcedAligner-0.6B"
+#: HF 的官方源。配的源取不到时最后试它(见 `engine_request`)。
+OFFICIAL_HF_ENDPOINT = "https://huggingface.co"
+_QWEN3_ALIGNER = SubModel(f"models--{QWEN3_ALIGNER_REPO.replace('/', '--')}", QWEN3_ALIGNER_REPO, "hf", 1_841_000_000)
+
+
+def _qwen3_entry(size: str, detail: str, expected: int) -> ModelEntry:
+    """一档 Qwen3-ASR(ADR 0122):自己的识别权重 + 共用的对齐器。体积是 HF 上 safetensors 的实测加分词器等小文件。"""
+    repo = f"Qwen/Qwen3-ASR-{size}"
+    return ModelEntry(
+        id=f"qwen3-asr-{size.lower()}",
+        engine="qwen3-asr",
+        label=f"Qwen3-ASR {size}",
+        detail=detail,
+        sub_models=(SubModel(f"models--{repo.replace('/', '--')}", repo, "hf", expected), _QWEN3_ALIGNER),
+        request={"provider": "qwen3-asr", "action": "warmup", "qwen_model": repo, "aligner_model": QWEN3_ALIGNER_REPO},
+    )
+
+
 CATALOG: tuple[ModelEntry, ...] = (
+    # 排在最前:这是目前精度最高的一档,0.6B 是精度和速度的折中,1.7B 是开源转写里最强的一档。
+    _qwen3_entry("0.6B", "asrDetail_qwen3Asr06", 1_881_000_000),
+    _qwen3_entry("1.7B", "asrDetail_qwen3Asr17", 4_703_000_000),
     _FUNASR_BUNDLE,
     _SHERPA_BUNDLE,
     _whisperx_entry("small", "WhisperX Small", "asrDetail_whisperSmall", 500_000_000),
@@ -777,7 +809,10 @@ def _resolve_python(engine: str) -> str:
     for python in candidate_pythons(engine):
         if not python.is_file():
             continue
-        probe = run_logged([str(python), "-c", f"import {_import_name(engine)}"], capture_output=True, timeout=120, what="转写引擎探测", level=logging.DEBUG)
+        spec = ENGINES.get(engine)
+        if spec is None:
+            break
+        probe = run_logged([str(python), "-c", f"import {spec.module}"], capture_output=True, timeout=120, what="转写引擎探测", level=logging.DEBUG)
         if probe.returncode == 0:
             return str(python)
     raise RuntimeSetupError("runtimeErr_asrPythonMissing", engine=engine)
@@ -816,9 +851,10 @@ def _ensure_engine_runtime_unlocked(engine: str, *, progress_key: str | None = N
         refresh_runtime_status(engine)
         return
     key = progress_key or engine
-    requirements = ENGINE_REQUIREMENTS.get(engine)
-    if not requirements:
+    spec = ENGINES.get(engine)
+    if spec is None:
         raise RuntimeSetupError("runtimeErr_unknownAsrEngine", engine=engine)
+    requirements = spec.requirements
 
     # **装,一律进这个引擎自己的目录。** 共用的那个只在探测里读(见 candidate_pythons)。
     venv_dir = managed_venv_dir(engine)
@@ -932,12 +968,23 @@ def _run_download(model_id: str, scope: abort.AbortScope | None = None) -> None:
         _cancel_pending.discard(model_id)
 
 
+def _shared_with_installed(entry: ModelEntry, sub: SubModel) -> bool:
+    """这个子模型是不是还有**别的已装条目**在用(Qwen3-ASR 两档共用一个对齐器)。
+
+    是的话删这一档时要留着它 —— 否则删掉 0.6B,1.7B 就缺了对齐器,下一次转写才发现。
+    """
+    return any(
+        other.id != entry.id and sub in other.sub_models and _is_installed(other)
+        for other in CATALOG
+    )
+
+
 def _cleanup_cancelled(model_id: str) -> None:
     entry = _BY_ID[model_id]
     with _engine_lock(entry.engine):
         for sub in entry.sub_models:
             found = _find_sub_dir(entry.engine, sub.cache_dir)
-            if found is not None:
+            if found is not None and not _shared_with_installed(entry, sub):
                 shutil.rmtree(found, ignore_errors=True)
         #: 另一个模型还在用同一个引擎的 venv 时不能删它。
         if not _engine_active(entry.engine, exclude=model_id) and not any(
@@ -975,7 +1022,7 @@ def _download_body(model_id: str) -> None:
     stop = abort.current()
     stop.on_abort(proc.kill) if stop is not None else None
     assert proc.stdin is not None
-    proc.stdin.write(json.dumps(entry.request))
+    proc.stdin.write(json.dumps(engine_request(entry, "warmup")))
     proc.stdin.close()
     # The child's stdout/stderr must be drained while we poll. Hub downloads write tqdm
     # progress bars continuously (transcription.py notes this for the transcribe path); once one of
@@ -1023,13 +1070,38 @@ def _download_body(model_id: str) -> None:
 # ---------------------------------------------------------------------------
 # Lazy-transcribe integration: report the first-use download in the job
 # ---------------------------------------------------------------------------
-def entry_for_transcribe(provider: str) -> ModelEntry | None:
-    """The catalog entry a transcribe run will (lazily) download, if missing."""
-    if provider == "funasr":
-        return _FUNASR_BUNDLE
-    if provider == "sherpa-onnx":
-        return _SHERPA_BUNDLE
-    return _BY_ID.get(f"whisperx-{settings.asr_whisper_model}")
+def entry_for_transcribe(engine: str, model_id: str = "") -> ModelEntry | None:
+    """这次转写用目录里的哪一份权重。
+
+    点名的那一份属于这个引擎就用它(`model_id` 由 domain/asr.resolve_asr_model 算出来);否则用这个引擎
+    自己的默认档:whisperx 读配置里的型号,qwen3-asr 用已经装好的第一档(都没装就是最小的那档),
+    funasr / sherpa-onnx 只有一份。
+    """
+    named = _BY_ID.get(model_id)
+    if named is not None and named.engine == engine:
+        return named
+    if engine == "whisperx":
+        return _BY_ID.get(f"whisperx-{settings.asr_whisper_model}")
+    own = [entry for entry in CATALOG if entry.engine == engine]
+    return next((entry for entry in own if _is_installed(entry)), own[0] if own else None)
+
+
+def engine_request(entry: ModelEntry, action: str) -> dict[str, Any]:
+    """交给 worker 的、和这一份权重有关的那部分请求 —— **预热和转写共用这一份**,只差 `action`。
+
+    分成两份写过一次(见 workers/asr._funasr_kwargs 那段):"下载"下的东西和"转写"要用的东西对不上。
+
+    qwen3-asr 的权重由 worker 自己从 HF 取,而模型源是运行时可改的设置,所以在这里现取现填,
+    不写死在目录里:默认源是 hf-mirror 的那部分用户,huggingface.co 往往是不可达的。
+
+    **给的是一个按顺序试的名单**:配的源在前,官方源在后。反过来的情形也是真的 —— 实测(2026-12-07)
+    经代理出去时 hf-mirror 会 308 跳回 huggingface.co,而 huggingface_hub 的元数据请求不跟跨域跳转,
+    报一句「Distant resource does not seem to be on huggingface.co」,一个字节都下不下来。
+    """
+    request = {**entry.request, "action": action}
+    if entry.engine == "qwen3-asr":
+        request["hf_endpoints"] = list(dict.fromkeys((tts_config.get().hf_endpoint, OFFICIAL_HF_ENDPOINT)))
+    return request
 
 
 def measure_fraction(entry: ModelEntry) -> float:
@@ -1077,8 +1149,10 @@ def remove(model_id: str) -> None:
         found = [sub for sub in (_find_sub_dir(entry.engine, one.cache_dir) for one in entry.sub_models) if sub is not None]
         if not found:
             raise RuntimeError("not installed")
-        for path in found:
-            shutil.rmtree(path, ignore_errors=True)
+        for sub in entry.sub_models:
+            path = _find_sub_dir(entry.engine, sub.cache_dir)
+            if path is not None and not _shared_with_installed(entry, sub):
+                shutil.rmtree(path, ignore_errors=True)
         _store.clear(entry.id)
         #: 同引擎还有其他已安装模型时,运行环境还有用;最后一份删掉才清 venv。
         if not any(_is_installed(other) for other in CATALOG if other.engine == entry.engine):

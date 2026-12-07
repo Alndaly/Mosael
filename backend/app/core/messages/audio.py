@@ -265,6 +265,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "缺的是运行环境,不是模型:模型权重已经下好的话不用再下一遍,但还没有 Python 解释器装了 {engine}。部署管理员在「管理 → 引擎 → 转写模型」里点「安装运行环境」,装一次就好。",
         "en": "What's missing is the runtime, not the model: if the weights are already downloaded there's no need to download them again, but no Python interpreter has {engine} installed yet. A deployment admin clicks Install runtime under Admin → Engines → Transcription models — it only needs doing once.",
     },
+    "asrEngine_qwen3Asr": {"zh": "Qwen3-ASR(本机,高精度)", "en": "Qwen3-ASR (on device, high accuracy)"},
     "asrEngine_funasr": {"zh": "FunASR(本机)", "en": "FunASR (on device)"},
     "asrEngine_sherpaOnnx": {"zh": "sherpa-onnx(本机,轻量)", "en": "sherpa-onnx (on device, lightweight)"},
     "asrEngine_whisperx": {"zh": "WhisperX(本机)", "en": "WhisperX (on device)"},
@@ -273,8 +274,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "The runtime for the selected ASR engine {engine} isn't available. A deployment admin installs it first under Admin → Engines → Transcription models.",
     },
     "asrErr_noRuntime": {
-        "zh": "缺的是运行环境,不是模型:模型权重已经下好的话不用再下一遍,但还没有任何 Python 解释器装了 funasr、sherpa-onnx 或 whisperx。部署管理员在「管理 → 引擎 → 转写模型」里点「安装运行环境」,装一次就好。",
-        "en": "What's missing is the runtime, not the model: if the weights are already downloaded there's no need to download them again, but no Python interpreter has funasr, sherpa-onnx or whisperx installed. A deployment admin clicks Install runtime under Admin → Engines → Transcription models — it only needs doing once.",
+        "zh": "缺的是运行环境,不是模型:模型权重已经下好的话不用再下一遍,但还没有任何 Python 解释器装了这个转写引擎(qwen-asr、funasr、sherpa-onnx 或 whisperx)。部署管理员在「管理 → 引擎 → 转写模型」里点「安装运行环境」,装一次就好。",
+        "en": "What's missing is the runtime, not the model: if the weights are already downloaded there's no need to download them again, but no Python interpreter has this transcription engine (qwen-asr, funasr, sherpa-onnx or whisperx) installed. A deployment admin clicks Install runtime under Admin → Engines → Transcription models — it only needs doing once.",
     },
     "asrErr_audioExtractFailed": {"zh": "音频提取失败:{detail}", "en": "Couldn't extract the audio: {detail}"},
     "asrErr_dictationTooLong": {

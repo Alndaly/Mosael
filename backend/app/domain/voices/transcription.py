@@ -3,8 +3,8 @@
 本 Module 负责抽取音轨、挑出这一次用哪一家转写、调用它,并把词级结果装配成 Transcript。
 模型加载与依赖探测属于 ``ai.runtime``;这里不重复实现运行时判断。
 
-转写是一项**宿主能力**(ADR 0032 第三步):本机的 FunASR / sherpa-onnx / WhisperX 是内置提供方
-(`builtin:funasr` / `builtin:sherpa-onnx` / `builtin:whisperx`),认领 `transcription` 的插件连接和它们并列。
+转写是一项**宿主能力**(ADR 0032 第三步):本机的 Qwen3-ASR / FunASR / sherpa-onnx / WhisperX 是内置提供方
+(`builtin:qwen3-asr` / `builtin:funasr` / `builtin:sherpa-onnx` / `builtin:whisperx`),认领 `transcription` 的插件连接和它们并列。
 挑哪一家走能力表那一份挑法(`capabilities.pick`):
 素材库、剪辑页、工作流节点、听写点名的是提供方 id;不点名按这个人的默认,没定默认用第一个装好了运行环境的本机引擎。
 此前引擎只能在部署配置 `asr_provider` 和节点里写死的 `auto / funasr / whisperx` 之间挑,插件插不进来。
@@ -70,15 +70,14 @@ class ASRError(LocalizedError, RuntimeError):
 #: 内置实现的 id 前缀。**同一份字面量在 `capabilities.BUILTIN_PREFIX`**,这里只是取来用 ——
 #: 本模块的 `BUILTIN_PREFIX` 是外部(路由、`__all__`)一直在读的名字,保留它。
 BUILTIN_PREFIX = capabilities.BUILTIN_PREFIX
-#: 本机引擎,按不定默认时的先后排:FunASR(SenseVoice,多语种)在前。
+#: 本机引擎,按不定默认时的先后排(`capabilities.choose` 取第一个跑得起来的)。
 #:
-#: `sherpa-onnx` 排在 funasr 后面、whisperx 前面:它和 funasr 是**同一个模型**
-#: (iic/SenseVoiceSmall 那份权重),只是换了个运行时 —— 两条路摆在一起,差别一眼能看见。
-#: whisperx 是另一族的模型(另一个模型、另一套权衡),排在它们之后。
-#: **没有把它提到 funasr 前面**是有意的:那会改掉"没定过默认的人"下次转写用的是谁,而那是一次
-#: 用户没做过的选择(现有安装里 sherpa-onnx 一律还没装,所以升级本身不会改变任何人的行为)。
-#: 要不要把它做成默认见本次改动的报告 —— 那是产品决定,不是顺手能替用户拍的。
+#: **Qwen3-ASR 排第一**(ADR 0122):目前精度最高的一档。没装它的人行为不变 —— 没有运行环境的引擎
+#: 不会被自动选中;装了它的人,默认就用它。
+#: FunASR(SenseVoice,多语种)其次;`sherpa-onnx` 和它是**同一个模型**(iic/SenseVoiceSmall),
+#: 只是换了个更轻的运行时,两条路摆在一起,差别一眼能看见。whisperx 是另一族的模型,排最后。
 LOCAL_ENGINES = {
+    "qwen3-asr": "asrEngine_qwen3Asr",
     "funasr": "asrEngine_funasr",
     "sherpa-onnx": "asrEngine_sherpaOnnx",
     "whisperx": "asrEngine_whisperx",
@@ -129,7 +128,7 @@ class LocalTranscriber:
 
     def __init__(self, engine: str, model_id: str = "") -> None:
         self.engine_id = engine
-        #: 这次用目录里的哪一份权重(空 = 这家引擎自己的型号:whisperx 读配置,另两家只有一份)。
+        #: 这次用目录里的哪一份权重(空 = 这家引擎自己的默认档,见 asr_models.entry_for_transcribe)。
         #: **有效值由 `domain/asr.resolve_asr_model` 算** —— 这里只负责带着它往下走。
         self.model_id = model_id
         self.name = tr(LOCAL_ENGINES[engine])
@@ -259,23 +258,21 @@ def transcribe_with_engine(
         # Worker protocol keeps the historical key for compatibility; inside this Module the
         # value is an ASR engine id, not a commercial provider connection.
         "provider": engine_id,
-        #: 这次点名/默认的那一份权重(目录 id);空 = 配置里的型号。
-        #: whisperx 才是"有哪一档"的那一家;funasr / sherpa-onnx 各只有一份,传不传都一样。
-        "whisper_model": asr_defaults.whisper_model_size(model_id) or settings.asr_whisper_model,
-        # 空 = 让引擎自己检测(两个引擎都会:WhisperX 自带检测,SenseVoice 收 language="auto")。
-        # 现在 FunASR 只有多语种这一个模型,所以"没说"就是"自动",不再有第二种含义。
+        # 空 = 让引擎自己检测(每个引擎都会:WhisperX 自带检测,SenseVoice 收 language="auto",
+        # Qwen3-ASR 不给语种就自己识别)。
         "language": language or "",
     }
+    #: 这次用目录里的哪一份权重(点名的/默认的,见 domain/asr);引擎有关的字段(whisperx 的型号、
+    #: qwen3-asr 的仓库、sherpa-onnx 的文件清单)一律从那个条目抄,和预热读的是同一份。
+    entry = asr_models.entry_for_transcribe(engine_id, model_id)
+    if entry is not None:
+        if any(sub.pinned for sub in entry.sub_models):
+            # 钉死的权重缺了**在宿主这儿补下**(出站检查在这一层,worker 够不到),再让 worker 去识别。
+            # 进度照同一套盘上字节数报(见 _mirror_model_download_progress 与 asr_models.ensure_pinned_files)。
+            asr_models.ensure_pinned_files(entry)
+        request.update(asr_models.engine_request(entry, "transcribe"))
     if engine_id == "funasr":
         request["funasr_model"] = FUNASR_MODEL
-    elif engine_id == "sherpa-onnx":
-        # 权重缺了**在宿主这儿补下**(出站检查在这一层,worker 够不到),再让 worker 去识别。
-        # 和 funasr / whisperx "首次转写时库自己去下"对应的是同一件事,只是下什么由 pin 说了算;
-        # 进度照同一套盘上字节数报(见 _mirror_model_download_progress 与 asr_models.ensure_pinned_files)。
-        entry = asr_models.entry_for_transcribe(engine_id)
-        if entry is not None:
-            asr_models.ensure_pinned_files(entry)
-        request.update(asr_models.sherpa_request("transcribe"))
     return _invoke_asr_worker(audio_path, python_executable, request)
 
 
@@ -346,7 +343,7 @@ def _mirror_model_download_progress(job_id: str, engine_id: str, model_id: str =
     """
 
     stop = threading.Event()
-    entry = asr_defaults.model_entry(model_id) or asr_models.entry_for_transcribe(engine_id)
+    entry = asr_models.entry_for_transcribe(engine_id, model_id)
     if entry is None or asr_models.is_installed(entry):
         return stop  # nothing to download → leave the job at 0.25 during inference
 

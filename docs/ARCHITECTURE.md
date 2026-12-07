@@ -902,8 +902,11 @@ steering 存在「最后一次取队列之后 settle」的竞态,而 sidecar 是
 原素材一个字节不动。四个入口(工作流节点、智能体工具、素材库、剪辑台右键)只跟领域层说话,
 加一个引擎不改任何入口。
 
-- **分离**([ADR-0016](adr/0016-source-separation-is-a-capability.md)):Demucs 跑在自己的托管 venv
-  里(和转写、克隆的 torch 版本会打架)。**「装没装」的判据是起子进程 `import demucs.api`**,
+- **分离**([ADR-0016](adr/0016-source-separation-is-a-capability.md)、[ADR-0122](adr/0122-local-separation-and-asr-refresh.md)):
+  两家本机引擎 —— 默认的 BS-RoFormer(经 audio-separator,双轨模型直接出人声/伴奏)和备选的 Demucs ——
+  各跑在自己的托管 venv 和自己的 worker(`workers/separation_<引擎>.py`,共用 `separation_protocol`)里
+  (和转写、克隆的 torch 版本会打架),权重按引擎分目录(`separation_models.weights_dir`)。
+  **「装没装」的判据是起子进程 import 引擎真正用的模块**(`demucs.api`、`audio_separator.separator`),
   和转写、克隆同一条(`runtime/separation_models.probe_runtime`,缓存在 `download_state.ProbeCache`
   里,三种答案:跑得起来 / 跑不起来 / 还没测过)。此前这里看的是 `venv/bin/python` 在不在,于是
   pip 装到一半断掉的环境写着「已安装」,而 `ensure_runtime` 看到"已安装"就早返回、永远不去修它 ——

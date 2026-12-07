@@ -20496,6 +20496,10 @@ export interface components {
             engine: string;
             /** Label */
             label: string;
+            /** Detail */
+            detail: string;
+            /** Size */
+            size: string;
             /** Status */
             status: string;
             /**

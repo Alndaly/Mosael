@@ -108,18 +108,18 @@ def test_worker_报的_key_由宿主翻(english) -> None:
 
 
 def test_分离_worker_写在结果文件里的原因按语言翻(english, tmp_path) -> None:
-    from app.ai.providers.adapters.local.demucs_separation import _worker_failure
+    from app.ai.providers.adapters.local.local_separation import worker_failure
 
     result = tmp_path / "result.json"
     result.write_text(json.dumps({"error": {"key": "providerErr_separationOnlyVocals", "params": {"model": "htdemucs"}}}))
     completed = SimpleNamespace(returncode=1, stderr="providerErr_separationOnlyVocals {}", stdout="")
-    assert str(_worker_failure(result, completed)) == (
+    assert str(worker_failure(result, completed)) == (
         "htdemucs produced only the vocal track, with nothing to build the background from"
     )
 
     result.write_text("")
     crashed = SimpleNamespace(returncode=-9, stderr="", stdout="")
-    assert str(_worker_failure(result, crashed)) == "Separation failed (exit code -9)"
+    assert str(worker_failure(result, crashed)) == "Separation failed (exit code -9)"
 
 
 def test_分离_worker_真跑一次_报的是_key(english, tmp_path) -> None:
@@ -127,18 +127,18 @@ def test_分离_worker_真跑一次_报的是_key(english, tmp_path) -> None:
     import subprocess
     import sys
 
-    from app.ai.providers.adapters.local.demucs_separation import _worker_failure
+    from app.ai.providers.adapters.local.local_separation import worker_failure
     from app.ai.runtime import workers
 
     result = tmp_path / "result.json"
     missing = tmp_path / "nope.wav"
     completed = subprocess.run(
-        [sys.executable, str(workers.separation_script()), str(result)],
+        [sys.executable, str(workers.separation_script("demucs")), str(result)],
         input=json.dumps({"audio_path": str(missing), "out_dir": str(tmp_path / "out")}),
         capture_output=True, text=True, timeout=60,
     )
     assert completed.returncode != 0
-    assert str(_worker_failure(result, completed)) == f"Could not find the audio to separate: {missing}"
+    assert str(worker_failure(result, completed)) == f"Could not find the audio to separate: {missing}"
 
 
 def test_智能体没配供应商时说英文(english) -> None:

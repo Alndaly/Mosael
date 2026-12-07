@@ -1,12 +1,12 @@
 """Standalone ASR worker (ported from the predecessor project's pluggable ASR layer).
 
-Runs inside the *ASR interpreter* — a Python that has funasr and/or whisperx
-installed (configured via MOSAEL_ASR_PYTHON, autodetected from a sibling
+Runs inside the *ASR interpreter* — a Python that has one engine (funasr, sherpa-onnx,
+whisperx or qwen-asr) installed (configured via MOSAEL_ASR_PYTHON, autodetected from a sibling
 a sibling checkout in dev). It must not import anything from this app at
 module level besides the standard library, so the host backend can ship it to
 a foreign interpreter.
 
-stdin:  JSON {"audio_path": str, "provider": "funasr"|"whisperx", ...options}
+stdin:  JSON {"audio_path": str, "provider": "qwen3-asr"|"funasr"|"sherpa-onnx"|"whisperx", ...options}
 argv:   [output_json_path] — results are written to a FILE because funasr and
         model downloads print progress bars straight to stdout.
 output: JSON {"language": str, "segments": [
@@ -623,6 +623,177 @@ def warmup_sherpa_onnx(request: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True}
 
 
+# ---------------------------------------------------------------------------
+# Qwen3-ASR(官方 qwen-asr 包,transformers 后端;ADR 0122)
+# ---------------------------------------------------------------------------
+# 识别器只出文本,逐字时间由**强制对齐器**(Qwen3-ForcedAligner-0.6B)给。qwen-asr 自己切块
+# (带对齐时每块最长 3 分钟)并把各块的结果合回去;这里只做两件事:把权重取到本地、把逐字时间
+# 按句切成和别的引擎一样的分段。
+
+#: 契约里的语种代码 → Qwen3-ASR 认的语种名(它的 SUPPORTED_LANGUAGES)。不在表里的交给模型自己识别。
+QWEN_LANGUAGES = {
+    "zh": "Chinese", "en": "English", "yue": "Cantonese", "ar": "Arabic", "de": "German", "fr": "French",
+    "es": "Spanish", "pt": "Portuguese", "id": "Indonesian", "it": "Italian", "ko": "Korean", "ru": "Russian",
+    "th": "Thai", "vi": "Vietnamese", "ja": "Japanese", "tr": "Turkish", "hi": "Hindi", "ms": "Malay",
+    "nl": "Dutch", "sv": "Swedish", "da": "Danish", "fi": "Finnish", "pl": "Polish", "cs": "Czech",
+    "fil": "Filipino", "fa": "Persian", "el": "Greek", "ro": "Romanian", "hu": "Hungarian", "mk": "Macedonian",
+}
+_QWEN_CODES = {name.lower(): code for code, name in QWEN_LANGUAGES.items()}
+
+#: 一句话在这些标点处结束。
+_SENTENCE_END = set("。！？!?;；…")
+#: 两个字之间停顿超过这么久就另起一段(秒)。没有标点的长段落也要能切开,字幕才看得过来。
+_SEGMENT_GAP = 1.0
+
+#: 常驻进程里留着已经加载好的模型:(识别仓库, 对齐仓库) → 模型。一个进程只抱一套权重
+#: (宿主按引擎分池),这里键里带着仓库名,是为了换档时不拿错。
+_QWEN_LOADED: dict[tuple[str, str], Any] = {}
+
+
+def qwen_language(requested: str) -> str | None:
+    """"zh-CN" → "Chinese";认不出的给 None(= 让模型自己识别)。"""
+    code = (requested or "").strip().lower().split("-")[0].split("_")[0]
+    return QWEN_LANGUAGES.get(code)
+
+
+def qwen_language_code(detected: str) -> str:
+    """模型报的语种名("Chinese",分块不同时是 "Chinese,English")→ 第一个的代码。"""
+    first = (detected or "").split(",")[0].strip().lower()
+    return _QWEN_CODES.get(first, "")
+
+
+def qwen_segments(text: str, items: list[Any]) -> list[dict[str, Any]]:
+    """逐字(或逐词)时间 → 分段。
+
+    对齐器给的每一项只有字/词本身,不带标点;标点和空格在识别出来的全文里。所以拿每一项去全文里
+    顺序找,找到之后把紧跟着的标点和空格算进这一段 —— 段的文本取全文里的那一截,标点、英文词间的
+    空格都原样保留。遇到句末标点或长停顿就收一段。
+    """
+    segments: list[dict[str, Any]] = []
+    cursor = 0
+    start_index = 0
+    words: list[dict[str, Any]] = []
+
+    def close(end_index: int) -> None:
+        nonlocal words
+        if words:
+            segments.append({
+                "start": words[0]["start"],
+                "end": words[-1]["end"],
+                "text": text[start_index:end_index].strip(),
+                "words": words,
+            })
+        words = []
+
+    for index, item in enumerate(items):
+        word = str(getattr(item, "text", "") or "")
+        start, end = float(getattr(item, "start_time", 0.0)), float(getattr(item, "end_time", 0.0))
+        if not word.strip():
+            continue
+        found = text.find(word, cursor)
+        if not words:
+            start_index = found if found >= 0 else cursor
+        if found >= 0:
+            cursor = found + len(word)
+        words.append({"word": word, "start": start, "end": max(end, start)})
+        # 紧跟着的标点与空格归这一项所在的段。
+        tail = cursor
+        while tail < len(text) and (text[tail].isspace() or unicodedata.category(text[tail]).startswith("P")):
+            tail += 1
+        ends_sentence = any(ch in _SENTENCE_END for ch in text[cursor:tail]) or (
+            text[cursor:tail].strip() == "." and tail < len(text)
+        )
+        following = items[index + 1] if index + 1 < len(items) else None
+        long_pause = following is not None and float(getattr(following, "start_time", end)) - end > _SEGMENT_GAP
+        cursor = tail
+        if ends_sentence or long_pause:
+            close(cursor)
+    close(len(text))
+    return segments
+
+
+def _qwen_device() -> tuple[str, Any]:
+    """(device_map, dtype)。CUDA 用 bf16;Apple 芯片用 MPS;其余 CPU fp32。"""
+    import torch
+
+    if torch.cuda.is_available():
+        return "cuda:0", torch.bfloat16
+    if torch.backends.mps.is_available():
+        return "mps", torch.float16
+    return "cpu", torch.float32
+
+
+def _qwen_snapshot(repo: str, endpoints: list[str]) -> str:
+    """把一个仓库取齐到本地,返回目录。
+
+    **先联网核对,连不上才用本地那份。** 反过来(先 `local_files_only`)踩过:缓存里只要有这个仓库的
+    任何一个文件(比如别处只取过一个 config.json),它就返回那个快照目录,而权重根本不在里面 ——
+    加载时才报「no file named model.safetensors」。联网那一次在文件都已缓存时只是一个 API 请求,不重下。
+
+    联网按宿主给的名单顺序试(配的模型源在前,官方源在后,见 asr_models.engine_request)。
+    """
+    from huggingface_hub import snapshot_download
+
+    failure: Exception | None = None
+    for endpoint in endpoints or [""]:
+        try:
+            return snapshot_download(repo, endpoint=endpoint or None)
+        except Exception as exc:  # noqa: BLE001 — 换下一个源
+            print(f"qwen3-asr: {repo} from {endpoint or 'default'} failed: {exc}", file=sys.stderr)
+            failure = exc
+    try:
+        # 断网时:之前完整下好的那份照样能用。
+        return snapshot_download(repo, local_files_only=True)
+    except Exception:  # noqa: BLE001 — 本地也没有:交出联网时的那个错误,它才说得清原因
+        assert failure is not None
+        raise failure from None
+
+
+def _qwen_model(request: dict[str, Any]) -> Any:
+    repo = str(request.get("qwen_model") or "")
+    aligner = str(request.get("aligner_model") or "")
+    if not repo or not aligner:
+        raise ValueError("the request carries no qwen_model / aligner_model")
+    key = (repo, aligner)
+    if key in _QWEN_LOADED:
+        return _QWEN_LOADED[key]
+    endpoints = [str(one) for one in request.get("hf_endpoints") or []]
+    model_dir, aligner_dir = _qwen_snapshot(repo, endpoints), _qwen_snapshot(aligner, endpoints)
+    from qwen_asr import Qwen3ASRModel  # heavy (transformers + torch), only in the ASR interpreter
+
+    device, dtype = _qwen_device()
+    model = Qwen3ASRModel.from_pretrained(
+        model_dir,
+        dtype=dtype,
+        device_map=device,
+        max_inference_batch_size=4,
+        # 长音频要更多的 token;qwen-asr 按块推理,这是每块的上限。
+        max_new_tokens=1024,
+        forced_aligner=aligner_dir,
+        forced_aligner_kwargs={"dtype": dtype, "device_map": device},
+    )
+    _QWEN_LOADED.clear()
+    _QWEN_LOADED[key] = model
+    return model
+
+
+def run_qwen3_asr(request: dict[str, Any]) -> dict[str, Any]:
+    model = _qwen_model(request)
+    result = model.transcribe(
+        audio=request["audio_path"],
+        language=qwen_language(str(request.get("language") or "")),
+        return_time_stamps=True,
+    )[0]
+    items = list(getattr(result.time_stamps, "items", None) or [])
+    return {"language": qwen_language_code(result.language), "segments": qwen_segments(result.text or "", items)}
+
+
+def warmup_qwen3_asr(request: dict[str, Any]) -> dict[str, Any]:
+    """把两份权重取到本地并加载一次 —— 和转写走同一个入口(_qwen_model),预热的正是转写要用的。"""
+    _qwen_model(request)
+    return {"ok": True}
+
+
 def _emit(payload: dict[str, Any]) -> None:
     sys.stdout.write(encode_event_line(payload))
     sys.stdout.flush()
@@ -631,11 +802,13 @@ def _emit(payload: dict[str, Any]) -> None:
 #: 引擎 → 干什么。**只有这一份名单**:转写、预热各一张,加引擎时改这里就够,
 #: 不会出现"装上了但分发里没有它"。
 _RUNNERS = {
+    "qwen3-asr": run_qwen3_asr,
     "funasr": run_funasr,
     "sherpa-onnx": run_sherpa_onnx,
     "whisperx": run_whisperx,
 }
 _WARMUPS = {
+    "qwen3-asr": warmup_qwen3_asr,
     "funasr": warmup_funasr,
     "sherpa-onnx": warmup_sherpa_onnx,
     "whisperx": warmup_whisperx,

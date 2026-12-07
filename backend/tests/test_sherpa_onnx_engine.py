@@ -113,7 +113,7 @@ def test_引擎登记在三处而三处是同一件事() -> None:
     """依赖、目录条目、本机引擎名单 —— 少一处,症状分别是"装不上"、"看不到"、"挑不中"。"""
     from app.domain.voices import transcription
 
-    assert "sherpa-onnx" in asr_models.ENGINE_REQUIREMENTS
+    assert "sherpa-onnx" in asr_models.ENGINES
     assert [one.id for one in asr_models.CATALOG if one.engine == "sherpa-onnx"] == ["sherpa-onnx-sensevoice"]
     assert "sherpa-onnx" in transcription.LOCAL_ENGINES
     assert asr_models.entry_for_transcribe("sherpa-onnx").id == "sherpa-onnx-sensevoice"
@@ -122,7 +122,7 @@ def test_引擎登记在三处而三处是同一件事() -> None:
 def test_依赖里没有torch() -> None:
     """**快和轻的全部来源就是这一条。** 同一个权重跑在 onnxruntime 上而不是 PyTorch 上;
     哪天有人"顺手"把 torch 加回来,这一家就只剩一个好听的名字了。"""
-    requirements = " ".join(asr_models.ENGINE_REQUIREMENTS["sherpa-onnx"]).lower()
+    requirements = " ".join(asr_models.ENGINES["sherpa-onnx"].requirements).lower()
     assert "torch" not in requirements, requirements
     assert requirements == "sherpa-onnx"
 
@@ -156,11 +156,11 @@ def test_探测用的是能import的那个名字(monkeypatch: pytest.MonkeyPatch
     assert any(cmd[-1] == "import sherpa_onnx" for cmd in seen), seen
 
 
-def test_不在名单里的引擎照样是原来的写法() -> None:
-    """`_import_name` 不能把 funasr / whisperx 改出别的名字来。"""
-    assert asr_models._import_name("funasr") == "funasr"
-    assert asr_models._import_name("whisperx") == "whisperx"
-    assert asr_models._import_name("sherpa-onnx") == "sherpa_onnx"
+def test_每个引擎探测时import的模块写在它自己那一行() -> None:
+    """引擎名(pip 名)和模块名对不上的不止一家;探测写错的表现是"环境永远装不上"。"""
+    assert {name: spec.module for name, spec in asr_models.ENGINES.items()} == {
+        "funasr": "funasr", "whisperx": "whisperx", "sherpa-onnx": "sherpa_onnx", "qwen3-asr": "qwen_asr",
+    }
 
 
 # ---------------------------------------------------------------------------

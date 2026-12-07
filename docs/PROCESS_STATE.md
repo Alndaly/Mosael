@@ -159,6 +159,9 @@
 - `app/ai/runtime/workers/asr.py:_SHERPA_RECOGNIZER` — sherpa-onnx 建好的识别器(**按语种留最近
   一个**:SenseVoice 的语种是构造参数,换语种要另建一个)。一个约 240MB,所以只留一个 —— 重启后
   第一次转写重建一次(实测约 0.35s),多进程下各建各的、不共享。
+- `app/ai/runtime/workers/asr.py:_QWEN_LOADED` — Qwen3-ASR 加载好的识别器 + 对齐器(ADR 0122),键是
+  (识别仓库, 对齐仓库),**只留最近一套**:换档就先清掉再加载,两套一起留着是几个 GB 的显存/内存。
+  重启后第一次转写重新加载一次(0.6B 在 Apple 芯片上约十几秒),多进程下各载各的。
 - `app/media/render_executor.py:_FILTER_SCRIPT_FLAGS`(本机 ffmpeg 从文件读滤镜图用哪种写法)、
   `app/media/render_executor.py:_HW_SELF_TESTED`(硬件编码小样自检通过过的分辨率与参数)——
   都是"问过 ffmpeg 了"。只记成功的探测,重启后第一次导出再问一遍,多花零点几秒。

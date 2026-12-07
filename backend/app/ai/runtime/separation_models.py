@@ -6,7 +6,7 @@
 
     两边的依赖会打架(不同的 torch 版本),而共用一个 venv 意味着装一边可能弄坏另一边。
 
-demucs 又是一个 torch。塞进转写或克隆那个 venv,代价是把用户已经在用的引擎弄坏,而那种故障
+分离引擎又各带一个 torch。塞进转写或克隆那个 venv,代价是把用户已经在用的引擎弄坏,而那种故障
 出现的地方离原因很远(下次转写报一句 import 错误,没有人会联想到"因为装了分离")。
 
 **"装没装"的判据是 import 得进来,不是解释器在不在。** 这一条是补回来的:此前只看
@@ -16,7 +16,7 @@ demucs 又是一个 torch。塞进转写或克隆那个 venv,代价是把用户�
 两句话都没说谎,只是在回答不同的问题。转写那边为同一件事付过账(见 asr_models.runtime_ready),
 所以这里用同一个判据:起子进程 `import <引擎真正要用的模块>`。
 
-**这个 Module 跑在后端进程里**,只管"环境和权重";真正的分离跑在 `workers/separation.py`,
+**这个 Module 跑在后端进程里**,只管"环境和权重";真正的分离跑在 `workers/separation_<引擎>.py`,
 由这个 venv 的解释器起成子进程 —— 重活出进程,接缝画在进程边界(ADR-0001)。
 """
 
@@ -60,6 +60,11 @@ class SeparationEngineSpec:
     #: 判据要和运行时用的东西一致,否则"探得过、跑不了"照样存在。
     module: str
     requirements: tuple[str, ...]
+    #: 用哪个模型(交给 worker 的 `model`)。
+    model: str
+    #: 权重落在 `MANAGED_SEPARATION_ROOT` 下的哪个子目录。**每个引擎一个**:删一个引擎时
+    #: 连它的权重一起删,不会碰到另一个引擎已经下好的。
+    weights: str
 
 
 #: 引擎 id → 它的 venv 里装什么、探什么。
@@ -67,28 +72,46 @@ class SeparationEngineSpec:
 #: demucs 走 PyPI;torch 不写死版本 —— 钉死会在新 Python 上装不出来,而这一层不需要复现性,
 #: 它需要的是"能跑"。CPU 也能跑,只是慢;有 MPS/CUDA 时 demucs 自己会用。
 ENGINES: dict[str, SeparationEngineSpec] = {
+    #: **排第一 = 没定默认时自动用它**(registry 按这张表的顺序注册内置提供方,见 ADR 0122)。
+    #:
+    #: BS-RoFormer Viperx-1297,经 audio-separator 跑。双轨模型(人声 / 伴奏),人声 SDR 比 htdemucs
+    #: 高出 2–3 dB。`[cpu]` 带上 onnxruntime:audio-separator 在 import 时就要它(MDX 系模型用),
+    #: RoFormer 本身走 torch,有 MPS/CUDA 时自己会用。权重约 640MB,第一次分离时由库自己拉。
+    #:
+    #: **audioread 要自己写上**,和下面 demucs 的 numpy 同一种情形:audio-separator 0.49 在
+    #: `uvr_lib_v5/spec_utils.py` 里 `import audioread`,却没把它列进依赖(以前是 librosa 顺手带进来的,
+    #: librosa 0.11 起不再带)。本机实装时 pip 退 0,import 探测报 `No module named 'audioread'`。
+    "roformer": SeparationEngineSpec(
+        "roformer", "audio_separator.separator", ("audio-separator[cpu]", "audioread"),
+        model="model_bs_roformer_ep_317_sdr_12.9755.ckpt", weights="audio-separator",
+    ),
     #: demucs>=4.0.1 才有 demucs.api(worker 用的是它,不是命令行) —— 钉下限不钉上限。
     #:
     #: **numpy 要自己写上。** demucs 4.1.0 在 `transformer.py` 里 `import numpy`,却没有把它列进
     #: 自己的依赖;而 torch 从 2.13 起也不再拉 numpy 了。两件事一撞,pip 退 0、包一个不少,
     #: `import demucs.api` 照样报 `No module named 'numpy'`。写在这里不是给上游打补丁,是把
     #: "这个 venv 里要有什么才跑得起来"说全 —— 这张表本来就是这个意思,此前它替上游赌了一把。
+    #:
+    #: htdemucs 是四轨模型(人声/鼓/贝斯/其它),约 300MB;「背景」由 worker 把另外三条相加。
+    #: 权重目录叫 `torch`,因为 demucs 经 TORCH_HOME 找它的缓存。
     "demucs": SeparationEngineSpec(
         "demucs", "demucs.api", ("demucs>=4.0.1", "torch", "torchaudio", "numpy"),
+        model="htdemucs", weights="torch",
     ),
 }
 
 #: 托管的分离运行环境。和 asr / tts 的根目录分开,理由见模块说明。
 MANAGED_SEPARATION_ROOT = settings.data_dir / "separation"
 
-#: 权重落在哪。demucs 默认写 `~/.cache/torch/hub/checkpoints`,而那是**用户主目录**里的东西 ——
-#: 应用装的东西要落在应用自己的数据目录,卸载时才有一个地方可以整个删掉。
-#: 这个路径通过 TORCH_HOME 交给 worker。
-TORCH_HOME = MANAGED_SEPARATION_ROOT / "torch"
 
-#: 默认模型。htdemucs 是 demucs v4 的默认包,四分离(人声/鼓/贝斯/其它),约 300MB。
-#: 我们只要人声和"其余全部",后者由 worker 把另外三条相加 —— 见 workers/separation.py。
-DEFAULT_MODEL = "htdemucs"
+
+def weights_dir(engine: str) -> Path:
+    """这个引擎的权重落在哪。
+
+    各家库默认都往**用户主目录**里写(demucs 写 `~/.cache/torch`,audio-separator 写 `/tmp`)。应用装的东西要落在
+    应用自己的数据目录,卸载时才有一个地方可以整个删掉。
+    """
+    return MANAGED_SEPARATION_ROOT / ENGINES[engine].weights
 
 
 #: 安装进度(内存那一半;盘上那个 venv 跑不跑得起来才是静息时的事实源)。
@@ -267,6 +290,8 @@ def _status_dict(engine: str) -> dict[str, Any]:
     row = {
         "engine": engine,
         "label": f"sepEngine_{engine}",
+        "detail": f"sepDetail_{engine}",
+        "size": f"sepSize_{engine}",
         "runtime_ready": ready,
         #: 「还没测过」是第三种答案,不是 false 的一种写法(同转写、克隆那两页)。
         "runtime_checked": checked,
@@ -306,11 +331,9 @@ def _run_install(engine: str) -> None:
 
 
 def remove(engine: str) -> dict[str, Any]:
-    """删掉这个分离引擎的托管 venv 与权重。
+    """删掉这个分离引擎的托管 venv 与它自己的权重。
 
-    权重落在 `TORCH_HOME`(本应用自己的数据目录,见模块说明),但它是**这几个引擎共用**的;
-    还有别的引擎装着时只删这一个的 venv,等最后一个也删掉才清权重 —— 否则删 demucs 会把
-    另一个引擎已经下好的模型一起带走。
+    权重按引擎分目录(见 `weights_dir`),所以删一个引擎不会带走另一个已经下好的模型。
 
     正在安装时拒绝:安装线程还在往这个目录里写,先删掉只会留下一个半截环境,而屏幕上已经
     写着「未安装」。删除是显式动作,等它装完再删。
@@ -318,16 +341,15 @@ def remove(engine: str) -> dict[str, Any]:
     if engine not in ENGINES:
         raise KeyError(engine)
     venv = managed_venv_dir(engine)
+    weights = weights_dir(engine)
     with _install_guard:
         live = _store.get(engine)
         if live is not None and live.status == "installing":
             raise RuntimeSetupError("runtimeErr_alreadyInstalling")
-        if not venv.exists() and not TORCH_HOME.exists():
+        if not venv.exists() and not weights.exists():
             raise RuntimeSetupError("runtimeErr_engineNotInstalled")
         shutil.rmtree(venv, ignore_errors=True)
-        if not any(managed_venv_dir(other).exists() for other in ENGINES if other != engine):
-            #: 驱动目录下只有权重;没有别的引擎在用时可以整块删,下一次分离会重新拉。
-            shutil.rmtree(TORCH_HOME, ignore_errors=True)
+        shutil.rmtree(weights, ignore_errors=True)
         _store.clear(engine)
         clear_runtime_probes()
         refresh_runtime_status(engine)

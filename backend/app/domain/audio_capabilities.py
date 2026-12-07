@@ -81,7 +81,7 @@ SEPARATION = Capability(
     error=SeparationProviderUnavailable,
     none_key="separationErr_noEngine",
     unknown_key="separationErr_unknownEngine",
-    #: demucs 第一次用时由宿主装好(见 separation.separate_asset),所以它总在候选里、不报缺什么。
+    #: 本机引擎第一次用时由宿主装好(见 separation.separate_asset),所以它们总在候选里、不报缺什么。
     builtins=tuple(Builtin(id=f"{BUILTIN_PREFIX}{adapter.engine_id}", name_key=adapter.label_key)
                    for adapter in SEPARATION_ADAPTERS.values()),
     auto_single=False,

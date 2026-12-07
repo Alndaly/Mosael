@@ -10,13 +10,16 @@ from app.domain.permissions import ensure_deployment_admin
 
 router = APIRouter(tags=["separation"])
 
+#: 行里存的是文案 key 的那几栏,在出口按读的人的语言翻。
+_TRANSLATED = ("label", "detail", "size", "message")
+
 
 @router.get("/separation/engines", response_model=list[SeparationEngineOut])
 def list_separation_engines(user: CurrentUser) -> list[dict]:
     """人声/背景音分离引擎,以及它们装没装。"""
     # 领域里存的是 key,**在出口翻译**(见 core/i18n)——领域数据不必知道语言。
     locale = get_current_locale()
-    return [translate_fields(row, ("label", "message"), locale) for row in separation_models.list_status()]
+    return [translate_fields(row, _TRANSLATED, locale) for row in separation_models.list_status()]
 
 
 @router.post("/separation/engines/{engine}/install", response_model=SeparationEngineOut)
@@ -47,4 +50,4 @@ def remove_separation_engine(engine: str, db: DbSession, user: CurrentUser) -> d
         raise HTTPException(status_code=404, detail=tr("routeErr_unknownSeparationEngine")) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return translate_fields(row, ("label", "message"), get_current_locale())
+    return translate_fields(row, _TRANSLATED, get_current_locale())

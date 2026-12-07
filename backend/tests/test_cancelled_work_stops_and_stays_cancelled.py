@@ -373,7 +373,7 @@ def test_cancelling_a_separation_stops_demucs_frees_the_slot_and_registers_nothi
     )
     monkeypatch.setattr(separation_models, "runtime_ready", lambda engine: True)
     monkeypatch.setattr(separation_models, "managed_venv_python", lambda engine: Path(sys.executable))
-    monkeypatch.setattr(workers, "separation_script", lambda: script)
+    monkeypatch.setattr(workers, "separation_script", lambda engine: script)
     # as_audio 要真 ffmpeg;这里只关心分离那一步,原样交出源文件。
     from app.domain.assets import separation as separation_module
 

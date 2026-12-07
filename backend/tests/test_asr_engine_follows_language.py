@@ -56,7 +56,9 @@ def test_the_funasr_model_is_multilingual() -> None:
 def test_language_changes_neither_engine_nor_model(monkeypatch: pytest.MonkeyPatch, language: str) -> None:
     """**语言不再分流**:识别模型本来就支持 50+ 语种,把语言传给它即可,不必换模型、更不必换引擎。"""
     fresh_client()
-    assert _heard(monkeypatch, language) == ("funasr", language)
+    # 都装好时用排第一的本机引擎(Qwen3-ASR,ADR 0122);要钉的是"语言不改变它",不是它是谁。
+    first = next(iter(transcription.LOCAL_ENGINES))
+    assert _heard(monkeypatch, language) == (first, language)
     assert transcription.FUNASR_MODEL == "iic/SenseVoiceSmall"
 
 

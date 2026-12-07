@@ -349,6 +349,17 @@ MESSAGES: dict[str, dict[str, str]] = {
     "wfNode_separate_audio_asset_id": {"zh": "要分离的素材(音频或视频都行)", "en": "The asset to separate (audio or video)"},
     "wfNode_separate_audio_engine": {"zh": "用哪一家分离:本机装好的引擎,或配好的分离插件;留空按你的默认(没定就用本机引擎)。本机引擎由部署管理员在「管理 → 引擎」里装。", "en": "Which provider separates the audio: an on-device engine or a configured separation plugin; empty uses your default (the on-device engine if none). On-device engines are installed by a deployment admin under Admin → Engines."},
     "sepEngine_demucs": {"zh": "Demucs(本机)", "en": "Demucs (local)"},
+    "sepEngine_roformer": {"zh": "BS-RoFormer(本机,推荐)", "en": "BS-RoFormer (local, recommended)"},
+    "sepDetail_roformer": {
+        "zh": "双轨模型,直接分出人声和伴奏;人声更干净、伴奏里残留的说话声更少。没定默认时用它。有独立显卡或 Apple 芯片时快得多,纯 CPU 也能跑。",
+        "en": "A two-stem model that splits voice and accompaniment directly; cleaner vocals with less speech left in the background. Used when you haven't picked a default. Much faster with a discrete GPU or Apple silicon, and usable on CPU alone.",
+    },
+    "sepSize_roformer": {"zh": "约 3 GB", "en": "~3 GB"},
+    "sepDetail_demucs": {
+        "zh": "四分离模型,人声之外的三条合成背景音。作为备选保留;有独立显卡时快得多,纯 CPU 也能跑,只是慢。",
+        "en": "A four-stem model; everything except the voice is summed back into the background. Kept as an alternative. Much faster with a discrete GPU, and usable on CPU alone.",
+    },
+    "sepSize_demucs": {"zh": "约 2-3 GB", "en": "~2-3 GB"},
     "sepMsg_brokenRuntime": {
         # 解释器在、依赖却不全的那种(pip 装到一半断了)。不说"未安装" —— 用户明明记得装过。
         "zh": "运行环境不完整(依赖没装齐),点「安装」补上",

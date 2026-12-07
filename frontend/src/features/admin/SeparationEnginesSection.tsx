@@ -55,8 +55,9 @@ export function SeparationEnginesSection() {
 
   return (
     <AdminSection id="engine-separation" title={t("separationTitle")} description={t("separationDesc")}>
-      {/* 这一节只有一种引擎(数据说的:分离目录里就 demucs 一份),所以没有默认可设 —— 说清,
-          而不是等用户找那个不存在的选择。位置和别处的默认一样:说明之后、列表之前。 */}
+      {/* 只有一种引擎时没有默认可设 —— 说清,而不是等用户找那个不存在的选择(数据说了算:
+          现在目录里有 BS-RoFormer 和 Demucs 两家,这一行就不出现;用哪一家由每个人在
+          「能力提供方」里定,没定用排第一的)。位置和别处的默认一样:说明之后、列表之前。 */}
       <AdminOnlyOneNote optionCount={engines.data?.length} />
       <div className={ADMIN_CARD}>
         {engines.data?.map((engine) => (
@@ -98,9 +99,9 @@ function EngineRow({
   return (
     <AdminRow
       label={engine.label}
-      // 「约」不是客套:装下来的实际大小取决于这台机器要哪个 torch 轮子。
-      meta={[t("separationSize")]}
-      description={t("separationEngineDetail")}
+      // 「约」不是客套:装下来的实际大小取决于这台机器要哪个 torch 轮子。说明和体积是每家自己的,由后端按语言翻好。
+      meta={[engine.size]}
+      description={engine.detail}
       notes={
         <>
           {/* 「还没测过」和「测过了、跑不起来」是两回事 —— 探一次要起子进程 import torch,

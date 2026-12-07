@@ -52094,6 +52094,14 @@
             "type": "string",
             "title": "Label"
           },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "size": {
+            "type": "string",
+            "title": "Size"
+          },
           "status": {
             "type": "string",
             "title": "Status"
@@ -52118,6 +52126,8 @@
         "required": [
           "engine",
           "label",
+          "detail",
+          "size",
           "status"
         ],
         "title": "SeparationEngineOut",

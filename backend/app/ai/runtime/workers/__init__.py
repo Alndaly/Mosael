@@ -36,6 +36,7 @@ def asr_script() -> Path:
     return _HERE / "asr.py"
 
 
-def separation_script() -> Path:
-    """人声/背景音分离 worker。由分离引擎自己那个 venv 的解释器跑。"""
-    return _HERE / "separation.py"
+def separation_script(engine: str) -> Path:
+    """某个分离引擎的 worker(`separation_<引擎>.py`)。由那个引擎自己的 venv 的解释器跑;
+    输入输出约定见 `separation_protocol`。"""
+    return _HERE / f"separation_{engine}.py"

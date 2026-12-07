@@ -709,6 +709,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "与 FunASR 同一个 SenseVoice 模型,换成 ONNX 运行时:不装 torch,权重约 230 MB(对 900 MB),装一次几秒、启动快得多。含 VAD 断句与标点,支持 50+ 种语言;不含说话人分离(要按人分开请选 FunASR)。",
         "en": "The same SenseVoice model as FunASR on an ONNX runtime: no torch, ~230 MB of weights instead of ~900 MB, a few seconds to install and a much faster start. Includes VAD segmentation and punctuation across 50+ languages; it does not do speaker diarisation (choose FunASR if you need to tell speakers apart).",
     },
+    "asrDetail_qwen3Asr06": {
+        "zh": "Qwen3-ASR 的轻档:30 种语言加 22 种中文方言,精度明显高于 SenseVoice,速度和精度折中。附带强制对齐器出逐字时间戳(两档共用)。有独立显卡或 Apple 芯片时快得多。",
+        "en": "The lighter Qwen3-ASR: 30 languages plus 22 Chinese dialects, clearly more accurate than SenseVoice, balancing speed and accuracy. Ships with a forced aligner for word timestamps (shared by both sizes). Much faster with a discrete GPU or Apple silicon.",
+    },
+    "asrDetail_qwen3Asr17": {
+        "zh": "目前开源转写里精度最高的一档,嘈杂环境、口音、专有名词都更稳;占用最大,纯 CPU 会很慢。附带强制对齐器出逐字时间戳。",
+        "en": "The most accurate open-source transcription model today, steadier on noise, accents and proper nouns; the largest footprint and slow on CPU alone. Ships with a forced aligner for word timestamps.",
+    },
     "asrDetail_whisperSmall": {"zh": "多语种,自动检测语言;速度与精度均衡", "en": "Multilingual with automatic language detection; balanced speed and accuracy"},
     "asrDetail_whisperMedium": {"zh": "多语种,精度更高、更慢", "en": "Multilingual; more accurate, slower"},
     "asrDetail_whisperTurbo": {"zh": "接近 Large v3 的精度，快好几倍;小语种稍弱", "en": "Close to Large v3 accuracy, several times faster; weaker on low-resource languages"},

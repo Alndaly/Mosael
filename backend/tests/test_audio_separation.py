@@ -69,7 +69,8 @@ class Test能力可用性是问出来的:
 
         with SessionLocal() as db:
             picked = capabilities.pick(db, None, SEPARATION, None)
-            assert picked.builtin and picked.id == "builtin:demucs"
+            # 没定默认时用排第一的本机引擎:BS-RoFormer(ADR 0122);demucs 仍可点名。
+            assert picked.builtin and picked.id == "builtin:roformer"
             assert capabilities.pick(db, None, SEPARATION, "builtin:demucs").id == "builtin:demucs"
 
     def test_available_真的去问引擎(self, monkeypatch) -> None:
@@ -171,8 +172,19 @@ class Test契约不认识任何一个引擎:
         而单测里它从来不被 import,所以炸不出来。用户看到的是"转半天然后一句看不懂的报错"。"""
         from pathlib import Path as _Path
 
-        text = _Path("app/ai/runtime/workers/separation.py").read_text(encoding="utf-8")
-        assert "import app." not in text and "from app." not in text
+        workers = sorted(_Path("app/ai/runtime/workers").glob("separation_*.py"))
+        assert len(workers) >= 3, workers  # 协议 + 每个引擎一个
+        for path in workers:
+            text = path.read_text(encoding="utf-8")
+            assert "import app." not in text and "from app." not in text, path.name
+
+    def test_每个本机引擎都有自己的_worker(self) -> None:
+        """引擎目录里登记的每一家,`workers.separation_script(engine)` 都得指向一个真文件 ——
+        否则装好了环境,第一次分离才报找不到脚本。"""
+        from app.ai.runtime import separation_models, workers
+
+        for engine in separation_models.ENGINES:
+            assert workers.separation_script(engine).is_file(), engine
 
 
 class Test配音流程忠实执行用户选择:

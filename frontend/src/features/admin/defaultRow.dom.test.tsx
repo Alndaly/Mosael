@@ -49,7 +49,7 @@ const ttsEngine = (over: Record<string, unknown> = {}) => ({
 });
 
 const separationEngine = (over: Record<string, unknown> = {}) => ({
-  engine: "demucs", label: "Demucs", status: "installed", runtime_checked: true, message: "",
+  engine: "demucs", label: "Demucs", detail: "四分离模型", size: "约 2-3 GB", status: "installed", runtime_checked: true, message: "",
   ...over,
 });
 
