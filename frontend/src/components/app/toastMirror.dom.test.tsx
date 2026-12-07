@@ -28,6 +28,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { installAppChromeGuards } from "@/components/ui/appChrome";
 import { resetNativeViewAside, settleNativeViewAside, stepNativeViewAside } from "@/components/ui/nativeViewAside";
 import { resetNativeViewForTests } from "@/lib/nativeView";
+import { installToasterTimers } from "@/test/toaster";
 
 type Pointer = { type: "move" | "up" | "leave"; x: number; y: number };
 
@@ -59,6 +60,9 @@ function desktop() {
 const frame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 const host = () => document.querySelector<HTMLElement>("[data-app-toaster]")!;
 
+//: sonner 卸载时不清的那个计时器走假时钟、收尾整批丢掉(见 test/toaster)
+installToasterTimers();
+
 beforeAll(() => {
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as never;
 });
@@ -69,10 +73,6 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  act(() => void toast.dismiss());
-  //: 等提示条真的卸载再拆环境。sonner 的自动关闭定时器挂在 toast 的 effect 上；只 dismiss 就 cleanup，
-  //: 定时器可能在 jsdom 已经拆掉之后才触发，Vitest 会把它记成 `window is not defined` 的 unhandled error。
-  await waitFor(() => expect(document.querySelector("[data-sonner-toast]")).toBeNull(), { timeout: 2000 });
   cleanup();
   await settleNativeViewAside();
   resetNativeViewAside();
