@@ -23,7 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
 from app.ai import gemini_models, model_catalog
-from app.ai.model_catalog import CatalogModel, fetch_models
+from app.ai.model_catalog import CatalogModel, CatalogProblem, fetch_models
 from app.core.i18n import tr
 from app.db.models import GenerationCapabilityDeclaration, ProviderModel, ProviderProfile
 from app.domain.generation_catalog import GENERATION_KINDS, builtin_models_for
@@ -525,6 +525,16 @@ def catalog(connection: ResolvedConnection) -> list[CatalogModel]:
             )
         )
     return models
+
+
+def catalog_problem(connection: ResolvedConnection) -> CatalogProblem | None:
+    """这条连接的目录**为什么没取到**(见 ai/model_catalog.CatalogProblem);取到了、或这条连接的目录不靠现打 /models
+    (订阅登录带回来的那种)都是 None。只看上一次取的结果,调用方先走过 `catalog` 一次。"""
+    if connection.auth_type == "oauth":
+        return None
+    return model_catalog.catalog_problem(
+        connection.base_url or "", connection.api_key or "", protocol=catalog_protocol(connection.vendor)
+    )
 
 
 def catalog_entry(connection: ResolvedConnection, model_id: str) -> CatalogModel | None:

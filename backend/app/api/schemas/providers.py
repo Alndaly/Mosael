@@ -7,6 +7,19 @@ from pydantic import Field, field_validator
 from app.api.schemas.base import ApiModel, OrmModel
 from app.api.schemas.plugins import EntryGroupOut
 
+class ProviderCatalogStatusOut(ApiModel):
+    """一条连接的模型目录取没取到。`problem` 为空就是取到了(或这条连接不靠现取目录)。
+
+    添加模型的下拉只剩几项时,用户要知道是**目录没取到**(密钥被拒、地址不对……),而不是端点只有这几个模型。
+    """
+
+    problem: str | None = None
+    #: 端点回的 HTTP 状态码(只有 401 / 403 / 404 / 其余非 2xx 时有)。
+    status: int | None = None
+    #: 按读的人的语言写好的一句话,直接摆在下拉上面。
+    message: str | None = None
+
+
 class ProviderModelOut(ApiModel):
     """一条连接下的一个模型 —— **已配置的行与供应商目录合并后的样子**。
 

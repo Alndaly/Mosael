@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Response
 
 from app.core.i18n import tr
 from app.api.deps import CurrentUser, DbSession
-from app.api.schemas import ProviderModelOut, ProviderModelUpdate
+from app.api.schemas import ProviderCatalogStatusOut, ProviderModelOut, ProviderModelUpdate
 from app.domain.providers import (
     model_limits,
     credentials as provider_credentials,
@@ -199,6 +199,28 @@ def list_provider_models(profile_id: str, db: DbSession, user: CurrentUser) -> l
                 )
             )
     return rows
+
+
+@router.get("/settings/providers/{profile_id}/catalog-status", response_model=ProviderCatalogStatusOut)
+def provider_catalog_status(profile_id: str, db: DbSession, user: CurrentUser) -> ProviderCatalogStatusOut:
+    """这条连接的模型目录取没取到、为什么没取到。
+
+    目录取不到时 `list_provider_models` 照旧只回模型行和内置目录 —— 它不该因为端点不通就 500。可添加模型的
+    下拉因此只剩寥寥几项,用户会以为端点就这几个模型。这里把原因单独交出去,弹窗据此写一句话。
+
+    走一次 `catalog`(带缓存,通常命中 list 刚取过的那份),再问上一次的结果。
+    """
+    profile = require_own_profile(db, user, profile_id)
+    connection = provider_credentials.resolve_or_keyless(db, profile, user.id)
+    provider_models.catalog(connection)
+    problem = provider_models.catalog_problem(connection)
+    if problem is None:
+        return ProviderCatalogStatusOut()
+    return ProviderCatalogStatusOut(
+        problem=problem.kind,
+        status=problem.status,
+        message=tr(f"routeErr_catalog_{problem.kind}", name=profile.name, status=problem.status or ""),
+    )
 
 
 @router.post("/settings/providers/{profile_id}/models", response_model=ProviderModelOut)

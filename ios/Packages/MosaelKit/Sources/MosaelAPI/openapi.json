@@ -18635,6 +18635,49 @@
         }
       }
     },
+    "/api/settings/providers/{profile_id}/catalog-status": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Provider Catalog Status",
+        "description": "这条连接的模型目录取没取到、为什么没取到。\n\n目录取不到时 `list_provider_models` 照旧只回模型行和内置目录 —— 它不该因为端点不通就 500。可添加模型的\n下拉因此只剩寥寥几项,用户会以为端点就这几个模型。这里把原因单独交出去,弹窗据此写一句话。\n\n走一次 `catalog`(带缓存,通常命中 list 刚取过的那份),再问上一次的结果。",
+        "operationId": "provider_catalog_status_api_settings_providers__profile_id__catalog_status_get",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderCatalogStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings/providers/{profile_id}/models/{model_id}": {
       "patch": {
         "tags": [
@@ -45283,6 +45326,25 @@
           "prompt"
         ],
         "title": "PromptOptimizeResponse"
+      },
+      "ProviderCatalogStatusOut": {
+        "properties": {
+          "problem": {
+            "type": "string",
+            "title": "Problem"
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "title": "ProviderCatalogStatusOut",
+        "description": "一条连接的模型目录取没取到。`problem` 为空就是取到了(或这条连接不靠现取目录)。\n\n添加模型的下拉只剩几项时,用户要知道是**目录没取到**(密钥被拒、地址不对……),而不是端点只有这几个模型。"
       },
       "ProviderCredentialIn": {
         "properties": {

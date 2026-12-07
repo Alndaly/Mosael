@@ -14,6 +14,7 @@ export type ProviderProfile = Schemas["ProviderProfileOut"];
 export type VendorPreset = Schemas["VendorPresetOut"];
 export type ProviderModel = Schemas["ProviderModelOut"];
 export type ProviderModelUpdate = Schemas["ProviderModelUpdate"];
+export type ProviderCatalogStatus = Schemas["ProviderCatalogStatusOut"];
 export type ProviderDefault = Schemas["ProviderDefaultOut"];
 export type CapabilityModel = Schemas["CapabilityModelOut"];
 export type ProviderHealth = Schemas["ProviderHealthOut"];
@@ -92,6 +93,11 @@ export function unlinkProviderOAuth(profileId: string): Promise<ProviderProfile>
 
 export function listProviderModels(profileId: string): Promise<ProviderModel[]> {
   return api<ProviderModel[]>(`/api/settings/providers/${profileId}/models`);
+}
+
+/** 这条连接的模型目录取没取到;没取到时 `message` 是一句按界面语言写好的原因(添加模型弹窗里摆着)。 */
+export function getProviderCatalogStatus(profileId: string): Promise<ProviderCatalogStatus> {
+  return api<ProviderCatalogStatus>(`/api/settings/providers/${profileId}/catalog-status`);
 }
 
 export function addProviderModel(profileId: string, body: Schemas["ProviderModelUpdate"]): Promise<ProviderModel> {

@@ -76,11 +76,11 @@ def test_generation_models_expose_provider_specific_parameters() -> None:
     不是用户配置,所以不该在库里占一行。"""
     client = fresh_client()
     client.post("/api/workspaces", json={"name": "W"})  # 首个账号即实例管理员,配供应商要它
-    _configure(client, "openai-compatible", "兼容端点", [("gpt-image-2", ["image"])], base_url="http://x/v1", api_key="k", default_model="gpt-image-2")
+    _configure(client, "openai-compatible", "兼容端点", [("gpt-image-2.6-flare", ["image"])], base_url="http://x/v1", api_key="k", default_model="gpt-image-2.6-flare")
     _configure(client, "alibaba", "百炼", [("qwen-image-2.0-pro", ["image"])], api_key="k")
     by_model = {m["model"]: m for m in client.get("/api/generation/options?kind=image").json()}
 
-    openai_sizes = by_model["gpt-image-2"]["capabilities"]["sizes"]
+    openai_sizes = by_model["gpt-image-2.6-flare"]["capabilities"]["sizes"]
     assert "1024x1024" in openai_sizes
     assert "1024x576" not in openai_sizes
 

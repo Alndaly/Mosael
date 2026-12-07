@@ -415,7 +415,8 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
         "base_url": "https://visual.volcengineapi.com",
         # 第五个火山配置:即梦 AI 的数字人 OmniHuman 1.5 属于「视觉智能」(服务名 cv、地域 cn-north-1),
         # **只认账号级 AK/SK 签名** —— 方舟 Key 不行。文档 https://www.volcengine.com/docs/85621/1829013
-        "capabilities": "数字人:OmniHuman 1.5 说话照片(一张图 + 一段音频;需要账号级 AK/SK,素材要先配对象存储)",
+        # 这一句只说**能做什么**,和 HeyGen、Hedra 那两条同一种写法;要哪种密钥、要先配对象存储是配置要求,写在下面字段的提示里。
+        "capabilities": "数字人:OmniHuman 1.5 说话照片(一张图 + 一段配音)",
         "capability_ids": ["video"],
         "fields": [
             {
@@ -424,7 +425,7 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
                 "storage": "api_key",
                 "secret": True,
                 "required": True,
-                "hint": "火山引擎账号的 AK(访问控制 → API 访问密钥),账号要开通即梦 AI 的 OmniHuman。",
+                "hint": "火山引擎账号级的 AK(访问控制 → API 访问密钥),方舟 API Key 不能用;账号要开通即梦 AI 的 OmniHuman。火山只从公网链接取图和音频，本地素材要先在「插件」页的「对象存储」里配好一个连接。",
             },
             {
                 "key": "sk",

@@ -18,7 +18,6 @@ from app.domain.generation_catalog.descriptors.image import (
     EVOLINK_NANO_BANANA_2_CAPABILITIES,
     EVOLINK_QWEN_IMAGE_30_CAPABILITIES,
     EVOLINK_SEEDREAM_55_CAPABILITIES,
-    OPENAI_IMAGE_CAPABILITIES,
     OPENAI_IMAGE_26_CAPABILITIES,
     QWEN_PRO_IMAGE_CAPABILITIES,
     SEEDREAM_5_IMAGE_CAPABILITIES,
@@ -219,7 +218,10 @@ BUILTIN_MODELS = [
         "model": "MiniMax-H3",
         "capabilities": MINIMAX_VIDEO_CAPABILITIES,
     },
-    # gpt-image-2 于 2027-02-10 停服;OpenAI 自家只列它的替代 2.6。兼容网关普遍滞后，那一档两代都列。
+    # gpt-image-2 于 2027-02-10 停服,这里只列它的替代 2.6。
+    # 中转(openai-compatible)**不在这张表里占行**:中转后面挂什么只有那个端点的 /models 说得出,
+    # 内置目录替它声称「有 gpt-image-*」,就会在每一条兼容连接的「添加模型」里摆出这几项,哪怕端点根本没有。
+    # 端点列出同名模型时参数照 OpenAI 这几行来,见 generation_catalog.known_capabilities_for 的 SAME_NAMES_AS。
     {
         "id": "openai:gpt-image-2.6-flare:image",
         "provider": "openai",
@@ -230,27 +232,6 @@ BUILTIN_MODELS = [
     {
         "id": "openai:gpt-image-2.6-sunburst:image",
         "provider": "openai",
-        "kind": "image",
-        "model": "gpt-image-2.6-sunburst",
-        "capabilities": OPENAI_IMAGE_26_CAPABILITIES,
-    },
-    {
-        "id": "openai-compatible:gpt-image-2:image",
-        "provider": "openai-compatible",
-        "kind": "image",
-        "model": "gpt-image-2",
-        "capabilities": OPENAI_IMAGE_CAPABILITIES,
-    },
-    {
-        "id": "openai-compatible:gpt-image-2.6-flare:image",
-        "provider": "openai-compatible",
-        "kind": "image",
-        "model": "gpt-image-2.6-flare",
-        "capabilities": OPENAI_IMAGE_26_CAPABILITIES,
-    },
-    {
-        "id": "openai-compatible:gpt-image-2.6-sunburst:image",
-        "provider": "openai-compatible",
         "kind": "image",
         "model": "gpt-image-2.6-sunburst",
         "capabilities": OPENAI_IMAGE_26_CAPABILITIES,

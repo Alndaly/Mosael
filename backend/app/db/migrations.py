@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.db import Base, PARTITION_PREFIX, engine
 from app.db.migration_runner import MigrationPhase, MigrationPlan, MigrationStep
+from app.db.model_base import new_id
 from app.db.models import ProviderModel, ProviderProfile, Workflow
 from app.db.safety import DATABASE_SCHEMA_VERSION, mark_database_version, snapshot_before_upgrade
 
@@ -148,6 +149,53 @@ def _migrate_retired_capability_profiles_point_at_their_successor() -> None:
                     text(f"UPDATE {table} SET {column} = :successor WHERE {column} = :retired"),
                     {"successor": f"profile:{successor}", "retired": f"profile:{retired}"},
                 )
+
+
+#: 中转(openai-compatible)不再在内置目录里占行(见 generation_catalog.SAME_NAMES_AS):端点列出的 gpt-image-2.6-*
+#: 照 OpenAI 那几行认,而 gpt-image-2 已停服、OpenAI 那边也没有它了 —— 中转上已经加过的那行要有一份明确的档案。
+_RELAY_GPT_IMAGE_2_REF = "model:openai-compatible/gpt-image-2"
+_GPT_IMAGE_2_PROFILE = "profile:openai-image"
+
+
+def _migrate_relay_gpt_image_2_names_its_profile() -> None:
+    """中转上的 `gpt-image-2` 改指能力档案 `openai-image`,参数照旧认得出来。
+
+    1. 指着 `model:openai-compatible/gpt-image-2` 的指针(按 kind 的 `generation_capability_declarations.catalog_ref`、
+       模型行上那一列 `provider_models.generation_capability_ref`)→ `profile:openai-image`;
+    2. OpenAI 兼容连接上 id 为 `gpt-image-2`、图像这一格**还没声明过**的模型行:补一条图像声明指这份档案。
+       此前它靠内置目录那一行认出来;那一行删了,不补的话它会变回「参数还没认出来」。
+    幂等:改过的指针不再匹配,补过声明的行第二次跳过。
+    """
+    tables = set(inspect(engine).get_table_names())
+    if not {"provider_profiles", "provider_models", "generation_capability_declarations"} <= tables:
+        return
+    with engine.begin() as conn:
+        for table, column in (
+            ("generation_capability_declarations", "catalog_ref"),
+            ("provider_models", "generation_capability_ref"),
+        ):
+            conn.execute(
+                text(f"UPDATE {table} SET {column} = :profile WHERE {column} = :ref"),
+                {"profile": _GPT_IMAGE_2_PROFILE, "ref": _RELAY_GPT_IMAGE_2_REF},
+            )
+        undeclared = conn.execute(
+            text(
+                "SELECT m.id FROM provider_models m JOIN provider_profiles p ON p.id = m.provider_profile_id "
+                "WHERE p.vendor = 'openai-compatible' AND m.model_id = 'gpt-image-2' "
+                "AND (m.generation_capability_ref IS NULL OR m.generation_capability_ref = '') "
+                "AND NOT EXISTS (SELECT 1 FROM generation_capability_declarations d "
+                "WHERE d.provider_model_id = m.id AND d.kind = 'image')"
+            )
+        ).scalars().all()
+        for model_row_id in undeclared:
+            conn.execute(
+                text(
+                    "INSERT INTO generation_capability_declarations "
+                    "(id, provider_model_id, kind, catalog_ref, template_id, created_at, updated_at) "
+                    "VALUES (:id, :model, 'image', :profile, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                ),
+                {"id": new_id(), "model": model_row_id, "profile": _GPT_IMAGE_2_PROFILE},
+            )
 
 
 def _migrate_update_feed_url() -> None:
@@ -1555,6 +1603,8 @@ def migration_plan() -> MigrationPlan:
             _migrate_openai_speech_moves_to_realtime,
             # 2026-12:文档解析的原件不算它的产出(任务结果与智能体回执)。
             _migrate_document_parse_results_name_their_source,
+            # 2026-12:中转不再在内置目录里占行,已加过的 gpt-image-2 改指能力档案。
+            _migrate_relay_gpt_image_2_names_its_profile,
         ),
         *_recurring(
             MigrationPhase.AFTER_SCHEMA,

@@ -122,6 +122,8 @@ export const providerKeys = {
   vendors: () => ["provider-vendors"] as const,
   /** 不带参数是失效用的前缀;带连接 id 是那一条连接的模型行。 */
   models: (profileId?: string) => (profileId ? (["provider-models", profileId] as const) : (["provider-models"] as const)),
+  /** 挂在 provider-models 下面:模型行一失效(换了密钥、改了地址),目录取没取到也跟着重问。 */
+  catalogStatus: (profileId: string) => ["provider-models", profileId, "catalog-status"] as const,
   defaults: () => ["provider-defaults"] as const,
   /** 不带参数是失效用的前缀;带能力是那一项能力的候选,再带执行通道(`surface`)是那条通道上的。 */
   capabilityModels: (capability?: string, surface?: string) =>

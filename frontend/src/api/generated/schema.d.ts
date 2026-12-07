@@ -6358,6 +6358,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/providers/{profile_id}/catalog-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Provider Catalog Status
+         * @description 这条连接的模型目录取没取到、为什么没取到。
+         *
+         *     目录取不到时 `list_provider_models` 照旧只回模型行和内置目录 —— 它不该因为端点不通就 500。可添加模型的
+         *     下拉因此只剩寥寥几项,用户会以为端点就这几个模型。这里把原因单独交出去,弹窗据此写一句话。
+         *
+         *     走一次 `catalog`(带缓存,通常命中 list 刚取过的那份),再问上一次的结果。
+         */
+        get: operations["provider_catalog_status_api_settings_providers__profile_id__catalog_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/providers/{profile_id}/models/{model_id}": {
         parameters: {
             query?: never;
@@ -18863,6 +18888,20 @@ export interface components {
              * @default
              */
             platform: string;
+        };
+        /**
+         * ProviderCatalogStatusOut
+         * @description 一条连接的模型目录取没取到。`problem` 为空就是取到了(或这条连接不靠现取目录)。
+         *
+         *     添加模型的下拉只剩几项时,用户要知道是**目录没取到**(密钥被拒、地址不对……),而不是端点只有这几个模型。
+         */
+        ProviderCatalogStatusOut: {
+            /** Problem */
+            problem?: string | null;
+            /** Status */
+            status?: number | null;
+            /** Message */
+            message?: string | null;
         };
         /**
          * ProviderCredentialIn
@@ -36533,6 +36572,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProviderModelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    provider_catalog_status_api_settings_providers__profile_id__catalog_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderCatalogStatusOut"];
                 };
             };
             /** @description Validation Error */

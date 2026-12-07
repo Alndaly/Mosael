@@ -1,10 +1,11 @@
 import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Boxes, Plus, SlidersHorizontal, Tags, Trash2 } from "lucide-react";
+import { Boxes, CircleAlert, Plus, SlidersHorizontal, Tags, Trash2 } from "lucide-react";
 
 import {
   addProviderModel,
   deleteProviderModel,
+  getProviderCatalogStatus,
   listProviderModels,
   listProviderVendors,
   updateProviderModel,
@@ -180,6 +181,15 @@ export function ProviderModelList({
     onActionDone?.();
   };
 
+  /* 目录取不到时，候选只剩寥寥几项(甚至一项没有),用户会以为端点就这几个模型。弹窗打开时问一次原因,
+     有就摆在下拉上面。等模型行先回来:那一次已经取过目录,这里通常直接命中后端的缓存。 */
+  const catalogStatus = useQuery({
+    queryKey: providerKeys.catalogStatus(profileId),
+    queryFn: () => getProviderCatalogStatus(profileId),
+    enabled: addDialogVisible && models.isSuccess,
+  });
+  const catalogProblem = catalogStatus.data?.message ?? null;
+
   /* 添加模型弹窗的候选。每次动作重新打开都从空开始 —— 上回挑了一半的值不该留着。 */
   const [picked, setPicked] = React.useState("");
   React.useEffect(() => {
@@ -338,16 +348,24 @@ export function ProviderModelList({
          * 目录动辄两三百个模型(百炼 233 个),铺成一列既滚不完也找不到 —— 而用户来这里时
          * 通常已经知道要哪个,缺的是"输入几个字母就定位"。手填也并进来:目录里没有就直接用
          * 输入的那个,不必先意识到"这个模型不在目录里"再去找另一个框。 */}
-        <Combobox
-          value={picked}
-          options={available.map((row) => ({ value: row.id }))}
-          placeholder={unit.add}
-          searchPlaceholder={unit.search}
-          emptyText={unit.empty}
-          allowCustomValue
-          customValueLabel={(query) => unit.custom.replace("{id}", query)}
-          onValueChange={setPicked}
-        />
+        <div className="grid gap-2">
+          {catalogProblem && (
+            <p role="status" className="m-0 flex items-start gap-1.5 text-xs leading-[1.45] text-muted-foreground">
+              <CircleAlert size={12} className="mt-[3px] shrink-0" aria-hidden />
+              {catalogProblem}
+            </p>
+          )}
+          <Combobox
+            value={picked}
+            options={available.map((row) => ({ value: row.id }))}
+            placeholder={unit.add}
+            searchPlaceholder={unit.search}
+            emptyText={unit.empty}
+            allowCustomValue
+            customValueLabel={(query) => unit.custom.replace("{id}", query)}
+            onValueChange={setPicked}
+          />
+        </div>
       </ModalShell>
       {vendorLabel && <span className="sr-only">{vendorLabel}</span>}
 

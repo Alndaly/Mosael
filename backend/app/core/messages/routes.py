@@ -393,6 +393,30 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "该模型不提供 {capability} 能力",
         "en": "This model doesn't provide the {capability} capability.",
     },
+    "routeErr_catalog_unauthorized": {
+        "zh": "{name} 的模型目录取不到：密钥无效或没有权限({status})。换一把有效的密钥后再试，或直接输入模型 id。",
+        "en": "Couldn't load {name}'s model list: the key was rejected ({status}). Use a valid key and try again, or type a model id.",
+    },
+    "routeErr_catalog_not_found": {
+        "zh": "{name} 的模型目录取不到：地址不对，或这个端点不提供模型列表({status})。可以直接输入模型 id。",
+        "en": "Couldn't load {name}'s model list: the address is wrong, or this endpoint doesn't list its models ({status}). You can type a model id.",
+    },
+    "routeErr_catalog_http_error": {
+        "zh": "{name} 的模型目录取不到：端点返回了 {status}。可以稍后再试，或直接输入模型 id。",
+        "en": "Couldn't load {name}'s model list: the endpoint returned {status}. Try again later, or type a model id.",
+    },
+    "routeErr_catalog_unreachable": {
+        "zh": "{name} 的模型目录取不到：连不上这个地址。检查地址和网络后再试，或直接输入模型 id。",
+        "en": "Couldn't load {name}'s model list: the address can't be reached. Check the address and network, or type a model id.",
+    },
+    "routeErr_catalog_blocked": {
+        "zh": "{name} 的模型目录取不到：这个地址被出站规则拦下了。可以在管理页的出站设置里放行，或直接输入模型 id。",
+        "en": "Couldn't load {name}'s model list: outbound rules block this address. Allow it in the admin outbound settings, or type a model id.",
+    },
+    "routeErr_catalog_unreadable": {
+        "zh": "{name} 的模型目录取不到：端点回的不是一份能读的模型列表。可以直接输入模型 id。",
+        "en": "Couldn't load {name}'s model list: the endpoint's reply isn't a readable model list. You can type a model id.",
+    },
     "routeErr_modelIdRequired": {
         "zh": "模型 id 不能为空",
         "en": "Model id can't be empty.",

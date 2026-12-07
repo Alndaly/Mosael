@@ -21,8 +21,11 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+import httpx
+
 from app.ai.gemini_models import is_chat_model as is_gemini_chat_model
 from app.core.http_retry import RetryingClient, auth_headers
+from app.core.outbound_guard import OutboundBlocked
 
 #: 目录变动很慢(供应商上新模型),但也不能永不刷新。
 _TTL_SECONDS = 300
@@ -61,11 +64,46 @@ class CatalogModel:
     parameters: dict | None = None
 
 
+@dataclass(frozen=True)
+class CatalogProblem:
+    """目录**为什么没取到**。取不到时 `fetch_models` 照旧回空列表(调用方自行回退),原因另记一笔,
+    给等着结果的人看 —— 设置页「添加模型」的下拉只剩寥寥几项时,用户要知道是密钥被拒、地址不对,
+    还是这个端点本来就不列目录,而不是以为它只有这几个模型。
+
+    `kind` 只有这几种:
+      - `unauthorized`:401 / 403,密钥无效、过期或没权限;
+      - `not_found`:404,地址不对,或端点没有实现目录接口;
+      - `http_error`:其余非 2xx(`status` 带着状态码);
+      - `unreachable`:连不上 / 超时;
+      - `blocked`:出站检查拦下了这个地址(见 core/outbound_guard);
+      - `unreadable`:回了 2xx,但回包不是一份能读的目录。
+    """
+
+    kind: str
+    status: int | None = None
+
+
+def _problem_of(exc: Exception) -> CatalogProblem:
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        if status in (401, 403):
+            return CatalogProblem("unauthorized", status)
+        if status == 404:
+            return CatalogProblem("not_found", status)
+        return CatalogProblem("http_error", status)
+    if isinstance(exc, OutboundBlocked):
+        return CatalogProblem("blocked")
+    if isinstance(exc, httpx.TransportError):
+        return CatalogProblem("unreachable")
+    return CatalogProblem("unreadable")
+
+
 #: 缓存键:(端点, 钥匙, 说哪种话)。同一个地址按两种说法问出来的是两份目录,不能互相顶替。
 _CacheKey = tuple[str, str, str]
 #: (取到的时刻, 模型, 这次是不是取成功了)。第三项决定用哪个 TTL —— 失败也要记,
 #: 否则连不通的端点会被反复重试。
-_cache: dict[_CacheKey, tuple[float, list[CatalogModel], bool]] = {}
+#: 值是 (取的时刻, 目录, 没取到的原因);原因为 None 就是取到了。
+_cache: dict[_CacheKey, tuple[float, list[CatalogModel], CatalogProblem | None]] = {}
 _cache_lock = threading.Lock()
 #: 正在后台刷新的键。去重用:同一个端点没必要同时有十个线程去问。
 _refreshing: set[_CacheKey] = set()
@@ -203,13 +241,24 @@ def fetch_models(
                 resp = client.get(f"{base}/models", headers=auth_headers(api_key))
             resp.raise_for_status()
             models = parse_openai_catalog(resp.json().get("data"))
-    except Exception:  # noqa: BLE001 - 端点不可达/不实现 /models 都只是「没有目录」,不是错误
+    except Exception as exc:  # noqa: BLE001 - 端点不可达/不实现 /models 都只是「没有目录」,不是错误;原因记下来给界面说
         with _cache_lock:
-            _cache[key] = (time.monotonic(), [], False)
+            _cache[key] = (time.monotonic(), [], _problem_of(exc))
         return []
     with _cache_lock:
-        _cache[key] = (time.monotonic(), models, True)
+        _cache[key] = (time.monotonic(), models, None)
     return models
+
+
+def catalog_problem(base_url: str, api_key: str, *, protocol: str = "openai") -> CatalogProblem | None:
+    """这个端点上一次取目录**为什么没取到**;取到了、还没取过、或没填地址都是 None。只看缓存,不发请求 ——
+    调用方先 `fetch_models` 一次(设置页本来就要),再来问原因。"""
+    base = (base_url or "").rstrip("/")
+    if not base:
+        return None
+    with _cache_lock:
+        hit = _cache.get((base, api_key or "", protocol))
+    return hit[2] if hit is not None else None
 
 
 def _fresh(key: _CacheKey) -> list[CatalogModel] | None:
@@ -218,8 +267,8 @@ def _fresh(key: _CacheKey) -> list[CatalogModel] | None:
         hit = _cache.get(key)
     if hit is None:
         return None
-    stamped, models, ok = hit
-    ttl = _TTL_SECONDS if ok else _FAILURE_TTL_SECONDS
+    stamped, models, problem = hit
+    ttl = _TTL_SECONDS if problem is None else _FAILURE_TTL_SECONDS
     return models if time.monotonic() - stamped < ttl else None
 
 

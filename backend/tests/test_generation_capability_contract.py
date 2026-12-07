@@ -508,13 +508,13 @@ class Test能力档案名册:
     def test_同一个模型经不同通道各指各的档案(self) -> None:
         """这条是整件事的**判据**:provider 不是运输标签,它实质改变端点接受什么。
 
-        同一个 gpt-image-2:OpenAI 兼容网关与 Evolink 中转各有一份档案，参数面不同。按 model id 跨 vendor
+        同一个 gpt-image-2.6-flare:OpenAI 兼容网关(照 OpenAI 那一行)与 Evolink 中转各有一份档案，参数面不同。按 model id 跨 vendor
         兜底会把后者的参数发给前者，当场被拒。(最早发现于百炼 qwen-image-edit,该型号已于 2026-10 下线。)
         """
         from app.domain.generation_catalog import profile_id_for
 
-        own = profile_id_for("openai-compatible", "gpt-image-2", "image")
-        relayed = profile_id_for("evolink", "gpt-image-2", "image")
+        own = profile_id_for("openai-compatible", "gpt-image-2.6-flare", "image")
+        relayed = profile_id_for("evolink", "gpt-image-2.6-flare", "image")
         assert own and relayed and own != relayed
 
 
@@ -527,16 +527,16 @@ class Test用户在自己那行模型上声明生成参数:
     """
 
     def test_指向另一个已知模型时跟着它走(self) -> None:
-        """`gpt-image-2-client` 是用户手填的别名 —— 同一个端点、同一个模型,多了个后缀。
+        """`gpt-image-2.6-flare-client` 是用户手填的别名 —— 同一个端点、同一个模型,多了个后缀。
 
-        存的是**指针**不是快照:以后 gpt-image-2 的描述符改宽了,指着它的行跟着变。
+        存的是**指针**不是快照:以后 gpt-image-2.6 的描述符改宽了,指着它的行跟着变。
         """
         from app.domain.generation_catalog import capabilities_for, resolve_capability_ref
 
-        target = capabilities_for("openai-compatible", "gpt-image-2", "image")
-        assert resolve_capability_ref("model:openai-compatible/gpt-image-2", "image") == target
+        target = capabilities_for("openai-compatible", "gpt-image-2.6-flare", "image")
+        assert resolve_capability_ref("model:openai-compatible/gpt-image-2.6-flare", "image") == target
         assert capabilities_for(
-            "openai-compatible", "gpt-image-2-client", "image", ref="model:openai-compatible/gpt-image-2"
+            "openai-compatible", "gpt-image-2.6-flare-client", "image", ref="model:openai-compatible/gpt-image-2.6-flare"
         ) == target
 
     def test_目录里没有对应模型时可以直接指一份档案(self) -> None:

@@ -249,11 +249,18 @@ CAPABILITY_PROFILES: dict[str, dict[str, Any]] = {
 _PROFILE_ID_BY_IDENTITY: dict[int, str] = {id(caps): name for name, caps in CAPABILITY_PROFILES.items()}
 
 
+#: **同名即同一个模型**的通道:中转(OpenAI 兼容端点)上的 OpenAI 图像模型叫同一个名字、走同一个 `/images/generations`
+#: (见 providers/models 的 `_CAPABILITY_HINTS`)。中转在内置目录里**不占行** —— 它后面挂什么由端点自己的 /models 说,
+#: 我们不替它声称有哪些模型;但端点列出了 `gpt-image-2.6-flare`,参数就照 OpenAI 那一行。
+SAME_NAMES_AS: dict[str, str] = {"openai-compatible": "openai"}
+
+
 def profile_id_for(vendor: str, model: str, kind: str) -> str | None:
     """这条内置记录用的是哪份档案。查不到这个模型时回 None。"""
-    for item in BUILTIN_MODELS:
-        if item["provider"] == vendor and item["model"] == model and item["kind"] == kind:
-            return _PROFILE_ID_BY_IDENTITY.get(id(item["capabilities"]))
+    for owner in (vendor, SAME_NAMES_AS.get(vendor)):
+        for item in BUILTIN_MODELS:
+            if item["provider"] == owner and item["model"] == model and item["kind"] == kind:
+                return _PROFILE_ID_BY_IDENTITY.get(id(item["capabilities"]))
     return None
 
 
@@ -405,9 +412,10 @@ def known_capabilities_for(vendor: str, model: str, kind: str) -> dict[str, Any]
     这个模型」(用户自建的、中转上的别名),拿那份窄名单去拦,会挡住本来能用的参数。
     两种需求共用一个返回值时,分不出「它只支持这些」和「我们不知道它支持什么」。
     """
-    for item in BUILTIN_MODELS:
-        if item["provider"] == vendor and item["model"] == model and item["kind"] == kind:
-            return dict(item["capabilities"])
+    for owner in (vendor, SAME_NAMES_AS.get(vendor)):
+        for item in BUILTIN_MODELS:
+            if item["provider"] == owner and item["model"] == model and item["kind"] == kind:
+                return dict(item["capabilities"])
     return None
 
 
