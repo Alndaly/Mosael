@@ -93,8 +93,9 @@ const STOCK: Record<string, number> = {
   //: 2 → 3:蒙版那颗「编辑」从左上角挪到右下角,并压到和右上角移除钮同尺寸(`h-5 w-5 rounded-full`)——
   //: 多出一处尺寸覆盖,是维护者要的"两个角上的钮一样大"。
   "features/ai-studio/FrameSlotField.tsx": 3,
-  "features/ai-studio/GenerateWorkspace.tsx": 3,
-  "features/ai-studio/voicedCreation.tsx": 3,
+  //: 3 → 2、3 → 1:输入卡正文框收进基础件 ComposerTextarea(高度交给 field-sizing,扩开后能缩回)。
+  "features/ai-studio/GenerateWorkspace.tsx": 2,
+  "features/ai-studio/voicedCreation.tsx": 1,
   "features/auth/LoginView.tsx": 1,
   "features/boards/BoardCommentLayer.tsx": 1,
   "features/boards/BoardComposerShell.tsx": 1,

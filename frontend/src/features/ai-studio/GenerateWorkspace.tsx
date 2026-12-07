@@ -68,6 +68,7 @@ import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { useI18n, usePreferences } from "@/app/preferences";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ComposerTextarea } from "@/components/ui/composer-textarea";
 import { Textarea } from "@/components/ui/textarea";
 import { EntityMentionButton, ShotAngleSelect, entityMentionChips } from "@/features/entities/EntityMention";
 import { EntityPreviewDialog } from "@/features/entities/EntityPreviewDialog";
@@ -1528,18 +1529,12 @@ export function GenerateWorkspace({
                 {t("genPromptNotUsed")}
               </p>
             ) : (
-              <Textarea
+              <ComposerTextarea
                 ref={composer}
-                rows={3}
-                className="max-h-[220px] min-h-11 w-full min-w-0 resize-none border-0 bg-transparent px-0 py-0.5 pb-1.5 text-ui-md leading-[1.55] shadow-none outline-none focus-visible:ring-0"
                 value={prompt}
                 aria-label={t("genPromptLabel")}
                 placeholder={t(promptHintKey)}
-                onChange={(event) => {
-                  setPrompt(event.target.value);
-                  event.target.style.height = "auto";
-                  event.target.style.height = `${Math.min(event.target.scrollHeight, 220)}px`;
-                }}
+                onChange={(event) => setPrompt(event.target.value)}
                 onKeyDown={(event) => {
                   //: ⌘Enter / Ctrl+Enter 生成,回车换行 —— 和画板、音频格子同一个键(UC-04:一下回车就花一次钱太容易按出来)
                   if (isSubmitChord(event)) {

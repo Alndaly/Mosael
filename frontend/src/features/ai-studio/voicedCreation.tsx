@@ -43,6 +43,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { IconButton } from "@/components/ui/icon-button";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { segmentedItemClass, segmentedListClass } from "@/components/ui/segmented";
+import { ComposerTextarea } from "@/components/ui/composer-textarea";
 import { Textarea } from "@/components/ui/textarea";
 import { Hint } from "@/components/ui/tooltip";
 import { SpeechVoiceFields, SpeedPicker } from "@/features/voice/SpeechVoiceFields";
@@ -248,18 +249,12 @@ export function SpeechComposerField({
 }) {
   const t = useI18n();
   return (
-    <Textarea
+    <ComposerTextarea
       ref={composer}
-      rows={3}
-      className="max-h-[220px] min-h-11 w-full min-w-0 resize-none border-0 bg-transparent px-0 py-0.5 pb-1.5 text-ui-md leading-[1.55] shadow-none outline-none focus-visible:ring-0"
       value={value}
       aria-label={t("createSpeechLabel")}
       placeholder={t("createSpeechPlaceholder")}
-      onChange={(event) => {
-        onChange(event.target.value);
-        event.target.style.height = "auto";
-        event.target.style.height = `${Math.min(event.target.scrollHeight, 220)}px`;
-      }}
+      onChange={(event) => onChange(event.target.value)}
       onKeyDown={(event) => {
         if (isSubmitChord(event)) {
           event.preventDefault();
@@ -390,10 +385,8 @@ export function PodcastComposerFields({
       {draft.mode === "read" ? (
         <ScriptEditor draft={draft} onSubmitChord={onKeyDown} />
       ) : (
-        <Textarea
+        <ComposerTextarea
           ref={composer}
-          rows={draft.mode === "research" ? 2 : 4}
-          className="max-h-[260px] min-h-11 w-full min-w-0 resize-none border-0 bg-transparent px-0 py-0.5 pb-1.5 text-ui-md leading-[1.55] shadow-none outline-none focus-visible:ring-0"
           value={text}
           aria-label={t(draft.mode === "research" ? "createPodcastTopicLabel" : "createPodcastMaterialLabel")}
           placeholder={t(draft.mode === "research" ? "createPodcastTopicPlaceholder" : "createPodcastMaterialPlaceholder")}
