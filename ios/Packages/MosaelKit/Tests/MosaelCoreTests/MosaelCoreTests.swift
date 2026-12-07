@@ -211,6 +211,16 @@ struct HolePunchTests {
         #expect(!LocalAddresses.isGlobalUnicast(Data(IPv6Address("fd7a:115c:a1e0::1")!.rawValue)), "ULA(tailnet)出不了这个网")
     }
 
+    @Test func punchingStaysOffTunnelInterfaces() {
+        #expect(LocalAddresses.isTunnel("utun14"), "代理 VPN 的隧道网卡:地址是假 IP 段,从外面连不进来")
+        #expect(LocalAddresses.isTunnel("ipsec0"))
+        #expect(!LocalAddresses.isTunnel("pdp_ip0"), "蜂窝")
+        #expect(!LocalAddresses.isTunnel("en0"), "Wi‑Fi")
+        let parameters = HolePunch.avoidingTunnels(.udp)
+        #expect(parameters.prohibitedInterfaceTypes?.contains(.other) == true,
+                "STUN 和 QUIC 不能走隧道:代理换了出口端口,报给电脑的地址就对不上")
+    }
+
     @Test func dialsOnlyTheFirstTargetOfEachFamily() {
         let targets = ["112.10.203.1:4251", "[2409:8a28::7]:47615", "[2409:8a28::8]:47615", "192.168.5.57:47615"]
             .compactMap(HolePunch.endpoint)

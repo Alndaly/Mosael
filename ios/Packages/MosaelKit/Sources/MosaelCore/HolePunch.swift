@@ -13,6 +13,12 @@ import Network
 /// 候选有 IPv4 也有 IPv6(`[ip]:端口`):手机运营商的 IPv4 NAT 常是每连一个新目标换一个端口的那种,碰上家里只认端口的路由器就打不通;
 /// 两头都有公网 IPv6 时中间没有地址转换,只有有状态防火墙,同样「先朝对面发一个包」就能开门。IPv6 和 IPv4 用同一个本地端口号。
 ///
+/// **打洞只走物理网卡(`avoidingTunnels`),绕开 VPN / 代理的隧道网卡(utun、ipsec)。** 手机上开着 Clash、Surge 这类「VPN」时,
+/// 默认路由是它的 utun:UDP 被它在用户态接过去、换一个口再发(或者干脆不转 IPv6),报给电脑的地址和端口就和实际发出去的对不上,
+/// 两头的 NAT / 防火墙谁也不给对方开门 —— 真机实测停在「朝电脑的地址握手」,每一路都写着「经 utun14」。打洞要的正是两头直接对上,
+/// 所以 STUN 和 QUIC 都钉在蜂窝 / Wi‑Fi 上;隧道的地址(例如假 IP 段 198.18.x)也不报成候选。VPN 若强制接管全部流量,
+/// 物理网卡上发不出去,这一路就是打不通,自动选路时照旧回到中转。
+///
 /// 里面跑的和别的路完全同一套:Noise 握手、分帧、多路复用。QUIC 的证书不验 —— 电脑是谁由 Noise 认。
 /// 收发用 `NWConnection`(`requiredLocalEndpoint` + 复用),不用 iOS 26 的 `NetworkConnection`:见 `NWConnection+Async`。
 /// 打不穿(对称 NAT、UDP 被拦)就是 `.punchFailed`,带着停在哪一步(`PunchFailure`):自动选路时 `HostChannel` 去走中转,
@@ -25,6 +31,12 @@ enum HolePunch {
     /// NAT 映射通常一两分钟就过期:隔一会儿发个保活。
     static let keepAliveSeconds = 15
     static let maxCandidates = 8
+
+    /// 只走物理网卡:VPN / 代理的隧道网卡在 Network.framework 里是 `.other`(见类型注释)。
+    static func avoidingTunnels(_ parameters: NWParameters) -> NWParameters {
+        parameters.prohibitedInterfaceTypes = [.other, .loopback]
+        return parameters
+    }
 
     /// 试一次;`budget` 管整个过程。没打通时回 `.punchFailed`,说清停在哪一步(到点也算,停在当时走到的那一步)。
     static func open(_ relay: HostChannel.Link.Relay, handshake: HostChannel.Handshake,
@@ -54,7 +66,7 @@ enum HolePunch {
         }
 
         trace.enter(.openSocket)
-        let udp = NWParameters.udp
+        let udp = avoidingTunnels(NWParameters.udp)
         udp.allowLocalEndpointReuse = true
         let probe = NWConnection(to: stunEndpoint, using: udp)
         defer { probe.cancel() }  // 中途失败时也放掉;走到起 QUIC 之前会先放(见下)
@@ -140,7 +152,7 @@ enum HolePunch {
         let options = NWProtocolQUIC.Options(alpn: [alpn])
         options.idleTimeout = idleTimeoutMilliseconds
         sec_protocol_options_set_verify_block(options.securityProtocolOptions, { _, _, accept in accept(true) }, .global())
-        let parameters = NWParameters(quic: options)
+        let parameters = avoidingTunnels(NWParameters(quic: options))
         //: 和报出去的候选同一个端口号:IPv4 走 STUN 问过的那个口(NAT 映射就是给它开的),IPv6 在同号的口上发(电脑朝这个号打过洞)。
         let anyAddress: NWEndpoint.Host = if case .hostPort(.ipv6, _) = target { .ipv6(.any) } else { .ipv4(.any) }
         parameters.requiredLocalEndpoint = .hostPort(host: anyAddress, port: localPort)
@@ -216,7 +228,7 @@ enum HolePunch {
     }
 }
 
-/// 手机此刻的地址:报给电脑当候选,也写进失败原因里。
+/// 手机此刻的地址:报给电脑当候选,也写进失败原因里。只看物理网卡:隧道网卡上的地址(VPN 的假 IP 段等)从外面连不进来。
 struct LocalAddresses: Equatable {
     /// 本机 IPv4(去掉回环、链路本地):和电脑碰巧在同一个网、Bonjour 又不通时,它们比公网地址近。
     /// 纯 IPv6 的蜂窝网上这里是系统做 464XLAT 用的 192.0.0.x。
@@ -234,7 +246,8 @@ struct LocalAddresses: Equatable {
         var found = LocalAddresses(ipv4: [], globalIPv6: [])
         for entry in sequence(first: first, next: { $0.pointee.ifa_next }) {
             let flags = Int32(entry.pointee.ifa_flags)
-            guard let address = entry.pointee.ifa_addr, flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0 else { continue }
+            guard let address = entry.pointee.ifa_addr, flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0,
+                  !isTunnel(String(cString: entry.pointee.ifa_name)) else { continue }
             switch Int32(address.pointee.sa_family) {
             case AF_INET:
                 let ip = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
@@ -253,6 +266,11 @@ struct LocalAddresses: Equatable {
             }
         }
         return found
+    }
+
+    /// VPN / 代理的隧道网卡:utun(Clash、Surge、系统 VPN、iCloud 专用代理)、ipsec、ppp。打洞绕开它们(见 `HolePunch`)。
+    static func isTunnel(_ interfaceName: String) -> Bool {
+        ["utun", "ipsec", "ppp"].contains { interfaceName.hasPrefix($0) }
     }
 
     /// 2000::/3:全球单播。链路本地(fe80::/10)、ULA(fc00::/7,含 tailnet 的 fd7a::)都不在里面。
