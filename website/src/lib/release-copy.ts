@@ -1,5 +1,19 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.15.0": {
+    zh: [
+      "**资产是一张设定卡。** 参考图按角度和用途分组摆放，带关键词与配色;生成时在资产小条的预览里点名这次用哪套造型、表情或氛围，详情页一键「用它生成」。",
+      "**模型跟上换代。** OpenAI 念字改走 Realtime、图像换到 gpt-image-2.6,Google 视频换到 Gemini Omni,新增可灵 4.0;即将停服的旧模型和音色升级时自动迁移。",
+      "**方舟、百炼、Evolink 目录对齐官方。** 已关停的模型不再出现;修掉了参考图、首帧和参考音频被悄悄丢掉的几处问题。",
+      "**本机模型更强。** 人声分离默认换成 BS-RoFormer,转写新增 Qwen3-ASR 高精度档和 WhisperX Turbo,F5-TTS 升到 1.2。",
+    ],
+    en: [
+      "**Assets are character sheets.** Reference images are grouped by angle and purpose, with keywords and a palette; when generating, pick which outfit, expression or mood to use from the asset chip's preview, or start from the asset page with Generate with it.",
+      "**Models keep up with their successors.** OpenAI speech moves to Realtime and images to gpt-image-2.6, Google video moves to Gemini Omni, and Kling 4.0 is added; retiring models and voices are migrated automatically on upgrade.",
+      "**Ark, Bailian and Evolink catalogs match the vendors.** Retired models are gone, and several cases where reference images, first frames or reference audio were silently dropped are fixed.",
+      "**Stronger local models.** Vocal separation now defaults to BS-RoFormer, transcription adds a high-accuracy Qwen3-ASR tier and WhisperX Turbo, and F5-TTS moves to 1.2.",
+    ],
+  },
   "v2.14.0": {
     zh: [
       "**手机在外也能点对点直连。** 打洞支持 IPv6:运营商的 IPv4 NAT 打不穿时，两头的公网 IPv6 直接连上，不经 Cloud 中转。",
