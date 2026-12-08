@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from cloud.domain import account_kinds, credits
@@ -87,6 +88,8 @@ def create_order(
         raise CloudError(400, "invalid_request")
     #: 双击、客户端重试或多标签页同时点「支付」不应造出多笔可付款订单:同一人、同一套餐、同一渠道只复用
     #: 仍未过期的 pending 单。渠道二维码本身有 30 分钟有效期,复用不会把刚下的单换成另一张。
+    #: 先锁住这一组已有单再判断:单行锁让「查不到 → 插入」在数据库里排队;没有单时仍有插入竞态,
+    #: 由 `uq_cloud_orders_pending_choice` 兜住,再把唯一冲突翻成「复用对方刚插入的那笔」。
     existing = db.scalar(
         select(CloudOrder)
         .where(
@@ -94,12 +97,16 @@ def create_order(
             CloudOrder.plan_id == plan.id,
             CloudOrder.channel == channel.name,
             CloudOrder.status == "pending",
-            CloudOrder.expires_at > at,
         )
         .order_by(CloudOrder.created_at.desc())
+        .with_for_update()
     )
     if existing is not None:
-        return existing
+        if existing.expires_at > at:
+            return existing
+        #: 过期但还没被读订单关掉的 pending 仍占着唯一槽位:先关掉,下一次才插得进去。
+        existing.status = "closed"
+        db.flush()
     page_mode = channel.name == "alipay" and getattr(channel, "mode", "precreate") == "page"
     order = CloudOrder(
         user_id=user.id,
@@ -111,8 +118,26 @@ def create_order(
         created_at=at,
         expires_at=at + ORDER_TTL,
     )
-    db.add(order)
-    db.flush()
+    try:
+        #: 唯一索引是最终判据。用 savepoint 接住冲突,不把外层事务打成 aborted。
+        with db.begin_nested():
+            db.add(order)
+            db.flush()
+    except IntegrityError:
+        winner = db.scalar(
+            select(CloudOrder)
+            .where(
+                CloudOrder.user_id == user.id,
+                CloudOrder.plan_id == plan.id,
+                CloudOrder.channel == channel.name,
+                CloudOrder.status == "pending",
+            )
+            .order_by(CloudOrder.created_at.desc())
+            .with_for_update()
+        )
+        if winner is not None and winner.expires_at > at:
+            return winner
+        raise
     try:
         if page_mode:
             page = channel.create_page(order_id=order.id, amount_cents=order.amount_cents,

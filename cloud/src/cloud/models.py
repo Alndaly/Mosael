@@ -715,6 +715,15 @@ class CloudOrder(Base):
     __tablename__ = "cloud_orders"
     __table_args__ = (
         Index("idx_cloud_orders_user_created", "user_id", "created_at"),
+        #: 同一人、同一套餐、同一渠道最多只有一笔待支付单。并发下单时先查后插仍有竞态，
+        #: 数据库这条不变量负责兜住第二笔；代码把冲突翻译成「复用已有订单」。
+        Index(
+            "uq_cloud_orders_pending_choice",
+            "user_id", "plan_id", "channel",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+            sqlite_where=text("status = 'pending'"),
+        ),
         CheckConstraint("status IN ('pending', 'paid', 'closed', 'under_review')", name="ck_cloud_orders_status"),
         CheckConstraint("channel IN ('alipay', 'wechat')", name="ck_cloud_orders_channel"),
         CheckConstraint("amount_cents > 0", name="ck_cloud_orders_amount"),

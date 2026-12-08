@@ -20,6 +20,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from cloud.config import CloudConfig
 from cloud.domain import credits
@@ -255,6 +256,39 @@ def test_repeating_the_same_order_request_reuses_the_pending_order(shop):
         assert len(db.scalars(select(CloudOrder)).all()) == 1
     other_channel = order_of(client, channel="wechat")
     assert other_channel["id"] != first["id"]
+
+
+def test_the_database_refuses_a_second_pending_order_for_the_same_choice(shop):
+    """并发下单时两个请求可能都查不到旧单;最终由部分唯一索引兜住,不是只靠应用层先查再插。"""
+    client = buyer(shop)
+    first = order_of(client)
+    with shop.state.db.session() as db:
+        db.add(CloudOrder(
+            id="duplicate-pending",
+            user_id=db.scalar(select(CloudUser)).id,
+            plan_id=db.scalar(select(CloudPlan).where(CloudPlan.slug == "pro")).id,
+            amount_cents=2900,
+            currency="CNY",
+            channel="alipay",
+            status="pending",
+            created_at=now(),
+            expires_at=now() + timedelta(minutes=30),
+        ))
+        with pytest.raises(IntegrityError):
+            db.flush()
+    assert stored(shop, first["id"]).status == "pending"
+
+
+def test_an_expired_pending_order_is_closed_before_a_new_one(shop):
+    client = buyer(shop)
+    first = order_of(client)
+    with shop.state.db.session() as db:
+        db.get(CloudOrder, first["id"]).expires_at = now() - timedelta(seconds=1)
+        db.commit()
+    second = order_of(client)
+    assert second["id"] != first["id"]
+    assert stored(shop, first["id"]).status == "closed"
+    assert stored(shop, second["id"]).status == "pending"
 
 
 def test_an_alipay_order_carries_a_signed_precreate_and_a_qr_code(shop, alipay):
