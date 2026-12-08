@@ -30,6 +30,7 @@ from cloud.models import (
     CloudDeviceToken,
     CloudGatewayCall,
     CloudGatewayModel,
+    CloudIdentity,
     CloudIpBan,
     CloudModelPrice,
     CloudOrder,
@@ -189,21 +190,76 @@ def _user_view(db: Session, user: CloudUser, at: datetime) -> dict[str, object]:
     }
 
 
-def list_users(db: Session, *, query: str = "") -> list[dict[str, object]]:
-    statement = select(CloudUser).order_by(CloudUser.created_at.desc()).limit(100)
+def list_users(
+    db: Session,
+    *,
+    query: str = "",
+    page: int = 1,
+    page_size: int = 50,
+    role: str = "",
+    account_kind: str = "",
+    official: bool | None = None,
+    banned: bool | None = None,
+) -> dict[str, object]:
+    page = max(1, page)
+    page_size = max(1, min(page_size, 100))
+    conditions = []
     term = query.strip().lower()
     if term:
         like = f"%{term}%"
-        statement = statement.where(
-            or_(
-                func.lower(func.coalesce(CloudUser.email, "")).like(like),
-                func.lower(func.coalesce(CloudUser.phone, "")).like(like),
-                func.lower(func.coalesce(CloudUser.display_name, "")).like(like),
-                func.lower(func.coalesce(CloudUser.handle, "")).like(like),
-            )
-        )
+        conditions.append(or_(
+            func.lower(func.coalesce(CloudUser.email, "")).like(like),
+            func.lower(func.coalesce(CloudUser.phone, "")).like(like),
+            func.lower(func.coalesce(CloudUser.display_name, "")).like(like),
+            func.lower(func.coalesce(CloudUser.handle, "")).like(like),
+        ))
+    if role:
+        conditions.append(CloudUser.role == role)
+    if account_kind:
+        conditions.append(CloudUser.account_kind == account_kind)
+    if official is not None:
+        conditions.append(CloudUser.official.is_(official))
+    if banned is not None:
+        conditions.append(CloudUser.banned_at.is_not(None) if banned else CloudUser.banned_at.is_(None))
+    base = select(CloudUser).where(*conditions) if conditions else select(CloudUser)
+    total = int(db.scalar(select(func.count()).select_from(base.subquery())) or 0)
+    statement = base.order_by(CloudUser.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
     at = now()
-    return [_user_view(db, user, at) for user in db.scalars(statement).all()]
+    page_users = list(db.scalars(statement).all())
+    ids = [user.id for user in page_users]
+    sessions: dict[str, tuple[int, datetime | None]] = {}
+    devices: dict[str, int] = {}
+    if ids:
+        for user_id, count, last in db.execute(
+            select(
+                CloudSession.user_id,
+                func.count(),
+                func.max(CloudSession.created_at),
+            )
+            .where(CloudSession.user_id.in_(ids), CloudSession.expires_at > at)
+            .group_by(CloudSession.user_id)
+        ).all():
+            sessions[user_id] = (int(count), last)
+        for user_id, count in db.execute(
+            select(CloudDeviceToken.user_id, func.count())
+            .where(CloudDeviceToken.user_id.in_(ids))
+            .group_by(CloudDeviceToken.user_id)
+        ).all():
+            devices[user_id] = int(count)
+    users = []
+    for user in page_users:
+        view = _user_view(db, user, at)
+        active, last = sessions.get(user.id, (0, None))
+        view["active_sessions"] = active
+        view["last_login_at"] = last.isoformat() if last else None
+        view["devices"] = devices.get(user.id, 0)
+        users.append(view)
+    return {
+        "users": users,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
 
 
 def user_detail(db: Session, user_id: str) -> dict[str, object]:
@@ -265,7 +321,59 @@ def user_detail(db: Session, user_id: str) -> dict[str, object]:
         )
     ).one()
     view["usage_30d"] = {"calls": int(usage[0] or 0), "charged": int(usage[1] or 0)}
+    view["identities"] = [
+        {"provider": one.provider, "created_at": one.created_at.isoformat()}
+        for one in db.scalars(
+            select(CloudIdentity)
+            .where(CloudIdentity.cloud_user_id == user.id)
+            .order_by(CloudIdentity.created_at)
+        ).all()
+    ]
+    view["devices_detail"] = [
+        {
+            "id": one.id,
+            "name": one.name,
+            "created_at": one.created_at.isoformat(),
+            "last_used_at": one.last_used_at.isoformat() if one.last_used_at else None,
+        }
+        for one in db.scalars(
+            select(CloudDeviceToken)
+            .where(CloudDeviceToken.user_id == user.id)
+            .order_by(CloudDeviceToken.created_at.desc())
+        ).all()
+    ]
+    view["sessions_detail"] = [
+        {
+            "created_at": one.created_at.isoformat(),
+            "expires_at": one.expires_at.isoformat(),
+        }
+        for one in db.scalars(
+            select(CloudSession)
+            .where(CloudSession.user_id == user.id, CloudSession.expires_at > at)
+            .order_by(CloudSession.created_at.desc())
+        ).all()
+    ]
     return view
+
+
+def revoke_sessions(db: Session, user_id: str) -> None:
+    if db.get(CloudUser, user_id) is None:
+        raise CloudError(404, "user_not_found")
+    db.execute(delete(CloudSession).where(CloudSession.user_id == user_id))
+
+
+def revoke_devices(db: Session, user_id: str) -> None:
+    if db.get(CloudUser, user_id) is None:
+        raise CloudError(404, "user_not_found")
+    db.execute(delete(CloudDeviceToken).where(CloudDeviceToken.user_id == user_id))
+
+
+def revoke_device(db: Session, user_id: str, device_id: str) -> None:
+    device = db.get(CloudDeviceToken, device_id)
+    if device is None or device.user_id != user_id:
+        raise CloudError(404, "device_token_not_found")
+    db.delete(device)
+    db.flush()
 
 
 def set_role(db: Session, user_id: str, role: str) -> dict[str, object]:

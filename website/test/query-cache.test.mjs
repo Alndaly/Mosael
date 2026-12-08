@@ -270,7 +270,7 @@ test("⑤b 管理台走 react-query:分组键、按影响面失效、退出时�
   for (const hook of ["useAdminUsers", "useAdminProviders", "useAdminChannels", "useAdminUsage"]) {
     assert.match(hooks, new RegExp(`export function ${hook}\\(`), `缺少 ${hook}`);
   }
-  assert.match(hooks, /queryKey: queryKeys\.adminUsers\(\)/, "账号查询没有用集中定义的键");
+  assert.match(hooks, /queryKey: queryKeys\.adminUsers\(params\)/, "账号查询没有用集中定义的键");
 
   const consoleSource = stripComments(read("src/components/admin/admin-console.tsx"));
   assert.doesNotMatch(consoleSource, /useEffect/, "管理台还在用 useEffect 手写首屏取数");

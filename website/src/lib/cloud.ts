@@ -500,6 +500,23 @@ export type AdminOverview = {
   orders: number;
 };
 
+export type AdminUsersPage = {
+  users: AdminUser[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
+export type AdminUsersQuery = {
+  q: string;
+  page: number;
+  pageSize: number;
+  role: string;
+  accountKind: string;
+  official: string;
+  banned: string;
+};
+
 export type AdminUser = {
   id: string;
   email: string | null;
@@ -541,6 +558,9 @@ export type AdminUser = {
     channel: string;
     created_at: string;
   }[];
+  identities?: { provider: string; created_at: string }[];
+  devices_detail?: { id: string; name: string; created_at: string; last_used_at: string | null }[];
+  sessions_detail?: { created_at: string; expires_at: string }[];
 };
 
 export type AdminModel = {
@@ -761,7 +781,18 @@ export const cloudAdmin = {
     return request<AdminUsageCallsPage>(`/admin/usage/calls?${search.toString()}`);
   },
   analytics: (days = 30) => request<AdminAnalytics>(`/admin/analytics?days=${days}`),
-  users: (q = "") => request<{ users: AdminUser[] }>(`/admin/users?${new URLSearchParams({ q })}`),
+  users: (params: AdminUsersQuery) => {
+    const search = new URLSearchParams({
+      q: params.q,
+      page: String(params.page),
+      page_size: String(params.pageSize),
+    });
+    if (params.role) search.set("role", params.role);
+    if (params.accountKind) search.set("account_kind", params.accountKind);
+    if (params.official) search.set("official", params.official);
+    if (params.banned) search.set("banned", params.banned);
+    return request<AdminUsersPage>(`/admin/users?${search.toString()}`);
+  },
   user: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}`),
   updateUser: (id: string, body: { display_name?: string; handle?: string }) =>
     request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}`, {
@@ -781,6 +812,12 @@ export const cloudAdmin = {
     request<{ temporary_password: string }>(`/admin/users/${encodeURIComponent(id)}/reset-password`, {
       method: "POST",
     }),
+  revokeSessions: (id: string) =>
+    request<void>(`/admin/users/${encodeURIComponent(id)}/sessions`, { method: "DELETE" }),
+  revokeDevices: (id: string) =>
+    request<void>(`/admin/users/${encodeURIComponent(id)}/devices`, { method: "DELETE" }),
+  revokeDevice: (id: string, deviceId: string) =>
+    request<void>(`/admin/users/${encodeURIComponent(id)}/devices/${encodeURIComponent(deviceId)}`, { method: "DELETE" }),
   setRole: (id: string, role: "member" | "admin") =>
     request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/role`, {
       method: "POST",

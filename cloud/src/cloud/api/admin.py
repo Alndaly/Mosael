@@ -66,8 +66,17 @@ def admin_users(
     _user: CurrentAdmin,
     db: DbSession,
     q: str = Query(default="", max_length=200),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
+    role: str = Query(default="", pattern="^(member|admin)?$"),
+    account_kind: str = Query(default="", pattern="^(standard|test)?$"),
+    official: bool | None = Query(default=None),
+    banned: bool | None = Query(default=None),
 ) -> dict[str, object]:
-    return {"users": admin_console.list_users(db, query=q)}
+    return admin_console.list_users(
+        db, query=q, page=page, page_size=page_size, role=role,
+        account_kind=account_kind, official=official, banned=banned,
+    )
 
 
 @router.get("/admin/users/{user_id}")
@@ -168,6 +177,31 @@ def admin_reset_user_password(user_id: str, actor: CurrentAdmin, db: DbSession) 
     audit.record(db, actor=actor, action="user.password_reset", target_type="user", target_id=user_id)
     db.commit()
     return {"temporary_password": temporary}
+
+
+@router.delete("/admin/users/{user_id}/sessions", status_code=204)
+def admin_revoke_user_sessions(user_id: str, actor: CurrentAdmin, db: DbSession) -> Response:
+    admin_console.revoke_sessions(db, user_id)
+    audit.record(db, actor=actor, action="user.sessions_revoke", target_type="user", target_id=user_id)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.delete("/admin/users/{user_id}/devices", status_code=204)
+def admin_revoke_user_devices(user_id: str, actor: CurrentAdmin, db: DbSession) -> Response:
+    admin_console.revoke_devices(db, user_id)
+    audit.record(db, actor=actor, action="user.devices_revoke", target_type="user", target_id=user_id)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.delete("/admin/users/{user_id}/devices/{device_id}", status_code=204)
+def admin_revoke_user_device(user_id: str, device_id: str, actor: CurrentAdmin, db: DbSession) -> Response:
+    admin_console.revoke_device(db, user_id, device_id)
+    audit.record(db, actor=actor, action="user.device_revoke", target_type="user", target_id=user_id,
+                 detail={"device_id": device_id})
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.delete("/admin/users/{user_id}/subscriptions", status_code=204)

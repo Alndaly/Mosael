@@ -64,6 +64,7 @@ import {
   type AdminUsage,
   type AdminUsageCall,
   type AdminUser,
+  type AdminUsersQuery,
   type CloudUser,
 } from "@/lib/cloud";
 
@@ -77,6 +78,10 @@ function date(value: string | null, locale: Locale): string {
 
 function dateTime(value: string | null | undefined, locale: Locale): string {
   return value ? new Date(value).toLocaleString(locale === "zh" ? "zh-CN" : "en", { dateStyle: "medium", timeStyle: "short" }) : "—";
+}
+
+function dateTimeSeconds(value: string | null | undefined, locale: Locale): string {
+  return value ? new Date(value).toLocaleString(locale === "zh" ? "zh-CN" : "en", { dateStyle: "medium", timeStyle: "medium" }) : "—";
 }
 
 function money(cents: number | null): string {
@@ -327,7 +332,10 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
   const tab = readTab(searchParams.get("tab"));
   const queryClient = useQueryClient();
   const overviewQuery = useAdminOverview();
-  const usersQuery = useAdminUsers();
+  const [usersQueryParams, setUsersQueryParams] = useState<AdminUsersQuery>({
+    q: "", page: 1, pageSize: 50, role: "", accountKind: "", official: "", banned: "",
+  });
+  const usersQuery = useAdminUsers(usersQueryParams);
   const modelsQuery = useAdminModels();
   const providersQuery = useAdminProviders();
   const channelsQuery = useAdminChannels();
@@ -370,7 +378,7 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
 
-  const users = usersQuery.data ?? [];
+  const users = usersQuery.data?.users ?? [];
   const models = modelsQuery.data ?? [];
   const providers = providersQuery.data ?? [];
   const channels = channelsQuery.data ?? [];
@@ -431,7 +439,7 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
                 )}
               </div>
             ) : <Empty>{loading ? copy.loading : copy.noUsers}</Empty>)}
-            {tab === "users" && <UsersPanel copy={copy} locale={locale} users={users} plans={plans} onChanged={() => invalidate(...adminInvalidation.user)} onFailure={notifyFailure} />}
+            {tab === "users" && <UsersPanel copy={copy} locale={locale} viewerId={viewer.id} users={users} total={usersQuery.data?.total ?? 0} page={usersQueryParams.page} pageSize={usersQueryParams.pageSize} filters={usersQueryParams} onFilters={setUsersQueryParams} loading={usersQuery.isFetching} plans={plans} onChanged={() => invalidate(...adminInvalidation.user)} onFailure={notifyFailure} />}
             {tab === "models" && <ModelsPanel copy={copy} locale={locale} models={models} onChanged={() => invalidate(...adminInvalidation.model)} onFailure={notifyFailure} />}
             {tab === "providers" && <ProvidersPanel copy={copy} locale={locale} providers={providers} onChanged={() => invalidate(...adminInvalidation.provider)} onFailure={notifyFailure} />}
             {tab === "channels" && <ChannelsPanel copy={copy} models={models} providers={providers} channels={channels} onChanged={() => invalidate(...adminInvalidation.channel)} onFailure={notifyFailure} />}
@@ -533,19 +541,30 @@ function AdminSidebar({ tab, onSelect, copy, locale, viewer }: { tab: string; on
   );
 }
 
-function UsersPanel({ copy, locale, users, plans, onChanged, onFailure }: {
+function UsersPanel({ copy, locale, viewerId, users, total, page, pageSize, filters, onFilters, loading, plans, onChanged, onFailure }: {
   copy: Messages["admin"];
   locale: Locale;
+  viewerId: string;
   users: AdminUser[];
+  total: number;
+  page: number;
+  pageSize: number;
+  filters: AdminUsersQuery;
+  onFilters: (next: AdminUsersQuery) => void;
+  loading: boolean;
   plans: AdminPlan[];
   onChanged: () => void;
   onFailure: (failure: unknown) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const [found, setFound] = useState<AdminUser[] | null>(null);
+  const [query, setQuery] = useState(filters.q);
   const [selected, setSelected] = useState<AdminUser | null>(null);
-  const [searching, setSearching] = useState(false);
   const [opening, setOpening] = useState("");
+  const [banning, setBanning] = useState<AdminUser | null>(null);
+  const [banReason, setBanReason] = useState("");
+  const [deleting, setDeleting] = useState<AdminUser | null>(null);
+  const [resetting, setResetting] = useState<AdminUser | null>(null);
+  const [temporary, setTemporary] = useState("");
+  const [busy, setBusy] = useState("");
   const openUser = async (user: AdminUser) => {
     setOpening(user.id);
     try {
@@ -556,30 +575,83 @@ function UsersPanel({ copy, locale, users, plans, onChanged, onFailure }: {
       setOpening("");
     }
   };
-  const search = async () => {
-    setSearching(true);
-    try {
-      setFound((await cloudAdmin.users(query)).users);
-    } catch (failure) {
-      onFailure(failure);
-    } finally {
-      setSearching(false);
-    }
+  const applySearch = () => onFilters({ ...filters, q: query, page: 1 });
+  const setFilter = (patch: Partial<AdminUsersQuery>) => onFilters({ ...filters, ...patch, page: 1 });
+  const filterValue = (value: string) => value === "all" ? "" : value;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const visible = users;
+  const unsuspend = async (user: AdminUser) => {
+    setBusy(user.id);
+    try { await cloudAdmin.unbanUser(user.id); onChanged(); }
+    catch (failure) { onFailure(failure); } finally { setBusy(""); }
   };
-  const visible = found ?? users;
+  const suspend = async () => {
+    if (!banning) return;
+    setBusy(banning.id);
+    try { await cloudAdmin.banUser(banning.id, banReason); setBanning(null); setBanReason(""); onChanged(); }
+    catch (failure) { onFailure(failure); } finally { setBusy(""); }
+  };
+  const remove = async () => {
+    if (!deleting) return;
+    setBusy(deleting.id);
+    try { await cloudAdmin.deleteUser(deleting.id); setDeleting(null); onChanged(); }
+    catch (failure) { onFailure(failure); } finally { setBusy(""); }
+  };
+  const reset = async () => {
+    if (!resetting) return;
+    setBusy(resetting.id);
+    try { setTemporary((await cloudAdmin.resetPassword(resetting.id)).temporary_password); onChanged(); }
+    catch (failure) { onFailure(failure); } finally { setBusy(""); }
+  };
   return (
     <>
       <Card className="bg-card/60 ring-border">
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <CardTitle>{copy.users}</CardTitle>
-          <div className="flex min-w-0 flex-1 gap-2">
-            <AInput value={query} onChange={(event) => { setQuery(event.target.value); setFound(null); }} placeholder={copy.searchUsers} className="min-w-0 flex-1" />
-            <AButton variant="outline" onClick={() => void search()} loading={searching}>{copy.search}</AButton>
+        <CardHeader className="flex w-full flex-col gap-3">
+          <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center">
+            <CardTitle>{copy.users}</CardTitle>
+            <div className="flex min-w-0 flex-1 gap-2">
+              <AInput value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") applySearch(); }} placeholder={copy.searchUsers} className="min-w-0 flex-1" />
+              <AButton variant="outline" onClick={applySearch} loading={loading}>{copy.search}</AButton>
+            </div>
+          </div>
+          <div className="grid w-full gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <Select value={filters.role || "all"} onValueChange={(value) => setFilter({ role: filterValue(value) })}>
+              <ASelectTrigger aria-label={copy.role} className="w-full"><SelectValue /></ASelectTrigger>
+              <ASelectContent>
+                <ASelectItem value="all">{copy.all}</ASelectItem>
+                <ASelectItem value="member">{copy.roleMember}</ASelectItem>
+                <ASelectItem value="admin">{copy.roleAdmin}</ASelectItem>
+              </ASelectContent>
+            </Select>
+            <Select value={filters.accountKind || "all"} onValueChange={(value) => setFilter({ accountKind: filterValue(value) })}>
+              <ASelectTrigger aria-label={copy.accountKind} className="w-full"><SelectValue /></ASelectTrigger>
+              <ASelectContent>
+                <ASelectItem value="all">{copy.all}</ASelectItem>
+                <ASelectItem value="standard">{copy.standardAccount}</ASelectItem>
+                <ASelectItem value="test">{copy.testAccount}</ASelectItem>
+              </ASelectContent>
+            </Select>
+            <Select value={filters.official || "all"} onValueChange={(value) => setFilter({ official: filterValue(value) })}>
+              <ASelectTrigger aria-label={copy.official} className="w-full"><SelectValue /></ASelectTrigger>
+              <ASelectContent>
+                <ASelectItem value="all">{copy.all}</ASelectItem>
+                <ASelectItem value="true">{copy.official}</ASelectItem>
+                <ASelectItem value="false">{copy.nonOfficial}</ASelectItem>
+              </ASelectContent>
+            </Select>
+            <Select value={filters.banned || "all"} onValueChange={(value) => setFilter({ banned: filterValue(value) })}>
+              <ASelectTrigger aria-label={copy.banned} className="w-full"><SelectValue /></ASelectTrigger>
+              <ASelectContent>
+                <ASelectItem value="all">{copy.all}</ASelectItem>
+                <ASelectItem value="true">{copy.banned}</ASelectItem>
+                <ASelectItem value="false">{copy.active}</ASelectItem>
+              </ASelectContent>
+            </Select>
           </div>
         </CardHeader>
         <CardContent>
           <Table>
-            <TableHeader><TableRow><TableHead>{copy.users}</TableHead><TableHead>{copy.role}</TableHead><TableHead>{copy.credits}</TableHead><TableHead>{copy.plan}</TableHead><TableHead>{copy.createdAt}</TableHead><TableHead /></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>{copy.users}</TableHead><TableHead>{copy.role}</TableHead><TableHead>{copy.credits}</TableHead><TableHead>{copy.plan}</TableHead><TableHead>{copy.lastLogin}</TableHead><TableHead>{copy.createdAt}</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>
               {visible.map((user) => (
                 <TableRow key={user.id}>
@@ -587,13 +659,30 @@ function UsersPanel({ copy, locale, users, plans, onChanged, onFailure }: {
                   <TableCell><Badge variant={user.role === "admin" ? "default" : "secondary"}>{roleLabel(user.role, copy)}</Badge>{user.official && <Badge variant="outline" className="ml-1">{copy.official}</Badge>}{user.account_kind === "test" && <Badge variant="outline" className="ml-1">{copy.testAccount}</Badge>}{user.banned && <Badge variant="destructive" className="ml-1">{copy.banned}</Badge>}</TableCell>
                   <TableCell>{user.credits}</TableCell>
                   <TableCell>{user.subscription?.name || "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{user.last_login_at ? dateTime(user.last_login_at, locale) : copy.neverSignedIn}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">{date(user.created_at, locale)}</TableCell>
-                  <TableCell className="text-right"><AButton size="sm" variant="outline" onClick={() => void openUser(user)} loading={opening === user.id}>{copy.edit}</AButton></TableCell>
+                  <TableCell><div className="flex justify-end gap-2">
+                    <AButton size="sm" variant="outline" onClick={() => void openUser(user)} loading={opening === user.id}>{copy.edit}</AButton>
+                    {user.id !== viewerId && <AButton size="sm" variant="outline" onClick={() => { setResetting(user); setTemporary(""); }} disabled={Boolean(busy)}>{copy.resetPassword}</AButton>}
+                    {!user.official && (
+                      user.banned
+                        ? <AButton size="sm" variant="outline" onClick={() => void unsuspend(user)} loading={busy === user.id}>{copy.unsuspend}</AButton>
+                        : <AButton size="sm" variant="outline" onClick={() => { setBanning(user); setBanReason(user.ban_reason); }} disabled={Boolean(busy)}>{copy.suspend}</AButton>
+                    )}
+                    {!user.official && <AButton size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleting(user)} disabled={Boolean(busy)}>{copy.delete}</AButton>}
+                  </div></TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
           {visible.length === 0 && <Empty>{copy.noUsers}</Empty>}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+            <span className="text-xs text-muted-foreground">{copy.usersTotal.replace("{total}", String(total))} · {copy.pageOf.replace("{page}", String(page)).replace("{pages}", String(totalPages))}</span>
+            <div className="flex gap-2">
+              <AButton size="sm" variant="outline" disabled={page <= 1 || loading} onClick={() => onFilters({ ...filters, page: page - 1 })}>{copy.previousPage}</AButton>
+              <AButton size="sm" variant="outline" disabled={page >= totalPages || loading} onClick={() => onFilters({ ...filters, page: page + 1 })}>{copy.nextPage}</AButton>
+            </div>
+          </div>
         </CardContent>
       </Card>
       {selected && (
@@ -605,9 +694,54 @@ function UsersPanel({ copy, locale, users, plans, onChanged, onFailure }: {
           plans={plans}
           onClose={() => setSelected(null)}
           onUser={(next) => { setSelected((previous) => previous ? { ...previous, ...next } : next); onChanged(); }}
-          onDeleted={() => { setSelected(null); onChanged(); }}
           onFailure={onFailure}
         />
+      )}
+      {banning && (
+        <Dialog open onOpenChange={(open) => { if (!open && !busy) setBanning(null); }}>
+          <ADialogContent>
+            <DialogHeader>
+              <DialogTitle>{copy.suspend}</DialogTitle>
+              <DialogDescription>{banning.email || banning.phone || banning.id}</DialogDescription>
+            </DialogHeader>
+            <p className="m-0 text-sm leading-6 text-muted-foreground">{copy.banConfirm}</p>
+            <Field label={copy.banReason}><AInput value={banReason} onChange={(event) => setBanReason(event.target.value)} /></Field>
+            <DialogFooter>
+              <DialogClose asChild><AButton variant="ghost" disabled={Boolean(busy)}>{copy.cancel}</AButton></DialogClose>
+              <AButton variant="destructive" onClick={() => void suspend()} loading={busy === banning.id} disabled={Boolean(busy)}>{copy.suspend}</AButton>
+            </DialogFooter>
+          </ADialogContent>
+        </Dialog>
+      )}
+      {deleting && <DeleteResourceDialog copy={copy} title={copy.deleteUser} description={copy.deleteUserConfirm} busy={busy === deleting.id} onClose={() => { if (!busy) setDeleting(null); }} onConfirm={() => void remove()} />}
+      {resetting && (
+        <Dialog open onOpenChange={(open) => { if (!open && !busy) { setResetting(null); setTemporary(""); } }}>
+          <ADialogContent className="w-[min(30rem,calc(100vw-2rem))] gap-3">
+            <DialogHeader>
+              <DialogTitle>{temporary ? copy.temporaryPassword : copy.resetPassword}</DialogTitle>
+              <DialogDescription>{resetting.email || resetting.phone || resetting.id}</DialogDescription>
+            </DialogHeader>
+            {temporary ? (
+              <div className="grid gap-2">
+                <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+                  <code className="min-w-0 flex-1 font-mono text-base tracking-wide [overflow-wrap:anywhere]">{temporary}</code>
+                  <AButton size="sm" variant="outline" onClick={() => void navigator.clipboard.writeText(temporary).then(() => toast.success(copy.copied)).catch(() => toast.error(copy.error))}>{copy.copyPassword}</AButton>
+                </div>
+                <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.temporaryPasswordHint}</p>
+              </div>
+            ) : <p className="m-0 text-sm leading-6 text-muted-foreground">{copy.resetConfirm}</p>}
+            <DialogFooter>
+              {temporary ? (
+                <AButton onClick={() => { setResetting(null); setTemporary(""); }} disabled={Boolean(busy)}>{copy.close}</AButton>
+              ) : (
+                <>
+                  <AButton variant="ghost" onClick={() => { setResetting(null); setTemporary(""); }} disabled={Boolean(busy)}>{copy.cancel}</AButton>
+                  <AButton variant="destructive" onClick={() => void reset()} loading={busy === resetting.id} disabled={Boolean(busy)}>{copy.confirm}</AButton>
+                </>
+              )}
+            </DialogFooter>
+          </ADialogContent>
+        </Dialog>
       )}
     </>
   );
@@ -622,14 +756,13 @@ function AccountFact({ label, value, mono = false }: { label: string; value: str
   );
 }
 
-function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onFailure }: {
+function UserDialog({ copy, locale, user, plans, onClose, onUser, onFailure }: {
   copy: Messages["admin"];
   locale: Locale;
   user: AdminUser;
   plans: AdminPlan[];
   onClose: () => void;
   onUser: (user: AdminUser) => void;
-  onDeleted: () => void;
   onFailure: (failure: unknown) => void;
 }) {
   const [current, setCurrent] = useState(user);
@@ -639,12 +772,12 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
   const [days, setDays] = useState("30");
   const [note, setNote] = useState("");
   const [adjustDelta, setAdjustDelta] = useState("");
+  const [adjustDays, setAdjustDays] = useState("30");
+  const [adjustNote, setAdjustNote] = useState("");
   const [plan, setPlan] = useState(plans[0]?.slug ?? "");
-  const [temporary, setTemporary] = useState("");
-  const [banReason, setBanReason] = useState(current.ban_reason ?? "");
-  const [confirmingBan, setConfirmingBan] = useState(false);
+  const [confirmingRole, setConfirmingRole] = useState(false);
+  const [confirmingKind, setConfirmingKind] = useState(false);
   const [confirmingCancelPlan, setConfirmingCancelPlan] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [busy, setBusy] = useState("");
   const update = (next: AdminUser) => {
     setCurrent((previous) => ({ ...previous, ...next }));
@@ -660,40 +793,42 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
       toast.success(copy.saved);
     } catch (failure) { onFailure(failure); } finally { setBusy(""); }
   };
-  const suspend = async () => {
-    setBusy("ban");
-    try {
-      update((await cloudAdmin.banUser(current.id, banReason)).user);
-      setConfirmingBan(false);
-    } catch (failure) { onFailure(failure); } finally { setBusy(""); }
-  };
-  const unsuspend = async () => {
-    setBusy("unban");
-    try {
-      update((await cloudAdmin.unbanUser(current.id)).user);
-    } catch (failure) { onFailure(failure); } finally { setBusy(""); }
-  };
-  const removeUser = async () => {
-    setBusy("delete");
-    try {
-      await cloudAdmin.deleteUser(current.id);
-      onDeleted();
-    } catch (failure) { onFailure(failure); } finally { setBusy(""); }
-  };
   const role = async () => {
     setBusy("role");
-    try { update((await cloudAdmin.setRole(current.id, current.role === "admin" ? "member" : "admin")).user); }
-    catch (failure) { onFailure(failure); } finally { setBusy(""); }
+    try {
+      update((await cloudAdmin.setRole(current.id, current.role === "admin" ? "member" : "admin")).user);
+      setConfirmingRole(false);
+    } catch (failure) { onFailure(failure); } finally { setBusy(""); }
   };
   const accountKind = async () => {
     setBusy("account-kind");
-    try { update((await cloudAdmin.setAccountKind(current.id, current.account_kind === "test" ? "standard" : "test")).user); }
-    catch (failure) { onFailure(failure); } finally { setBusy(""); }
+    try {
+      update((await cloudAdmin.setAccountKind(current.id, current.account_kind === "test" ? "standard" : "test")).user);
+      setConfirmingKind(false);
+    } catch (failure) { onFailure(failure); } finally { setBusy(""); }
   };
-  const reset = async () => {
-    setBusy("reset");
-    try { setTemporary((await cloudAdmin.resetPassword(current.id)).temporary_password); }
-    catch (failure) { onFailure(failure); } finally { setBusy(""); }
+  const revokeSessions = async () => {
+    setBusy("sessions");
+    try {
+      await cloudAdmin.revokeSessions(current.id);
+      update((await cloudAdmin.user(current.id)).user);
+      toast.success(copy.saved);
+    } catch (failure) { onFailure(failure); } finally { setBusy(""); }
+  };
+  const revokeDevices = async () => {
+    setBusy("devices");
+    try {
+      await cloudAdmin.revokeDevices(current.id);
+      update((await cloudAdmin.user(current.id)).user);
+      toast.success(copy.saved);
+    } catch (failure) { onFailure(failure); } finally { setBusy(""); }
+  };
+  const revokeDevice = async (deviceId: string) => {
+    setBusy(`device:${deviceId}`);
+    try {
+      await cloudAdmin.revokeDevice(current.id, deviceId);
+      update((await cloudAdmin.user(current.id)).user);
+    } catch (failure) { onFailure(failure); } finally { setBusy(""); }
   };
   const gift = async () => {
     setBusy("gift");
@@ -712,8 +847,9 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
   const adjustCredits = async () => {
     setBusy("adjust");
     try {
-      update((await cloudAdmin.adjustCredits(current.id, Number(adjustDelta), Number(days), note)).user);
+      update((await cloudAdmin.adjustCredits(current.id, Number(adjustDelta), Number(adjustDays), adjustNote)).user);
       setAdjustDelta("");
+      setAdjustNote("");
       toast.success(copy.saved);
     } catch (failure) { onFailure(failure); } finally { setBusy(""); }
   };
@@ -731,7 +867,7 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
           <DialogDescription>{current.email || current.phone || current.id} · {roleLabel(current.role, copy)}{current.account_kind === "test" ? ` · ${copy.testAccount}` : ""} · {copy.credits} {current.credits}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-5">
-          <div className="grid gap-3 border-t border-border pt-4">
+          <div className="grid gap-3 pt-4">
             <strong className="text-sm">{copy.accountInfo}</strong>
             <div className="grid gap-3 sm:grid-cols-2">
               <AccountFact label={copy.createdAt} value={dateTime(current.created_at, locale)} />
@@ -740,10 +876,31 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
               <AccountFact label={copy.phoneVerified} value={current.phone ? (current.phone_verified_at ? dateTime(current.phone_verified_at, locale) : copy.notVerified) : "—"} />
               <AccountFact label={copy.security} value={`${current.has_password ? copy.passwordOn : copy.passwordOff} · ${current.mfa_enabled ? copy.mfaOn : copy.mfaOff}`} />
               <AccountFact label={copy.activeSessions} value={`${current.active_sessions ?? 0} · ${copy.devices} ${current.devices ?? 0}`} />
+              <AccountFact label={copy.accountKind} value={current.account_kind === "test" ? copy.testAccount : copy.standardAccount} />
+              <AccountFact label={copy.official} value={current.official ? copy.official : copy.nonOfficial} />
+              <AccountFact label={copy.loginMethods} value={[
+                current.email ? `${copy.email}${current.email_verified_at ? " ✓" : ""}` : "",
+                current.phone ? `${copy.phone}${current.phone_verified_at ? " ✓" : ""}` : "",
+                current.has_password ? copy.passwordOn : copy.passwordOff,
+                ...(current.identities ?? []).map((one) => one.provider),
+              ].filter(Boolean).join(" · ")} />
               <AccountFact label={copy.paidTotal} value={current.paid_cents === undefined ? "—" : `${money(current.paid_cents)} · ${current.orders_paid ?? 0} ${copy.ordersUnit}`} />
               <AccountFact label={copy.usage30d} value={current.usage_30d ? `${current.usage_30d.calls} ${copy.usageCalls} · ${current.usage_30d.charged} ${copy.usageCharged}` : "—"} />
             </div>
             <AccountFact label={copy.accountId} value={current.id} mono />
+          </div>
+          <div className="grid gap-3 border-t border-border pt-4">
+            <strong className="text-sm">{copy.sessions} / {copy.devices}</strong>
+            <div className="flex flex-wrap gap-2">
+              <AButton variant="outline" className="flex-1" onClick={() => void revokeSessions()} loading={busy === "sessions"} disabled={Boolean(busy)}>{copy.revokeSessions}</AButton>
+              <AButton variant="outline" className="flex-1 text-destructive hover:text-destructive" onClick={() => void revokeDevices()} loading={busy === "devices"} disabled={Boolean(busy)}>{copy.revokeDevices}</AButton>
+            </div>
+            {current.devices_detail?.length ? <div className="grid gap-1">{current.devices_detail.map((device) => (
+              <div key={device.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2">
+                <span className="min-w-0 truncate text-xs">{device.name} · {device.last_used_at ? dateTime(device.last_used_at, locale) : copy.neverSignedIn}</span>
+                <AButton size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void revokeDevice(device.id)} loading={busy === `device:${device.id}`} disabled={Boolean(busy)}>{copy.revokeDevice}</AButton>
+              </div>
+            ))}</div> : <p className="m-0 text-xs text-muted-foreground">{copy.noDevices}</p>}
           </div>
           <div className="grid gap-3 border-t border-border pt-4">
             <strong className="text-sm">{copy.profileInfo}</strong>
@@ -752,17 +909,31 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
             <p className="m-0 -mt-2 text-xs text-muted-foreground">{copy.handleHint}</p>
             <AButton className="w-full" variant="outline" onClick={() => void saveProfile()} loading={busy === "profile"} disabled={Boolean(busy)}>{copy.save}</AButton>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <AButton variant="outline" onClick={() => void role()} loading={busy === "role"} disabled={Boolean(busy)}>{current.role === "admin" ? copy.removeAdmin : copy.makeAdmin}</AButton>
-            {!current.official && <AButton variant="outline" onClick={() => void accountKind()} loading={busy === "account-kind"} disabled={Boolean(busy)}>{current.account_kind === "test" ? copy.makeStandardAccount : copy.makeTestAccount}</AButton>}
-            <AButton variant="outline" onClick={() => void reset()} loading={busy === "reset"} disabled={Boolean(busy)}>{copy.resetPassword}</AButton>
+          <div className="grid gap-2 border-t border-border pt-4">
+            <strong className="text-sm">{copy.accountActions}</strong>
+            {confirmingRole ? (
+              <div className="grid gap-2 rounded-lg bg-warning/10 p-3">
+                <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.roleConfirm}</p>
+                <div className="flex flex-wrap gap-2">
+                  <AButton variant="destructive" className="flex-1" onClick={() => void role()} loading={busy === "role"} disabled={Boolean(busy)}>{copy.confirm}</AButton>
+                  <AButton variant="ghost" className="flex-1" onClick={() => setConfirmingRole(false)} disabled={Boolean(busy)}>{copy.cancel}</AButton>
+                </div>
+              </div>
+            ) : (
+              <AButton variant="outline" className="w-full" onClick={() => setConfirmingRole(true)} disabled={Boolean(busy)}>{current.role === "admin" ? copy.removeAdmin : copy.makeAdmin}</AButton>
+            )}
+            {!current.official && (confirmingKind ? (
+              <div className="grid gap-2 rounded-lg bg-warning/10 p-3">
+                <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.accountKindConfirm}</p>
+                <div className="flex flex-wrap gap-2">
+                  <AButton variant="destructive" className="flex-1" onClick={() => void accountKind()} loading={busy === "account-kind"} disabled={Boolean(busy)}>{copy.confirm}</AButton>
+                  <AButton variant="ghost" className="flex-1" onClick={() => setConfirmingKind(false)} disabled={Boolean(busy)}>{copy.cancel}</AButton>
+                </div>
+              </div>
+            ) : (
+              <AButton variant="outline" className="w-full" onClick={() => setConfirmingKind(true)} disabled={Boolean(busy)}>{current.account_kind === "test" ? copy.makeStandardAccount : copy.makeTestAccount}</AButton>
+            ))}
           </div>
-          {temporary && (
-            <div className="grid gap-1 rounded-lg bg-warning/10 p-3">
-              <span className="text-xs text-muted-foreground">{copy.temporaryPassword}</span>
-              <code className="font-mono text-sm [overflow-wrap:anywhere]">{temporary}</code>
-            </div>
-          )}
           <div className="grid gap-2 border-t border-border pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="text-sm">{copy.plan}</strong>
@@ -782,10 +953,14 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
                   </div>
                 </div>
               ) : (
-                <AButton variant="outline" className="text-destructive hover:text-destructive" onClick={() => setConfirmingCancelPlan(true)} disabled={Boolean(busy)}>{copy.cancelPlan}</AButton>
+                <AButton variant="outline" className="w-full text-destructive hover:text-destructive" onClick={() => setConfirmingCancelPlan(true)} disabled={Boolean(busy)}>{copy.cancelPlan}</AButton>
               )
             )}
           </div>
+          {current.subscriptions?.length ? <div className="grid gap-2 border-t border-border pt-4">
+            <strong className="text-sm">{copy.subscriptionHistory}</strong>
+            {current.subscriptions.map((one) => <div key={one.id} className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"><span>{one.plan || "—"} · {one.status}</span><span>{date(one.started_at, locale)} – {date(one.ends_at, locale)}</span></div>)}
+          </div> : null}
           <div className="grid gap-3 border-t border-border pt-4">
             <strong className="text-sm">{copy.giftCredits}</strong>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -798,48 +973,17 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onDeleted, onF
           <div className="grid gap-3 border-t border-border pt-4">
             <strong className="text-sm">{copy.adjustCredits}</strong>
             <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.adjustHint}</p>
-            <Field label={copy.adjustDelta}><AInput value={adjustDelta} onChange={(event) => setAdjustDelta(event.target.value)} placeholder="-100" /></Field>
-            <AButton variant="outline" onClick={() => void adjustCredits()} loading={busy === "adjust"} disabled={!adjustDelta.trim() || Boolean(busy)}>{copy.adjust}</AButton>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label={copy.adjustDelta}><AInput value={adjustDelta} onChange={(event) => setAdjustDelta(event.target.value)} placeholder="-100" /></Field>
+              <Field label={copy.days}><AInput value={adjustDays} onChange={(event) => setAdjustDays(event.target.value)} /></Field>
+              <Field label={copy.note}><AInput value={adjustNote} onChange={(event) => setAdjustNote(event.target.value)} /></Field>
+            </div>
+            <AButton variant="outline" className="w-full" onClick={() => void adjustCredits()} loading={busy === "adjust"} disabled={!adjustDelta.trim() || Boolean(busy)}>{copy.adjust}</AButton>
           </div>
           {current.credit_batches?.length ? <div className="grid gap-1 border-t border-border pt-4 text-xs text-muted-foreground">{current.credit_batches.map((batch, index) => <p key={`${batch.expires_at}-${index}`} className="m-0">{batch.remaining} · {batch.source} · {date(batch.expires_at, locale)}</p>)}</div> : null}
           <div className="grid gap-1 border-t border-border pt-4">
             <strong className="text-sm">{copy.orders}</strong>
-            {current.orders?.length ? current.orders.map((order) => <p key={order.id} className="m-0 py-1 text-xs text-muted-foreground">{order.plan?.name || "—"} · {orderStatusLabel(order.status, copy)} · {money(order.amount_cents)} · {date(order.created_at, locale)}</p>) : <p className="m-0 py-2 text-xs text-muted-foreground">{copy.noOrders}</p>}
-          </div>
-          <div className="grid gap-2 border-t border-destructive/30 pt-4">
-            <strong className="text-sm">{copy.suspend}</strong>
-            {current.banned ? (
-              <>
-                <p className="m-0 text-xs leading-5 text-muted-foreground">{current.ban_reason || copy.banReason}</p>
-                <AButton variant="outline" onClick={() => void unsuspend()} loading={busy === "unban"} disabled={Boolean(busy)}>{copy.unsuspend}</AButton>
-              </>
-            ) : confirmingBan ? (
-              <>
-                <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.banConfirm}</p>
-                <div className="flex flex-wrap gap-2">
-                  <AButton variant="destructive" onClick={() => void suspend()} loading={busy === "ban"} disabled={Boolean(busy)}>{copy.suspend}</AButton>
-                  <AButton variant="ghost" onClick={() => setConfirmingBan(false)} disabled={Boolean(busy)}>{copy.cancel}</AButton>
-                </div>
-              </>
-            ) : (
-              <>
-                <Field label={copy.banReason}><AInput value={banReason} onChange={(event) => setBanReason(event.target.value)} /></Field>
-                <AButton variant="outline" className="text-destructive hover:text-destructive" onClick={() => setConfirmingBan(true)} disabled={Boolean(busy)}>{copy.suspend}</AButton>
-              </>
-            )}
-          </div>
-          <div className="grid gap-2 border-t border-destructive/30 pt-4">
-            {confirmingDelete ? (
-              <>
-                <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.deleteUserConfirm}</p>
-                <div className="flex flex-wrap gap-2">
-                  <AButton variant="destructive" onClick={() => void removeUser()} loading={busy === "delete"} disabled={Boolean(busy)}>{copy.confirmDelete}</AButton>
-                  <AButton variant="ghost" onClick={() => setConfirmingDelete(false)} disabled={Boolean(busy)}>{copy.cancel}</AButton>
-                </div>
-              </>
-            ) : (
-              <AButton variant="outline" className="text-destructive hover:text-destructive" onClick={() => setConfirmingDelete(true)} disabled={Boolean(busy)}>{copy.deleteUser}</AButton>
-            )}
+            {current.orders?.length ? current.orders.map((order) => <p key={order.id} className="m-0 py-1 text-xs text-muted-foreground">{order.plan?.name || "—"} · {orderStatusLabel(order.status, copy)} · {money(order.amount_cents)} · {dateTimeSeconds(order.created_at, locale)}</p>) : <p className="m-0 py-2 text-xs text-muted-foreground">{copy.noOrders}</p>}
           </div>
         </div>
         <DialogFooter><DialogClose asChild><AButton variant="ghost">{copy.close}</AButton></DialogClose></DialogFooter>
@@ -1755,7 +1899,7 @@ function OperationsPanel({ copy, locale, orders, usage, usageDays, onUsageDaysCh
       {usage && <div className="grid gap-4 lg:grid-cols-2"><UsageTable copy={copy} title={copy.usageByDay} rows={usage.by_day.map((r) => ({ key: r.date, label: r.date, calls: r.calls, charged: r.charged }))} /><UsageTable copy={copy} title={copy.usageByModel} rows={usage.by_model.map((r) => ({ key: r.model_id, label: r.label, calls: r.calls, charged: r.charged }))} /></div>}
       {usage && <UsageByUserTable copy={copy} rows={usage.by_user} />}
       {usage && <RecentUsageTable key={usageDays} copy={copy} locale={locale} days={usageDays} providers={providers} models={models} />}
-      <Card className="bg-card/60 ring-border"><CardHeader><CardTitle>{copy.orders}</CardTitle></CardHeader><CardContent><Table><TableHeader><TableRow><TableHead>{copy.orderUser}</TableHead><TableHead>{copy.plan}</TableHead><TableHead>{copy.amount}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.channel}</TableHead><TableHead>{copy.createdAt}</TableHead></TableRow></TableHeader><TableBody>{orders.map((order) => <TableRow key={order.id}><TableCell>{order.user?.email || order.user?.handle || "—"}</TableCell><TableCell>{order.plan?.name || "—"}</TableCell><TableCell>{money(order.amount_cents)}</TableCell><TableCell>{orderStatusLabel(order.status, copy)}</TableCell><TableCell>{orderChannelLabel(order.channel, copy)}</TableCell><TableCell>{dateTime(order.paid_at || order.created_at, locale)}</TableCell></TableRow>)}</TableBody></Table>{orders.length === 0 && <Empty>{copy.noOrders}</Empty>}</CardContent></Card>
+      <Card className="bg-card/60 ring-border"><CardHeader><CardTitle>{copy.orders}</CardTitle></CardHeader><CardContent><Table><TableHeader><TableRow><TableHead>{copy.orderUser}</TableHead><TableHead>{copy.plan}</TableHead><TableHead>{copy.amount}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.channel}</TableHead><TableHead>{copy.createdAt}</TableHead></TableRow></TableHeader><TableBody>{orders.map((order) => <TableRow key={order.id}><TableCell>{order.user?.email || order.user?.handle || "—"}</TableCell><TableCell>{order.plan?.name || "—"}</TableCell><TableCell>{money(order.amount_cents)}</TableCell><TableCell>{orderStatusLabel(order.status, copy)}</TableCell><TableCell>{orderChannelLabel(order.channel, copy)}</TableCell><TableCell>{dateTimeSeconds(order.paid_at || order.created_at, locale)}</TableCell></TableRow>)}</TableBody></Table>{orders.length === 0 && <Empty>{copy.noOrders}</Empty>}</CardContent></Card>
     </div>
   );
 }

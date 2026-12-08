@@ -241,8 +241,11 @@ test("⑤ 设备绑定整体移除:没有设备分区;/account 收成跳转,删�
     assert.doesNotMatch(read(relative), /devices?\b/i, `${relative} 仍然提到设备`);
   }
   assert.doesNotMatch(read("src/components/account/dashboard-utils.ts"), /devices/, "tab 清单里还有 devices");
-  // 管理端详情可以展示设备数量,但客户端不应再有设备管理接口。
-  assert.doesNotMatch(read("src/lib/cloud.ts"), /\/devices|revokeDevice|approveDevice/, "cloud 客户端还在调设备接口");
+  // 用户端客户端不再有设备管理接口;管理台详情自己的撤销动作走 cloudAdmin,不在用户端那一段。
+  const cloudClient = read("src/lib/cloud.ts");
+  const adminClientStart = cloudClient.indexOf("export const cloudAdmin");
+  assert.ok(adminClientStart > 0, "cloud.ts 里找不到 cloudAdmin");
+  assert.doesNotMatch(cloudClient.slice(0, adminClientStart), /\/devices|revokeDevice|approveDevice/, "用户端 cloud 客户端还在调设备接口");
 
   // /account 只剩一个永久跳转(路由仍在 (auth) 组,地址不拆);不再处理桌面绑定带来的 user_code。
   assert.ok(exists(ACCOUNT_PAGE), "/account 被删了,旧地址与第三方回调会断");

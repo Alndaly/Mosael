@@ -10,7 +10,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 
-import { cloudAdmin } from "@/lib/cloud";
+import { cloudAdmin, type AdminUsersQuery } from "@/lib/cloud";
 
 import { queryKeys } from "./queryKeys";
 
@@ -44,8 +44,8 @@ export function useAdminOverview() {
   return useQuery({ queryKey: queryKeys.adminOverview(), queryFn: cloudAdmin.overview });
 }
 
-export function useAdminUsers() {
-  return useQuery({ queryKey: queryKeys.adminUsers(), queryFn: async () => (await cloudAdmin.users()).users });
+export function useAdminUsers(params: AdminUsersQuery) {
+  return useQuery({ queryKey: queryKeys.adminUsers(params), queryFn: () => cloudAdmin.users(params) });
 }
 
 export function useAdminModels() {

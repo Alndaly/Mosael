@@ -49,6 +49,12 @@ def test_admin_overview_users_and_role_changes(client):
     users = client.get(api("/admin/users"), params={"q": "member"})
     assert users.status_code == 200
     assert users.json()["users"][0]["email"] == "member@example.com"
+    assert users.json()["total"] == 2
+    paged = client.get(api("/admin/users"), params={"page": 1, "page_size": 1})
+    assert paged.status_code == 200
+    assert paged.json()["total"] == 2 and len(paged.json()["users"]) == 1
+    admins = client.get(api("/admin/users"), params={"role": "admin"})
+    assert admins.json()["total"] == 1
 
     promoted = client.post(api(f"/admin/users/{member_id}/role"), json={"role": "admin"})
     assert promoted.status_code == 200
