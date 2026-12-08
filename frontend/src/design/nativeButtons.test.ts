@@ -67,7 +67,6 @@ const NATIVE_STOCK: Record<string, number> = {
   //: 4 → 3:「最近工具」那一行改成 InspectorStatusRow 之后,手写 button 少了一颗。
   "features/ai-studio/ChatWorkspace.tsx": 2,
   "features/ai-studio/FrameSlotField.tsx": 2,
-  "features/ai-studio/GenerateWorkspace.tsx": 2,
   "features/ai-studio/SessionList.tsx": 1,
   "features/ai-studio/voicedCreation.tsx": 2,
   "features/auth/LoginView.tsx": 4,
