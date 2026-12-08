@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import copy
 import mimetypes
+import re
 import secrets
 from typing import Any
 from urllib.parse import quote, unquote, unquote_to_bytes, urlparse
@@ -35,11 +36,43 @@ _OUTPUT_MEDIA = {
     **{name: "video" for name in ("SaveVideo", "SaveWEBM", "SaveAnimatedWEBP", "SaveAnimatedPNG", "VHS_VideoCombine")},
     **{name: "audio" for name in ("SaveAudio", "SaveAudioMP3", "SaveAudioOpus", "SaveAudioAdvanced", "PreviewAudio")},
 }
+#: 这些节点接受 `filename_prefix`,提交时由网关统一改成「服务器 / 工作流 / 时间 / 任务号」。
+#: `SaveImageWebsocket` 不接受前缀;`PreviewImage` 在提交时改成 `SaveImage`(见 `_name_output`)。
+_PREFIXED_OUTPUT_TYPES = frozenset({
+    "SaveImage", "SaveImageAdvanced", "SaveVideo", "SaveWEBM", "SaveAnimatedWEBP",
+    "SaveAnimatedPNG", "VHS_VideoCombine", "SaveAudio", "SaveAudioMP3", "SaveAudioOpus",
+    "SaveAudioAdvanced",
+})
 #: 参数面许诺的值网关必须收得下,否则桌面端选得出、网关却拒(ADR 0116)。
 _GATEWAY_CAPS = {"n": MAX_IMAGES, "duration_seconds": MAX_DURATION_SECONDS}
 #: `SaveVideo` 把成片放在 `images` 里(和 `SaveImage` 同一个键),靠 `metadata.kind` 或扩展名区分。
 _VIDEO_SUFFIXES = (".mp4", ".webm", ".mov", ".mkv", ".avi")
 _FAILED_STATUSES = {"error", "failed", "fail", "cancelled", "canceled"}
+
+
+def _slug(value: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
+    return slug[:48] or "comfyui"
+
+
+def _name_output(graph: dict[str, Any], job: JobContext) -> None:
+    """给唯一的成品输出节点写可读文件名:服务器 / 工作流 / 秒级时间 / 任务号。"""
+    outputs = [node for node in graph.values() if node.get("class_type") in MEDIA_OUTPUT_TYPES]
+    if len(outputs) != 1:
+        return
+    output = outputs[0]
+    #: PreviewImage 只落临时目录且没有 `filename_prefix`;Cloud 的成品应落 output 并带名字。
+    if output["class_type"] == "PreviewImage":
+        output["class_type"] = "SaveImage"
+    if output["class_type"] not in _PREFIXED_OUTPUT_TYPES:
+        return
+    provider = _slug(job.provider_name or urlparse(job.base_url).hostname or "comfyui")
+    workflow = _slug(str(job.upstream_model))
+    job_part = _slug(str(job.job_id))[:8]
+    output.setdefault("inputs", {})["filename_prefix"] = (
+        f"mosael/cloud/{provider}/{workflow}/"
+        f"%year%-%month%-%day%_%hour%%minute%%second%_{workflow}_{job_part}"
+    )
 
 
 def _headers(job: JobContext) -> dict[str, str]:
@@ -247,6 +280,7 @@ class ComfyUIAdapter:
                     except BindingError as exc:
                         return _failed("comfyui_parameter_value", exc)
                     write(graph, binding.paths[0], node_value)
+            _name_output(graph, job)
             with httpx2.Client(transport=self._transport, timeout=60.0) as client:
                 response = client.post(
                     f"{job.base_url.rstrip('/')}/prompt",

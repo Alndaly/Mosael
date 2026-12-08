@@ -235,6 +235,7 @@ def _context(
             upstream_model=one.channel.upstream_model,
             api_key=unseal(config, one.provider.api_key_encrypted),
             config=one.provider.config,
+            provider_name=one.provider.name,
         ),
         one.provider,
         one.channel,

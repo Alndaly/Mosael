@@ -35,6 +35,8 @@ class JobContext:
     upstream_model: str
     api_key: str
     config: dict[str, object]
+    #: 供应商展示名(如「ComfyUI 5090」),只用于生成可读的产物文件名。
+    provider_name: str = ""
 
 
 class AdapterConfigError(ValueError):

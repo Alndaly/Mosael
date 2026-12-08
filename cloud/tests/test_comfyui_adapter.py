@@ -460,3 +460,32 @@ def test_network_and_bad_history_fail_without_raising_and_cancel_returns_false()
     assert result.status == "failed"
     assert result.error_code == "comfyui_bad_history"
     assert invalid.cancel(_context(), "prompt-1") is False
+
+
+def test_submit_stamps_readable_output_filename_prefix():
+    graphs: list[dict] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        graphs.append(json.loads(request.read())["prompt"])
+        return httpx2.Response(200, json={"prompt_id": "named"})
+
+    image_config = _config()
+    image_config["workflows"]["portrait"]["prompt"]["20"] = {
+        "class_type": "SaveImage",
+        "inputs": {"images": ["6", 0], "filename_prefix": "old"},
+    }
+    preview_config = _config()
+    preview_config["workflows"]["portrait"]["prompt"]["20"] = {
+        "class_type": "PreviewImage",
+        "inputs": {"images": ["6", 0]},
+    }
+    adapter = ComfyUIAdapter(transport=httpx2.MockTransport(handler))
+    assert adapter.submit(_context(config=image_config, provider_name="ComfyUI 5090")).status == "pending"
+    assert adapter.submit(_context(config=preview_config, provider_name="ComfyUI 5090")).status == "pending"
+
+    prefix = graphs[0]["20"]["inputs"]["filename_prefix"]
+    assert prefix.startswith("mosael/cloud/comfyui-5090/portrait/%year%-%month%-%day%_%hour%%minute%%second%")
+    assert prefix.endswith("_portrait_job-1")
+    #: 预览节点也必须落成能下载、能命名、能留在 output 的成品。
+    assert graphs[1]["20"]["class_type"] == "SaveImage"
+    assert graphs[1]["20"]["inputs"]["filename_prefix"].startswith("mosael/cloud/comfyui-5090/portrait/")
