@@ -1,5 +1,19 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.16.3": {
+    zh: [
+      "**修好安装包里缺失的模型参考表。** 打包后的模型设置不再因为找不到 `model_reference.json` 报错；冻结后端会随包带上这张表。",
+      "**品牌图标统一成浅色版。** 桌面安装包、浏览器扩展、网站 favicon 和管理台都使用同一枚浅色 Mosael 图标，深色模式不再换脸。",
+      "**ComfyUI 图像编辑的参考图重新变成可选。** `reference_image` 绑定归一到 `reference_images`；带可选图片节点的编辑工作流可以在有图时参考、没图时直接文生图。",
+      "**支付下单防重复，对账不依赖生成 worker。** 同一用户 / 套餐 / 渠道复用未过期的待付款单；关闭生成 worker 时，支付回调丢失仍会主动查单兜底。",
+    ],
+    en: [
+      "**The missing model reference table is in the bundle.** Model settings no longer fail with `model_reference.json` not found; the frozen backend ships the table.",
+      "**One light brand mark everywhere.** The desktop installer, browser extension, website favicon and admin console all use the same light Mosael icon; dark mode no longer switches to another face.",
+      "**Reference images are optional again in ComfyUI image editing.** The singular `reference_image` binding is normalized to `reference_images`; workflows with an optional image node can use a reference when supplied and fall back to text-to-image when not.",
+      "**No duplicate pending orders, and reconciliation no longer depends on the generation worker.** The same user / plan / channel reuses an unexpired pending order; with the generation worker off, lost payment callbacks are still reconciled by polling.",
+    ],
+  },
   "v2.16.2": {
     zh: [
       "**管理台能直接在账号行上处理了。** 搜索、状态 / 类型筛选和分页；封禁、删除、重置密码都在行内完成，详情补充创建时间、最近登录、验证、会话、设备和订单。",
