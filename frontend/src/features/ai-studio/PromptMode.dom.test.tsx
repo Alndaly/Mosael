@@ -57,7 +57,7 @@ beforeEach(() => {
   localStorage.setItem("mosael:tab:ai-studio", "create");
 });
 
-function imageOption(model: string, capabilities: Record<string, unknown>, kind = "image", adapterAvailable = true) {
+function imageOption(model: string, capabilities: Record<string, unknown>, kind = "image", adapterAvailable = true, isDefault = true) {
   return {
     id: `p1:${kind}:${model}`,
     provider_profile_id: "p1",
@@ -69,7 +69,7 @@ function imageOption(model: string, capabilities: Record<string, unknown>, kind 
     capabilities,
     capabilities_known: true,
     adapter_available: adapterAvailable,
-    is_default: true,
+    is_default: isDefault,
   };
 }
 
@@ -77,7 +77,7 @@ const SESSION = { id: "s1", workspace_id: "w1", title: "会话", origin_kind: "s
 
 function renderStudio(
   capabilities: Record<string, unknown> | null,
-  { kind = "image", adapterAvailable = true, chatDefault = false } = {},
+  { kind = "image", adapterAvailable = true, chatDefault = false, defaultModel = true } = {},
 ) {
   const posts: Array<{ url: string; body: Record<string, unknown> }> = [];
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -89,7 +89,7 @@ function renderStudio(
     }
     if (init?.method === "PATCH") return json(SESSION);
     if (capabilities && url.includes(`/api/generation/options?kind=${kind}`)) {
-      return json([imageOption("upscale.json", capabilities, kind, adapterAvailable)]);
+      return json([imageOption("upscale.json", capabilities, kind, adapterAvailable, defaultModel)]);
     }
     if (url.includes("/api/generation/options")) return json([]);
     if (url.includes("/api/generation/sessions")) return json([SESSION]);
@@ -190,6 +190,15 @@ describe("优化提示词看的是对话模型", () => {
     await waitFor(() => expect(optimize).toBeDisabled());
     expect(await readHint(optimize)).toContain("optimizePromptNeedsChatModel");
     expect(optimize).toBeDisabled();
+  });
+});
+
+describe("模型已配置但没有默认", () => {
+  it("不提示去配置模型，右栏选择器已经能直接选", async () => {
+    renderStudio({ modes: ["text-to-image"], parameter_keys: [] }, { defaultModel: false });
+    await screen.findByRole("textbox", { name: "genPromptLabel" });
+    expect(screen.queryByRole("button", { name: "generationConfigureModel" })).toBeNull();
+    expect(screen.queryByText("generationNoModels")).toBeNull();
   });
 });
 

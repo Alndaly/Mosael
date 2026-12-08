@@ -1606,7 +1606,11 @@ export function GenerateWorkspace({
                 )}
                 {/* 参数栏开着时,「一个模型都没有」由那边的提示条说,这里不再摆第二个入口。 */}
                 {!(noGenerationModels && parametersOpen) && !missingEngine && (
-                  <GenerationModelGate hasModel={Boolean(chipName)} loading={generationModelsLoading} section={settingsSection} />
+                  <GenerationModelGate
+                    hasModel={Boolean(chipName) || pickerModelOptions.length > 0 || pickerVoicedOptions.length > 0}
+                    loading={generationModelsLoading}
+                    section={settingsSection}
+                  />
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-2">
