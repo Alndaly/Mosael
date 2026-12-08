@@ -139,7 +139,7 @@ function WorkflowRow({ copy, locale, draft, expanded, onToggle, onChange, onDele
   const preview = usePreview(draft, copy, locale);
   return (
     <li className="grid gap-2 px-3 py-3">
-      <div className="flex items-start gap-2">
+      <div className="flex items-center gap-2">
         <div className="grid min-w-0 flex-1 gap-1">
           <span className="truncate font-mono text-sm font-medium">{draft.name || "—"}</span>
           <PreviewLine copy={copy} preview={preview} />
