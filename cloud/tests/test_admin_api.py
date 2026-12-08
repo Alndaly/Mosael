@@ -295,6 +295,12 @@ def test_admin_can_read_orders_and_usage_summary(client):
     assert body["totals"]["calls"] == 1
     assert body["totals"]["charged"] == 3
     assert body["by_model"][0]["model_id"] == "m1"
+    assert body["by_user"][0]["email"] == "usage@example.com"
+    assert body["by_user"][0]["calls"] == 1
+    assert body["recent"][0]["model_id"] == "m1"
+    assert body["recent"][0]["status"] == "settled"
+    assert body["recent"][0]["user_email"] == "usage@example.com"
+    assert body["recent"][0]["created_at"]
 
 
 def test_admin_analytics_series_and_account_detail(client):

@@ -1322,6 +1322,9 @@ def usage_summary(db: Session, *, days: int = 7) -> dict[str, object]:
     totals = {"calls": 0, "charged": 0, "input_tokens": 0, "output_tokens": 0}
     by_day: dict[str, dict[str, int]] = defaultdict(lambda: {"calls": 0, "charged": 0})
     by_model: dict[str, dict[str, int]] = defaultdict(lambda: {"calls": 0, "charged": 0})
+    by_user: dict[str, dict[str, int]] = defaultdict(
+        lambda: {"calls": 0, "charged": 0, "input_tokens": 0, "output_tokens": 0}
+    )
     for call in calls:
         totals["calls"] += 1
         totals["charged"] += call.charged
@@ -1332,7 +1335,34 @@ def usage_summary(db: Session, *, days: int = 7) -> dict[str, object]:
         by_day[day]["charged"] += call.charged
         by_model[call.model_id]["calls"] += 1
         by_model[call.model_id]["charged"] += call.charged
+        user_totals = by_user[call.user_id]
+        user_totals["calls"] += 1
+        user_totals["charged"] += call.charged
+        user_totals["input_tokens"] += call.input_tokens
+        user_totals["output_tokens"] += call.output_tokens
     labels = _model_labels(db)
+    user_ids = sorted(by_user)
+    users = {
+        user.id: user
+        for user in db.scalars(select(CloudUser).where(CloudUser.id.in_(user_ids))).all()
+    } if user_ids else {}
+    recent = [
+        {
+            "id": call.id,
+            "created_at": call.created_at.isoformat(),
+            "user_id": call.user_id,
+            "user_email": users[call.user_id].email if call.user_id in users else None,
+            "user_handle": users[call.user_id].handle if call.user_id in users else None,
+            "model_id": call.model_id,
+            "model_label": labels.get(call.model_id, call.model_id),
+            "status": call.status,
+            "charged": call.charged,
+            "input_tokens": call.input_tokens,
+            "output_tokens": call.output_tokens,
+            "usage_reported": call.usage_reported,
+        }
+        for call in calls[:200]
+    ]
     return {
         "days": days,
         "totals": totals,
@@ -1341,6 +1371,16 @@ def usage_summary(db: Session, *, days: int = 7) -> dict[str, object]:
             {"model_id": key, "label": labels.get(key, key), **value}
             for key, value in sorted(by_model.items(), key=lambda item: -item[1]["charged"])
         ],
+        "by_user": [
+            {
+                "user_id": key,
+                "email": users[key].email if key in users else None,
+                "handle": users[key].handle if key in users else None,
+                **value,
+            }
+            for key, value in sorted(by_user.items(), key=lambda item: -item[1]["charged"])
+        ],
+        "recent": recent,
     }
 
 

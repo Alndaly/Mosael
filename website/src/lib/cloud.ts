@@ -630,6 +630,29 @@ export type AdminUsage = {
   totals: { calls: number; charged: number; input_tokens: number; output_tokens: number };
   by_day: { date: string; calls: number; charged: number }[];
   by_model: { model_id: string; label: string; calls: number; charged: number }[];
+  by_user: {
+    user_id: string;
+    email: string | null;
+    handle: string | null;
+    calls: number;
+    charged: number;
+    input_tokens: number;
+    output_tokens: number;
+  }[];
+  recent: {
+    id: string;
+    created_at: string;
+    user_id: string;
+    user_email: string | null;
+    user_handle: string | null;
+    model_id: string;
+    model_label: string;
+    status: "reserved" | "settled" | "released";
+    charged: number;
+    input_tokens: number;
+    output_tokens: number;
+    usage_reported: boolean;
+  }[];
 };
 
 export type AdminAnalytics = {

@@ -332,7 +332,8 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
   const plansQuery = useAdminPlans();
   const ipBansQuery = useAdminIpBans();
   const ordersQuery = useAdminOrders();
-  const usageQuery = useAdminUsage();
+  const [usageDays, setUsageDays] = useState(7);
+  const usageQuery = useAdminUsage(usageDays);
   const analyticsQuery = useAdminAnalytics(30);
   const auditQuery = useAdminAudit();
   const queries = [
@@ -434,7 +435,7 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
             {tab === "channels" && <ChannelsPanel copy={copy} models={models} providers={providers} channels={channels} onChanged={() => invalidate(...adminInvalidation.channel)} onFailure={notifyFailure} />}
             {tab === "plans" && <PlansPanel copy={copy} plans={plans} onChanged={() => invalidate(...adminInvalidation.plan)} onFailure={notifyFailure} />}
             {tab === "ip-bans" && <IpBansPanel copy={copy} bans={ipBans} onChanged={() => invalidate(...adminInvalidation.ip)} onFailure={notifyFailure} />}
-            {tab === "operations" && <OperationsPanel copy={copy} locale={locale} orders={orders} usage={usage} />}
+            {tab === "operations" && <OperationsPanel copy={copy} locale={locale} orders={orders} usage={usage} usageDays={usageDays} onUsageDaysChange={setUsageDays} />}
             {tab === "audit" && <AuditPanel copy={copy} locale={locale} audit={audit} />}
           </div>
         </div>
@@ -1726,14 +1727,99 @@ function IpBansPanel({ copy, bans, onChanged, onFailure }: {
   );
 }
 
-function OperationsPanel({ copy, locale, orders, usage }: { copy: Messages["admin"]; locale: Locale; orders: AdminOrder[]; usage: AdminUsage | null }) {
+function OperationsPanel({ copy, locale, orders, usage, usageDays, onUsageDaysChange }: {
+  copy: Messages["admin"];
+  locale: Locale;
+  orders: AdminOrder[];
+  usage: AdminUsage | null;
+  usageDays: number;
+  onUsageDaysChange: (days: number) => void;
+}) {
   return (
     <div className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <CardTitle>{copy.usageDetails}</CardTitle>
+        <div className="flex flex-wrap items-center gap-1">
+          {[7, 30, 90].map((days) => (
+            <AButton key={days} size="sm" variant={usageDays === days ? "default" : "outline"} onClick={() => onUsageDaysChange(days)}>
+              {copy.usageDays.replace("{count}", String(days))}
+            </AButton>
+          ))}
+        </div>
+      </div>
       {usage && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[[copy.usageCalls, usage.totals.calls], [copy.usageCharged, usage.totals.charged], [copy.usageInput, usage.totals.input_tokens], [copy.usageOutput, usage.totals.output_tokens]].map(([label, value]) => <Card key={String(label)} className="bg-card/60 ring-border"><CardHeader><CardDescription>{label}</CardDescription><CardTitle className="text-2xl">{value}</CardTitle></CardHeader></Card>)}</div>}
       {usage && <div className="grid gap-4 lg:grid-cols-2"><UsageTable copy={copy} title={copy.usageByDay} rows={usage.by_day.map((r) => ({ key: r.date, label: r.date, calls: r.calls, charged: r.charged }))} /><UsageTable copy={copy} title={copy.usageByModel} rows={usage.by_model.map((r) => ({ key: r.model_id, label: r.label, calls: r.calls, charged: r.charged }))} /></div>}
-      <Card className="bg-card/60 ring-border"><CardHeader><CardTitle>{copy.orders}</CardTitle></CardHeader><CardContent><Table><TableHeader><TableRow><TableHead>{copy.orderUser}</TableHead><TableHead>{copy.plan}</TableHead><TableHead>{copy.amount}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.channel}</TableHead><TableHead>{copy.createdAt}</TableHead></TableRow></TableHeader><TableBody>{orders.map((order) => <TableRow key={order.id}><TableCell>{order.user?.email || order.user?.handle || "—"}</TableCell><TableCell>{order.plan?.name || "—"}</TableCell><TableCell>{money(order.amount_cents)}</TableCell><TableCell>{orderStatusLabel(order.status, copy)}</TableCell><TableCell>{orderChannelLabel(order.channel, copy)}</TableCell><TableCell>{date(order.created_at, locale)}</TableCell></TableRow>)}</TableBody></Table>{orders.length === 0 && <Empty>{copy.noOrders}</Empty>}</CardContent></Card>
+      {usage && <UsageByUserTable copy={copy} rows={usage.by_user} />}
+      {usage && <RecentUsageTable copy={copy} locale={locale} rows={usage.recent} />}
+      <Card className="bg-card/60 ring-border"><CardHeader><CardTitle>{copy.orders}</CardTitle></CardHeader><CardContent><Table><TableHeader><TableRow><TableHead>{copy.orderUser}</TableHead><TableHead>{copy.plan}</TableHead><TableHead>{copy.amount}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.channel}</TableHead><TableHead>{copy.createdAt}</TableHead></TableRow></TableHeader><TableBody>{orders.map((order) => <TableRow key={order.id}><TableCell>{order.user?.email || order.user?.handle || "—"}</TableCell><TableCell>{order.plan?.name || "—"}</TableCell><TableCell>{money(order.amount_cents)}</TableCell><TableCell>{orderStatusLabel(order.status, copy)}</TableCell><TableCell>{orderChannelLabel(order.channel, copy)}</TableCell><TableCell>{dateTime(order.paid_at || order.created_at, locale)}</TableCell></TableRow>)}</TableBody></Table>{orders.length === 0 && <Empty>{copy.noOrders}</Empty>}</CardContent></Card>
     </div>
   );
+}
+
+function userDisplay(email: string | null, handle: string | null, id = ""): string {
+  return email || handle || id || "—";
+}
+
+function UsageByUserTable({ copy, rows }: { copy: Messages["admin"]; rows: AdminUsage["by_user"] }) {
+  return (
+    <Card className="bg-card/60 ring-border">
+      <CardHeader><CardTitle>{copy.usageByUser}</CardTitle></CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader><TableRow><TableHead>{copy.orderUser}</TableHead><TableHead>{copy.usageCalls}</TableHead><TableHead>{copy.usageInput}</TableHead><TableHead>{copy.usageOutput}</TableHead><TableHead>{copy.usageCharged}</TableHead></TableRow></TableHeader>
+          <TableBody>{rows.map((row) => (
+            <TableRow key={row.user_id}>
+              <TableCell><strong className="block">{userDisplay(row.email, row.handle, row.user_id)}</strong>{row.handle && row.email && <span className="text-xs text-muted-foreground">{row.handle}</span>}</TableCell>
+              <TableCell>{row.calls}</TableCell>
+              <TableCell>{row.input_tokens}</TableCell>
+              <TableCell>{row.output_tokens}</TableCell>
+              <TableCell>{row.charged}</TableCell>
+            </TableRow>
+          ))}</TableBody>
+        </Table>
+        {rows.length === 0 && <Empty>{copy.usageNoRecent}</Empty>}
+      </CardContent>
+    </Card>
+  );
+}
+
+function RecentUsageTable({ copy, locale, rows }: { copy: Messages["admin"]; locale: Locale; rows: AdminUsage["recent"] }) {
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const visible = term
+    ? rows.filter((row) => `${row.user_email ?? ""} ${row.user_handle ?? ""} ${row.model_label} ${row.status}`.toLowerCase().includes(term))
+    : rows;
+  return (
+    <Card className="bg-card/60 ring-border">
+      <CardHeader><CardTitle>{copy.usageRecent}</CardTitle><CardDescription>{copy.usageRecentHint}</CardDescription></CardHeader>
+      <CardContent className="grid gap-3">
+        <AInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.usageSearch} className="w-full" />
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader><TableRow><TableHead>{copy.createdAt}</TableHead><TableHead>{copy.orderUser}</TableHead><TableHead>{copy.usageByModel}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.usageInput}</TableHead><TableHead>{copy.usageOutput}</TableHead><TableHead>{copy.usageCharged}</TableHead></TableRow></TableHeader>
+            <TableBody>{visible.map((row) => (
+              <TableRow key={row.id}>
+                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{dateTime(row.created_at, locale)}</TableCell>
+                <TableCell><strong className="block">{userDisplay(row.user_email, row.user_handle, row.user_id)}</strong>{row.user_handle && row.user_email && <span className="text-xs text-muted-foreground">{row.user_handle}</span>}</TableCell>
+                <TableCell>{row.model_label}</TableCell>
+                <TableCell><Badge variant={row.status === "settled" ? "default" : row.status === "released" ? "secondary" : "outline"}>{usageStatusLabel(row.status, copy)}</Badge></TableCell>
+                <TableCell>{row.input_tokens}</TableCell>
+                <TableCell>{row.output_tokens}{!row.usage_reported && <span className="ml-1 text-xs text-muted-foreground">({copy.usageEstimated})</span>}</TableCell>
+                <TableCell>{row.charged}</TableCell>
+              </TableRow>
+            ))}</TableBody>
+          </Table>
+        </div>
+        {visible.length === 0 && <Empty>{copy.usageNoRecent}</Empty>}
+      </CardContent>
+    </Card>
+  );
+}
+
+function usageStatusLabel(status: AdminUsage["recent"][number]["status"], copy: Messages["admin"]): string {
+  if (status === "reserved") return copy.usageReserved;
+  if (status === "settled") return copy.usageSettled;
+  return copy.usageReleased;
 }
 
 function dayLabel(value: string, locale: Locale): string {
