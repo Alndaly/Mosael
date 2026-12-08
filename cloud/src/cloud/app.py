@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Mapping
+from datetime import timedelta
 from contextlib import asynccontextmanager
 from threading import Event, Thread
 from time import sleep
@@ -281,6 +282,11 @@ def create_app(
                 with app.state.db.session() as db:
                     try:
                         service.expire_queued_jobs(db, at=now())
+                        service.expire_stalled_jobs(
+                            db,
+                            at=now(),
+                            older_than=timedelta(seconds=resolved.generation_stalled_after_seconds),
+                        )
                         credits.release_stale(db, at=now())
                         db.commit()
                     except Exception:  # noqa: BLE001

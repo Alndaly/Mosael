@@ -6,13 +6,13 @@ from datetime import timedelta
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from cloud.config import CloudConfig
 from cloud.domain import catalog, credits
 from cloud.domain.channel_keys import new_channel_key
 from cloud.generation.adapters import AdapterArtifact, AdapterResult, JobContext
-from cloud.generation.service import run_one
+from cloud.generation.service import expire_stalled_jobs, run_one
 from cloud.models import (
     CloudGatewayCall,
     CloudGenerationJob,
@@ -49,12 +49,17 @@ class FakeJobAdapter:
         return True
 
 
-def _setup(tmp_path, *, worker_enabled: bool = True):
+def _setup(tmp_path, *, worker_enabled: bool = True, max_active_per_user: int = 8,
+           max_active_per_model: int = 64):
     from cloud.app import create_app
 
     app = create_app(
-        CloudConfig(data_dir=tmp_path, public_url="https://mosael.test", cookie_secure=False,
-                    channel_key=new_channel_key(), worker_enabled=worker_enabled),
+        CloudConfig(
+            data_dir=tmp_path, public_url="https://mosael.test", cookie_secure=False,
+            channel_key=new_channel_key(), worker_enabled=worker_enabled,
+            generation_max_active_per_user=max_active_per_user,
+            generation_max_active_per_model=max_active_per_model,
+        ),
         code_sender=RecordingSender(),
     )
     with app.state.db.session() as db:
@@ -494,3 +499,43 @@ def test_job_exposes_upstream_queue_position(tmp_path):
 
     body = client.get(api(f"/gateway/v1/jobs/{job_id}")).json()["job"]
     assert body["queue"] == {"state": "pending", "position": 2, "length": 3}
+
+
+def test_active_generation_limit_rejects_without_reserving(tmp_path):
+    app = _setup(tmp_path, max_active_per_user=1)
+    client = _desktop(app)
+    first = client.post(api("/gateway/v1/jobs"), json={
+        "model": "image-model", "input": {"prompt": "one"}, "idempotency_key": "limit-1",
+    })
+    assert first.status_code == 201, first.text
+    second = client.post(api("/gateway/v1/jobs"), json={
+        "model": "image-model", "input": {"prompt": "two"}, "idempotency_key": "limit-2",
+    })
+    assert second.status_code == 429, second.text
+    assert second.json()["error"] == "generation_user_queue_full"
+    with app.state.db.session() as db:
+        assert db.scalar(select(func.count()).select_from(CloudGenerationJob)) == 1
+
+
+def test_stalled_submitted_job_is_failed_and_released(tmp_path):
+    app = _setup(tmp_path)
+    client = _desktop(app)
+    created = client.post(api("/gateway/v1/jobs"), json={
+        "model": "image-model", "input": {"prompt": "stuck"}, "idempotency_key": "stalled-1",
+    })
+    assert created.status_code == 201, created.text
+    job_id = created.json()["job"]["id"]
+    with app.state.db.session() as db:
+        assert run_one(db, config=app.state.config, adapters={"fake": FakeJobAdapter()},
+                       storage=app.state.artifact_storage)
+        job = db.get(CloudGenerationJob, job_id)
+        job.last_progress_at = now() - timedelta(hours=2)
+        call_id = job.call_id
+        db.commit()
+    with app.state.db.session() as db:
+        assert expire_stalled_jobs(db, at=now(), older_than=timedelta(hours=1)) == 1
+        db.commit()
+        job = db.get(CloudGenerationJob, job_id)
+        assert job.status == "failed"
+        assert job.error_code == "generation_progress_timeout"
+        assert db.get(CloudGatewayCall, call_id).status == "released"

@@ -14,6 +14,7 @@ from cloud.domain import roles as role_admin
 from cloud.models import (
     CloudGatewayCall,
     CloudGatewayModel,
+    CloudGenerationJob,
     CloudOrder,
     CloudPlan,
     CloudUpstreamChannel,
@@ -298,20 +299,35 @@ def test_admin_can_read_orders_and_usage_summary(client):
         db.flush()
         provider_id = provider.id
         started_at = now()
-        db.add(
-            CloudGatewayCall(
-                user_id=user.id,
-                model_id="m1",
-                channel_id=channel.id,
-                status="settled",
-                reserved=10,
-                charged=3,
-                input_tokens=10,
-                output_tokens=5,
-                created_at=started_at,
-                finished_at=started_at + timedelta(seconds=12),
-            )
+        call = CloudGatewayCall(
+            user_id=user.id,
+            model_id="m1",
+            channel_id=channel.id,
+            status="settled",
+            reserved=10,
+            charged=3,
+            input_tokens=10,
+            output_tokens=5,
+            created_at=started_at,
+            finished_at=started_at + timedelta(seconds=12),
         )
+        db.add(call)
+        db.flush()
+        db.add(CloudGenerationJob(
+            user_id=user.id,
+            model_id="m1",
+            call_id=call.id,
+            idempotency_key="usage-queue",
+            status="running",
+            input={},
+            capability={},
+            price_snapshot={},
+            queue_state="pending",
+            queue_position=2,
+            queue_length=3,
+            created_at=started_at,
+            updated_at=started_at,
+        ))
         db.commit()
 
     orders = client.get(api("/admin/orders"))
@@ -341,6 +357,7 @@ def test_admin_can_read_orders_and_usage_summary(client):
     assert page["items"][0]["created_at"]
     assert page["items"][0]["duration_seconds"] == 12
     assert page["items"][0]["finished_at"]
+    assert page["items"][0]["queue"] == {"state": "pending", "position": 2, "length": 3}
     empty = client.get(api("/admin/usage/calls"), params={"days": 7, "q": "no-such-user"})
     assert empty.status_code == 200
     assert empty.json()["total"] == 0 and empty.json()["items"] == []

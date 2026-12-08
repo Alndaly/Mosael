@@ -102,6 +102,7 @@ def create_job(body: JobIn, device: CurrentDevice, db: DbSession, config: Curren
         idempotency_key=body.idempotency_key,
         input=body.input,
         at=now(),
+        config=config,
     )
     return {"job": _view(db, job)}
 

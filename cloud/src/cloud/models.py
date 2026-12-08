@@ -795,6 +795,8 @@ class CloudGenerationJob(Base):
     queue_state: Mapped[str | None] = mapped_column(String(16), nullable=True, default=None)
     queue_position: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     queue_length: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    #: 最近一次**位置变化**或**提交成功**的时刻。普通轮询不刷新它,否则卡住的任务永远不会超时。
+    last_progress_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=now)
     #: **提交上游之前**就落库的时刻。它和 `provider_job_id` 一起回答「这次提交是不是已经发出去了」:
     #: 进程在 submit 与写回 provider_job_id 之间死掉时,状态停在 `submitting` —— 重启后不能盲目再提交
     #: (上游可能已经收下并扣费),只能按「结局不明」收预占、让用户重试。见 service.reconcile_uncertain_submits。

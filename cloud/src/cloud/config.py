@@ -122,6 +122,12 @@ class CloudConfig:
     official_password: str = ""
     #: 是否在 Cloud 进程内启动异步任务 worker(单实例/小部署足够;多实例靠数据库租约)。
     worker_enabled: bool = False
+    #: 单用户同时进行中的生成任务上限(0 = 不限制)。防止一个人把 ComfyUI 队列塞满。
+    generation_max_active_per_user: int = 8
+    #: 同一模型全局进行中的生成任务上限(0 = 不限制)。保护单条上游通道。
+    generation_max_active_per_model: int = 64
+    #: 已提交但长时间没有队列位置/状态变化的任务,多久判为卡住(秒)。
+    generation_stalled_after_seconds: int = 6 * 60 * 60
     #: 上游通道 API Key 的落库加密钥(Fernet,`python -m cloud.cli channel-key` 生成)。**空 = 网关没配置**:
     #: 对话接口明确回 503 `gateway_not_configured`,加通道的命令拒绝执行 —— 不把 Key 明文落库。
     channel_key: str = ""
@@ -330,6 +336,9 @@ class CloudConfig:
             official_handle=os.environ.get("CLOUD_OFFICIAL_HANDLE", "").strip() or "mosael",
             official_email=os.environ.get("CLOUD_OFFICIAL_EMAIL", "").strip() or "official@mosael.example",
             worker_enabled=os.environ.get("CLOUD_WORKER_ENABLED", "").strip().lower() in {"1", "true", "yes"},
+            generation_max_active_per_user=max(0, int(os.environ.get("CLOUD_GENERATION_MAX_ACTIVE_PER_USER", "8"))),
+            generation_max_active_per_model=max(0, int(os.environ.get("CLOUD_GENERATION_MAX_ACTIVE_PER_MODEL", "64"))),
+            generation_stalled_after_seconds=max(0, int(os.environ.get("CLOUD_GENERATION_STALLED_SECONDS", str(6 * 60 * 60)))),
             channel_key=os.environ.get("CLOUD_CHANNEL_KEY", "").strip(),
             alipay_app_id=os.environ.get("CLOUD_ALIPAY_APP_ID", "").strip(),
             alipay_private_key=os.environ.get("CLOUD_ALIPAY_PRIVATE_KEY", "").strip(),

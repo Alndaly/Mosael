@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from cloud.config import CloudConfig
@@ -23,6 +23,7 @@ from cloud.models import (
     CloudMediaArtifact,
     CloudUpstreamChannel,
     CloudUpstreamProvider,
+    CloudUser,
     now,
 )
 
@@ -43,6 +44,7 @@ def create_job(
     idempotency_key: str,
     input: dict[str, object],
     at: datetime,
+    config: CloudConfig,
 ) -> CloudGenerationJob:
     existing = db.scalar(
         select(CloudGenerationJob).where(
@@ -52,6 +54,26 @@ def create_job(
     )
     if existing is not None:
         return existing
+    #: 同一个用户的任务创建串行化；否则两个并发请求都数到 limit-1，一起越过上限。
+    db.execute(select(CloudUser.id).where(CloudUser.id == user_id).with_for_update())
+    if config.generation_max_active_per_user > 0:
+        active = db.scalar(
+            select(func.count()).select_from(CloudGenerationJob).where(
+                CloudGenerationJob.user_id == user_id,
+                CloudGenerationJob.status.in_(ACTIVE),
+            )
+        ) or 0
+        if active >= config.generation_max_active_per_user:
+            raise CloudError(429, "generation_user_queue_full", limit=config.generation_max_active_per_user)
+    if config.generation_max_active_per_model > 0:
+        active = db.scalar(
+            select(func.count()).select_from(CloudGenerationJob).where(
+                CloudGenerationJob.model_id == model_id,
+                CloudGenerationJob.status.in_(ACTIVE),
+            )
+        ) or 0
+        if active >= config.generation_max_active_per_model:
+            raise CloudError(429, "generation_model_queue_full", limit=config.generation_max_active_per_model)
     input = normalize_job_input(input)
     model = db.get(CloudGatewayModel, model_id)
     if model is None or not model.enabled or model.interaction != "job":
@@ -97,6 +119,7 @@ def create_job(
         price_snapshot={"units": units},
         created_at=at,
         updated_at=at,
+        last_progress_at=at,
     )
     db.add(job)
     db.flush()
@@ -158,6 +181,38 @@ def expire_queued_jobs(db: Session, *, at: datetime, older_than: timedelta = QUE
         job.finished_at = at
         job.updated_at = at
         job.next_poll_at = None
+        call = db.get(CloudGatewayCall, job.call_id)
+        if call is not None and call.status == "reserved":
+            credits.settle(db, call, charged=0, at=at)
+    return len(rows)
+
+
+def expire_stalled_jobs(db: Session, *, at: datetime, older_than: timedelta) -> int:
+    """把长时间没有队列位置变化的任务结束掉，释放预占。
+
+    `last_progress_at` 只在提交成功或队列位置变化时更新；普通轮询不会刷新它，否则一个
+    真正卡住的任务永远不会超时。
+    """
+    if older_than.total_seconds() <= 0:
+        return 0
+    rows = list(db.scalars(
+        select(CloudGenerationJob)
+        .where(
+            CloudGenerationJob.status.in_(("submitted", "running")),
+            func.coalesce(CloudGenerationJob.last_progress_at, CloudGenerationJob.created_at)
+            < at - older_than,
+        )
+        .with_for_update(skip_locked=True)
+    ))
+    for job in rows:
+        job.status = "failed"
+        job.error_code = "generation_progress_timeout"
+        job.error_detail = "no queue position change before the configured stalled timeout"
+        job.finished_at = at
+        job.updated_at = at
+        job.next_poll_at = None
+        job.lease_until = None
+        job.queue_state = job.queue_position = job.queue_length = None
         call = db.get(CloudGatewayCall, job.call_id)
         if call is not None and call.status == "reserved":
             credits.settle(db, call, charged=0, at=at)
@@ -364,9 +419,11 @@ def run_one(db: Session, *, config: CloudConfig, adapters: dict[str, JobAdapter]
         job.lease_until = None
         job.submit_started_at = None
         if result.status in {"pending", "running"}:
-            job.queue_state = result.queue_state or None
-            job.queue_position = result.queue_position
-            job.queue_length = result.queue_length
+            previous_queue = (job.queue_state, job.queue_position, job.queue_length)
+            next_queue = (result.queue_state or None, result.queue_position, result.queue_length)
+            job.queue_state, job.queue_position, job.queue_length = next_queue
+            if result.status == "pending" or job.last_progress_at is None or next_queue != previous_queue:
+                job.last_progress_at = at
         else:
             job.queue_state = job.queue_position = job.queue_length = None
         if result.provider_job_id:

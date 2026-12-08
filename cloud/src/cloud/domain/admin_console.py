@@ -1407,11 +1407,15 @@ def list_usage_calls(
             CloudUser.handle,
             CloudGatewayModel.label,
             CloudUpstreamProvider.name,
+            CloudGenerationJob.queue_state,
+            CloudGenerationJob.queue_position,
+            CloudGenerationJob.queue_length,
         )
         .join(CloudUser, CloudUser.id == CloudGatewayCall.user_id)
         .outerjoin(CloudUpstreamChannel, CloudUpstreamChannel.id == CloudGatewayCall.channel_id)
         .outerjoin(CloudUpstreamProvider, CloudUpstreamProvider.id == CloudUpstreamChannel.provider_id)
         .outerjoin(CloudGatewayModel, CloudGatewayModel.id == CloudGatewayCall.model_id)
+        .outerjoin(CloudGenerationJob, CloudGenerationJob.call_id == CloudGatewayCall.id)
         .where(*conditions)
     )
     total = int(db.scalar(select(func.count()).select_from(joined.subquery())) or 0)
@@ -1421,7 +1425,7 @@ def list_usage_calls(
         .limit(page_size)
     ).all()
     items = []
-    for call, email, handle, label, provider_name in rows:
+    for call, email, handle, label, provider_name, queue_state, queue_position, queue_length in rows:
         items.append({
             "id": call.id,
             "created_at": call.created_at.isoformat(),
@@ -1441,6 +1445,11 @@ def list_usage_calls(
                 max(0.0, (call.finished_at - call.created_at).total_seconds())
                 if call.finished_at else None
             ),
+            "queue": {
+                "state": queue_state,
+                "position": queue_position,
+                "length": queue_length,
+            } if queue_state else None,
         })
     return {
         "days": days,

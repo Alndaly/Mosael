@@ -657,6 +657,7 @@ export type AdminUsageCall = {
   usage_reported: boolean;
   finished_at: string | null;
   duration_seconds: number | null;
+  queue: { state: "pending" | "running" | null; position: number | null; length: number | null } | null;
 };
 
 export type AdminUsageCallsPage = {

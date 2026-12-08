@@ -440,6 +440,18 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "MosaelCloud does not offer that model, or it is not available right now.",
         "zh": "MosaelCloud 没有这个模型,或者它暂时不可用。",
     },
+    "generation_user_queue_full": {
+        "en": "You already have {limit} generation tasks in progress. Wait for one to finish before starting another.",
+        "zh": "你已有 {limit} 个生成任务在进行中，等其中一部分完成后再提交。",
+    },
+    "generation_model_queue_full": {
+        "en": "This model already has {limit} generation tasks in progress. Try again after some finish.",
+        "zh": "这个模型已有 {limit} 个生成任务在进行中，等一部分完成后再试。",
+    },
+    "generation_progress_timeout": {
+        "en": "This generation task made no progress for a long time and was stopped.",
+        "zh": "这次生成任务长时间没有进展，已停止。",
+    },
     "generation_worker_unavailable": {
         "en": "This MosaelCloud deployment has no generation worker. No credits were used; try again after the administrator enables it.",
         "zh": "这个 MosaelCloud 部署没有开启生成 worker。这次没有扣积分,请联系管理员开启后再试。",
