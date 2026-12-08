@@ -80,9 +80,11 @@ def _comfyui(version: str, sha256: str, size: int) -> pinned.Archive:
 #: **钉死的 ComfyUI 版本**,从旧到新;sha256 都在测试场下过两次一致。最后那个是新装时装的;「更新 ComfyUI」优先换到运行时查到的
 #: 上游最新 release,查不到时退回这表里的下一个(`versions`,ADR 0073);前一个留着:
 #: 装着它的能更新上来(「回到上一版」用的是更新前留在旁边的那一份源码和依赖清单,不重下)。要升级就往后加一个、去掉最旧的。
+#: 2026-12-08:上游 latest release 是 0.47.0(`v0.47.4` 只是 tag),钉死表跟到 0.47.0,保留 0.45.0 作为离线降级路径。
 COMFYUI_PINNED = {
     "0.39.0": _comfyui("0.39.0", "095d95805bdf36e73bbd15d6d2ee15fa627708679a2e67b5f467db4c57e7ff0a", 12_627_617),
     "0.45.0": _comfyui("0.45.0", "408670ede5da641b30a2b3f1e39e5b84d75c12357e75695416a6e6cc5bcbc4bb", 12_934_320),
+    "0.47.0": _comfyui("0.47.0", "4c72dd254efdb3c831c17401662b54937c079aef6021fa13260093cdfd0401a9", 13_028_211),
 }
 COMFYUI_VERSION = list(COMFYUI_PINNED)[-1]
 #: 上游源码包:codeload 的官方地址(旧仓库名会 301 到 Comfy-Org,同属 GitHub 官方主机);标签是 release 的 tag。

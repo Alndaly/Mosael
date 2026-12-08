@@ -9,6 +9,7 @@
 
 ### ComfyUI
 
+- 自安装的 ComfyUI 钉死版本从 `0.45.0` 推进到上游 latest release `0.47.0`；保留 `0.45.0` 作为离线降级路径，源码包按 sha256 校验。
 - 单数 `reference_image` 绑定归一到 `reference_images`，默认非必填；桌面端能把它识别成参考图上传槽，而不是一个普通参数。
 - 生产环境把 `qwen-image-edit` 的参考图改为可选，并把 `qwen-image-2.1-edit` 的可选图片节点默认值改为 `none`；带可选图片节点的编辑工作流现在既能在有图时参考，也能在无图时直接文生图。
 
