@@ -139,3 +139,23 @@ def test_sms_notice_template_is_configurable_in_admin(client):
     reset = client.put(api("/admin/sms-settings"), json={"notice_template_id": ""})
     assert reset.status_code == 200
     assert reset.json()["settings"]["notice_template_id"] == ""
+
+
+def test_user_groups_can_be_assigned_from_the_account_side(client):
+    make_admin(client)
+    signup(client, email="grouped@example.com", password=PASSWORD)
+    login(client, email="admin@example.com", password=PASSWORD)
+    user = member_id(client, "grouped@example.com")
+    one = client.post(api("/admin/groups"), json={"name": "一组", "description": ""}).json()["group"]["id"]
+    two = client.post(api("/admin/groups"), json={"name": "二组", "description": ""}).json()["group"]["id"]
+
+    assigned = client.put(api(f"/admin/users/{user}/groups"), json={"group_ids": [one, two, one]})
+    assert assigned.status_code == 200, assigned.text
+    assert {group["id"] for group in assigned.json()["user"]["groups"]} == {one, two}
+
+    replaced = client.put(api(f"/admin/users/{user}/groups"), json={"group_ids": [two]})
+    assert replaced.status_code == 200, replaced.text
+    assert [group["id"] for group in replaced.json()["user"]["groups"]] == [two]
+
+    missing = client.put(api(f"/admin/users/{user}/groups"), json={"group_ids": ["missing"]})
+    assert missing.status_code == 400 and missing.json()["error"] == "group_not_found"

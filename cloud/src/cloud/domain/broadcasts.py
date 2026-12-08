@@ -30,6 +30,7 @@ from cloud.phone import mask_phone
 logger = logging.getLogger(__name__)
 
 MAX_GROUP_MEMBERS = 5000
+MAX_GROUPS_PER_USER = 200
 MAX_BROADCAST_TARGETS = 20000
 MAX_BODY = 4000
 
@@ -134,6 +135,42 @@ def set_group_members(db: Session, group_id: str, user_ids: list[str]) -> CloudU
     group.updated_at = now()
     db.flush()
     return group
+
+
+
+
+def groups_for_user(db: Session, user_id: str) -> list[dict[str, object]]:
+    """账号详情里的「所属用户组」，按名称稳定返回。"""
+    rows = db.scalars(
+        select(CloudUserGroup)
+        .join(CloudUserGroupMember, CloudUserGroupMember.group_id == CloudUserGroup.id)
+        .where(CloudUserGroupMember.user_id == user_id)
+        .order_by(CloudUserGroup.name)
+    ).all()
+    return [{"id": group.id, "name": group.name, "description": group.description} for group in rows]
+
+
+def set_user_groups(db: Session, user_id: str, group_ids: list[str]) -> None:
+    """从账号侧替换所属用户组；和组侧成员编辑写同一张关系表。"""
+    if db.get(CloudUser, user_id) is None:
+        raise CloudError(404, "user_not_found")
+    wanted = list(dict.fromkeys(str(one) for one in group_ids if str(one).strip()))
+    if len(wanted) > MAX_GROUPS_PER_USER:
+        raise CloudError(400, "too_many_groups")
+    existing = set(db.scalars(select(CloudUserGroup.id).where(CloudUserGroup.id.in_(wanted))).all()) if wanted else set()
+    if len(existing) != len(wanted):
+        raise CloudError(400, "group_not_found")
+    previous = set(
+        db.scalars(select(CloudUserGroupMember.group_id).where(CloudUserGroupMember.user_id == user_id)).all()
+    )
+    db.execute(delete(CloudUserGroupMember).where(CloudUserGroupMember.user_id == user_id))
+    for group_id in wanted:
+        db.add(CloudUserGroupMember(group_id=group_id, user_id=user_id, created_at=now()))
+    touched = previous | set(wanted)
+    if touched:
+        for group in db.scalars(select(CloudUserGroup).where(CloudUserGroup.id.in_(touched))).all():
+            group.updated_at = now()
+    db.flush()
 
 
 def _mask_target(channel: str, user: CloudUser) -> str:

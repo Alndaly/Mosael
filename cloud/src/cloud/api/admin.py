@@ -29,6 +29,7 @@ from cloud.api.admin_schemas import (
     OrderRefundIn,
     ProviderIn,
     UserPatch,
+    UserGroupsIn,
     ProviderPatch,
     RoleIn,
     AccountKindIn,
@@ -100,6 +101,15 @@ def admin_update_user(
                  detail={"display_name": body.display_name, "handle": body.handle})
     db.commit()
     return {"user": user}
+
+
+@router.put("/admin/users/{user_id}/groups")
+def admin_user_groups(user_id: str, body: UserGroupsIn, actor: CurrentAdmin, db: DbSession) -> dict[str, object]:
+    broadcast_domain.set_user_groups(db, user_id, body.group_ids)
+    audit.record(db, actor=actor, action="user.groups", target_type="user", target_id=user_id,
+                 detail={"group_ids": list(dict.fromkeys(body.group_ids))})
+    db.commit()
+    return {"user": admin_console.user_detail(db, user_id)}
 
 
 @router.post("/admin/users/{user_id}/ban")

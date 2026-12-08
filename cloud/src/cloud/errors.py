@@ -92,6 +92,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "A group with that name already exists.",
         "zh": "已经有同名的用户组了。",
     },
+    "too_many_groups": {
+        "en": "An account can belong to at most 200 groups.",
+        "zh": "一个账号最多属于 200 个用户组。",
+    },
     "group_not_found": {
         "en": "That user group no longer exists.",
         "zh": "这个用户组已经不存在了。",

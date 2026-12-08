@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from cloud.config import CloudConfig
 from cloud.domain import account_kinds, catalog, credits
+from cloud.domain.broadcasts import groups_for_user
 from cloud.domain.identity import set_identity
 from cloud.domain import roles as role_admin
 from cloud.domain import orders as order_domain
@@ -270,6 +271,7 @@ def user_detail(db: Session, user_id: str) -> dict[str, object]:
     at = now()
     view = _user_view(db, user, at)
     balance = credits.balance(db, user.id, at=at)
+    view["groups"] = groups_for_user(db, user.id)
     view["credit_batches"] = [
         {"remaining": one.remaining, "source": one.source, "expires_at": one.expires_at.isoformat()}
         for one in balance.batches

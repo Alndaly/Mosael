@@ -178,3 +178,7 @@ class BroadcastIn(BaseModel):
 
 class SmsSettingsIn(BaseModel):
     notice_template_id: str = Field(default="", max_length=64)
+
+
+class UserGroupsIn(BaseModel):
+    group_ids: list[str] = Field(default_factory=list, max_length=200)
