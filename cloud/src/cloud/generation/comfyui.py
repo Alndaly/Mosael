@@ -296,6 +296,41 @@ class ComfyUIAdapter:
         except Exception as exc:  # noqa: BLE001 —— 上游与配置错误统一进入任务失败结果
             return _failed("upstream_error", exc)
 
+    def _queue_info(self, job: JobContext, provider_job_id: str) -> tuple[str, int | None, int | None]:
+        """问 ComfyUI `/queue`;prompt_id 在 pending / running 里就交回位置。
+
+        这不是任务的唯一真相(history 才是),但能回答「还在排队」和「前面有几个」。
+        查询失败不影响轮询本身,只是这一轮没有队列位置。
+        """
+        try:
+            base = job.base_url.rstrip("/")
+            with httpx2.Client(transport=self._transport, timeout=30.0) as client:
+                response = client.get(f"{base}/queue", headers=_headers(job))
+            if response.status_code >= 400:
+                return "", None, None
+            queue = response.json()
+            if not isinstance(queue, dict):
+                return "", None, None
+
+            def ids(value: object) -> list[str]:
+                if not isinstance(value, list):
+                    return []
+                found = []
+                for entry in value:
+                    if isinstance(entry, list) and len(entry) > 1:
+                        found.append(str(entry[1]))
+                return found
+
+            pending = ids(queue.get("queue_pending"))
+            running = ids(queue.get("queue_running"))
+            if provider_job_id in running:
+                return "running", 0, len(pending)
+            if provider_job_id in pending:
+                return "pending", pending.index(provider_job_id) + 1, len(pending)
+        except Exception:  # noqa: BLE001 —— 队列只是辅助信息,不能把一次正常轮询变失败
+            pass
+        return "", None, None
+
     def poll(self, job: JobContext, provider_job_id: str) -> AdapterResult:
         try:
             base = job.base_url.rstrip("/")
@@ -310,7 +345,14 @@ class ComfyUIAdapter:
                 return _failed("comfyui_bad_history", "history response is not an object")
             record = body.get(provider_job_id)
             if record is None:
-                return AdapterResult(status="running", provider_job_id=provider_job_id)
+                queue_state, queue_position, queue_length = self._queue_info(job, provider_job_id)
+                return AdapterResult(
+                    status="running",
+                    provider_job_id=provider_job_id,
+                    queue_state=queue_state,
+                    queue_position=queue_position,
+                    queue_length=queue_length,
+                )
             if not isinstance(record, dict):
                 return _failed("comfyui_bad_history", "history entry is not an object")
             state = record.get("status") if isinstance(record.get("status"), dict) else {}
@@ -319,7 +361,14 @@ class ComfyUIAdapter:
                 return _failed("comfyui_failed", status)
             completed = state.get("completed")
             if completed is False or (state and completed is not True and status != "success"):
-                return AdapterResult(status="running", provider_job_id=provider_job_id)
+                queue_state, queue_position, queue_length = self._queue_info(job, provider_job_id)
+                return AdapterResult(
+                    status="running",
+                    provider_job_id=provider_job_id,
+                    queue_state=queue_state,
+                    queue_position=queue_position,
+                    queue_length=queue_length,
+                )
             outputs = record.get("outputs")
             if not isinstance(outputs, dict):
                 return _failed("comfyui_no_artifacts", "no outputs in completed history")

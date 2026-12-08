@@ -489,3 +489,19 @@ def test_submit_stamps_readable_output_filename_prefix():
     #: 预览节点也必须落成能下载、能命名、能留在 output 的成品。
     assert graphs[1]["20"]["class_type"] == "SaveImage"
     assert graphs[1]["20"]["inputs"]["filename_prefix"].startswith("mosael/cloud/comfyui-5090/portrait/")
+
+
+def test_poll_reports_comfyui_queue_position_before_history_exists():
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/history/prompt-1":
+            return httpx2.Response(200, json={})
+        if request.url.path == "/queue":
+            return httpx2.Response(200, json={
+                "queue_running": [[0, "prompt-0", {}, {}, []]],
+                "queue_pending": [[1, "prompt-2", {}, {}, []], [2, "prompt-1", {}, {}, []]],
+            })
+        raise AssertionError(f"unexpected request: {request.url}")
+
+    result = ComfyUIAdapter(transport=httpx2.MockTransport(handler)).poll(_context(), "prompt-1")
+    assert result.status == "running"
+    assert (result.queue_state, result.queue_position, result.queue_length) == ("pending", 2, 2)

@@ -183,3 +183,20 @@ def test_cloud_job_failure_is_a_generation_error(adapter, tmp_path) -> None:
         adapter.resume("/jobs/cloud-1", _request(), _context(), tmp_path)
     assert err.value.key == "providerErr_cloudFailed"
     assert err.value.params["detail"] == "upstream exploded"
+
+
+def test_resume_reports_cloud_queue_before_the_result(adapter, tmp_path) -> None:
+    from types import SimpleNamespace
+
+    client = _Client([
+        {"job": {"status": "running", "queue": {"state": "pending", "position": 3, "length": 5}}},
+        {"job": {"status": "succeeded", "result": {"artifact_ids": ["artifact-1"]}}},
+    ])
+    adapter._client = lambda _context: client  # type: ignore[method-assign]
+    seen: list[tuple[float, str]] = []
+    callbacks = SimpleNamespace(on_progress=lambda fraction, message: seen.append((fraction, message)))
+
+    adapter.resume("/jobs/cloud-1", _request(), _context(), tmp_path, callbacks=callbacks)
+
+    assert seen, "云端排队位置必须进任务消息，而不是等成片出来才更新"
+    assert "2" in seen[0][1], seen[0][1]

@@ -23,6 +23,10 @@ class AdapterResult:
     usage: dict[str, int] = field(default_factory=dict)
     error_code: str = ""
     error_detail: str = ""
+    #: 上游自己的队列位置。`state` 是 `pending` / `running`;`position` 从 1 开始,`running` 为 0。
+    queue_state: str = ""
+    queue_position: int | None = None
+    queue_length: int | None = None
 
 
 @dataclass(frozen=True)

@@ -58,6 +58,7 @@ def poll_until_ready(
     interval: float = POLL_INTERVAL_SECONDS,
     timeout: float = POLL_TIMEOUT_SECONDS,
     vendor: str = "",
+    on_poll: Callable[[dict[str, Any]], None] | None = None,
 ) -> tuple[_Ready, dict[str, Any]]:
     """轮询一个异步任务到终态,返回 (产物地址, 终态回包)。
 
@@ -97,6 +98,8 @@ def poll_until_ready(
         if failures:
             failures = 0
             remote_task_interrupted(0)
+        if on_poll is not None:
+            on_poll(payload)
         try:
             ready = extract(payload)
         except Exception:

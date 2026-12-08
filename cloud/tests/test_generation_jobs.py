@@ -461,3 +461,36 @@ def test_future_lease_is_not_claimed_by_another_worker(tmp_path):
 
     with app.state.db.session() as db:
         assert generation_service._claimed(db, now()) is None
+
+
+def test_job_exposes_upstream_queue_position(tmp_path):
+    class QueueAdapter(FakeJobAdapter):
+        def poll(self, job, provider_job_id):
+            return AdapterResult(
+                status="running",
+                provider_job_id=provider_job_id,
+                queue_state="pending",
+                queue_position=2,
+                queue_length=3,
+            )
+
+    app = _setup(tmp_path)
+    client = _desktop(app)
+    adapter = QueueAdapter()
+    created = client.post(api("/gateway/v1/jobs"), json={
+        "model": "image-model", "input": {"prompt": "cat"}, "idempotency_key": "queue-1",
+    })
+    assert created.status_code == 201, created.text
+    job_id = created.json()["job"]["id"]
+    with app.state.db.session() as db:
+        assert run_one(db, config=app.state.config, adapters={"fake": adapter}, storage=app.state.artifact_storage)
+        job = db.get(CloudGenerationJob, job_id)
+        job.next_poll_at = now() - timedelta(seconds=1)
+        db.commit()
+    with app.state.db.session() as db:
+        assert run_one(db, config=app.state.config, adapters={"fake": adapter}, storage=app.state.artifact_storage)
+        job = db.get(CloudGenerationJob, job_id)
+        assert (job.queue_state, job.queue_position, job.queue_length) == ("pending", 2, 3)
+
+    body = client.get(api(f"/gateway/v1/jobs/{job_id}")).json()["job"]
+    assert body["queue"] == {"state": "pending", "position": 2, "length": 3}

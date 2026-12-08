@@ -75,6 +75,11 @@ def _view(db: DbSession, job: CloudGenerationJob) -> dict[str, object]:
         "error": {"code": job.error_code, "detail": job.error_detail} if job.error_code else None,
         "usage": usage,
         "charged_credits": call.charged if call is not None else 0,
+        "queue": {
+            "state": job.queue_state,
+            "position": job.queue_position,
+            "length": job.queue_length,
+        },
         "created_at": job.created_at.isoformat(),
         "finished_at": job.finished_at.isoformat() if job.finished_at else None,
     }

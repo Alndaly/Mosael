@@ -318,6 +318,7 @@ def run_one(db: Session, *, config: CloudConfig, adapters: dict[str, JobAdapter]
             job.finished_at = at
             job.updated_at = at
             job.next_poll_at = None
+            job.queue_state = job.queue_position = job.queue_length = None
             call = db.get(CloudGatewayCall, job.call_id)
             if call is not None and call.status == "reserved":
                 #: 上游确认取消 → 全额释放；没确认 → 按预占收，避免反复提交/取消烧供应商额度。
@@ -362,6 +363,12 @@ def run_one(db: Session, *, config: CloudConfig, adapters: dict[str, JobAdapter]
         job.updated_at = at
         job.lease_until = None
         job.submit_started_at = None
+        if result.status in {"pending", "running"}:
+            job.queue_state = result.queue_state or None
+            job.queue_position = result.queue_position
+            job.queue_length = result.queue_length
+        else:
+            job.queue_state = job.queue_position = job.queue_length = None
         if result.provider_job_id:
             job.provider_job_id = result.provider_job_id
         if result.status == "succeeded":

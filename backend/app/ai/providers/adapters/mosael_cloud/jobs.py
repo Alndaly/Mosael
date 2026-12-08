@@ -25,12 +25,14 @@ from app.ai.providers.contracts.generation import (
     GenerationAdapter,
     GenerationAdapterContext,
     GenerationAdapterError,
+    GenerationProgressCallbacks,
     GenerationRequest,
     GenerationResult,
     ReportedUsage,
     metering_from_request,
 )
 from app.core.http_retry import RetryingClient
+from app.core.i18n import tr
 
 #: Cloud job 响应里的终态。`cancel_requested` 还在 worker 那边撤,属于进行中。
 _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
@@ -59,6 +61,7 @@ def _rejection_detail(response: object) -> str:
 class MosaelCloudJobAdapter(GenerationAdapter):
     vendor_id = "mosael-cloud"
     supports_resume = True
+    supports_progress_callbacks = True
     surface_depends_on_model = False
 
     def __init__(self, media_kind: str) -> None:
@@ -142,7 +145,13 @@ class MosaelCloudJobAdapter(GenerationAdapter):
         observed = {"cloud_charged_credits": charged} if isinstance(charged, int) and not isinstance(charged, bool) else {}
         return ReportedUsage(units=units, observed=observed)
 
-    def generate(self, request: GenerationRequest, context: GenerationAdapterContext, output_dir: Path) -> GenerationResult:
+    def generate(
+        self,
+        request: GenerationRequest,
+        context: GenerationAdapterContext,
+        output_dir: Path,
+        callbacks: GenerationProgressCallbacks | None = None,
+    ) -> GenerationResult:
         with self._client(context) as client:
             payload = {
                 "model": request.model,
@@ -160,7 +169,7 @@ class MosaelCloudJobAdapter(GenerationAdapter):
             job_id = str(job.get("id") or "")
             if not job_id:
                 raise GenerationAdapterError("providerErr_cloudRejected", vendor=self.vendor_id, detail="no job id")
-            return self._collect(client, f"/jobs/{job_id}", request, context, output_dir)
+            return self._collect(client, f"/jobs/{job_id}", request, context, output_dir, callbacks=callbacks)
 
     def resume(
         self,
@@ -168,10 +177,11 @@ class MosaelCloudJobAdapter(GenerationAdapter):
         request: GenerationRequest,
         context: GenerationAdapterContext,
         output_dir: Path,
+        callbacks: GenerationProgressCallbacks | None = None,
     ) -> GenerationResult:
         """只接着取,绝不重新提交 —— 提交一次就已经扣一次积分。"""
         with self._client(context) as client:
-            return self._collect(client, poll_path, request, context, output_dir)
+            return self._collect(client, poll_path, request, context, output_dir, callbacks=callbacks)
 
     def cancel_remote(
         self,
@@ -203,9 +213,27 @@ class MosaelCloudJobAdapter(GenerationAdapter):
         request: GenerationRequest,
         context: GenerationAdapterContext,
         output_dir: Path,
+        *,
+        callbacks: GenerationProgressCallbacks | None = None,
     ) -> GenerationResult:
+        def on_poll(payload: dict[str, Any]) -> None:
+            if callbacks is None:
+                return
+            queue = _job(payload).get("queue")
+            if not isinstance(queue, dict):
+                return
+            state = str(queue.get("state") or "")
+            position = queue.get("position")
+            length = queue.get("length")
+            if state == "pending":
+                ahead = max(0, int(position) - 1) if isinstance(position, int) and position > 0 else None
+                message = tr("jobMsg_cloudQueuePendingAhead", count=ahead) if ahead else tr("jobMsg_cloudQueuePending")
+                callbacks.on_progress(0.01, message)
+            elif state == "running" and isinstance(length, int) and length > 0:
+                callbacks.on_progress(0.05, tr("jobMsg_cloudQueueRunning", count=length))
+
         artifact_ids, payload = poll_until_ready(
-            client, poll_path, self._extract, vendor="MosaelCloud",
+            client, poll_path, self._extract, vendor="MosaelCloud", on_poll=on_poll,
         )
         output_dir.mkdir(parents=True, exist_ok=True)
         base = (context.base_url or "").rstrip("/")

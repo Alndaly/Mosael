@@ -515,6 +515,15 @@ MESSAGES: dict[str, dict[str, str]] = {
     "jobMsg_genericFailed": {"zh": "{what} 失败", "en": "{what} failed"},
     "jobMsg_generationQueued": {"zh": "已提交给生成服务", "en": "Submitted to the generation provider"},
     "jobMsg_generationRunning": {"zh": "生成中", "en": "Generating"},
+    "jobMsg_cloudQueuePending": {"zh": "云端排队中", "en": "Queued in the cloud"},
+    "jobMsg_cloudQueuePendingAhead": {
+        "zh": "云端排队中，前方还有 {count} 个任务",
+        "en": "Queued in the cloud; {count} tasks ahead",
+    },
+    "jobMsg_cloudQueueRunning": {
+        "zh": "云端生成中，队列里还有 {count} 个任务",
+        "en": "Generating in the cloud; {count} tasks still queued",
+    },
     #: 重启之后接着取已经提交给供应商的那一条 —— 不再提交,不会再扣一次费。
     "jobMsg_generationResuming": {"zh": "后端重启过,正在接着取回已提交的生成结果", "en": "The backend restarted; picking up the result of the already-submitted generation"},
     # 等远端时连不上(见 adapters/shared/polling):远端任务还在,我们只是暂时问不到它。
