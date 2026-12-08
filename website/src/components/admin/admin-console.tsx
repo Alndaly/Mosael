@@ -21,8 +21,10 @@ import { toast } from "sonner";
 import { LocaleSwitch } from "@/components/locale-switch";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Activity, Ban, Boxes, Cable, ChevronDown, Copy, CreditCard, LayoutDashboard, LogOut, Menu, Plus, ScrollText, Server, Trash2, Users } from "lucide-react";
+import { Activity, Ban, Boxes, Cable, ChevronDown, Copy, CreditCard, LayoutDashboard, LogOut, Menu, Megaphone, Plus, ScrollText, Server, Trash2, Users, UsersRound } from "lucide-react";
 import { ComfyWorkflowsEditor, configFromDrafts, draftsFromConfig } from "@/components/admin/comfyui-workflows";
+import { BroadcastsPanel, PrivateMessageDialog } from "@/components/admin/broadcasts";
+import { UserGroupsPanel } from "@/components/admin/user-groups";
 import { AButton, AInput, Field } from "@/components/admin/controls";
 import { reservationFromRows, rowsFromCapability, type ReservationRow } from "@/components/admin/model-reservation";
 import type { Locale } from "@/i18n/config";
@@ -325,7 +327,7 @@ function DeleteResourceDialog({ copy, title, description, busy, onClose, onConfi
   );
 }
 
-const ADMIN_TABS = ["overview", "users", "providers", "models", "channels", "plans", "ip-bans", "operations", "audit"] as const;
+const ADMIN_TABS = ["overview", "users", "groups", "broadcasts", "providers", "models", "channels", "plans", "ip-bans", "operations", "audit"] as const;
 type AdminTab = (typeof ADMIN_TABS)[number];
 
 function readTab(value: string | null): AdminTab {
@@ -447,6 +449,8 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
               </div>
             ) : <Empty>{loading ? copy.loading : copy.noUsers}</Empty>)}
             {tab === "users" && <UsersPanel copy={copy} locale={locale} viewerId={viewer.id} users={users} total={usersQuery.data?.total ?? 0} page={usersQueryParams.page} pageSize={usersQueryParams.pageSize} filters={usersQueryParams} onFilters={setUsersQueryParams} loading={usersQuery.isFetching} plans={plans} onChanged={() => invalidate(...adminInvalidation.user)} onFailure={notifyFailure} />}
+            {tab === "groups" && <UserGroupsPanel copy={copy} locale={locale} onFailure={notifyFailure} />}
+            {tab === "broadcasts" && <BroadcastsPanel copy={copy} onFailure={notifyFailure} />}
             {tab === "models" && <ModelsPanel copy={copy} locale={locale} models={models} onChanged={() => invalidate(...adminInvalidation.model)} onFailure={notifyFailure} />}
             {tab === "providers" && <ProvidersPanel copy={copy} locale={locale} providers={providers} onChanged={() => invalidate(...adminInvalidation.provider)} onFailure={notifyFailure} />}
             {tab === "channels" && <ChannelsPanel copy={copy} models={models} providers={providers} channels={channels} onChanged={() => invalidate(...adminInvalidation.channel)} onFailure={notifyFailure} />}
@@ -483,6 +487,8 @@ function AdminSidebar({ tab, onSelect, copy, locale, viewer }: { tab: string; on
   const items = [
     { id: "overview", label: copy.tabOverview, icon: LayoutDashboard },
     { id: "users", label: copy.tabUsers, icon: Users },
+    { id: "groups", label: copy.tabGroups, icon: UsersRound },
+    { id: "broadcasts", label: copy.tabBroadcasts, icon: Megaphone },
     { id: "providers", label: copy.tabProviders, icon: Server },
     { id: "models", label: copy.tabModels, icon: Boxes },
     { id: "channels", label: copy.tabChannels, icon: Cable },
@@ -570,6 +576,7 @@ function UsersPanel({ copy, locale, viewerId, users, total, page, pageSize, filt
   const [banReason, setBanReason] = useState("");
   const [deleting, setDeleting] = useState<AdminUser | null>(null);
   const [resetting, setResetting] = useState<AdminUser | null>(null);
+  const [messaging, setMessaging] = useState<AdminUser | null>(null);
   const [temporary, setTemporary] = useState("");
   const [busy, setBusy] = useState("");
   const openUser = async (user: AdminUser) => {
@@ -670,6 +677,7 @@ function UsersPanel({ copy, locale, viewerId, users, total, page, pageSize, filt
                   <TableCell className="text-xs text-muted-foreground">{date(user.created_at, locale)}</TableCell>
                   <TableCell><div className="flex justify-end gap-2">
                     <AButton size="sm" variant="outline" onClick={() => void openUser(user)} loading={opening === user.id}>{copy.edit}</AButton>
+                    <AButton size="sm" variant="outline" onClick={() => setMessaging(user)} disabled={Boolean(busy)}>{copy.privateMessage}</AButton>
                     {user.id !== viewerId && <AButton size="sm" variant="outline" onClick={() => { setResetting(user); setTemporary(""); }} disabled={Boolean(busy)}>{copy.resetPassword}</AButton>}
                     {!user.official && (
                       user.banned
@@ -721,6 +729,7 @@ function UsersPanel({ copy, locale, viewerId, users, total, page, pageSize, filt
         </Dialog>
       )}
       {deleting && <DeleteResourceDialog copy={copy} title={copy.deleteUser} description={copy.deleteUserConfirm} busy={busy === deleting.id} onClose={() => { if (!busy) setDeleting(null); }} onConfirm={() => void remove()} />}
+      {messaging && <PrivateMessageDialog copy={copy} user={messaging} onClose={() => setMessaging(null)} onFailure={onFailure} />}
       {resetting && (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) { setResetting(null); setTemporary(""); } }}>
           <ADialogContent className="w-[min(30rem,calc(100vw-2rem))] gap-3">

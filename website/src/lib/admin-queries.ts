@@ -37,6 +37,9 @@ export const adminInvalidation = {
   ],
   channel: [queryKeys.adminChannels(), queryKeys.adminModels(), queryKeys.adminOverview(), queryKeys.adminAudit()],
   plan: [queryKeys.adminPlans(), queryKeys.adminOverview(), queryKeys.adminAudit()],
+  group: [queryKeys.adminGroups(), queryKeys.adminAudit()],
+  broadcast: [queryKeys.adminBroadcasts()],
+  smsSettings: [queryKeys.adminSmsSettings()],
   ip: [queryKeys.adminIpBans(), queryKeys.adminAudit()],
 } as const satisfies Record<string, readonly (readonly unknown[])[]>;
 
@@ -84,6 +87,45 @@ export function useAdminChannels() {
 
 export function useAdminPlans() {
   return useQuery({ queryKey: queryKeys.adminPlans(), queryFn: async () => (await cloudAdmin.plans()).plans });
+}
+
+export function useAdminGroups() {
+  return useQuery({ queryKey: queryKeys.adminGroups(), queryFn: async () => (await cloudAdmin.groups()).groups });
+}
+
+export function useAdminGroupMembers(id: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.adminGroupMembers(id),
+    queryFn: () => cloudAdmin.groupMembers(id),
+    enabled,
+  });
+}
+
+export function useAdminSmsSettings() {
+  return useQuery({
+    queryKey: queryKeys.adminSmsSettings(),
+    queryFn: async () => (await cloudAdmin.smsSettings()).settings,
+  });
+}
+
+export function useAdminBroadcasts(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.adminBroadcasts(),
+    queryFn: async () => (await cloudAdmin.broadcasts(50)).broadcasts,
+    enabled,
+    refetchInterval: (query) =>
+      (query.state.data ?? []).some((one) => one.status === "queued" || one.status === "running") ? 2000 : false,
+  });
+}
+
+export function useAdminBroadcast(id: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.adminBroadcast(id),
+    queryFn: async () => (await cloudAdmin.broadcast(id)).broadcast,
+    enabled,
+    refetchInterval: (query) =>
+      query.state.data?.status === "queued" || query.state.data?.status === "running" ? 2000 : false,
+  });
 }
 
 export function useAdminIpBans() {

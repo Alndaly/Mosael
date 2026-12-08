@@ -622,6 +622,54 @@ export type AdminIpBan = {
   created_at: string;
 };
 
+export type AdminGroup = {
+  id: string;
+  name: string;
+  description: string;
+  member_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminGroupMember = {
+  id: string;
+  email: string | null;
+  phone: string | null;
+  display_name: string | null;
+  handle: string | null;
+};
+
+export type AdminSmsSettings = {
+  notice_template_id: string;
+  configured: boolean;
+  credentials_configured: boolean;
+};
+
+export type AdminBroadcast = {
+  id: string;
+  channel: "email" | "sms";
+  subject: string;
+  body: string;
+  status: "queued" | "running" | "completed" | "partial" | "failed";
+  total: number;
+  sent: number;
+  failed: number;
+  skipped: number;
+  note: string;
+  audience: { user_ids?: string[]; group_ids?: string[] };
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  recipients?: {
+    id: string;
+    user_id: string | null;
+    target: string;
+    status: "pending" | "sent" | "failed" | "skipped";
+    error: string;
+    sent_at: string | null;
+  }[];
+};
+
 export type AdminPlan = {
   slug: string;
   name: string;
@@ -920,6 +968,38 @@ export const cloudAdmin = {
       `/admin/providers/${encodeURIComponent(id)}/models/rates`,
       { method: "POST", body: JSON.stringify({ models }) },
     ),
+  groups: () => request<{ groups: AdminGroup[] }>("/admin/groups"),
+  createGroup: (body: { name: string; description: string }) =>
+    request<{ group: AdminGroup }>("/admin/groups", { method: "POST", body: JSON.stringify(body) }),
+  updateGroup: (id: string, body: { name: string; description: string }) =>
+    request<{ group: AdminGroup }>(`/admin/groups/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  deleteGroup: (id: string) =>
+    request<void>(`/admin/groups/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  groupMembers: (id: string) =>
+    request<{ group: AdminGroup; users: AdminGroupMember[] }>(`/admin/groups/${encodeURIComponent(id)}/members`),
+  setGroupMembers: (id: string, userIds: string[]) =>
+    request<{ group: AdminGroup; users: AdminGroupMember[] }>(`/admin/groups/${encodeURIComponent(id)}/members`, {
+      method: "PUT",
+      body: JSON.stringify({ user_ids: userIds }),
+    }),
+  smsSettings: () => request<{ settings: AdminSmsSettings }>("/admin/sms-settings"),
+  updateSmsSettings: (notice_template_id: string) =>
+    request<{ settings: AdminSmsSettings }>("/admin/sms-settings", {
+      method: "PUT",
+      body: JSON.stringify({ notice_template_id }),
+    }),
+  broadcasts: (limit = 50) => request<{ broadcasts: AdminBroadcast[] }>(`/admin/broadcasts?limit=${limit}`),
+  broadcast: (id: string) => request<{ broadcast: AdminBroadcast }>(`/admin/broadcasts/${encodeURIComponent(id)}`),
+  createBroadcast: (body: {
+    channel: "email" | "sms";
+    subject: string;
+    body: string;
+    user_ids: string[];
+    group_ids: string[];
+  }) => request<{ broadcast: AdminBroadcast }>("/admin/broadcasts", { method: "POST", body: JSON.stringify(body) }),
   plans: () => request<{ plans: AdminPlan[] }>("/admin/plans"),
   createPlan: (body: Omit<AdminPlan, "currency" | "active_subscriptions">) =>
     request<{ plan: AdminPlan }>("/admin/plans", { method: "POST", body: JSON.stringify(body) }),
