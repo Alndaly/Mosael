@@ -34,6 +34,7 @@ import {
   useAdminAnalytics,
   useAdminAudit,
   useAdminChannels,
+  useAdminGroups,
   useAdminIpBans,
   useAdminModels,
   useAdminOrders,
@@ -781,7 +782,10 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onFailure }: {
   onUser: (user: AdminUser) => void;
   onFailure: (failure: unknown) => void;
 }) {
+  const queryClient = useQueryClient();
+  const groupsQuery = useAdminGroups();
   const [current, setCurrent] = useState(user);
+  const [groupIds, setGroupIds] = useState<Set<string>>(new Set((user.groups ?? []).map((group) => group.id)));
   const [displayName, setDisplayName] = useState(user.display_name ?? "");
   const [handleValue, setHandleValue] = useState(user.handle ?? "");
   const [credits, setCredits] = useState("100");
@@ -806,6 +810,21 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onFailure }: {
       if (displayName.trim()) payload.display_name = displayName.trim();
       if (handleValue.trim()) payload.handle = handleValue.trim();
       update((await cloudAdmin.updateUser(current.id, payload)).user);
+      toast.success(copy.saved);
+    } catch (failure) { onFailure(failure); } finally { setBusy(""); }
+  };
+  const toggleGroup = (id: string, on: boolean) => {
+    setGroupIds((previous) => {
+      const next = new Set(previous);
+      if (on) next.add(id); else next.delete(id);
+      return next;
+    });
+  };
+  const saveGroups = async () => {
+    setBusy("groups");
+    try {
+      update((await cloudAdmin.setUserGroups(current.id, [...groupIds])).user);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.adminGroups() });
       toast.success(copy.saved);
     } catch (failure) { onFailure(failure); } finally { setBusy(""); }
   };
@@ -924,6 +943,23 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onFailure }: {
             <Field label={copy.handle}><AInput value={handleValue} onChange={(event) => setHandleValue(event.target.value)} /></Field>
             <p className="m-0 -mt-2 text-xs text-muted-foreground">{copy.handleHint}</p>
             <AButton className="w-full" variant="outline" onClick={() => void saveProfile()} loading={busy === "profile"} disabled={Boolean(busy)}>{copy.save}</AButton>
+          </div>
+          <div className="grid gap-3 border-t border-border pt-4">
+            <div className="grid gap-1">
+              <strong className="text-sm">{copy.userGroups}</strong>
+              <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.userGroupsHint}</p>
+            </div>
+            <div className="max-h-48 overflow-y-auto rounded-lg border border-border">
+              {(groupsQuery.data ?? []).map((group) => (
+                <div key={group.id} className="flex items-center gap-2 border-b border-border px-3 py-2 text-sm last:border-b-0">
+                  <Checkbox checked={groupIds.has(group.id)} onCheckedChange={(on) => toggleGroup(group.id, on === true)} aria-label={group.name} />
+                  <span className="min-w-0 flex-1 truncate">{group.name}</span>
+                  <span className="text-xs text-muted-foreground">{group.member_count}</span>
+                </div>
+              ))}
+              {groupsQuery.isSuccess && (groupsQuery.data ?? []).length === 0 && <p className="m-0 p-3 text-xs text-muted-foreground">{copy.noGroups}</p>}
+            </div>
+            <AButton variant="outline" onClick={() => void saveGroups()} loading={busy === "groups"} disabled={Boolean(busy)}>{copy.saveUserGroups}</AButton>
           </div>
           <div className="grid gap-2 border-t border-border pt-4">
             <strong className="text-sm">{copy.accountActions}</strong>

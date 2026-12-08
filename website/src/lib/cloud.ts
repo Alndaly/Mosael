@@ -548,6 +548,7 @@ export type AdminUser = {
     ends_at: string | null;
     next_grant_at: string | null;
   } | null;
+  groups?: { id: string; name: string; description: string }[];
   credit_batches?: { remaining: number; source: string; expires_at: string }[];
   subscriptions?: { id: string; plan: string | null; status: string; started_at: string; ends_at: string }[];
   orders?: {
@@ -843,6 +844,11 @@ export const cloudAdmin = {
     return request<AdminUsersPage>(`/admin/users?${search.toString()}`);
   },
   user: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}`),
+  setUserGroups: (id: string, groupIds: string[]) =>
+    request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/groups`, {
+      method: "PUT",
+      body: JSON.stringify({ group_ids: groupIds }),
+    }),
   updateUser: (id: string, body: { display_name?: string; handle?: string }) =>
     request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}`, {
       method: "PATCH",

@@ -38,10 +38,15 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
   const [sending, setSending] = useState(false);
   const [detail, setDetail] = useState<string | null>(null);
   const users = useAdminUsers({ ...EMPTY, q: query, pageSize: 100 });
-  const selected = groupIds.size + userIds.size;
+  const groupMemberCount = (groups.data ?? [])
+    .filter((group) => groupIds.has(group.id))
+    .reduce((total, group) => total + group.member_count, 0);
+  const selectedGroups = groupIds.size;
+  const selectedUsers = userIds.size;
+  const recipientCount = groupMemberCount + selectedUsers;
 
   const send = async () => {
-    if (selected === 0) { toast.error(copy.broadcastNoTargets); return; }
+    if (recipientCount === 0) { toast.error(copy.broadcastNoRecipients); return; }
     setSending(true);
     try {
       await cloudAdmin.createBroadcast({ channel, subject, body, user_ids: [...userIds], group_ids: [...groupIds] });
@@ -85,7 +90,7 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
           {channel === "sms" && <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.broadcastSmsHint}</p>}
         </div>
         <div className="grid content-start gap-3 border-t border-border pt-4 lg:border-t-0 lg:border-l lg:pl-4 lg:pt-0">
-          <div className="flex items-center justify-between gap-2"><strong className="text-sm">{copy.broadcastTargets}</strong><span className="text-xs text-muted-foreground">{copy.membersSelected.replace("{count}", String(selected))}</span></div>
+          <div className="flex items-center justify-between gap-2"><strong className="text-sm">{copy.broadcastTargets}</strong><span className="text-xs text-muted-foreground">{copy.broadcastTargetsSelected.replace("{groups}", String(selectedGroups)).replace("{users}", String(selectedUsers))}</span></div>
           <div className="grid gap-2">
             <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{copy.broadcastGroups}</span>
             <div className="max-h-32 overflow-y-auto rounded-lg border border-border">
@@ -111,7 +116,7 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
               ))}
             </div>
           </div>
-          <AButton onClick={() => void send()} loading={sending} disabled={!body.trim() || (channel === "email" && !subject.trim())} className="w-full"><Send className="size-4" aria-hidden />{sending ? copy.broadcastSending : copy.broadcastSend}</AButton>
+          <AButton onClick={() => void send()} loading={sending} disabled={!body.trim() || (channel === "email" && !subject.trim()) || recipientCount === 0} className="w-full"><Send className="size-4" aria-hidden />{sending ? copy.broadcastSending : copy.broadcastSend}</AButton>
         </div>
       </div>
       <div className="grid gap-2">
