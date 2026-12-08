@@ -226,6 +226,7 @@ function auditActionLabel(action: string, copy: Messages["admin"]): string {
     "provider.create": copy.auditProviderCreate,
     "provider.update": copy.auditProviderUpdate,
     "provider.delete": copy.auditProviderDelete,
+    "provider.model_rates": copy.auditProviderModelRates,
     "channel.create": copy.auditChannelCreate,
     "channel.update": copy.auditChannelUpdate,
     "channel.delete": copy.auditChannelDelete,
@@ -1216,12 +1217,22 @@ function UpstreamModelsDialog({ copy, provider, onClose, onChanged, onFailure }:
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [rates, setRates] = useState<Record<string, { input: string; output: string }>>({});
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<"import" | "rates" | null>(null);
   const models = modelsQuery.data ?? [];
   const visible = query.trim()
     ? models.filter((model) => `${model.label} ${model.id}`.toLowerCase().includes(query.trim().toLowerCase()))
     : models;
   const chosen = models.filter((model) => selected[model.id] && !model.imported);
+  const baseRate = (model: AdminUpstreamModel) => model.imported
+    ? { input: String(model.current_input ?? model.suggested_input), output: String(model.current_output ?? model.suggested_output) }
+    : { input: String(model.suggested_input), output: String(model.suggested_output) };
+  const rate = (model: AdminUpstreamModel) => rates[model.id] ?? baseRate(model);
+  const importedChanged = models.filter((model) => {
+    if (!model.imported || !model.model_id) return false;
+    const current = rate(model);
+    const base = baseRate(model);
+    return current.input !== base.input || current.output !== base.output;
+  });
   const toggle = (model: AdminUpstreamModel, checked: boolean) => {
     setSelected((current) => ({ ...current, [model.id]: checked }));
     if (checked) {
@@ -1231,13 +1242,38 @@ function UpstreamModelsDialog({ copy, provider, onClose, onChanged, onFailure }:
       });
     }
   };
-  const rate = (model: AdminUpstreamModel) => rates[model.id] ?? { input: String(model.suggested_input), output: String(model.suggested_output) };
   const setRate = (model: AdminUpstreamModel, key: "input" | "output", value: string) => {
     setRates((current) => ({ ...current, [model.id]: { ...rate(model), [key]: value } }));
   };
+  const saveImportedRates = async () => {
+    if (importedChanged.length === 0) return;
+    setSaving("rates");
+    try {
+      const result = (await cloudAdmin.updateProviderModelRates(provider.id, importedChanged.map((model) => ({
+        model_id: model.model_id as string,
+        token_input: Number(rate(model).input),
+        token_output: Number(rate(model).output),
+      })))).result;
+      setRates((current) => {
+        const next = { ...current };
+        for (const model of importedChanged) next[model.id] = rate(model);
+        return next;
+      });
+      await modelsQuery.refetch();
+      onChanged();
+      toast.success(copy.ratesSaved
+        .replace("{updated}", String(result.updated))
+        .replace("{unchanged}", String(result.unchanged))
+        .replace("{skipped}", String(result.skipped)));
+    } catch (failure) {
+      onFailure(failure);
+    } finally {
+      setSaving(null);
+    }
+  };
   const importSelected = async () => {
     if (chosen.length === 0) return;
-    setSaving(true);
+    setSaving("import");
     try {
       const payload: AdminImportModel[] = chosen.map((model) => ({
         id: model.id,
@@ -1257,7 +1293,7 @@ function UpstreamModelsDialog({ copy, provider, onClose, onChanged, onFailure }:
     } catch (failure) {
       onFailure(failure);
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   };
   return (
@@ -1281,12 +1317,12 @@ function UpstreamModelsDialog({ copy, provider, onClose, onChanged, onFailure }:
                   const values = rate(model);
                   return (
                     <TableRow key={model.id}>
-                      <TableCell><Checkbox checked={Boolean(selected[model.id])} disabled={model.imported} onCheckedChange={(checked) => toggle(model, checked === true)} aria-label={model.label} /></TableCell>
+                      <TableCell><Checkbox checked={Boolean(selected[model.id])} disabled={model.imported || Boolean(saving)} onCheckedChange={(checked) => toggle(model, checked === true)} aria-label={model.label} /></TableCell>
                       <TableCell><strong className="block">{model.label}</strong><span className="block font-mono text-[10px] text-muted-foreground">{model.id}</span>{model.imported && <Badge variant="secondary" className="mt-1">{copy.alreadyImported}</Badge>}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">{model.context_length ? model.context_length.toLocaleString() : "—"}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">{model.max_output_tokens ? model.max_output_tokens.toLocaleString() : "—"}</TableCell>
-                      <TableCell><AInput type="number" min={0} step={1} value={values.input} disabled={model.imported} onChange={(event) => setRate(model, "input", event.target.value)} aria-label={`${model.label} ${copy.suggestedInput}`} /></TableCell>
-                      <TableCell><AInput type="number" min={0} step={1} value={values.output} disabled={model.imported} onChange={(event) => setRate(model, "output", event.target.value)} aria-label={`${model.label} ${copy.suggestedOutput}`} /></TableCell>
+                      <TableCell><AInput type="number" min={0} step={1} value={values.input} disabled={Boolean(saving)} onChange={(event) => setRate(model, "input", event.target.value)} aria-label={`${model.label} ${copy.suggestedInput}`} /></TableCell>
+                      <TableCell><AInput type="number" min={0} step={1} value={values.output} disabled={Boolean(saving)} onChange={(event) => setRate(model, "output", event.target.value)} aria-label={`${model.label} ${copy.suggestedOutput}`} /></TableCell>
                     </TableRow>
                   );
                 })}</TableBody>
@@ -1296,9 +1332,10 @@ function UpstreamModelsDialog({ copy, provider, onClose, onChanged, onFailure }:
           )}
         </div>
         <DialogFooter>
-          <DialogClose asChild><AButton variant="ghost" disabled={saving}>{copy.cancel}</AButton></DialogClose>
+          <DialogClose asChild><AButton variant="ghost" disabled={Boolean(saving)}>{copy.cancel}</AButton></DialogClose>
           <span className="mr-auto text-xs text-muted-foreground">{copy.selectedCount.replace("{count}", String(chosen.length))}</span>
-          <AButton variant="outline" onClick={() => void importSelected()} loading={saving} disabled={chosen.length === 0}>{saving ? copy.importing : copy.importSelected}</AButton>
+          <AButton variant="outline" onClick={() => void saveImportedRates()} loading={saving === "rates"} disabled={importedChanged.length === 0 || Boolean(saving)}>{copy.saveImportedRates.replace("{count}", String(importedChanged.length))}</AButton>
+          <AButton variant="outline" onClick={() => void importSelected()} loading={saving === "import"} disabled={chosen.length === 0 || Boolean(saving)}>{saving === "import" ? copy.importing : copy.importSelected}</AButton>
         </DialogFooter>
       </ADialogContent>
     </Dialog>

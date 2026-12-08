@@ -677,6 +677,9 @@ export type AdminUpstreamModel = {
   suggested_input: number;
   suggested_output: number;
   imported: boolean;
+  model_id: string | null;
+  current_input: number | null;
+  current_output: number | null;
 };
 
 export type AdminImportModel = {
@@ -813,6 +816,14 @@ export const cloudAdmin = {
   importProviderModels: (id: string, models: AdminImportModel[]) =>
     request<{ result: { created: number; reused: number; channels: number; skipped: number } }>(
       `/admin/providers/${encodeURIComponent(id)}/models/import`,
+      { method: "POST", body: JSON.stringify({ models }) },
+    ),
+  updateProviderModelRates: (
+    id: string,
+    models: { model_id: string; token_input: number; token_output: number }[],
+  ) =>
+    request<{ result: { updated: number; unchanged: number; skipped: number } }>(
+      `/admin/providers/${encodeURIComponent(id)}/models/rates`,
       { method: "POST", body: JSON.stringify({ models }) },
     ),
   plans: () => request<{ plans: AdminPlan[] }>("/admin/plans"),

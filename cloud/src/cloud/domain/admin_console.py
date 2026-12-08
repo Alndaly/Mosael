@@ -1019,6 +1019,25 @@ def _suggested_tokens(per_token: object) -> int:
     return max(1, math.ceil(price * 1000 * 7.1 / 0.01 * 2.8))
 
 
+def _positive_int(value: object) -> int | None:
+    """目录里的上限只认正整数;字符串数字也收,别把 0 / -1 / 空串当成上限。"""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        text = value.strip().replace(",", "")
+        if not text:
+            return None
+        try:
+            value = float(text)
+        except ValueError:
+            return None
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return parsed if parsed > 0 else None
+
+
 def list_provider_models(
     db: Session,
     config: CloudConfig,
@@ -1050,11 +1069,31 @@ def list_provider_models(
     data = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(data, list):
         raise CloudError(502, "upstream_bad_response")
-    imported = set(
-        db.scalars(
-            select(CloudUpstreamChannel.upstream_model).where(CloudUpstreamChannel.provider_id == provider.id)
-        ).all()
-    )
+    channels = db.scalars(
+        select(CloudUpstreamChannel).where(CloudUpstreamChannel.provider_id == provider.id)
+    ).all()
+    channel_by_upstream = {channel.upstream_model: channel for channel in channels}
+    model_ids = sorted({channel.model_id for channel in channels})
+    at = now()
+    latest_prices: dict[str, CloudModelPrice] = {}
+    if model_ids:
+        for price in db.scalars(
+            select(CloudModelPrice)
+            .where(CloudModelPrice.model_id.in_(model_ids), CloudModelPrice.effective_from <= at)
+            .order_by(CloudModelPrice.model_id, CloudModelPrice.effective_from.desc())
+        ).all():
+            latest_prices.setdefault(price.model_id, price)
+    price_ids = [price.id for price in latest_prices.values()]
+    components_by_price: dict[str, dict[str, int]] = {}
+    if price_ids:
+        for component in db.scalars(
+            select(CloudModelPriceComponent).where(CloudModelPriceComponent.price_id.in_(price_ids))
+        ).all():
+            components_by_price.setdefault(component.price_id, {})[component.unit] = component.credits_per_unit
+    components_by_model = {
+        model_id: components_by_price.get(price.id, {})
+        for model_id, price in latest_prices.items()
+    }
     models = []
     for item in data:
         if not isinstance(item, dict):
@@ -1063,12 +1102,32 @@ def list_provider_models(
         if not isinstance(upstream_id, str) or not upstream_id:
             continue
         pricing = item.get("pricing") if isinstance(item.get("pricing"), dict) else {}
-        label = item.get("display_name") or item.get("magpie_label") or upstream_id
+        top_provider = item.get("top_provider") if isinstance(item.get("top_provider"), dict) else {}
+        limits = item.get("limits") if isinstance(item.get("limits"), dict) else {}
+        label = item.get("display_name") or item.get("magpie_label") or item.get("name") or upstream_id
+        channel = channel_by_upstream.get(upstream_id)
+        model_id = channel.model_id if channel is not None else None
+        components = components_by_model.get(model_id, {}) if model_id else {}
         models.append({
             "id": upstream_id,
             "label": str(label)[:80],
-            "context_length": item.get("context_length"),
-            "max_output_tokens": item.get("max_output_tokens"),
+            "context_length": _positive_int(
+                item.get("context_length")
+                or item.get("context_window")
+                or item.get("max_model_len")
+                or item.get("max_context_length")
+                or item.get("inputTokenLimit")
+                or top_provider.get("context_length")
+                or limits.get("context_window")
+            ),
+            "max_output_tokens": _positive_int(
+                item.get("max_output_tokens")
+                or item.get("max_completion_tokens")
+                or item.get("max_tokens")
+                or item.get("outputTokenLimit")
+                or top_provider.get("max_completion_tokens")
+                or limits.get("max_output_tokens")
+            ),
             "modalities": item.get("modalities"),
             "tool_call": bool(item.get("tool_call")),
             "reasoning": bool(item.get("reasoning")),
@@ -1078,7 +1137,10 @@ def list_provider_models(
             },
             "suggested_input": _suggested_tokens(pricing.get("prompt")),
             "suggested_output": _suggested_tokens(pricing.get("completion")),
-            "imported": upstream_id in imported,
+            "imported": channel is not None,
+            "model_id": model_id,
+            "current_input": components.get("token_input"),
+            "current_output": components.get("token_output"),
         })
     return {"models": models}
 
@@ -1146,6 +1208,47 @@ def import_provider_models(
         )
         channels += 1
     return {"created": created, "reused": reused, "channels": channels, "skipped": skipped}
+
+
+def update_provider_model_rates(
+    db: Session,
+    provider_id: str,
+    rates: list[dict[str, object]],
+) -> dict[str, int]:
+    """批量改已导入模型的积分;只动这个供应商真实的通道,每次改价仍留价格历史。"""
+    provider = db.get(CloudUpstreamProvider, provider_id)
+    if provider is None:
+        raise CloudError(404, "provider_not_found")
+    updated = unchanged = skipped = 0
+    seen: set[str] = set()
+    at = now()
+    for item in rates:
+        model_id = str(item.get("model_id") or "").strip()
+        if not model_id or model_id in seen:
+            skipped += 1
+            continue
+        seen.add(model_id)
+        channel = db.scalar(
+            select(CloudUpstreamChannel).where(
+                CloudUpstreamChannel.provider_id == provider.id,
+                CloudUpstreamChannel.model_id == model_id,
+            )
+        )
+        model = db.get(CloudGatewayModel, model_id)
+        if channel is None or model is None or model.interaction != "stream":
+            skipped += 1
+            continue
+        components = {
+            "token_input": max(0, int(item.get("token_input") or 0)),
+            "token_output": max(0, int(item.get("token_output") or 0)),
+        }
+        current = catalog.current_price(db, model_id, at=at)
+        if current is not None and catalog.price_components(db, current.id) == components:
+            unchanged += 1
+            continue
+        catalog.add_price_components(db, model_id=model_id, components=components, effective_from=at)
+        updated += 1
+    return {"updated": updated, "unchanged": unchanged, "skipped": skipped}
 
 
 def _test_comfyui(

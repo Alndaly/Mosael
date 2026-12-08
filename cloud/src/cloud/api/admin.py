@@ -10,6 +10,7 @@ from fastapi import APIRouter, Query, Request, Response
 
 from cloud.domain import admin_console
 from cloud.api.admin_schemas import (
+
     AdjustIn,
     BanIn,
     ChannelIn,
@@ -30,6 +31,7 @@ from cloud.api.admin_schemas import (
     RoleIn,
     AccountKindIn,
     SubscribeIn,
+    ProviderModelRatesIn,
 )
 from cloud.api.deps import CurrentAdmin, CurrentConfig, DbSession
 from cloud.domain import audit
@@ -385,6 +387,25 @@ def admin_import_provider_models(
         db,
         actor=actor,
         action="provider.import_models",
+        target_type="provider",
+        target_id=provider_id,
+        detail=result,
+    )
+    db.commit()
+    return {"result": result}
+
+
+@router.post("/admin/providers/{provider_id}/models/rates")
+def admin_update_provider_model_rates(
+    provider_id: str, body: ProviderModelRatesIn, actor: CurrentAdmin, db: DbSession
+) -> dict[str, object]:
+    result = admin_console.update_provider_model_rates(
+        db, provider_id, [one.model_dump() for one in body.models]
+    )
+    audit.record(
+        db,
+        actor=actor,
+        action="provider.model_rates",
         target_type="provider",
         target_id=provider_id,
         detail=result,

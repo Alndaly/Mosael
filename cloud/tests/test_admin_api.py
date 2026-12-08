@@ -138,8 +138,9 @@ def test_admin_can_test_provider_and_import_upstream_models(client):
         return httpx2.Response(200, json={"data": [{
             "id": "local/chat",
             "display_name": "Local Chat",
-            "context_length": 32000,
-            "max_output_tokens": 4096,
+            #: 网关字段名并不统一:这里故意用 context_window / max_tokens,目录仍要认出。
+            "context_window": "32000",
+            "max_tokens": 4096,
             "pricing": {"prompt": "0.0000001", "completion": "0.0000004"},
         }]})
 
@@ -155,6 +156,8 @@ def test_admin_can_test_provider_and_import_upstream_models(client):
         )["models"]
         assert listed[0]["id"] == "local/chat"
         assert listed[0]["imported"] is False
+        assert listed[0]["context_length"] == 32000
+        assert listed[0]["max_output_tokens"] == 4096
         assert listed[0]["suggested_input"] >= 1
 
         report = admin_console.import_provider_models(db, provider_id, [{
@@ -171,6 +174,25 @@ def test_admin_can_test_provider_and_import_upstream_models(client):
         channel = db.scalar(select(CloudUpstreamChannel).where(CloudUpstreamChannel.provider_id == provider_id))
         assert channel is not None
         assert channel.upstream_model == "local/chat"
+        assert channel.model_id == model.id
+        provider_model_id = model.id
+        refreshed = admin_console.list_provider_models(
+            db, client.app.state.config, provider_id, transport=httpx2.MockTransport(handler)
+        )["models"]
+        assert refreshed[0]["imported"] is True
+        assert refreshed[0]["model_id"] == provider_model_id
+        assert (refreshed[0]["current_input"], refreshed[0]["current_output"]) == (1, 3)
+
+    login(client, email="admin@example.com", password=PASSWORD)
+    changed = client.post(
+        api(f"/admin/providers/{provider_id}/models/rates"),
+        json={"models": [{"model_id": provider_model_id, "token_input": 2, "token_output": 8}]},
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["result"] == {"updated": 1, "unchanged": 0, "skipped": 0}
+    with client.app.state.db.session() as db:
+        prices = admin_console.list_prices(db, provider_model_id)
+        assert prices[0]["components"] == {"token_input": 2, "token_output": 8}
 
 
 def test_admin_can_build_a_model_catalog_and_price(client):

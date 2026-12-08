@@ -127,6 +127,16 @@ class ImportModelsIn(BaseModel):
     models: list[ImportModelIn] = Field(min_length=1, max_length=200)
 
 
+class ProviderModelRateIn(BaseModel):
+    model_id: str = Field(min_length=1, max_length=64)
+    token_input: int = Field(default=1, ge=0, le=1_000_000)
+    token_output: int = Field(default=1, ge=0, le=1_000_000)
+
+
+class ProviderModelRatesIn(BaseModel):
+    models: list[ProviderModelRateIn] = Field(min_length=1, max_length=200)
+
+
 class OrderRefundIn(BaseModel):
     amount_cents: int | None = Field(default=None, gt=0)
     note: str = Field(default="", max_length=300)
