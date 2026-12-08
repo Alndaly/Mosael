@@ -1760,6 +1760,17 @@ function OperationsPanel({ copy, locale, orders, usage, usageDays, onUsageDaysCh
   );
 }
 
+function callDuration(seconds: number | null, status: AdminUsageCall["status"], copy: Messages["admin"], locale: Locale): string {
+  if (seconds == null) return status === "reserved" ? copy.usageReserved : "—";
+  if (seconds < 1) return locale === "zh" ? "<1 秒" : "<1s";
+  if (seconds < 60) return locale === "zh" ? `${seconds.toFixed(1)} 秒` : `${seconds.toFixed(1)}s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.round(seconds % 60);
+  if (minutes < 60) return locale === "zh" ? `${minutes} 分 ${rest} 秒` : `${minutes}m ${rest}s`;
+  const hours = Math.floor(minutes / 60);
+  return locale === "zh" ? `${hours} 时 ${minutes % 60} 分` : `${hours}h ${minutes % 60}m`;
+}
+
 function userDisplay(email: string | null, handle: string | null, id = ""): string {
   return email || handle || id || "—";
 }
@@ -1846,7 +1857,7 @@ function RecentUsageTable({ copy, locale, days, providers, models }: {
         </div>
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader><TableRow><TableHead>{copy.createdAt}</TableHead><TableHead>{copy.orderUser}</TableHead><TableHead>{copy.usageByModel}</TableHead><TableHead>{copy.provider}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.usageInput}</TableHead><TableHead>{copy.usageOutput}</TableHead><TableHead>{copy.usageCharged}</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>{copy.createdAt}</TableHead><TableHead>{copy.orderUser}</TableHead><TableHead>{copy.usageByModel}</TableHead><TableHead>{copy.provider}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.usageDuration}</TableHead><TableHead>{copy.usageInput}</TableHead><TableHead>{copy.usageOutput}</TableHead><TableHead>{copy.usageCharged}</TableHead></TableRow></TableHeader>
             <TableBody>{rows.map((row) => (
               <TableRow key={row.id}>
                 <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{dateTime(row.created_at, locale)}</TableCell>
@@ -1854,6 +1865,7 @@ function RecentUsageTable({ copy, locale, days, providers, models }: {
                 <TableCell>{row.model_label}</TableCell>
                 <TableCell>{row.provider_name || "—"}</TableCell>
                 <TableCell><Badge variant={row.status === "settled" ? "default" : row.status === "released" ? "secondary" : "outline"}>{usageStatusLabel(row.status, copy)}</Badge></TableCell>
+                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{callDuration(row.duration_seconds, row.status, copy, locale)}</TableCell>
                 <TableCell>{row.input_tokens}</TableCell>
                 <TableCell>{row.output_tokens}{!row.usage_reported && <span className="ml-1 text-xs text-muted-foreground">({copy.usageEstimated})</span>}</TableCell>
                 <TableCell>{row.charged}</TableCell>

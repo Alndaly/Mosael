@@ -1436,6 +1436,11 @@ def list_usage_calls(
             "input_tokens": call.input_tokens,
             "output_tokens": call.output_tokens,
             "usage_reported": call.usage_reported,
+            "finished_at": call.finished_at.isoformat() if call.finished_at else None,
+            "duration_seconds": (
+                max(0.0, (call.finished_at - call.created_at).total_seconds())
+                if call.finished_at else None
+            ),
         })
     return {
         "days": days,

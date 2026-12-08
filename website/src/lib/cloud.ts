@@ -655,6 +655,8 @@ export type AdminUsageCall = {
   input_tokens: number;
   output_tokens: number;
   usage_reported: boolean;
+  finished_at: string | null;
+  duration_seconds: number | null;
 };
 
 export type AdminUsageCallsPage = {

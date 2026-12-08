@@ -297,6 +297,7 @@ def test_admin_can_read_orders_and_usage_summary(client):
         db.add(channel)
         db.flush()
         provider_id = provider.id
+        started_at = now()
         db.add(
             CloudGatewayCall(
                 user_id=user.id,
@@ -307,6 +308,8 @@ def test_admin_can_read_orders_and_usage_summary(client):
                 charged=3,
                 input_tokens=10,
                 output_tokens=5,
+                created_at=started_at,
+                finished_at=started_at + timedelta(seconds=12),
             )
         )
         db.commit()
@@ -336,6 +339,8 @@ def test_admin_can_read_orders_and_usage_summary(client):
     assert page["items"][0]["status"] == "settled"
     assert page["items"][0]["user_email"] == "usage@example.com"
     assert page["items"][0]["created_at"]
+    assert page["items"][0]["duration_seconds"] == 12
+    assert page["items"][0]["finished_at"]
     empty = client.get(api("/admin/usage/calls"), params={"days": 7, "q": "no-such-user"})
     assert empty.status_code == 200
     assert empty.json()["total"] == 0 and empty.json()["items"] == []
