@@ -103,6 +103,7 @@ function orderStatusLabel(status: string, copy: Messages["admin"]): string {
   if (status === "pending") return copy.statusPending;
   if (status === "paid") return copy.statusPaid;
   if (status === "closed") return copy.statusClosed;
+  if (status === "under_review") return copy.statusUnderReview;
   return status;
 }
 
