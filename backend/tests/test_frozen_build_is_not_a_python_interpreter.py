@@ -130,6 +130,13 @@ def _worker_runtime_files() -> set[str]:
     return wanted
 
 
+def test_lazy_model_reference_json_ships_in_the_frozen_build() -> None:
+    """模型参考表是运行时按 `Path(__file__).with_name` 懒加载的，不会被打包器自动收进来。"""
+    build = (pathlib.Path("..") / "package.json").read_text(encoding="utf-8")
+    command = next(line for line in build.splitlines() if '"build:backend"' in line)
+    assert "--add-data app/ai/model_reference.json:app/ai" in command
+
+
 def test_every_worker_runtime_file_ships_as_a_real_file() -> None:
     """冻结之后源码只在归档里。worker 入口及本地依赖必须在打包命令里点名带上。
 
