@@ -60,6 +60,14 @@ def test_descriptor_declares_only_what_is_bound_with_outward_values():
     }
 
 
+def test_a_singular_reference_image_binding_is_normalized_to_an_optional_source():
+    parsed = parse({"prompt": "5.inputs.text", "reference_image": "22.inputs.image"})
+    descriptor = parsed.descriptor("image")
+    assert descriptor["modes"] == ["text-to-image", "image-to-image"]
+    assert descriptor["source_limits"] == {"reference_image": 1}
+    assert "requires_source" not in descriptor
+
+
 def test_an_editing_workflow_that_needs_an_image_only_offers_image_to_image():
     parsed = parse({"prompt": "5.inputs.text", "reference_images": {"paths": ["22.inputs.image"], "required": True}})
     descriptor = parsed.descriptor("image")

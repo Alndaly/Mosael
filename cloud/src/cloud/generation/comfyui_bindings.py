@@ -121,12 +121,26 @@ def _modes(kind: str, limits: Mapping[str, int], required: list[list[str]]) -> l
 
 
 def parse(raw: object) -> Bindings:
-    """清单 / 供应商配置里的 `bindings` → `Bindings`。格式不对抛 `BindingError`。"""
+    """清单 / 供应商配置里的 `bindings` → `Bindings`。格式不对抛 `BindingError`。
+
+    单图编辑工作流历史上会把参考图写成单数 `reference_image: "<路径>"`；它和
+    `reference_images: {"paths": [...]}` 是同一件事。这里统一归一到后者，避免描述符把
+    它当成一个普通参数、桌面上没有传图入口。
+    """
     if not isinstance(raw, Mapping):
         raise BindingError("bindings 必须是对象")
     if not isinstance(raw.get("prompt"), str):
         raise BindingError("必须声明 prompt 绑定")
-    return Bindings({str(key): _binding(str(key), value) for key, value in raw.items()})
+    if "reference_image" in raw and "reference_images" in raw:
+        raise BindingError("reference_image 与 reference_images 只能写一个")
+    items: dict[str, Binding] = {}
+    for key, value in raw.items():
+        name = str(key)
+        if name == "reference_image":
+            items["reference_images"] = _binding("reference_images", {"paths": [value]})
+        else:
+            items[name] = _binding(name, value)
+    return Bindings(items)
 
 
 def _binding(key: str, raw: object) -> Binding:
