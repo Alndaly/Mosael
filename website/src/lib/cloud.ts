@@ -639,20 +639,30 @@ export type AdminUsage = {
     input_tokens: number;
     output_tokens: number;
   }[];
-  recent: {
-    id: string;
-    created_at: string;
-    user_id: string;
-    user_email: string | null;
-    user_handle: string | null;
-    model_id: string;
-    model_label: string;
-    status: "reserved" | "settled" | "released";
-    charged: number;
-    input_tokens: number;
-    output_tokens: number;
-    usage_reported: boolean;
-  }[];
+};
+
+export type AdminUsageCall = {
+  id: string;
+  created_at: string;
+  user_id: string;
+  user_email: string | null;
+  user_handle: string | null;
+  model_id: string;
+  model_label: string;
+  provider_name: string | null;
+  status: "reserved" | "settled" | "released";
+  charged: number;
+  input_tokens: number;
+  output_tokens: number;
+  usage_reported: boolean;
+};
+
+export type AdminUsageCallsPage = {
+  days: number;
+  page: number;
+  page_size: number;
+  total: number;
+  items: AdminUsageCall[];
 };
 
 export type AdminAnalytics = {
@@ -727,6 +737,26 @@ export const cloudAdmin = {
   audit: () => request<{ events: AdminAudit[] }>("/admin/audit"),
   orders: () => request<{ orders: AdminOrder[] }>("/admin/orders"),
   usage: (days = 7) => request<AdminUsage>(`/admin/usage?days=${days}`),
+  usageCalls: (params: {
+    days: number;
+    page: number;
+    pageSize: number;
+    query: string;
+    status: string;
+    providerId: string;
+    modelId: string;
+  }) => {
+    const search = new URLSearchParams({
+      days: String(params.days),
+      page: String(params.page),
+      page_size: String(params.pageSize),
+    });
+    if (params.query.trim()) search.set("q", params.query.trim());
+    if (params.status) search.set("status", params.status);
+    if (params.providerId) search.set("provider_id", params.providerId);
+    if (params.modelId) search.set("model_id", params.modelId);
+    return request<AdminUsageCallsPage>(`/admin/usage/calls?${search.toString()}`);
+  },
   analytics: (days = 30) => request<AdminAnalytics>(`/admin/analytics?days=${days}`),
   users: (q = "") => request<{ users: AdminUser[] }>(`/admin/users?${new URLSearchParams({ q })}`),
   user: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}`),

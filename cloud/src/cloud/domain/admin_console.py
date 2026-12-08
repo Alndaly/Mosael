@@ -1346,23 +1346,6 @@ def usage_summary(db: Session, *, days: int = 7) -> dict[str, object]:
         user.id: user
         for user in db.scalars(select(CloudUser).where(CloudUser.id.in_(user_ids))).all()
     } if user_ids else {}
-    recent = [
-        {
-            "id": call.id,
-            "created_at": call.created_at.isoformat(),
-            "user_id": call.user_id,
-            "user_email": users[call.user_id].email if call.user_id in users else None,
-            "user_handle": users[call.user_id].handle if call.user_id in users else None,
-            "model_id": call.model_id,
-            "model_label": labels.get(call.model_id, call.model_id),
-            "status": call.status,
-            "charged": call.charged,
-            "input_tokens": call.input_tokens,
-            "output_tokens": call.output_tokens,
-            "usage_reported": call.usage_reported,
-        }
-        for call in calls[:200]
-    ]
     return {
         "days": days,
         "totals": totals,
@@ -1380,7 +1363,86 @@ def usage_summary(db: Session, *, days: int = 7) -> dict[str, object]:
             }
             for key, value in sorted(by_user.items(), key=lambda item: -item[1]["charged"])
         ],
-        "recent": recent,
+    }
+
+
+def list_usage_calls(
+    db: Session,
+    *,
+    days: int = 7,
+    page: int = 1,
+    page_size: int = 20,
+    query: str = "",
+    status: str = "",
+    provider_id: str = "",
+    model_id: str = "",
+) -> dict[str, object]:
+    """管理台「最近调用」:服务端筛选 + 分页,避免一次把几千条塞给浏览器。"""
+    days = max(1, min(days, 90))
+    page = max(1, page)
+    page_size = max(1, min(page_size, 100))
+    since = now() - timedelta(days=days)
+    conditions = [CloudGatewayCall.created_at >= since]
+    if status:
+        conditions.append(CloudGatewayCall.status == status)
+    if provider_id:
+        conditions.append(CloudUpstreamProvider.id == provider_id)
+    if model_id:
+        conditions.append(CloudGatewayCall.model_id == model_id)
+    term = query.strip()
+    if term:
+        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        conditions.append(or_(
+            CloudUser.email.ilike(pattern, escape="\\"),
+            CloudUser.handle.ilike(pattern, escape="\\"),
+            CloudGatewayModel.label.ilike(pattern, escape="\\"),
+            CloudUpstreamProvider.name.ilike(pattern, escape="\\"),
+            CloudGatewayCall.status.ilike(pattern, escape="\\"),
+        ))
+    joined = (
+        select(
+            CloudGatewayCall,
+            CloudUser.email,
+            CloudUser.handle,
+            CloudGatewayModel.label,
+            CloudUpstreamProvider.name,
+        )
+        .join(CloudUser, CloudUser.id == CloudGatewayCall.user_id)
+        .outerjoin(CloudUpstreamChannel, CloudUpstreamChannel.id == CloudGatewayCall.channel_id)
+        .outerjoin(CloudUpstreamProvider, CloudUpstreamProvider.id == CloudUpstreamChannel.provider_id)
+        .outerjoin(CloudGatewayModel, CloudGatewayModel.id == CloudGatewayCall.model_id)
+        .where(*conditions)
+    )
+    total = int(db.scalar(select(func.count()).select_from(joined.subquery())) or 0)
+    rows = db.execute(
+        joined.order_by(CloudGatewayCall.created_at.desc(), CloudGatewayCall.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    items = []
+    for call, email, handle, label, provider_name in rows:
+        items.append({
+            "id": call.id,
+            "created_at": call.created_at.isoformat(),
+            "user_id": call.user_id,
+            "user_email": email,
+            "user_handle": handle,
+            "model_id": call.model_id,
+            "model_label": label or call.model_id,
+            "provider_name": provider_name,
+            "status": call.status,
+            "charged": call.charged,
+            "input_tokens": call.input_tokens,
+            "output_tokens": call.output_tokens,
+            "usage_reported": call.usage_reported,
+        })
+    return {
+        "days": days,
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "items": items,
     }
 
 

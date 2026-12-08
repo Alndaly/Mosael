@@ -272,10 +272,36 @@ def test_admin_can_read_orders_and_usage_summary(client):
     login(client, email="admin@example.com", password=PASSWORD)
     with client.app.state.db.session() as db:
         user = db.scalar(select(CloudUser).where(CloudUser.email == "usage@example.com"))
+        provider = CloudUpstreamProvider(
+            name="Usage upstream",
+            adapter="openai",
+            base_url="https://upstream.example/v1",
+            api_key_encrypted="",
+            config={},
+        )
+        model = CloudGatewayModel(
+            id="m1",
+            label="Usage model",
+            interaction="stream",
+            capability={},
+            kind="chat",
+            max_output_tokens=32768,
+        )
+        db.add_all([provider, model])
+        db.flush()
+        channel = CloudUpstreamChannel(
+            model_id="m1",
+            provider_id=provider.id,
+            upstream_model="usage-model",
+        )
+        db.add(channel)
+        db.flush()
+        provider_id = provider.id
         db.add(
             CloudGatewayCall(
                 user_id=user.id,
                 model_id="m1",
+                channel_id=channel.id,
                 status="settled",
                 reserved=10,
                 charged=3,
@@ -297,10 +323,22 @@ def test_admin_can_read_orders_and_usage_summary(client):
     assert body["by_model"][0]["model_id"] == "m1"
     assert body["by_user"][0]["email"] == "usage@example.com"
     assert body["by_user"][0]["calls"] == 1
-    assert body["recent"][0]["model_id"] == "m1"
-    assert body["recent"][0]["status"] == "settled"
-    assert body["recent"][0]["user_email"] == "usage@example.com"
-    assert body["recent"][0]["created_at"]
+    calls = client.get(api("/admin/usage/calls"), params={
+        "days": 7, "page": 1, "page_size": 10,
+        "q": "Usage upstream", "status": "settled",
+        "provider_id": provider_id, "model_id": "m1",
+    })
+    assert calls.status_code == 200, calls.text
+    page = calls.json()
+    assert page["total"] == 1 and page["page"] == 1 and page["page_size"] == 10
+    assert page["items"][0]["model_id"] == "m1"
+    assert page["items"][0]["provider_name"] == "Usage upstream"
+    assert page["items"][0]["status"] == "settled"
+    assert page["items"][0]["user_email"] == "usage@example.com"
+    assert page["items"][0]["created_at"]
+    empty = client.get(api("/admin/usage/calls"), params={"days": 7, "q": "no-such-user"})
+    assert empty.status_code == 200
+    assert empty.json()["total"] == 0 and empty.json()["items"] == []
 
 
 def test_admin_analytics_series_and_account_detail(client):

@@ -214,6 +214,24 @@ def admin_orders(_user: CurrentAdmin, db: DbSession) -> dict[str, object]:
     return {"orders": admin_console.list_orders(db)}
 
 
+@router.get("/admin/usage/calls")
+def admin_usage_calls(
+    _user: CurrentAdmin,
+    db: DbSession,
+    days: int = Query(default=7, ge=1, le=90),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    q: str = Query(default="", max_length=120),
+    status: str = Query(default="", pattern="^(reserved|settled|released)?$"),
+    provider_id: str = Query(default="", max_length=64),
+    model_id: str = Query(default="", max_length=64),
+) -> dict[str, object]:
+    return admin_console.list_usage_calls(
+        db, days=days, page=page, page_size=page_size, query=q,
+        status=status, provider_id=provider_id, model_id=model_id,
+    )
+
+
 @router.get("/admin/usage")
 def admin_usage(_user: CurrentAdmin, db: DbSession, days: int = Query(default=7, ge=1, le=90)) -> dict[str, object]:
     return admin_console.usage_summary(db, days=days)

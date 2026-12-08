@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useDeferredValue, useState, type ReactNode } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -41,6 +41,7 @@ import {
   useAdminProviderModels,
   useAdminProviders,
   useAdminUsage,
+  useAdminUsageCalls,
   useAdminUsers,
 } from "@/lib/admin-queries";
 import { queryKeys } from "@/lib/queryKeys";
@@ -61,6 +62,7 @@ import {
   type AdminProvider,
   type AdminUpstreamModel,
   type AdminUsage,
+  type AdminUsageCall,
   type AdminUser,
   type CloudUser,
 } from "@/lib/cloud";
@@ -435,7 +437,7 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
             {tab === "channels" && <ChannelsPanel copy={copy} models={models} providers={providers} channels={channels} onChanged={() => invalidate(...adminInvalidation.channel)} onFailure={notifyFailure} />}
             {tab === "plans" && <PlansPanel copy={copy} plans={plans} onChanged={() => invalidate(...adminInvalidation.plan)} onFailure={notifyFailure} />}
             {tab === "ip-bans" && <IpBansPanel copy={copy} bans={ipBans} onChanged={() => invalidate(...adminInvalidation.ip)} onFailure={notifyFailure} />}
-            {tab === "operations" && <OperationsPanel copy={copy} locale={locale} orders={orders} usage={usage} usageDays={usageDays} onUsageDaysChange={setUsageDays} />}
+            {tab === "operations" && <OperationsPanel copy={copy} locale={locale} orders={orders} usage={usage} usageDays={usageDays} onUsageDaysChange={setUsageDays} providers={providers} models={models} />}
             {tab === "audit" && <AuditPanel copy={copy} locale={locale} audit={audit} />}
           </div>
         </div>
@@ -1727,13 +1729,15 @@ function IpBansPanel({ copy, bans, onChanged, onFailure }: {
   );
 }
 
-function OperationsPanel({ copy, locale, orders, usage, usageDays, onUsageDaysChange }: {
+function OperationsPanel({ copy, locale, orders, usage, usageDays, onUsageDaysChange, providers, models }: {
   copy: Messages["admin"];
   locale: Locale;
   orders: AdminOrder[];
   usage: AdminUsage | null;
   usageDays: number;
   onUsageDaysChange: (days: number) => void;
+  providers: AdminProvider[];
+  models: AdminModel[];
 }) {
   return (
     <div className="grid gap-4">
@@ -1750,7 +1754,7 @@ function OperationsPanel({ copy, locale, orders, usage, usageDays, onUsageDaysCh
       {usage && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[[copy.usageCalls, usage.totals.calls], [copy.usageCharged, usage.totals.charged], [copy.usageInput, usage.totals.input_tokens], [copy.usageOutput, usage.totals.output_tokens]].map(([label, value]) => <Card key={String(label)} className="bg-card/60 ring-border"><CardHeader><CardDescription>{label}</CardDescription><CardTitle className="text-2xl">{value}</CardTitle></CardHeader></Card>)}</div>}
       {usage && <div className="grid gap-4 lg:grid-cols-2"><UsageTable copy={copy} title={copy.usageByDay} rows={usage.by_day.map((r) => ({ key: r.date, label: r.date, calls: r.calls, charged: r.charged }))} /><UsageTable copy={copy} title={copy.usageByModel} rows={usage.by_model.map((r) => ({ key: r.model_id, label: r.label, calls: r.calls, charged: r.charged }))} /></div>}
       {usage && <UsageByUserTable copy={copy} rows={usage.by_user} />}
-      {usage && <RecentUsageTable copy={copy} locale={locale} rows={usage.recent} />}
+      {usage && <RecentUsageTable key={usageDays} copy={copy} locale={locale} days={usageDays} providers={providers} models={models} />}
       <Card className="bg-card/60 ring-border"><CardHeader><CardTitle>{copy.orders}</CardTitle></CardHeader><CardContent><Table><TableHeader><TableRow><TableHead>{copy.orderUser}</TableHead><TableHead>{copy.plan}</TableHead><TableHead>{copy.amount}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.channel}</TableHead><TableHead>{copy.createdAt}</TableHead></TableRow></TableHeader><TableBody>{orders.map((order) => <TableRow key={order.id}><TableCell>{order.user?.email || order.user?.handle || "—"}</TableCell><TableCell>{order.plan?.name || "—"}</TableCell><TableCell>{money(order.amount_cents)}</TableCell><TableCell>{orderStatusLabel(order.status, copy)}</TableCell><TableCell>{orderChannelLabel(order.channel, copy)}</TableCell><TableCell>{dateTime(order.paid_at || order.created_at, locale)}</TableCell></TableRow>)}</TableBody></Table>{orders.length === 0 && <Empty>{copy.noOrders}</Empty>}</CardContent></Card>
     </div>
   );
@@ -1783,25 +1787,72 @@ function UsageByUserTable({ copy, rows }: { copy: Messages["admin"]; rows: Admin
   );
 }
 
-function RecentUsageTable({ copy, locale, rows }: { copy: Messages["admin"]; locale: Locale; rows: AdminUsage["recent"] }) {
+function RecentUsageTable({ copy, locale, days, providers, models }: {
+  copy: Messages["admin"];
+  locale: Locale;
+  days: number;
+  providers: AdminProvider[];
+  models: AdminModel[];
+}) {
   const [query, setQuery] = useState("");
-  const term = query.trim().toLowerCase();
-  const visible = term
-    ? rows.filter((row) => `${row.user_email ?? ""} ${row.user_handle ?? ""} ${row.model_label} ${row.status}`.toLowerCase().includes(term))
-    : rows;
+  const deferredQuery = useDeferredValue(query);
+  const [status, setStatus] = useState("all");
+  const [providerId, setProviderId] = useState("all");
+  const [modelId, setModelId] = useState("all");
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+  const callsQuery = useAdminUsageCalls({
+    days,
+    page,
+    pageSize,
+    query: deferredQuery,
+    status: status === "all" ? "" : status,
+    providerId: providerId === "all" ? "" : providerId,
+    modelId: modelId === "all" ? "" : modelId,
+  });
+  const data = callsQuery.data;
+  const rows = data?.items ?? [];
+  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize));
+  const reset = <T,>(setter: (value: T) => void) => (value: T) => { setter(value); setPage(1); };
   return (
     <Card className="bg-card/60 ring-border">
       <CardHeader><CardTitle>{copy.usageRecent}</CardTitle><CardDescription>{copy.usageRecentHint}</CardDescription></CardHeader>
       <CardContent className="grid gap-3">
-        <AInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.usageSearch} className="w-full" />
+        <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_12rem_14rem_16rem]">
+          <AInput value={query} onChange={(event) => reset(setQuery)(event.target.value)} placeholder={copy.usageSearch} className="w-full" />
+          <Select value={status} onValueChange={reset(setStatus)}>
+            <ASelectTrigger aria-label={copy.status}><SelectValue /></ASelectTrigger>
+            <ASelectContent>
+              <ASelectItem value="all">{copy.usageAll}</ASelectItem>
+              <ASelectItem value="settled">{copy.usageSettled}</ASelectItem>
+              <ASelectItem value="reserved">{copy.usageReserved}</ASelectItem>
+              <ASelectItem value="released">{copy.usageReleased}</ASelectItem>
+            </ASelectContent>
+          </Select>
+          <Select value={providerId} onValueChange={reset(setProviderId)}>
+            <ASelectTrigger aria-label={copy.provider}><SelectValue /></ASelectTrigger>
+            <ASelectContent>
+              <ASelectItem value="all">{copy.usageAll}</ASelectItem>
+              {providers.map((provider) => <ASelectItem key={provider.id} value={provider.id}>{provider.name}</ASelectItem>)}
+            </ASelectContent>
+          </Select>
+          <Select value={modelId} onValueChange={reset(setModelId)}>
+            <ASelectTrigger aria-label={copy.usageByModel}><SelectValue /></ASelectTrigger>
+            <ASelectContent>
+              <ASelectItem value="all">{copy.usageAll}</ASelectItem>
+              {models.map((model) => <ASelectItem key={model.id} value={model.id}>{model.display_label}</ASelectItem>)}
+            </ASelectContent>
+          </Select>
+        </div>
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader><TableRow><TableHead>{copy.createdAt}</TableHead><TableHead>{copy.orderUser}</TableHead><TableHead>{copy.usageByModel}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.usageInput}</TableHead><TableHead>{copy.usageOutput}</TableHead><TableHead>{copy.usageCharged}</TableHead></TableRow></TableHeader>
-            <TableBody>{visible.map((row) => (
+            <TableHeader><TableRow><TableHead>{copy.createdAt}</TableHead><TableHead>{copy.orderUser}</TableHead><TableHead>{copy.usageByModel}</TableHead><TableHead>{copy.provider}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.usageInput}</TableHead><TableHead>{copy.usageOutput}</TableHead><TableHead>{copy.usageCharged}</TableHead></TableRow></TableHeader>
+            <TableBody>{rows.map((row) => (
               <TableRow key={row.id}>
                 <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{dateTime(row.created_at, locale)}</TableCell>
                 <TableCell><strong className="block">{userDisplay(row.user_email, row.user_handle, row.user_id)}</strong>{row.user_handle && row.user_email && <span className="text-xs text-muted-foreground">{row.user_handle}</span>}</TableCell>
                 <TableCell>{row.model_label}</TableCell>
+                <TableCell>{row.provider_name || "—"}</TableCell>
                 <TableCell><Badge variant={row.status === "settled" ? "default" : row.status === "released" ? "secondary" : "outline"}>{usageStatusLabel(row.status, copy)}</Badge></TableCell>
                 <TableCell>{row.input_tokens}</TableCell>
                 <TableCell>{row.output_tokens}{!row.usage_reported && <span className="ml-1 text-xs text-muted-foreground">({copy.usageEstimated})</span>}</TableCell>
@@ -1810,13 +1861,22 @@ function RecentUsageTable({ copy, locale, rows }: { copy: Messages["admin"]; loc
             ))}</TableBody>
           </Table>
         </div>
-        {visible.length === 0 && <Empty>{copy.usageNoRecent}</Empty>}
+        {callsQuery.isPending ? <p className="m-0 py-6 text-center text-sm text-muted-foreground">{copy.loading}</p> : rows.length === 0 && <Empty>{copy.usageNoRecent}</Empty>}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <span className="text-xs text-muted-foreground">
+            {copy.usageTotal.replace("{total}", String(data?.total ?? 0))} · {copy.usagePage.replace("{page}", String(page)).replace("{pages}", String(pages))}
+          </span>
+          <div className="flex items-center gap-2">
+            <AButton size="sm" variant="outline" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || callsQuery.isFetching}>{copy.usagePrevious}</AButton>
+            <AButton size="sm" variant="outline" onClick={() => setPage((value) => Math.min(pages, value + 1))} disabled={page >= pages || callsQuery.isFetching}>{copy.usageNext}</AButton>
+          </div>
+        </div>
       </CardContent>
     </Card>
   );
 }
 
-function usageStatusLabel(status: AdminUsage["recent"][number]["status"], copy: Messages["admin"]): string {
+function usageStatusLabel(status: AdminUsageCall["status"], copy: Messages["admin"]): string {
   if (status === "reserved") return copy.usageReserved;
   if (status === "settled") return copy.usageSettled;
   return copy.usageReleased;

@@ -102,6 +102,21 @@ export function useAdminUsage(days = 7) {
   return useQuery({ queryKey: queryKeys.adminUsage(days), queryFn: () => cloudAdmin.usage(days) });
 }
 
+export function useAdminUsageCalls(params: {
+  days: number;
+  page: number;
+  pageSize: number;
+  query: string;
+  status: string;
+  providerId: string;
+  modelId: string;
+}) {
+  return useQuery({
+    queryKey: queryKeys.adminUsageCalls(params),
+    queryFn: () => cloudAdmin.usageCalls(params),
+  });
+}
+
 export function useAdminAudit() {
   return useQuery({ queryKey: queryKeys.adminAudit(), queryFn: async () => (await cloudAdmin.audit()).events });
 }

@@ -55,6 +55,15 @@ export const queryKeys = {
   adminIpBans: () => ["admin", "ip-bans"] as const,
   adminOrders: () => ["admin", "orders"] as const,
   adminUsage: (days = 7) => ["admin", "usage", days] as const,
+  adminUsageCalls: (params: {
+    days: number;
+    page: number;
+    pageSize: number;
+    query: string;
+    status: string;
+    providerId: string;
+    modelId: string;
+  }) => ["admin", "usage", "calls", params] as const,
   adminAnalytics: (days = 30) => ["admin", "analytics", days] as const,
   adminAudit: () => ["admin", "audit"] as const,
   /** 某条分享的评论第一页(官方静态详情页复用)。 */
