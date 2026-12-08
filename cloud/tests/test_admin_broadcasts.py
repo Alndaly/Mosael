@@ -1,0 +1,141 @@
+"""管理台用户组与群发:分组、受众去重、后台逐条投递、缺联系方式跳过。"""
+
+from __future__ import annotations
+
+import time
+
+from sqlalchemy import select
+
+from cloud.domain import roles as role_admin
+from cloud.models import CloudUser
+from conftest import PASSWORD, api, login, signup
+
+
+def make_admin(client, email: str = "admin@example.com") -> str:
+    signup(client, email=email, password=PASSWORD)
+    with client.app.state.db.session() as db:
+        user = db.scalar(select(CloudUser).where(CloudUser.email == email))
+        role_admin.grant(db, user)
+        db.commit()
+        return user.id
+
+
+def member_id(client, email: str) -> str:
+    with client.app.state.db.session() as db:
+        return db.scalar(select(CloudUser.id).where(CloudUser.email == email))
+
+
+def wait_done(client, broadcast_id: str) -> dict:
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        response = client.get(api(f"/admin/broadcasts/{broadcast_id}"))
+        assert response.status_code == 200, response.text
+        body = response.json()["broadcast"]
+        if body["status"] in ("completed", "partial", "failed"):
+            return body
+        time.sleep(0.02)
+    raise AssertionError("broadcast did not finish")
+
+
+def test_group_members_and_email_broadcast_dedupe_targets(client):
+    make_admin(client)
+    signup(client, email="one@example.com", password=PASSWORD)
+    signup(client, email="two@example.com", password=PASSWORD)
+    login(client, email="admin@example.com", password=PASSWORD)
+    one, two = member_id(client, "one@example.com"), member_id(client, "two@example.com")
+
+    created = client.post(api("/admin/groups"), json={"name": "内测", "description": "早期用户"})
+    assert created.status_code == 201, created.text
+    group_id = created.json()["group"]["id"]
+    members = client.put(api(f"/admin/groups/{group_id}/members"), json={"user_ids": [one, two]})
+    assert members.status_code == 200, members.text
+    assert len(members.json()["users"]) == 2
+    groups = client.get(api("/admin/groups")).json()["groups"]
+    assert groups[0]["member_count"] == 2
+
+    sent = client.post(api("/admin/broadcasts"), json={
+        "channel": "email",
+        "subject": "Mosael 2.16",
+        "body": "新版本已经发布。",
+        "user_ids": [one],
+        "group_ids": [group_id],
+    })
+    assert sent.status_code == 201, sent.text
+    item = wait_done(client, sent.json()["broadcast"]["id"])
+    assert item["total"] == 2 and item["sent"] == 2 and item["failed"] == 0 and item["skipped"] == 0
+    assert len([one for one in client.app.state.code_sender.sent if one["purpose"] == "notice"]) == 2
+
+    detail = client.get(api(f"/admin/broadcasts/{item['id']}")).json()["broadcast"]
+    assert len(detail["recipients"]) == 2
+    assert all(one["status"] == "sent" for one in detail["recipients"])
+
+
+def test_sms_broadcast_skips_users_without_a_phone(client):
+    make_admin(client)
+    signup(client, email="phone@example.com", password=PASSWORD)
+    signup(client, email="no-phone@example.com", password=PASSWORD)
+    login(client, email="admin@example.com", password=PASSWORD)
+    phone = member_id(client, "phone@example.com")
+    no_phone = member_id(client, "no-phone@example.com")
+    with client.app.state.db.session() as db:
+        db.get(CloudUser, phone).phone = "+8613800138000"
+        db.get(CloudUser, phone).phone_verified_at = db.get(CloudUser, phone).created_at
+        db.commit()
+
+    sent = client.post(api("/admin/broadcasts"), json={
+        "channel": "sms", "subject": "", "body": "版本通知",
+        "user_ids": [phone, no_phone], "group_ids": [],
+    })
+    assert sent.status_code == 201, sent.text
+    item = wait_done(client, sent.json()["broadcast"]["id"])
+    assert item["total"] == 2 and item["sent"] == 1 and item["skipped"] == 1
+    notices = [one for one in client.app.state.sms_sender.sent if one["purpose"] == "notice"]
+    assert notices == [{"phone": "+8613800138000", "purpose": "notice", "code": "版本通知", "template_id": ""}]
+
+
+def test_broadcast_requires_a_channel_and_targets(client):
+    make_admin(client)
+    login(client, email="admin@example.com", password=PASSWORD)
+    missing = client.post(api("/admin/broadcasts"), json={
+        "channel": "email", "subject": "x", "body": "y", "user_ids": [], "group_ids": [],
+    })
+    assert missing.status_code == 400 and missing.json()["error"] == "broadcast_targets_required"
+    bad = client.post(api("/admin/broadcasts"), json={
+        "channel": "sms", "subject": "x", "body": "y", "user_ids": ["nope"], "group_ids": [],
+    })
+    assert bad.status_code == 400 and bad.json()["error"] == "broadcast_targets_required"
+
+
+def test_sms_notice_template_is_configurable_in_admin(client):
+    make_admin(client)
+    signup(client, email="templated@example.com", password=PASSWORD)
+    login(client, email="admin@example.com", password=PASSWORD)
+    user = member_id(client, "templated@example.com")
+    with client.app.state.db.session() as db:
+        db.get(CloudUser, user).phone = "+8613800138001"
+        db.get(CloudUser, user).phone_verified_at = db.get(CloudUser, user).created_at
+        db.commit()
+
+    initial = client.get(api("/admin/sms-settings"))
+    assert initial.status_code == 200
+    assert initial.json()["settings"]["configured"] is False
+
+    invalid = client.put(api("/admin/sms-settings"), json={"notice_template_id": "bad template!"})
+    assert invalid.status_code == 400 and invalid.json()["error"] == "sms_template_invalid"
+
+    updated = client.put(api("/admin/sms-settings"), json={"notice_template_id": "987654321"})
+    assert updated.status_code == 200
+    assert updated.json()["settings"]["notice_template_id"] == "987654321"
+
+    sent = client.post(api("/admin/broadcasts"), json={
+        "channel": "sms", "subject": "", "body": "管理台模板",
+        "user_ids": [user], "group_ids": [],
+    })
+    assert sent.status_code == 201, sent.text
+    wait_done(client, sent.json()["broadcast"]["id"])
+    notices = [one for one in client.app.state.sms_sender.sent if one["purpose"] == "notice"]
+    assert notices[-1]["template_id"] == "987654321"
+
+    reset = client.put(api("/admin/sms-settings"), json={"notice_template_id": ""})
+    assert reset.status_code == 200
+    assert reset.json()["settings"]["notice_template_id"] == ""

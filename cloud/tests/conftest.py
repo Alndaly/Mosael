@@ -42,6 +42,9 @@ class RecordingSender:
     def send_code(self, *, email: str, purpose: str, code: str) -> None:
         self.sent.append({"email": email, "purpose": purpose, "code": code})
 
+    def send_notice(self, *, email: str, subject: str, body: str) -> None:
+        self.sent.append({"email": email, "purpose": "notice", "subject": subject, "code": body})
+
     def codes(self, email: str, purpose: str) -> list[str]:
         return [
             item["code"]
@@ -66,6 +69,12 @@ class RecordingSmsSender:
 
     def send_code(self, *, phone: str, purpose: str, code: str) -> None:
         self.sent.append({"phone": phone, "purpose": purpose, "code": code})
+
+    def ensure_notice_ready(self, template_id: str | None = None) -> None:
+        pass
+
+    def send_notice(self, *, phone: str, text: str, template_id: str | None = None) -> None:
+        self.sent.append({"phone": phone, "purpose": "notice", "code": text, "template_id": template_id or ""})
 
     def last_code(self, phone: str, purpose: str) -> str:
         found = [item["code"] for item in self.sent if item["phone"] == phone and item["purpose"] == purpose]

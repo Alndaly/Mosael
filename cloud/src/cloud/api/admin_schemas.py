@@ -153,3 +153,28 @@ class PlanPatch(BaseModel):
 
 class PlanIn(PlanPatch):
     slug: str = Field(min_length=1, max_length=64, pattern=r"^[a-z0-9][a-z0-9._-]*$")
+
+
+class GroupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=300)
+
+
+class GroupPatch(GroupIn):
+    pass
+
+
+class GroupMembersIn(BaseModel):
+    user_ids: list[str] = Field(default_factory=list, max_length=5000)
+
+
+class BroadcastIn(BaseModel):
+    channel: Literal["email", "sms"]
+    subject: str = Field(default="", max_length=200)
+    body: str = Field(min_length=1, max_length=4000)
+    user_ids: list[str] = Field(default_factory=list, max_length=5000)
+    group_ids: list[str] = Field(default_factory=list, max_length=200)
+
+
+class SmsSettingsIn(BaseModel):
+    notice_template_id: str = Field(default="", max_length=64)

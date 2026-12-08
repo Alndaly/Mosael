@@ -101,6 +101,9 @@ class CloudConfig:
     tencent_sms_sdk_app_id: str = ""
     tencent_sms_sign_name: str = ""
     tencent_sms_template_id: str = ""
+    #: 管理台群发用的**通知模板**(腾讯云审核通过,正文一个 `{1}` 参数)。和验证码模板分开:
+    #: 把群发文案塞进验证码模板会被腾讯判成内容不匹配,也不该动登录链路。
+    tencent_sms_notice_template_id: str = ""
     tencent_sms_region: str = "ap-guangzhou"
     #: 第三方登录的 OAuth 应用凭据。**空 = 这个入口没启用**,接口会明确报错而不是假装能用。
     #: client id / secret 只从环境变量读,代码里不出现任何真实值。
@@ -257,6 +260,20 @@ class CloudConfig:
             )
         )
 
+    @property
+    def sms_notice_configured(self) -> bool:
+        """群发短信只要求通知模板已配；验证码模板是否配置不影响运营群发。"""
+        return all(
+            value.strip()
+            for value in (
+                self.tencent_sms_secret_id,
+                self.tencent_sms_secret_key,
+                self.tencent_sms_sdk_app_id,
+                self.tencent_sms_sign_name,
+                self.tencent_sms_notice_template_id,
+            )
+        )
+
     def oauth_credentials(self, provider: str) -> tuple[str, str] | None:
         """某个 provider 的 `(client_id, client_secret)`;任缺一项就当作没配置。"""
         values = {
@@ -326,6 +343,7 @@ class CloudConfig:
             tencent_sms_sdk_app_id=os.environ.get("CLOUD_TENCENT_SMS_SDK_APP_ID", "").strip(),
             tencent_sms_sign_name=os.environ.get("CLOUD_TENCENT_SMS_SIGN_NAME", "").strip(),
             tencent_sms_template_id=os.environ.get("CLOUD_TENCENT_SMS_TEMPLATE_ID", "").strip(),
+            tencent_sms_notice_template_id=os.environ.get("CLOUD_TENCENT_SMS_NOTICE_TEMPLATE_ID", "").strip(),
             tencent_sms_region=os.environ.get("CLOUD_TENCENT_SMS_REGION", "ap-guangzhou").strip() or "ap-guangzhou",
             github_client_id=os.environ.get("CLOUD_GITHUB_CLIENT_ID", "").strip(),
             github_client_secret=os.environ.get("CLOUD_GITHUB_CLIENT_SECRET", "").strip(),

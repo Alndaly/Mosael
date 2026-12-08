@@ -85,3 +85,46 @@ class TencentSmsSender:
                 raise CloudError(429, "sms_rate_limited")
             raise CloudError(502, "sms_send_failed")
         logger.info("sent %s sms code to %s", purpose, mask_phone(phone))
+
+    def ensure_notice_ready(self, template_id: str | None = None) -> None:
+        credentials = all(
+            value.strip()
+            for value in (
+                self.config.tencent_sms_secret_id,
+                self.config.tencent_sms_secret_key,
+                self.config.tencent_sms_sdk_app_id,
+                self.config.tencent_sms_sign_name,
+            )
+        )
+        if not credentials or not (template_id or self.config.tencent_sms_notice_template_id).strip():
+            raise CloudError(503, "sms_notice_not_configured")
+
+    def send_notice(self, *, phone: str, text: str, template_id: str | None = None) -> None:
+        """管理台群发：使用**已审核的通知模板**，模板正文只有一个 `{1}` 文本参数。"""
+        self.ensure_notice_ready(template_id)
+        from tencentcloud.common.exception.tencent_cloud_sdk_exception import TencentCloudSDKException
+        from tencentcloud.sms.v20210111 import models
+
+        request = models.SendSmsRequest()
+        request.SmsSdkAppId = self.config.tencent_sms_sdk_app_id
+        request.SignName = self.config.tencent_sms_sign_name
+        request.TemplateId = template_id or self.config.tencent_sms_notice_template_id
+        request.PhoneNumberSet = [phone]
+        request.TemplateParamSet = [text[:200]]
+        try:
+            response = self._client_or_build().SendSms(request)
+        except TencentCloudSDKException as exc:
+            logger.warning("Tencent SMS notice failed for %s: %s", mask_phone(phone), exc)
+            raise CloudError(502, "sms_send_failed") from exc
+        statuses = getattr(response, "SendStatusSet", None) or []
+        if not statuses or getattr(statuses[0], "Code", "") != "Ok":
+            reason = getattr(statuses[0], "Message", "empty SendStatusSet") if statuses else "empty SendStatusSet"
+            provider_code = getattr(statuses[0], "Code", "") if statuses else ""
+            logger.warning("Tencent SMS notice rejected %s (%s): %s", mask_phone(phone), provider_code, reason)
+            lowered = reason.lower()
+            if "DailyLimit" in provider_code or "every day" in lowered or "每日" in reason:
+                raise CloudError(429, "sms_daily_limit")
+            if "LimitExceeded" in provider_code:
+                raise CloudError(429, "sms_rate_limited")
+            raise CloudError(502, "sms_send_failed")
+        logger.info("sent notice sms to %s", mask_phone(phone))

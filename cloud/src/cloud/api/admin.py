@@ -6,9 +6,11 @@
 
 from __future__ import annotations
 
+import threading
+
 from fastapi import APIRouter, Query, Request, Response
 
-from cloud.domain import admin_console
+from cloud.domain import admin_console, broadcasts as broadcast_domain, sms_settings
 from cloud.api.admin_schemas import (
 
     AdjustIn,
@@ -32,6 +34,11 @@ from cloud.api.admin_schemas import (
     AccountKindIn,
     SubscribeIn,
     ProviderModelRatesIn,
+    GroupIn,
+    GroupPatch,
+    GroupMembersIn,
+    BroadcastIn,
+    SmsSettingsIn,
 )
 from cloud.api.deps import CurrentAdmin, CurrentConfig, DbSession
 from cloud.domain import audit
@@ -582,3 +589,108 @@ def admin_update_plan(slug: str, body: PlanPatch, actor: CurrentAdmin, db: DbSes
                  detail={"name": body.name, "on_sale": body.on_sale})
     db.commit()
     return {"plan": plan}
+
+
+@router.get("/admin/groups")
+def admin_groups(_user: CurrentAdmin, db: DbSession) -> dict[str, object]:
+    return {"groups": broadcast_domain.list_groups(db)}
+
+
+@router.post("/admin/groups", status_code=201)
+def admin_group_create(body: GroupIn, actor: CurrentAdmin, db: DbSession) -> dict[str, object]:
+    group = broadcast_domain.create_group(db, name=body.name, description=body.description)
+    audit.record(db, actor=actor, action="group.create", target_type="group", target_id=group.id,
+                 detail={"name": group.name})
+    db.commit()
+    return {"group": broadcast_domain._group_view(db, group)}
+
+
+@router.patch("/admin/groups/{group_id}")
+def admin_group_update(group_id: str, body: GroupPatch, actor: CurrentAdmin, db: DbSession) -> dict[str, object]:
+    group = broadcast_domain.update_group(db, group_id, name=body.name, description=body.description)
+    audit.record(db, actor=actor, action="group.update", target_type="group", target_id=group.id,
+                 detail={"name": group.name})
+    db.commit()
+    return {"group": broadcast_domain._group_view(db, group)}
+
+
+@router.delete("/admin/groups/{group_id}", status_code=204)
+def admin_group_delete(group_id: str, actor: CurrentAdmin, db: DbSession) -> Response:
+    broadcast_domain.delete_group(db, group_id)
+    audit.record(db, actor=actor, action="group.delete", target_type="group", target_id=group_id)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/admin/groups/{group_id}/members")
+def admin_group_members(group_id: str, _user: CurrentAdmin, db: DbSession) -> dict[str, object]:
+    return broadcast_domain.group_members(db, group_id)
+
+
+@router.put("/admin/groups/{group_id}/members")
+def admin_group_members_set(group_id: str, body: GroupMembersIn, actor: CurrentAdmin, db: DbSession) -> dict[str, object]:
+    group = broadcast_domain.set_group_members(db, group_id, body.user_ids)
+    audit.record(db, actor=actor, action="group.members", target_type="group", target_id=group_id,
+                 detail={"count": len(body.user_ids)})
+    db.commit()
+    return broadcast_domain.group_members(db, group.id)
+
+
+@router.get("/admin/sms-settings")
+def admin_sms_settings(_user: CurrentAdmin, config: CurrentConfig, db: DbSession) -> dict[str, object]:
+    return {"settings": sms_settings.state(db, config)}
+
+
+@router.put("/admin/sms-settings")
+def admin_sms_settings_update(body: SmsSettingsIn, actor: CurrentAdmin, config: CurrentConfig, db: DbSession) -> dict[str, object]:
+    sms_settings.set_template(db, body.notice_template_id)
+    audit.record(db, actor=actor, action="settings.sms", target_type="setting", target_id=sms_settings.KEY,
+                 detail={"notice_template_set": bool(body.notice_template_id.strip())})
+    db.commit()
+    return {"settings": sms_settings.state(db, config)}
+
+
+@router.get("/admin/broadcasts")
+def admin_broadcasts(
+    _user: CurrentAdmin,
+    db: DbSession,
+    limit: int = Query(default=50, ge=1, le=100),
+) -> dict[str, object]:
+    return {"broadcasts": broadcast_domain.list_broadcasts(db, limit=limit)}
+
+
+@router.get("/admin/broadcasts/{broadcast_id}")
+def admin_broadcast_detail(broadcast_id: str, _user: CurrentAdmin, db: DbSession) -> dict[str, object]:
+    return {"broadcast": broadcast_domain.broadcast_detail(db, broadcast_id)}
+
+
+@router.post("/admin/broadcasts", status_code=201)
+def admin_broadcast_create(body: BroadcastIn, request: Request, actor: CurrentAdmin, db: DbSession) -> dict[str, object]:
+    sms_template = ""
+    if body.channel == "email":
+        request.app.state.code_sender.ensure_ready()
+    else:
+        sms_template = sms_settings.effective_template(db, request.app.state.config)
+        request.app.state.sms_sender.ensure_notice_ready(sms_template)
+    item = broadcast_domain.create_broadcast(
+        db,
+        actor_id=actor.id,
+        channel=body.channel,
+        subject=body.subject,
+        body=body.body,
+        user_ids=body.user_ids,
+        group_ids=body.group_ids,
+    )
+    audit.record(db, actor=actor, action="broadcast.create", target_type="broadcast", target_id=item.id,
+                 detail={"channel": item.channel, "total": item.total})
+    db.commit()
+    if item.status == "queued":
+        threading.Thread(
+            target=broadcast_domain.run_broadcast,
+            args=(request.app.state.db, item.id),
+            kwargs={"email_sender": request.app.state.code_sender, "sms_sender": request.app.state.sms_sender,
+                    "sms_notice_template_id": sms_template},
+            name=f"broadcast-{item.id[:8]}",
+            daemon=True,
+        ).start()
+    return {"broadcast": broadcast_domain._broadcast_view(db, item)}

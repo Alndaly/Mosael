@@ -20,6 +20,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     false,
     true,
@@ -937,4 +938,98 @@ class CloudPushToken(Base):
     seal_key: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     activity_title: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     activity_symbol: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
+
+
+class CloudUserGroup(Base):
+    """管理台维护的用户分组。**只影响群发受众与运营筛选**，不进入用户登录或公开身份。"""
+
+    __tablename__ = "cloud_user_groups"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
+    description: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
+
+
+class CloudUserGroupMember(Base):
+    """用户与组的多对多关系；删组或删号都级联清掉成员行。"""
+
+    __tablename__ = "cloud_user_group_members"
+    __table_args__ = (Index("idx_cloud_user_group_members_user", "user_id"),)
+
+    group_id: Mapped[str] = mapped_column(
+        ForeignKey("cloud_user_groups.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("cloud_users.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
+
+
+class CloudBroadcast(Base):
+    """一次管理员发起的邮件 / 短信群发。收件人逐条落行，任务在后台线程里推进。"""
+
+    __tablename__ = "cloud_broadcasts"
+    __table_args__ = (
+        CheckConstraint("channel IN ('email', 'sms')", name="ck_cloud_broadcasts_channel"),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'completed', 'partial', 'failed')",
+            name="ck_cloud_broadcasts_status",
+        ),
+        Index("idx_cloud_broadcasts_created", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    actor_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("cloud_users.id", ondelete="SET NULL"), nullable=True
+    )
+    channel: Mapped[str] = mapped_column(String(16), nullable=False)
+    subject: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    #: 本次选中的显式用户 / 用户组 id；仅供审计与重发时回看，收件人事实在明细行。
+    audience: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    sent: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    failed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    skipped: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    note: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
+
+
+class CloudBroadcastRecipient(Base):
+    """群发的一位收件人。地址只存脱敏值，真实地址在发送时从用户行临时读取。"""
+
+    __tablename__ = "cloud_broadcast_recipients"
+    __table_args__ = (
+        UniqueConstraint("broadcast_id", "user_id", name="uq_cloud_broadcast_recipients_user"),
+        CheckConstraint(
+            "status IN ('pending', 'sent', 'failed', 'skipped')",
+            name="ck_cloud_broadcast_recipients_status",
+        ),
+        Index("idx_cloud_broadcast_recipients_broadcast", "broadcast_id", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    broadcast_id: Mapped[str] = mapped_column(
+        ForeignKey("cloud_broadcasts.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("cloud_users.id", ondelete="SET NULL"), nullable=True
+    )
+    target: Mapped[str] = mapped_column(String(320), nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    error: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
+
+
+class CloudSetting(Base):
+    """管理台可改、运行时读取的部署设置；目前用于短信通知模板 id。"""
+
+    __tablename__ = "cloud_settings"
+
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, nullable=False, default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)

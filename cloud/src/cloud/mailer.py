@@ -111,3 +111,34 @@ class SmtpCodeSender:
                 type(failure).__name__,
             )
             raise CloudError(502, "email_send_failed") from failure
+
+    def send_notice(self, *, email: str, subject: str, body: str) -> None:
+        """管理台群发的一封通知邮件。**不走验证码模板**，正文由管理员填写。"""
+        config = self.config
+        self.ensure_ready()
+        message = EmailMessage()
+        message["From"] = config.smtp_from
+        message["To"] = email
+        message["Subject"] = subject
+        message["Date"] = formatdate(localtime=True)
+        message["Message-ID"] = make_msgid(domain=config.smtp_from.rpartition("@")[2] or None)
+        message.set_content(body)
+        try:
+            if config.smtp_tls == "ssl":
+                client = smtplib.SMTP_SSL(config.smtp_host, config.smtp_port, timeout=SMTP_TIMEOUT_SECONDS)
+            else:
+                client = smtplib.SMTP(config.smtp_host, config.smtp_port, timeout=SMTP_TIMEOUT_SECONDS)
+            with client:
+                client.ehlo()
+                if config.smtp_tls == "starttls":
+                    client.starttls()
+                    client.ehlo()
+                if config.smtp_username:
+                    client.login(config.smtp_username, config.smtp_password)
+                client.send_message(message)
+            logger.info("sent notice to %s", mask_email(email))
+        except (OSError, smtplib.SMTPException, CloudError) as failure:
+            logger.warning("could not send notice to %s (%s)", mask_email(email), type(failure).__name__)
+            if isinstance(failure, CloudError):
+                raise
+            raise CloudError(502, "email_send_failed") from failure

@@ -54,7 +54,7 @@ from cloud.generation.wan import ADAPTER as WAN
 from cloud.generation import adapters as generation_adapters
 from cloud.generation import service
 from cloud.generation.service import run_one
-from cloud.domain import credits, orders as order_domain
+from cloud.domain import broadcasts as broadcast_domain, credits, orders as order_domain
 
 #: 会改状态的请求方法。只有带 cookie 的浏览器端点需要过同源闸。
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -176,6 +176,9 @@ def create_app(
         if resolved.r2_configured
         else LocalArtifactStorage(resolved.data_dir / "media")
     )
+    with database.session() as db:
+        broadcast_domain.interrupt_running(db)
+        db.commit()
     generation_adapters.register(OPENAI_IMAGES)
     generation_adapters.register(KLING_VIDEO)
     generation_adapters.register(SEEDANCE_VIDEO)

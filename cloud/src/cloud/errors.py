@@ -84,6 +84,58 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Wait {seconds} seconds before requesting another code.",
         "zh": "请等 {seconds} 秒后再重新发送验证码。",
     },
+    "group_name_required": {
+        "en": "Give the group a name.",
+        "zh": "请填写用户组名称。",
+    },
+    "group_name_taken": {
+        "en": "A group with that name already exists.",
+        "zh": "已经有同名的用户组了。",
+    },
+    "group_not_found": {
+        "en": "That user group no longer exists.",
+        "zh": "这个用户组已经不存在了。",
+    },
+    "group_too_large": {
+        "en": "A group can hold at most 5000 members.",
+        "zh": "一个用户组最多 5000 位成员。",
+    },
+    "broadcast_channel_invalid": {
+        "en": "Choose email or SMS.",
+        "zh": "请选择邮件或短信。",
+    },
+    "broadcast_body_required": {
+        "en": "Write the message body.",
+        "zh": "请填写群发正文。",
+    },
+    "broadcast_body_too_long": {
+        "en": "The message body is too long.",
+        "zh": "群发正文太长了。",
+    },
+    "broadcast_subject_required": {
+        "en": "Email broadcasts need a subject.",
+        "zh": "邮件群发需要填写主题。",
+    },
+    "broadcast_targets_required": {
+        "en": "Select at least one account or user group.",
+        "zh": "至少选择一个账号或用户组。",
+    },
+    "broadcast_too_large": {
+        "en": "Too many recipients for one broadcast.",
+        "zh": "一次群发的收件人太多了。",
+    },
+    "broadcast_not_found": {
+        "en": "That broadcast no longer exists.",
+        "zh": "这条群发记录已经不存在了。",
+    },
+    "sms_template_invalid": {
+        "en": "That SMS template id is not valid.",
+        "zh": "这个短信模板 ID 格式不对。",
+    },
+    "sms_notice_not_configured": {
+        "en": "SMS notices need an approved notice template on this deployment.",
+        "zh": "这台服务还没有配置已审核的短信通知模板。",
+    },
     "sms_not_configured": {
         "en": "SMS delivery is not configured on this service yet. Contact the administrator.",
         "zh": "这台服务还没配置短信，请联系管理员。",
