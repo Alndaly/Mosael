@@ -18,6 +18,7 @@ from cloud.models import (
     CloudGenerationJob,
     CloudMediaUpload,
     CloudModelPriceComponent,
+    CloudUpstreamChannel,
     CloudUser,
     now,
 )
@@ -103,6 +104,8 @@ def test_job_is_reserved_submitted_polled_and_downloaded(tmp_path):
         assert adapter.submitted == 1
         assert db.get(CloudGenerationJob, job_id).status == "submitted"
         job = db.get(CloudGenerationJob, job_id)
+        call = db.get(CloudGatewayCall, job.call_id)
+        assert call.channel_id == db.scalar(select(CloudUpstreamChannel.id))
         job.next_poll_at = now() - timedelta(seconds=1)
         db.commit()
 

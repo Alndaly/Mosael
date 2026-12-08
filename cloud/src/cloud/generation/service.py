@@ -299,6 +299,10 @@ def run_one(db: Session, *, config: CloudConfig, adapters: dict[str, JobAdapter]
         return False
     try:
         context, provider, channel = _context(db, config, job)
+        call = db.get(CloudGatewayCall, job.call_id)
+        if call is not None and call.channel_id is None:
+            #: 创建任务时还没选通道;worker 真正选中后写回,管理台才能按供应商审计。
+            call.channel_id = channel.id
         adapter = adapters.get(provider.adapter)
         if adapter is None:
             _fail(db, job, "adapter_unavailable", f"no adapter registered for {provider.adapter}", at)
