@@ -216,6 +216,12 @@ def stored(app, order_id: str) -> CloudOrder:
 # ---------------------------------------------------------------- 套餐与下单
 
 
+def test_payment_upkeep_runs_even_when_the_generation_worker_is_off(shop):
+    assert shop.state.config.worker_enabled is False
+    assert shop.state.upkeep_thread.is_alive()
+    assert not hasattr(shop.state, "worker_thread")
+
+
 def test_plans_lists_priced_plans_and_the_open_channels(shop):
     body = TestClient(shop).get(api("/plans")).json()
     assert [one["slug"] for one in body["plans"]] == ["pro", "max"]  # 没标价的内测套餐不在线卖
@@ -238,6 +244,17 @@ def test_ordering_needs_a_priced_plan_and_an_open_channel(tmp_path, alipay):
     assert refused.status_code == 400 and refused.json()["error"] == "payment_channel_unavailable"
     with app.state.db.session() as db:
         assert db.scalar(select(CloudOrder)) is None
+
+
+def test_repeating_the_same_order_request_reuses_the_pending_order(shop):
+    client = buyer(shop)
+    first = order_of(client)
+    second = order_of(client)
+    assert second["id"] == first["id"]
+    with shop.state.db.session() as db:
+        assert len(db.scalars(select(CloudOrder)).all()) == 1
+    other_channel = order_of(client, channel="wechat")
+    assert other_channel["id"] != first["id"]
 
 
 def test_an_alipay_order_carries_a_signed_precreate_and_a_qr_code(shop, alipay):

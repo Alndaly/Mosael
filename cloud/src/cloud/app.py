@@ -240,9 +240,44 @@ def create_app(
     app.include_router(orders_router, prefix=API_PREFIX)
     app.include_router(remote_router, prefix=API_PREFIX)
 
-    if resolved.worker_enabled:
-        stop = Event()
+    stop = Event()
+    app.state.worker_stop = stop
 
+    def upkeep() -> None:
+        """每分钟一轮:主动查最近仍待付款的订单(兜住丢了的回调)、回收陈旧的预占。
+
+        此前对账在生成 worker 里同步跑:每轮最多查 100 笔、每笔超时 15 秒,渠道一慢,生成队列最坏停二十多分钟。两件事各自
+        一个会话、各自吞掉异常 —— 一件失败不影响另一件,也不让这条线程退出。
+
+        **对账与生成 worker 解耦**:没有生成 worker 的部署仍要收回调、仍要兜住丢掉的回调。
+        """
+        while not stop.wait(UPKEEP_SECONDS):
+            with app.state.db.session() as db:
+                try:
+                    order_domain.reconcile_pending(db, app.state.payment_channels, at=now())
+                    db.commit()
+                except Exception:  # noqa: BLE001
+                    db.rollback()
+            with app.state.db.session() as db:
+                try:
+                    service.expire_queued_jobs(db, at=now())
+                    service.expire_stalled_jobs(
+                        db,
+                        at=now(),
+                        older_than=timedelta(seconds=resolved.generation_stalled_after_seconds),
+                    )
+                    credits.release_stale(db, at=now())
+                    db.commit()
+                except Exception:  # noqa: BLE001
+                    db.rollback()
+
+    #: 没有任何生成 worker、也没开支付渠道的部署(纯登录 / 社区)不需要这条线程;
+    #: 只要开了支付,就必须能查单兜底,哪怕生成 worker 被关掉。
+    if resolved.worker_enabled or app.state.payment_channels:
+        app.state.upkeep_thread = Thread(target=upkeep, name="billing-upkeep", daemon=True)
+        app.state.upkeep_thread.start()
+
+    if resolved.worker_enabled:
         def work() -> None:
             """生成 worker:只领任务、交上游、轮询。对账和预占回收在另一条线程(`upkeep`),渠道慢不拖住生成队列。"""
             #: 上一次进程死在 submit 与 provider_job_id 之间留下的 `submitting`:先收尾,绝不自动重提。
@@ -267,35 +302,7 @@ def create_app(
                 if not handled:
                     sleep(2)
 
-        def upkeep() -> None:
-            """每分钟一轮:主动查最近仍待付款的订单(兜住丢了的回调)、回收陈旧的预占。
-
-            此前对账在生成 worker 里同步跑:每轮最多查 100 笔、每笔超时 15 秒,渠道一慢,生成队列最坏停二十多分钟。两件事各自
-            一个会话、各自吞掉异常 —— 一件失败不影响另一件,也不让这条线程退出。"""
-            while not stop.wait(UPKEEP_SECONDS):
-                with app.state.db.session() as db:
-                    try:
-                        order_domain.reconcile_pending(db, app.state.payment_channels, at=now())
-                        db.commit()
-                    except Exception:  # noqa: BLE001
-                        db.rollback()
-                with app.state.db.session() as db:
-                    try:
-                        service.expire_queued_jobs(db, at=now())
-                        service.expire_stalled_jobs(
-                            db,
-                            at=now(),
-                            older_than=timedelta(seconds=resolved.generation_stalled_after_seconds),
-                        )
-                        credits.release_stale(db, at=now())
-                        db.commit()
-                    except Exception:  # noqa: BLE001
-                        db.rollback()
-
-        app.state.worker_stop = stop
         app.state.worker_thread = Thread(target=work, name="generation-worker", daemon=True)
         app.state.worker_thread.start()
-        app.state.upkeep_thread = Thread(target=upkeep, name="billing-upkeep", daemon=True)
-        app.state.upkeep_thread.start()
 
     return app

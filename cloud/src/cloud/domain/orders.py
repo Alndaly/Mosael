@@ -85,6 +85,21 @@ def create_order(
         raise CloudError(400, "payment_channel_unavailable")
     if channel.name in {"alipay", "wechat"} and plan.currency != "CNY":
         raise CloudError(400, "invalid_request")
+    #: 双击、客户端重试或多标签页同时点「支付」不应造出多笔可付款订单:同一人、同一套餐、同一渠道只复用
+    #: 仍未过期的 pending 单。渠道二维码本身有 30 分钟有效期,复用不会把刚下的单换成另一张。
+    existing = db.scalar(
+        select(CloudOrder)
+        .where(
+            CloudOrder.user_id == user.id,
+            CloudOrder.plan_id == plan.id,
+            CloudOrder.channel == channel.name,
+            CloudOrder.status == "pending",
+            CloudOrder.expires_at > at,
+        )
+        .order_by(CloudOrder.created_at.desc())
+    )
+    if existing is not None:
+        return existing
     page_mode = channel.name == "alipay" and getattr(channel, "mode", "precreate") == "page"
     order = CloudOrder(
         user_id=user.id,
