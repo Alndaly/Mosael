@@ -301,6 +301,8 @@ class Balance:
     plan_name: str | None
     #: 这个套餐到哪天:续费是把它往后顺延、积分不会当场多 —— 买完之后界面靠它说「有效期到哪天」。
     plan_ends_at: datetime | None
+    #: 这个套餐的计费周期(month / quarter / year),界面用它说清「年付」而不只看名字。
+    plan_period: str | None
 
 
 def balance(db: Session, user_id: str, *, at: datetime) -> Balance:
@@ -310,7 +312,7 @@ def balance(db: Session, user_id: str, *, at: datetime) -> Balance:
     subscription = db.scalars(
         select(CloudSubscription)
         .where(CloudSubscription.user_id == user_id, CloudSubscription.status == "active")
-        .order_by(CloudSubscription.started_at.desc())
+        .order_by(CloudSubscription.ends_at.desc(), CloudSubscription.started_at.desc())
     ).first()
     plan = db.get(CloudPlan, subscription.plan_id) if subscription else None
     next_grant = subscription.next_grant_at if subscription and subscription.next_grant_at < subscription.ends_at else None
@@ -320,6 +322,7 @@ def balance(db: Session, user_id: str, *, at: datetime) -> Balance:
         next_grant_at=next_grant,
         plan_name=plan.name if plan else None,
         plan_ends_at=subscription.ends_at if subscription else None,
+        plan_period=plan.period if plan else None,
     )
 
 

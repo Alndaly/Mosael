@@ -544,6 +544,7 @@ export type AdminUser = {
   subscription: {
     plan: string | null;
     name: string | null;
+    period: "month" | "quarter" | "year" | null;
     ends_at: string | null;
     next_grant_at: string | null;
   } | null;

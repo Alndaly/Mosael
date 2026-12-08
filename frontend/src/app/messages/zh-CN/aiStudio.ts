@@ -753,7 +753,7 @@ export const aiStudio = {
   providerMosaelCloudEmptyBody: "网关开放后点「刷新」重新对齐；已经配好的其它连接不受影响。",
   providerMosaelCloudSoon: "这类模型即将开放",
   providerMosaelCloudCredits: "{credits} 积分",
-  providerMosaelCloudPlan: "{plan} 有效期到 {date}",
+  providerMosaelCloudPlan: "{plan} · {period} · 有效期到 {date}",
   providerMosaelCloudRefresh: "刷新模型与积分单价",
   providerMosaelCloudSynced: "已从 MosaelCloud 取到 {n} 个模型",
   cloudBuySubscribe: "订阅",

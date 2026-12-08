@@ -88,6 +88,7 @@ function SignedInRow({
   const plan = account.data?.plan && account.data.plan_ends_at
     ? t("providerMosaelCloudPlan")
       .replace("{plan}", account.data.plan)
+      .replace("{period}", account.data.plan_period ? t(`cloudBuyPeriod_${account.data.plan_period}`) : "")
       .replace("{date}", parseServerTime(account.data.plan_ends_at).toLocaleDateString(locale))
     : "";
   const canExpand = profile !== null;

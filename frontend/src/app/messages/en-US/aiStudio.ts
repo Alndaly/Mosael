@@ -751,7 +751,7 @@ export const aiStudio = {
   providerMosaelCloudEmptyBody: "Refresh after the gateway opens it; your other connections are unaffected.",
   providerMosaelCloudSoon: "Coming soon for this kind",
   providerMosaelCloudCredits: "{credits} credits",
-  providerMosaelCloudPlan: "{plan} until {date}",
+  providerMosaelCloudPlan: "{plan} · {period} · until {date}",
   providerMosaelCloudRefresh: "Refresh models and credit prices",
   providerMosaelCloudSynced: "Got {n} models from MosaelCloud",
   cloudBuySubscribe: "Subscribe",

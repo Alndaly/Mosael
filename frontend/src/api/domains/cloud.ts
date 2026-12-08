@@ -185,6 +185,8 @@ export type CloudAccount = {
   batches: { remaining: number; expires_at: string; source: string }[];
   next_grant_at: string | null;
   plan: string | null;
+  /** 套餐周期(month / quarter / year):显示「年付」不能只靠套餐名字。 */
+  plan_period: CloudPlan["period"] | null;
   /** 套餐到哪天:续费顺延的是它(积分不会当场多),买完之后设置里那一行靠它让人看出生效了。 */
   plan_ends_at: string | null;
 };

@@ -5,13 +5,15 @@ export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
       "**修好安装包里缺失的模型参考表。** 打包后的模型设置不再因为找不到 `model_reference.json` 报错；冻结后端会随包带上这张表。",
       "**品牌图标统一成浅色版。** 桌面安装包、浏览器扩展、网站 favicon 和管理台都使用同一枚浅色 Mosael 图标，深色模式不再换脸。",
       "**ComfyUI 图像编辑的参考图重新变成可选。** `reference_image` 绑定归一到 `reference_images`；带可选图片节点的编辑工作流可以在有图时参考、没图时直接文生图。",
-      "**支付下单防重复，对账不依赖生成 worker。** 同一用户 / 套餐 / 渠道复用未过期的待付款单；关闭生成 worker 时，支付回调丢失仍会主动查单兜底。",
+      "**支付下单防重复，对账不依赖生成 worker。** 同一用户 / 套餐 / 渠道复用未过期的待付款单；并发请求由数据库唯一约束兜住。关闭生成 worker 时，支付回调丢失仍会主动查单兜底。",
+      "**年付 / 季付不再只显示一个月。** 订阅接口返回实际计费周期，设置页和管理台写明「月 / 季 / 年」，并优先展示到期最晚的有效套餐。",
     ],
     en: [
       "**The missing model reference table is in the bundle.** Model settings no longer fail with `model_reference.json` not found; the frozen backend ships the table.",
       "**One light brand mark everywhere.** The desktop installer, browser extension, website favicon and admin console all use the same light Mosael icon; dark mode no longer switches to another face.",
       "**Reference images are optional again in ComfyUI image editing.** The singular `reference_image` binding is normalized to `reference_images`; workflows with an optional image node can use a reference when supplied and fall back to text-to-image when not.",
-      "**No duplicate pending orders, and reconciliation no longer depends on the generation worker.** The same user / plan / channel reuses an unexpired pending order; with the generation worker off, lost payment callbacks are still reconciled by polling.",
+      "**No duplicate pending orders, and reconciliation no longer depends on the generation worker.** The same user / plan / channel reuses an unexpired pending order, and a database unique constraint stops concurrent requests. With the generation worker off, lost payment callbacks are still reconciled by polling.",
+      "**Yearly and quarterly plans no longer read as one month.** The subscription API now returns the real billing period; settings and the admin console say month / quarter / year, and the active plan with the latest end date is shown first.",
     ],
   },
   "v2.16.2": {

@@ -182,6 +182,7 @@ def _user_view(db: Session, user: CloudUser, at: datetime) -> dict[str, object]:
         "subscription": {
             "plan": plan.slug if plan else None,
             "name": plan.name if plan else None,
+            "period": plan.period if plan else None,
             "ends_at": subscription.ends_at.isoformat() if subscription else None,
             "next_grant_at": subscription.next_grant_at.isoformat() if subscription else None,
         }

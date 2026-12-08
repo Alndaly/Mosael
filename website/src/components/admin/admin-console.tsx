@@ -130,6 +130,12 @@ function priceText(components: Record<string, number>, copy: Messages["admin"]):
     .join(" · ");
 }
 
+function periodLabel(period: AdminPlan["period"] | null | undefined, copy: Messages["admin"]): string {
+  if (period === "quarter") return copy.quarter;
+  if (period === "year") return copy.year;
+  return copy.month;
+}
+
 function planCreditsText(plan: AdminPlan, copy: Messages["admin"]): string {
   const months = plan.period === "month" ? 1 : plan.period === "quarter" ? 3 : 12;
   if (months === 1) return `${plan.monthly_credits} · ${copy.month}`;
@@ -937,7 +943,7 @@ function UserDialog({ copy, locale, user, plans, onClose, onUser, onFailure }: {
           <div className="grid gap-2 border-t border-border pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="text-sm">{copy.plan}</strong>
-              <span className="text-xs text-muted-foreground">{current.subscription ? `${current.subscription.name} · ${date(current.subscription.ends_at, locale)}` : copy.noPlan}</span>
+              <span className="text-xs text-muted-foreground">{current.subscription ? `${current.subscription.name} · ${periodLabel(current.subscription.period, copy)} · ${date(current.subscription.ends_at, locale)}` : copy.noPlan}</span>
             </div>
             <div className="flex gap-2">
               <Select value={plan} onValueChange={setPlan} disabled={plans.length === 0}><ASelectTrigger className="min-w-0 flex-1"><SelectValue placeholder={plans.length === 0 ? copy.noPlansYet : copy.choosePlan} /></ASelectTrigger><ASelectContent>{plans.map((one) => <ASelectItem key={one.slug} value={one.slug}>{one.name}</ASelectItem>)}</ASelectContent></Select>
@@ -1750,8 +1756,8 @@ function PlansPanel({ copy, plans, onChanged, onFailure }: {
       <Card className="bg-card/60 ring-border">
         <CardHeader className="flex flex-row items-center justify-between"><CardTitle>{copy.tabPlans}</CardTitle><AButton onClick={() => setDialog({ plan: null })}>{copy.addPlan}</AButton></CardHeader>
         <CardContent>
-          <Table><TableHeader><TableRow><TableHead>{copy.planCode}</TableHead><TableHead>{copy.monthlyCredits}</TableHead><TableHead>{copy.price}</TableHead><TableHead>{copy.onSale}</TableHead><TableHead /></TableRow></TableHeader>
-            <TableBody>{plans.map((plan) => <TableRow key={plan.slug}><TableCell><strong className="block">{plan.slug}</strong><span className="block text-xs text-muted-foreground">{plan.name}</span>{plan.active_subscriptions > 0 && <span className="text-xs text-muted-foreground">{copy.activeSubscriptions} {plan.active_subscriptions}</span>}</TableCell><TableCell>{planCreditsText(plan, copy)}</TableCell><TableCell>{money(plan.price_cents)}</TableCell><TableCell><PlanOnSaleSwitch copy={copy} plan={plan} onChanged={onChanged} onFailure={onFailure} /></TableCell><TableCell className="text-right"><div className="flex justify-end gap-2"><AButton size="sm" variant="outline" onClick={() => setDialog({ plan })}>{copy.edit}</AButton><AButton size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleting(plan)}>{copy.delete}</AButton></div></TableCell></TableRow>)}</TableBody>
+          <Table><TableHeader><TableRow><TableHead>{copy.planCode}</TableHead><TableHead>{copy.period}</TableHead><TableHead>{copy.monthlyCredits}</TableHead><TableHead>{copy.price}</TableHead><TableHead>{copy.onSale}</TableHead><TableHead /></TableRow></TableHeader>
+            <TableBody>{plans.map((plan) => <TableRow key={plan.slug}><TableCell><strong className="block">{plan.slug}</strong><span className="block text-xs text-muted-foreground">{plan.name}</span>{plan.active_subscriptions > 0 && <span className="text-xs text-muted-foreground">{copy.activeSubscriptions} {plan.active_subscriptions}</span>}</TableCell><TableCell>{periodLabel(plan.period, copy)}</TableCell><TableCell>{planCreditsText(plan, copy)}</TableCell><TableCell>{money(plan.price_cents)}</TableCell><TableCell><PlanOnSaleSwitch copy={copy} plan={plan} onChanged={onChanged} onFailure={onFailure} /></TableCell><TableCell className="text-right"><div className="flex justify-end gap-2"><AButton size="sm" variant="outline" onClick={() => setDialog({ plan })}>{copy.edit}</AButton><AButton size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleting(plan)}>{copy.delete}</AButton></div></TableCell></TableRow>)}</TableBody>
           </Table>
           {plans.length === 0 && <Empty>{copy.noPlans}</Empty>}
         </CardContent>

@@ -53,8 +53,12 @@ def test_chat_cost_rounds_up():
 
 
 def test_a_yearly_plan_grants_monthly_batches_that_expire(db, user):
-    credits.subscribe(db, user, plan(db, period="year", monthly=1000, ttl=60), at=T0)
-    assert credits.balance(db, user.id, at=T0).total == 1000
+    yearly = credits.subscribe(db, user, plan(db, period="year", monthly=1000, ttl=60), at=T0)
+    opening = credits.balance(db, user.id, at=T0)
+    assert opening.total == 1000
+    assert opening.plan_period == "year"
+    assert opening.plan_ends_at == credits.add_months(T0, 12)
+    assert yearly.ends_at == credits.add_months(T0, 12)
 
     #: 一个月后第二批到了,第一批还没过 60 天:两批都在。
     one_month = credits.balance(db, user.id, at=T0 + timedelta(days=31))
