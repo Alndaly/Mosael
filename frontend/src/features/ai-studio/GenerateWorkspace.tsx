@@ -23,7 +23,6 @@ import {
   Send,
   Sparkles,
   Square,
-  TriangleAlert,
   Wand2,
   X,
 } from "lucide-react";
@@ -98,7 +97,6 @@ import {
   generationPickerEntry,
   missingModelLabel,
   missingModelNames,
-  twoLayerTitle,
   type TwoLayerName,
 } from "@/lib/entryNames";
 import { useGenerationOptions, useMissingModel } from "@/lib/generationOptions";

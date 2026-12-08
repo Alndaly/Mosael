@@ -1,5 +1,17 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.16.2": {
+    zh: [
+      "**管理台能直接在账号行上处理了。** 搜索、状态 / 类型筛选和分页；封禁、删除、重置密码都在行内完成，详情补充创建时间、最近登录、验证、会话、设备和订单。",
+      "**用量与账单更好核对。** 最近调用可按供应商、模型筛选、搜索和分页；订单时间精确到秒；「耗时」改名为「云端耗时」。",
+      "**生成入口更直接，云端排队看得见。** AI Studio 生成输入框底部可直接选模型；MosaelCloud 生成任务显示排队位置与云端耗时，ComfyUI 产物文件名带服务器、工作流、时间和任务号。",
+    ],
+    en: [
+      "**Manage accounts right from the row.** Search, status / type filters and pagination; ban, delete and reset password without opening the edit dialog, and details now include sign-up time, last login, verification, sessions, devices and orders.",
+      "**Usage and billing are easier to audit.** Recent calls filter by provider and model with search and pagination; order times show seconds; Duration is now Cloud duration.",
+      "**A more direct generation entry, and visible cloud queues.** Pick the model at the bottom of the AI Studio generation composer; MosaelCloud jobs show queue position and cloud duration, while ComfyUI artifacts carry server, workflow, time and job id in their names.",
+    ],
+  },
   "v2.16.1": {
     zh: [
       "**让智能体操作电脑更靠谱。** 看得见图的模型按型号参考表识别;截图文字带坐标、认中文，看不见图的模型也能照着点;桌面任务只走桌面操作工具。",
