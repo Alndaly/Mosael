@@ -129,6 +129,28 @@ function renderStudio({ isMine = true, generations = [] as unknown[], options = 
   return { writes };
 }
 
+describe("输入框底部的模型选择器", () => {
+  it("可以直接换模型，不必先打开右侧引擎参数", async () => {
+    const second = {
+      ...IMAGE_OPTION,
+      id: "p1:image:gpt-image-2",
+      model: "gpt-image-2",
+      model_label: "gpt-image-2",
+      label: "OpenAI · gpt-image-2",
+      is_default: false,
+    };
+    renderStudio({ sessions: [], options: [IMAGE_OPTION, second] });
+    const trigger = await waitFor(() => {
+      const found = document.querySelector<HTMLButtonElement>("[data-engine-chip] button");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: /gpt-image-2/ }));
+    await waitFor(() => expect(trigger.textContent).toContain("gpt-image-2"));
+  });
+});
+
 describe("共享来的会话只能看", () => {
   it("输入区换成只读说明,模型与参数栏不开", async () => {
     renderStudio({ isMine: false });

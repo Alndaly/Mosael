@@ -713,6 +713,25 @@ export function GenerateWorkspace({
             : kind === "podcast"
               ? t("createKindPodcast")
               : kind;
+  const enginePickerOptions = React.useMemo(
+    () => [
+      ...modelGroups.flatMap((group) =>
+        group.models.map((model) => ({
+          value: model.value,
+          //: 有表单的工作流的几个入口挨着(后端已经把它们排在一起),各自一行,第二行写「完整工作流」/「来自 X」
+          ...generationPickerEntry(model, formed, t),
+          group: capabilityLabel(group.kind),
+        })),
+      ),
+      //: 语音(每个配音引擎)、播客(火山播客):引擎来自配音那一族,不进生成目录(ADR 0055)
+      ...pickerVoicedOptions.map((option) => ({
+        value: option.value,
+        ...voicedPickerEntry(option, t),
+        group: capabilityLabel(option.kind),
+      })),
+    ],
+    [formed, modelGroups, pickerVoicedOptions, t],
+  );
   const setConfigValue = (key: keyof GenerationConfig, value: string) =>
     setGenerationConfig((current) => ({ ...current, [key]: value }));
   const setFrames = (role: SourceRole, slots: FrameSlot[]) =>
@@ -1056,11 +1075,6 @@ export function GenerateWorkspace({
   }, [engineFlash]);
 
   //: 输入框底下那枚模型按钮写什么:生成模型的两层名字,或者语音 / 播客的引擎名(副名说是哪一种)。
-  const chipName = selectedModel
-    ? namesOf(selectedModel)
-    : voicedChoice
-      ? { primary: voicedChoice.engine.label, secondary: capabilityLabel(voicedChoice.kind) }
-      : null;
   //: 底栏右边那个数:要念的字数 / 上限,照稿念的段数 / 上限。
   const voicedCounter = voicedChoice ? voicedCount(voicedChoice.kind, prompt, podcast, t) : null;
   const submit = (event: React.FormEvent) => {
@@ -1570,44 +1584,41 @@ export function GenerateWorkspace({
                 )}
                 {/* 模型是一个能点的东西(和对话页的模型选择器同一种样子):点开右边的「引擎参数」,焦点落到模型选择上;
                     栏开着时这枚按钮是「按下」的样子(和顶上那颗「引擎参数」一样),点它把模型那一块亮一下。 */}
-                {chipName && (
-                  //: 悬停说全名(按钮上的可能被截断)和点下去会去哪儿。
-                  <Hint label={twoLayerTitle(chipName)} hint={t("generationEngineChipHint")}>
-                    <button
-                      type="button"
-                      onClick={showEngineSettings}
-                      aria-label={t("generationEngineSettings")}
-                      aria-controls={enginePanelId}
-                      data-engine-chip=""
+                {(pickerModelOptions.length > 0 || pickerVoicedOptions.length > 0) && (
+                  <>
+                    <span data-engine-chip="" className="inline-flex min-w-0 items-center">
+                      <SearchableSelect
+                        value={selectedModel?.value ?? voicedChoice?.value ?? ""}
+                        onValueChange={selectEngine}
+                        options={enginePickerOptions}
+                        placeholder={t("genPickModel")}
+                        searchPlaceholder={t("genPickModel")}
+                        emptyText={t("cmdkEmpty")}
+                        missingLabel={missingEngine ? missingModelLabel(missingModel.missing, t) : null}
+                        disabled={readOnly}
+                        size="xs"
+                        className="w-auto max-w-[240px]"
+                        ariaLabel={t("genSectionEngine")}
+                        busy={updateSessionEngine.isPending}
+                      />
+                    </span>
+                    <IconButton
+                      variant="ghost"
+                      size="icon-xs"
+                      label={t("generationEngineSettings")}
+                      data-engine-settings=""
                       data-active={panelOpen ? "" : undefined}
-                      className="inline-flex h-7 min-w-0 max-w-[240px] cursor-pointer items-center gap-1 rounded-md border border-field-border bg-field px-2 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:border-primary focus-visible:outline-none data-[active]:border-primary/40 data-[active]:bg-accent data-[active]:text-foreground"
-                    >
-                      <Truncate>{chipName.primary}</Truncate>
-                      <SlidersHorizontal size={12} className="shrink-0 opacity-60" />
-                    </button>
-                  </Hint>
-                )}
-                {/* 会话记着的模型用不了:按钮上照样写它(标着需要升级 / 用不了),点开右栏看原因和出路 */}
-                {!chipName && missingEngine && (
-                  <Hint label={twoLayerTitle(missingModelNames(missingModel.missing, t))} hint={missingModel.missing?.reason ?? null}>
-                    <button
-                      type="button"
-                      onClick={showEngineSettings}
-                      aria-label={t("generationEngineSettings")}
                       aria-controls={enginePanelId}
-                      data-engine-chip=""
-                      data-missing=""
-                      className="inline-flex h-7 min-w-0 max-w-[260px] cursor-pointer items-center gap-1 rounded-md border border-warning/40 bg-field px-2 text-xs text-warning transition-colors hover:text-foreground focus-visible:border-primary focus-visible:outline-none"
+                      onClick={showEngineSettings}
                     >
-                      <TriangleAlert size={12} className="shrink-0" aria-hidden />
-                      <Truncate>{missingModelLabel(missingModel.missing, t)}</Truncate>
-                    </button>
-                  </Hint>
+                      <SlidersHorizontal size={14} />
+                    </IconButton>
+                  </>
                 )}
                 {/* 参数栏开着时,「一个模型都没有」由那边的提示条说,这里不再摆第二个入口。 */}
                 {!(noGenerationModels && parametersOpen) && !missingEngine && (
                   <GenerationModelGate
-                    hasModel={Boolean(chipName) || pickerModelOptions.length > 0 || pickerVoicedOptions.length > 0}
+                    hasModel={pickerModelOptions.length > 0 || pickerVoicedOptions.length > 0}
                     loading={generationModelsLoading}
                     section={settingsSection}
                   />
@@ -1703,22 +1714,7 @@ export function GenerateWorkspace({
                   value={selectedModel?.value ?? voicedChoice?.value ?? ""}
                   missingLabel={missingEngine ? missingModelLabel(missingModel.missing, t) : null}
                   onValueChange={selectEngine}
-                  options={[
-                    ...modelGroups.flatMap((group) =>
-                      group.models.map((model) => ({
-                        value: model.value,
-                        //: 有表单的工作流的几个入口挨着(后端已经把它们排在一起),各自一行,第二行写「完整工作流」/「来自 X」
-                        ...generationPickerEntry(model, formed, t),
-                        group: capabilityLabel(group.kind),
-                      })),
-                    ),
-                    //: 语音(每个配音引擎)、播客(火山播客):引擎来自配音那一族,不进生成目录(ADR 0055)
-                    ...pickerVoicedOptions.map((option) => ({
-                      value: option.value,
-                      ...voicedPickerEntry(option, t),
-                      group: capabilityLabel(option.kind),
-                    })),
-                  ]}
+                  options={enginePickerOptions}
                   placeholder={t("genPickModel")}
                   emptyText={t("cmdkEmpty")}
                   className={PARAMETER_CONTROL_CLASS}

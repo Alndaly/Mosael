@@ -228,7 +228,7 @@ describe("输入框底下那枚模型按钮", () => {
   it("栏开着时点它:焦点落到右栏的模型选择上,模型那一块亮一下 —— 不再是点了什么都不发生", async () => {
     renderStudio();
     const chip = await waitFor(() => {
-      const found = document.querySelector<HTMLButtonElement>("[data-engine-chip]");
+      const found = document.querySelector<HTMLButtonElement>("[data-engine-settings]");
       expect(found).not.toBeNull();
       return found!;
     });
@@ -246,7 +246,7 @@ describe("输入框底下那枚模型按钮", () => {
   it("栏收着时点它:把栏打开,焦点照样过去", async () => {
     renderStudio();
     const chip = await waitFor(() => {
-      const found = document.querySelector<HTMLButtonElement>("[data-engine-chip]");
+      const found = document.querySelector<HTMLButtonElement>("[data-engine-settings]");
       expect(found).not.toBeNull();
       return found!;
     });
