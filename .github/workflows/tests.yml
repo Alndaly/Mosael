@@ -301,7 +301,7 @@ jobs:
   # 原生灵动岛 helper 只能在 macOS 上编译。发版构建会编译它,但等到发版才发现
   # Swift 语法坏了太晚 —— 这里用一分钟把它当成独立门禁。
   macos-island:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -317,7 +317,7 @@ jobs:
   # 工程由 XcodeGen 现场生成(Mosael.xcodeproj 不进仓库,见 ios/project.yml);不签名,
   # 只验证工程生成与编译,所以不需要任何证书、描述文件或 secret。
   ios:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 30
     defaults:
       run:
