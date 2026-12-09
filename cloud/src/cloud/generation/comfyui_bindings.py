@@ -55,9 +55,17 @@ class Binding:
         """对外值 → 写进图的值。枚举外的值抛 `BindingError`(适配器据此让任务失败,不静默换成别的)。"""
         if not self.choices:
             return value
-        if not isinstance(value, str) or value not in self.choices:
-            raise BindingError(f"`{self.key}` 不收 {value!r}")
-        return self.choices[value]
+        if isinstance(value, str) and value in self.choices:
+            return self.choices[value]
+        #: `megapixels` 的 choices 键来自 JSON 对象，只能是字符串；桌面端发来的是数字。
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            for name, mapped in self.choices.items():
+                try:
+                    if float(name) == float(value):
+                        return mapped
+                except ValueError:
+                    continue
+        raise BindingError(f"`{self.key}` 不收 {value!r}")
 
 
 @dataclass(frozen=True)
@@ -107,13 +115,15 @@ class Bindings:
             elif key == "megapixels":
                 spec: dict[str, object] = {"type": "number"}
                 if binding.choices:
-                    spec["enum"] = list(binding.choices)
+                    values = list(binding.choices)
+                    numeric = _all_numbers(values)
+                    spec["enum"] = [_number(name) for name in values] if numeric else values
                 if binding.minimum is not None:
                     spec["minimum"] = binding.minimum
                 if binding.maximum is not None:
                     spec["maximum"] = binding.maximum
                 if binding.default is not None:
-                    spec["default"] = binding.default
+                    spec["default"] = _number(binding.default) if _is_number(binding.default) else binding.default
                 described.setdefault("parameter_schema", {})[key] = spec
         descriptor: dict[str, object] = {"modes": _modes(kind, limits, required), "parameter_keys": keys, **described}
         if limits:
@@ -121,6 +131,25 @@ class Bindings:
         if required:
             descriptor["requires_source"] = required
         return descriptor
+
+
+def _is_number(value: object) -> bool:
+    if isinstance(value, bool):
+        return False
+    try:
+        float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def _all_numbers(values: list[str]) -> bool:
+    return all(_is_number(value) for value in values)
+
+
+def _number(value: object) -> int | float:
+    number = float(value)  # type: ignore[arg-type]
+    return int(number) if number.is_integer() else number
 
 
 def _modes(kind: str, limits: Mapping[str, int], required: list[list[str]]) -> list[str]:

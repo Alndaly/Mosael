@@ -15,6 +15,7 @@ MAX_PROMPT_CHARS = 20_000
 MAX_NEGATIVE_CHARS = 20_000
 MAX_IMAGES = 8
 MAX_DURATION_SECONDS = 60
+MAX_MEGAPIXELS = 8
 MAX_URL_CHARS = 2_048
 MAX_REFERENCE_IMAGES = 8
 
@@ -29,9 +30,11 @@ _STRING_KEYS = {
     "aspect_ratio": 64,
 }
 _INT_KEYS = {"n", "num_images", "duration_seconds"}
+#: ResolutionSelector 的像素量是正数(0.4 / 0.6 / 1.5 都合法),不能按整数校验。
+_NUMBER_KEYS = {"megapixels"}
 _URL_KEYS = {"first_frame", "last_frame", "image", "reference_image"}
 _BOOL_KEYS = {"generate_audio"}
-_KEYS = set(_STRING_KEYS) | _INT_KEYS | _URL_KEYS | _BOOL_KEYS | {"reference_images"}
+_KEYS = set(_STRING_KEYS) | _INT_KEYS | _NUMBER_KEYS | _URL_KEYS | _BOOL_KEYS | {"reference_images"}
 
 
 def _bad(field: str) -> CloudError:
@@ -88,6 +91,16 @@ def normalize_job_input(raw: Mapping[str, object] | None) -> dict[str, object]:
             continue
         maximum = MAX_IMAGES if key in {"n", "num_images"} else MAX_DURATION_SECONDS
         data[key] = _int(raw[key], key, minimum=1, maximum=maximum)
+    for key in _NUMBER_KEYS:
+        if key not in raw:
+            continue
+        value = raw[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise _bad(key)
+        number = float(value)
+        if not 0 < number <= MAX_MEGAPIXELS:
+            raise _bad(key)
+        data[key] = int(number) if number.is_integer() else number
     if "n" in data and "num_images" in data and data["n"] != data["num_images"]:
         raise _bad("num_images")
     if "n" not in data and "num_images" in data:

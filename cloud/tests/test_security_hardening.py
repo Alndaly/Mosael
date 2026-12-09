@@ -48,6 +48,9 @@ def test_job_input_is_allowlisted_and_bounded():
     with pytest.raises(CloudError):
         normalize_job_input({"prompt": "x", "unknown": 1})
     assert normalize_job_input({"prompt": "x", "n": 4}) == {"prompt": "x", "n": 4}
+    assert normalize_job_input({"prompt": "x", "megapixels": 0.6}) == {"prompt": "x", "megapixels": 0.6}
+    with pytest.raises(CloudError):
+        normalize_job_input({"prompt": "x", "megapixels": "2"})
     assert estimated_units({"image": 1}, {"n": 4}) == {"image": 4}
     assert estimated_units({"second": 5}, {"duration_seconds": 30}) == {"second": 30}
 

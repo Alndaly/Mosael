@@ -178,8 +178,8 @@ def test_resolution_selector_megapixels_is_a_first_class_parameter():
     descriptor = bindings.descriptor("image")
     assert descriptor["parameter_keys"] == ["aspect_ratio", "megapixels"]
     assert descriptor["parameter_schema"]["megapixels"] == {
-        "type": "number", "enum": ["0.5", "1", "2"], "default": "1",
+        "type": "number", "enum": [0.5, 1, 2], "default": 1,
     }
-    parameters.check_input(descriptor, {"prompt": "a cat", "megapixels": "2"})
+    parameters.check_input(descriptor, {"prompt": "a cat", "megapixels": 2})
     with pytest.raises(CloudError):
-        parameters.check_input(descriptor, {"prompt": "a cat", "megapixels": "4"})
+        parameters.check_input(descriptor, {"prompt": "a cat", "megapixels": 4})

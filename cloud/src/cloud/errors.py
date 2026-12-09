@@ -9,8 +9,8 @@ from __future__ import annotations
 #: code → {语言: 模板}。模板里的 `{name}` 由抛错处填。
 MESSAGES: dict[str, dict[str, str]] = {
     "invalid_request": {
-        "en": "The request is missing something or has the wrong shape. Check the email and password.",
-        "zh": "请求格式不对或缺少内容，请检查邮箱和密码。",
+        "en": "The request is missing something or has the wrong shape. Check the request and try again.",
+        "zh": "请求格式不对或缺少内容，请检查请求参数后重试。",
     },
     "email_taken": {
         "en": "That email is already registered. Try signing in instead.",
