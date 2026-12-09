@@ -304,7 +304,8 @@ https://maas.qianwenaiapi.com
 
 **速度**:Qwen Image 2.1 文生图 / 编辑都加载 `Qwen-Image-2.1-viggle-turbo-4step-lora-r64` 并降到 4 步、CFG 1;
 MOSS-Image 加载 `moss_image_sft_4_steps_lora_v2` 并降到 4 步、CFG 1、euler/simple,同时关掉提示词扩写与 skip guidance;
-Z-Image 是 8 步 + 4 步放大,Krea2 是 8 步 + 4 步精修;FLUX.3 Klein 蒸馏权重走 16 步 / CFG 1,完整权重才保留 50 步。
+Z-Image 和 Krea2 都是 8 步单遍;输出直接取第一遍解码,不再偷偷做 1.5× 高清二段 —— 用户选 1MP 就是 1MP,
+要更高分辨率就选 2MP / 4MP。FLUX.3 Klein 蒸馏权重走 16 步 / CFG 1,完整权重才保留 50 步。
 H3 文生 / 图生视频都用 `ModelAttentionBackend` 的 comfy kitchen INT8 attention,t2v 的视频 VAE 与 i2v 一样走 int8;
 默认保留 20 步质量档,turbo 8 步留给单独的快档。
 
