@@ -791,6 +791,21 @@
     "how",
     "workspace_id"
   ],
+  "remote_devices": [
+    "id",
+    "user_id",
+    "name",
+    "public_key",
+    "approved_at",
+    "last_seen_at"
+  ],
+  "remote_hosts": [
+    "user_id",
+    "private_key",
+    "enabled",
+    "auto_approve",
+    "created_at"
+  ],
   "resource_shares": [
     "id",
     "kind",
@@ -915,6 +930,13 @@
     "sheets",
     "describe",
     "hints",
+    "created_at",
+    "updated_at"
+  ],
+  "stock_credentials": [
+    "provider",
+    "owner_user_id",
+    "api_key",
     "created_at",
     "updated_at"
   ],
