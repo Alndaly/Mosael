@@ -127,6 +127,16 @@ describe("requestParameters:通用开关、枚举、模型自己声明的参数"
     expect(requestParameters(comfy, { declared: { steps: "30" } })).toEqual({ steps: 30 });
   });
 
+  it("视频的像素量随模型声明发出,和画幅比例一起到 Cloud", () => {
+    const comfyVideo = model("video", ["aspect_ratio", "megapixels"], {
+      parameter_schema: { megapixels: { type: "number", enum: [0.4, 0.6, 1], default: 0.4 } },
+    });
+    expect(requestParameters(comfyVideo, { aspectRatio: "16:9", declared: { megapixels: "0.6" } })).toEqual({
+      aspect_ratio: "16:9",
+      megapixels: 0.6,
+    });
+  });
+
   it("没有模型时什么都不发", () => {
     expect(requestParameters(null, fullForm())).toEqual({});
   });

@@ -106,7 +106,7 @@ describe("生图的画质和分辨率档", () => {
   it("声明了分辨率档的生图模型摆出分辨率,默认取模型说的那档;画质下面说清价差;提交时两项都发", async () => {
     const user = userEvent.setup();
     const { posts } = renderStudio();
-    expect(await screen.findByText("genResolution")).toBeInTheDocument();
+    expect(await screen.findByText("wfGenResolution")).toBeInTheDocument();
     expect(screen.getByText("genQuality")).toBeInTheDocument();
     expect(screen.getByText("genQualityPriceHint")).toBeInTheDocument();
 

@@ -86,6 +86,19 @@ const FORM = {
   },
 };
 
+const VIDEO = {
+  id: "p9:video:h3", provider_profile_id: "p9", plugin_instance_id: "i9", profile_name: SERVER,
+  provider: "plugin:dev.mosael.comfyui", kind: "video", model: "video_minimax_h3_t2v.json", model_label: "H3 文生视频",
+  group: null,
+  capabilities: {
+    modes: ["text-to-video"], parameter_keys: ["aspect_ratio", "megapixels", "duration_seconds"], prompt: "required",
+    aspect_ratios: ["16:9", "9:16"], default_aspect_ratio: "16:9",
+    parameter_schema: { megapixels: { type: "number", title: "像素量(百万)", enum: [0.4, 0.6, 1], default: 0.4 } },
+    duration_seconds: [5], default_duration_seconds: 5,
+  },
+  capabilities_known: true, adapter_available: true, is_default: false,
+};
+
 const OTHER = {
   id: "p1:image:gpt-image-1", provider_profile_id: "p1", plugin_instance_id: "", profile_name: "OpenAI", provider: "openai",
   kind: "image", model: "gpt-image-1", model_label: "gpt-image-1", group: null,
@@ -98,6 +111,7 @@ function renderStudio() {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     if (init?.method && init.method !== "GET") return json({});
     if (url.includes("/api/generation/options?kind=image")) return json([OTHER, FULL, FORM]);
+    if (url.includes("/api/generation/options?kind=video")) return json([VIDEO]);
     if (url.includes("/api/generation/options")) return json([]);
     if (url.includes("/api/generation/sessions")) return json([]);
     return json([]);
@@ -149,6 +163,16 @@ describe("同一张工作流的完整工作流和表单:一小组,名字分两�
     expect(screen.getByRole("option", { name: /快速用krea2生图/ }), "命中的那行加粗").toHaveAttribute("data-hit");
     fireEvent.change(search, { target: { value: "krea2" } });
     await waitFor(() => expect(rows()).toHaveLength(2));
+  });
+
+  it("视频的像素量和画幅比例一起出现在出片规格里,不在高级里重复", async () => {
+    renderStudio();
+    const panel = screen.getByRole("complementary", { name: "generationEngineSettings", hidden: true });
+    await openPicker(panel);
+    fireEvent.click(await screen.findByRole("option", { name: /H3 文生视频/ }));
+    await waitFor(() => expect(panel.textContent).toContain("genMegapixels"));
+    expect(panel.textContent).toContain("wfGenAspectRatio");
+    expect(screen.getAllByText("genMegapixels"), "只在出片规格里出现一次").toHaveLength(1);
   });
 
   it("右栏那张表下面写着来自哪张工作流;选完整工作流,右栏是全部参数", async () => {

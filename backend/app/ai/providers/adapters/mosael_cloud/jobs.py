@@ -22,6 +22,7 @@ from app.ai.providers.contracts.generation import (
     FIRST_FRAME,
     LAST_FRAME,
     REFERENCE_IMAGE,
+    ROLE_URL_PARAMETERS,
     GenerationAdapter,
     GenerationAdapterContext,
     GenerationAdapterError,
@@ -36,6 +37,13 @@ from app.core.i18n import tr
 
 #: Cloud job 响应里的终态。`cancel_requested` 还在 worker 那边撤,属于进行中。
 _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
+
+#: 不写进 Cloud job `input` 的参数:张数要改成 `n`,提示词/反向词另有字段,
+#: 素材 URL 由 `request.sources` 上传或直链后按角色写入,不能再以 `<role>_url` 原样发一遍。
+_NON_JOB_INPUTS = frozenset({
+    "prompt", "negative_prompt", "num_images", "n", "image_url",
+    *(name for names in ROLE_URL_PARAMETERS.values() for name in names),
+})
 
 
 def _job(payload: dict[str, Any]) -> dict[str, Any]:
@@ -109,9 +117,12 @@ class MosaelCloudJobAdapter(GenerationAdapter):
         data: dict[str, Any] = {"prompt": request.prompt}
         if request.negative_prompt:
             data["negative_prompt"] = request.negative_prompt
-        for key in self.parameter_surface:
-            if request.parameters.get(key) is not None:
-                data["n" if key == "num_images" else key] = request.parameters[key]
+        #: **Cloud 模型的参数面由 Cloud 自己声明**(ADR 0116),桌面端已经按那份声明
+        #: 校验过。这里不再维护第二份静态白名单 —— 否则 `megapixels`、`seed` 这类
+        #: 新声明会在这里被静默吞掉。未绑定的键由 Cloud 的 `parameter_not_supported` 明确拒绝。
+        for key, value in request.parameters.items():
+            if value is not None and key not in _NON_JOB_INPUTS:
+                data[key] = value
         if self.media_kind == "image":
             data["n"] = int(request.parameters.get("num_images", 1))
         roles = (FIRST_FRAME, LAST_FRAME, REFERENCE_IMAGE)

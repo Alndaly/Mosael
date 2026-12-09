@@ -114,6 +114,8 @@ import {
   capabilityString,
   chooseGenerationOption,
   declaredParameters,
+  outputGeometryParameters,
+  advancedDeclaredParameters,
   defaultDuration,
   DURATION_UNSET,
   durationOptions,
@@ -216,7 +218,6 @@ import {
   panelSourceRoles,
 } from "@/lib/sourceFrames";
 import { cn } from "@/lib/utils";
-import { toPlainText } from "@/components/markdown/inlineSyntax";
 import { InlineMarkdown } from "@/components/markdown/InlineMarkdown";
 
 type GenerationSession = components["schemas"]["GenerationSessionOut"];
@@ -629,6 +630,12 @@ export function GenerateWorkspace({
           : "promptPlaceholder";
   //: 作者给这张工作流挑的那张表(精简表单):有就照它摆右栏(见 appFormPanel)
   const selectedForm = appForm(selectedModel);
+  //: 出片几何:只有没有 size / 命名分辨率时,才用「画幅比例 + 像素量」。
+  //: 这样同一个模型的尺寸控件只有一处,不会在出片规格和高级里各摆一遍。
+  const outputGeometry =
+    selectedModel && !selectedForm && !supportsParameter(selectedModel, "size") && !supportsParameter(selectedModel, "resolution")
+      ? outputGeometryParameters(selectedModel)
+      : [];
   //: 输入框:表单里「提示词」那一项的「去写」把焦点送过来
   const composer = React.useRef<HTMLTextAreaElement>(null);
   const supportsLyrics = supportsParameter(selectedModel, "lyrics");
@@ -1826,6 +1833,8 @@ export function GenerateWorkspace({
                   </ParameterField>
                   );
                 })()}
+                {/* ResolutionSelector 的像素量:和画幅比例一起决定实际宽高。 */}
+                {outputGeometry.map((parameter) => declaredField(selectedModel, parameter))}
                 {supportsParameter(selectedModel, "duration_seconds") && (
                   <ParameterField
                     label={t("genDuration")}
@@ -1969,7 +1978,7 @@ export function GenerateWorkspace({
                     </ParameterField>
                   );
                 })}
-                {declaredParameters(selectedModel).map((parameter) => declaredField(selectedModel, parameter))}
+                {advancedDeclaredParameters(selectedModel).map((parameter) => declaredField(selectedModel, parameter))}
                 {parameterChoiceEntries(selectedModel).map(([key, choices]) => {
                   const labelKey = GENERATION_PARAMETER_LABELS[key];
                   const hintKey = GENERATION_PARAMETER_HINTS[key];

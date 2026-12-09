@@ -363,6 +363,24 @@ export function declaredParameters(model: GenerationOption | null): DeclaredPara
 }
 
 /**
+ * 决定**出片几何**的声明参数。`megapixels` 是 ComfyUI ResolutionSelector 的像素量,
+ * 和 `size` / `resolution` / `aspect_ratio` 一样属于「出片规格」,不是采样器调参。
+ *
+ * 放在宿主词汇里而不是各模型自己开分支:Cloud 与插件只要声明了它,工作台就把它摆在
+ * 画幅比例旁边;没声明的模型不会凭空多出一栏。`width` / `height` 将来由工作流直接暴露时
+ * 也走这一组,不必再改三个生成入口。
+ */
+const OUTPUT_GEOMETRY_KEYS = new Set(["megapixels"]);
+export function outputGeometryParameters(model: GenerationOption | null): DeclaredParameter[] {
+  return declaredParameters(model).filter((parameter) => OUTPUT_GEOMETRY_KEYS.has(parameter.key));
+}
+
+/** 声明参数里**不属于出片几何**的那些,留给「调参」区;避免像素量在高级里出现第二遍。 */
+export function advancedDeclaredParameters(model: GenerationOption | null): DeclaredParameter[] {
+  return declaredParameters(model).filter((parameter) => !OUTPUT_GEOMETRY_KEYS.has(parameter.key));
+}
+
+/**
  * 把 LoRA 的触发词加进提示词:接在末尾、逗号隔开;提示词里已经有的(按词认,不分大小写)不重复加。
  */
 export function withTriggerWords(prompt: string, words: string[]): string {

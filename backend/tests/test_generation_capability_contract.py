@@ -293,6 +293,17 @@ class Test智能体拿得到描述符:
         assert help_["duration_seconds"]["choices"] == list(range(4, 16))
         assert help_["duration_seconds"]["default"] == 6
 
+    def test_声明参数的枚举也带出去(self) -> None:
+        from app.agent_tools import generation
+
+        help_ = generation._parameter_help({
+            "parameter_keys": ["megapixels"],
+            "parameter_schema": {
+                "megapixels": {"type": "number", "enum": [0.4, 0.6, 1], "default": 0.4},
+            },
+        })
+        assert help_["megapixels"] == {"choices": [0.4, 0.6, 1], "default": 0.4}
+
     def test_布尔参数明确给出真假选项(self) -> None:
         from app.agent_tools import generation
 

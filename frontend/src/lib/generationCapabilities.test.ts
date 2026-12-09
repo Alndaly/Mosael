@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import {
   booleanParameterKeys,
   customSizeRule,
+  advancedDeclaredParameters,
   declaredParameters,
   declaredParameterValue,
   defaultDuration,
@@ -23,6 +24,7 @@ import {
   parseCustomSize,
   parseGenerationParameterInput,
   parameterChoiceEntries,
+  outputGeometryParameters,
   promptMode,
   promptToSend,
   sizeOptions,
@@ -194,6 +196,23 @@ describe("模型自己声明的参数", () => {
   it("没声明 schema 的模型一个都没有 —— 内置模型不受影响", () => {
     expect(declaredParameters({ capabilities: { parameter_keys: ["size"] } } as unknown as Model)).toEqual([]);
     expect(declaredParameters(null)).toEqual([]);
+  });
+
+  it("像素量是出片几何,不留在高级调参里", () => {
+    const video = {
+      kind: "video",
+      capabilities: {
+        parameter_keys: ["aspect_ratio", "megapixels", "steps"],
+        aspect_ratios: ["16:9"],
+        parameter_schema: {
+          megapixels: { type: "number", enum: [0.4, 0.6, 1], default: 0.4 },
+          steps: { type: "integer", default: 20 },
+        },
+      },
+    } as unknown as Model;
+    expect(outputGeometryParameters(video).map((one) => one.key)).toEqual(["megapixels"]);
+    expect(advancedDeclaredParameters(video).map((one) => one.key)).toEqual(["steps"]);
+    expect(declaredParameters(video).map((one) => one.key)).toEqual(["megapixels", "steps"]);
   });
 
   it("值按声明的类型发出去;空 = 不发,让模型用它自己的默认", () => {

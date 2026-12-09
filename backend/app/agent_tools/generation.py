@@ -279,6 +279,23 @@ def _parameter_help(capabilities: dict[str, Any]) -> dict[str, Any]:
             default = capabilities.get(f"default_{key}")
             help_[key] = {"choices": [True, False], "default": default} if default is not None else {"choices": [True, False]}
             continue
+        #: 模型自己声明的参数(parameter_schema)也带范围。`megapixels` 此前落到
+        #: 「自由取值」,智能体于是不知道 0.4 / 0.6 / 1 这些档位;别的声明参数同理。
+        schema = (capabilities.get("parameter_schema") or {}).get(key)
+        if isinstance(schema, dict):
+            choices = schema.get("enum")
+            default = schema.get("default")
+            if isinstance(choices, list) and choices:
+                help_[key] = {"choices": choices, "default": default} if default is not None else {"choices": choices}
+            elif schema.get("minimum") is not None or schema.get("maximum") is not None:
+                help_[key] = {
+                    **({"min": schema["minimum"]} if schema.get("minimum") is not None else {}),
+                    **({"max": schema["maximum"]} if schema.get("maximum") is not None else {}),
+                    **({"default": default} if default is not None else {}),
+                }
+            else:
+                help_[key] = {"default": default} if default is not None else "自由取值"
+            continue
         choices = (capabilities.get("parameter_choices") or {}).get(key)
         if choices is None:
             choices = capabilities.get(_PARAMETER_CHOICES.get(key, ""))

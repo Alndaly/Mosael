@@ -200,3 +200,43 @@ def test_resume_reports_cloud_queue_before_the_result(adapter, tmp_path) -> None
 
     assert seen, "云端排队位置必须进任务消息，而不是等成片出来才更新"
     assert "2" in seen[0][1], seen[0][1]
+
+
+def test_mosael_cloud_forwards_declared_parameters_instead_of_dropping_them() -> None:
+    """Cloud 的模型参数面是它自己声明的;适配器不能再用一份静态白名单把它吞掉。
+
+    视频的 `megapixels`、图片的 `seed` 都属于「Cloud 声明了、桌面端校验过」的参数。
+    此前 `parameter_surface` 只有 duration/resolution/aspect_ratio,选中的像素量永远
+    到不了 Cloud。素材 URL 仍然走 sources,不能原样塞进 job input。
+    """
+    video = get_generation_adapter("mosael-cloud", "video")
+    assert video is not None
+    data = video._input(  # type: ignore[attr-defined]
+        _request(
+            kind="video",
+            model="video-model",
+            parameters={
+                "duration_seconds": 5,
+                "aspect_ratio": "16:9",
+                "megapixels": 0.6,
+                "seed": 7,
+                "first_frame_url": "https://example.test/frame.png",
+            },
+        ),
+        None,  # type: ignore[arg-type]
+    )
+    assert data == {
+        "prompt": "a cat",
+        "duration_seconds": 5,
+        "aspect_ratio": "16:9",
+        "megapixels": 0.6,
+        "seed": 7,
+    }
+
+    image = get_generation_adapter("mosael-cloud", "image")
+    assert image is not None
+    image_data = image._input(  # type: ignore[attr-defined]
+        _request(parameters={"num_images": 2, "megapixels": 1.5, "seed": 9}),
+        None,  # type: ignore[arg-type]
+    )
+    assert image_data == {"prompt": "a cat", "megapixels": 1.5, "seed": 9, "n": 2}

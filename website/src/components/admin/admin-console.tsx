@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useState, type ReactNode } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -2182,18 +2182,24 @@ function RevenueChart({ copy, locale, data }: { copy: Messages["admin"]; locale:
 }
 
 function ModelShareChart({ copy, data }: { copy: Messages["admin"]; data: AdminAnalytics }) {
-  const rows = data.models.slice(0, 8);
+  const rows = data.models.slice(0, 8).map((row) => ({
+    ...row,
+    // 条形长度仍是调用次数;标签把同一行的积分一起写出来,否则标题说「消耗积分」图上却只有次数。
+    summary: `${row.calls} · ${row.charged}`,
+  }));
   const config = { calls: { label: copy.usageCalls, color: "var(--tile-4)" } } satisfies ChartConfig;
   if (rows.length === 0) return <ChartCard title={copy.usageModelShare} description={copy.noUsage}><p className="m-0 py-10 text-center text-sm text-muted-foreground">{copy.noUsage}</p></ChartCard>;
   return (
     <ChartCard title={copy.usageModelShare} description={`${copy.usageCalls} · ${copy.usageCharged}`}>
       <ChartContainer config={config} className="w-full" style={{ height: Math.max(160, rows.length * 40) }}>
-        <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 12, left: 4, bottom: 4 }}>
+        <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 108, left: 4, bottom: 4 }}>
           <CartesianGrid horizontal={false} />
           <XAxis type="number" dataKey="calls" hide />
           <YAxis type="category" dataKey="label" width={128} tickLine={false} axisLine={false} />
           <ChartTooltip cursor={false} content={<ChartTooltipContent nameKey="calls" />} />
-          <Bar dataKey="calls" fill="var(--color-calls)" radius={[0, 4, 4, 0]} maxBarSize={18} />
+          <Bar dataKey="calls" fill="var(--color-calls)" radius={[0, 4, 4, 0]} maxBarSize={18}>
+            <LabelList dataKey="summary" position="right" className="fill-muted-foreground text-[10px] tabular-nums" />
+          </Bar>
         </BarChart>
       </ChartContainer>
     </ChartCard>
