@@ -163,3 +163,23 @@ def test_an_unaccepted_parameter_is_refused_before_any_credit_is_reserved(tmp_pa
         "model": "krea2-image", "input": {"prompt": "a cat", "n": 1, "aspect_ratio": "16:9"}, "idempotency_key": "k2",
     })
     assert accepted.status_code == 201, accepted.text
+
+
+def test_resolution_selector_megapixels_is_a_first_class_parameter():
+    from cloud.generation.comfyui_bindings import parse
+
+    bindings = parse({
+        "prompt": "5.inputs.text",
+        "aspect_ratio": {"path": "10.inputs.aspect_ratio",
+                         "choices": {"9:16": "9:16 (Portrait Widescreen)", "16:9": "16:9 (Widescreen)"}},
+        "megapixels": {"path": "10.inputs.megapixels",
+                       "choices": {"0.5": 0.5, "1": 1, "2": 2}, "default": "1"},
+    })
+    descriptor = bindings.descriptor("image")
+    assert descriptor["parameter_keys"] == ["aspect_ratio", "megapixels"]
+    assert descriptor["parameter_schema"]["megapixels"] == {
+        "type": "number", "enum": ["0.5", "1", "2"], "default": "1",
+    }
+    parameters.check_input(descriptor, {"prompt": "a cat", "megapixels": "2"})
+    with pytest.raises(CloudError):
+        parameters.check_input(descriptor, {"prompt": "a cat", "megapixels": "4"})

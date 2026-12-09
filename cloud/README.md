@@ -311,7 +311,7 @@ Z-Image 是 8 步 + 4 步放大,Krea2 是 8 步 + 4 步精修。FLUX.3 Klein 没
 不是恰好一个就拒绝。`PreviewAny` 这类只显示文字的节点不算媒体成品。
 
 **绑定就是参数面**(ADR 0116,格式见 `src/cloud/generation/comfyui_bindings.py`):一项写成字符串是「路径,值原样写」;
-写成对象还说这一格收什么 —— 张数 `max`、时长 `min` / `max` / `default`、比例 `choices`(对外值 → 节点值)。ComfyUI 适配器从绑定推出描述符,网关在 `/gateway/v1/models` 每行的 `parameters` 里下发、收任务时在预占
+写成对象还说这一格收什么 —— 张数 `max`、时长 `min` / `max` / `default`、比例 `choices`(对外值 → 节点值)、`megapixels` 的像素量档位。ComfyUI 适配器从绑定推出描述符,网关在 `/gateway/v1/models` 每行的 `parameters` 里下发、收任务时在预占
 之前核对;桌面端据此只摆真能调的几项。**没绑定的输入不再被静默丢掉**:网关先拒(`parameter_not_supported`),漏到适配器的任务失败
 (`comfyui_parameter_unbound`)。在后台改了绑定,目录与校验当场跟着变,参数面跟着通道走。
 

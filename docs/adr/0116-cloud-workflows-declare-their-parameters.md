@@ -97,13 +97,14 @@
 | `n` | `num_images` 进 `parameter_keys`,`max_num_images = max` |
 | `negative_prompt` | `negative_prompt` 进 `parameter_keys` |
 | `aspect_ratio` | 进 `parameter_keys`,`aspect_ratios = choices 的对外值`,`default_aspect_ratio` |
+| `megapixels` | 进 `parameter_keys`,`parameter_schema.megapixels` 带 `enum` / `default`(ResolutionSelector 的像素量) |
 | `duration_seconds` | 进 `parameter_keys`,`min_duration_seconds` / `max_duration_seconds` / `default_duration_seconds` |
 | `reference_images` | 角色 `reference_image` 进 `parameter_keys`,`source_limits.reference_image = len(paths)`;`required` 时进 `requires_source` |
 | `first_frame` / `last_frame` | 同名角色,`source_limits = 1` |
 | `prompt` / `seed` | 不进(提示词必有;种子由 Cloud 每次随机,桌面端不发) |
 
 `modes` 由素材角色推:有参考图 → 加 `image-to-image`(必须给图时**只有**它);有首帧 → 加 `image-to-video`。
-**没绑定的就不声明**:尺寸这一项所有官方工作流都没有(它们用「比例 + 百万像素」定尺寸),桌面上那一格就不出现。
+**没绑定的就不声明**:官方 ComfyUI 工作流用「画幅比例 + 百万像素」定尺寸;两格都绑定后才在桌面上出现对应的两个选择。
 
 存进供应商配置的绑定是自包含的:每张图的 `choices` 写完整的表(比例那八档在几张图里各写一份),不引用别处。
 

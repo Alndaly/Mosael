@@ -27,6 +27,8 @@ _CONSTRAINTS: dict[str, frozenset[str]] = {
     "n": frozenset({"max"}),
     "duration_seconds": frozenset({"min", "max", "default"}),
     "aspect_ratio": frozenset({"choices", "default"}),
+    #: ResolutionSelector 的像素量（百万像素）。这是「尺寸」链路里真正决定输出大小的数值，和画幅比例分开。
+    "megapixels": frozenset({"choices", "default", "min", "max"}),
 }
 #: 素材角色(描述符里的名字)。参考图在任务输入里叫 `reference_images`,在描述符里叫 `reference_image`。
 _SOURCE_ROLES = {REFERENCE_IMAGES: "reference_image", "first_frame": "first_frame", "last_frame": "last_frame"}
@@ -102,6 +104,17 @@ class Bindings:
                 described["aspect_ratios"] = list(binding.choices)
                 if binding.default is not None:
                     described["default_aspect_ratio"] = binding.default
+            elif key == "megapixels":
+                spec: dict[str, object] = {"type": "number"}
+                if binding.choices:
+                    spec["enum"] = list(binding.choices)
+                if binding.minimum is not None:
+                    spec["minimum"] = binding.minimum
+                if binding.maximum is not None:
+                    spec["maximum"] = binding.maximum
+                if binding.default is not None:
+                    spec["default"] = binding.default
+                described.setdefault("parameter_schema", {})[key] = spec
         descriptor: dict[str, object] = {"modes": _modes(kind, limits, required), "parameter_keys": keys, **described}
         if limits:
             descriptor["source_limits"] = limits

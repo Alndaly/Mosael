@@ -64,11 +64,25 @@ def _allowed(descriptor: Mapping[str, object], name: str, value: object) -> bool
         return _within(value, descriptor.get("min_duration_seconds") or 1, descriptor.get("max_duration_seconds"))
     if name == "aspect_ratio" and "aspect_ratios" in descriptor:
         return value in _strings(descriptor["aspect_ratios"])
+    if name == "megapixels":
+        schema = (descriptor.get("parameter_schema") or {}).get("megapixels")
+        if not isinstance(schema, Mapping):
+            return True
+        if isinstance(schema.get("enum"), list):
+            return value in schema["enum"]
+        return _within_number(value, schema.get("minimum"), schema.get("maximum"))
     limits = descriptor.get("source_limits")
     if isinstance(limits, Mapping) and name in limits:
         count = len(value) if isinstance(value, list) else 1
         return count <= int(limits[name])
     return True
+
+
+def _within_number(value: object, minimum: object, maximum: object) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    low = minimum if isinstance(minimum, (int, float)) else 0
+    return value >= low and (not isinstance(maximum, (int, float)) or value <= maximum)
 
 
 def _within(value: object, minimum: object, maximum: object) -> bool:

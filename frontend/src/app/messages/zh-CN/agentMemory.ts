@@ -208,6 +208,7 @@ export const agentMemory = {
   genParam_complexity: "画面复杂度",
   genParam_reference_audio: "参考音频",
   genParam_pose_reference: "姿势参考",
+  genParam_megapixels: "像素量(百万)",
   genParam_reference_image: "参考图",
   genParam_reference_video: "参考视频",
   genParam_resolution: "分辨率",

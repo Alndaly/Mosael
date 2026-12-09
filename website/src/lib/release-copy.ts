@@ -6,12 +6,14 @@ export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
       "**邮件 / 短信群发和单账号私发进入管理台。** 可按用户组或具体账号发送，收件人入队时去重，逐条记录成功、跳过和失败原因。",
       "**短信通知模板自己配。** 管理台可直接保存腾讯云通知模板 ID，优先于部署配置；只保存模板 ID，不保存 Secret。",
       "**桌面细节更整齐。** Dock 图标去掉外围白边并补回轻投影；生成配置弹窗拉开间距，行内文字动作不再带按钮式空白。",
+      "**ComfyUI 工作流多开放一层尺寸控制。** `ResolutionSelector` 的像素量现在能单独选，官方图像 / 视频工作流同时给画幅比例和百万像素两档。",
     ],
     en: [
       "**Accounts can be grouped for operations.** The admin console adds user groups: one account can belong to several groups, and the account editor can maintain them directly.",
       "**Email / SMS broadcasts and direct messages live in the admin console.** Send by group or specific account, deduplicate recipients on enqueue, and record sent, skipped and failed recipients one by one.",
       "**Configure the SMS notice template yourself.** The admin console saves the Tencent Cloud notice template id with precedence over deployment config; only the id is stored, never the secret.",
       "**Tidier desktop details.** The Dock icon loses its outer white edge and regains a soft shadow; the generation profile dialog gets proper section spacing, and inline text actions no longer carry button-like gaps.",
+      "**ComfyUI workflows expose one more size control.** The ResolutionSelector's megapixels are now a first-class choice, alongside aspect ratio on official image and video workflows.",
     ],
   },
   "v2.16.3": {
