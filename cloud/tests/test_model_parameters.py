@@ -20,7 +20,7 @@ from conftest import RecordingSender, api, signed_in
 GRAPH = {
     "5": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}},
     "9": {"class_type": "EmptyLatentImage", "inputs": {"batch_size": 1}},
-    "10": {"class_type": "ResolutionSelector", "inputs": {"aspect_ratio": "9:16 (Portrait Widescreen)"}},
+    "10": {"class_type": "ResolutionSelector", "inputs": {"aspect_ratio": "9:16 (Portrait Widescreen)", "megapixels": 1}},
     "11": {"class_type": "SaveImage", "inputs": {}},
 }
 BINDINGS = {
@@ -28,6 +28,8 @@ BINDINGS = {
     "n": {"path": "9.inputs.batch_size", "max": 4},
     "aspect_ratio": {"path": "10.inputs.aspect_ratio",
                      "choices": {"9:16": "9:16 (Portrait Widescreen)", "16:9": "16:9 (Widescreen)"}, "default": "9:16"},
+    "megapixels": {"path": "10.inputs.megapixels",
+                   "choices": {"0.5": 0.5, "1": 1, "2": 2}, "default": "1"},
 }
 
 
@@ -141,10 +143,13 @@ def test_the_catalog_carries_what_the_workflow_accepts(tmp_path):
     row = next(one for one in listed.json()["data"] if one["id"] == "krea2-image")
     assert row["parameters"] == {
         "modes": ["text-to-image"],
-        "parameter_keys": ["num_images", "aspect_ratio"],
+        "parameter_keys": ["num_images", "aspect_ratio", "megapixels"],
         "max_num_images": 4,
         "aspect_ratios": ["9:16", "16:9"],
         "default_aspect_ratio": "9:16",
+        "parameter_schema": {
+            "megapixels": {"type": "number", "enum": [0.5, 1, 2], "default": 1},
+        },
     }
     assert row["capability"] == {"kind": "image", "reservation": {"image": 1}}
 
@@ -160,7 +165,7 @@ def test_an_unaccepted_parameter_is_refused_before_any_credit_is_reserved(tmp_pa
         assert db.scalars(select(CloudGatewayCall)).all() == []
 
     accepted = client.post(api("/gateway/v1/jobs"), json={
-        "model": "krea2-image", "input": {"prompt": "a cat", "n": 1, "aspect_ratio": "16:9"}, "idempotency_key": "k2",
+        "model": "krea2-image", "input": {"prompt": "a cat", "n": 1, "aspect_ratio": "16:9", "megapixels": 2}, "idempotency_key": "k2",
     })
     assert accepted.status_code == 201, accepted.text
 
