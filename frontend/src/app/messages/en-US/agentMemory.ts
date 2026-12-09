@@ -197,6 +197,7 @@ export const agentMemory = {
   genParam_quality: "Quality",
   genParam_complexity: "Complexity",
   genParam_reference_audio: "Reference audio",
+  genParam_pose_reference: "Pose reference",
   genParam_reference_image: "Reference image",
   genParam_reference_video: "Reference video",
   genParam_resolution: "Resolution",

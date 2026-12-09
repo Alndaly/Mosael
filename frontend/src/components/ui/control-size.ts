@@ -107,7 +107,7 @@ export const PRESSED = "aria-pressed:bg-accent aria-pressed:text-accent-foregrou
 export const PRESSED_BORDER = "aria-pressed:border-[color-mix(in_srgb,var(--primary)_40%,transparent)]"
 
 /** 行内动作(Button `variant="inline"`):高 24、上下各收 2px(不撑高所在的那一行),12px 字、14px 图标。 */
-export const INLINE_ACTION_SIZE = "h-6 -my-0.5 gap-1 rounded-sm px-1.5 py-0 text-ui-xs [&_svg]:size-3.5";
+export const INLINE_ACTION_SIZE = "h-6 -my-0.5 gap-1 rounded-sm px-0 py-0 text-ui-xs [&_svg]:size-3.5";
 
 /** 胶囊筛选:一排可以折行的筛选条件。高 28(和 xs 对齐),全圆,12px 字,图标 12px。 */
 export const CHIP_SIZE = `${CONTROL_HEIGHT.xs} rounded-full px-2.5 text-ui-xs [&_svg]:size-3`;

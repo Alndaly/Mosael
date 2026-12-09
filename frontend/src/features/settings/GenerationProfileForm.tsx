@@ -250,7 +250,7 @@ function DefaultRow({ label, children }: { label: string; children: React.ReactN
  */
 function GroupHeader({ title, hint, action }: { title: string; hint?: string; action?: React.ReactNode }) {
   return (
-    <div className="grid gap-0.5">
+    <div className="grid gap-2">
       <div className="flex min-h-7 items-center justify-between gap-2">
         <span className="text-ui-xs font-semibold text-foreground">{title}</span>
         {action}
@@ -278,9 +278,13 @@ export function CapabilityProfileForm({
   /* 键名由后端 schema 驱动,翻译键跟着拼 —— t 的键是静态联合类型,这里必须断言一次:
      后端加字段时 messages.ts 的 genField_* 要同步加(缺了界面就露出原始键名,看得见)。 */
   const labelOf = (key: string) => t(`genField_${key}` as Parameters<typeof t>[0]);
-  /* 参数 chips 给人看的名字(尺寸/张数/参考图);键全集在 messages.ts,缺了会露 undefined ——
-     那里是静态联合类型,漏加在 tsc 阶段就会红。 */
-  const parameterLabel = (parameter: string) => t(`genParam_${parameter}` as Parameters<typeof t>[0]);
+  /* 参数 chips 给人看的名字(尺寸/张数/参考图);新参数或漏文案时回退到原始键，
+     不能渲染成一颗没有文字的空按钮。 */
+  const parameterLabel = (parameter: string) => {
+    const label = t(`genParam_${parameter}` as Parameters<typeof t>[0]);
+    //: 新参数先到、文案还没补时也要显示可读名字，不能留一颗空按钮。
+    return label || parameter;
+  };
 
   const parameters = (value.parameter_keys as string[] | undefined) ?? [];
   /* 「这个参数的可选值装在哪个键里」由后端 schema 给(choices_key),不在这里再抄一份 ——
@@ -448,7 +452,7 @@ export function CapabilityProfileForm({
       {/* 可选值:跟着勾出来的参数出现。「参数可选值」只在选了真有枚举的参数时才有意义 —
           没选的时候摆一个空行编辑器,看着像坏掉的。 */}
       {parameters.some((parameter) => choicesKey[parameter]) || enumCapableSelected.length > 0 ? (
-        <div className="grid gap-2 border-t border-border pt-3">
+        <div className="grid gap-3 border-t border-border pt-4">
           <GroupHeader title={t("genGroup_choices")} hint={t("genGroupHint_choices")} />
           {parameters.map((parameter) => {
             const listKey = choicesKey[parameter];
@@ -489,7 +493,7 @@ export function CapabilityProfileForm({
           现在每一格从 schema 的 defaults 组里来,「这一格是谁的默认值」也由 schema 说
           (defaults_for)。有档位可选的给下拉(选不回来的值不存在),其余按形状给控件。 */}
       {defaultRows.length > 0 && (
-        <div className="grid gap-2 border-t border-border pt-3">
+        <div className="grid gap-3 border-t border-border pt-4">
           <GroupHeader title={t("genGroup_defaults")} hint={t("genGroupHint_defaults")} />
           {/* 每一项一整行:名字在左,控件靠右。
               此前是两列格子,而这一组里控件宽窄差得极远(一个下拉、一个开关)—— 开关独占半格,
@@ -522,7 +526,7 @@ export function CapabilityProfileForm({
         const { active, idle } = groupFields(group);
         if (active.length === 0 && idle.length === 0) return null;
         return (
-          <div className="grid gap-2 border-t border-border pt-3" key={group}>
+          <div className="grid gap-3 border-t border-border pt-4" key={group}>
             {/* 「再加一个」挂在组头上,不排在列表最末 —— 排在末尾的话,字段加得越多,下一次
                 添加就要往下走得越远;而且它长得和一格空表单一模一样,像是有一项没填完。 */}
             <GroupHeader

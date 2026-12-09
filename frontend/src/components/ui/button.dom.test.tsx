@@ -72,7 +72,9 @@ describe("Button 的行内动作那一档", () => {
     for (const size of [undefined, "sm", "default"] as const) {
       const { getByRole, unmount } = render(<Button variant="inline" size={size}>在 Civitai 上找</Button>);
       const classes = getByRole("button").className.split(/\s+/);
-      expect(classes).toEqual(expect.arrayContaining(["text-ui-xs", "text-muted-foreground", "font-normal", "h-6", "-my-0.5", "px-1.5", "[&_svg]:size-3.5"]));
+      expect(classes).toEqual(expect.arrayContaining(["text-ui-xs", "text-muted-foreground", "font-normal", "h-6", "-my-0.5", "px-0", "hover:underline", "[&_svg]:size-3.5"]));
+      expect(classes).not.toContain("underline");
+      expect(classes).not.toContain("hover:bg-secondary");
       for (const gone of ["text-ui-sm", "h-8", "h-10", "px-3", "px-4", "font-medium", "[&_svg]:size-4"]) expect(classes, `${size}: ${gone}`).not.toContain(gone);
       unmount();
     }

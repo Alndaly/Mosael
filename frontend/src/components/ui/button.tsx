@@ -34,7 +34,7 @@ const buttonVariants = cva(
         //: 工具栏、卡片角上不带边框的文字按钮用 ghost;只有图标的用 IconButton。判据是「它挨着的是一段值或说明,而不是
         //: 别的按钮」—— 挨着值的按钮用正文字号,就比值本身还醒目,一行里视觉最重的反倒成了次要动作。
         //: 棘轮:`design/inlineActions.test.ts`。
-        inline: "font-normal text-muted-foreground hover:bg-secondary hover:text-foreground",
+        inline: "font-normal text-muted-foreground hover:text-foreground hover:underline hover:underline-offset-4",
       },
       size: {
         default: `${CONTROL_HEIGHT.md} rounded-md px-4 py-2`,

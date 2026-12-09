@@ -101,7 +101,7 @@ function AdvancedToggle({
     // 每项自带背景与边框,和模型列表里的行、以及其它表单的卡片行一致 —— 四个开关平铺在
     // 一片留白上时,读者要自己在脑子里划分组,而背景把"这是一项"直接说出来。
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-panel px-3 py-2.5">
-      <div className="grid min-w-0 gap-0.5">
+      <div className="grid min-w-0 gap-1.5">
         <span className="flex items-center gap-1.5 text-ui-sm font-medium text-foreground">
           {label}
           {/* 设过之后才给「跟随默认」——没设过时它本来就是跟随,常驻只会让人以为漏了什么。 */}
@@ -431,7 +431,7 @@ export function ModelSettingsDialog({
                 : t("modelCapabilitiesInheritNone")}
             </span>
           ) : (
-            <Button variant="inline" className="justify-self-start" onClick={() => setDraft((prev) => (prev ? { ...prev, capability_ids: [] } : prev))}>
+            <Button variant="outline" size="xs" className="justify-self-start" onClick={() => setDraft((prev) => (prev ? { ...prev, capability_ids: [] } : prev))}>
               {t("modelCapabilitiesFollowPreset")}
             </Button>
           )}
@@ -441,7 +441,7 @@ export function ModelSettingsDialog({
           /* 对话那一组。**整组由能力决定出不出现** —— 和下面生成那组对称,两组同一个规格:
              一条分隔线起头、一个组标题、组内才是各项。此前上下文、高级、生成参数三块平级摆着,
              同样的标题字号,读者得自己在脑子里分组。 */
-          <div className="grid gap-2 border-t border-border pt-3">
+          <div className="grid gap-3 border-t border-border pt-4">
             <span className="text-ui-md font-medium text-foreground">{t("modelSettingsChatGroup")}</span>
             <div className="grid gap-1">
               <label className="text-ui-sm font-medium text-foreground" htmlFor="ctx">
@@ -737,7 +737,7 @@ function ProfileBody({
         </ProfileField>
         <CapabilityProfileForm kind={kind} value={descriptor} onChange={setDescriptor} />
         {error && <p className="m-0 text-ui-xs leading-[1.45] text-destructive">{error}</p>}
-        <p className="m-0 text-ui-xs leading-[1.45] text-muted-foreground">{t("generationProfilesDisclaimer")}</p>
+        <p className="m-0 border-t border-border pt-4 text-ui-xs leading-[1.45] text-muted-foreground">{t("generationProfilesDisclaimer")}</p>
       </div>
     </ModalShell>
   );

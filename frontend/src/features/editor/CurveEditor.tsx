@@ -177,7 +177,7 @@ export function CurveEditor({
           </button>
         ))}
         <Hint label={t("curveResetChannel")}>
-          <button type="button" className="cursor-pointer border-0 bg-transparent px-1 py-0 text-ui-2xs text-muted-foreground hover:text-foreground" onClick={resetChannel}>
+          <button type="button" className="cursor-pointer border-0 bg-transparent px-0 py-0 text-ui-2xs text-muted-foreground hover:text-foreground" onClick={resetChannel}>
             {t("gradeReset")}
           </button>
         </Hint>
