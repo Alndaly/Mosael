@@ -31,11 +31,14 @@ export const GENERATION_PARAMETER_LABELS: Record<string, MessageKey> = {
   title: "genSongTitle",
   bgm_prompt: "genBgmPrompt",
   model_version: "genModelVersion",
+  megapixels: "genMegapixels",
 };
 
 /** 枚举参数下面的那句说明:选哪一档会差多少钱这种,用户在选的那一刻就该知道的事。 */
 export const GENERATION_PARAMETER_HINTS: Record<string, MessageKey> = {
   quality: "genQualityPriceHint",
+  aspect_ratio: "genAspectRatioHint",
+  megapixels: "genMegapixelsHint",
 };
 
 /** 宿主给了专门控件的那几个参数(比例、尺寸、分辨率、张数、时长、歌词、种子)叫什么。 */
@@ -48,7 +51,7 @@ const HOST_PARAMETER_LABELS: Record<string, MessageKey> = {
   //: 这一段生成多少帧(templates_models.LATENT_LENGTH):最后一段按配音长度给,不补一截静音画面。
   "7.length": "genLatentFrames",
   aspect_ratio: "wfGenAspectRatio",
-  megapixels: "genParam_megapixels",
+  megapixels: "genMegapixels",
   size: "wfGenSize",
   resolution: "wfGenResolution",
   num_images: "wfGenNumImages",

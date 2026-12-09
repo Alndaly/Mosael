@@ -19,4 +19,8 @@ describe("张数这一格的名字", () => {
     expect(generationParameterLabel("num_images", model({}), t)).toBe("wfGenNumImages");
     expect(generationParameterLabel("num_images", null, t)).toBe("wfGenNumImages");
   });
+
+  it("ResolutionSelector 的 megapixels 有给人看的名字", () => {
+    expect(generationParameterLabel("megapixels", null, t)).toBe("genMegapixels");
+  });
 });

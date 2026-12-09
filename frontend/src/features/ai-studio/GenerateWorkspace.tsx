@@ -1179,7 +1179,10 @@ export function GenerateWorkspace({
       key={parameter.key}
       // 宿主认得的参数名(人声、曲名……)按界面语言说;插件自己的参数用插件给的名字(表单里用表单上的名字)。
       label={label ?? (GENERATION_PARAMETER_LABELS[parameter.key] ? t(GENERATION_PARAMETER_LABELS[parameter.key]) : parameter.label)}
-      title={toPlainText(parameter.description) || undefined}
+      title={
+        toPlainText(parameter.description)
+        || (GENERATION_PARAMETER_HINTS[parameter.key] ? t(GENERATION_PARAMETER_HINTS[parameter.key]) : undefined)
+      }
     >
       {parameter.modelFolder && model.plugin_instance_id && parameter.options.length > 0 ? (
         /* 选模型文件的那一格:缩略图、底模、触发词来自这个连接的模型库,选中 LoRA 能一键加触发词 */
@@ -1795,7 +1798,7 @@ export function GenerateWorkspace({
                   </ParameterField>
                 )}
                 {supportsParameter(selectedModel, "aspect_ratio") && selectedAspectRatios.length > 0 && (
-                  <ParameterField label={t("genAspectRatio")}>
+                  <ParameterField label={t("genAspectRatio")} title={t("genAspectRatioHint")}>
                     <Select value={generationConfig.aspectRatio} onValueChange={(value) => setConfigValue("aspectRatio", value)}>
                       <SelectTrigger className={PARAMETER_CONTROL_CLASS}>
                         <SelectValue />
