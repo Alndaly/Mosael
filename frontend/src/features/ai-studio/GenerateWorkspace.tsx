@@ -143,7 +143,7 @@ import {
 import { DEDICATED_BOOLEANS, requestParameters } from "@/lib/generationRequest";
 import { ModelFilePicker } from "@/components/generation/ModelFilePicker";
 import { MaskEditor } from "@/components/generation/MaskEditor";
-import { GENERATION_BOOLEAN_LABELS, GENERATION_PARAMETER_HINTS, GENERATION_PARAMETER_LABELS, generationParameterLabel } from "@/lib/generationParameterLabels";
+import { GENERATION_BOOLEAN_LABELS, GENERATION_PARAMETER_HINTS, GENERATION_PARAMETER_LABELS, generationParameterLabel, generationParameterMeta } from "@/lib/generationParameterLabels";
 import { FrameSlotField, KeyframePairField } from "@/features/ai-studio/FrameSlotField";
 import { DurationFollowsNote, TruncationHint, durationFollowsRole } from "@/features/ai-studio/durationFollows";
 import { DigitalHumanConsent } from "@/components/generation/DigitalHumanConsent";
@@ -1096,11 +1096,12 @@ export function GenerateWorkspace({
   //: 通用的那几栏(出片规格、素材、调参)和「精简表单」(作者挑的那张表)摆的是**同一些控件**:表单只是换了顺序和名字。
   //: 所以每一格只写一处,两边都叫它 —— 不为表单另抄一份尺寸、种子、参考图。
   const sizeField = (model: GenerationEngineOption, label = t("genSize")) => {
+    const meta = generationParameterMeta("size", model, t);
     const sizes = sizeOptions(model);
     if (!supportsParameter(model, "size") || sizes.length === 0) return null;
     const custom = customSizeRule(model);
     return (
-      <ParameterField key="size" label={label}>
+      <ParameterField key="size" label={label || meta.label} title={meta.description || undefined}>
         {custom ? (
           /* 推荐的几档、手填的也收(ComfyUI 的工作流) */
           <CustomSizePicker
@@ -1128,12 +1129,14 @@ export function GenerateWorkspace({
       </ParameterField>
     );
   };
-  const numImagesField = (model: GenerationEngineOption, label = generationParameterLabel("num_images", model, t)) =>
-    supportsParameter(model, "num_images") ? (
+  const numImagesField = (model: GenerationEngineOption, label = generationParameterLabel("num_images", model, t)) => {
+    const meta = generationParameterMeta("num_images", model, t);
+    return supportsParameter(model, "num_images") ? (
       // ComfyUI 的工作流「张数」是跑几遍:标签换成「跑几遍」,下面说清一遍出几张、一共几张(见 runsHint)。
       <ParameterField
         key="num_images"
-        label={label}
+        label={label || meta.label}
+        title={meta.description || undefined}
         hint={countsRuns(model)
           ? runsHint(t, model, generationParameters(model, generationConfig),
             Math.max(1, Math.min(maxImages(model), Number(generationConfig.numImages) || 1)))
@@ -1150,8 +1153,11 @@ export function GenerateWorkspace({
         />
       </ParameterField>
     ) : null;
-  const seedField = (label = t("genSeed")) => (
-    <ParameterField key="seed" label={label}>
+  };
+  const seedField = (label = t("genSeed")) => {
+    const meta = generationParameterMeta("seed", selectedModel, t);
+    return (
+    <ParameterField key="seed" label={label || meta.label} title={meta.description || undefined}>
       <Input
         className={PARAMETER_CONTROL_CLASS}
         type="number"
@@ -1161,9 +1167,12 @@ export function GenerateWorkspace({
         onChange={(event) => setConfigValue("seed", event.target.value)}
       />
     </ParameterField>
-  );
-  const negativePromptField = (label = t("genNegativePrompt")) => (
-    <ParameterField key="negative_prompt" label={label}>
+    );
+  };
+  const negativePromptField = (label = t("genNegativePrompt")) => {
+    const meta = generationParameterMeta("negative_prompt", selectedModel, t);
+    return (
+    <ParameterField key="negative_prompt" label={label || meta.label} title={meta.description || undefined}>
       <Input
         className={PARAMETER_CONTROL_CLASS}
         aria-label={label}
@@ -1171,18 +1180,16 @@ export function GenerateWorkspace({
         onChange={(event) => setConfigValue("negativePrompt", event.target.value)}
       />
     </ParameterField>
-  );
+    );
+  };
   const setDeclared = (key: string, value: string) =>
     setGenerationConfig((current) => ({ ...current, declared: { ...current.declared, [key]: value } }));
   const declaredField = (model: GenerationEngineOption, parameter: DeclaredParameter, label?: string) => (
     <ParameterField
       key={parameter.key}
-      // 宿主认得的参数名(人声、曲名……)按界面语言说;插件自己的参数用插件给的名字(表单里用表单上的名字)。
-      label={label ?? (GENERATION_PARAMETER_LABELS[parameter.key] ? t(GENERATION_PARAMETER_LABELS[parameter.key]) : parameter.label)}
-      title={
-        toPlainText(parameter.description)
-        || (GENERATION_PARAMETER_HINTS[parameter.key] ? t(GENERATION_PARAMETER_HINTS[parameter.key]) : undefined)
-      }
+      // 标签 / 说明统一从字段模型取；插件 schema 有 description 时不会走宿主提示表。
+      label={label ?? generationParameterMeta(parameter.key, model, t).label}
+      title={generationParameterMeta(parameter.key, model, t).description || undefined}
     >
       {parameter.modelFolder && model.plugin_instance_id && parameter.options.length > 0 ? (
         /* 选模型文件的那一格:缩略图、底模、触发词来自这个连接的模型库,选中 LoRA 能一键加触发词 */
@@ -1769,8 +1776,10 @@ export function GenerateWorkspace({
                     参数描述符说了话而界面没听。 */}
                 {sizeField(selectedModel)}
                 {numImagesField(selectedModel)}
-                {supportsParameter(selectedModel, "resolution") && selectedResolutions.length > 0 && (
-                  <ParameterField label={t("genResolution")}>
+                {supportsParameter(selectedModel, "resolution") && selectedResolutions.length > 0 && (() => {
+                  const meta = generationParameterMeta("resolution", selectedModel, t);
+                  return (
+                  <ParameterField label={meta.label} title={meta.description || undefined}>
                     <Select
                       value={generationConfig.resolution}
                       onValueChange={(value) => {
@@ -1796,9 +1805,12 @@ export function GenerateWorkspace({
                       </SelectContent>
                     </Select>
                   </ParameterField>
-                )}
-                {supportsParameter(selectedModel, "aspect_ratio") && selectedAspectRatios.length > 0 && (
-                  <ParameterField label={t("genAspectRatio")} title={t("genAspectRatioHint")}>
+                  );
+                })()}
+                {supportsParameter(selectedModel, "aspect_ratio") && selectedAspectRatios.length > 0 && (() => {
+                  const meta = generationParameterMeta("aspect_ratio", selectedModel, t);
+                  return (
+                  <ParameterField label={meta.label} title={meta.description || undefined}>
                     <Select value={generationConfig.aspectRatio} onValueChange={(value) => setConfigValue("aspectRatio", value)}>
                       <SelectTrigger className={PARAMETER_CONTROL_CLASS}>
                         <SelectValue />
@@ -1812,7 +1824,8 @@ export function GenerateWorkspace({
                       </SelectContent>
                     </Select>
                   </ParameterField>
-                )}
+                  );
+                })()}
                 {supportsParameter(selectedModel, "duration_seconds") && (
                   <ParameterField
                     label={t("genDuration")}

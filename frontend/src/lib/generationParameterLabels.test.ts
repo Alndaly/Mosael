@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { GenerationOption } from "@/api/client";
-import { generationParameterLabel } from "@/lib/generationParameterLabels";
+import { generationParameterLabel, generationParameterMeta } from "@/lib/generationParameterLabels";
 
 const t = (key: string) => key;
 const model = (capabilities: Record<string, unknown>) => ({ capabilities }) as unknown as GenerationOption;
@@ -22,5 +22,11 @@ describe("张数这一格的名字", () => {
 
   it("ResolutionSelector 的 megapixels 有给人看的名字", () => {
     expect(generationParameterLabel("megapixels", null, t)).toBe("genMegapixels");
+  });
+
+  it("字段模型同时给出可选说明，且只给必要字段", () => {
+    expect(generationParameterMeta("megapixels", null, t)).toEqual({ label: "genMegapixels", description: "genMegapixelsHint" });
+    expect(generationParameterMeta("aspect_ratio", null, t)).toEqual({ label: "wfGenAspectRatio", description: "genAspectRatioHint" });
+    expect(generationParameterMeta("seed", null, t)).toEqual({ label: "wfGenSeed", description: "" });
   });
 });

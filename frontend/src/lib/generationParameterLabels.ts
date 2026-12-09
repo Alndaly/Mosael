@@ -68,6 +68,31 @@ const HOST_PARAMETER_LABELS: Record<string, MessageKey> = {
  * 都说不出来回空串,由调用方决定退回什么(键名本身)。`model` 可以是 null:模型清单还没到、或节点还没选模型时,
  * 宿主认得的那几个照样有名字。
  */
+
+/** 一个生成参数的展示模型：标签、可选说明都由这里给；调用点不再各自拼。 */
+export type GenerationParameterMeta = {
+  label: string;
+  /** 只有需要解释的字段才有；空串表示不挂 tooltip。 */
+  description: string;
+};
+
+/**
+ * 参数字段模型。模型自己声明的参数优先用插件 schema 的 title / description；宿主字段
+ * (画幅、像素量、尺寸、种子……)用同一张宿主词汇表。不要把某个供应商的特例写回调用点。
+ */
+export function generationParameterMeta(
+  key: string,
+  model: GenerationOption | null,
+  t: (key: MessageKey) => string,
+): GenerationParameterMeta {
+  const declared = declaredParameters(model).find((parameter) => parameter.key === key);
+  const hint = GENERATION_PARAMETER_HINTS[key];
+  return {
+    label: generationParameterLabel(key, model, t) || declared?.label || key,
+    description: declared?.description || (hint ? t(hint) : ""),
+  };
+}
+
 export function generationParameterLabel(
   key: string,
   model: GenerationOption | null,
