@@ -21,6 +21,7 @@ from app.ai.providers.adapters.shared.polling import poll_until_ready
 from app.ai.providers.contracts.generation import (
     FIRST_FRAME,
     LAST_FRAME,
+    MASK,
     REFERENCE_IMAGE,
     ROLE_URL_PARAMETERS,
     GenerationAdapter,
@@ -114,7 +115,8 @@ class MosaelCloudJobAdapter(GenerationAdapter):
         raise GenerationAdapterError("providerErr_uploadRejected", vendor=self.vendor_id, detail=ticket.text[:300])
 
     def _input(self, request: GenerationRequest, client: RetryingClient) -> dict[str, Any]:
-        data: dict[str, Any] = {"prompt": request.prompt}
+        #: 无提示词的工作流（放大、抠图）不伪造一个空串；Cloud 的 `prompt: none` 会拒绝它。
+        data: dict[str, Any] = {"prompt": request.prompt} if request.prompt else {}
         if request.negative_prompt:
             data["negative_prompt"] = request.negative_prompt
         #: **Cloud 模型的参数面由 Cloud 自己声明**(ADR 0116),桌面端已经按那份声明
@@ -125,7 +127,7 @@ class MosaelCloudJobAdapter(GenerationAdapter):
                 data[key] = value
         if self.media_kind == "image":
             data["n"] = int(request.parameters.get("num_images", 1))
-        roles = (FIRST_FRAME, LAST_FRAME, REFERENCE_IMAGE)
+        roles = (FIRST_FRAME, LAST_FRAME, REFERENCE_IMAGE, MASK)
         for role in roles:
             values = list(request.sources_for(role))
             if not values:

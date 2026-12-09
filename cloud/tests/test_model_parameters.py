@@ -143,6 +143,7 @@ def test_the_catalog_carries_what_the_workflow_accepts(tmp_path):
     row = next(one for one in listed.json()["data"] if one["id"] == "krea2-image")
     assert row["parameters"] == {
         "modes": ["text-to-image"],
+        "prompt": "required",
         "parameter_keys": ["num_images", "aspect_ratio", "megapixels"],
         "max_num_images": 4,
         "aspect_ratios": ["9:16", "16:9"],
@@ -188,3 +189,57 @@ def test_resolution_selector_megapixels_is_a_first_class_parameter():
     parameters.check_input(descriptor, {"prompt": "a cat", "megapixels": 2})
     with pytest.raises(CloudError):
         parameters.check_input(descriptor, {"prompt": "a cat", "megapixels": 4})
+
+
+def test_no_prompt_workflow_says_none_and_accepts_one_source():
+    from cloud.generation.comfyui_bindings import parse
+    from cloud.generation.validation import normalize_job_input
+
+    bindings = parse({
+        "reference_images": {"paths": ["1.inputs.image"], "required": True},
+    })
+    descriptor = bindings.descriptor("image")
+    assert descriptor["prompt"] == "none"
+    assert descriptor["modes"] == ["image-to-image"]
+    assert descriptor["source_limits"] == {"reference_image": 1}
+    assert descriptor["requires_source"] == [["reference_image"]]
+    data = normalize_job_input({"reference_images": ["https://example.com/source.png"]})
+    parameters.check_input(descriptor, data)
+
+
+def test_mask_and_multi_reference_and_seed_are_declared():
+    from cloud.generation.comfyui_bindings import parse
+    from cloud.generation.validation import normalize_job_input
+
+    bindings = parse({
+        "prompt": {"path": "5.inputs.text", "required": True},
+        "reference_images": {"paths": ["20.inputs.image", "21.inputs.image"], "required": True},
+        "mask": {"path": "22.inputs.image", "required": True},
+        "seed": {"paths": ["7.inputs.seed", "8.inputs.seed"], "min": 0, "max": 2147483647},
+    })
+    descriptor = bindings.descriptor("image")
+    assert descriptor["prompt"] == "required"
+    assert descriptor["modes"] == ["image-to-image"]
+    assert descriptor["source_limits"] == {"reference_image": 2, "mask": 1}
+    assert descriptor["requires_source"] == [["reference_image"], ["mask"]]
+    assert descriptor["parameter_schema"]["seed"] == {"type": "integer", "minimum": 0, "maximum": 2147483647}
+    data = normalize_job_input({
+        "prompt": "change the selected area",
+        "reference_images": ["https://example.com/a.png", "https://example.com/b.png"],
+        "mask": "https://example.com/mask.png",
+        "seed": 42,
+    })
+    parameters.check_input(descriptor, data)
+
+
+def test_prompt_mode_is_enforced_by_the_parameter_surface():
+    from cloud.generation.comfyui_bindings import parse
+    from cloud.generation.validation import normalize_job_input
+
+    required = parse({"prompt": "5.inputs.text", "reference_images": {"paths": ["1.inputs.image"], "required": True}})
+    with pytest.raises(CloudError, match="prompt"):
+        parameters.check_input(required.descriptor("image"), normalize_job_input({"reference_images": ["https://a/1.png"]}))
+
+    none = parse({"reference_images": {"paths": ["1.inputs.image"], "required": True}})
+    with pytest.raises(CloudError, match="prompt"):
+        parameters.check_input(none.descriptor("image"), {"prompt": "not accepted"})

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 #: 写的是图片:适配器先把 URL / data URI 传进 ComfyUI,再把返回的文件名写进这一格。
-IMAGE_KEYS = frozenset({"first_frame", "last_frame", "image"})
+IMAGE_KEYS = frozenset({"first_frame", "last_frame", "image", "mask"})
 REFERENCE_IMAGES = "reference_images"
 #: 能带取值约束的键,和各自允许的约束。其余键只收字符串路径。
 _CONSTRAINTS: dict[str, frozenset[str]] = {
@@ -29,11 +29,16 @@ _CONSTRAINTS: dict[str, frozenset[str]] = {
     "aspect_ratio": frozenset({"choices", "default"}),
     #: ResolutionSelector 的像素量（百万像素）。这是「尺寸」链路里真正决定输出大小的数值，和画幅比例分开。
     "megapixels": frozenset({"choices", "default", "min", "max"}),
+    "seed": frozenset({"min", "max", "default"}),
 }
 #: 素材角色(描述符里的名字)。参考图在任务输入里叫 `reference_images`,在描述符里叫 `reference_image`。
-_SOURCE_ROLES = {REFERENCE_IMAGES: "reference_image", "first_frame": "first_frame", "last_frame": "last_frame"}
-#: 不进描述符的:提示词必有;种子由 Cloud 每次随机,桌面端不发。
-_UNDECLARED = frozenset({"prompt", "seed"})
+_SOURCE_ROLES = {
+    REFERENCE_IMAGES: "reference_image",
+    "first_frame": "first_frame",
+    "last_frame": "last_frame",
+    "mask": "mask",
+}
+
 
 
 class BindingError(ValueError):
@@ -87,8 +92,9 @@ class Bindings:
         described: dict[str, object] = {}
         limits: dict[str, int] = {}
         required: list[list[str]] = []
+        prompt = self.items.get("prompt")
         for key, binding in self.items.items():
-            if key in _UNDECLARED:
+            if key == "prompt":
                 continue
             if key in _SOURCE_ROLES:
                 role = _SOURCE_ROLES[key]
@@ -125,7 +131,19 @@ class Bindings:
                 if binding.default is not None:
                     spec["default"] = _number(binding.default) if _is_number(binding.default) else binding.default
                 described.setdefault("parameter_schema", {})[key] = spec
-        descriptor: dict[str, object] = {"modes": _modes(kind, limits, required), "parameter_keys": keys, **described}
+            elif key == "seed":
+                spec = {"type": "integer"}
+                if binding.minimum is not None:
+                    spec["minimum"] = binding.minimum
+                if binding.maximum is not None:
+                    spec["maximum"] = binding.maximum
+                if binding.default is not None:
+                    spec["default"] = binding.default
+                described.setdefault("parameter_schema", {})[key] = spec
+        prompt_mode = "none" if prompt is None else ("required" if prompt.required else "optional")
+        descriptor: dict[str, object] = {
+            "modes": _modes(kind, limits, required), "parameter_keys": keys, "prompt": prompt_mode, **described,
+        }
         if limits:
             descriptor["source_limits"] = limits
         if required:
@@ -154,6 +172,8 @@ def _number(value: object) -> int | float:
 
 def _modes(kind: str, limits: Mapping[str, int], required: list[list[str]]) -> list[str]:
     if kind == "image":
+        if "mask" in limits:
+            return ["image-to-image"]
         if "reference_image" not in limits:
             return ["text-to-image"]
         return ["image-to-image"] if ["reference_image"] in required else ["text-to-image", "image-to-image"]
@@ -171,8 +191,6 @@ def parse(raw: object) -> Bindings:
     """
     if not isinstance(raw, Mapping):
         raise BindingError("bindings 必须是对象")
-    if not isinstance(raw.get("prompt"), str):
-        raise BindingError("必须声明 prompt 绑定")
     if "reference_image" in raw and "reference_images" in raw:
         raise BindingError("reference_image 与 reference_images 只能写一个")
     items: dict[str, Binding] = {}
@@ -186,6 +204,45 @@ def parse(raw: object) -> Bindings:
 
 
 def _binding(key: str, raw: object) -> Binding:
+    if key == "prompt":
+        if isinstance(raw, str):
+            return Binding(key=key, paths=(_path(key, raw),), required=True)
+        if not isinstance(raw, Mapping):
+            raise BindingError("prompt 绑定必须是路径或对象")
+        extra = set(raw) - {"path", "required"}
+        if extra:
+            raise BindingError(f"prompt 绑定不认识 {', '.join(sorted(extra))}")
+        required = raw.get("required", True)
+        if not isinstance(required, bool):
+            raise BindingError("prompt 的 required 必须是布尔值")
+        return Binding(key=key, paths=(_path(key, raw.get("path")),), required=required)
+    if key == "mask" and isinstance(raw, Mapping):
+        extra = set(raw) - {"path", "required"}
+        if extra:
+            raise BindingError(f"mask 绑定不认识 {', '.join(sorted(extra))}")
+        required = raw.get("required", False)
+        if not isinstance(required, bool):
+            raise BindingError("mask 的 required 必须是布尔值")
+        return Binding(key=key, paths=(_path(key, raw.get("path")),), required=required)
+    if key == "seed" and isinstance(raw, Mapping) and "paths" in raw:
+        allowed = {"paths", "min", "max", "default"}
+        extra = set(raw) - allowed
+        if extra:
+            raise BindingError(f"seed 绑定不认识 {', '.join(sorted(extra))}")
+        paths = raw.get("paths")
+        if not isinstance(paths, list) or not paths:
+            raise BindingError("seed 的 paths 必须是非空路径数组")
+        minimum = _integer(key, "min", raw.get("min"), floor=0)
+        maximum = _integer(key, "max", raw.get("max"), floor=0)
+        if minimum is not None and maximum is not None and minimum > maximum:
+            raise BindingError("seed 的 min 大于 max")
+        default = raw.get("default")
+        if default is not None:
+            default = _integer(key, "default", default, floor=0)
+            if (minimum is not None and default < minimum) or (maximum is not None and default > maximum):
+                raise BindingError("seed 的 default 不在区间里")
+        return Binding(key=key, paths=tuple(_path(key, one) for one in paths), minimum=minimum,
+                       maximum=maximum, default=default)
     if isinstance(raw, str):
         if key == REFERENCE_IMAGES:
             raise BindingError("reference_images 绑定必须写 paths")
@@ -212,8 +269,9 @@ def _binding(key: str, raw: object) -> Binding:
     if extra:
         raise BindingError(f"`{key}` 绑定不认识 {', '.join(sorted(extra))}")
     path = _path(key, raw.get("path"))
-    minimum = _positive(key, "min", raw.get("min"))
-    maximum = _positive(key, "max", raw.get("max"))
+    floor = 0 if key == "seed" else 1
+    minimum = _integer(key, "min", raw.get("min"), floor=floor)
+    maximum = _integer(key, "max", raw.get("max"), floor=floor)
     if minimum is not None and maximum is not None and minimum > maximum:
         raise BindingError(f"`{key}` 的 min 大于 max")
     choices = raw.get("choices", {})
@@ -226,7 +284,7 @@ def _binding(key: str, raw: object) -> Binding:
         if choices and default not in choices:
             raise BindingError(f"`{key}` 的 default 不在 choices 里")
         if minimum is not None or maximum is not None:
-            number = _positive(key, "default", default)
+            number = _integer(key, "default", default, floor=floor)
             if (minimum is not None and number < minimum) or (maximum is not None and number > maximum):
                 raise BindingError(f"`{key}` 的 default 不在区间里")
     return Binding(key=key, paths=(path,), minimum=minimum, maximum=maximum, choices=dict(choices), default=default)
@@ -241,11 +299,11 @@ def _path(key: str, value: object) -> str:
     return value
 
 
-def _positive(key: str, name: str, value: object) -> int | None:
+def _integer(key: str, name: str, value: object, *, floor: int = 1) -> int | None:
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise BindingError(f"`{key}` 的 {name} 必须是正整数")
+    if isinstance(value, bool) or not isinstance(value, int) or value < floor:
+        raise BindingError(f"`{key}` 的 {name} 必须是不小于 {floor} 的整数")
     return value
 
 

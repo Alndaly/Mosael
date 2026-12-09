@@ -635,7 +635,7 @@ def test_admin_previews_a_workflow_with_the_same_check_as_saving(client):
                      json={"name": "txt2img", "workflow": {"prompt": graph, "bindings": {"prompt": "6.inputs.text"}}})
     assert ok.status_code == 200, ok.text
     assert ok.json()["preview"] == {"kind": "image", "node_count": 2, "output": "SaveImage",
-                                    "parameters": {"modes": ["text-to-image"], "parameter_keys": []}}
+                                    "parameters": {"modes": ["text-to-image"], "parameter_keys": [], "prompt": "required"}}
 
     bad = client.post(api("/admin/providers/workflow-preview"),
                       json={"name": "txt2img", "workflow": {"prompt": graph, "bindings": {"prompt": "6.inputs.nope"}}})

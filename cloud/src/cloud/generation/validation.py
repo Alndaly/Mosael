@@ -16,6 +16,7 @@ MAX_NEGATIVE_CHARS = 20_000
 MAX_IMAGES = 8
 MAX_DURATION_SECONDS = 60
 MAX_MEGAPIXELS = 8
+MAX_SEED = 2_147_483_647
 MAX_URL_CHARS = 2_048
 MAX_REFERENCE_IMAGES = 8
 
@@ -30,11 +31,12 @@ _STRING_KEYS = {
     "aspect_ratio": 64,
 }
 _INT_KEYS = {"n", "num_images", "duration_seconds"}
+_SEED_KEYS = {"seed"}
 #: ResolutionSelector 的像素量是正数(0.4 / 0.6 / 1.5 都合法),不能按整数校验。
 _NUMBER_KEYS = {"megapixels"}
-_URL_KEYS = {"first_frame", "last_frame", "image", "reference_image"}
+_URL_KEYS = {"first_frame", "last_frame", "image", "reference_image", "mask"}
 _BOOL_KEYS = {"generate_audio"}
-_KEYS = set(_STRING_KEYS) | _INT_KEYS | _NUMBER_KEYS | _URL_KEYS | _BOOL_KEYS | {"reference_images"}
+_KEYS = set(_STRING_KEYS) | _INT_KEYS | _SEED_KEYS | _NUMBER_KEYS | _URL_KEYS | _BOOL_KEYS | {"reference_images"}
 
 
 def _bad(field: str) -> CloudError:
@@ -77,12 +79,10 @@ def normalize_job_input(raw: Mapping[str, object] | None) -> dict[str, object]:
             raise _bad(key)
         text = value.strip()
         if key == "prompt" and not text:
-            raise _bad(key)
+            continue
         if len(text) > _STRING_KEYS[key]:
             raise _bad(key)
         data[key] = text
-    if "prompt" not in data:
-        raise _bad("prompt")
     for key in _URL_KEYS:
         if key in raw:
             data[key] = _url(raw[key], key)
@@ -91,6 +91,9 @@ def normalize_job_input(raw: Mapping[str, object] | None) -> dict[str, object]:
             continue
         maximum = MAX_IMAGES if key in {"n", "num_images"} else MAX_DURATION_SECONDS
         data[key] = _int(raw[key], key, minimum=1, maximum=maximum)
+    for key in _SEED_KEYS:
+        if key in raw:
+            data[key] = _int(raw[key], key, minimum=0, maximum=MAX_SEED)
     for key in _NUMBER_KEYS:
         if key not in raw:
             continue

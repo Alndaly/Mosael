@@ -82,11 +82,13 @@ def test_submit_binds_graph_without_mutating_config_and_authenticates():
     assert ADAPTER.name == "comfyui"
 
 
-def test_submit_omits_empty_authorization_and_requires_prompt_binding():
+def test_submit_omits_empty_authorization_and_allows_a_promptless_workflow():
     requests: list[httpx2.Request] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         requests.append(request)
+        if request.url.path.endswith("/upload/image"):
+            return httpx2.Response(200, json={"name": "source.png"})
         return httpx2.Response(200, json={"prompt_id": "p"})
 
     adapter = ComfyUIAdapter(transport=httpx2.MockTransport(handler))
@@ -94,10 +96,15 @@ def test_submit_omits_empty_authorization_and_requires_prompt_binding():
     assert submitted.status == "pending"
     assert "authorization" not in requests[0].headers
 
-    missing = adapter.submit(_context(config=_config(prompt_binding=None)))
-    assert missing.status == "failed"
-    assert missing.error_code == "comfyui_binding_invalid"
-    assert len(requests) == 1
+    no_prompt = _config(prompt_binding=None)
+    no_prompt["workflows"]["portrait"]["prompt"]["10"]["inputs"]["image"] = "source.png"
+    no_prompt["workflows"]["portrait"]["bindings"]["reference_images"] = {
+        "paths": ["10.inputs.image"], "required": True,
+    }
+    accepted = adapter.submit(_context(input={"reference_images": ["data:image/png;base64,QQ=="]},
+                                       config=no_prompt))
+    assert accepted.status == "pending", accepted.error_detail
+    assert len(requests) == 3
 
 
 def test_submit_generates_a_seed_when_the_workflow_declares_one():
@@ -236,6 +243,7 @@ def test_parameters_come_from_the_same_bindings_the_graph_is_written_with():
     described = adapter.parameters("image", "portrait", _config())
     assert described == {
         "modes": ["text-to-image", "image-to-image"],
+        "prompt": "required",
         "parameter_keys": ["num_images", "aspect_ratio", "first_frame", "reference_image"],
         "source_limits": {"first_frame": 1, "reference_image": 2},
     }
@@ -505,3 +513,50 @@ def test_poll_reports_comfyui_queue_position_before_history_exists():
     result = ComfyUIAdapter(transport=httpx2.MockTransport(handler)).poll(_context(), "prompt-1")
     assert result.status == "running"
     assert (result.queue_state, result.queue_position, result.queue_length) == ("pending", 2, 2)
+
+
+def test_submit_uploads_a_mask_and_writes_seed_to_every_bound_sampler():
+    graphs: list[dict] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/upload/image"):
+            return httpx2.Response(200, json={"name": "uploaded.png"})
+        graphs.append(json.loads(request.read())["prompt"])
+        return httpx2.Response(200, json={"prompt_id": "mask-job"})
+
+    config = {
+        "workflows": {
+            "inpaint": {
+                "prompt": {
+                    "6": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}},
+                    "7": {"class_type": "KSampler", "inputs": {"seed": 0}},
+                    "8": {"class_type": "KSampler", "inputs": {"seed": 0}},
+                    "10": {"class_type": "LoadImage", "inputs": {"image": "source.png"}},
+                    "11": {"class_type": "LoadImage", "inputs": {"image": "mask.png"}},
+                },
+                "bindings": {
+                    "prompt": "6.inputs.text",
+                    "reference_images": {"paths": ["10.inputs.image"], "required": True},
+                    "mask": {"path": "11.inputs.image", "required": True},
+                    "seed": {"paths": ["7.inputs.seed", "8.inputs.seed"], "min": 0, "max": 2147483647},
+                },
+            }
+        }
+    }
+    context = _context(
+        input={
+            "prompt": "replace the center",
+            "reference_images": ["data:image/png;base64,QQ=="],
+            "mask": "data:image/png;base64,QQ==",
+            "seed": 42,
+        },
+        config=config,
+        upstream_model="inpaint",
+    )
+    result = ComfyUIAdapter(transport=httpx2.MockTransport(handler)).submit(context)
+
+    assert result.status == "pending", result.error_detail
+    assert graphs[0]["10"]["inputs"]["image"] == "uploaded.png"
+    assert graphs[0]["11"]["inputs"]["image"] == "uploaded.png"
+    assert graphs[0]["7"]["inputs"]["seed"] == 42
+    assert graphs[0]["8"]["inputs"]["seed"] == 42

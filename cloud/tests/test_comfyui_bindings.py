@@ -19,7 +19,7 @@ GRAPH = {
 @pytest.mark.parametrize(
     "bindings",
     [
-        {"n": "9.inputs.batch_size"},  # 没有 prompt
+        {"prompt": "5.inputs.text", "seed": {"paths": []}},  # seed 不能没有路径
         {"prompt": "5.inputs.text", "reference_images": ["22.inputs.image"]},  # 旧的裸数组写法
         {"prompt": "5.inputs.text", "size": {"path": "9.inputs.batch_size"}},  # 不能带约束的键
         {"prompt": "5.inputs.text", "n": {"path": "9.inputs.batch_size", "max": 0}},
@@ -53,10 +53,12 @@ def test_descriptor_declares_only_what_is_bound_with_outward_values():
     parsed.check_graph(GRAPH)
     assert parsed.descriptor("image") == {
         "modes": ["text-to-image"],
-        "parameter_keys": ["num_images", "aspect_ratio"],
+        "prompt": "required",
+        "parameter_keys": ["num_images", "aspect_ratio", "seed"],
         "max_num_images": 4,
         "aspect_ratios": ["1:1", "9:16"],
         "default_aspect_ratio": "9:16",
+        "parameter_schema": {"seed": {"type": "integer"}},
     }
 
 
@@ -85,6 +87,7 @@ def test_video_with_keyframes_and_a_duration_range():
     })
     assert parsed.descriptor("video") == {
         "modes": ["text-to-video", "image-to-video"],
+        "prompt": "required",
         "parameter_keys": ["duration_seconds", "first_frame", "last_frame"],
         "min_duration_seconds": 5,
         "max_duration_seconds": 15,

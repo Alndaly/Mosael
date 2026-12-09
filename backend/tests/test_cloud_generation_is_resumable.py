@@ -21,6 +21,7 @@ from app.ai.providers.contracts.generation import (
     GenerationAdapterError,
     GenerationRequest,
     RemoteTaskWatch,
+    SourceAsset,
     watching_remote_tasks,
 )
 
@@ -240,3 +241,23 @@ def test_mosael_cloud_forwards_declared_parameters_instead_of_dropping_them() ->
         None,  # type: ignore[arg-type]
     )
     assert image_data == {"prompt": "a cat", "megapixels": 1.5, "seed": 9, "n": 2}
+
+
+def test_mosael_cloud_omits_an_empty_prompt_and_sends_a_mask() -> None:
+    image = get_generation_adapter("mosael-cloud", "image")
+    assert image is not None
+    data = image._input(  # type: ignore[attr-defined]
+        _request(
+            prompt="",
+            sources=(
+                SourceAsset("reference_image", Path("source.png"), "https://example.test/source.png"),
+                SourceAsset("mask", Path("mask.png"), "https://example.test/mask.png"),
+            ),
+        ),
+        None,  # type: ignore[arg-type]
+    )
+    assert data == {
+        "n": 1,
+        "reference_images": ["https://example.test/source.png"],
+        "mask": "https://example.test/mask.png",
+    }

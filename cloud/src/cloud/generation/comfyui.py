@@ -279,7 +279,10 @@ class ComfyUIAdapter:
                         node_value = binding.node_value(value)
                     except BindingError as exc:
                         return _failed("comfyui_parameter_value", exc)
-                    write(graph, binding.paths[0], node_value)
+                    #: `seed` 可以同时写进多个采样器（两段式工作流要在两段都固定，才真的可复现）。
+                    #: 其余标量仍然只写绑定声明的第一个位置。
+                    for path in binding.paths if key == "seed" else binding.paths[:1]:
+                        write(graph, path, node_value)
             _name_output(graph, job)
             with httpx2.Client(transport=self._transport, timeout=60.0) as client:
                 response = client.post(

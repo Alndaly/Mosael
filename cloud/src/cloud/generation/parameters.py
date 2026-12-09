@@ -16,8 +16,9 @@ from cloud.generation import adapters
 
 #: 任务输入的键 → 描述符里的名字。素材在输入里是 URL,在描述符里是角色。
 _DESCRIBED_AS = {"n": "num_images", "reference_images": "reference_image"}
-#: 每个任务都有的,不在描述符里声明。
+#: 提示词是单独的语义格,不在参数键里逐项核对。
 _ALWAYS = frozenset({"prompt"})
+_PROMPT_MODES = frozenset({"required", "optional", "none"})
 
 
 def of_model(kind: str, routes: Iterable[RoutedChannel]) -> dict[str, object] | None:
@@ -37,6 +38,14 @@ def of_model(kind: str, routes: Iterable[RoutedChannel]) -> dict[str, object] | 
 def check_input(descriptor: Mapping[str, object], data: Mapping[str, object]) -> None:
     """按参数面核对一份(已过 `validation.normalize_job_input` 的)输入。没声明的键、越界的值都拒,带 `field`。"""
     keys = set(_strings(descriptor.get("parameter_keys")))
+    prompt_mode = str(descriptor.get("prompt") or "required")
+    if prompt_mode not in _PROMPT_MODES:
+        prompt_mode = "required"
+    has_prompt = bool(str(data.get("prompt") or "").strip())
+    if prompt_mode == "required" and not has_prompt:
+        raise _refused("parameter_value_invalid", "prompt")
+    if prompt_mode == "none" and has_prompt:
+        raise _refused("parameter_not_supported", "prompt")
     for key, value in data.items():
         if key in _ALWAYS:
             continue
@@ -70,6 +79,11 @@ def _allowed(descriptor: Mapping[str, object], name: str, value: object) -> bool
             return True
         if isinstance(schema.get("enum"), list):
             return value in schema["enum"]
+        return _within_number(value, schema.get("minimum"), schema.get("maximum"))
+    if name == "seed":
+        schema = (descriptor.get("parameter_schema") or {}).get("seed")
+        if not isinstance(schema, Mapping):
+            return True
         return _within_number(value, schema.get("minimum"), schema.get("maximum"))
     limits = descriptor.get("source_limits")
     if isinstance(limits, Mapping) and name in limits:
