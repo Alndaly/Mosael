@@ -1,5 +1,19 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.17.1": {
+    zh: [
+      "**像素量真的生效了。** Cloud 接受 `megapixels` 数值；Krea2 / Zimage 去掉隐藏的 1.5× 二段，选 1024 就出 1024，不再被 400 拒绝或悄悄放大。",
+      "**H3 长片更好用。** 5090 的 H3 首段 / 续写加入注意力开关和 int8 VAE，像素量开放 0.25–1MP；续写提示词补上当前镜头，后续段落不再和首段脱节。",
+      "**FLUX3 走正确采样。** 蒸馏版改为 16 步、CFG 1，并清掉跑不通的旧 SDXL / FLUX 入口。",
+      "**管理台模型占比按积分聚合。** 概览里的模型占比图按实际扣费统计，成本口径不再和调用次数混在一起。",
+    ],
+    en: [
+      "**Megapixels actually take effect.** Cloud accepts the numeric `megapixels` value; Krea2 / Zimage drop the hidden 1.5x second pass, so 1024 means 1024 instead of a 400 or a silent upscale.",
+      "**Better H3 long takes.** The 5090 H3 open / continue workflows gain an attention toggle and int8 VAE, megapixels open from 0.25 to 1MP, and the continue prompt carries the current shot description.",
+      "**FLUX3 samples correctly.** The distilled profile now uses 16 steps and CFG 1, and dead SDXL / FLUX entries are removed.",
+      "**Admin model share is aggregated by credits.** The overview chart now reflects actual charges instead of mixing in call counts.",
+    ],
+  },
   "v2.17.0": {
     zh: [
       "**账号可以分组运营了。** 管理台新增用户组：一个账号可以属于多个组，账号编辑弹窗也能直接维护所属组。",
