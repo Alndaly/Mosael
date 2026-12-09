@@ -1,0 +1,40 @@
+# P0 ComfyUI 工作流验证(多参考 / 蒙版 / 放大 / seed)
+
+- 代码提交：`71c9cfe09d`
+- 生产 Cloud：`71c9cfe09d` 容器
+- 生产 ComfyUI：5090(`100.118.157.110:8188`)与 5080(`100.95.218.71:8188`)
+
+## 工作流变更
+
+- `Qwen Image 2.1 · 图像编辑` 的工作流从 1 个参考图槽位扩到 3 个；原有模型 ID 与价格不变。
+- 新增 `Qwen Image 2.1 · 局部重绘`：原图 + 蒙版，`GrowMaskWithBlur` 羽化后经 `VAEEncodeForInpaint` 局部采样。
+- 新增 `图像放大 · 4x UltraSharp`：无提示词，输入原图经 4x-UltraSharp 输出 4 倍图。
+- 全部 ComfyUI 图像 / 视频 / 音频工作流补 `seed` 绑定；两段式图像工作流把同一个 seed 写进两个采样器。
+- Cloud 输入契约新增 `seed`、`mask`，并让模型描述符决定提示词是 required / optional / none。
+
+## 真实任务
+
+| 模型 | 任务 ID | 结果 | 用量 | 扣费 |
+| --- | --- | --- | --- | --- |
+| Qwen Image 2.1 · 局部重绘 | `b4fb104c54824885ab1286492c5a069f` | `succeeded` | `image: 1` | 4 |
+| 图像放大 · 4x UltraSharp | `8836911b093c409184df8e3dc5fb7278` | `succeeded` | `image: 1` | 1 |
+| Qwen Image 2.1 · 图像编辑(3 参考图) | `5ecae4f5f2a542eeacf378bb012e7b85` | `succeeded` | `image: 1` | 4 |
+
+产物：
+
+- 局部重绘：1024×1024，蒙版外保留原图，蒙版内生成新内容。
+- 放大：4096×4096。
+- 多参考：1024×1024，三张参考图共同参与。
+
+## 契约验证
+
+- `cloud` 全套：407 passed。
+- 桌面端 MosaelCloud 适配器：8 passed，覆盖空提示词不发送、蒙版走素材角色、seed 原样转发。
+- 生产描述符回读：
+  - 局部重绘：`prompt: required`、`source_limits: {reference_image: 1, mask: 1}`、`requires_source` 同时包含原图与蒙版、`seed` 有范围。
+  - 放大：`prompt: none`、`source_limits: {reference_image: 1}`、没有 `seed`。
+  - 图像编辑：`source_limits: {reference_image: 3}`、`seed` 有范围。
+
+## 清理
+
+验证使用的设备令牌与测试账号临时积分已清理；测试素材仍保留在测试账号的云上传目录，未进入用户可见素材库。
