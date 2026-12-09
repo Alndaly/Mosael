@@ -304,7 +304,9 @@ https://maas.qianwenaiapi.com
 
 **速度**:Qwen Image 2.1 文生图 / 编辑都加载 `Qwen-Image-2.1-viggle-turbo-4step-lora-r64` 并降到 4 步、CFG 1;
 MOSS-Image 加载 `moss_image_sft_4_steps_lora_v2` 并降到 4 步、CFG 1、euler/simple,同时关掉提示词扩写与 skip guidance;
-Z-Image 是 8 步 + 4 步放大,Krea2 是 8 步 + 4 步精修。FLUX.3 Klein 没有装到可信的加速 LoRA,保持 50 步。
+Z-Image 是 8 步 + 4 步放大,Krea2 是 8 步 + 4 步精修;FLUX.3 Klein 蒸馏权重走 16 步 / CFG 1,完整权重才保留 50 步。
+H3 文生 / 图生视频都用 `ModelAttentionBackend` 的 comfy kitchen INT8 attention,t2v 的视频 VAE 与 i2v 一样走 int8;
+默认保留 20 步质量档,turbo 8 步留给单独的快档。
 
 **每张工作流只能有一个媒体输出节点**(`SaveImage` / `SaveVideo` / `SaveAudioAdvanced` 等)。Cloud 一次任务
 回的是 `artifact_ids` 列表,桌面端会把每一项都当成结果;多一个保存节点,用户那边就多收到一个文件。后台保存时数一遍,
