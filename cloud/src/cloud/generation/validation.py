@@ -19,6 +19,7 @@ MAX_MEGAPIXELS = 8
 MAX_SEED = 2_147_483_647
 MAX_URL_CHARS = 2_048
 MAX_REFERENCE_IMAGES = 8
+MAX_REFERENCE_VIDEOS = 3
 
 _STRING_KEYS = {
     "prompt": MAX_PROMPT_CHARS,
@@ -36,7 +37,7 @@ _SEED_KEYS = {"seed"}
 _NUMBER_KEYS = {"megapixels"}
 _URL_KEYS = {"first_frame", "last_frame", "image", "reference_image", "mask"}
 _BOOL_KEYS = {"generate_audio"}
-_KEYS = set(_STRING_KEYS) | _INT_KEYS | _SEED_KEYS | _NUMBER_KEYS | _URL_KEYS | _BOOL_KEYS | {"reference_images"}
+_KEYS = set(_STRING_KEYS) | _INT_KEYS | _SEED_KEYS | _NUMBER_KEYS | _URL_KEYS | _BOOL_KEYS | {"reference_images", "reference_videos"}
 
 
 def _bad(field: str) -> CloudError:
@@ -113,11 +114,13 @@ def normalize_job_input(raw: Mapping[str, object] | None) -> dict[str, object]:
             if not isinstance(raw[key], bool):
                 raise _bad(key)
             data[key] = raw[key]
-    if "reference_images" in raw:
-        value = raw["reference_images"]
-        if not isinstance(value, list) or len(value) > MAX_REFERENCE_IMAGES:
-            raise _bad("reference_images")
-        data["reference_images"] = [_url(one, "reference_images") for one in value]
+    for key, limit in (("reference_images", MAX_REFERENCE_IMAGES), ("reference_videos", MAX_REFERENCE_VIDEOS)):
+        if key not in raw:
+            continue
+        value = raw[key]
+        if not isinstance(value, list) or len(value) > limit:
+            raise _bad(key)
+        data[key] = [_url(one, key) for one in value]
     return data
 
 

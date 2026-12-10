@@ -560,3 +560,43 @@ def test_submit_uploads_a_mask_and_writes_seed_to_every_bound_sampler():
     assert graphs[0]["11"]["inputs"]["image"] == "uploaded.png"
     assert graphs[0]["7"]["inputs"]["seed"] == 42
     assert graphs[0]["8"]["inputs"]["seed"] == 42
+
+
+def test_submit_uploads_every_reference_video_and_writes_its_filename():
+    uploaded: list[str] = []
+    graphs: list[dict] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/upload/image"):
+            uploaded.append(request.headers.get("content-type", ""))
+            return httpx2.Response(200, json={"name": "uploaded.mp4"})
+        graphs.append(json.loads(request.read())["prompt"])
+        return httpx2.Response(200, json={"prompt_id": "video-job"})
+
+    config = {
+        "workflows": {
+            "h3-reference": {
+                "prompt": {
+                    "1": {"class_type": "VHS_LoadVideo", "inputs": {"file": ""}},
+                    "2": {"class_type": "VHS_LoadVideo", "inputs": {"file": ""}},
+                    "9": {"class_type": "SaveVideo", "inputs": {}},
+                },
+                "bindings": {
+                    "prompt": "1.inputs.file",
+                    "reference_videos": {"paths": ["1.inputs.file", "2.inputs.file"], "required": True},
+                },
+            }
+        }
+    }
+    context = _context(
+        input={"prompt": "same person, new scene",
+               "reference_videos": ["data:video/mp4;base64,QQ==", "data:video/mp4;base64,Qg=="]},
+        config=config,
+        upstream_model="h3-reference",
+    )
+    result = ComfyUIAdapter(transport=httpx2.MockTransport(handler)).submit(context)
+
+    assert result.status == "pending", result.error_detail
+    assert graphs[0]["1"]["inputs"]["file"] == "uploaded.mp4"
+    assert graphs[0]["2"]["inputs"]["file"] == "uploaded.mp4"
+    assert len(uploaded) == 2

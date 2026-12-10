@@ -22,6 +22,7 @@ from typing import Any
 #: 写的是图片:适配器先把 URL / data URI 传进 ComfyUI,再把返回的文件名写进这一格。
 IMAGE_KEYS = frozenset({"first_frame", "last_frame", "image", "mask"})
 REFERENCE_IMAGES = "reference_images"
+REFERENCE_VIDEOS = "reference_videos"
 #: 能带取值约束的键,和各自允许的约束。其余键只收字符串路径。
 _CONSTRAINTS: dict[str, frozenset[str]] = {
     "n": frozenset({"max"}),
@@ -31,9 +32,10 @@ _CONSTRAINTS: dict[str, frozenset[str]] = {
     "megapixels": frozenset({"choices", "default", "min", "max"}),
     "seed": frozenset({"min", "max", "default"}),
 }
-#: 素材角色(描述符里的名字)。参考图在任务输入里叫 `reference_images`,在描述符里叫 `reference_image`。
+#: 素材角色(描述符里的名字)。参考图 / 参考视频在任务输入里是复数,在描述符里是单数角色。
 _SOURCE_ROLES = {
     REFERENCE_IMAGES: "reference_image",
+    REFERENCE_VIDEOS: "reference_video",
     "first_frame": "first_frame",
     "last_frame": "last_frame",
     "mask": "mask",
@@ -172,7 +174,7 @@ def _modes(kind: str, limits: Mapping[str, int], required: list[list[str]]) -> l
         modes: list[str] = []
         if "first_frame" in limits:
             modes.extend(["text-to-video", "image-to-video"])
-        if "reference_image" in limits:
+        if "reference_image" in limits or "reference_video" in limits:
             modes.append("reference-to-video")
         return modes or ["text-to-video"]
     return [f"text-to-{kind}"]
@@ -189,11 +191,15 @@ def parse(raw: object) -> Bindings:
         raise BindingError("bindings 必须是对象")
     if "reference_image" in raw and "reference_images" in raw:
         raise BindingError("reference_image 与 reference_images 只能写一个")
+    if "reference_video" in raw and "reference_videos" in raw:
+        raise BindingError("reference_video 与 reference_videos 只能写一个")
     items: dict[str, Binding] = {}
     for key, value in raw.items():
         name = str(key)
         if name == "reference_image":
             items["reference_images"] = _binding("reference_images", {"paths": [value]})
+        elif name == "reference_video":
+            items["reference_videos"] = _binding("reference_videos", {"paths": [value]})
         else:
             items[name] = _binding(name, value)
     return Bindings(items)
@@ -240,23 +246,23 @@ def _binding(key: str, raw: object) -> Binding:
         return Binding(key=key, paths=tuple(_path(key, one) for one in paths), minimum=minimum,
                        maximum=maximum, default=default)
     if isinstance(raw, str):
-        if key == REFERENCE_IMAGES:
-            raise BindingError("reference_images 绑定必须写 paths")
+        if key in {REFERENCE_IMAGES, REFERENCE_VIDEOS}:
+            raise BindingError(f"{key} 绑定必须写 paths")
         return Binding(key=key, paths=(_path(key, raw),))
-    if key == REFERENCE_IMAGES and isinstance(raw, list):
-        raise BindingError("reference_images 绑定要写成 {\"paths\": [...]}")
+    if key in {REFERENCE_IMAGES, REFERENCE_VIDEOS} and isinstance(raw, list):
+        raise BindingError(f"{key} 绑定要写成 {{\"paths\": [...]}}")
     if not isinstance(raw, Mapping):
         raise BindingError(f"`{key}` 绑定必须是路径或对象")
-    if key == REFERENCE_IMAGES:
+    if key in {REFERENCE_IMAGES, REFERENCE_VIDEOS}:
         paths = raw.get("paths")
         if not isinstance(paths, list) or not paths:
-            raise BindingError("reference_images 绑定的 paths 必须是非空路径数组")
+            raise BindingError(f"{key} 绑定的 paths 必须是非空路径数组")
         extra = set(raw) - {"paths", "required"}
         if extra:
-            raise BindingError(f"reference_images 绑定不认识 {', '.join(sorted(extra))}")
+            raise BindingError(f"{key} 绑定不认识 {', '.join(sorted(extra))}")
         required = raw.get("required", False)
         if not isinstance(required, bool):
-            raise BindingError("reference_images 的 required 必须是布尔值")
+            raise BindingError(f"{key} 的 required 必须是布尔值")
         return Binding(key=key, paths=tuple(_path(key, one) for one in paths), required=required)
     allowed = _CONSTRAINTS.get(key)
     if allowed is None:

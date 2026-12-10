@@ -152,6 +152,17 @@ def test_a_ui_format_export_gets_told_to_use_the_api_export():
         check_workflow("w", {"prompt": {"nodes": [], "links": []}, "bindings": {"prompt": "5.inputs.text"}})
 
 
+def test_video_with_reference_videos_is_reference_to_video():
+    parsed = parse({
+        "prompt": "5.inputs.text",
+        "reference_videos": {"paths": ["22.inputs.file", "23.inputs.file"], "required": True},
+    })
+    descriptor = parsed.descriptor("video")
+    assert descriptor["modes"] == ["reference-to-video"]
+    assert descriptor["source_limits"] == {"reference_video": 2}
+    assert descriptor["requires_source"] == [["reference_video"]]
+
+
 def test_video_with_reference_images_is_reference_to_video():
     parsed = parse({
         "prompt": "5.inputs.text",

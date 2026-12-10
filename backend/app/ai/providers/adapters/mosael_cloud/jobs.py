@@ -23,6 +23,7 @@ from app.ai.providers.contracts.generation import (
     LAST_FRAME,
     MASK,
     REFERENCE_IMAGE,
+    REFERENCE_VIDEO,
     ROLE_URL_PARAMETERS,
     GenerationAdapter,
     GenerationAdapterContext,
@@ -32,6 +33,7 @@ from app.ai.providers.contracts.generation import (
     GenerationResult,
     ReportedUsage,
     metering_from_request,
+    source_url_values,
 )
 from app.core.http_retry import RetryingClient
 from app.core.i18n import tr
@@ -127,8 +129,19 @@ class MosaelCloudJobAdapter(GenerationAdapter):
                 data[key] = value
         if self.media_kind == "image":
             data["n"] = int(request.parameters.get("num_images", 1))
-        roles = (FIRST_FRAME, LAST_FRAME, REFERENCE_IMAGE, MASK)
+        roles = (FIRST_FRAME, LAST_FRAME, REFERENCE_IMAGE, REFERENCE_VIDEO, MASK)
         for role in roles:
+            if role == REFERENCE_VIDEO:
+                urls = list(source_url_values(request.parameters, role, request.kind))
+                urls.extend(
+                    item.public_url or self._upload(client, item.path)
+                    for item in request.sources
+                    if item.role == role
+                )
+                urls = list(dict.fromkeys(one for one in urls if one))
+                if urls:
+                    data["reference_videos"] = urls
+                continue
             values = list(request.sources_for(role))
             if not values:
                 continue

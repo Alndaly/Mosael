@@ -243,3 +243,22 @@ def test_prompt_mode_is_enforced_by_the_parameter_surface():
     none = parse({"reference_images": {"paths": ["1.inputs.image"], "required": True}})
     with pytest.raises(CloudError, match="prompt"):
         parameters.check_input(none.descriptor("image"), {"prompt": "not accepted"})
+
+
+def test_reference_videos_are_declared_and_validated_as_video_sources():
+    from cloud.generation.comfyui_bindings import parse
+    from cloud.generation.validation import normalize_job_input
+
+    bindings = parse({
+        "prompt": "5.inputs.text",
+        "reference_videos": {"paths": ["20.inputs.file", "21.inputs.file"], "required": True},
+    })
+    descriptor = bindings.descriptor("video")
+    assert descriptor["modes"] == ["reference-to-video"]
+    assert descriptor["source_limits"] == {"reference_video": 2}
+    assert descriptor["requires_source"] == [["reference_video"]]
+    data = normalize_job_input({
+        "prompt": "same person, new scene",
+        "reference_videos": ["https://example.com/a.mp4", "https://example.com/b.mp4"],
+    })
+    parameters.check_input(descriptor, data)

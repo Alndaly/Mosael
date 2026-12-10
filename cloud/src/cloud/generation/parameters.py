@@ -15,7 +15,7 @@ from cloud.errors import CloudError
 from cloud.generation import adapters
 
 #: 任务输入的键 → 描述符里的名字。素材在输入里是 URL,在描述符里是角色。
-_DESCRIBED_AS = {"n": "num_images", "reference_images": "reference_image"}
+_DESCRIBED_AS = {"n": "num_images", "reference_images": "reference_image", "reference_videos": "reference_video"}
 #: 提示词是单独的语义格,不在参数键里逐项核对。
 _ALWAYS = frozenset({"prompt"})
 _PROMPT_MODES = frozenset({"required", "optional", "none"})

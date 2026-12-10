@@ -261,3 +261,27 @@ def test_mosael_cloud_omits_an_empty_prompt_and_sends_a_mask() -> None:
         "reference_images": ["https://example.test/source.png"],
         "mask": "https://example.test/mask.png",
     }
+
+
+def test_mosael_cloud_sends_reference_videos_as_a_list() -> None:
+    video = get_generation_adapter("mosael-cloud", "video")
+    assert video is not None
+    data = video._input(  # type: ignore[attr-defined]
+        _request(
+            kind="video",
+            parameters={
+                "reference_video_url": [
+                    "https://example.test/ref-a.mp4",
+                    "https://example.test/ref-b.mp4",
+                ],
+            },
+        ),
+        None,  # type: ignore[arg-type]
+    )
+    assert data == {
+        "prompt": "a cat",
+        "reference_videos": [
+            "https://example.test/ref-a.mp4",
+            "https://example.test/ref-b.mp4",
+        ],
+    }

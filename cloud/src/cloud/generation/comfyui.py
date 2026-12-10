@@ -16,6 +16,7 @@ from cloud.generation.adapters import AdapterArtifact, AdapterConfigError, Adapt
 from cloud.generation.comfyui_bindings import (
     IMAGE_KEYS,
     REFERENCE_IMAGES,
+    REFERENCE_VIDEOS,
     BindingError,
     Bindings,
     write,
@@ -152,28 +153,28 @@ def _is_video_output(kind: str, entry: dict[str, Any]) -> bool:
     return str(entry.get("filename") or "").lower().endswith(_VIDEO_SUFFIXES)
 
 
-def _data_image(value: str) -> tuple[bytes, str, str]:
+def _data_media(value: str) -> tuple[bytes, str, str]:
     header, separator, payload = value[5:].partition(",")
     if not separator:
-        raise ValueError("invalid data image")
+        raise ValueError("invalid data media")
     parts = header.split(";")
     mime = parts[0].lower()
-    if not mime.startswith("image/"):
-        raise ValueError("data input is not an image")
+    if not mime.startswith(("image/", "video/")):
+        raise ValueError("data input is not an image or video")
     if parts[-1].lower() == "base64":
         data = base64.b64decode(payload, validate=True)
     else:
         data = unquote_to_bytes(payload)
     if not data:
-        raise ValueError("empty data image")
-    extension = mimetypes.guess_extension(mime) or ".png"
-    return data, mime, f"image{extension}"
+        raise ValueError("empty data media")
+    extension = mimetypes.guess_extension(mime) or (".png" if mime.startswith("image/") else ".mp4")
+    return data, mime, f"media{extension}"
 
 
-def _download_name(url: str, mime: str) -> str:
-    name = unquote(urlparse(url).path).rsplit("/", 1)[-1] or "image"
+def _download_name(url: str, mime: str, fallback: str) -> str:
+    name = unquote(urlparse(url).path).rsplit("/", 1)[-1] or "media"
     if "." not in name:
-        name += mimetypes.guess_extension(mime) or ".png"
+        name += mimetypes.guess_extension(mime) or fallback
     return name
 
 
@@ -194,21 +195,21 @@ class ComfyUIAdapter:
     def __init__(self, *, transport: httpx2.BaseTransport | None = None) -> None:
         self._transport = transport
 
-    def _upload_image(self, job: JobContext, value: object) -> str:
+    def _upload_media(self, job: JobContext, value: object, *, fallback: str) -> str:
         if not isinstance(value, str) or not value:
-            raise ValueError("image input must be a URL or data URI")
+            raise ValueError("media input must be a URL or data URI")
         if value.startswith("data:"):
-            data, mime, filename = _data_image(value)
+            data, mime, filename = _data_media(value)
         else:
             with httpx2.Client(transport=self._transport, timeout=300.0) as client:
                 response = client.get(value)
             if response.status_code >= 400 or not response.content:
-                raise ValueError(f"image download failed: {response.status_code}")
+                raise ValueError(f"media download failed: {response.status_code}")
             mime = response.headers.get("content-type", "").split(";")[0].strip().lower()
-            if not mime.startswith("image/"):
-                mime = mimetypes.guess_type(urlparse(value).path)[0] or "image/png"
+            if not mime.startswith(("image/", "video/")):
+                mime = mimetypes.guess_type(urlparse(value).path)[0] or "application/octet-stream"
             data = response.content
-            filename = _download_name(value, mime)
+            filename = _download_name(value, mime, fallback)
         with httpx2.Client(transport=self._transport, timeout=60.0) as client:
             uploaded = client.post(
                 f"{job.base_url.rstrip('/')}/upload/image",
@@ -217,7 +218,7 @@ class ComfyUIAdapter:
                 files={"image": (filename, data, mime)},
             )
         if uploaded.status_code >= 400:
-            raise ValueError(f"image upload failed: {uploaded.status_code} {uploaded.text[:200]}")
+            raise ValueError(f"media upload failed: {uploaded.status_code} {uploaded.text[:200]}")
         body = uploaded.json()
         if not isinstance(body, dict) or not body.get("name"):
             raise ValueError("ComfyUI upload response has no input filename")
@@ -265,15 +266,16 @@ class ComfyUIAdapter:
                     if key == "n" and value == 1:
                         continue
                     return _failed("comfyui_parameter_unbound", key)
-                if key == REFERENCE_IMAGES:
+                if key in {REFERENCE_IMAGES, REFERENCE_VIDEOS}:
                     if not isinstance(value, list):
-                        raise ValueError("reference_images input must be a list")
+                        raise ValueError(f"{key} input must be a list")
                     if len(value) > len(binding.paths):
-                        return _failed("comfyui_reference_images", "more reference images than bindings")
+                        return _failed(f"comfyui_{key}", f"more {key} than bindings")
+                    fallback = ".png" if key == REFERENCE_IMAGES else ".mp4"
                     for item, path in zip(value, binding.paths):
-                        write(graph, path, self._upload_image(job, item))
+                        write(graph, path, self._upload_media(job, item, fallback=fallback))
                 elif key in IMAGE_KEYS or key == "reference_image":
-                    write(graph, binding.paths[0], self._upload_image(job, value))
+                    write(graph, binding.paths[0], self._upload_media(job, value, fallback=".png"))
                 else:
                     try:
                         node_value = binding.node_value(value)
