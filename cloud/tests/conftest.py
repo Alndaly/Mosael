@@ -73,8 +73,13 @@ class RecordingSmsSender:
     def ensure_notice_ready(self, template_id: str | None = None) -> None:
         pass
 
-    def send_notice(self, *, phone: str, text: str, template_id: str | None = None) -> None:
-        self.sent.append({"phone": phone, "purpose": "notice", "code": text, "template_id": template_id or ""})
+    def send_notice(
+        self, *, phone: str, text: str, template_id: str | None = None, has_parameter: bool = True
+    ) -> None:
+        self.sent.append({
+            "phone": phone, "purpose": "notice", "code": text,
+            "template_id": template_id or "", "has_parameter": has_parameter,
+        })
 
     def last_code(self, phone: str, purpose: str) -> str:
         found = [item["code"] for item in self.sent if item["phone"] == phone and item["purpose"] == purpose]

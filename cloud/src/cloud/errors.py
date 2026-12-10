@@ -160,6 +160,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Choose an SMS template before sending.",
         "zh": "发送前请选择短信模板。",
     },
+    "sms_template_has_no_parameter": {
+        "en": "This SMS template has no parameters; leave the body empty.",
+        "zh": "这个短信模板没有正文参数，请不要填写正文。",
+    },
     "sms_notice_not_configured": {
         "en": "SMS notices need an approved notice template on this deployment.",
         "zh": "这台服务还没有配置已审核的短信通知模板。",

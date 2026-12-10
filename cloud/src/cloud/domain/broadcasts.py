@@ -186,6 +186,7 @@ def _broadcast_view(db: Session, item: CloudBroadcast, *, recipients: bool = Fal
         "sms_template_id": item.sms_template_id,
         "sms_template_name": item.sms_template_name,
         "sms_template_external_id": item.sms_template_external_id,
+        "sms_template_has_parameter": item.sms_template_has_parameter,
         "status": item.status,
         "audience": item.audience,
         "total": item.total,
@@ -229,12 +230,16 @@ def create_broadcast(
     sms_template_id: str | None = None,
     sms_template_name: str = "",
     sms_template_external_id: str = "",
+    sms_template_has_parameter: bool = True,
 ) -> CloudBroadcast:
     if channel not in {"email", "sms"}:
         raise CloudError(400, "broadcast_channel_invalid")
     body = body.strip()
-    if not body:
+    sms_needs_body = channel == "sms" and sms_template_has_parameter
+    if not body and (channel == "email" or sms_needs_body):
         raise CloudError(400, "broadcast_body_required")
+    if body and channel == "sms" and not sms_template_has_parameter:
+        raise CloudError(400, "sms_template_has_no_parameter")
     if len(body) > MAX_BODY:
         raise CloudError(400, "broadcast_body_too_long")
     subject = subject.strip()[:200]
@@ -285,6 +290,7 @@ def create_broadcast(
         sms_template_id=sms_template_id,
         sms_template_name=sms_template_name.strip()[:160],
         sms_template_external_id=sms_template_external_id.strip(),
+        sms_template_has_parameter=bool(sms_template_has_parameter),
         status="queued" if len(recipients) > skipped else "completed",
         audience={"user_ids": explicit, "group_ids": [str(one) for one in group_ids]},
         total=len(recipients),
@@ -382,7 +388,10 @@ def run_broadcast(
                     sms_sender.ensure_notice_ready(template_id)
                     if not user.phone:
                         raise CloudError(400, "no_phone")
-                    sms_sender.send_notice(phone=user.phone, text=item.body, template_id=template_id)
+                    sms_sender.send_notice(
+                        phone=user.phone, text=item.body, template_id=template_id,
+                        has_parameter=item.sms_template_has_parameter,
+                    )
                 row.status = "sent"
                 row.sent_at = now()
                 item.sent += 1

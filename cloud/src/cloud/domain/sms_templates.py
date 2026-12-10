@@ -42,6 +42,7 @@ def _view(template: CloudSmsTemplate) -> dict[str, object]:
         "name": template.name,
         "template_id": template.template_id,
         "note": template.note,
+        "has_parameter": template.has_parameter,
         "enabled": template.enabled,
         "created_at": template.created_at.isoformat(),
         "updated_at": template.updated_at.isoformat(),
@@ -90,7 +91,8 @@ def _duplicate(db: Session, external_id: str, *, except_id: str | None = None) -
 
 
 def create(
-    db: Session, *, name: str, external_id: str, note: str = "", enabled: bool = True
+    db: Session, *, name: str, external_id: str, note: str = "", enabled: bool = True,
+    has_parameter: bool = True,
 ) -> CloudSmsTemplate:
     cleaned_template = _template_id(external_id)
     if _duplicate(db, cleaned_template):
@@ -99,6 +101,7 @@ def create(
         name=_name(name),
         template_id=cleaned_template,
         note=note.strip()[:NOTE_MAX],
+        has_parameter=bool(has_parameter),
         enabled=bool(enabled),
         created_at=now(),
         updated_at=now(),
@@ -109,7 +112,8 @@ def create(
 
 
 def update(
-    db: Session, row_id: str, *, name: str, external_id: str, note: str, enabled: bool
+    db: Session, row_id: str, *, name: str, external_id: str, note: str, enabled: bool,
+    has_parameter: bool = True,
 ) -> CloudSmsTemplate:
     row = get(db, row_id)
     cleaned_template = _template_id(external_id)
@@ -118,6 +122,7 @@ def update(
     row.name = _name(name)
     row.template_id = cleaned_template
     row.note = note.strip()[:NOTE_MAX]
+    row.has_parameter = bool(has_parameter)
     row.enabled = bool(enabled)
     row.updated_at = now()
     db.flush()

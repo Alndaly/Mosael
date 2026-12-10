@@ -657,10 +657,11 @@ def admin_sms_template_create(
     body: SmsTemplateIn, actor: CurrentAdmin, config: CurrentConfig, db: DbSession
 ) -> dict[str, object]:
     row = sms_templates.create(
-        db, name=body.name, external_id=body.template_id, note=body.note, enabled=body.enabled
+        db, name=body.name, external_id=body.template_id, note=body.note, enabled=body.enabled,
+        has_parameter=body.has_parameter,
     )
     audit.record(db, actor=actor, action="sms_template.create", target_type="sms_template", target_id=row.id,
-                 detail={"name": row.name, "template_id": row.template_id})
+                 detail={"name": row.name, "template_id": row.template_id, "has_parameter": row.has_parameter})
     db.commit()
     return sms_templates.state(db, config)
 
@@ -670,10 +671,11 @@ def admin_sms_template_update(
     row_id: str, body: SmsTemplateIn, actor: CurrentAdmin, config: CurrentConfig, db: DbSession
 ) -> dict[str, object]:
     row = sms_templates.update(
-        db, row_id, name=body.name, external_id=body.template_id, note=body.note, enabled=body.enabled
+        db, row_id, name=body.name, external_id=body.template_id, note=body.note, enabled=body.enabled,
+        has_parameter=body.has_parameter,
     )
     audit.record(db, actor=actor, action="sms_template.update", target_type="sms_template", target_id=row.id,
-                 detail={"name": row.name, "template_id": row.template_id})
+                 detail={"name": row.name, "template_id": row.template_id, "has_parameter": row.has_parameter})
     db.commit()
     return sms_templates.state(db, config)
 
@@ -723,6 +725,7 @@ def admin_broadcast_create(body: BroadcastIn, request: Request, actor: CurrentAd
         sms_template_id=sms_template.id if sms_template else None,
         sms_template_name=sms_template.name if sms_template else "",
         sms_template_external_id=sms_template.template_id if sms_template else "",
+        sms_template_has_parameter=sms_template.has_parameter if sms_template else True,
     )
     audit.record(db, actor=actor, action="broadcast.create", target_type="broadcast", target_id=item.id,
                  detail={"channel": item.channel, "total": item.total})

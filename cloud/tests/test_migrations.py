@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 #: 迁移链的最新一条。加了迁移只改这一处。
-HEAD = "0042"
+HEAD = "0043"
 
 
 def _url(path: Path) -> str:
@@ -665,3 +665,24 @@ def test_0042_moves_the_single_notice_template_into_the_template_list(tmp_path):
         assert connection.execute(
             "SELECT COUNT(*) FROM cloud_settings WHERE key = 'sms.notice_template_id'"
         ).fetchone() == (0,)
+
+
+def test_0043_marks_existing_sms_templates_as_parameterized(tmp_path):
+    from cloud.schema import upgrade_database
+
+    path = tmp_path / "sms-template-parameter.db"
+    url = _url(path)
+    upgrade_database(url, "0042")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO cloud_sms_templates (id, name, template_id, note, enabled, created_at, updated_at) "
+            "VALUES ('t1', '旧模板', '1234567', '', 1, '2026-12-10 00:00:00', '2026-12-10 00:00:00')"
+        )
+        connection.commit()
+    upgrade_database(url, "head")
+    with sqlite3.connect(path) as connection:
+        assert connection.execute(
+            "SELECT has_parameter FROM cloud_sms_templates WHERE id = 't1'"
+        ).fetchone() == (1,)
+        broadcast_columns = {row[1] for row in connection.execute("PRAGMA table_info(cloud_broadcasts)")}
+        assert "sms_template_has_parameter" in broadcast_columns
