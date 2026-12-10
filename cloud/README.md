@@ -309,10 +309,10 @@ Z-Image 和 Krea2 都是 8 步单遍;输出直接取第一遍解码,不再偷偷
 H3 文生 / 图生视频都用 `ModelAttentionBackend` 的 comfy kitchen INT8 attention,t2v 的视频 VAE 与 i2v 一样走 int8;
 默认保留 20 步质量档,turbo 8 步留给单独的快档。
 
-**官方高清工作流**：5090 上有「图片高清化 · 2x / 4x」和「视频高清化 · 2x」。图片 2x 先把 4x UltraSharp 的输出降到 2x；
-视频 2x 先用 `ImageScaleBy 0.5` 降采样再走 4x 模型，避免 4x 全帧一次分配直接把显存打满；`ImageUpscaleWithModelBatched.per_batch`
-固定为 1。视频链保留 `GetVideoComponents` 的音频，再由 `CreateVideo` 合回；两个图片工作流和视频工作流都只收一个输入素材
-（图片走 `reference_images`，视频走 `reference_videos`），不收提示词，也不额外加保存节点。
+**官方高清工作流**：5090 上有「图片高清化 · 2x / 4x」和「视频高清化 · 1080p」。图片 2x 用 4x UltraSharp 后把输出降到 2x；
+视频走 SeedVR2 3B fp8，目标最短边 1080，`batch_size` 5，在时间维分块处理，避免整段视频帧一次性分配把 CPU/显存打满。
+视频链保留 `GetVideoComponents` 的音频，再由 `CreateVideo` 合回；三个工作流都只收一个输入素材（图片走 `reference_images`，
+视频走 `reference_videos`），不收提示词，也不额外加保存节点。
 
 **每张工作流只能有一个媒体输出节点**(`SaveImage` / `SaveVideo` / `SaveAudioAdvanced` 等)。Cloud 一次任务
 回的是 `artifact_ids` 列表,桌面端会把每一项都当成结果;多一个保存节点,用户那边就多收到一个文件。后台保存时数一遍,
