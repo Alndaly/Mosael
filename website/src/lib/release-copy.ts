@@ -1,5 +1,21 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.17.2": {
+    zh: [
+      "**H3 参考视频有独立入口了。** 新增「MiniMax H3 · 参考视频生视频」，只收参考视频，不再和参考图模型混在一起；参考图模型仍可继续用图或图+视频。",
+      "**H3 也支持参考音频。** 参考图、纯参考视频两个模型都能附加最多 3 段参考音频，素材库和直链都行。",
+      "**没给的参考槽位不会再拖垮整张图。** ComfyUI 提交前会剪掉未使用的参考图/视频/音频节点，空槽位不再让任务失败。",
+      "**短信模板和邮件署名更完整。** 管理台可以维护多份腾讯云短信模板并按次选择；发件人署名改为「Mosael 团队」，验证码邮件不再重复发送。",
+      "**随机种子退出公开表单。** 种子继续由服务端内部随机，用户表单里不再出现重复或无效的种子输入。",
+    ],
+    en: [
+      "**H3 reference video has its own entry.** A new MiniMax H3 reference-video model accepts video only, separate from the reference-image model; the image model still accepts images or image + video.",
+      "**H3 also takes reference audio.** Both H3 reference models can attach up to three audio references, from the asset library or a direct URL.",
+      "**Unused reference slots no longer break the graph.** Before submitting, ComfyUI prunes unused reference image/video/audio nodes and their links, so an empty slot does not fail the whole job.",
+      "**SMS templates and email signing are complete.** The admin console keeps multiple Tencent Cloud SMS templates and picks one per send; the sender is now “Mosael 团队” and verification emails are no longer sent twice.",
+      "**Random seed leaves the public form.** The server still randomizes it internally; users no longer see duplicate or meaningless seed inputs.",
+    ],
+  },
   "v2.17.1": {
     zh: [
       "**像素量真的生效了。** Cloud 接受 `megapixels` 数值；Krea2 / Zimage 去掉隐藏的 1.5× 二段，选 1024 就出 1024，不再被 400 拒绝或悄悄放大。",

@@ -56,7 +56,7 @@
 - `VHS_LoadVideo` 统一 `force_rate=24`、`frame_load_cap=360`，参考视频最长 15 秒；`check_workflow` 通过。
 - 生产描述符：`parameter_keys` 包含 `reference_image` 和 `reference_video`，`source_limits` 为两者各 3，`modes` 仍为 `reference-to-video`。
 - 变更前把 `cloud_upstream_providers` 备份到生产机 `/home/ubuntu/cloud_upstream_providers_before_h3_refvideo.dump`。
-- 本次未提交真实生成任务；下次验证时应同时提交仅参考图、仅参考视频、图文视频混合三组，确认产物和积分。
+- 当时未提交真实生成任务；后续已在同一文档“生产真实任务”一节补跑。
 
 ## 生产独立模型：H3 纯参考视频（2026-12-10）
 
@@ -67,3 +67,18 @@
 - 价格：`second = 12`，和 H3 参考图视频一致；预留 `second=5`。
 - 生产模型目录、参数面和参数闸已读回验证；变更前备份在 `/home/ubuntu/cloud_h3_ref_video_before.dump`。
 - 尚未提交真实生成任务；下一步应分别用纯参考视频、参考图+参考视频、三张参考图各跑一条并核对产物。
+
+## 生产真实任务：四条 H3 参考链路（2026-12-10）
+
+| 链路 | 模型 | job id | 结果 | 用量 / 扣费 | 产物 |
+| --- | --- | --- | --- | --- | --- |
+| 纯参考视频 | 纯参考视频独立模型 | `e611160ec4954b9295f30da0c11106ea` | succeeded | `second: 5` / 60 | `fc1150cc78f448dc9f4f95c6fcd51f66` |
+| 参考图 + 参考视频 | 参考图生视频模型 | `522e1d90c07a4811a1c1be0263ae0d17` | succeeded | `second: 5` / 60 | `f5f183c19b8143b58df2cbe56bcf5ed8` |
+| 纯参考图 | 参考图生视频模型 | `6b4bca3a586b4b2dab7e00f16aa7b1e2` | succeeded | `second: 5` / 60 | `69612f5dd4b245e0b4d1283b58f6ea65` |
+| 参考视频 + 参考音频 | 纯参考视频独立模型 | `f71bcf7979044878837df2e4b4ab5135` | succeeded | `second: 5` / 60 | `2d70aab579e3478d814ee5aaeaa009bc` |
+
+四条成片下载后经 `ffprobe` 核对：H.264 + AAC，640×960，24fps，5.167 秒。
+
+首次提交四条任务时全部失败：ComfyUI 执行了未使用的空 `VHS_LoadVideo` / `LoadAudio` 节点。修复（`6cb829bb6`）在提交前按实际输入数量剪掉未使用的参考媒体节点及 H3 连线，随后四条全部成功。
+
+参考音频在生产两条 H3 工作流里以 133–135 三个 `LoadAudio` 节点接入，绑定 `reference_audios` 可选；两个模型都支持。
