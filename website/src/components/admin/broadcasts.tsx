@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AdminRowsSkeleton } from "@/components/admin/skeletons";
 import { Switch } from "@/components/ui/switch";
 import { AButton, AInput, Field } from "@/components/admin/controls";
 import type { Messages } from "@/i18n/messages";
@@ -119,7 +120,7 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
           <div className="grid gap-2">
             <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{copy.broadcastGroups}</span>
             <div className="max-h-32 overflow-y-auto rounded-lg border border-border">
-              {(groups.data ?? []).map((group) => (
+              {groups.isPending ? <AdminRowsSkeleton rows={3} /> : (groups.data ?? []).map((group) => (
                 <div key={group.id} className="flex items-center gap-2 border-b border-border px-2.5 py-2 text-sm last:border-b-0 hover:bg-secondary/60">
                   <Checkbox checked={groupIds.has(group.id)} onCheckedChange={(on) => setGroupIds((current) => toggle(current, group.id, on === true))} aria-label={group.name} />
                   <span className="min-w-0 flex-1 truncate">{group.name}</span>
@@ -156,7 +157,7 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
       <div className="grid gap-2">
         <div className="flex items-center gap-2"><Megaphone className="size-4 text-muted-foreground" aria-hidden /><h3 className="m-0 text-sm font-semibold">{copy.broadcastHistory}</h3></div>
         <div className="overflow-hidden rounded-xl border border-border bg-card/60">
-          <Table>
+          {history.isPending ? <AdminRowsSkeleton rows={4} /> : <Table>
             <TableHeader><TableRow><TableHead>{copy.createdAt}</TableHead><TableHead>{copy.broadcastChannel}</TableHead><TableHead>{copy.broadcastSummary}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.broadcastTotal}</TableHead><TableHead>{copy.broadcastSent}</TableHead><TableHead>{copy.broadcastFailed}</TableHead><TableHead>{copy.broadcastSkipped}</TableHead></TableRow></TableHeader>
             <TableBody>
               {(history.data ?? []).map((item) => (
@@ -169,7 +170,7 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+          </Table>}
           {history.isSuccess && (history.data ?? []).length === 0 && <p className="m-0 px-4 py-10 text-center text-sm text-muted-foreground">{copy.noBroadcasts}</p>}
         </div>
       </div>
@@ -185,7 +186,7 @@ function BroadcastDetail({ id, copy, onClose }: { id: string; copy: Messages["ad
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-2xl">
         <DialogHeader><DialogTitle>{copy.broadcastDetail}</DialogTitle><DialogDescription>{item ? `${broadcastPreview(item).slice(0, 80)} · ${statusLabel(item.status, copy)}` : copy.loading}</DialogDescription></DialogHeader>
-        {item && <div className="grid gap-3">
+        {!item ? <AdminRowsSkeleton rows={4} /> : <div className="grid gap-3">
           <div className="grid grid-cols-4 gap-2 text-sm">
             <Stat label={copy.broadcastTotal} value={item.total} /><Stat label={copy.broadcastSent} value={item.sent} /><Stat label={copy.broadcastFailed} value={item.failed} /><Stat label={copy.broadcastSkipped} value={item.skipped} />
           </div>
@@ -281,7 +282,9 @@ function SmsTemplatesPanel({ copy, onFailure }: {
         </div>
         <AButton type="button" size="sm" variant="outline" onClick={() => setEditing("new")}>{copy.smsTemplateAdd}</AButton>
       </div>
-      {templates.length === 0 ? (
+      {state.isPending ? (
+        <AdminRowsSkeleton rows={3} />
+      ) : templates.length === 0 ? (
         <p className="m-0 rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">{copy.smsTemplateEmpty}</p>
       ) : (
         <div className="grid gap-2">

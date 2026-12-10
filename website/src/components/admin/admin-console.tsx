@@ -25,6 +25,7 @@ import { Activity, Ban, Boxes, Cable, ChevronDown, Copy, CreditCard, LayoutDashb
 import { ComfyWorkflowsEditor, configFromDrafts, draftsFromConfig } from "@/components/admin/comfyui-workflows";
 import { BroadcastsPanel, PrivateMessageDialog } from "@/components/admin/broadcasts";
 import { UserGroupsPanel } from "@/components/admin/user-groups";
+import { AdminCardsSkeleton, AdminOverviewSkeleton, AdminRowsSkeleton, AdminTableSkeleton } from "@/components/admin/skeletons";
 import { AButton, AInput, Field } from "@/components/admin/controls";
 import { reservationFromRows, rowsFromCapability, type ReservationRow } from "@/components/admin/model-reservation";
 import type { Locale } from "@/i18n/config";
@@ -369,7 +370,6 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
     analyticsQuery,
     auditQuery,
   ];
-  const loading = queries.some((query) => query.isLoading);
   const fetching = useIsFetching({ queryKey: queryKeys.admin() }) > 0;
   const queryFailure = queries.find((query) => query.error)?.error;
 
@@ -439,26 +439,26 @@ export function AdminConsole({ locale, copy, viewer }: { locale: Locale; copy: M
                     </Card>
                   ))}
                 </div>
-                {analytics && (
+                {analytics ? (
                   <div className="grid gap-3 lg:grid-cols-2">
                     <CallsChart copy={copy} locale={locale} data={analytics} />
                     <SignupsChart copy={copy} locale={locale} data={analytics} />
                     <RevenueChart copy={copy} locale={locale} data={analytics} />
                     <ModelShareChart copy={copy} data={analytics} />
                   </div>
-                )}
+                ) : analyticsQuery.isPending ? <AdminCardsSkeleton count={4} /> : null}
               </div>
-            ) : <Empty>{loading ? copy.loading : copy.noUsers}</Empty>)}
-            {tab === "users" && <UsersPanel copy={copy} locale={locale} viewerId={viewer.id} users={users} total={usersQuery.data?.total ?? 0} page={usersQueryParams.page} pageSize={usersQueryParams.pageSize} filters={usersQueryParams} onFilters={setUsersQueryParams} loading={usersQuery.isFetching} plans={plans} onChanged={() => invalidate(...adminInvalidation.user)} onFailure={notifyFailure} />}
+            ) : overviewQuery.isPending ? <AdminOverviewSkeleton /> : <Empty>{copy.noUsers}</Empty>)}
+            {tab === "users" && (usersQuery.isPending ? <AdminTableSkeleton columns={7} /> : <UsersPanel copy={copy} locale={locale} viewerId={viewer.id} users={users} total={usersQuery.data?.total ?? 0} page={usersQueryParams.page} pageSize={usersQueryParams.pageSize} filters={usersQueryParams} onFilters={setUsersQueryParams} loading={usersQuery.isFetching} plans={plans} onChanged={() => invalidate(...adminInvalidation.user)} onFailure={notifyFailure} />)}
             {tab === "groups" && <UserGroupsPanel copy={copy} locale={locale} onFailure={notifyFailure} />}
             {tab === "broadcasts" && <BroadcastsPanel copy={copy} onFailure={notifyFailure} />}
-            {tab === "models" && <ModelsPanel copy={copy} locale={locale} models={models} onChanged={() => invalidate(...adminInvalidation.model)} onFailure={notifyFailure} />}
-            {tab === "providers" && <ProvidersPanel copy={copy} locale={locale} providers={providers} onChanged={() => invalidate(...adminInvalidation.provider)} onFailure={notifyFailure} />}
-            {tab === "channels" && <ChannelsPanel copy={copy} models={models} providers={providers} channels={channels} onChanged={() => invalidate(...adminInvalidation.channel)} onFailure={notifyFailure} />}
-            {tab === "plans" && <PlansPanel copy={copy} plans={plans} onChanged={() => invalidate(...adminInvalidation.plan)} onFailure={notifyFailure} />}
-            {tab === "ip-bans" && <IpBansPanel copy={copy} bans={ipBans} onChanged={() => invalidate(...adminInvalidation.ip)} onFailure={notifyFailure} />}
-            {tab === "operations" && <OperationsPanel copy={copy} locale={locale} orders={orders} usage={usage} usageDays={usageDays} onUsageDaysChange={setUsageDays} providers={providers} models={models} />}
-            {tab === "audit" && <AuditPanel copy={copy} locale={locale} audit={audit} />}
+            {tab === "models" && (modelsQuery.isPending ? <AdminTableSkeleton columns={5} /> : <ModelsPanel copy={copy} locale={locale} models={models} onChanged={() => invalidate(...adminInvalidation.model)} onFailure={notifyFailure} />)}
+            {tab === "providers" && (providersQuery.isPending ? <AdminTableSkeleton columns={5} /> : <ProvidersPanel copy={copy} locale={locale} providers={providers} onChanged={() => invalidate(...adminInvalidation.provider)} onFailure={notifyFailure} />)}
+            {tab === "channels" && (channelsQuery.isPending || modelsQuery.isPending || providersQuery.isPending ? <AdminTableSkeleton columns={5} /> : <ChannelsPanel copy={copy} models={models} providers={providers} channels={channels} onChanged={() => invalidate(...adminInvalidation.channel)} onFailure={notifyFailure} />)}
+            {tab === "plans" && (plansQuery.isPending ? <AdminTableSkeleton columns={6} /> : <PlansPanel copy={copy} plans={plans} onChanged={() => invalidate(...adminInvalidation.plan)} onFailure={notifyFailure} />)}
+            {tab === "ip-bans" && (ipBansQuery.isPending ? <AdminTableSkeleton columns={3} /> : <IpBansPanel copy={copy} bans={ipBans} onChanged={() => invalidate(...adminInvalidation.ip)} onFailure={notifyFailure} />)}
+            {tab === "operations" && (ordersQuery.isPending || usageQuery.isPending ? <div className="grid gap-4"><AdminCardsSkeleton count={4} /><AdminTableSkeleton columns={6} /></div> : <OperationsPanel copy={copy} locale={locale} orders={orders} usage={usage} usageDays={usageDays} onUsageDaysChange={setUsageDays} providers={providers} models={models} />)}
+            {tab === "audit" && (auditQuery.isPending ? <AdminTableSkeleton columns={4} /> : <AuditPanel copy={copy} locale={locale} audit={audit} />)}
           </div>
         </div>
       </SidebarInset>
@@ -1294,7 +1294,7 @@ function PriceDialog({ copy, locale, model, onClose, onSaved, onFailure }: {
         <div className="grid gap-4">
           <div className="grid gap-2">
             {prices.isPending ? (
-              <output className="m-0 block text-sm text-muted-foreground">{copy.loading}</output>
+              <AdminRowsSkeleton rows={3} />
             ) : prices.data?.length ? (
               <Table><TableHeader><TableRow><TableHead>{copy.effectiveAt}</TableHead><TableHead>{copy.components}</TableHead><TableHead>{copy.currentChannel}</TableHead></TableRow></TableHeader>
                 <TableBody>{prices.data.map((price, index) => <TableRow key={price.effective_from}><TableCell>{new Date(price.effective_from).toLocaleString(locale === "zh" ? "zh-CN" : "en")}</TableCell><TableCell>{priceText(price.components, copy)}</TableCell><TableCell>{index === 0 ? <Badge>{copy.currentChannel}</Badge> : "—"}</TableCell></TableRow>)}</TableBody>
@@ -1505,7 +1505,7 @@ function UpstreamModelsDialog({ copy, provider, onClose, onChanged, onFailure }:
         <div className="grid gap-3">
           <AInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.searchUpstream} className="w-full" />
           {modelsQuery.isPending ? (
-            <p className="m-0 py-8 text-center text-sm text-muted-foreground">{copy.loading}</p>
+            <AdminRowsSkeleton rows={5} />
           ) : modelsQuery.isError ? (
             <p className="m-0 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{copy.error}</p>
           ) : (
@@ -2079,7 +2079,7 @@ function RecentUsageTable({ copy, locale, days, providers, models }: {
             ))}</TableBody>
           </Table>
         </div>
-        {callsQuery.isPending ? <p className="m-0 py-6 text-center text-sm text-muted-foreground">{copy.loading}</p> : rows.length === 0 && <Empty>{copy.usageNoRecent}</Empty>}
+        {callsQuery.isPending ? <AdminRowsSkeleton rows={5} /> : rows.length === 0 && <Empty>{copy.usageNoRecent}</Empty>}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
           <span className="text-xs text-muted-foreground">
             {copy.usageTotal.replace("{total}", String(data?.total ?? 0))} · {copy.usagePage.replace("{page}", String(page)).replace("{pages}", String(pages))}

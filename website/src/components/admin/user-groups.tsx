@@ -18,6 +18,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { AdminRowsSkeleton, AdminTableSkeleton } from "@/components/admin/skeletons";
 import { AButton, AInput, Field } from "@/components/admin/controls";
 import type { Locale } from "@/i18n/config";
 import type { Messages } from "@/i18n/messages";
@@ -34,6 +35,7 @@ export function UserGroupsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
   const [removing, setRemoving] = useState<AdminGroup | null>(null);
   const [managing, setManaging] = useState<AdminGroup | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: adminInvalidation.group[0] });
+  if (groups.isPending) return <AdminTableSkeleton columns={4} />;
 
   return (
     <div className="grid gap-3">
@@ -147,7 +149,7 @@ function MembersDialog({ copy, group, onClose, onSaved, onFailure }: {
         <div className="grid gap-3">
           <AInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.searchMembers} />
           <div className="max-h-[22rem] overflow-y-auto rounded-lg border border-border">
-            {(users.data?.users ?? []).map((user) => (
+            {users.isPending || detail.isPending ? <AdminRowsSkeleton rows={4} /> : (users.data?.users ?? []).map((user) => (
               <div key={user.id} className="flex items-center gap-3 border-b border-border px-3 py-2 last:border-b-0 hover:bg-secondary/60">
                 <Checkbox checked={chosen.has(user.id)} onCheckedChange={(on) => toggle(user.id, on === true)} />
                 <span className="min-w-0 flex-1"><strong className="block truncate text-sm">{user.display_name || user.handle || user.email || user.phone || user.id}</strong><span className="block truncate text-xs text-muted-foreground">{user.email || user.phone || "—"}</span></span>
