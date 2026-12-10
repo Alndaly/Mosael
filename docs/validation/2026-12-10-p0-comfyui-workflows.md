@@ -44,3 +44,16 @@
 ## 清理
 
 验证使用的设备令牌与测试账号临时积分已清理；测试素材仍保留在测试账号的云上传目录，未进入用户可见素材库。
+
+## 生产补充：H3 参考视频（71465f3dc）
+
+- 生产 Cloud 已从 `02d450104` 部署到 `71465f3dc`，`/api/cloud/v1/health` 返回 `{"status":"ok"}`。
+- `ComfyUI 5090 / video-minimax-h3-ref` 在 `MiniMaxH3ReferenceToVideo` 上新增 3 个 `VHS_LoadVideo` 节点（130–132），分别接到 `ref_videos.ref_video_0..2`。
+- 绑定新增：
+  ```json
+  "reference_videos": {"paths": ["130.inputs.video", "131.inputs.video", "132.inputs.video"], "required": false}
+  ```
+- `VHS_LoadVideo` 统一 `force_rate=24`、`frame_load_cap=360`，参考视频最长 15 秒；`check_workflow` 通过。
+- 生产描述符：`parameter_keys` 包含 `reference_image` 和 `reference_video`，`source_limits` 为两者各 3，`modes` 仍为 `reference-to-video`。
+- 变更前把 `cloud_upstream_providers` 备份到生产机 `/home/ubuntu/cloud_upstream_providers_before_h3_refvideo.dump`。
+- 本次未提交真实生成任务；下次验证时应同时提交仅参考图、仅参考视频、图文视频混合三组，确认产物和积分。
