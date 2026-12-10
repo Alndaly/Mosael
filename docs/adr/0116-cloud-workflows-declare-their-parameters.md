@@ -101,7 +101,8 @@
 | `duration_seconds` | 进 `parameter_keys`,`min_duration_seconds` / `max_duration_seconds` / `default_duration_seconds` |
 | `reference_images` | 角色 `reference_image` 进 `parameter_keys`,`source_limits.reference_image = len(paths)`;`required` 时进 `requires_source` |
 | `first_frame` / `last_frame` | 同名角色,`source_limits = 1` |
-| `prompt` / `seed` | 不进(提示词必有;种子由 Cloud 每次随机,桌面端不发) |
+| `prompt` | 不进 `parameter_keys`;描述符单独给 `prompt: required / optional / none` |
+| `seed` | 不进描述符;只留在绑定层做内部随机 |
 
 `modes` 由素材角色推:有参考图 → 加 `image-to-image`(必须给图时**只有**它);有首帧 → 加 `image-to-video`。
 **没绑定的就不声明**:官方 ComfyUI 工作流用「画幅比例 + 百万像素」定尺寸;两格都绑定后才在桌面上出现对应的两个选择。
@@ -196,7 +197,7 @@ P0 把 Cloud 从「只能文生图 / 单参考图编辑」扩到「多参考、�
   描述符因此有 `prompt: required|optional|none`，Cloud 的 `normalize_job_input` 不再全局强制非空，`check_input` 按模型描述符判。
 - **`mask` 是素材角色。** 和 `reference_images` / `first_frame` 一样参与 `source_limits`、`requires_source`、上传与描述符；
   有蒙版的工作流描述成 `image-to-image`。局部重绘模型同时要求原图与蒙版。
-- **`seed` 对外声明，并允许写多个采样器。** `seed` 从 `_UNDECLARED` 移出，描述符带整数范围；两段式工作流用
-  `{paths: [...]}` 把同一个种子写进每个采样器，否则只有第一段可复现。
+- **`seed` 只做内部随机，不进公开参数面。** 绑定仍可用 `{paths: [...]}` 把同一个内部种子写进多个采样器（两段式工作流
+  不能只固定第一段），但描述符不声明 `seed`，桌面生成表单和 Cloud 用户参数都不出现它。
 
 这三个字段都仍由工作流绑定推出，不存在模型行上的第二份配置；后台保存、目录下发、桌面表单和提交校验继续读同一份绑定。

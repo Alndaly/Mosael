@@ -207,7 +207,7 @@ def test_no_prompt_workflow_says_none_and_accepts_one_source():
     parameters.check_input(descriptor, data)
 
 
-def test_mask_and_multi_reference_and_seed_are_declared():
+def test_mask_and_multi_reference_are_declared_but_seed_stays_internal():
     from cloud.generation.comfyui_bindings import parse
     from cloud.generation.validation import normalize_job_input
 
@@ -222,12 +222,12 @@ def test_mask_and_multi_reference_and_seed_are_declared():
     assert descriptor["modes"] == ["image-to-image"]
     assert descriptor["source_limits"] == {"reference_image": 2, "mask": 1}
     assert descriptor["requires_source"] == [["reference_image"], ["mask"]]
-    assert descriptor["parameter_schema"]["seed"] == {"type": "integer", "minimum": 0, "maximum": 2147483647}
+    assert "seed" not in descriptor["parameter_keys"]
+    assert "seed" not in descriptor.get("parameter_schema", {})
     data = normalize_job_input({
         "prompt": "change the selected area",
         "reference_images": ["https://example.com/a.png", "https://example.com/b.png"],
         "mask": "https://example.com/mask.png",
-        "seed": 42,
     })
     parameters.check_input(descriptor, data)
 

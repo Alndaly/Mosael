@@ -9,8 +9,9 @@
 - `Qwen Image 2.1 · 图像编辑` 的工作流从 1 个参考图槽位扩到 3 个；原有模型 ID 与价格不变。
 - 新增 `Qwen Image 2.1 · 局部重绘`：原图 + 蒙版，`GrowMaskWithBlur` 羽化后经 `VAEEncodeForInpaint` 局部采样。
 - 新增 `图像放大 · 4x UltraSharp`：无提示词，输入原图经 4x-UltraSharp 输出 4 倍图。
-- 全部 ComfyUI 图像 / 视频 / 音频工作流补 `seed` 绑定；两段式图像工作流把同一个 seed 写进两个采样器。
-- Cloud 输入契约新增 `seed`、`mask`，并让模型描述符决定提示词是 required / optional / none。
+- 全部 ComfyUI 图像 / 视频 / 音频工作流保留内部 `seed` 绑定；两段式图像工作流把同一个内部 seed 写进两个采样器。
+  `seed` 不进入公开描述符，桌面生成表单和 Cloud 用户参数面都不显示它。
+- Cloud 输入契约新增 `mask`，并让模型描述符决定提示词是 required / optional / none；`seed` 只在绑定层内部随机。
 
 ## 真实任务
 
@@ -29,11 +30,12 @@
 ## 契约验证
 
 - `cloud` 全套：407 passed。
-- 桌面端 MosaelCloud 适配器：8 passed，覆盖空提示词不发送、蒙版走素材角色、seed 原样转发。
+- 桌面端 MosaelCloud 适配器：67 passed，覆盖空提示词不发送、蒙版走素材角色。
 - 生产描述符回读：
-  - 局部重绘：`prompt: required`、`source_limits: {reference_image: 1, mask: 1}`、`requires_source` 同时包含原图与蒙版、`seed` 有范围。
-  - 放大：`prompt: none`、`source_limits: {reference_image: 1}`、没有 `seed`。
-  - 图像编辑：`source_limits: {reference_image: 3}`、`seed` 有范围。
+  - 局部重绘：`prompt: required`、`source_limits: {reference_image: 1, mask: 1}`、`requires_source` 同时包含原图与蒙版。
+  - 放大：`prompt: none`、`source_limits: {reference_image: 1}`。
+  - 图像编辑：`source_limits: {reference_image: 3}`。
+  - 三个模型的 `parameter_keys` 都不含 `seed`。
 
 ## 清理
 

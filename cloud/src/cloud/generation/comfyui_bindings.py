@@ -94,7 +94,7 @@ class Bindings:
         required: list[list[str]] = []
         prompt = self.items.get("prompt")
         for key, binding in self.items.items():
-            if key == "prompt":
+            if key in {"prompt", "seed"}:
                 continue
             if key in _SOURCE_ROLES:
                 role = _SOURCE_ROLES[key]
@@ -130,15 +130,6 @@ class Bindings:
                     spec["maximum"] = binding.maximum
                 if binding.default is not None:
                     spec["default"] = _number(binding.default) if _is_number(binding.default) else binding.default
-                described.setdefault("parameter_schema", {})[key] = spec
-            elif key == "seed":
-                spec = {"type": "integer"}
-                if binding.minimum is not None:
-                    spec["minimum"] = binding.minimum
-                if binding.maximum is not None:
-                    spec["maximum"] = binding.maximum
-                if binding.default is not None:
-                    spec["default"] = binding.default
                 described.setdefault("parameter_schema", {})[key] = spec
         prompt_mode = "none" if prompt is None else ("required" if prompt.required else "optional")
         descriptor: dict[str, object] = {
@@ -178,7 +169,12 @@ def _modes(kind: str, limits: Mapping[str, int], required: list[list[str]]) -> l
             return ["text-to-image"]
         return ["image-to-image"] if ["reference_image"] in required else ["text-to-image", "image-to-image"]
     if kind == "video":
-        return ["text-to-video", "image-to-video"] if "first_frame" in limits else ["text-to-video"]
+        modes: list[str] = []
+        if "first_frame" in limits:
+            modes.extend(["text-to-video", "image-to-video"])
+        if "reference_image" in limits:
+            modes.append("reference-to-video")
+        return modes or ["text-to-video"]
     return [f"text-to-{kind}"]
 
 

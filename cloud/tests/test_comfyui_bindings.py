@@ -54,11 +54,10 @@ def test_descriptor_declares_only_what_is_bound_with_outward_values():
     assert parsed.descriptor("image") == {
         "modes": ["text-to-image"],
         "prompt": "required",
-        "parameter_keys": ["num_images", "aspect_ratio", "seed"],
+        "parameter_keys": ["num_images", "aspect_ratio"],
         "max_num_images": 4,
         "aspect_ratios": ["1:1", "9:16"],
         "default_aspect_ratio": "9:16",
-        "parameter_schema": {"seed": {"type": "integer"}},
     }
 
 
@@ -151,3 +150,16 @@ def test_preview_infers_video_and_audio_from_the_output_node():
 def test_a_ui_format_export_gets_told_to_use_the_api_export():
     with pytest.raises(AdapterConfigError, match="导出 \\(API\\)"):
         check_workflow("w", {"prompt": {"nodes": [], "links": []}, "bindings": {"prompt": "5.inputs.text"}})
+
+
+def test_video_with_reference_images_is_reference_to_video():
+    parsed = parse({
+        "prompt": "5.inputs.text",
+        "reference_images": {"paths": ["22.inputs.image", "23.inputs.image"], "required": True},
+        "duration_seconds": {"path": "9.inputs.batch_size", "min": 5, "max": 15, "default": 5},
+    })
+    descriptor = parsed.descriptor("video")
+    assert descriptor["modes"] == ["reference-to-video"]
+    assert descriptor["source_limits"] == {"reference_image": 2}
+    assert descriptor["requires_source"] == [["reference_image"]]
+    assert "seed" not in descriptor["parameter_keys"]
