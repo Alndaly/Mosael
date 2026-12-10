@@ -309,8 +309,9 @@ Z-Image 和 Krea2 都是 8 步单遍;输出直接取第一遍解码,不再偷偷
 H3 文生 / 图生视频都用 `ModelAttentionBackend` 的 comfy kitchen INT8 attention,t2v 的视频 VAE 与 i2v 一样走 int8;
 默认保留 20 步质量档,turbo 8 步留给单独的快档。
 
-**官方高清工作流**：5090 上有「图片高清化 · 2x / 4x」和「视频高清化 · 1080p」。图片 2x 用 4x UltraSharp 后把输出降到 2x；
-视频走 SeedVR2 3B fp8，目标最短边 1080，`batch_size` 5，在时间维分块处理，避免整段视频帧一次性分配把 CPU/显存打满。
+**官方图片处理 / 高清工作流**：5090 上有「图片背景移除」「图片扩图」「图片高清化 · 2x / 4x」和「视频高清化 · 1080p / 4K」。图片 2x 用 4x UltraSharp 后把输出降到 2x；背景移除用 BiRefNet-general 输出透明 PNG；
+扩图把原图四周各补 256px，用 Qwen Image 2.1 的 inpaint 链补全；视频走 SeedVR2 3B fp8，1080p 档最短边 1080、4K 档 2160，
+按时间维分块处理，避免整段视频帧一次性分配把 CPU/显存打满。
 视频链保留 `GetVideoComponents` 的音频，再由 `CreateVideo` 合回；三个工作流都只收一个输入素材（图片走 `reference_images`，
 视频走 `reference_videos`），不收提示词，也不额外加保存节点。
 
