@@ -315,6 +315,8 @@
     "cover_asset_id",
     "attributes",
     "tags",
+    "keywords",
+    "palette",
     "lost_references",
     "created_at",
     "updated_at"
@@ -323,6 +325,7 @@
     "entity_id",
     "asset_id",
     "role",
+    "label",
     "position",
     "created_at"
   ],
