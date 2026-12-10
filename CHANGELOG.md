@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### 管理台
+
+- **无参数短信模板。** 管理台可把短信模板标成「不带正文参数」；这类模板发送时不传 `TemplateParamSet`，正文栏自动隐藏。
+
 ## [2.17.2] - 2026-12-10
 
 ### MosaelCloud
@@ -12,7 +18,6 @@
 - **H3 参考视频。** 同一节点上的 `ref_videos.*` 现在可以绑定成公开的 `reference_video` 角色：最多 3 段，支持素材库和直链，桌面端、Cloud 校验和 ComfyUI 写图使用同一条契约。
 - **H3 纯参考视频独立入口。** 新增「MiniMax H3 · 参考视频生视频」：独立的 `video-minimax-h3-ref-video` 工作流与模型，只声明 `reference_video`，不混入参考图参数。
 - **H3 参考音频。** `MiniMaxH3ReferenceToVideo` 的 `ref_audios.*` 现在可绑定成公开的 `reference_audio` 角色：最多 3 段，支持素材库和直链；参考图、参考视频两个模型都可以附加。
-- **无参数短信模板。** 管理台可把短信模板标成「不带正文参数」；这类模板发送时不传 `TemplateParamSet`，正文栏自动隐藏。
 
 - **无提示词任务。** Cloud 输入契约和 ComfyUI 绑定都支持 `prompt: none`，放大等不读提示词的工作流不再被强制要求写一句无效文案。
 
