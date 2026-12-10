@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 #: 迁移链的最新一条。加了迁移只改这一处。
-HEAD = "0043"
+HEAD = "0044"
 
 
 def _url(path: Path) -> str:
@@ -667,7 +667,7 @@ def test_0042_moves_the_single_notice_template_into_the_template_list(tmp_path):
         ).fetchone() == (0,)
 
 
-def test_0043_marks_existing_sms_templates_as_parameterized(tmp_path):
+def test_0044_restores_the_parameter_flag_from_the_template_note(tmp_path):
     from cloud.schema import upgrade_database
 
     path = tmp_path / "sms-template-parameter.db"
@@ -676,13 +676,17 @@ def test_0043_marks_existing_sms_templates_as_parameterized(tmp_path):
     with sqlite3.connect(path) as connection:
         connection.execute(
             "INSERT INTO cloud_sms_templates (id, name, template_id, note, enabled, created_at, updated_at) "
-            "VALUES ('t1', '旧模板', '1234567', '', 1, '2026-12-10 00:00:00', '2026-12-10 00:00:00')"
+            "VALUES ('t1', '固定文案', '1234567', '您好，新版本已发布。', 1, '2026-12-10 00:00:00', '2026-12-10 00:00:00')"
+        )
+        connection.execute(
+            "INSERT INTO cloud_sms_templates (id, name, template_id, note, enabled, created_at, updated_at) "
+            "VALUES ('t2', '验证码', '1234568', '验证码 {1}，五分钟内有效。', 1, '2026-12-10 00:00:00', '2026-12-10 00:00:00')"
         )
         connection.commit()
     upgrade_database(url, "head")
     with sqlite3.connect(path) as connection:
         assert connection.execute(
-            "SELECT has_parameter FROM cloud_sms_templates WHERE id = 't1'"
-        ).fetchone() == (1,)
+            "SELECT id, has_parameter FROM cloud_sms_templates ORDER BY id"
+        ).fetchall() == [("t1", 0), ("t2", 1)]
         broadcast_columns = {row[1] for row in connection.execute("PRAGMA table_info(cloud_broadcasts)")}
         assert "sms_template_has_parameter" in broadcast_columns
