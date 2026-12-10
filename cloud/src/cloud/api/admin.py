@@ -10,7 +10,7 @@ import threading
 
 from fastapi import APIRouter, Query, Request, Response
 
-from cloud.domain import admin_console, broadcasts as broadcast_domain, sms_settings
+from cloud.domain import admin_console, broadcasts as broadcast_domain, sms_templates
 from cloud.api.admin_schemas import (
 
     AdjustIn,
@@ -39,10 +39,11 @@ from cloud.api.admin_schemas import (
     GroupPatch,
     GroupMembersIn,
     BroadcastIn,
-    SmsSettingsIn,
+    SmsTemplateIn,
 )
 from cloud.api.deps import CurrentAdmin, CurrentConfig, DbSession
 from cloud.domain import audit
+from cloud.errors import CloudError
 from cloud.models import now
 
 router = APIRouter(tags=["admin"])
@@ -646,18 +647,45 @@ def admin_group_members_set(group_id: str, body: GroupMembersIn, actor: CurrentA
     return broadcast_domain.group_members(db, group.id)
 
 
-@router.get("/admin/sms-settings")
-def admin_sms_settings(_user: CurrentAdmin, config: CurrentConfig, db: DbSession) -> dict[str, object]:
-    return {"settings": sms_settings.state(db, config)}
+@router.get("/admin/sms-templates")
+def admin_sms_templates(_user: CurrentAdmin, config: CurrentConfig, db: DbSession) -> dict[str, object]:
+    return sms_templates.state(db, config)
 
 
-@router.put("/admin/sms-settings")
-def admin_sms_settings_update(body: SmsSettingsIn, actor: CurrentAdmin, config: CurrentConfig, db: DbSession) -> dict[str, object]:
-    sms_settings.set_template(db, body.notice_template_id)
-    audit.record(db, actor=actor, action="settings.sms", target_type="setting", target_id=sms_settings.KEY,
-                 detail={"notice_template_set": bool(body.notice_template_id.strip())})
+@router.post("/admin/sms-templates", status_code=201)
+def admin_sms_template_create(
+    body: SmsTemplateIn, actor: CurrentAdmin, config: CurrentConfig, db: DbSession
+) -> dict[str, object]:
+    row = sms_templates.create(
+        db, name=body.name, external_id=body.template_id, note=body.note, enabled=body.enabled
+    )
+    audit.record(db, actor=actor, action="sms_template.create", target_type="sms_template", target_id=row.id,
+                 detail={"name": row.name, "template_id": row.template_id})
     db.commit()
-    return {"settings": sms_settings.state(db, config)}
+    return sms_templates.state(db, config)
+
+
+@router.patch("/admin/sms-templates/{row_id}")
+def admin_sms_template_update(
+    row_id: str, body: SmsTemplateIn, actor: CurrentAdmin, config: CurrentConfig, db: DbSession
+) -> dict[str, object]:
+    row = sms_templates.update(
+        db, row_id, name=body.name, external_id=body.template_id, note=body.note, enabled=body.enabled
+    )
+    audit.record(db, actor=actor, action="sms_template.update", target_type="sms_template", target_id=row.id,
+                 detail={"name": row.name, "template_id": row.template_id})
+    db.commit()
+    return sms_templates.state(db, config)
+
+
+@router.delete("/admin/sms-templates/{row_id}", status_code=204)
+def admin_sms_template_delete(
+    row_id: str, actor: CurrentAdmin, db: DbSession
+) -> Response:
+    sms_templates.delete(db, row_id)
+    audit.record(db, actor=actor, action="sms_template.delete", target_type="sms_template", target_id=row_id)
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.get("/admin/broadcasts")
@@ -676,12 +704,14 @@ def admin_broadcast_detail(broadcast_id: str, _user: CurrentAdmin, db: DbSession
 
 @router.post("/admin/broadcasts", status_code=201)
 def admin_broadcast_create(body: BroadcastIn, request: Request, actor: CurrentAdmin, db: DbSession) -> dict[str, object]:
-    sms_template = ""
+    sms_template = None
     if body.channel == "email":
         request.app.state.code_sender.ensure_ready()
     else:
-        sms_template = sms_settings.effective_template(db, request.app.state.config)
-        request.app.state.sms_sender.ensure_notice_ready(sms_template)
+        if not body.sms_template_id.strip():
+            raise CloudError(400, "sms_template_required")
+        sms_template = sms_templates.require_enabled(db, body.sms_template_id)
+        request.app.state.sms_sender.ensure_notice_ready(sms_template.template_id)
     item = broadcast_domain.create_broadcast(
         db,
         actor_id=actor.id,
@@ -690,6 +720,9 @@ def admin_broadcast_create(body: BroadcastIn, request: Request, actor: CurrentAd
         body=body.body,
         user_ids=body.user_ids,
         group_ids=body.group_ids,
+        sms_template_id=sms_template.id if sms_template else None,
+        sms_template_name=sms_template.name if sms_template else "",
+        sms_template_external_id=sms_template.template_id if sms_template else "",
     )
     audit.record(db, actor=actor, action="broadcast.create", target_type="broadcast", target_id=item.id,
                  detail={"channel": item.channel, "total": item.total})
@@ -698,8 +731,7 @@ def admin_broadcast_create(body: BroadcastIn, request: Request, actor: CurrentAd
         threading.Thread(
             target=broadcast_domain.run_broadcast,
             args=(request.app.state.db, item.id),
-            kwargs={"email_sender": request.app.state.code_sender, "sms_sender": request.app.state.sms_sender,
-                    "sms_notice_template_id": sms_template},
+            kwargs={"email_sender": request.app.state.code_sender, "sms_sender": request.app.state.sms_sender},
             name=f"broadcast-{item.id[:8]}",
             daemon=True,
         ).start()

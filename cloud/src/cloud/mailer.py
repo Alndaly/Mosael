@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import smtplib
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid
+from email.utils import formataddr, formatdate, make_msgid
 from typing import Protocol
 
 from cloud.config import CloudConfig
@@ -42,6 +42,18 @@ def mask_email(email: str) -> str:
     if not separator or not local or not domain:
         return "***"
     return f"{local[:1]}***@{domain}"
+
+
+def _from_header(config: CloudConfig) -> str:
+    """显示名和地址分开：收件端不该把邮箱 local-part 当成品牌署名。
+
+    配置里已经写成 ``Name <address>`` 的保持原样，避免把用户显式写的格式再包一层。
+    """
+    address = config.smtp_from.strip()
+    if "<" in address and ">" in address:
+        return address
+    name = config.smtp_from_name.strip()
+    return formataddr((name, address)) if name else address
 
 
 def _subject(purpose: str) -> str:
@@ -76,7 +88,7 @@ class SmtpCodeSender:
         self.ensure_ready()
 
         message = EmailMessage()
-        message["From"] = config.smtp_from
+        message["From"] = _from_header(config)
         message["To"] = email
         message["Subject"] = _subject(purpose)
         #: 很多收件方会把缺少 Date / Message-ID 的自动邮件直接判成垃圾邮件。
@@ -117,7 +129,7 @@ class SmtpCodeSender:
         config = self.config
         self.ensure_ready()
         message = EmailMessage()
-        message["From"] = config.smtp_from
+        message["From"] = _from_header(config)
         message["To"] = email
         message["Subject"] = subject
         message["Date"] = formatdate(localtime=True)

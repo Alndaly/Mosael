@@ -183,6 +183,9 @@ def _broadcast_view(db: Session, item: CloudBroadcast, *, recipients: bool = Fal
         "channel": item.channel,
         "subject": item.subject,
         "body": item.body,
+        "sms_template_id": item.sms_template_id,
+        "sms_template_name": item.sms_template_name,
+        "sms_template_external_id": item.sms_template_external_id,
         "status": item.status,
         "audience": item.audience,
         "total": item.total,
@@ -223,6 +226,9 @@ def create_broadcast(
     body: str,
     user_ids: list[str],
     group_ids: list[str],
+    sms_template_id: str | None = None,
+    sms_template_name: str = "",
+    sms_template_external_id: str = "",
 ) -> CloudBroadcast:
     if channel not in {"email", "sms"}:
         raise CloudError(400, "broadcast_channel_invalid")
@@ -234,6 +240,8 @@ def create_broadcast(
     subject = subject.strip()[:200]
     if channel == "email" and not subject:
         raise CloudError(400, "broadcast_subject_required")
+    if channel == "sms" and not sms_template_external_id.strip():
+        raise CloudError(400, "sms_template_required")
 
     explicit = [str(one) for one in user_ids if str(one).strip()]
     from_groups = list(
@@ -274,6 +282,9 @@ def create_broadcast(
         channel=channel,
         subject=subject,
         body=body,
+        sms_template_id=sms_template_id,
+        sms_template_name=sms_template_name.strip()[:160],
+        sms_template_external_id=sms_template_external_id.strip(),
         status="queued" if len(recipients) > skipped else "completed",
         audience={"user_ids": explicit, "group_ids": [str(one) for one in group_ids]},
         total=len(recipients),
@@ -328,7 +339,6 @@ def run_broadcast(
     *,
     email_sender: Any,
     sms_sender: Any,
-    sms_notice_template_id: str = "",
 ) -> None:
     """后台逐条发送。每封邮件 / 每条短信独立提交，进程中途死掉不会把已完成计数回滚。"""
     with database.session() as db:
@@ -366,10 +376,13 @@ def run_broadcast(
                         raise CloudError(400, "no_email")
                     email_sender.send_notice(email=user.email, subject=item.subject, body=item.body)
                 else:
-                    sms_sender.ensure_notice_ready(sms_notice_template_id)
+                    template_id = item.sms_template_external_id.strip()
+                    if not template_id:
+                        raise CloudError(400, "sms_template_required")
+                    sms_sender.ensure_notice_ready(template_id)
                     if not user.phone:
                         raise CloudError(400, "no_phone")
-                    sms_sender.send_notice(phone=user.phone, text=item.body, template_id=sms_notice_template_id)
+                    sms_sender.send_notice(phone=user.phone, text=item.body, template_id=template_id)
                 row.status = "sent"
                 row.sent_at = now()
                 item.sent += 1

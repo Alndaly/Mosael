@@ -5,11 +5,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Megaphone, Send } from "lucide-react";
 import { toast } from "sonner";
 
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { AButton, AInput, Field } from "@/components/admin/controls";
 import type { Messages } from "@/i18n/messages";
 import {
@@ -17,17 +20,17 @@ import {
   useAdminBroadcast,
   useAdminBroadcasts,
   useAdminGroups,
-  useAdminSmsSettings,
+  useAdminSmsTemplates,
   useAdminUsers,
 } from "@/lib/admin-queries";
-import { cloudAdmin, type AdminBroadcast, type AdminUser, type AdminUsersQuery } from "@/lib/cloud";
+import { cloudAdmin, type AdminBroadcast, type AdminSmsTemplate, type AdminUser, type AdminUsersQuery } from "@/lib/cloud";
 
 const EMPTY: AdminUsersQuery = { q: "", page: 1, pageSize: 100, role: "", accountKind: "", official: "", banned: "" };
 
 export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; onFailure: (error: unknown) => void }) {
   const qc = useQueryClient();
   const groups = useAdminGroups();
-  const smsSettings = useAdminSmsSettings();
+  const smsTemplates = useAdminSmsTemplates();
   const history = useAdminBroadcasts();
   const [channel, setChannel] = useState<"email" | "sms">("email");
   const [subject, setSubject] = useState("");
@@ -37,6 +40,11 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
   const [query, setQuery] = useState("");
   const [sending, setSending] = useState(false);
   const [detail, setDetail] = useState<string | null>(null);
+  const [chosenSmsTemplateId, setChosenSmsTemplateId] = useState("");
+  const enabledTemplates = (smsTemplates.data?.templates ?? []).filter((one) => one.enabled);
+  const smsTemplateId = enabledTemplates.some((one) => one.id === chosenSmsTemplateId)
+    ? chosenSmsTemplateId
+    : enabledTemplates[0]?.id ?? "";
   const users = useAdminUsers({ ...EMPTY, q: query, pageSize: 100 });
   const groupMemberCount = (groups.data ?? [])
     .filter((group) => groupIds.has(group.id))
@@ -49,7 +57,10 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
     if (recipientCount === 0) { toast.error(copy.broadcastNoRecipients); return; }
     setSending(true);
     try {
-      await cloudAdmin.createBroadcast({ channel, subject, body, user_ids: [...userIds], group_ids: [...groupIds] });
+      await cloudAdmin.createBroadcast({
+        channel, subject, body, user_ids: [...userIds], group_ids: [...groupIds],
+        sms_template_id: channel === "sms" ? smsTemplateId : undefined,
+      });
       toast.success(copy.broadcastCreated);
       setSubject(""); setBody(""); setGroupIds(new Set()); setUserIds(new Set());
       await qc.invalidateQueries({ queryKey: adminInvalidation.broadcast[0] });
@@ -66,15 +77,7 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
         <h2 className="m-0 text-lg font-semibold">{copy.broadcastsTitle}</h2>
         <p className="m-0 mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">{copy.broadcastsHint}</p>
       </div>
-      {smsSettings.data && (
-        <SmsTemplateEditor
-          key={`${smsSettings.data.notice_template_id}:${smsSettings.data.credentials_configured}`}
-          copy={copy}
-          initial={smsSettings.data.notice_template_id}
-          credentials={smsSettings.data.credentials_configured}
-          onFailure={onFailure}
-        />
-      )}
+      <SmsTemplatesPanel copy={copy} onFailure={onFailure} />
       <div className="grid gap-5 rounded-xl border border-border bg-card/60 p-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="grid content-start gap-4">
           <Field label={copy.broadcastChannel}>
@@ -84,6 +87,12 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
             </div>
           </Field>
           {channel === "email" && <Field label={copy.broadcastSubject}><AInput value={subject} onChange={(event) => setSubject(event.target.value)} placeholder={copy.broadcastSubjectPlaceholder} /></Field>}
+          {channel === "sms" && <Field label={copy.broadcastSmsTemplate}>
+            <Select value={smsTemplateId} onValueChange={setChosenSmsTemplateId} disabled={enabledTemplates.length === 0}>
+              <SelectTrigger className="h-9 w-full"><SelectValue placeholder={enabledTemplates.length === 0 ? copy.smsNoTemplates : copy.smsChooseTemplate} /></SelectTrigger>
+              <SelectContent>{enabledTemplates.map((one) => <SelectItem key={one.id} value={one.id}>{one.name} · {one.template_id}</SelectItem>)}</SelectContent>
+            </Select>
+          </Field>}
           <Field label={copy.broadcastBody}>
             <Textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder={channel === "email" ? copy.broadcastBodyPlaceholderEmail : copy.broadcastBodyPlaceholder} rows={9} className="min-h-40 rounded-lg text-sm" />
           </Field>
@@ -116,7 +125,7 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
               ))}
             </div>
           </div>
-          <AButton onClick={() => void send()} loading={sending} disabled={!body.trim() || (channel === "email" && !subject.trim()) || recipientCount === 0} className="w-full"><Send className="size-4" aria-hidden />{sending ? copy.broadcastSending : copy.broadcastSend}</AButton>
+          <AButton onClick={() => void send()} loading={sending} disabled={!body.trim() || (channel === "email" && !subject.trim()) || (channel === "sms" && !smsTemplateId) || recipientCount === 0} className="w-full"><Send className="size-4" aria-hidden />{sending ? copy.broadcastSending : copy.broadcastSend}</AButton>
         </div>
       </div>
       <div className="grid gap-2">
@@ -182,21 +191,107 @@ function statusLabel(status: AdminBroadcast["status"], copy: Messages["admin"]):
 }
 
 
-function SmsTemplateEditor({ copy, initial, credentials, onFailure }: {
+function SmsTemplatesPanel({ copy, onFailure }: {
   copy: Messages["admin"];
-  initial: string;
-  credentials: boolean;
   onFailure: (error: unknown) => void;
 }) {
   const qc = useQueryClient();
-  const [value, setValue] = useState(initial);
+  const state = useAdminSmsTemplates();
+  const [editing, setEditing] = useState<AdminSmsTemplate | "new" | null>(null);
+  const [deleting, setDeleting] = useState<AdminSmsTemplate | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const templates = state.data?.templates ?? [];
+  const remove = async () => {
+    if (!deleting) return;
+    setRemoving(true);
+    try {
+      await cloudAdmin.deleteSmsTemplate(deleting.id);
+      await qc.invalidateQueries({ queryKey: adminInvalidation.smsTemplates[0] });
+      toast.success(copy.smsTemplateDeleted);
+      setDeleting(null);
+    } catch (error) {
+      onFailure(error);
+    } finally {
+      setRemoving(false);
+    }
+  };
+  return (
+    <div className="grid gap-3 rounded-xl border border-border bg-card/60 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="grid gap-1">
+          <strong className="text-sm">{copy.smsTemplatesTitle}</strong>
+          <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.smsTemplatesHint}</p>
+          {state.data && !state.data.credentials_configured && (
+            <p className="m-0 text-xs leading-5 text-amber-600 dark:text-amber-400">{copy.smsCredentialsMissing}</p>
+          )}
+        </div>
+        <AButton type="button" size="sm" variant="outline" onClick={() => setEditing("new")}>{copy.smsTemplateAdd}</AButton>
+      </div>
+      {templates.length === 0 ? (
+        <p className="m-0 rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">{copy.smsTemplateEmpty}</p>
+      ) : (
+        <div className="grid gap-2">
+          {templates.map((template) => (
+            <div key={template.id} className="flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-2">
+              <div className="grid min-w-0 flex-1 gap-0.5">
+                <div className="flex items-center gap-2">
+                  <strong className="truncate text-sm">{template.name}</strong>
+                  <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{template.template_id}</span>
+                  {!template.enabled && <span className="shrink-0 text-xs text-muted-foreground">{copy.smsTemplateDisabled}</span>}
+                </div>
+                {template.note && <span className="truncate text-xs text-muted-foreground">{template.note}</span>}
+              </div>
+              <AButton type="button" size="sm" variant="ghost" onClick={() => setEditing(template)}>{copy.smsTemplateEdit}</AButton>
+              <AButton type="button" size="sm" variant="ghost" onClick={() => setDeleting(template)} aria-label={`${copy.smsTemplateDelete}: ${template.name}`}>{copy.smsTemplateDelete}</AButton>
+            </div>
+          ))}
+        </div>
+      )}
+      {editing && (
+        <SmsTemplateDialog
+          copy={copy}
+          template={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)}
+          onFailure={onFailure}
+        />
+      )}
+      <AlertDialog open={Boolean(deleting)} onOpenChange={(open) => { if (!open && !removing) setDeleting(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{copy.smsTemplateDelete}</AlertDialogTitle>
+            <AlertDialogDescription>{deleting ? copy.smsTemplateDeleteConfirm.replace("{name}", deleting.name) : ""}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removing}>{copy.close}</AlertDialogCancel>
+            <AlertDialogAction onClick={(event) => { event.preventDefault(); void remove(); }} disabled={removing}>{copy.smsTemplateDelete}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+function SmsTemplateDialog({ copy, template, onClose, onFailure }: {
+  copy: Messages["admin"];
+  template: AdminSmsTemplate | null;
+  onClose: () => void;
+  onFailure: (error: unknown) => void;
+}) {
+  const qc = useQueryClient();
+  const [name, setName] = useState(template?.name ?? "");
+  const [externalId, setExternalId] = useState(template?.template_id ?? "");
+  const [note, setNote] = useState(template?.note ?? "");
+  const [enabled, setEnabled] = useState(template?.enabled ?? true);
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true);
     try {
-      await cloudAdmin.updateSmsSettings(value.trim());
-      await qc.invalidateQueries({ queryKey: adminInvalidation.smsSettings[0] });
+      const body = { name: name.trim(), template_id: externalId.trim(), note: note.trim(), enabled };
+      if (template) await cloudAdmin.updateSmsTemplate(template.id, body);
+      else await cloudAdmin.createSmsTemplate(body);
+      await qc.invalidateQueries({ queryKey: adminInvalidation.smsTemplates[0] });
       toast.success(copy.smsTemplateSaved);
+      onClose();
     } catch (error) {
       onFailure(error);
     } finally {
@@ -204,17 +299,24 @@ function SmsTemplateEditor({ copy, initial, credentials, onFailure }: {
     }
   };
   return (
-    <div className="grid gap-3 rounded-xl border border-border bg-card/60 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-      <div className="grid gap-1">
-        <strong className="text-sm">{copy.smsTemplateTitle}</strong>
-        <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.smsTemplateHint}</p>
-        {!credentials && <p className="m-0 text-xs leading-5 text-amber-600 dark:text-amber-400">{copy.smsCredentialsMissing}</p>}
-      </div>
-      <div className="flex min-w-0 items-center gap-2">
-        <AInput value={value} onChange={(event) => setValue(event.target.value)} placeholder={copy.smsTemplatePlaceholder} className="min-w-0" />
-        <AButton onClick={() => void save()} loading={saving} disabled={saving}>{copy.smsTemplateSave}</AButton>
-      </div>
-    </div>
+    <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{template ? copy.smsTemplateEdit : copy.smsTemplateAdd}</DialogTitle>
+          <DialogDescription>{copy.smsTemplatesHint}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <Field label={copy.smsTemplateName}><AInput value={name} onChange={(event) => setName(event.target.value)} placeholder={copy.smsTemplateNamePlaceholder} /></Field>
+          <Field label={copy.smsTemplateExternalId}><AInput value={externalId} onChange={(event) => setExternalId(event.target.value)} placeholder={copy.smsTemplateExternalIdPlaceholder} className="font-mono" /></Field>
+          <Field label={copy.smsTemplateNote}><Textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder={copy.smsTemplateNotePlaceholder} rows={3} /></Field>
+          <div className="flex items-center justify-between gap-3 text-sm"><span>{copy.smsTemplateEnabled}</span><Switch checked={enabled} onCheckedChange={setEnabled} aria-label={copy.smsTemplateEnabled} /></div>
+        </div>
+        <DialogFooter>
+          <DialogClose asChild><AButton variant="outline" disabled={saving}>{copy.close}</AButton></DialogClose>
+          <AButton onClick={() => void save()} loading={saving} disabled={!name.trim() || !externalId.trim()}>{copy.smsTemplateSave}</AButton>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -229,6 +331,12 @@ export function PrivateMessageDialog({ copy, user, onClose, onFailure }: {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
+  const smsTemplates = useAdminSmsTemplates();
+  const [chosenSmsTemplateId, setChosenSmsTemplateId] = useState("");
+  const enabledTemplates = (smsTemplates.data?.templates ?? []).filter((one) => one.enabled);
+  const smsTemplateId = enabledTemplates.some((one) => one.id === chosenSmsTemplateId)
+    ? chosenSmsTemplateId
+    : enabledTemplates[0]?.id ?? "";
   const emailReady = Boolean(user.email);
   const smsReady = Boolean(user.phone);
   const target = user.display_name || user.handle || user.email || user.phone || user.id;
@@ -241,6 +349,7 @@ export function PrivateMessageDialog({ copy, user, onClose, onFailure }: {
         body,
         user_ids: [user.id],
         group_ids: [],
+        sms_template_id: channel === "sms" ? smsTemplateId : undefined,
       });
       await qc.invalidateQueries({ queryKey: adminInvalidation.broadcast[0] });
       toast.success(copy.privateMessageSent);
@@ -251,7 +360,7 @@ export function PrivateMessageDialog({ copy, user, onClose, onFailure }: {
       setSending(false);
     }
   };
-  const canSend = Boolean(body.trim()) && (channel === "email" ? emailReady && Boolean(subject.trim()) : smsReady);
+  const canSend = Boolean(body.trim()) && (channel === "email" ? emailReady && Boolean(subject.trim()) : smsReady && Boolean(smsTemplateId));
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !sending) onClose(); }}>
       <DialogContent className="max-w-lg">
@@ -267,6 +376,12 @@ export function PrivateMessageDialog({ copy, user, onClose, onFailure }: {
             </div>
           </Field>
           {channel === "email" && <Field label={copy.broadcastSubject}><AInput value={subject} onChange={(event) => setSubject(event.target.value)} placeholder={copy.broadcastSubjectPlaceholder} /></Field>}
+          {channel === "sms" && <Field label={copy.broadcastSmsTemplate}>
+            <Select value={smsTemplateId} onValueChange={setChosenSmsTemplateId} disabled={enabledTemplates.length === 0}>
+              <SelectTrigger className="h-9 w-full"><SelectValue placeholder={enabledTemplates.length === 0 ? copy.smsNoTemplates : copy.smsChooseTemplate} /></SelectTrigger>
+              <SelectContent>{enabledTemplates.map((one) => <SelectItem key={one.id} value={one.id}>{one.name} · {one.template_id}</SelectItem>)}</SelectContent>
+            </Select>
+          </Field>}
           <Field label={copy.broadcastBody}><Textarea value={body} onChange={(event) => setBody(event.target.value)} rows={6} className="min-h-32 rounded-lg text-sm" placeholder={channel === "email" ? copy.broadcastBodyPlaceholderEmail : copy.broadcastBodyPlaceholder} /></Field>
           {!emailReady && !smsReady && <p className="m-0 text-xs text-destructive">{copy.privateMessageNoContact}</p>}
         </div>

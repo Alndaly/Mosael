@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 #: 迁移链的最新一条。加了迁移只改这一处。
-HEAD = "0041"
+HEAD = "0042"
 
 
 def _url(path: Path) -> str:
@@ -643,3 +643,25 @@ def test_0036_gives_existing_users_the_standard_kind_and_checks_the_values(tmp_p
         assert connection.execute("SELECT account_kind FROM cloud_users").fetchall() == [("standard",)]
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute("UPDATE cloud_users SET account_kind = 'vip'")
+
+
+def test_0042_moves_the_single_notice_template_into_the_template_list(tmp_path):
+    from cloud.schema import upgrade_database
+
+    path = tmp_path / "sms-templates.db"
+    url = _url(path)
+    upgrade_database(url, "0041")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO cloud_settings (key, value, updated_at) VALUES ('sms.notice_template_id', '1234567', '2026-12-10 00:00:00')"
+        )
+        connection.commit()
+    upgrade_database(url, "head")
+    with sqlite3.connect(path) as connection:
+        rows = connection.execute(
+            "SELECT name, template_id, enabled FROM cloud_sms_templates"
+        ).fetchall()
+        assert rows == [("默认通知模板", "1234567", 1)]
+        assert connection.execute(
+            "SELECT COUNT(*) FROM cloud_settings WHERE key = 'sms.notice_template_id'"
+        ).fetchone() == (0,)

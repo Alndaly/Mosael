@@ -640,9 +640,18 @@ export type AdminGroupMember = {
   handle: string | null;
 };
 
-export type AdminSmsSettings = {
-  notice_template_id: string;
-  configured: boolean;
+export type AdminSmsTemplate = {
+  id: string;
+  name: string;
+  template_id: string;
+  note: string;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminSmsTemplates = {
+  templates: AdminSmsTemplate[];
   credentials_configured: boolean;
 };
 
@@ -658,6 +667,9 @@ export type AdminBroadcast = {
   skipped: number;
   note: string;
   audience: { user_ids?: string[]; group_ids?: string[] };
+  sms_template_id?: string | null;
+  sms_template_name?: string;
+  sms_template_external_id?: string;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
@@ -991,12 +1003,16 @@ export const cloudAdmin = {
       method: "PUT",
       body: JSON.stringify({ user_ids: userIds }),
     }),
-  smsSettings: () => request<{ settings: AdminSmsSettings }>("/admin/sms-settings"),
-  updateSmsSettings: (notice_template_id: string) =>
-    request<{ settings: AdminSmsSettings }>("/admin/sms-settings", {
-      method: "PUT",
-      body: JSON.stringify({ notice_template_id }),
+  smsTemplates: () => request<AdminSmsTemplates>("/admin/sms-templates"),
+  createSmsTemplate: (body: { name: string; template_id: string; note: string; enabled: boolean }) =>
+    request<AdminSmsTemplates>("/admin/sms-templates", { method: "POST", body: JSON.stringify(body) }),
+  updateSmsTemplate: (id: string, body: { name: string; template_id: string; note: string; enabled: boolean }) =>
+    request<AdminSmsTemplates>(`/admin/sms-templates/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
     }),
+  deleteSmsTemplate: (id: string) =>
+    request<void>(`/admin/sms-templates/${encodeURIComponent(id)}`, { method: "DELETE" }),
   broadcasts: (limit = 50) => request<{ broadcasts: AdminBroadcast[] }>(`/admin/broadcasts?limit=${limit}`),
   broadcast: (id: string) => request<{ broadcast: AdminBroadcast }>(`/admin/broadcasts/${encodeURIComponent(id)}`),
   createBroadcast: (body: {
@@ -1005,6 +1021,7 @@ export const cloudAdmin = {
     body: string;
     user_ids: string[];
     group_ids: string[];
+    sms_template_id?: string;
   }) => request<{ broadcast: AdminBroadcast }>("/admin/broadcasts", { method: "POST", body: JSON.stringify(body) }),
   plans: () => request<{ plans: AdminPlan[] }>("/admin/plans"),
   createPlan: (body: Omit<AdminPlan, "currency" | "active_subscriptions">) =>

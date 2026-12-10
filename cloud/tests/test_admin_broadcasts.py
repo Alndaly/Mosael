@@ -82,15 +82,23 @@ def test_sms_broadcast_skips_users_without_a_phone(client):
         db.get(CloudUser, phone).phone_verified_at = db.get(CloudUser, phone).created_at
         db.commit()
 
+    created = client.post(api("/admin/sms-templates"), json={
+        "name": "版本通知", "template_id": "1234567", "note": "", "enabled": True,
+    })
+    assert created.status_code == 201, created.text
+    template_id = created.json()["templates"][0]["id"]
     sent = client.post(api("/admin/broadcasts"), json={
         "channel": "sms", "subject": "", "body": "版本通知",
-        "user_ids": [phone, no_phone], "group_ids": [],
+        "user_ids": [phone, no_phone], "group_ids": [], "sms_template_id": template_id,
     })
     assert sent.status_code == 201, sent.text
     item = wait_done(client, sent.json()["broadcast"]["id"])
     assert item["total"] == 2 and item["sent"] == 1 and item["skipped"] == 1
+    assert item["sms_template_id"] == template_id
+    assert item["sms_template_name"] == "版本通知"
+    assert item["sms_template_external_id"] == "1234567"
     notices = [one for one in client.app.state.sms_sender.sent if one["purpose"] == "notice"]
-    assert notices == [{"phone": "+8613800138000", "purpose": "notice", "code": "版本通知", "template_id": ""}]
+    assert notices == [{"phone": "+8613800138000", "purpose": "notice", "code": "版本通知", "template_id": "1234567"}]
 
 
 def test_broadcast_requires_a_channel_and_targets(client):
@@ -103,44 +111,45 @@ def test_broadcast_requires_a_channel_and_targets(client):
     bad = client.post(api("/admin/broadcasts"), json={
         "channel": "sms", "subject": "x", "body": "y", "user_ids": ["nope"], "group_ids": [],
     })
-    assert bad.status_code == 400 and bad.json()["error"] == "broadcast_targets_required"
+    assert bad.status_code == 400 and bad.json()["error"] == "sms_template_required"
 
 
-def test_sms_notice_template_is_configurable_in_admin(client):
+def test_sms_templates_are_managed_as_a_list(client):
     make_admin(client)
-    signup(client, email="templated@example.com", password=PASSWORD)
-    login(client, email="admin@example.com", password=PASSWORD)
-    user = member_id(client, "templated@example.com")
-    with client.app.state.db.session() as db:
-        db.get(CloudUser, user).phone = "+8613800138001"
-        db.get(CloudUser, user).phone_verified_at = db.get(CloudUser, user).created_at
-        db.commit()
+    listed = client.get(api("/admin/sms-templates"))
+    assert listed.status_code == 200
+    assert listed.json()["templates"] == []
 
-    initial = client.get(api("/admin/sms-settings"))
-    assert initial.status_code == 200
-    assert initial.json()["settings"]["configured"] is False
-
-    invalid = client.put(api("/admin/sms-settings"), json={"notice_template_id": "bad template!"})
+    invalid = client.post(api("/admin/sms-templates"), json={
+        "name": "坏模板", "template_id": "bad template!", "note": "", "enabled": True,
+    })
     assert invalid.status_code == 400 and invalid.json()["error"] == "sms_template_invalid"
 
-    updated = client.put(api("/admin/sms-settings"), json={"notice_template_id": "987654321"})
-    assert updated.status_code == 200
-    assert updated.json()["settings"]["notice_template_id"] == "987654321"
-
-    sent = client.post(api("/admin/broadcasts"), json={
-        "channel": "sms", "subject": "", "body": "管理台模板",
-        "user_ids": [user], "group_ids": [],
+    first = client.post(api("/admin/sms-templates"), json={
+        "name": "版本通知", "template_id": "1234567", "note": "发版", "enabled": True,
     })
-    assert sent.status_code == 201, sent.text
-    wait_done(client, sent.json()["broadcast"]["id"])
-    notices = [one for one in client.app.state.sms_sender.sent if one["purpose"] == "notice"]
-    assert notices[-1]["template_id"] == "987654321"
+    assert first.status_code == 201, first.text
+    second = client.post(api("/admin/sms-templates"), json={
+        "name": "活动通知", "template_id": "7654321", "note": "", "enabled": True,
+    })
+    assert second.status_code == 201, second.text
+    templates = second.json()["templates"]
+    assert [(one["name"], one["template_id"]) for one in templates] == [("版本通知", "1234567"), ("活动通知", "7654321")]
 
-    reset = client.put(api("/admin/sms-settings"), json={"notice_template_id": ""})
-    assert reset.status_code == 200
-    assert reset.json()["settings"]["notice_template_id"] == ""
+    duplicate = client.post(api("/admin/sms-templates"), json={
+        "name": "重复", "template_id": "1234567", "note": "", "enabled": True,
+    })
+    assert duplicate.status_code == 409 and duplicate.json()["error"] == "sms_template_duplicate"
 
+    target = templates[0]
+    disabled = client.patch(api(f"/admin/sms-templates/{target['id']}"), json={
+        "name": "版本通知", "template_id": "1234567", "note": "停用", "enabled": False,
+    })
+    assert disabled.status_code == 200 and disabled.json()["templates"][0]["enabled"] is False
 
+    assert client.delete(api(f"/admin/sms-templates/{target['id']}")).status_code == 204
+    remaining = client.get(api("/admin/sms-templates")).json()["templates"]
+    assert [one["template_id"] for one in remaining] == ["7654321"]
 def test_user_groups_can_be_assigned_from_the_account_side(client):
     make_admin(client)
     signup(client, email="grouped@example.com", password=PASSWORD)

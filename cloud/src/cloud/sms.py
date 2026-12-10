@@ -86,7 +86,7 @@ class TencentSmsSender:
             raise CloudError(502, "sms_send_failed")
         logger.info("sent %s sms code to %s", purpose, mask_phone(phone))
 
-    def ensure_notice_ready(self, template_id: str | None = None) -> None:
+    def ensure_notice_ready(self, template_id: str) -> None:
         credentials = all(
             value.strip()
             for value in (
@@ -96,10 +96,10 @@ class TencentSmsSender:
                 self.config.tencent_sms_sign_name,
             )
         )
-        if not credentials or not (template_id or self.config.tencent_sms_notice_template_id).strip():
+        if not credentials or not template_id.strip():
             raise CloudError(503, "sms_notice_not_configured")
 
-    def send_notice(self, *, phone: str, text: str, template_id: str | None = None) -> None:
+    def send_notice(self, *, phone: str, text: str, template_id: str) -> None:
         """管理台群发：使用**已审核的通知模板**，模板正文只有一个 `{1}` 文本参数。"""
         self.ensure_notice_ready(template_id)
         from tencentcloud.common.exception.tencent_cloud_sdk_exception import TencentCloudSDKException
@@ -108,7 +108,7 @@ class TencentSmsSender:
         request = models.SendSmsRequest()
         request.SmsSdkAppId = self.config.tencent_sms_sdk_app_id
         request.SignName = self.config.tencent_sms_sign_name
-        request.TemplateId = template_id or self.config.tencent_sms_notice_template_id
+        request.TemplateId = template_id
         request.PhoneNumberSet = [phone]
         request.TemplateParamSet = [text[:200]]
         try:

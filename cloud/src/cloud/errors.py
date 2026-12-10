@@ -136,6 +136,30 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "That SMS template id is not valid.",
         "zh": "这个短信模板 ID 格式不对。",
     },
+    "sms_template_name_required": {
+        "en": "Give the SMS template a name.",
+        "zh": "给这个短信模板起个名字。",
+    },
+    "sms_template_name_too_long": {
+        "en": "The SMS template name is too long (max {max}).",
+        "zh": "短信模板名称太长了(最多 {max} 个字符)。",
+    },
+    "sms_template_duplicate": {
+        "en": "That Tencent SMS template id is already in the list.",
+        "zh": "这个腾讯云短信模板 ID 已经在列表里了。",
+    },
+    "sms_template_not_found": {
+        "en": "That SMS template no longer exists.",
+        "zh": "这个短信模板不存在了。",
+    },
+    "sms_template_disabled": {
+        "en": "That SMS template is disabled.",
+        "zh": "这个短信模板已停用。",
+    },
+    "sms_template_required": {
+        "en": "Choose an SMS template before sending.",
+        "zh": "发送前请选择短信模板。",
+    },
     "sms_notice_not_configured": {
         "en": "SMS notices need an approved notice template on this deployment.",
         "zh": "这台服务还没有配置已审核的短信通知模板。",

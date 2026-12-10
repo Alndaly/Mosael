@@ -220,6 +220,7 @@ cloud_email_codes(
 | `CLOUD_SMTP_TLS` | 有用户名时 `starttls`,否则 `none` | `starttls`(587)/ `ssl`(465)/ `none`(本地 Mailpit) |
 | `CLOUD_SMTP_USERNAME` / `CLOUD_SMTP_PASSWORD` | 空 | 有用户名才登录;密码不写日志 |
 | `CLOUD_SMTP_FROM` | `no-reply@mosael.com` | 信封 / 头里的发件人 |
+| `CLOUD_SMTP_FROM_NAME` | `Mosael 团队` | 收件端看到的发件人署名；可改成具体团队名 |
 
 本地开发用 Mailpit,只填一个变量即可(无认证时 TLS 缺省就是 `none`):
 
@@ -418,23 +419,20 @@ uv run python -m cloud.cli account-create --email appreview@example.com --kind t
 `PUT /admin/users/{id}/groups`，和组页面的成员编辑写同一张关系表。群发可以选择组和具体账号，Cloud 会在入队时去重并逐条记录收件人。
 账号列表每行还有「私发消息」，只创建一个单收件人的群发任务，邮件 / 短信与群发走同一条发送链路。
 
-邮件走现有 SMTP；短信必须使用腾讯云审核通过的**通知模板**，不是验证码模板。模板 id 可以直接在管理台
-「群发消息」页的「短信通知模板」里保存，运行时优先读管理台设置；没设置时回退部署配置：
-
-```bash
-CLOUD_TENCENT_SMS_NOTICE_TEMPLATE_ID=1234567
-```
-
-管理台设置持久化在 `cloud_settings`（键 `sms.notice_template_id`），只保存模板 id，不保存 Secret / AppId / 签名。
-模板正文必须只有一个 `{1}` 文本参数，管理台把群发正文传进去；模板未配置时短信群发返回
-`sms_notice_not_configured`，验证码登录不受影响。腾讯云基础凭据仍只来自环境变量。
+邮件走现有 SMTP；短信必须使用腾讯云审核通过的**通知模板**，不是验证码模板。管理台「群发消息」页的
+「短信模板」维护一份列表：运营名称、腾讯云模板 ID、备注和启停状态。发送短信（群发或私发）时必须选择
+一份启用中的模板；服务端在创建任务时把模板名称和腾讯云模板 ID 快照进广播记录，之后改模板不影响已发出的任务。
+模板正文必须只有一个 `{1}` 文本参数，管理台把群发正文传进去；没有启用模板时短信发送返回
+`sms_template_required`，验证码登录不受影响。腾讯云基础凭据仍只来自环境变量，模板列表不保存 Secret / AppId / 签名。
 
 相关管理接口：
 
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
-| GET | `/admin/sms-settings` | 读取模板 id 与基础凭据是否就绪（不返回凭据原文） |
-| PUT | `/admin/sms-settings` | 保存 / 清空模板 id；清空后回退环境变量 |
+| GET | `/admin/sms-templates` | 读取模板列表与基础凭据是否就绪（不返回凭据原文） |
+| POST | `/admin/sms-templates` | 新增模板；模板 ID 全局唯一 |
+| PATCH | `/admin/sms-templates/{id}` | 修改名称 / 模板 ID / 备注 / 启停 |
+| DELETE | `/admin/sms-templates/{id}` | 删除模板；已发出的广播保留模板快照 |
 
 群发任务在后台线程逐条发送，进程重启会把未完成的 `queued/running` 标成 `failed`，
 避免自动重复打扰用户；收件人明细保留供审计。

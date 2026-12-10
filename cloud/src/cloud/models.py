@@ -966,6 +966,21 @@ class CloudUserGroupMember(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
 
 
+class CloudSmsTemplate(Base):
+    """管理台维护的腾讯云短信通知模板。只存模板 id 与运营标签，不存 Secret。"""
+
+    __tablename__ = "cloud_sms_templates"
+    __table_args__ = (UniqueConstraint("template_id", name="uq_cloud_sms_templates_template_id"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    template_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    note: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
+
+
 class CloudBroadcast(Base):
     """一次管理员发起的邮件 / 短信群发。收件人逐条落行，任务在后台线程里推进。"""
 
@@ -986,6 +1001,10 @@ class CloudBroadcast(Base):
     channel: Mapped[str] = mapped_column(String(16), nullable=False)
     subject: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    #: 短信群发选中的模板；名称与腾讯模板 id 是发送时的快照，模板后来改名/删除不影响历史。
+    sms_template_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sms_template_name: Mapped[str] = mapped_column(String(160), nullable=False, default="")
+    sms_template_external_id: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
     #: 本次选中的显式用户 / 用户组 id；仅供审计与重发时回看，收件人事实在明细行。
     audience: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
@@ -1026,7 +1045,7 @@ class CloudBroadcastRecipient(Base):
 
 
 class CloudSetting(Base):
-    """管理台可改、运行时读取的部署设置；目前用于短信通知模板 id。"""
+    """管理台可改、运行时读取的部署设置。"""
 
     __tablename__ = "cloud_settings"
 

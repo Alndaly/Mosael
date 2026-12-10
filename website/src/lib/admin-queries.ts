@@ -38,8 +38,8 @@ export const adminInvalidation = {
   channel: [queryKeys.adminChannels(), queryKeys.adminModels(), queryKeys.adminOverview(), queryKeys.adminAudit()],
   plan: [queryKeys.adminPlans(), queryKeys.adminOverview(), queryKeys.adminAudit()],
   group: [queryKeys.adminGroups(), queryKeys.adminAudit()],
-  broadcast: [queryKeys.adminBroadcasts()],
-  smsSettings: [queryKeys.adminSmsSettings()],
+  broadcast: [queryKeys.adminBroadcasts(), queryKeys.adminSmsTemplates()],
+  smsTemplates: [queryKeys.adminSmsTemplates(), queryKeys.adminBroadcasts()],
   ip: [queryKeys.adminIpBans(), queryKeys.adminAudit()],
 } as const satisfies Record<string, readonly (readonly unknown[])[]>;
 
@@ -101,10 +101,10 @@ export function useAdminGroupMembers(id: string, enabled = true) {
   });
 }
 
-export function useAdminSmsSettings() {
+export function useAdminSmsTemplates() {
   return useQuery({
-    queryKey: queryKeys.adminSmsSettings(),
-    queryFn: async () => (await cloudAdmin.smsSettings()).settings,
+    queryKey: queryKeys.adminSmsTemplates(),
+    queryFn: cloudAdmin.smsTemplates,
   });
 }
 
