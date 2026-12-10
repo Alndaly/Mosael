@@ -79,7 +79,7 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
         sms_parameters: channel === "sms" ? smsParameters : [],
       });
       toast.success(copy.broadcastCreated);
-      setSubject(""); setBody(""); setGroupIds(new Set()); setUserIds(new Set());
+      setSubject(""); setBody(""); setSmsParameters([]); setGroupIds(new Set()); setUserIds(new Set());
       await qc.invalidateQueries({ queryKey: adminInvalidation.broadcast[0] });
     } catch (error) { onFailure(error); } finally { setSending(false); }
   };
