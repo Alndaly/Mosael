@@ -254,7 +254,7 @@ function WorkflowForm({ copy, draft, onChange }: {
           inputMode="numeric"
           value={draft.seconds}
           onChange={(event) => onChange({ seconds: event.target.value })}
-          className="max-w-40"
+          className="w-full"
         />
         <span className="text-xs text-muted-foreground">{copy.workflowSecondsHint}</span>
       </Field>
