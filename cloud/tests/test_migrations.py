@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 #: 迁移链的最新一条。加了迁移只改这一处。
-HEAD = "0045"
+HEAD = "0046"
 
 
 def _url(path: Path) -> str:
@@ -665,6 +665,31 @@ def test_0042_moves_the_single_notice_template_into_the_template_list(tmp_path):
         assert connection.execute(
             "SELECT COUNT(*) FROM cloud_settings WHERE key = 'sms.notice_template_id'"
         ).fetchone() == (0,)
+
+
+def test_0046_repairs_historical_broadcast_statuses(tmp_path):
+    from cloud.schema import upgrade_database
+
+    path = tmp_path / "broadcast-status.db"
+    url = _url(path)
+    upgrade_database(url, "0045")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO cloud_broadcasts "
+            "(id, channel, subject, body, audience, status, total, sent, failed, skipped, created_at) "
+            "VALUES ('all-skipped', 'sms', '', '', '{}', 'completed', 1, 0, 0, 1, '2026-12-10 00:00:00')"
+        )
+        connection.execute(
+            "INSERT INTO cloud_broadcasts "
+            "(id, channel, subject, body, audience, status, total, sent, failed, skipped, created_at) "
+            "VALUES ('partly-skipped', 'sms', '', '', '{}', 'completed', 2, 1, 0, 1, '2026-12-10 00:00:00')"
+        )
+        connection.commit()
+    upgrade_database(url, "head")
+    with sqlite3.connect(path) as connection:
+        assert connection.execute(
+            "SELECT id, status FROM cloud_broadcasts ORDER BY id"
+        ).fetchall() == [("all-skipped", "failed"), ("partly-skipped", "partial")]
 
 
 def test_0045_moves_sms_templates_and_broadcasts_to_parameter_lists(tmp_path):
