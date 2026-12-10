@@ -1,5 +1,21 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.17.3": {
+    zh: [
+      "**图片处理补齐了。** 新增图片背景移除、图片扩图和 2x / 4x 高清化；抠图输出透明 PNG，扩图四周各补 256px。",
+      "**视频高清化到 1080p / 4K。** 5090 用 SeedVR2 分块放大并保留原音轨；4K 作为高质量档。",
+      "**5080 也能分担扩图。** Qwen Image 2.1 Turbo INT8 作为扩图备用通道，显存不够时不必只等 5090。",
+      "**没有出片参数的模型会说明。** 只收输入的模型不再留空标题，右栏明确写按默认规格生成。",
+      "**管理台加载更完整。** 用户详情、短信模板等局部请求也补上 Skeleton，不再先露出空控件。",
+    ],
+    en: [
+      "**Image processing is more complete.** Background removal, outpainting and 2x / 4x upscaling are now available; cutouts return transparent PNGs and outpainting pads 256px on every side.",
+      "**Video upscaling reaches 1080p / 4K.** The 5090 uses SeedVR2 temporal chunking and keeps the original audio; 4K is the quality tier.",
+      "**The 5080 can share outpainting.** Qwen Image 2.1 Turbo INT8 is a fallback outpainting route when the 5090 is busy or short on memory.",
+      "**Models without output settings explain themselves.** Input-only models no longer leave an empty heading; the panel says they use their default size and duration.",
+      "**The admin console loads more completely.** User details and SMS templates now use skeletons instead of exposing empty controls first.",
+    ],
+  },
   "v2.17.2": {
     zh: [
       "**H3 参考视频有独立入口了。** 新增「MiniMax H3 · 参考视频生视频」，只收参考视频，不再和参考图模型混在一起；参考图模型仍可继续用图或图+视频。",
