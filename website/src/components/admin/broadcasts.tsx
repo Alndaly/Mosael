@@ -12,6 +12,7 @@ import { Separator } from "@/components/ui/separator";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { AButton, AInput, Field } from "@/components/admin/controls";
 import type { Messages } from "@/i18n/messages";
@@ -54,6 +55,14 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
   const selectedGroups = groupIds.size;
   const selectedUsers = userIds.size;
   const recipientCount = groupMemberCount + selectedUsers;
+  const usersLoading = users.isFetching && !users.data;
+  let sendBlockedReason = "";
+  if (recipientCount === 0) sendBlockedReason = copy.broadcastNoRecipients;
+  else if (channel === "email") {
+    if (!subject.trim()) sendBlockedReason = copy.broadcastSubjectRequired;
+    else if (!body.trim()) sendBlockedReason = copy.broadcastBodyRequired;
+  } else if (!smsTemplateId) sendBlockedReason = copy.broadcastTemplateRequired;
+  else if (smsHasParameter && !body.trim()) sendBlockedReason = copy.broadcastSmsBodyRequired;
 
   const send = async () => {
     if (recipientCount === 0) { toast.error(copy.broadcastNoRecipients); return; }
@@ -124,16 +133,25 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
           <div className="grid gap-2">
             <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{copy.broadcastUsers}</span>
             <AInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.broadcastUserSearch} />
-            <div className="max-h-40 overflow-y-auto rounded-lg border border-border">
-              {(users.data?.users ?? []).map((user) => (
-                <div key={user.id} className="flex items-center gap-2 border-b border-border px-2.5 py-2 last:border-b-0 hover:bg-secondary/60">
-                  <Checkbox checked={userIds.has(user.id)} onCheckedChange={(on) => setUserIds((current) => toggle(current, user.id, on === true))} aria-label={user.display_name || user.handle || user.email || user.id} />
-                  <span className="min-w-0 flex-1"><span className="block truncate text-sm">{user.display_name || user.handle || user.email || user.phone || user.id}</span><span className="block truncate text-xs text-muted-foreground">{user.email || user.phone || "—"}</span></span>
-                </div>
-              ))}
+            <div className="max-h-40 overflow-y-auto rounded-lg border border-border" aria-busy={usersLoading}>
+              {usersLoading
+                ? Array.from({ length: 4 }, (_, index) => (
+                  <div key={index} className="flex items-center gap-2 border-b border-border px-2.5 py-2.5 last:border-b-0">
+                    <Skeleton className="size-4 shrink-0 rounded" />
+                    <span className="grid min-w-0 flex-1 gap-1"><Skeleton className="h-3 w-2/3" /><Skeleton className="h-2.5 w-1/2" /></span>
+                  </div>
+                ))
+                : (users.data?.users ?? []).map((user) => (
+                  <div key={user.id} className="flex items-center gap-2 border-b border-border px-2.5 py-2 last:border-b-0 hover:bg-secondary/60">
+                    <Checkbox checked={userIds.has(user.id)} onCheckedChange={(on) => setUserIds((current) => toggle(current, user.id, on === true))} aria-label={user.display_name || user.handle || user.email || user.id} />
+                    <span className="min-w-0 flex-1"><span className="block truncate text-sm">{user.display_name || user.handle || user.email || user.phone || user.id}</span><span className="block truncate text-xs text-muted-foreground">{user.email || user.phone || "—"}</span></span>
+                  </div>
+                ))}
+              {!usersLoading && users.isSuccess && (users.data?.users ?? []).length === 0 && <p className="m-0 p-3 text-xs text-muted-foreground">{copy.broadcastNoUsers}</p>}
             </div>
           </div>
-          <AButton onClick={() => void send()} loading={sending} disabled={(channel === "email" ? !subject.trim() || !body.trim() : !smsTemplateId || (smsHasParameter && !body.trim())) || recipientCount === 0} className="w-full"><Send className="size-4" aria-hidden />{sending ? copy.broadcastSending : copy.broadcastSend}</AButton>
+          {sendBlockedReason && <p className="m-0 text-xs leading-5 text-muted-foreground">{sendBlockedReason}</p>}
+          <AButton onClick={() => void send()} loading={sending} disabled={Boolean(sendBlockedReason)} className="w-full"><Send className="size-4" aria-hidden />{sending ? copy.broadcastSending : copy.broadcastSend}</AButton>
         </div>
       </div>
       <div className="grid gap-2">
