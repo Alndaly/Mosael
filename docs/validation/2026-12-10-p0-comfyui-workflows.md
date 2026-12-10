@@ -57,3 +57,13 @@
 - 生产描述符：`parameter_keys` 包含 `reference_image` 和 `reference_video`，`source_limits` 为两者各 3，`modes` 仍为 `reference-to-video`。
 - 变更前把 `cloud_upstream_providers` 备份到生产机 `/home/ubuntu/cloud_upstream_providers_before_h3_refvideo.dump`。
 - 本次未提交真实生成任务；下次验证时应同时提交仅参考图、仅参考视频、图文视频混合三组，确认产物和积分。
+
+## 生产独立模型：H3 纯参考视频（2026-12-10）
+
+- 新增模型 `MiniMax H3 · 参考视频生视频`（id `5dbd55176a0c40db8105d53ce65f0250`），与「参考图生视频」是两个模型、两个 channel。
+- 工作流键：`video-minimax-h3-ref-video`；从参考图工作流复制，删除 H3 节点上的 `ref_images.*`，只保留 3 个 `ref_videos.*`。
+- 绑定：`reference_videos` 为必填，`paths = 130..132.inputs.video`；不声明 `reference_images`。
+- 参数面：`reference_video` 必填，`source_limits.reference_video=3`，`requires_source=[["reference_video"]]`，不含 `reference_image`。
+- 价格：`second = 12`，和 H3 参考图视频一致；预留 `second=5`。
+- 生产模型目录、参数面和参数闸已读回验证；变更前备份在 `/home/ubuntu/cloud_h3_ref_video_before.dump`。
+- 尚未提交真实生成任务；下一步应分别用纯参考视频、参考图+参考视频、三张参考图各跑一条并核对产物。

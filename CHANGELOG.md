@@ -10,6 +10,7 @@
 - **seed 留在内部。** ComfyUI 工作流仍可使用绑定里的种子自动随机，但 `seed` 不进入公开描述符、桌面表单或 Cloud 用户参数面。
 - **MiniMax H3 参考图生视频。** 新增「MiniMax H3 · 参考图生视频」：最多 3 张参考图，使用 `MiniMaxH3ReferenceToVideo`，与首尾帧模型分开，避免把两种不同任务混成一个参数面。
 - **H3 参考视频。** 同一节点上的 `ref_videos.*` 现在可以绑定成公开的 `reference_video` 角色：最多 3 段，支持素材库和直链，桌面端、Cloud 校验和 ComfyUI 写图使用同一条契约。
+- **H3 纯参考视频独立入口。** 新增「MiniMax H3 · 参考视频生视频」：独立的 `video-minimax-h3-ref-video` 工作流与模型，只声明 `reference_video`，不混入参考图参数。
 
 - **无提示词任务。** Cloud 输入契约和 ComfyUI 绑定都支持 `prompt: none`，放大等不读提示词的工作流不再被强制要求写一句无效文案。
 
