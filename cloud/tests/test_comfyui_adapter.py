@@ -637,3 +637,47 @@ def test_submit_uploads_reference_audios_and_writes_their_filenames():
     assert result.status == "pending", result.error_detail
     assert graphs[0]["1"]["inputs"]["audio"] == "uploaded.wav"
     assert graphs[0]["2"]["inputs"]["audio"] == "uploaded.wav"
+
+
+def test_unused_reference_media_nodes_are_pruned_before_submit():
+    graphs: list[dict] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/upload/image"):
+            return httpx2.Response(200, json={"name": "uploaded.mp4"})
+        graphs.append(json.loads(request.read())["prompt"])
+        return httpx2.Response(200, json={"prompt_id": "pruned-job"})
+
+    prompt = {
+        "105:104": {
+            "class_type": "MiniMaxH3ReferenceToVideo",
+            "inputs": {
+                "prompt": "",
+                **{f"ref_videos.ref_video_{i}": [str(130 + i), 0] for i in range(3)},
+                **{f"ref_audios.ref_audio_{i}": [str(133 + i), 0] for i in range(3)},
+            },
+        },
+        **{str(130 + i): {"class_type": "VHS_LoadVideo", "inputs": {"video": ""}} for i in range(3)},
+        **{str(133 + i): {"class_type": "LoadAudio", "inputs": {"audio": ""}} for i in range(3)},
+        "9": {"class_type": "SaveVideo", "inputs": {}},
+    }
+    config = {"workflows": {"h3": {"prompt": prompt, "bindings": {
+        "prompt": "105:104.inputs.prompt",
+        "reference_videos": {"paths": [f"{130 + i}.inputs.video" for i in range(3)]},
+        "reference_audios": {"paths": [f"{133 + i}.inputs.audio" for i in range(3)]},
+    }}}}
+    context = _context(
+        input={"prompt": "one video", "reference_videos": ["data:video/mp4;base64,QQ=="]},
+        config=config,
+        upstream_model="h3",
+    )
+    result = ComfyUIAdapter(transport=httpx2.MockTransport(handler)).submit(context)
+
+    assert result.status == "pending", result.error_detail
+    graph = graphs[0]
+    assert "130" in graph and graph["130"]["inputs"]["video"] == "uploaded.mp4"
+    assert "131" not in graph and "132" not in graph
+    assert all(str(133 + i) not in graph for i in range(3))
+    assert "ref_videos.ref_video_0" in graph["105:104"]["inputs"]
+    assert all(f"ref_videos.ref_video_{i}" not in graph["105:104"]["inputs"] for i in (1, 2))
+    assert all(f"ref_audios.ref_audio_{i}" not in graph["105:104"]["inputs"] for i in range(3))

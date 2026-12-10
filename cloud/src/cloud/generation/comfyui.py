@@ -77,6 +77,25 @@ def _name_output(graph: dict[str, Any], job: JobContext) -> None:
     )
 
 
+#: 这些绑定是「可选的多槽位参考」:没给的槽位必须连同节点一起剪掉。
+#: ComfyUI 会执行图里所有节点;空的 `VHS_LoadVideo.video` / `LoadAudio.audio` 不是「跳过」,是执行失败。
+_MEDIA_COLLECTIONS = (REFERENCE_IMAGES, REFERENCE_VIDEOS, REFERENCE_AUDIOS)
+
+
+def _drop_media_nodes(graph: dict[str, Any], paths: tuple[str, ...]) -> None:
+    """剪掉没有用到的媒体节点，并删掉所有指向它的输入连线。"""
+    for path in paths:
+        node_id = path.split(".", 1)[0]
+        graph.pop(node_id, None)
+        for node in graph.values():
+            inputs = node.get("inputs")
+            if not isinstance(inputs, dict):
+                continue
+            for name, value in list(inputs.items()):
+                if isinstance(value, list) and value and str(value[0]) == node_id:
+                    del inputs[name]
+
+
 def _headers(job: JobContext) -> dict[str, str]:
     return {"Authorization": f"Bearer {job.api_key}"} if job.api_key else {}
 
@@ -292,6 +311,12 @@ class ComfyUIAdapter:
                     #: 其余标量仍然只写绑定声明的第一个位置。
                     for path in binding.paths if key == "seed" else binding.paths[:1]:
                         write(graph, path, node_value)
+            for key in _MEDIA_COLLECTIONS:
+                binding = bindings.get(key)
+                if binding is None:
+                    continue
+                used = len(inputs.get(key) or [])
+                _drop_media_nodes(graph, binding.paths[used:])
             _name_output(graph, job)
             with httpx2.Client(transport=self._transport, timeout=60.0) as client:
                 response = client.post(
