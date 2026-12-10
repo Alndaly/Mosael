@@ -47,7 +47,8 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
     ? chosenSmsTemplateId
     : enabledTemplates[0]?.id ?? "";
   const selectedSmsTemplate = enabledTemplates.find((one) => one.id === smsTemplateId);
-  const smsHasParameter = selectedSmsTemplate?.has_parameter !== false;
+  const smsParameterCount = selectedSmsTemplate?.parameter_count ?? 0;
+  const [smsParameters, setSmsParameters] = useSmsParameterDrafts(smsTemplateId, smsParameterCount);
   const users = useAdminUsers({ ...EMPTY, q: query, pageSize: 100 });
   const groupMemberCount = (groups.data ?? [])
     .filter((group) => groupIds.has(group.id))
@@ -62,16 +63,20 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
     if (!subject.trim()) sendBlockedReason = copy.broadcastSubjectRequired;
     else if (!body.trim()) sendBlockedReason = copy.broadcastBodyRequired;
   } else if (!smsTemplateId) sendBlockedReason = copy.broadcastTemplateRequired;
-  else if (smsHasParameter && !body.trim()) sendBlockedReason = copy.broadcastSmsBodyRequired;
+  else {
+    const empty = smsParameters.findIndex((value) => !value.trim());
+    if (empty >= 0) sendBlockedReason = copy.broadcastSmsParameterRequired.replace("{index}", String(empty + 1));
+  }
 
   const send = async () => {
     if (recipientCount === 0) { toast.error(copy.broadcastNoRecipients); return; }
     setSending(true);
     try {
       await cloudAdmin.createBroadcast({
-        channel, subject, body: channel === "sms" && !smsHasParameter ? "" : body,
+        channel, subject, body: channel === "email" ? body : "",
         user_ids: [...userIds], group_ids: [...groupIds],
         sms_template_id: channel === "sms" ? smsTemplateId : undefined,
+        sms_parameters: channel === "sms" ? smsParameters : [],
       });
       toast.success(copy.broadcastCreated);
       setSubject(""); setBody(""); setGroupIds(new Set()); setUserIds(new Set());
@@ -105,14 +110,8 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
               <SelectContent>{enabledTemplates.map((one) => <SelectItem key={one.id} value={one.id}>{one.name} · {one.template_id}</SelectItem>)}</SelectContent>
             </Select>
           </Field>}
-          {(channel === "email" || smsHasParameter) && (
-            <Field label={channel === "email" ? copy.broadcastBody : copy.broadcastSmsParameter}>
-              <Textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder={channel === "email" ? copy.broadcastBodyPlaceholderEmail : copy.broadcastSmsParameterPlaceholder} rows={9} className="min-h-40 rounded-lg text-sm" />
-            </Field>
-          )}
-          {channel === "sms" && !smsHasParameter && (
-            <p className="m-0 rounded-md border border-border px-3 py-2 text-xs leading-5 text-muted-foreground">{copy.smsTemplateNoBodyHint}</p>
-          )}
+          {channel === "email" && <Field label={copy.broadcastBody}><Textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder={copy.broadcastBodyPlaceholderEmail} rows={9} className="min-h-40 rounded-lg text-sm" /></Field>}
+          {channel === "sms" && smsTemplateId && <SmsParameterInputs copy={copy} values={smsParameters} onChange={setSmsParameters} />}
           {channel === "sms" && <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.broadcastSmsHint}</p>}
         </div>
         <div className="grid content-start gap-3 border-t border-border pt-4 lg:border-t-0 lg:border-l lg:pl-4 lg:pt-0">
@@ -164,7 +163,7 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
                 <TableRow key={item.id} className="cursor-pointer" onClick={() => setDetail(item.id)}>
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{new Date(item.created_at).toLocaleString()}</TableCell>
                   <TableCell>{item.channel === "email" ? copy.broadcastEmail : copy.broadcastSms}</TableCell>
-                  <TableCell className="max-w-[24rem] truncate">{item.subject || item.body}</TableCell>
+                  <TableCell className="max-w-[24rem] truncate">{broadcastPreview(item)}</TableCell>
                   <TableCell>{statusLabel(item.status, copy)}</TableCell>
                   <TableCell>{item.total}</TableCell><TableCell>{item.sent}</TableCell><TableCell>{item.failed}</TableCell>
                 </TableRow>
@@ -185,12 +184,12 @@ function BroadcastDetail({ id, copy, onClose }: { id: string; copy: Messages["ad
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-2xl">
-        <DialogHeader><DialogTitle>{copy.broadcastDetail}</DialogTitle><DialogDescription>{item ? `${item.subject || item.body.slice(0, 80)} · ${statusLabel(item.status, copy)}` : copy.loading}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{copy.broadcastDetail}</DialogTitle><DialogDescription>{item ? `${broadcastPreview(item).slice(0, 80)} · ${statusLabel(item.status, copy)}` : copy.loading}</DialogDescription></DialogHeader>
         {item && <div className="grid gap-3">
           <div className="grid grid-cols-4 gap-2 text-sm">
             <Stat label={copy.broadcastTotal} value={item.total} /><Stat label={copy.broadcastSent} value={item.sent} /><Stat label={copy.broadcastFailed} value={item.failed} /><Stat label={copy.broadcastSkipped} value={item.skipped} />
           </div>
-          <p className="m-0 whitespace-pre-wrap rounded-lg bg-secondary/40 p-3 text-sm leading-6">{item.body}</p>
+          <p className="m-0 whitespace-pre-wrap rounded-lg bg-secondary/40 p-3 text-sm leading-6">{broadcastPreview(item)}</p>
           <Separator />
           <div className="max-h-80 overflow-y-auto rounded-lg border border-border">
             {(item.recipients ?? []).map((row) => (
@@ -214,6 +213,35 @@ function Stat({ label, value }: { label: string; value: number }) {
 
 function statusLabel(status: AdminBroadcast["status"], copy: Messages["admin"]): string {
   return copy[`broadcastStatus_${status}` as const] ?? status;
+}
+
+function broadcastPreview(item: AdminBroadcast): string {
+  if (item.channel === "sms") return item.sms_parameters?.join(" · ") || item.sms_template_name || item.subject;
+  return item.subject || item.body;
+}
+
+function useSmsParameterDrafts(templateId: string, count: number): [string[], (next: string[]) => void] {
+  const [drafts, setDrafts] = useState<Record<string, string[]>>({});
+  const values = Array.from({ length: count }, (_, index) => drafts[templateId]?.[index] ?? "");
+  const setValues = (next: string[]) => setDrafts((current) => ({ ...current, [templateId]: next }));
+  return [values, setValues];
+}
+
+function SmsParameterInputs({ copy, values, onChange }: {
+  copy: Messages["admin"];
+  values: string[];
+  onChange: (next: string[]) => void;
+}) {
+  if (values.length === 0) return <p className="m-0 rounded-md border border-border px-3 py-2 text-xs leading-5 text-muted-foreground">{copy.smsTemplateNoBodyHint}</p>;
+  return (
+    <div className="grid gap-3">
+      {values.map((value, index) => (
+        <Field key={index} label={copy.broadcastSmsParameterLabel.replace("{index}", String(index + 1))}>
+          <AInput value={value} onChange={(event) => onChange(values.map((one, at) => (at === index ? event.target.value : one)))} />
+        </Field>
+      ))}
+    </div>
+  );
 }
 
 
@@ -264,7 +292,7 @@ function SmsTemplatesPanel({ copy, onFailure }: {
                   <strong className="truncate text-sm">{template.name}</strong>
                   <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{template.template_id}</span>
                   <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                    {template.has_parameter ? copy.smsTemplateParameterized : copy.smsTemplateNoParameter}
+                    {template.parameter_count > 0 ? copy.smsTemplateParameterized.replace("{count}", String(template.parameter_count)) : copy.smsTemplateNoParameter}
                   </span>
                   {!template.enabled && <span className="shrink-0 text-xs text-muted-foreground">{copy.smsTemplateDisabled}</span>}
                 </div>
@@ -310,13 +338,13 @@ function SmsTemplateDialog({ copy, template, onClose, onFailure }: {
   const [name, setName] = useState(template?.name ?? "");
   const [externalId, setExternalId] = useState(template?.template_id ?? "");
   const [note, setNote] = useState(template?.note ?? "");
-  const [hasParameter, setHasParameter] = useState(template?.has_parameter ?? false);
+  const [parameterCount, setParameterCount] = useState(String(template?.parameter_count ?? 0));
   const [enabled, setEnabled] = useState(template?.enabled ?? true);
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true);
     try {
-      const body = { name: name.trim(), template_id: externalId.trim(), note: note.trim(), has_parameter: hasParameter, enabled };
+      const body = { name: name.trim(), template_id: externalId.trim(), note: note.trim(), parameter_count: Math.max(0, Math.min(10, Number(parameterCount) || 0)), enabled };
       if (template) await cloudAdmin.updateSmsTemplate(template.id, body);
       else await cloudAdmin.createSmsTemplate(body);
       await qc.invalidateQueries({ queryKey: adminInvalidation.smsTemplates[0] });
@@ -339,10 +367,10 @@ function SmsTemplateDialog({ copy, template, onClose, onFailure }: {
           <Field label={copy.smsTemplateName}><AInput value={name} onChange={(event) => setName(event.target.value)} placeholder={copy.smsTemplateNamePlaceholder} /></Field>
           <Field label={copy.smsTemplateExternalId}><AInput value={externalId} onChange={(event) => setExternalId(event.target.value)} placeholder={copy.smsTemplateExternalIdPlaceholder} className="font-mono" /></Field>
           <Field label={copy.smsTemplateNote}><Textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder={copy.smsTemplateNotePlaceholder} rows={3} /></Field>
-          <div className="grid gap-1">
-            <div className="flex items-center justify-between gap-3 text-sm"><span>{copy.smsTemplateHasParameter}</span><Switch checked={hasParameter} onCheckedChange={setHasParameter} aria-label={copy.smsTemplateHasParameter} /></div>
+          <Field label={copy.smsTemplateParameterCount}>
+            <AInput value={parameterCount} onChange={(event) => setParameterCount(event.target.value)} inputMode="numeric" />
             <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.smsTemplateHasParameterHint}</p>
-          </div>
+          </Field>
           <div className="flex items-center justify-between gap-3 text-sm"><span>{copy.smsTemplateEnabled}</span><Switch checked={enabled} onCheckedChange={setEnabled} aria-label={copy.smsTemplateEnabled} /></div>
         </div>
         <DialogFooter>
@@ -372,7 +400,8 @@ export function PrivateMessageDialog({ copy, user, onClose, onFailure }: {
     ? chosenSmsTemplateId
     : enabledTemplates[0]?.id ?? "";
   const selectedSmsTemplate = enabledTemplates.find((one) => one.id === smsTemplateId);
-  const smsHasParameter = selectedSmsTemplate?.has_parameter !== false;
+  const smsParameterCount = selectedSmsTemplate?.parameter_count ?? 0;
+  const [smsParameters, setSmsParameters] = useSmsParameterDrafts(smsTemplateId, smsParameterCount);
   const emailReady = Boolean(user.email);
   const smsReady = Boolean(user.phone);
   const target = user.display_name || user.handle || user.email || user.phone || user.id;
@@ -382,10 +411,11 @@ export function PrivateMessageDialog({ copy, user, onClose, onFailure }: {
       await cloudAdmin.createBroadcast({
         channel,
         subject: channel === "email" ? subject : "",
-        body: channel === "sms" && !smsHasParameter ? "" : body,
+        body: channel === "email" ? body : "",
         user_ids: [user.id],
         group_ids: [],
         sms_template_id: channel === "sms" ? smsTemplateId : undefined,
+        sms_parameters: channel === "sms" ? smsParameters : [],
       });
       await qc.invalidateQueries({ queryKey: adminInvalidation.broadcast[0] });
       toast.success(copy.privateMessageSent);
@@ -398,7 +428,7 @@ export function PrivateMessageDialog({ copy, user, onClose, onFailure }: {
   };
   const canSend = channel === "email"
     ? emailReady && Boolean(subject.trim()) && Boolean(body.trim())
-    : smsReady && Boolean(smsTemplateId) && (!smsHasParameter || Boolean(body.trim()));
+    : smsReady && Boolean(smsTemplateId) && smsParameters.every((value) => Boolean(value.trim()));
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !sending) onClose(); }}>
       <DialogContent className="max-w-lg">
@@ -420,8 +450,8 @@ export function PrivateMessageDialog({ copy, user, onClose, onFailure }: {
               <SelectContent>{enabledTemplates.map((one) => <SelectItem key={one.id} value={one.id}>{one.name} · {one.template_id}</SelectItem>)}</SelectContent>
             </Select>
           </Field>}
-          {(channel === "email" || smsHasParameter) && <Field label={channel === "email" ? copy.broadcastBody : copy.broadcastSmsParameter}><Textarea value={body} onChange={(event) => setBody(event.target.value)} rows={6} className="min-h-32 rounded-lg text-sm" placeholder={channel === "email" ? copy.broadcastBodyPlaceholderEmail : copy.broadcastSmsParameterPlaceholder} /></Field>}
-          {channel === "sms" && !smsHasParameter && <p className="m-0 rounded-md border border-border px-3 py-2 text-xs leading-5 text-muted-foreground">{copy.smsTemplateNoBodyHint}</p>}
+          {channel === "email" && <Field label={copy.broadcastBody}><Textarea value={body} onChange={(event) => setBody(event.target.value)} rows={6} className="min-h-32 rounded-lg text-sm" placeholder={copy.broadcastBodyPlaceholderEmail} /></Field>}
+          {channel === "sms" && smsTemplateId && <SmsParameterInputs copy={copy} values={smsParameters} onChange={setSmsParameters} />}
           {!emailReady && !smsReady && <p className="m-0 text-xs text-destructive">{copy.privateMessageNoContact}</p>}
         </div>
         <DialogFooter>

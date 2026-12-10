@@ -976,8 +976,8 @@ class CloudSmsTemplate(Base):
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     template_id: Mapped[str] = mapped_column(String(64), nullable=False)
     note: Mapped[str] = mapped_column(String(300), nullable=False, default="")
-    #: 腾讯云审核的模板正文是否带 `{1}` 文本参数。无参数模板不能塞正文，否则腾讯会拒。
-    has_parameter: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    #: 模板里 `{1}`..`{n}` 的参数个数。0 表示文案固定，不需要传 `TemplateParamSet`。
+    parameter_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
@@ -1007,8 +1007,10 @@ class CloudBroadcast(Base):
     sms_template_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     sms_template_name: Mapped[str] = mapped_column(String(160), nullable=False, default="")
     sms_template_external_id: Mapped[str] = mapped_column(String(64), nullable=False, default="")
-    #: 发送时的模板是否有正文参数；无参数模板不发送 TemplateParamSet。
-    sms_template_has_parameter: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    #: 发送时的模板参数个数；0 表示不发送 TemplateParamSet。
+    sms_template_parameter_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    #: 本次群发按顺序填进 `{1}`..`{n}` 的参数值。
+    sms_parameters: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
     #: 本次选中的显式用户 / 用户组 id；仅供审计与重发时回看，收件人事实在明细行。
     audience: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)

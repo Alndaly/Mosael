@@ -645,7 +645,7 @@ export type AdminSmsTemplate = {
   name: string;
   template_id: string;
   note: string;
-  has_parameter: boolean;
+  parameter_count: number;
   enabled: boolean;
   created_at: string;
   updated_at: string;
@@ -671,7 +671,8 @@ export type AdminBroadcast = {
   sms_template_id?: string | null;
   sms_template_name?: string;
   sms_template_external_id?: string;
-  sms_template_has_parameter?: boolean;
+  sms_template_parameter_count?: number;
+  sms_parameters?: string[];
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
@@ -1006,9 +1007,9 @@ export const cloudAdmin = {
       body: JSON.stringify({ user_ids: userIds }),
     }),
   smsTemplates: () => request<AdminSmsTemplates>("/admin/sms-templates"),
-  createSmsTemplate: (body: { name: string; template_id: string; note: string; has_parameter: boolean; enabled: boolean }) =>
+  createSmsTemplate: (body: { name: string; template_id: string; note: string; parameter_count: number; enabled: boolean }) =>
     request<AdminSmsTemplates>("/admin/sms-templates", { method: "POST", body: JSON.stringify(body) }),
-  updateSmsTemplate: (id: string, body: { name: string; template_id: string; note: string; has_parameter: boolean; enabled: boolean }) =>
+  updateSmsTemplate: (id: string, body: { name: string; template_id: string; note: string; parameter_count: number; enabled: boolean }) =>
     request<AdminSmsTemplates>(`/admin/sms-templates/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify(body),
@@ -1024,6 +1025,7 @@ export const cloudAdmin = {
     user_ids: string[];
     group_ids: string[];
     sms_template_id?: string;
+    sms_parameters?: string[];
   }) => request<{ broadcast: AdminBroadcast }>("/admin/broadcasts", { method: "POST", body: JSON.stringify(body) }),
   plans: () => request<{ plans: AdminPlan[] }>("/admin/plans"),
   createPlan: (body: Omit<AdminPlan, "currency" | "active_subscriptions">) =>

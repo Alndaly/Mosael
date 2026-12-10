@@ -74,11 +74,11 @@ class RecordingSmsSender:
         pass
 
     def send_notice(
-        self, *, phone: str, text: str, template_id: str | None = None, has_parameter: bool = True
+        self, *, phone: str, parameters: list[str], template_id: str | None = None
     ) -> None:
         self.sent.append({
-            "phone": phone, "purpose": "notice", "code": text,
-            "template_id": template_id or "", "has_parameter": has_parameter,
+            "phone": phone, "purpose": "notice", "parameters": list(parameters),
+            "template_id": template_id or "",
         })
 
     def last_code(self, phone: str, purpose: str) -> str:

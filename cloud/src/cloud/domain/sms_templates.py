@@ -17,6 +17,7 @@ from cloud.models import CloudSmsTemplate, now
 
 NAME_MAX = 80
 NOTE_MAX = 300
+MAX_PARAMETERS = 10
 _TEMPLATE = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
 
 
@@ -25,6 +26,13 @@ def _template_id(value: str) -> str:
     if not _TEMPLATE.match(value):
         raise CloudError(400, "sms_template_invalid")
     return value
+
+
+def _parameter_count(value: int) -> int:
+    count = int(value)
+    if count < 0 or count > MAX_PARAMETERS:
+        raise CloudError(400, "sms_template_parameter_count_invalid", max=MAX_PARAMETERS)
+    return count
 
 
 def _name(value: str) -> str:
@@ -42,7 +50,7 @@ def _view(template: CloudSmsTemplate) -> dict[str, object]:
         "name": template.name,
         "template_id": template.template_id,
         "note": template.note,
-        "has_parameter": template.has_parameter,
+        "parameter_count": template.parameter_count,
         "enabled": template.enabled,
         "created_at": template.created_at.isoformat(),
         "updated_at": template.updated_at.isoformat(),
@@ -92,7 +100,7 @@ def _duplicate(db: Session, external_id: str, *, except_id: str | None = None) -
 
 def create(
     db: Session, *, name: str, external_id: str, note: str = "", enabled: bool = True,
-    has_parameter: bool = True,
+    parameter_count: int = 0,
 ) -> CloudSmsTemplate:
     cleaned_template = _template_id(external_id)
     if _duplicate(db, cleaned_template):
@@ -101,7 +109,7 @@ def create(
         name=_name(name),
         template_id=cleaned_template,
         note=note.strip()[:NOTE_MAX],
-        has_parameter=bool(has_parameter),
+        parameter_count=_parameter_count(parameter_count),
         enabled=bool(enabled),
         created_at=now(),
         updated_at=now(),
@@ -113,7 +121,7 @@ def create(
 
 def update(
     db: Session, row_id: str, *, name: str, external_id: str, note: str, enabled: bool,
-    has_parameter: bool = True,
+    parameter_count: int = 0,
 ) -> CloudSmsTemplate:
     row = get(db, row_id)
     cleaned_template = _template_id(external_id)
@@ -122,7 +130,7 @@ def update(
     row.name = _name(name)
     row.template_id = cleaned_template
     row.note = note.strip()[:NOTE_MAX]
-    row.has_parameter = bool(has_parameter)
+    row.parameter_count = _parameter_count(parameter_count)
     row.enabled = bool(enabled)
     row.updated_at = now()
     db.flush()

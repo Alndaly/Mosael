@@ -77,7 +77,7 @@ def test_daily_limit_is_an_actionable_error(tmp_path):
 def test_notice_template_without_parameters_omits_template_params(tmp_path):
     client = FakeClient()
     sender = TencentSmsSender(configured(tmp_path), client=client)
-    sender.send_notice(phone="+8613800138000", text="", template_id="7654321", has_parameter=False)
+    sender.send_notice(phone="+8613800138000", parameters=[], template_id="7654321")
     request = client.requests[0]
     assert request.TemplateId == "7654321"
     assert request.TemplateParamSet == []

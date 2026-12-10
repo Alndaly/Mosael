@@ -84,11 +84,12 @@ def test_sms_broadcast_skips_users_without_a_phone(client):
 
     created = client.post(api("/admin/sms-templates"), json={
         "name": "版本通知", "template_id": "1234567", "note": "", "enabled": True,
+        "parameter_count": 1,
     })
     assert created.status_code == 201, created.text
     template_id = created.json()["templates"][0]["id"]
     sent = client.post(api("/admin/broadcasts"), json={
-        "channel": "sms", "subject": "", "body": "版本通知",
+        "channel": "sms", "subject": "", "body": "", "sms_parameters": ["版本通知"],
         "user_ids": [phone, no_phone], "group_ids": [], "sms_template_id": template_id,
     })
     assert sent.status_code == 201, sent.text
@@ -98,9 +99,10 @@ def test_sms_broadcast_skips_users_without_a_phone(client):
     assert item["sms_template_name"] == "版本通知"
     assert item["sms_template_external_id"] == "1234567"
     notices = [one for one in client.app.state.sms_sender.sent if one["purpose"] == "notice"]
+    assert item["sms_template_parameter_count"] == 1 and item["sms_parameters"] == ["版本通知"]
     assert notices == [{
-        "phone": "+8613800138000", "purpose": "notice", "code": "版本通知",
-        "template_id": "1234567", "has_parameter": True,
+        "phone": "+8613800138000", "purpose": "notice", "parameters": ["版本通知"],
+        "template_id": "1234567",
     }]
 
 
@@ -173,6 +175,34 @@ def test_user_groups_can_be_assigned_from_the_account_side(client):
     assert missing.status_code == 400 and missing.json()["error"] == "group_not_found"
 
 
+def test_sms_broadcast_sends_multiple_template_parameters(client):
+    make_admin(client)
+    signup(client, email="multi@example.com", password=PASSWORD)
+    login(client, email="admin@example.com", password=PASSWORD)
+    user = member_id(client, "multi@example.com")
+    with client.app.state.db.session() as db:
+        db.get(CloudUser, user).phone = "+8613800138002"
+        db.get(CloudUser, user).phone_verified_at = db.get(CloudUser, user).created_at
+        db.commit()
+
+    created = client.post(api("/admin/sms-templates"), json={
+        "name": "双参数通知", "template_id": "7654322", "note": "", "enabled": True,
+        "parameter_count": 2,
+    })
+    assert created.status_code == 201, created.text
+    template_id = created.json()["templates"][0]["id"]
+    sent = client.post(api("/admin/broadcasts"), json={
+        "channel": "sms", "subject": "", "body": "", "sms_parameters": ["Kinda", "2.17.2"],
+        "user_ids": [user], "group_ids": [], "sms_template_id": template_id,
+    })
+    assert sent.status_code == 201, sent.text
+    item = wait_done(client, sent.json()["broadcast"]["id"])
+    assert item["sms_template_parameter_count"] == 2
+    assert item["sms_parameters"] == ["Kinda", "2.17.2"]
+    notice = next(one for one in client.app.state.sms_sender.sent if one["purpose"] == "notice")
+    assert notice["parameters"] == ["Kinda", "2.17.2"]
+
+
 def test_sms_template_without_a_parameter_sends_no_template_params(client):
     make_admin(client)
     signup(client, email="plain@example.com", password=PASSWORD)
@@ -185,23 +215,23 @@ def test_sms_template_without_a_parameter_sends_no_template_params(client):
 
     created = client.post(api("/admin/sms-templates"), json={
         "name": "无参数通知", "template_id": "7654321", "note": "", "enabled": True,
-        "has_parameter": False,
+        "parameter_count": 0,
     })
     assert created.status_code == 201, created.text
     template_id = created.json()["templates"][0]["id"]
     sent = client.post(api("/admin/broadcasts"), json={
-        "channel": "sms", "subject": "", "body": "",
+        "channel": "sms", "subject": "", "body": "", "sms_parameters": [],
         "user_ids": [user], "group_ids": [], "sms_template_id": template_id,
     })
     assert sent.status_code == 201, sent.text
     item = wait_done(client, sent.json()["broadcast"]["id"])
     assert item["sent"] == 1 and item["failed"] == 0
-    assert item["sms_template_has_parameter"] is False
+    assert item["sms_template_parameter_count"] == 0 and item["sms_parameters"] == []
     notice = next(one for one in client.app.state.sms_sender.sent if one["purpose"] == "notice")
-    assert notice["has_parameter"] is False and notice["code"] == ""
+    assert notice["parameters"] == []
 
     bad = client.post(api("/admin/broadcasts"), json={
-        "channel": "sms", "subject": "", "body": "不该发送",
+        "channel": "sms", "subject": "", "body": "", "sms_parameters": ["不该发送"],
         "user_ids": [user], "group_ids": [], "sms_template_id": template_id,
     })
-    assert bad.status_code == 400 and bad.json()["error"] == "sms_template_has_no_parameter"
+    assert bad.status_code == 400 and bad.json()["error"] == "broadcast_sms_parameter_count"

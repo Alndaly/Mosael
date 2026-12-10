@@ -160,9 +160,21 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Choose an SMS template before sending.",
         "zh": "发送前请选择短信模板。",
     },
-    "sms_template_has_no_parameter": {
-        "en": "This SMS template has no parameters; leave the body empty.",
-        "zh": "这个短信模板没有正文参数，请不要填写正文。",
+    "sms_template_parameter_count_invalid": {
+        "en": "An SMS template can have 0 to {max} parameters.",
+        "zh": "短信模板的参数个数只能是 0 到 {max}。",
+    },
+    "broadcast_sms_parameter_count": {
+        "en": "This SMS template needs {count} parameter(s); fill them in order.",
+        "zh": "这个短信模板需要 {count} 个参数，请按顺序填写。",
+    },
+    "broadcast_sms_parameter_required": {
+        "en": "Fill every SMS template parameter.",
+        "zh": "请填写每一个短信模板参数。",
+    },
+    "broadcast_sms_parameter_too_long": {
+        "en": "An SMS parameter is too long (max {max}).",
+        "zh": "某个短信模板参数太长了（最多 {max} 个字符）。",
     },
     "sms_notice_not_configured": {
         "en": "SMS notices need an approved notice template on this deployment.",

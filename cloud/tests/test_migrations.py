@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 #: 迁移链的最新一条。加了迁移只改这一处。
-HEAD = "0044"
+HEAD = "0045"
 
 
 def _url(path: Path) -> str:
@@ -667,7 +667,7 @@ def test_0042_moves_the_single_notice_template_into_the_template_list(tmp_path):
         ).fetchone() == (0,)
 
 
-def test_0044_restores_the_parameter_flag_from_the_template_note(tmp_path):
+def test_0045_moves_sms_templates_and_broadcasts_to_parameter_lists(tmp_path):
     from cloud.schema import upgrade_database
 
     path = tmp_path / "sms-template-parameter.db"
@@ -686,7 +686,10 @@ def test_0044_restores_the_parameter_flag_from_the_template_note(tmp_path):
     upgrade_database(url, "head")
     with sqlite3.connect(path) as connection:
         assert connection.execute(
-            "SELECT id, has_parameter FROM cloud_sms_templates ORDER BY id"
+            "SELECT id, parameter_count FROM cloud_sms_templates ORDER BY id"
         ).fetchall() == [("t1", 0), ("t2", 1)]
-        broadcast_columns = {row[1] for row in connection.execute("PRAGMA table_info(cloud_broadcasts)")}
-        assert "sms_template_has_parameter" in broadcast_columns
+        template_columns = {row[1] for row in connection.execute("PRAGMA table_info(cloud_sms_templates)")}
+        assert "parameter_count" in template_columns and "has_parameter" not in template_columns
+        broadcast_columns = {row[1] for row in connection.execute("PRAGMA table_info('cloud_broadcasts')")}
+        assert {"sms_template_parameter_count", "sms_parameters"} <= broadcast_columns
+        assert "sms_template_has_parameter" not in broadcast_columns

@@ -31,6 +31,7 @@ MAX_GROUP_MEMBERS = 5000
 MAX_GROUPS_PER_USER = 200
 MAX_BROADCAST_TARGETS = 20000
 MAX_BODY = 4000
+MAX_SMS_PARAMETER_LENGTH = 200
 
 
 def _group_view(db: Session, group: CloudUserGroup) -> dict[str, object]:
@@ -186,7 +187,8 @@ def _broadcast_view(db: Session, item: CloudBroadcast, *, recipients: bool = Fal
         "sms_template_id": item.sms_template_id,
         "sms_template_name": item.sms_template_name,
         "sms_template_external_id": item.sms_template_external_id,
-        "sms_template_has_parameter": item.sms_template_has_parameter,
+        "sms_template_parameter_count": item.sms_template_parameter_count,
+        "sms_parameters": item.sms_parameters,
         "status": item.status,
         "audience": item.audience,
         "total": item.total,
@@ -230,18 +232,27 @@ def create_broadcast(
     sms_template_id: str | None = None,
     sms_template_name: str = "",
     sms_template_external_id: str = "",
-    sms_template_has_parameter: bool = True,
+    sms_template_parameter_count: int = 0,
+    sms_parameters: list[str] | None = None,
 ) -> CloudBroadcast:
     if channel not in {"email", "sms"}:
         raise CloudError(400, "broadcast_channel_invalid")
     body = body.strip()
-    sms_needs_body = channel == "sms" and sms_template_has_parameter
-    if not body and (channel == "email" or sms_needs_body):
-        raise CloudError(400, "broadcast_body_required")
-    if body and channel == "sms" and not sms_template_has_parameter:
-        raise CloudError(400, "sms_template_has_no_parameter")
-    if len(body) > MAX_BODY:
-        raise CloudError(400, "broadcast_body_too_long")
+    parameters = [str(one).strip() for one in (sms_parameters or [])]
+    if channel == "email":
+        if not body:
+            raise CloudError(400, "broadcast_body_required")
+        if len(body) > MAX_BODY:
+            raise CloudError(400, "broadcast_body_too_long")
+        parameters = []
+    else:
+        if len(parameters) != sms_template_parameter_count:
+            raise CloudError(400, "broadcast_sms_parameter_count", count=sms_template_parameter_count)
+        if any(not one for one in parameters):
+            raise CloudError(400, "broadcast_sms_parameter_required")
+        if any(len(one) > MAX_SMS_PARAMETER_LENGTH for one in parameters):
+            raise CloudError(400, "broadcast_sms_parameter_too_long", max=MAX_SMS_PARAMETER_LENGTH)
+        body = ""
     subject = subject.strip()[:200]
     if channel == "email" and not subject:
         raise CloudError(400, "broadcast_subject_required")
@@ -290,7 +301,8 @@ def create_broadcast(
         sms_template_id=sms_template_id,
         sms_template_name=sms_template_name.strip()[:160],
         sms_template_external_id=sms_template_external_id.strip(),
-        sms_template_has_parameter=bool(sms_template_has_parameter),
+        sms_template_parameter_count=int(sms_template_parameter_count),
+        sms_parameters=parameters,
         status="queued" if len(recipients) > skipped else "completed",
         audience={"user_ids": explicit, "group_ids": [str(one) for one in group_ids]},
         total=len(recipients),
@@ -310,7 +322,6 @@ def create_broadcast(
         db.add(row)
     db.flush()
     return item
-
 
 def list_broadcasts(db: Session, *, limit: int = 50) -> list[dict[str, object]]:
     return [
@@ -389,8 +400,7 @@ def run_broadcast(
                     if not user.phone:
                         raise CloudError(400, "no_phone")
                     sms_sender.send_notice(
-                        phone=user.phone, text=item.body, template_id=template_id,
-                        has_parameter=item.sms_template_has_parameter,
+                        phone=user.phone, parameters=list(item.sms_parameters), template_id=template_id,
                     )
                 row.status = "sent"
                 row.sent_at = now()

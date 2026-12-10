@@ -175,13 +175,14 @@ class BroadcastIn(BaseModel):
     user_ids: list[str] = Field(default_factory=list, max_length=5000)
     group_ids: list[str] = Field(default_factory=list, max_length=200)
     sms_template_id: str = Field(default="", max_length=64)
+    sms_parameters: list[str] = Field(default_factory=list, max_length=10)
 
 
 class SmsTemplateIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     template_id: str = Field(min_length=1, max_length=64)
     note: str = Field(default="", max_length=300)
-    has_parameter: bool = True
+    parameter_count: int = Field(default=0, ge=0, le=10)
     enabled: bool = True
 
 

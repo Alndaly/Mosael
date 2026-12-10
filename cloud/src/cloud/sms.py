@@ -99,8 +99,8 @@ class TencentSmsSender:
         if not credentials or not template_id.strip():
             raise CloudError(503, "sms_notice_not_configured")
 
-    def send_notice(self, *, phone: str, text: str, template_id: str, has_parameter: bool = True) -> None:
-        """管理台群发：使用**已审核的通知模板**。无参数模板不发送 `TemplateParamSet`。"""
+    def send_notice(self, *, phone: str, parameters: list[str], template_id: str) -> None:
+        """管理台群发：使用**已审核的通知模板**，按模板顺序传 0..N 个参数。"""
         self.ensure_notice_ready(template_id)
         from tencentcloud.common.exception.tencent_cloud_sdk_exception import TencentCloudSDKException
         from tencentcloud.sms.v20210111 import models
@@ -110,7 +110,7 @@ class TencentSmsSender:
         request.SignName = self.config.tencent_sms_sign_name
         request.TemplateId = template_id
         request.PhoneNumberSet = [phone]
-        request.TemplateParamSet = [text[:200]] if has_parameter else []
+        request.TemplateParamSet = [str(one)[:200] for one in parameters]
         try:
             response = self._client_or_build().SendSms(request)
         except TencentCloudSDKException as exc:
