@@ -101,11 +101,12 @@
 | `duration_seconds` | 进 `parameter_keys`,`min_duration_seconds` / `max_duration_seconds` / `default_duration_seconds` |
 | `reference_images` | 角色 `reference_image` 进 `parameter_keys`,`source_limits.reference_image = len(paths)`;`required` 时进 `requires_source` |
 | `reference_videos` | 角色 `reference_video` 进 `parameter_keys`,`source_limits.reference_video = len(paths)`;`required` 时进 `requires_source` |
+| `reference_audios` | 角色 `reference_audio` 进 `parameter_keys`,`source_limits.reference_audio = len(paths)`;`required` 时进 `requires_source` |
 | `first_frame` / `last_frame` | 同名角色,`source_limits = 1` |
 | `prompt` | 不进 `parameter_keys`;描述符单独给 `prompt: required / optional / none` |
 | `seed` | 不进描述符;只留在绑定层做内部随机 |
 
-`modes` 由素材角色推:有参考图 → 加 `image-to-image`(必须给图时**只有**它);有首帧 → 加 `image-to-video`;视频有参考图或参考视频 → 加 `reference-to-video`。
+`modes` 由素材角色推:有参考图 → 加 `image-to-image`(必须给图时**只有**它);有首帧 → 加 `image-to-video`;视频有参考图、参考视频或参考音频 → 加 `reference-to-video`。
 **没绑定的就不声明**:官方 ComfyUI 工作流用「画幅比例 + 百万像素」定尺寸;两格都绑定后才在桌面上出现对应的两个选择。
 
 存进供应商配置的绑定是自包含的:每张图的 `choices` 写完整的表(比例那八档在几张图里各写一份),不引用别处。

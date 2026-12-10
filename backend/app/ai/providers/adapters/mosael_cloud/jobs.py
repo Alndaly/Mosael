@@ -22,6 +22,7 @@ from app.ai.providers.contracts.generation import (
     FIRST_FRAME,
     LAST_FRAME,
     MASK,
+    REFERENCE_AUDIO,
     REFERENCE_IMAGE,
     REFERENCE_VIDEO,
     ROLE_URL_PARAMETERS,
@@ -129,9 +130,9 @@ class MosaelCloudJobAdapter(GenerationAdapter):
                 data[key] = value
         if self.media_kind == "image":
             data["n"] = int(request.parameters.get("num_images", 1))
-        roles = (FIRST_FRAME, LAST_FRAME, REFERENCE_IMAGE, REFERENCE_VIDEO, MASK)
+        roles = (FIRST_FRAME, LAST_FRAME, REFERENCE_IMAGE, REFERENCE_VIDEO, REFERENCE_AUDIO, MASK)
         for role in roles:
-            if role == REFERENCE_VIDEO:
+            if role in {REFERENCE_VIDEO, REFERENCE_AUDIO}:
                 urls = list(source_url_values(request.parameters, role, request.kind))
                 urls.extend(
                     item.public_url or self._upload(client, item.path)
@@ -140,7 +141,7 @@ class MosaelCloudJobAdapter(GenerationAdapter):
                 )
                 urls = list(dict.fromkeys(one for one in urls if one))
                 if urls:
-                    data["reference_videos"] = urls
+                    data["reference_videos" if role == REFERENCE_VIDEO else "reference_audios"] = urls
                 continue
             values = list(request.sources_for(role))
             if not values:

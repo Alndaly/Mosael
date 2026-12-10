@@ -23,6 +23,7 @@ from typing import Any
 IMAGE_KEYS = frozenset({"first_frame", "last_frame", "image", "mask"})
 REFERENCE_IMAGES = "reference_images"
 REFERENCE_VIDEOS = "reference_videos"
+REFERENCE_AUDIOS = "reference_audios"
 #: 能带取值约束的键,和各自允许的约束。其余键只收字符串路径。
 _CONSTRAINTS: dict[str, frozenset[str]] = {
     "n": frozenset({"max"}),
@@ -36,6 +37,7 @@ _CONSTRAINTS: dict[str, frozenset[str]] = {
 _SOURCE_ROLES = {
     REFERENCE_IMAGES: "reference_image",
     REFERENCE_VIDEOS: "reference_video",
+    REFERENCE_AUDIOS: "reference_audio",
     "first_frame": "first_frame",
     "last_frame": "last_frame",
     "mask": "mask",
@@ -174,7 +176,7 @@ def _modes(kind: str, limits: Mapping[str, int], required: list[list[str]]) -> l
         modes: list[str] = []
         if "first_frame" in limits:
             modes.extend(["text-to-video", "image-to-video"])
-        if "reference_image" in limits or "reference_video" in limits:
+        if "reference_image" in limits or "reference_video" in limits or "reference_audio" in limits:
             modes.append("reference-to-video")
         return modes or ["text-to-video"]
     return [f"text-to-{kind}"]
@@ -193,6 +195,8 @@ def parse(raw: object) -> Bindings:
         raise BindingError("reference_image 与 reference_images 只能写一个")
     if "reference_video" in raw and "reference_videos" in raw:
         raise BindingError("reference_video 与 reference_videos 只能写一个")
+    if "reference_audio" in raw and "reference_audios" in raw:
+        raise BindingError("reference_audio 与 reference_audios 只能写一个")
     items: dict[str, Binding] = {}
     for key, value in raw.items():
         name = str(key)
@@ -200,6 +204,8 @@ def parse(raw: object) -> Bindings:
             items["reference_images"] = _binding("reference_images", {"paths": [value]})
         elif name == "reference_video":
             items["reference_videos"] = _binding("reference_videos", {"paths": [value]})
+        elif name == "reference_audio":
+            items["reference_audios"] = _binding("reference_audios", {"paths": [value]})
         else:
             items[name] = _binding(name, value)
     return Bindings(items)
@@ -246,14 +252,14 @@ def _binding(key: str, raw: object) -> Binding:
         return Binding(key=key, paths=tuple(_path(key, one) for one in paths), minimum=minimum,
                        maximum=maximum, default=default)
     if isinstance(raw, str):
-        if key in {REFERENCE_IMAGES, REFERENCE_VIDEOS}:
+        if key in {REFERENCE_IMAGES, REFERENCE_VIDEOS, REFERENCE_AUDIOS}:
             raise BindingError(f"{key} 绑定必须写 paths")
         return Binding(key=key, paths=(_path(key, raw),))
-    if key in {REFERENCE_IMAGES, REFERENCE_VIDEOS} and isinstance(raw, list):
+    if key in {REFERENCE_IMAGES, REFERENCE_VIDEOS, REFERENCE_AUDIOS} and isinstance(raw, list):
         raise BindingError(f"{key} 绑定要写成 {{\"paths\": [...]}}")
     if not isinstance(raw, Mapping):
         raise BindingError(f"`{key}` 绑定必须是路径或对象")
-    if key in {REFERENCE_IMAGES, REFERENCE_VIDEOS}:
+    if key in {REFERENCE_IMAGES, REFERENCE_VIDEOS, REFERENCE_AUDIOS}:
         paths = raw.get("paths")
         if not isinstance(paths, list) or not paths:
             raise BindingError(f"{key} 绑定的 paths 必须是非空路径数组")

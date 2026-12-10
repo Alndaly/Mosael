@@ -285,3 +285,19 @@ def test_mosael_cloud_sends_reference_videos_as_a_list() -> None:
             "https://example.test/ref-b.mp4",
         ],
     }
+
+
+def test_mosael_cloud_sends_reference_audios_as_a_list() -> None:
+    video = get_generation_adapter("mosael-cloud", "video")
+    assert video is not None
+    data = video._input(  # type: ignore[attr-defined]
+        _request(
+            kind="video",
+            parameters={"reference_audio_url": "https://example.test/voice.wav"},
+        ),
+        None,  # type: ignore[arg-type]
+    )
+    assert data == {
+        "prompt": "a cat",
+        "reference_audios": ["https://example.test/voice.wav"],
+    }

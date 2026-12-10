@@ -600,3 +600,40 @@ def test_submit_uploads_every_reference_video_and_writes_its_filename():
     assert graphs[0]["1"]["inputs"]["file"] == "uploaded.mp4"
     assert graphs[0]["2"]["inputs"]["file"] == "uploaded.mp4"
     assert len(uploaded) == 2
+
+
+def test_submit_uploads_reference_audios_and_writes_their_filenames():
+    graphs: list[dict] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/upload/image"):
+            return httpx2.Response(200, json={"name": "uploaded.wav"})
+        graphs.append(json.loads(request.read())["prompt"])
+        return httpx2.Response(200, json={"prompt_id": "audio-ref-job"})
+
+    config = {
+        "workflows": {
+            "h3-audio-ref": {
+                "prompt": {
+                    "1": {"class_type": "LoadAudio", "inputs": {"audio": ""}},
+                    "2": {"class_type": "LoadAudio", "inputs": {"audio": ""}},
+                    "9": {"class_type": "SaveVideo", "inputs": {}},
+                },
+                "bindings": {
+                    "prompt": "1.inputs.audio",
+                    "reference_audios": {"paths": ["1.inputs.audio", "2.inputs.audio"], "required": True},
+                },
+            }
+        }
+    }
+    context = _context(
+        input={"prompt": "speak in this voice",
+               "reference_audios": ["data:audio/wav;base64,QQ==", "data:audio/wav;base64,Qg=="]},
+        config=config,
+        upstream_model="h3-audio-ref",
+    )
+    result = ComfyUIAdapter(transport=httpx2.MockTransport(handler)).submit(context)
+
+    assert result.status == "pending", result.error_detail
+    assert graphs[0]["1"]["inputs"]["audio"] == "uploaded.wav"
+    assert graphs[0]["2"]["inputs"]["audio"] == "uploaded.wav"

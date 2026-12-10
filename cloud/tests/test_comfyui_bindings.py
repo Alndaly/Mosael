@@ -174,3 +174,14 @@ def test_video_with_reference_images_is_reference_to_video():
     assert descriptor["source_limits"] == {"reference_image": 2}
     assert descriptor["requires_source"] == [["reference_image"]]
     assert "seed" not in descriptor["parameter_keys"]
+
+
+def test_video_with_reference_audios_is_reference_to_video():
+    parsed = parse({
+        "prompt": "5.inputs.text",
+        "reference_audios": {"paths": ["41.inputs.audio", "42.inputs.audio"], "required": True},
+    })
+    descriptor = parsed.descriptor("video")
+    assert descriptor["modes"] == ["reference-to-video"]
+    assert descriptor["source_limits"] == {"reference_audio": 2}
+    assert descriptor["requires_source"] == [["reference_audio"]]

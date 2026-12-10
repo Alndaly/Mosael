@@ -262,3 +262,21 @@ def test_reference_videos_are_declared_and_validated_as_video_sources():
         "reference_videos": ["https://example.com/a.mp4", "https://example.com/b.mp4"],
     })
     parameters.check_input(descriptor, data)
+
+
+def test_reference_audios_are_declared_and_validated_as_audio_sources():
+    from cloud.generation.comfyui_bindings import parse
+    from cloud.generation.validation import normalize_job_input
+
+    bindings = parse({
+        "prompt": "5.inputs.text",
+        "reference_audios": {"paths": ["41.inputs.audio", "42.inputs.audio", "43.inputs.audio"]},
+    })
+    descriptor = bindings.descriptor("video")
+    assert descriptor["modes"] == ["reference-to-video"]
+    assert descriptor["source_limits"] == {"reference_audio": 3}
+    data = normalize_job_input({
+        "prompt": "speak in this voice",
+        "reference_audios": ["https://example.com/voice.wav", "https://example.com/style.mp3"],
+    })
+    parameters.check_input(descriptor, data)

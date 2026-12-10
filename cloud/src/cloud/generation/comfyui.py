@@ -17,6 +17,7 @@ from cloud.generation.comfyui_bindings import (
     IMAGE_KEYS,
     REFERENCE_IMAGES,
     REFERENCE_VIDEOS,
+    REFERENCE_AUDIOS,
     BindingError,
     Bindings,
     write,
@@ -159,15 +160,17 @@ def _data_media(value: str) -> tuple[bytes, str, str]:
         raise ValueError("invalid data media")
     parts = header.split(";")
     mime = parts[0].lower()
-    if not mime.startswith(("image/", "video/")):
-        raise ValueError("data input is not an image or video")
+    if not mime.startswith(("image/", "video/", "audio/")):
+        raise ValueError("data input is not an image, video, or audio")
     if parts[-1].lower() == "base64":
         data = base64.b64decode(payload, validate=True)
     else:
         data = unquote_to_bytes(payload)
     if not data:
         raise ValueError("empty data media")
-    extension = mimetypes.guess_extension(mime) or (".png" if mime.startswith("image/") else ".mp4")
+    extension = mimetypes.guess_extension(mime) or (
+        ".png" if mime.startswith("image/") else ".mp4" if mime.startswith("video/") else ".mp3"
+    )
     return data, mime, f"media{extension}"
 
 
@@ -206,7 +209,7 @@ class ComfyUIAdapter:
             if response.status_code >= 400 or not response.content:
                 raise ValueError(f"media download failed: {response.status_code}")
             mime = response.headers.get("content-type", "").split(";")[0].strip().lower()
-            if not mime.startswith(("image/", "video/")):
+            if not mime.startswith(("image/", "video/", "audio/")):
                 mime = mimetypes.guess_type(urlparse(value).path)[0] or "application/octet-stream"
             data = response.content
             filename = _download_name(value, mime, fallback)
@@ -266,12 +269,16 @@ class ComfyUIAdapter:
                     if key == "n" and value == 1:
                         continue
                     return _failed("comfyui_parameter_unbound", key)
-                if key in {REFERENCE_IMAGES, REFERENCE_VIDEOS}:
+                if key in {REFERENCE_IMAGES, REFERENCE_VIDEOS, REFERENCE_AUDIOS}:
                     if not isinstance(value, list):
                         raise ValueError(f"{key} input must be a list")
                     if len(value) > len(binding.paths):
                         return _failed(f"comfyui_{key}", f"more {key} than bindings")
-                    fallback = ".png" if key == REFERENCE_IMAGES else ".mp4"
+                    fallback = {
+                        REFERENCE_IMAGES: ".png",
+                        REFERENCE_VIDEOS: ".mp4",
+                        REFERENCE_AUDIOS: ".mp3",
+                    }[key]
                     for item, path in zip(value, binding.paths):
                         write(graph, path, self._upload_media(job, item, fallback=fallback))
                 elif key in IMAGE_KEYS or key == "reference_image":
