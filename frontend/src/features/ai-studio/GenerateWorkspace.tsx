@@ -633,6 +633,18 @@ export function GenerateWorkspace({
     selectedModel && !selectedForm && !supportsParameter(selectedModel, "size") && !supportsParameter(selectedModel, "resolution")
       ? outputGeometryParameters(selectedModel)
       : [];
+  //: 出片规格整块是否真的会画出控件。视频放大这类只收输入、不收尺寸/时长的模型，
+  //: 右栏要明确说「按默认规格生成」，不能只留一个空标题。
+  const hasOutputParameters = Boolean(selectedModel) && (
+    (supportsParameter(selectedModel, "size") && sizeOptions(selectedModel).length > 0) ||
+    supportsParameter(selectedModel, "num_images") ||
+    supportsParameter(selectedModel, "resolution") ||
+    supportsParameter(selectedModel, "aspect_ratio") ||
+    supportsParameter(selectedModel, "duration_seconds") ||
+    supportsParameter(selectedModel, "instrumental") ||
+    Boolean(durationFollowsRole(selectedModel)) ||
+    outputGeometry.length > 0
+  );
   //: 输入框:表单里「提示词」那一项的「去写」把焦点送过来
   const composer = React.useRef<HTMLTextAreaElement>(null);
   const supportsLyrics = supportsParameter(selectedModel, "lyrics");
@@ -1767,7 +1779,10 @@ export function GenerateWorkspace({
 
               {/* 出片规格 = "出多大、出几张、出多久、带不带声" —— 看一眼就知道成片长什么样的那几栏。
                   怎么出(seed、反向提示词、各家自己加的开关)在下面那块。 */}
-              <ParameterSection icon={Ratio} title={t("genSectionOutput")}>
+              <ParameterSection icon={Ratio} title={t("genSectionOutput")} empty={t("genNoOutputParameters")}>
+                {!hasOutputParameters && (
+                  <p className="m-0 text-ui-2xs leading-[1.5] text-muted-foreground">{t("genNoOutputParameters")}</p>
+                )}
                 {/* 尺寸**不属于任何一支**:图像收 `1024x1024`,万相视频收 `832*480`,都是"出多大"。
                     此前它锁在 image 分支里,于是一个声明了 size 的视频模型连这一栏都不出现 ——
                     参数描述符说了话而界面没听。 */}

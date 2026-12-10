@@ -106,10 +106,10 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
           </Field>
           {channel === "email" && <Field label={copy.broadcastSubject}><AInput value={subject} onChange={(event) => setSubject(event.target.value)} placeholder={copy.broadcastSubjectPlaceholder} /></Field>}
           {channel === "sms" && <Field label={copy.broadcastSmsTemplate}>
-            <Select value={smsTemplateId} onValueChange={setChosenSmsTemplateId} disabled={enabledTemplates.length === 0}>
+            {smsTemplates.isPending ? <Skeleton className="h-9 w-full rounded-md" /> : <Select value={smsTemplateId} onValueChange={setChosenSmsTemplateId} disabled={enabledTemplates.length === 0}>
               <SelectTrigger className="h-9 w-full"><SelectValue placeholder={enabledTemplates.length === 0 ? copy.smsNoTemplates : copy.smsChooseTemplate} /></SelectTrigger>
               <SelectContent>{enabledTemplates.map((one) => <SelectItem key={one.id} value={one.id}>{one.name} · {one.template_id}</SelectItem>)}</SelectContent>
-            </Select>
+            </Select>}
           </Field>}
           {channel === "email" && <Field label={copy.broadcastBody}><Textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder={copy.broadcastBodyPlaceholderEmail} rows={9} className="min-h-40 rounded-lg text-sm" /></Field>}
           {channel === "sms" && smsTemplateId && <SmsParameterInputs copy={copy} values={smsParameters} onChange={setSmsParameters} />}
@@ -448,10 +448,10 @@ export function PrivateMessageDialog({ copy, user, onClose, onFailure }: {
           </Field>
           {channel === "email" && <Field label={copy.broadcastSubject}><AInput value={subject} onChange={(event) => setSubject(event.target.value)} placeholder={copy.broadcastSubjectPlaceholder} /></Field>}
           {channel === "sms" && <Field label={copy.broadcastSmsTemplate}>
-            <Select value={smsTemplateId} onValueChange={setChosenSmsTemplateId} disabled={enabledTemplates.length === 0}>
+            {smsTemplates.isPending ? <Skeleton className="h-9 w-full rounded-md" /> : <Select value={smsTemplateId} onValueChange={setChosenSmsTemplateId} disabled={enabledTemplates.length === 0}>
               <SelectTrigger className="h-9 w-full"><SelectValue placeholder={enabledTemplates.length === 0 ? copy.smsNoTemplates : copy.smsChooseTemplate} /></SelectTrigger>
               <SelectContent>{enabledTemplates.map((one) => <SelectItem key={one.id} value={one.id}>{one.name} · {one.template_id}</SelectItem>)}</SelectContent>
-            </Select>
+            </Select>}
           </Field>}
           {channel === "email" && <Field label={copy.broadcastBody}><Textarea value={body} onChange={(event) => setBody(event.target.value)} rows={6} className="min-h-32 rounded-lg text-sm" placeholder={copy.broadcastBodyPlaceholderEmail} /></Field>}
           {channel === "sms" && smsTemplateId && <SmsParameterInputs copy={copy} values={smsParameters} onChange={setSmsParameters} />}

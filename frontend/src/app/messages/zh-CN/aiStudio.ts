@@ -184,6 +184,7 @@ export const aiStudio = {
   generationAdapterUnavailable: "{engine} 还没有接入生成适配器,暂时不能运行。",
   generationFailedTitle: "生成失败",
   genSectionEngine: "引擎",
+  genNoOutputParameters: "这个模型没有可调的出片规格，按它自己的默认尺寸和时长生成。",
   genSectionOutput: "出片规格",
   genSectionSources: "输入素材",
   genSectionAdvanced: "调参",

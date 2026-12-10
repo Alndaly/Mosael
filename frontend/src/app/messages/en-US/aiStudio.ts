@@ -181,6 +181,7 @@ export const aiStudio = {
   generationAdapterUnavailable: "{engine} has no generation adapter yet.",
   generationFailedTitle: "Generation failed",
   genSectionEngine: "Engine",
+  genNoOutputParameters: "This model has no adjustable output settings; it uses its own default size and duration.",
   genSectionOutput: "Output",
   genSectionSources: "Inputs",
   genSectionAdvanced: "Tuning",

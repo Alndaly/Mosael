@@ -37,6 +37,16 @@ describe("参数分块", () => {
     expect(container.textContent).toBe("");
   });
 
+  it("显式给了空占位时,空块留下标题和一句说明", () => {
+    const { container } = render(
+      <ParameterSection icon={Ratio} title="出片规格" empty="按模型默认规格生成">
+        {false && <ParameterField label="尺寸"><input /></ParameterField>}
+      </ParameterSection>,
+    );
+    expect(container.querySelector("h3")?.textContent).toBe("出片规格");
+    expect(container.textContent).toContain("按模型默认规格生成");
+  });
+
   it("只要还剩一栏,标题就照常出现", () => {
     const { container } = render(
       <ParameterSection icon={Ratio} title="出片规格">

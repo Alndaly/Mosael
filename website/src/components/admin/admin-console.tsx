@@ -701,6 +701,14 @@ function UsersPanel({ copy, locale, viewerId, users, total, page, pageSize, filt
           </div>
         </CardContent>
       </Card>
+      {opening && (
+        <Dialog open>
+          <ADialogContent>
+            <DialogHeader><DialogTitle>{copy.edit}</DialogTitle><DialogDescription>{copy.loading}</DialogDescription></DialogHeader>
+            <AdminRowsSkeleton rows={6} />
+          </ADialogContent>
+        </Dialog>
+      )}
       {selected && (
         <UserDialog
           key={selected.id}

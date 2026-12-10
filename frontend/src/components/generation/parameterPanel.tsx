@@ -157,15 +157,24 @@ export function declaredChoices(
 export function ParameterSection({
   icon,
   title,
+  empty,
   children,
 }: {
   icon: LucideIcon;
   title: string;
+  /** 没有可渲染参数时用一句占位代替整块消失；不给就保持原来的「空了不画」。 */
+  empty?: React.ReactNode;
   children: React.ReactNode;
 }) {
   // toArray 会丢掉 null/undefined/布尔,正好就是那些条件渲染为假的栏。
   const fields = React.Children.toArray(children);
-  if (fields.length === 0) return null;
+  if (fields.length === 0) {
+    return empty ? (
+      <InspectorCard icon={icon} title={title}>
+        <p className="m-0 text-ui-2xs leading-[1.5] text-muted-foreground">{empty}</p>
+      </InspectorCard>
+    ) : null;
+  }
   return (
     <InspectorCard icon={icon} title={title}>
       {fields}
