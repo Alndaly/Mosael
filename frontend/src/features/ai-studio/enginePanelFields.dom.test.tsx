@@ -148,10 +148,10 @@ const describeField = (element: HTMLElement) =>
 
 describe("创作页右栏:字段都是「音色」那一档(md)", () => {
   it.each([
-    //: 下限:模型、可手填的尺寸、张数、种子、反向提示词、扩写开关、Steps、Sampler、quality
-    ["image", 9],
-    //: 模型、分辨率、比例、时长、带不带声、种子
-    ["video", 6],
+    //: 下限:模型、可手填的尺寸、张数、反向提示词、扩写开关、Steps、Sampler、quality
+    ["image", 8],
+    //: 模型、分辨率、比例、时长、带不带声
+    ["video", 5],
     //: 模型、人声、时长、人声性别、格式(歌词是多行文字框,不在这一档里比)
     ["music", 5],
     //: 模型、音色、语速

@@ -37,8 +37,6 @@ export interface GenerationForm {
   generateAudio?: boolean;
   /** 一次出几张;发之前夹到 [1, 模型上限]。 */
   numImages?: number;
-  /** 原文;空串 = 不发。 */
-  seed?: string;
   instrumental?: boolean;
   lyrics?: string;
   /** 外链形式的输入素材(首帧 / 尾帧 / 参考图……的 url)。 */
@@ -74,7 +72,6 @@ export function requestParameters(model: GenerationOption | null, form: Generati
   if (declares("instrumental") && form.instrumental !== undefined) params.instrumental = form.instrumental;
   //: 纯音乐不带歌词 —— 两个都发,各家要么报错、要么悄悄丢掉歌词。
   if (declares("lyrics") && !form.instrumental && form.lyrics?.trim()) params.lyrics = form.lyrics;
-  if (declares("seed") && form.seed?.trim()) params.seed = Number(form.seed);
 
   for (const key of booleanParameterKeys(model)) {
     if (DEDICATED_BOOLEANS.has(key)) continue;

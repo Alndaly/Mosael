@@ -80,9 +80,12 @@ const FORM = {
   id: "p9:image:krea2-text-2-image.json#app", model: "krea2-text-2-image.json#app", model_label: "快速用krea2生图",
   group: { ...GROUP, entry: "form", order: 1 }, is_default: true,
   capabilities: {
-    modes: ["text-to-image"], parameter_keys: ["10.aspect_ratio"], prompt: "optional",
-    parameter_schema: { "10.aspect_ratio": { type: "string", title: "画幅", enum: ["1:1", "9:16"], default: "9:16" } },
-    form: { title: "快速用krea2生图", description: "", items: [{ key: "prompt", label: "提示词" }, { key: "10.aspect_ratio", label: "画幅" }] },
+    modes: ["text-to-image"], parameter_keys: ["10.aspect_ratio", "seed"], prompt: "optional",
+    parameter_schema: {
+      "10.aspect_ratio": { type: "string", title: "画幅", enum: ["1:1", "9:16"], default: "9:16" },
+      seed: { type: "integer", title: "种子" },
+    },
+    form: { title: "快速用krea2生图", description: "", items: [{ key: "prompt", label: "提示词" }, { key: "10.aspect_ratio", label: "画幅" }, { key: "seed", label: "种子" }] },
   },
 };
 
@@ -173,6 +176,14 @@ describe("同一张工作流的完整工作流和表单:一小组,名字分两�
     await waitFor(() => expect(panel.textContent).toContain("genMegapixels"));
     expect(panel.textContent).toContain("wfGenAspectRatio");
     expect(screen.getAllByText("genMegapixels"), "只在出片规格里出现一次").toHaveLength(1);
+  });
+
+  it("表单里已经有种子时,高级里不再摆第二颗", async () => {
+    renderStudio();
+    const panel = screen.getByRole("complementary", { name: "generationEngineSettings", hidden: true });
+    await waitFor(() => expect(panel.textContent).toContain("genAppFormSection"));
+    const seeds = screen.queryAllByRole("spinbutton").filter((node) => ["种子", "genSeed"].includes(node.getAttribute("aria-label") ?? ""));
+    expect(seeds).toHaveLength(0);
   });
 
   it("右栏那张表下面写着来自哪张工作流;选完整工作流,右栏是全部参数", async () => {

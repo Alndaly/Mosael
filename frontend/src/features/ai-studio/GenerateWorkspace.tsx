@@ -230,7 +230,6 @@ const ENGINE_SEP = "::";
 type GenerationConfig = {
   size: string;
   numImages: string;
-  seed: string;
   negativePrompt: string;
   durationSeconds: string;
   generateAudio: boolean;
@@ -277,7 +276,6 @@ function defaultGenerationConfig(model: GenerationOption | null): GenerationConf
   return {
     size: capabilityString(model, "default_size", sizes[0] ?? ""),
     numImages: "1",
-    seed: "",
     negativePrompt: "",
     durationSeconds: duration,
     generateAudio: capabilityBoolean(model, "default_generate_audio"),
@@ -311,7 +309,6 @@ function generationParameters(model: GenerationOption, config: GenerationConfig)
     durationSeconds: config.durationSeconds.trim() === "" ? undefined : Number(config.durationSeconds),
     generateAudio: config.generateAudio,
     numImages: Number(config.numImages) || 1,
-    seed: config.seed,
     instrumental: config.instrumental,
     lyrics: config.lyrics,
     frames: config.frames,
@@ -641,6 +638,14 @@ export function GenerateWorkspace({
   const supportsLyrics = supportsParameter(selectedModel, "lyrics");
   const supportsInstrumental = supportsParameter(selectedModel, "instrumental");
   const supportsNegativePrompt = supportsParameter(selectedModel, "negative_prompt");
+  //: 精简表单已经画过的项不再在「高级」里画第二遍：种子、反向提示词和布尔参数都可能同时出现在两边。
+  const appFormItemKeys = new Set(
+    selectedForm ? appFormFields(selectedModel, selectedForm.items).flatMap((item) => [item.key, item.parameterKey ?? ""]) : [],
+  );
+  const appFormKinds = new Set(
+    selectedForm ? appFormFields(selectedModel, selectedForm.items).map((item) => item.kind) : [],
+  );
+  const advancedNegativePrompt = supportsNegativePrompt && !appFormKinds.has("negative_prompt") && !appFormItemKeys.has("negative_prompt");
   //: 通用那一栏挂哪几格素材:**和提交时发哪几格同一个判据**(描述符声明了这个角色,见 lib/sourceFrames 的
   //: panelSourceRoles)。此前按模型种类手列,描述符声明了、手列里没有的角色(工作流完整入口的蒙版)画不出来。
   const selectedSourceRoles = panelSourceRoles((role) => supportsParameter(selectedModel, role));
@@ -1161,21 +1166,6 @@ export function GenerateWorkspace({
       </ParameterField>
     ) : null;
   };
-  const seedField = (label = t("genSeed")) => {
-    const meta = generationParameterMeta("seed", selectedModel, t);
-    return (
-    <ParameterField key="seed" label={label || meta.label} title={meta.description || undefined}>
-      <Input
-        className={PARAMETER_CONTROL_CLASS}
-        type="number"
-        aria-label={label}
-        placeholder="auto"
-        value={generationConfig.seed}
-        onChange={(event) => setConfigValue("seed", event.target.value)}
-      />
-    </ParameterField>
-    );
-  };
   const negativePromptField = (label = t("genNegativePrompt")) => {
     const meta = generationParameterMeta("negative_prompt", selectedModel, t);
     return (
@@ -1335,7 +1325,7 @@ export function GenerateWorkspace({
       const label = one.label || undefined;
       if (one.kind === "prompt") return selectedPromptMode === "none" ? null : formPromptField(model, one.label || t("genPromptLabel"));
       if (one.kind === "negative_prompt") return negativePromptField(label);
-      if (one.kind === "seed") return seedField(label);
+      if (one.kind === "seed") return null;
       if (one.kind === "size") return sizeField(model, label);
       if (one.kind === "num_images") return numImagesField(model, label);
       if (one.kind === "source") return sourceField(model, one.role as SourceRole);
@@ -1954,9 +1944,8 @@ export function GenerateWorkspace({
               <ParameterSection icon={SlidersHorizontal} title={t("genSectionAdvanced")}>
                 {/* 种子与反向提示词**不分种类**:描述符声明了就给控件(generationParameters 的 shared
                     那一段本来就不分种类地发它们)。 */}
-                {supportsParameter(selectedModel, "seed") && seedField()}
-                {supportsNegativePrompt && negativePromptField()}
-                {booleanParameterKeys(selectedModel).filter((key) => !DEDICATED_BOOLEANS.has(key)).map((key) => {
+                {advancedNegativePrompt && negativePromptField()}
+                {booleanParameterKeys(selectedModel).filter((key) => !DEDICATED_BOOLEANS.has(key) && !appFormItemKeys.has(key)).map((key) => {
                   const labelKey = GENERATION_BOOLEAN_LABELS[key];
                   return (
                     <ParameterField key={key} label={labelKey ? t(labelKey) : key}>

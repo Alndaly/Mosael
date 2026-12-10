@@ -337,6 +337,8 @@ export function declaredParameters(model: GenerationOption | null): DeclaredPara
   if (!schema || typeof schema !== "object") return [];
   const out: DeclaredParameter[] = [];
   for (const [key, raw] of Object.entries(schema as Record<string, unknown>)) {
+    //: 种子由服务端每次生成,不作为公开参数暴露。
+    if (key === "seed") continue;
     if (!raw || typeof raw !== "object" || !supportsParameter(model, key)) continue;
     const spec = raw as Record<string, unknown>;
     const type = spec.type as DeclaredParameterType;

@@ -27,7 +27,6 @@ function fullForm(): GenerationForm {
     durationSeconds: 5,
     generateAudio: false,
     numImages: 3,
-    seed: "42",
     instrumental: false,
     lyrics: "la la",
     frames,
@@ -41,7 +40,6 @@ const HOST_PARAMETERS: Record<string, string> = {
   duration_seconds: "duration_seconds",
   generate_audio: "generate_audio",
   num_images: "num_images",
-  seed: "seed",
   instrumental: "instrumental",
   lyrics: "lyrics",
   first_frame: "first_frame_url",
@@ -80,9 +78,9 @@ describe("requestParameters:没填就不发", () => {
     expect(requestParameters(video, { durationSeconds: -1 })).toEqual({ duration_seconds: -1 });
   });
 
-  it("空种子、空歌词不发;纯音乐不带歌词", () => {
-    const audio = model("audio", ["seed", "lyrics", "instrumental"]);
-    expect(requestParameters(audio, { seed: " ", lyrics: "" })).toEqual({});
+  it("空歌词不发;纯音乐不带歌词", () => {
+    const audio = model("audio", ["lyrics", "instrumental"]);
+    expect(requestParameters(audio, { lyrics: "" })).toEqual({});
     expect(requestParameters(audio, { instrumental: true, lyrics: "la" })).toEqual({ instrumental: true });
   });
 
