@@ -157,7 +157,7 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
         <div className="flex items-center gap-2"><Megaphone className="size-4 text-muted-foreground" aria-hidden /><h3 className="m-0 text-sm font-semibold">{copy.broadcastHistory}</h3></div>
         <div className="overflow-hidden rounded-xl border border-border bg-card/60">
           <Table>
-            <TableHeader><TableRow><TableHead>{copy.createdAt}</TableHead><TableHead>{copy.broadcastChannel}</TableHead><TableHead>{copy.broadcastSubject}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.broadcastTotal}</TableHead><TableHead>{copy.broadcastSent}</TableHead><TableHead>{copy.broadcastFailed}</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>{copy.createdAt}</TableHead><TableHead>{copy.broadcastChannel}</TableHead><TableHead>{copy.broadcastSummary}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.broadcastTotal}</TableHead><TableHead>{copy.broadcastSent}</TableHead><TableHead>{copy.broadcastFailed}</TableHead><TableHead>{copy.broadcastSkipped}</TableHead></TableRow></TableHeader>
             <TableBody>
               {(history.data ?? []).map((item) => (
                 <TableRow key={item.id} className="cursor-pointer" onClick={() => setDetail(item.id)}>
@@ -165,7 +165,7 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
                   <TableCell>{item.channel === "email" ? copy.broadcastEmail : copy.broadcastSms}</TableCell>
                   <TableCell className="max-w-[24rem] truncate">{broadcastPreview(item)}</TableCell>
                   <TableCell>{statusLabel(item.status, copy)}</TableCell>
-                  <TableCell>{item.total}</TableCell><TableCell>{item.sent}</TableCell><TableCell>{item.failed}</TableCell>
+                  <TableCell>{item.total}</TableCell><TableCell>{item.sent}</TableCell><TableCell>{item.failed}</TableCell><TableCell>{item.skipped}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

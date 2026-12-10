@@ -303,7 +303,7 @@ def create_broadcast(
         sms_template_external_id=sms_template_external_id.strip(),
         sms_template_parameter_count=int(sms_template_parameter_count),
         sms_parameters=parameters,
-        status="queued" if len(recipients) > skipped else "completed",
+        status="queued" if len(recipients) > skipped else "failed",
         audience={"user_ids": explicit, "group_ids": [str(one) for one in group_ids]},
         total=len(recipients),
         sent=0,
@@ -344,7 +344,7 @@ def _finish(db: Session, item: CloudBroadcast, *, failed: bool = False, note: st
     if failed:
         item.status = "failed" if item.sent == 0 else "partial"
     else:
-        item.status = "completed" if item.failed == 0 else "partial"
+        item.status = "completed" if item.failed == 0 and item.skipped == 0 else "partial"
     if note:
         item.note = note[:300]
     db.flush()

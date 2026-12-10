@@ -95,6 +95,7 @@ def test_sms_broadcast_skips_users_without_a_phone(client):
     assert sent.status_code == 201, sent.text
     item = wait_done(client, sent.json()["broadcast"]["id"])
     assert item["total"] == 2 and item["sent"] == 1 and item["skipped"] == 1
+    assert item["status"] == "partial"
     assert item["sms_template_id"] == template_id
     assert item["sms_template_name"] == "版本通知"
     assert item["sms_template_external_id"] == "1234567"
@@ -173,6 +174,26 @@ def test_user_groups_can_be_assigned_from_the_account_side(client):
 
     missing = client.put(api(f"/admin/users/{user}/groups"), json={"group_ids": ["missing"]})
     assert missing.status_code == 400 and missing.json()["error"] == "group_not_found"
+
+
+def test_sms_broadcast_with_no_deliverable_contact_is_not_reported_completed(client):
+    make_admin(client)
+    signup(client, email="email-only@example.com", password=PASSWORD)
+    login(client, email="admin@example.com", password=PASSWORD)
+    user = member_id(client, "email-only@example.com")
+    created = client.post(api("/admin/sms-templates"), json={
+        "name": "固定文案", "template_id": "7654323", "note": "", "enabled": True,
+        "parameter_count": 0,
+    })
+    template_id = created.json()["templates"][0]["id"]
+    sent = client.post(api("/admin/broadcasts"), json={
+        "channel": "sms", "subject": "", "body": "", "sms_parameters": [],
+        "user_ids": [user], "group_ids": [], "sms_template_id": template_id,
+    })
+    assert sent.status_code == 201, sent.text
+    item = sent.json()["broadcast"]
+    assert item["status"] == "failed"
+    assert item["total"] == 1 and item["sent"] == 0 and item["failed"] == 0 and item["skipped"] == 1
 
 
 def test_sms_broadcast_sends_multiple_template_parameters(client):
