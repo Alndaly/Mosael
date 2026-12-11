@@ -23,6 +23,11 @@
 设备令牌和对应 Cloud 账号标识,不把 Cloud 密码或浏览器 Cookie 带进本地账号表。Cloud 的测试用两个真实 SQLite 文件钉住这条边界(见
 `cloud/tests/test_identity_isolation.py`)。
 
+**一个 Cloud 账号在同一台部署里只能绑一个本地用户。** `cloud_login` 按本地用户一行,但登录时还会检查
+这个 Cloud 账号标识是否已经属于另一个本地用户,是则 409 `cloud_account_bound`。否则同一个账号下的手机
+会同时看到两个本地用户的主机,而远程通道是按**主机的本地用户**铸造会话的 —— 共享账号就成了跨用户
+身份的捷径(ADR 0115)。
+
 ## 目录与部署形态
 
 ```
@@ -150,9 +155,9 @@ SMTP / OAuth 留空就是"没启用"(接口明确报错、官网不显示按钮)
 | GET | `/oauth/providers` | 哪些第三方登录已配置: `{providers:{github:bool, google:bool}}` |
 | GET | `/oauth/{provider}/start` | 生成 state / nonce / PKCE,302 到第三方;未配置 302 回官网报"没启用" |
 | GET | `/oauth/{provider}/callback` | 校验 state + nonce,换 token、取身份,走现有 `open_session`;成功后 302 到 `/account` |
-| POST | `/device-tokens` | 会话换一枚**设备令牌** `{token, secret}`;`secret`(`mct_…`)只在这一次响应里出现(ADR 0088) |
-| GET | `/device-tokens` | 这个账号的设备令牌列表(名字、签发、最近使用;不含原文) |
-| DELETE | `/device-tokens/{id}` | 吊销自己的一枚;别人的 / 不存在的一律 404 |
+| POST | `/device-tokens` | **浏览器会话**换一枚**设备令牌** `{token, secret}`;`secret`(`mct_…`)只在这一次响应里出现(ADR 0088)。设备令牌不能签发新令牌 |
+| GET | `/device-tokens` | 只认浏览器会话:这个账号的设备令牌列表(名字、签发、最近使用;不含原文) |
+| DELETE | `/device-tokens/{id}` | 只认浏览器会话:吊销自己的一枚;别人的 / 不存在的一律 404。吊销同时断开这枚令牌已建立的控制 / 中转连接 |
 | GET | `/gateway/me` | **只认 `Authorization: Bearer mct_…`**,不认 cookie:这枚令牌属于谁、是哪台设备 |
 | GET | `/gateway/account` | 只认设备令牌:这个用户的积分、下一批、套餐(ADR 0088,详见 cloud/README「官方中转网关」) |
 | GET | `/gateway/v1/models` | 只认设备令牌:OpenAI 兼容的模型目录,价是积分 |
@@ -541,6 +546,8 @@ provider 报错不外泄原始信息、唯一约束在库上。官网侧另有
   `POST /device-tokens` 换一枚 `mct_` + 256 位随机串的令牌,库里只存 sha256。**它不是 0004 拆掉的
   设备绑定**:没有设备码、没有官网确认配对 —— 换令牌和登录是同一次用户动作。令牌不过期,失效靠吊销
   (桌面端登出、`DELETE /device-tokens/{id}`、删号级联);`last_used_at` 按分钟粒度写。
+  **签发、列出、删兄弟令牌都只认浏览器会话**:一枚被偷的令牌不能给自己续命,也不能踢掉同账号的其它设备。
+  吊销会同时断开这枚令牌已经认证的控制通道与中转 Socket,不等对端自己断开。
   官方中转网关(`/gateway/*`)**只认这枚令牌**,浏览器会话在那里一律 401 `device_token_invalid`。
   账号接口(`api/deps.current_user`)两条路都认,但**一个请求只走一条**:带了 Bearer 就只认令牌,认不出直接
   `device_token_invalid`,不回头看 cookie。桌面端登录拿到会话 → 换令牌 → 立刻退掉那份会话,此后只拿令牌说话。
