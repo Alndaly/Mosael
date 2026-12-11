@@ -247,11 +247,6 @@ export const otherUi = {
   permAllowancesTitle: "Always-allowed tools",
   permAllowancesHint: "These tools skip the per-card question in this chat. Billable calls still ask again after 5 in a row; remove one to make its next card ask again.",
   permAllowancesRemove: "Stop always allowing “{tool}”",
-  permTraceTitle: "Auto-approved {n} time(s) in this chat",
-  permTraceGateAuto: "approved by auto mode",
-  permTraceGateBypass: "approved by bypass mode",
-  permTraceGateSessionAllow: "you chose “always allow in this chat”",
-  permTraceGateNoCard: "read-only, no approval needed",
   permModeBypassConfirmTitle: "Turn on \u201CApprove everything\u201D?",
   permModeBypassConfirmBody:
     "In this conversation the agent will stop asking for your consent to anything \u2014 including publishing under your account, calling external services, and running code on this machine. Those consequences are not inside Mosael and cannot be undone. Every action is still recorded.",

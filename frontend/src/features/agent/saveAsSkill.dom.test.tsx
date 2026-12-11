@@ -24,7 +24,6 @@ vi.mock("@/app/preferences", async () => {
   return { useI18n: () => (key: keyof (typeof messages)["zh-CN"]) => messages["zh-CN"][key] ?? key };
 });
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock("@/features/agent/AutoApprovalTrace", () => ({ AutoApprovalTrace: () => null }));
 vi.mock("@/features/agent/ThinkingLevelPicker", () => ({ ThinkingLevelPicker: () => null }));
 vi.mock("@/features/agent/AnalysisModePicker", () => ({ AnalysisModePicker: () => null }));
 vi.mock("@/features/agent/PermissionModePicker", () => ({

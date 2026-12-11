@@ -247,11 +247,6 @@ export const otherUi = {
   permAllowancesTitle: "已放开的工具",
   permAllowancesHint: "这些工具在本会话里不再逐条问你。计费类连续 5 次后仍会再问一次;移除后,下一张卡重新问你。",
   permAllowancesRemove: "移除「{tool}」的本会话始终允许",
-  permTraceTitle: "这次对话自动放行了 {n} 次",
-  permTraceGateAuto: "auto 档放行",
-  permTraceGateBypass: "bypass 档放行",
-  permTraceGateSessionAllow: "你点过「本会话始终允许」",
-  permTraceGateNoCard: "只读,不必确认",
   permModeBypassConfirmTitle: "确认开启「全部放行」?",
   permModeBypassConfirmBody:
     "这次对话里,智能体将不再就任何操作征求你的同意 —— 包括用你的账号公开发布、向外部服务发请求、在这台机器上运行代码。这些后果不在 Mosael 里,撤不回来。每条记录仍然可查。",

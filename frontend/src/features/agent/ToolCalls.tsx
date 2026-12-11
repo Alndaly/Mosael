@@ -115,7 +115,7 @@ function format(value: unknown): string {
  * 这次调用开的确认卡走到了哪一步 —— 决定之后它就是工具行里的这一句,不再是一张卡。
  *
  * 「谁放的行」要说清:自动放行(本会话始终允许、自动 / 跳过档)和用户亲手点的不是一回事,
- * 写成同一个「已批准」等于替他认了一个他没做过的决定(同一条理由见 AutoApprovalTrace)。
+ * 写成同一个「已批准」等于替他认了一个他没做过的决定。
  */
 function decisionWord(card: Confirmation, t: Translate): string {
   const who = card.decision_mode === "manual" ? t("confirmDecisionManual") : t("confirmDecisionAuto");

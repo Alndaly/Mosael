@@ -72,6 +72,7 @@ export const agentSkills = {
   agentSkillsImportConfirm: "导入",
   agentSkillsImported: "导入了 {n} 个技能",
   agentSkillSaveAs: "存成技能",
+  agentSkillSaveAsHint: "用这次对话的模型起草一份技能；起草后还可以修改，保存前不会创建。",
   agentSkillDraftHint: "这是按这段对话起草的。保存前改一改:具体这一次的素材、文件名不该写进去。",
   // 智能体自己管技能(ADR 0043):确认卡上的审阅、设置里的来源标签
   agentSkillCardEnable: "建好就启用",

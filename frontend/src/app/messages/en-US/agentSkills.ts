@@ -72,6 +72,7 @@ export const agentSkills = {
   agentSkillsImportConfirm: "Import",
   agentSkillsImported: "Imported {n} skills",
   agentSkillSaveAs: "Save as skill",
+  agentSkillSaveAsHint: "Draft a skill with this conversation's model; you can edit it before saving. Nothing is created yet.",
   agentSkillDraftHint: "Drafted from this conversation. Edit it before saving: this run's specific assets and file names don't belong in a skill.",
   // The agent managing skills (ADR 0043): reviews on confirmation cards, the source tag in Settings
   agentSkillCardEnable: "Enable when created",

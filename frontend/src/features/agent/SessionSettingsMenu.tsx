@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { AutoApprovalTrace } from "@/features/agent/AutoApprovalTrace";
 import { useSessionSettings } from "@/features/agent/currentAgentSession";
 import type { AgentPlace } from "@/features/agent/places";
 import { ACCENT, PERMISSION_MODE_ICON, PermissionModePicker, permissionModeOf } from "@/features/agent/PermissionModePicker";
@@ -22,6 +21,7 @@ import { AnalysisModePicker } from "@/features/agent/AnalysisModePicker";
 import { ThinkingLevelPicker } from "@/features/agent/ThinkingLevelPicker";
 import { SkillEditorDialog, type SkillEditorTarget } from "@/features/agent/skills/SkillEditorDialog";
 import { Truncate } from "@/components/ui/truncate";
+import { Hint } from "@/components/ui/tooltip";
 
 type AgentSession = components["schemas"]["AgentSessionOut"];
 
@@ -136,9 +136,6 @@ export function SessionSettingsMenu({
             </div>
           </div>
         )}
-        {/* 自动放行留了痕,而此前人看不到 —— 前端对 /api/confirmations 的两个调用点都写死
-            status=pending,于是"决策之后"的那一半在界面上不存在(见 AutoApprovalTrace)。 */}
-        {session && <AutoApprovalTrace workspaceId={workspaceId} sessionId={session.id} />}
         <div className="grid gap-1.5">
           <span className="text-ui-xs font-medium text-muted-foreground">{t("agentThinkingLevel")}</span>
           <ThinkingLevelPicker workspaceId={workspaceId} place={place} session={session} />
@@ -177,9 +174,11 @@ export function SessionSettingsMenu({
         {/* 把这段对话里做成了的事存成一份做法,以后同类的事照它做。要一次模型调用,所以是按钮,不是自动的。 */}
         {session && (
           <div className="border-t border-border pt-2.5">
-            <Button variant="outline" size="sm" className="w-full" loading={draft.isPending} onClick={() => draft.mutate()}>
-              <Sparkles size={12} /> {t("agentSkillSaveAs")}
-            </Button>
+            <Hint label={t("agentSkillSaveAsHint")}>
+              <Button variant="outline" size="sm" className="w-full" loading={draft.isPending} onClick={() => draft.mutate()}>
+                <Sparkles size={12} /> {t("agentSkillSaveAs")}
+              </Button>
+            </Hint>
           </div>
         )}
       </PopoverContent>

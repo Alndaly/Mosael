@@ -89,6 +89,7 @@ NOT_FOR_THE_SCREEN: dict[str, str] = {
     # —— 协作:活动流
     "ActivityOut.actor_id": "界面显示的是 actor 那个对象(名字和头像),原始 id 不上屏",
     "ConfirmationOut.decided_by": "留痕:记在谁头上。界面显示的是哪一档放的,不是一个用户 id",
+    "ConfirmationOut.resolved_at": "留痕:确认卡什么时候有结论。界面显示状态,不把时间塞进每一行",
     # —— 邀请
     "InvitationOut.invitee_name": "受邀人昵称,发邀请那一侧不显示它",
     "TranscriptTokenOut.token_index": "逐词时间轴里的序号,前端按数组下标走",
