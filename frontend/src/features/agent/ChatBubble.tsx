@@ -261,7 +261,7 @@ export const ChatBubble = React.memo(function ChatBubble({
         </div>
       )}
       {/* 两侧都有脚注,长得一样(见 MessageFooter):助手那边是耗时/tokens/计费,
-          用户这边是发出的时间。都只在悬停时显形 —— 常态下这一行是空的,不该占视线。 */}
+          用户这边是发出的时间。助手的用量信息常驻,不必悬停才看得到;用户时间仍只在悬停时显形。 */}
       {message.role === "assistant" ? (
         //: 流式草稿不挂脚注:还没有定稿 —— 保存/朗读对着半句话,点下去是「还没有可保存的内容」
         //: (维护者截图),耗时/tokens 也是半程的数。收尾后它作为历史消息出现,脚注跟着回来。
@@ -272,7 +272,6 @@ export const ChatBubble = React.memo(function ChatBubble({
           content={message.content}
           usageEvents={usageEvents}
           durationOverride={payload?.usage?.duration_seconds}
-          className="opacity-0 transition-opacity duration-100 group-hover/bubble:opacity-100"
         />
         )
       ) : (
