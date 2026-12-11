@@ -12,7 +12,7 @@ import asyncio
 import contextlib
 import logging
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
@@ -51,6 +51,28 @@ class RelayHub:
         self._relays: dict[str, _Relay] = {}
         #: 等主机答的打洞:会话号 → (主机, 答案)。
         self._punches: dict[str, tuple[str, asyncio.Future[list[str]]]] = {}
+        #: 这条连接是用哪枚设备令牌认证的。吊销令牌时按它把还连着的通道全断掉 ——
+        #: 只删令牌行的话,已经握过手的控制/中转连接会一直活到对端自己断开。
+        self._sockets: dict[str, set[WebSocket]] = {}
+
+    @contextlib.contextmanager
+    def track(self, token_id: str, socket: WebSocket) -> Iterator[None]:
+        """登记一条已认证的连接;退出时自动摘掉。"""
+        bucket = self._sockets.setdefault(token_id, set())
+        bucket.add(socket)
+        try:
+            yield
+        finally:
+            bucket.discard(socket)
+            if not bucket:
+                self._sockets.pop(token_id, None)
+
+    async def close_token(self, token_id: str) -> int:
+        """断掉这枚令牌认证的所有连接(控制通道与中转)。返回关了几条。"""
+        sockets = list(self._sockets.get(token_id, ()))
+        for socket in sockets:
+            await _close(socket, CLOSE_UNAUTHORIZED)
+        return len(sockets)
 
     # ------------------------------------------------------------ 控制通道
 

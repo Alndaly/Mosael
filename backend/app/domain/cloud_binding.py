@@ -22,6 +22,7 @@ from http.cookies import CookieError, SimpleCookie
 from urllib.parse import urlsplit
 
 import httpx
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -272,12 +273,26 @@ def load_login(db: Session, user_id: str) -> CloudLogin | None:
 
 
 def save_login(db: Session, user_id: str, *, email: str, token: DeviceToken) -> CloudLogin:
-    """登录成功后把设备令牌落库。**同一个本地用户只留一行**:重新登录就是覆盖。"""
+    """登录成功后把设备令牌落库。**同一个本地用户只留一行**:重新登录就是覆盖。
+
+    一个 Cloud 账号在这台电脑上也只能绑一个本地用户。否则同一个账号下的设备会同时看到
+    两个本地用户的主机,而远程通道是按主机本地用户铸造会话的 —— 共享账号就成了跨用户
+    身份的捷径(见 docs/adr/0115)。
+    """
+    canonical = email.strip().lower()
+    bound_elsewhere = db.scalar(
+        select(CloudLogin.user_id).where(
+            CloudLogin.user_id != user_id,
+            func.lower(CloudLogin.email) == canonical,
+        )
+    )
+    if bound_elsewhere is not None:
+        raise CloudBindingError(409, "cloud_account_bound", tr("routeErr_cloudAccountBound"))
     row = db.get(CloudLogin, user_id)
     if row is None:
         row = CloudLogin(user_id=user_id)
         db.add(row)
-    row.email = email
+    row.email = canonical
     row.device_token_id = token.id
     row.device_token = token.secret
     row.created_at = now()

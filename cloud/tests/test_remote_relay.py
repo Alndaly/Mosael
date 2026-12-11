@@ -56,6 +56,15 @@ def test_同账号的设备看得到主机_看不到自己_看不到别人的(cl
     assert client.get(api("/remote/hosts"), headers=_bearer(stranger)).json()["hosts"] == []
 
 
+def test_吊销令牌会断开已经连着的控制通道(client, pair):
+    """只删令牌行不够:已经握过手的控制连接会一直活到对端自己断开。"""
+    mac, _phone, _host = pair
+    with client.websocket_connect(api("/remote/host/control"), headers=_bearer(mac)) as control:
+        assert client.delete(api("/device-tokens/current"), headers=_bearer(mac)).status_code == 204
+        with pytest.raises(WebSocketDisconnect):
+            control.receive_json()
+
+
 def test_只认设备令牌_公钥形状不对就拒(client, pair):
     mac, _phone, _host = pair
     assert client.get(api("/remote/hosts")).status_code == 401

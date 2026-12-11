@@ -13,6 +13,7 @@ from cloud.domain import device_tokens
 from cloud.errors import CloudError
 from cloud.domain import roles as admin_domain
 from cloud.models import CloudSession, CloudUser, now
+from cloud.remote.hub import RelayHub
 from cloud.security import token_digest
 
 
@@ -86,6 +87,17 @@ def current_user(request: Request, db: DbSession, config: CurrentConfig) -> Clou
 
 
 CurrentUser = Annotated[CloudUser, Depends(current_user)]
+
+
+def request_hub(request: Request) -> RelayHub:
+    return request.app.state.relay_hub
+
+
+Hub = Annotated[RelayHub, Depends(request_hub)]
+
+#: 只认浏览器会话的依赖。设备令牌能代表"这台机器",但不能代表"坐在浏览器前的人":
+#: 签发新令牌、管理同账号的其它令牌都必须由后者做。
+CurrentBrowserUser = Annotated[CloudUser, Depends(browser_user)]
 
 
 def current_admin(request: Request, db: DbSession, config: CurrentConfig) -> CloudUser:

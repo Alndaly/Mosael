@@ -69,6 +69,16 @@ def test_browser_platform_waits_for_worker_and_reports() -> None:
     assert done["status"] == "success"
     assert client.get(f"/api/jobs/{task['job_id']}").json()["status"] == "succeeded"
 
+    # 已经成功的任务不接受后到的失败回报:平台上已经发出去的作品,不能因为一条错序/重发的
+    # 回报又在任务中心变成失败(等工作流的节点也会跟着失败)。
+    late = client.patch(
+        "/api/publish/worker/report",
+        json={"task_id": task["id"], "status": "failed", "error_message": "late duplicate"},
+    )
+    assert late.json()["status"] == "success"
+    assert client.get(f"/api/publish/tasks?workspace_id={ws['id']}").json()[0]["status"] == "success"
+    assert client.get(f"/api/jobs/{task['job_id']}").json()["status"] == "succeeded"
+
 
 def test_orphaned_running_task_is_reclaimed_on_fresh_claim() -> None:
     # 执行器认领后翻 running,若中途崩溃/重启丢了在飞任务,任务会永远停在"运行中"。

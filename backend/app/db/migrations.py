@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import Base, PARTITION_PREFIX, engine
+from app.core.file_lock import exclusive
 from app.db.migration_runner import MigrationPhase, MigrationPlan, MigrationStep
 from app.db.model_base import new_id
 from app.db.models import ProviderModel, ProviderProfile, Workflow
@@ -292,14 +293,17 @@ def init_db() -> None:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     settings.media_dir.mkdir(parents=True, exist_ok=True)
     settings.plugins_dir.mkdir(parents=True, exist_ok=True)
-    plan = migration_plan()
-    # **先问要不要拍快照,再跑。** 判据是"有没有待跑的一次性迁移",不是版本号相不相等 ——
-    # 后者要人记得改一个常量,而它整整十四个迁移没被改过(见 db/safety 顶上那段)。
-    snapshot_before_upgrade(
-        settings.db_path, target_version=DATABASE_SCHEMA_VERSION, pending=len(plan.pending())
-    )
-    plan.run()
-    mark_database_version(settings.db_path, DATABASE_SCHEMA_VERSION)
+    # 迁移是「读计划 → 拍快照 → 跑 → 写版本号」的一整段。两个进程同时进来,后一个会把
+    # 前一个做了一半的 schema 当成起点;SQLite 的写锁只保证单条语句,不保证这一段。
+    with exclusive(settings.data_dir / ".migration.lock"):
+        plan = migration_plan()
+        # **先问要不要拍快照,再跑。** 判据是"有没有待跑的一次性迁移",不是版本号相不相等 ——
+        # 后者要人记得改一个常量,而它整整十四个迁移没被改过(见 db/safety 顶上那段)。
+        snapshot_before_upgrade(
+            settings.db_path, target_version=DATABASE_SCHEMA_VERSION, pending=len(plan.pending())
+        )
+        plan.run()
+        mark_database_version(settings.db_path, DATABASE_SCHEMA_VERSION)
 
 
 #: Google 原生视频的接替者(2026-12-06):Veo 3.1 全系 2026-10-22 在 Gemini API 停服，由 Gemini Omni 1.2 Flash 接替;

@@ -268,6 +268,18 @@ def report_task(
         # 已取消的任务不给后到的 worker 回报复活(老版规则)。
         return task
     previous = task.status
+    # 终态是单向的:成功之后,任何后到的 failed / login_required 都不能把它改回去。
+    # 发布器可能重发一次请求、或两条回报在网络上错序;任务中心和等工作流的人此前会看到
+    # 「已经发出去的作品又失败了」。取消已经在上面挡住了。
+    if previous == "success":
+        logger.info("publish task %s already succeeded; ignoring late %s report", task_id, status)
+        return task
+    # 反过来是允许的:回收器把卡住的 running 判成 failed 之后,发布器又回报成功 —— 视频
+    # 确实发出去了,平台上的事实优先。但 failed 之后的其他状态(又一次 failed、running、
+    # 等登录)都不该复活它。
+    if previous == "failed" and status != "success":
+        logger.info("publish task %s already failed; ignoring late %s report", task_id, status)
+        return task
     task.status = status
     task.error_message = error_message
     task.screenshot_path = screenshot_path

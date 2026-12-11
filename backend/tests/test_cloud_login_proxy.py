@@ -25,7 +25,7 @@ from app.core.config import settings
 from app.core.db import SessionLocal, engine
 from app.domain import cloud_binding
 from app.main import app
-from tests.util import fresh_client
+from tests.util import fresh_client, second_client
 
 #: 必须带 `/api/cloud/v1` —— 转发是 `base + "/shares"` 拼的,少了后缀会打到站点根(见 require_configured)。
 CLOUD_URL = "https://cloud.example/api/cloud/v1"
@@ -138,6 +138,18 @@ def rows() -> list[tuple]:
 
 
 # ---------------------------------------------------------------- ① 登录:换令牌、存令牌、只回 email
+
+
+def test_a_cloud_account_cannot_be_bound_to_two_local_users(cloud: FakeCloud) -> None:
+    """一个 Cloud 账号在这台电脑上只能绑一个本地用户 —— 否则同账号的设备会跨本地用户看到主机。"""
+    first = fresh_client()
+    login(first, cloud)
+    second = second_client("other")
+    queue_successful_login(cloud)
+    response = second.post("/api/cloud/v1/login", json={"email": EMAIL, "password": PASSWORD})
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "cloud_account_bound"
+    assert len(rows()) == 1
 
 
 def test_login_exchanges_the_session_for_a_device_token_and_returns_only_the_email(cloud: FakeCloud) -> None:

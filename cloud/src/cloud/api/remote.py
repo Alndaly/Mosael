@@ -10,13 +10,11 @@ import asyncio
 import contextlib
 import json
 import logging
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, Request, Response, WebSocket
+from fastapi import APIRouter, Request, Response, WebSocket
 from pydantic import BaseModel, Field
 from starlette.websockets import WebSocketDisconnect
 
-from cloud.api.deps import DbSession
+from cloud.api.deps import DbSession, Hub
 from cloud.domain import device_tokens, push_tokens, remote_hosts
 from cloud.gateway.deps import CurrentDevice
 from cloud.errors import CloudError
@@ -27,13 +25,6 @@ from cloud.remote.push import PushRelay
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/remote", tags=["remote"])
-
-
-def _request_hub(request: Request) -> RelayHub:
-    return request.app.state.relay_hub
-
-
-Hub = Annotated[RelayHub, Depends(_request_hub)]
 
 
 def _hub(socket: WebSocket) -> RelayHub:
@@ -176,27 +167,28 @@ async def host_control(socket: WebSocket) -> None:
     await socket.accept()
     hub = _hub(socket)
     relay: PushRelay = socket.app.state.push_relay
-    await hub.attach_host(host_id, socket)
-    try:
-        while True:
-            message = await socket.receive()
-            if message["type"] == "websocket.disconnect":
-                break
-            if message.get("text"):
-                with contextlib.suppress(ValueError):
-                    event = json.loads(message["text"])
-                    if isinstance(event, dict) and event.get("type") == "punch":
-                        candidates = event.get("candidates")
-                        hub.answer_punch(host_id, str(event.get("session")),
-                                         [str(one) for one in candidates] if isinstance(candidates, list) else [])
-                    else:
-                        await relay.handle(user_id=token.user_id, host_device=token.id, message=event)
-    except WebSocketDisconnect:
-        pass
-    finally:
-        hub.detach_host(host_id, socket)
-        with socket.app.state.db.session() as db:
-            remote_hosts.mark_seen(db, host_id)
+    with hub.track(token.id, socket):
+        await hub.attach_host(host_id, socket)
+        try:
+            while True:
+                message = await socket.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                if message.get("text"):
+                    with contextlib.suppress(ValueError):
+                        event = json.loads(message["text"])
+                        if isinstance(event, dict) and event.get("type") == "punch":
+                            candidates = event.get("candidates")
+                            hub.answer_punch(host_id, str(event.get("session")),
+                                             [str(one) for one in candidates] if isinstance(candidates, list) else [])
+                        else:
+                            await relay.handle(user_id=token.user_id, host_device=token.id, message=event)
+        except WebSocketDisconnect:
+            pass
+        finally:
+            hub.detach_host(host_id, socket)
+            with socket.app.state.db.session() as db:
+                remote_hosts.mark_seen(db, host_id)
 
 
 @router.websocket("/relay/{host_id}")
@@ -219,26 +211,27 @@ async def device_relay(socket: WebSocket, host_id: str) -> None:
         return
     await socket.accept()
     hub = _hub(socket)
-    session = await hub.invite(host_id, {"id": token.id, "name": token.name})
-    if session is None:
-        await socket.close(CLOSE_NOT_FOUND)
-        return
-    host_socket = await hub.wait_for_host(session)
-    if host_socket is None:
-        await socket.close(CLOSE_TIMEOUT)
-        return
-    await socket.send_json({"type": "ready"})
-    moved = 0
+    with hub.track(token.id, socket):
+        session = await hub.invite(host_id, {"id": token.id, "name": token.name})
+        if session is None:
+            await socket.close(CLOSE_NOT_FOUND)
+            return
+        host_socket = await hub.wait_for_host(session)
+        if host_socket is None:
+            await socket.close(CLOSE_TIMEOUT)
+            return
+        await socket.send_json({"type": "ready"})
+        moved = 0
 
-    def count(size: int) -> None:
-        nonlocal moved
-        moved += size
+        def count(size: int) -> None:
+            nonlocal moved
+            moved += size
 
-    try:
-        await hub.pipe(session, socket, host_socket, budget=allowance.remaining, on_bytes=count)
-    finally:
-        with socket.app.state.db.session() as db:
-            remote_hosts.add_usage(db, user.id, moved)
+        try:
+            await hub.pipe(session, socket, host_socket, budget=allowance.remaining, on_bytes=count)
+        finally:
+            with socket.app.state.db.session() as db:
+                remote_hosts.add_usage(db, user.id, moved)
 
 
 @router.websocket("/relay/sessions/{session}")
@@ -256,9 +249,11 @@ async def host_join(socket: WebSocket, session: str) -> None:
         await socket.close(CLOSE_NOT_FOUND)
         return
     await socket.accept()
-    finished = _hub(socket).join(session, host_id, socket)
-    if finished is None:
-        await socket.close(CLOSE_NOT_FOUND)
-        return
-    with contextlib.suppress(asyncio.CancelledError):
-        await finished.wait()
+    hub = _hub(socket)
+    with hub.track(token.id, socket):
+        finished = hub.join(session, host_id, socket)
+        if finished is None:
+            await socket.close(CLOSE_NOT_FOUND)
+            return
+        with contextlib.suppress(asyncio.CancelledError):
+            await finished.wait()

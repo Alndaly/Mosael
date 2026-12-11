@@ -84,6 +84,19 @@ def test_list_and_revoke_from_the_account(client):
     assert client.get(api("/gateway/me"), headers=bearer(second["secret"])).status_code == 200
 
 
+def test_a_device_token_cannot_issue_or_manage_siblings(client):
+    """令牌能代表这台机器,不能代表坐在浏览器前的人:签发、列出、删别的令牌都只认会话。"""
+    signed_in(client)
+    mac = issue(client, "Mac")["secret"]
+    pc_id = issue(client, "PC")["token"]["id"]
+    client.cookies.clear()
+    assert client.post(api("/device-tokens"), json={"name": "x"}, headers=bearer(mac)).status_code == 401
+    assert client.get(api("/device-tokens"), headers=bearer(mac)).status_code == 401
+    assert client.delete(api(f"/device-tokens/{pc_id}"), headers=bearer(mac)).status_code == 401
+    # 自己的令牌仍能吊销自己(桌面端登出)。
+    assert client.delete(api("/device-tokens/current"), headers=bearer(mac)).status_code == 204
+
+
 def test_a_device_can_revoke_itself(client):
     signed_in(client)
     secret = issue(client)["secret"]

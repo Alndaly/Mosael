@@ -197,7 +197,10 @@ def _remember(db: DbSession, user: User, email: str, reply: cloud_binding.CloudR
         # 登录成功了却换不到令牌 —— 同样是 Cloud 那边的故障;本地什么都不存,用户再登一次即可。
         raise HTTPException(status_code=502, detail=_CLOUD_UPSTREAM_ERROR)
     canonical = email.strip().lower()
-    cloud_binding.save_login(db, user.id, email=canonical, token=token)
+    try:
+        cloud_binding.save_login(db, user.id, email=canonical, token=token)
+    except cloud_binding.CloudBindingError as exc:
+        raise _http_error(exc) from exc
     db.commit()
     # 换了设备令牌:开着远程访问的话,控制连接用新令牌重新登记(ADR 0115)。
     remote_access_runtime.ensure(user.id)

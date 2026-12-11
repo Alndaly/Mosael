@@ -60,6 +60,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "需要先登录 MosaelCloud 才能继续。",
         "en": "Sign in to MosaelCloud to continue.",
     },
+    "routeErr_cloudAccountBound": {
+        "zh": "这个 MosaelCloud 账号已经绑定到这台电脑上的另一个本地账号。请先在那里退出云端登录,再在这里登录。",
+        "en": "This MosaelCloud account is already linked to another local account on this computer. Sign out of the cloud there first, then sign in here.",
+    },
     "routeErr_cloudRejected": {
         "zh": "MosaelCloud 拒绝了这次请求。",
         "en": "MosaelCloud refused this request.",
