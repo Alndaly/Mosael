@@ -297,6 +297,7 @@ The same steps as CI ([`.github/workflows/tests.yml`](.github/workflows/tests.ym
 
 ```bash
 pnpm lint                                   # leftover merge-conflict markers + oxlint (frontend, website) + ruff (backend, cloud, packages/mosael-formats)
+(cd backend && uv run --frozen python -m pytest -q tests/test_contract_coverage_ratchet.py)  # contracts/coverage.json
 pnpm --dir frontend build                   # tsc --noEmit + vite build; the backend's burned-in text tests render with this dist
 (cd backend && uv run --frozen python -m pytest -q)
 (cd cloud && uv run --frozen python -m pytest -q)  # MosaelCloud: the account service, its own uv project

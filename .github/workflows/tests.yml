@@ -64,6 +64,11 @@ jobs:
       - name: Ratchet documentation is fresh
         run: python3 scripts/sync-ratchet-docs.py --check
 
+      # 跨运行时契约的覆盖登记:新增契约、新增 parity 跑手、或删减语料都会红。
+      # 只跑这一条(几秒钟);完整后端测试在 backend job。
+      - name: Contract coverage ratchet
+        run: (cd backend && uv run --frozen python -m pytest -q tests/test_contract_coverage_ratchet.py)
+
       # 契约链快照的新鲜度:openapi.json 必须是 app 此刻的形状,schema.d.ts 必须是从它
       # 再生成出来的那份。此前两端靠手工同步,漂移没有任何闸 —— 已经实测漂过一次
       # (BoardGenerate.provider_profile_id 进了路由没进快照)。
