@@ -193,6 +193,8 @@ def _broadcast_view(db: Session, item: CloudBroadcast, *, recipients: bool = Fal
         "audience": item.audience,
         "total": item.total,
         "sent": item.sent,
+        "delivered": item.delivered,
+        "delivery_failed": item.delivery_failed,
         "failed": item.failed,
         "skipped": item.skipped,
         "note": item.note,
@@ -209,6 +211,10 @@ def _broadcast_view(db: Session, item: CloudBroadcast, *, recipients: bool = Fal
                 "status": row.status,
                 "error": row.error,
                 "sent_at": row.sent_at.isoformat() if row.sent_at else None,
+                "provider_message_id": row.provider_message_id,
+                "delivery_status": row.delivery_status,
+                "delivery_error": row.delivery_error,
+                "delivered_at": row.delivered_at.isoformat() if row.delivered_at else None,
             }
             for row in db.scalars(
                 select(CloudBroadcastRecipient)
@@ -307,6 +313,8 @@ def create_broadcast(
         audience={"user_ids": explicit, "group_ids": [str(one) for one in group_ids]},
         total=len(recipients),
         sent=0,
+        delivered=0,
+        delivery_failed=0,
         failed=0,
         skipped=skipped,
         note="",
@@ -399,11 +407,15 @@ def run_broadcast(
                     sms_sender.ensure_notice_ready(template_id)
                     if not user.phone:
                         raise CloudError(400, "no_phone")
-                    sms_sender.send_notice(
+                    serial = sms_sender.send_notice(
                         phone=user.phone, parameters=list(item.sms_parameters), template_id=template_id,
                     )
                 row.status = "sent"
                 row.sent_at = now()
+                if item.channel == "sms":
+                    row.provider_message_id = serial
+                    #: 腾讯云受理成功只到「待回执」；送达结果由回调更新。
+                    row.delivery_status = "pending" if serial else "unknown"
                 item.sent += 1
             except Exception as exc:  # noqa: BLE001 —— 单个收件人的失败不能中断整批
                 row.status = "failed"
@@ -412,6 +424,65 @@ def run_broadcast(
                 logger.info("broadcast %s recipient %s failed: %s", broadcast_id, row.id, type(exc).__name__)
             db.commit()
     # unreachable
+
+
+def _recount_delivery(db: Session, item: CloudBroadcast) -> None:
+    """按收件人明细重算送达统计。回执可能重复或晚到，计数不能靠 += 累加。"""
+    rows = db.scalars(
+        select(CloudBroadcastRecipient).where(CloudBroadcastRecipient.broadcast_id == item.id)
+    ).all()
+    item.delivered = sum(1 for row in rows if row.delivery_status == "delivered")
+    item.delivery_failed = sum(1 for row in rows if row.delivery_status == "failed")
+    if item.status in ("queued", "running"):
+        return
+    if item.delivered + item.delivery_failed == 0:
+        return
+    if item.delivery_failed:
+        item.status = "partial" if item.sent else "failed"
+    elif item.failed == 0 and item.skipped == 0:
+        item.status = "completed"
+
+
+def apply_sms_statuses(db: Session, statuses: list[dict[str, str]]) -> int:
+    """处理腾讯云短信回执；按 SerialNo 找到发送明细，返回实际更新的行数。
+
+    腾讯云可能把同一条状态重复推送，也可能一次推多条；这里全部按最终状态覆盖，并在
+    每个受影响的广播上重新统计，避免重复回调把数字加两次。
+    """
+    touched: dict[str, CloudBroadcast] = {}
+    updated = 0
+    for status in statuses:
+        serial = str(status.get("sid") or "").strip()
+        if not serial:
+            continue
+        rows = db.scalars(
+            select(CloudBroadcastRecipient).where(CloudBroadcastRecipient.provider_message_id == serial)
+        ).all()
+        report = str(status.get("report_status") or "").upper()
+        if report not in {"SUCCESS", "FAIL"}:
+            continue
+        error = str(status.get("description") or status.get("errmsg") or "").strip()[:300]
+        received = str(status.get("user_receive_time") or "").strip()
+        delivered_at = now()
+        if received:
+            from datetime import datetime
+
+            try:
+                delivered_at = datetime.fromisoformat(received.replace("Z", "+00:00"))
+            except ValueError:
+                pass
+        for row in rows:
+            row.delivery_status = "delivered" if report == "SUCCESS" else "failed"
+            row.delivery_error = "" if report == "SUCCESS" else error
+            row.delivered_at = delivered_at if report == "SUCCESS" else None
+            item = db.get(CloudBroadcast, row.broadcast_id)
+            if item is not None:
+                touched[item.id] = item
+            updated += 1
+    for item in touched.values():
+        _recount_delivery(db, item)
+    db.flush()
+    return updated
 
 
 def interrupt_running(db: Session) -> int:

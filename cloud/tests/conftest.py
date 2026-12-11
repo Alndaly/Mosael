@@ -75,11 +75,13 @@ class RecordingSmsSender:
 
     def send_notice(
         self, *, phone: str, parameters: list[str], template_id: str | None = None
-    ) -> None:
+    ) -> str:
+        serial = f"test-serial-{len(self.sent) + 1}"
         self.sent.append({
             "phone": phone, "purpose": "notice", "parameters": list(parameters),
-            "template_id": template_id or "",
+            "template_id": template_id or "", "serial": serial,
         })
+        return serial
 
     def last_code(self, phone: str, purpose: str) -> str:
         found = [item["code"] for item in self.sent if item["phone"] == phone and item["purpose"] == purpose]
@@ -103,6 +105,7 @@ def config(tmp_path: Path) -> CloudConfig:
         public_url="https://mosael.test",
         cookie_secure=False,
         mfa_key=Fernet.generate_key().decode("ascii"),
+        tencent_sms_callback_token="test-callback-token",
     )
 
 

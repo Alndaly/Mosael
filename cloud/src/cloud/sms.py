@@ -99,8 +99,12 @@ class TencentSmsSender:
         if not credentials or not template_id.strip():
             raise CloudError(503, "sms_notice_not_configured")
 
-    def send_notice(self, *, phone: str, parameters: list[str], template_id: str) -> None:
-        """管理台群发：使用**已审核的通知模板**，按模板顺序传 0..N 个参数。"""
+    def send_notice(self, *, phone: str, parameters: list[str], template_id: str) -> str:
+        """管理台群发：返回腾讯云 SerialNo，用于后续送达回执。
+
+        `SendStatusSet[0].Code == "Ok"` 只代表腾讯云已受理，不代表用户收到。送达状态由
+        腾讯云回执异步更新（见 `cloud.api.sms_callbacks`），调用方必须把 SerialNo 落库。
+        """
         self.ensure_notice_ready(template_id)
         from tencentcloud.common.exception.tencent_cloud_sdk_exception import TencentCloudSDKException
         from tencentcloud.sms.v20210111 import models
@@ -127,4 +131,6 @@ class TencentSmsSender:
             if "LimitExceeded" in provider_code:
                 raise CloudError(429, "sms_rate_limited")
             raise CloudError(502, "sms_send_failed")
-        logger.info("sent notice sms to %s", mask_phone(phone))
+        serial = str(getattr(statuses[0], "SerialNo", "") or "")
+        logger.info("accepted notice sms for %s (serial=%s)", mask_phone(phone), serial)
+        return serial

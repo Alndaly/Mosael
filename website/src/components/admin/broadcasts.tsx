@@ -158,7 +158,7 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
         <div className="flex items-center gap-2"><Megaphone className="size-4 text-muted-foreground" aria-hidden /><h3 className="m-0 text-sm font-semibold">{copy.broadcastHistory}</h3></div>
         <div className="overflow-hidden rounded-xl border border-border bg-card/60">
           {history.isPending ? <AdminRowsSkeleton rows={4} /> : <Table>
-            <TableHeader><TableRow><TableHead>{copy.createdAt}</TableHead><TableHead>{copy.broadcastChannel}</TableHead><TableHead>{copy.broadcastSummary}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.broadcastTotal}</TableHead><TableHead>{copy.broadcastSent}</TableHead><TableHead>{copy.broadcastFailed}</TableHead><TableHead>{copy.broadcastSkipped}</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>{copy.createdAt}</TableHead><TableHead>{copy.broadcastChannel}</TableHead><TableHead>{copy.broadcastSummary}</TableHead><TableHead>{copy.status}</TableHead><TableHead>{copy.broadcastTotal}</TableHead><TableHead>{copy.broadcastSubmitted}</TableHead><TableHead>{copy.broadcastDelivered}</TableHead><TableHead>{copy.broadcastFailed}</TableHead><TableHead>{copy.broadcastSkipped}</TableHead><TableHead>{copy.broadcastPendingReceipt}</TableHead></TableRow></TableHeader>
             <TableBody>
               {(history.data ?? []).map((item) => (
                 <TableRow key={item.id} className="cursor-pointer" onClick={() => setDetail(item.id)}>
@@ -166,7 +166,12 @@ export function BroadcastsPanel({ copy, onFailure }: { copy: Messages["admin"]; 
                   <TableCell>{item.channel === "email" ? copy.broadcastEmail : copy.broadcastSms}</TableCell>
                   <TableCell className="max-w-[24rem] truncate">{broadcastPreview(item)}</TableCell>
                   <TableCell>{statusLabel(item.status, copy)}</TableCell>
-                  <TableCell>{item.total}</TableCell><TableCell>{item.sent}</TableCell><TableCell>{item.failed}</TableCell><TableCell>{item.skipped}</TableCell>
+                  <TableCell>{item.total}</TableCell>
+                  <TableCell>{item.sent}</TableCell>
+                  <TableCell>{item.channel === "sms" ? item.delivered : "—"}</TableCell>
+                  <TableCell>{item.failed + item.delivery_failed}</TableCell>
+                  <TableCell>{item.skipped}</TableCell>
+                  <TableCell>{item.channel === "sms" ? Math.max(0, item.sent - item.delivered - item.delivery_failed) : "—"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -187,8 +192,12 @@ function BroadcastDetail({ id, copy, onClose }: { id: string; copy: Messages["ad
       <DialogContent className="max-w-2xl">
         <DialogHeader><DialogTitle>{copy.broadcastDetail}</DialogTitle><DialogDescription>{item ? `${broadcastPreview(item).slice(0, 80)} · ${statusLabel(item.status, copy)}` : copy.loading}</DialogDescription></DialogHeader>
         {!item ? <AdminRowsSkeleton rows={4} /> : <div className="grid gap-3">
-          <div className="grid grid-cols-4 gap-2 text-sm">
-            <Stat label={copy.broadcastTotal} value={item.total} /><Stat label={copy.broadcastSent} value={item.sent} /><Stat label={copy.broadcastFailed} value={item.failed} /><Stat label={copy.broadcastSkipped} value={item.skipped} />
+          <div className={`grid gap-2 text-sm ${item.channel === "sms" ? "grid-cols-5" : "grid-cols-4"}`}>
+            <Stat label={copy.broadcastTotal} value={item.total} />
+            <Stat label={copy.broadcastSubmitted} value={item.sent} />
+            {item.channel === "sms" && <Stat label={copy.broadcastDelivered} value={item.delivered} />}
+            <Stat label={copy.broadcastFailed} value={item.failed + item.delivery_failed} />
+            <Stat label={copy.broadcastSkipped} value={item.skipped} />
           </div>
           <p className="m-0 whitespace-pre-wrap rounded-lg bg-secondary/40 p-3 text-sm leading-6">{broadcastPreview(item)}</p>
           <Separator />
@@ -196,8 +205,14 @@ function BroadcastDetail({ id, copy, onClose }: { id: string; copy: Messages["ad
             {(item.recipients ?? []).map((row) => (
               <div key={row.id} className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs last:border-b-0">
                 <span className="min-w-0 flex-1 truncate">{row.target || "—"}</span>
-                <span className="text-muted-foreground">{row.status}</span>
-                {row.error && <span className="max-w-[12rem] truncate text-destructive" title={row.error}>{copy.broadcastError}: {row.error}</span>}
+                <span className="text-muted-foreground">
+                  {item.channel === "sms" ? deliveryLabel(row.delivery_status, copy) : row.status}
+                </span>
+                {(row.delivery_error || row.error) && (
+                  <span className="max-w-[12rem] truncate text-destructive" title={row.delivery_error || row.error}>
+                    {copy.broadcastError}: {row.delivery_error || row.error}
+                  </span>
+                )}
               </div>
             ))}
           </div>
@@ -210,6 +225,13 @@ function BroadcastDetail({ id, copy, onClose }: { id: string; copy: Messages["ad
 
 function Stat({ label, value }: { label: string; value: number }) {
   return <div className="rounded-lg border border-border p-2"><span className="block text-xs text-muted-foreground">{label}</span><strong className="block text-lg">{value}</strong></div>;
+}
+
+function deliveryLabel(status: "pending" | "delivered" | "failed" | "unknown", copy: Messages["admin"]): string {
+  if (status === "delivered") return copy.broadcastDelivered;
+  if (status === "failed") return copy.broadcastDeliveryFailed;
+  if (status === "unknown") return copy.broadcastDeliveryUnknown;
+  return copy.broadcastPendingReceipt;
 }
 
 function statusLabel(status: AdminBroadcast["status"], copy: Messages["admin"]): string {
@@ -279,6 +301,15 @@ function SmsTemplatesPanel({ copy, onFailure }: {
           {state.data && !state.data.credentials_configured && (
             <p className="m-0 text-xs leading-5 text-amber-600 dark:text-amber-400">{copy.smsCredentialsMissing}</p>
           )}
+          {state.data && (state.data.delivery_callback_url ? (
+            <div className="grid gap-1 rounded-md border border-border bg-secondary/30 px-3 py-2">
+              <span className="text-xs font-semibold">{copy.smsDeliveryCallback}</span>
+              <code className="break-all text-[11px] leading-5 text-muted-foreground">{state.data.delivery_callback_url}</code>
+              <p className="m-0 text-xs leading-5 text-muted-foreground">{copy.smsDeliveryCallbackHint}</p>
+            </div>
+          ) : (
+            <p className="m-0 text-xs leading-5 text-amber-600 dark:text-amber-400">{copy.smsDeliveryCallbackMissing}</p>
+          ))}
         </div>
         <AButton type="button" size="sm" variant="outline" onClick={() => setEditing("new")}>{copy.smsTemplateAdd}</AButton>
       </div>

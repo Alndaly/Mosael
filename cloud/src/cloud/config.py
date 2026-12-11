@@ -103,6 +103,8 @@ class CloudConfig:
     tencent_sms_sdk_app_id: str = ""
     tencent_sms_sign_name: str = ""
     tencent_sms_template_id: str = ""
+    #: 腾讯云短信回执回调 URL 里的令牌。为空时回调接口关闭，不暴露一个任何人都能改状态的口子。
+    tencent_sms_callback_token: str = ""
     #: 管理台群发用的**通知模板**(腾讯云审核通过,正文一个 `{1}` 参数)。和验证码模板分开:
     #: 把群发文案塞进验证码模板会被腾讯判成内容不匹配,也不该动登录链路。
     tencent_sms_region: str = "ap-guangzhou"
@@ -248,6 +250,16 @@ class CloudConfig:
         return bool(self.smtp_host.strip() and self.smtp_from.strip())
 
     @property
+    def sms_delivery_callback_url(self) -> str | None:
+        """腾讯云控制台要填的回调地址；令牌只从环境变量读。"""
+        token = self.tencent_sms_callback_token.strip()
+        if not token:
+            return None
+        from urllib.parse import quote
+
+        return f"{self.public_url}{API_PREFIX}/sms/status?token={quote(token, safe='')}"
+
+    @property
     def sms_configured(self) -> bool:
         """腾讯云短信五项凭据/签名/模板齐了才启用。"""
         return all(
@@ -331,6 +343,7 @@ class CloudConfig:
             tencent_sms_sdk_app_id=os.environ.get("CLOUD_TENCENT_SMS_SDK_APP_ID", "").strip(),
             tencent_sms_sign_name=os.environ.get("CLOUD_TENCENT_SMS_SIGN_NAME", "").strip(),
             tencent_sms_template_id=os.environ.get("CLOUD_TENCENT_SMS_TEMPLATE_ID", "").strip(),
+            tencent_sms_callback_token=os.environ.get("CLOUD_TENCENT_SMS_CALLBACK_TOKEN", "").strip(),
             tencent_sms_region=os.environ.get("CLOUD_TENCENT_SMS_REGION", "ap-guangzhou").strip() or "ap-guangzhou",
             github_client_id=os.environ.get("CLOUD_GITHUB_CLIENT_ID", "").strip(),
             github_client_secret=os.environ.get("CLOUD_GITHUB_CLIENT_SECRET", "").strip(),

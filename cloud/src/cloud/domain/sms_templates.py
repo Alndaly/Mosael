@@ -74,6 +74,7 @@ def state(db: Session, config: CloudConfig) -> dict[str, object]:
     return {
         "templates": [_view(row) for row in rows],
         "credentials_configured": credentials_configured(config),
+        "delivery_callback_url": config.sms_delivery_callback_url,
     }
 
 

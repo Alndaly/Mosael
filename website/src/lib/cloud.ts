@@ -654,6 +654,7 @@ export type AdminSmsTemplate = {
 export type AdminSmsTemplates = {
   templates: AdminSmsTemplate[];
   credentials_configured: boolean;
+  delivery_callback_url: string | null;
 };
 
 export type AdminBroadcast = {
@@ -664,6 +665,8 @@ export type AdminBroadcast = {
   status: "queued" | "running" | "completed" | "partial" | "failed";
   total: number;
   sent: number;
+  delivered: number;
+  delivery_failed: number;
   failed: number;
   skipped: number;
   note: string;
@@ -683,6 +686,10 @@ export type AdminBroadcast = {
     status: "pending" | "sent" | "failed" | "skipped";
     error: string;
     sent_at: string | null;
+    provider_message_id: string;
+    delivery_status: "pending" | "delivered" | "failed" | "unknown";
+    delivery_error: string;
+    delivered_at: string | null;
   }[];
 };
 

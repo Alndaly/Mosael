@@ -103,7 +103,7 @@ def test_sms_broadcast_skips_users_without_a_phone(client):
     assert item["sms_template_parameter_count"] == 1 and item["sms_parameters"] == ["版本通知"]
     assert notices == [{
         "phone": "+8613800138000", "purpose": "notice", "parameters": ["版本通知"],
-        "template_id": "1234567",
+        "template_id": "1234567", "serial": "test-serial-1",
     }]
 
 
@@ -256,3 +256,71 @@ def test_sms_template_without_a_parameter_sends_no_template_params(client):
         "user_ids": [user], "group_ids": [], "sms_template_id": template_id,
     })
     assert bad.status_code == 400 and bad.json()["error"] == "broadcast_sms_parameter_count"
+
+
+def _sms_broadcast_with_one_recipient(client):
+    make_admin(client)
+    signup(client, email="receipt@example.com", password=PASSWORD)
+    login(client, email="admin@example.com", password=PASSWORD)
+    user = member_id(client, "receipt@example.com")
+    with client.app.state.db.session() as db:
+        db.get(CloudUser, user).phone = "+8613800138010"
+        db.get(CloudUser, user).phone_verified_at = db.get(CloudUser, user).created_at
+        db.commit()
+    created = client.post(api("/admin/sms-templates"), json={
+        "name": "回执模板", "template_id": "7654330", "note": "", "enabled": True,
+        "parameter_count": 0,
+    })
+    template_id = created.json()["templates"][0]["id"]
+    sent = client.post(api("/admin/broadcasts"), json={
+        "channel": "sms", "subject": "", "body": "", "sms_parameters": [],
+        "user_ids": [user], "group_ids": [], "sms_template_id": template_id,
+    })
+    assert sent.status_code == 201, sent.text
+    item = wait_done(client, sent.json()["broadcast"]["id"])
+    detail = client.get(api(f"/admin/broadcasts/{item['id']}")).json()["broadcast"]
+    return item["id"], detail["recipients"][0]["provider_message_id"]
+
+
+def test_sms_delivery_failure_receipt_is_not_reported_as_sent(client):
+    broadcast_id, serial = _sms_broadcast_with_one_recipient(client)
+    response = client.post(api("/sms/status?token=test-callback-token"), json=[{
+        "user_receive_time": "2026-12-11 20:39:08",
+        "nationcode": "86", "mobile": "13800138010",
+        "report_status": "FAIL", "errmsg": "MK:0005", "description": "运营商频率限制",
+        "sid": serial,
+    }])
+    assert response.status_code == 200, response.text
+    assert response.json()["updated"] == 1
+
+    detail = client.get(api(f"/admin/broadcasts/{broadcast_id}")).json()["broadcast"]
+    assert detail["sent"] == 1
+    assert detail["delivered"] == 0
+    assert detail["delivery_failed"] == 1
+    assert detail["status"] == "partial"
+    assert detail["recipients"][0]["delivery_status"] == "failed"
+    assert detail["recipients"][0]["delivery_error"] == "运营商频率限制"
+    assert detail["recipients"][0]["delivery_error"] != ""
+
+
+def test_sms_delivery_success_receipt_is_idempotent(client):
+    broadcast_id, serial = _sms_broadcast_with_one_recipient(client)
+    payload = [{
+        "user_receive_time": "2026-12-11 20:39:08",
+        "nationcode": "86", "mobile": "13800138010",
+        "report_status": "SUCCESS", "errmsg": "DELIVRD", "description": "用户短信送达成功",
+        "sid": serial,
+    }]
+    for _ in range(2):
+        response = client.post(api("/sms/status?token=test-callback-token"), json=payload)
+        assert response.status_code == 200, response.text
+    detail = client.get(api(f"/admin/broadcasts/{broadcast_id}")).json()["broadcast"]
+    assert detail["delivered"] == 1
+    assert detail["delivery_failed"] == 0
+    assert detail["recipients"][0]["delivery_status"] == "delivered"
+    assert detail["recipients"][0]["delivery_error"] == ""
+
+
+def test_sms_delivery_callback_requires_the_configured_token(client):
+    response = client.post(api("/sms/status?token=wrong"), json=[])
+    assert response.status_code == 404

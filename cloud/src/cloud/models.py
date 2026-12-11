@@ -1016,6 +1016,10 @@ class CloudBroadcast(Base):
     audience: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
     total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     sent: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    #: 腾讯云回执确认已送达的数量；提交成功不等于送达。
+    delivered: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    #: 提交成功后由回执确认为送达失败的数量。
+    delivery_failed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     failed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     skipped: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     note: Mapped[str] = mapped_column(String(300), nullable=False, default="")
@@ -1035,6 +1039,7 @@ class CloudBroadcastRecipient(Base):
             name="ck_cloud_broadcast_recipients_status",
         ),
         Index("idx_cloud_broadcast_recipients_broadcast", "broadcast_id", "status"),
+        Index("idx_cloud_broadcast_recipients_message_id", "provider_message_id"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
@@ -1048,6 +1053,12 @@ class CloudBroadcastRecipient(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
     error: Mapped[str] = mapped_column(String(300), nullable=False, default="")
     sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
+    #: 腾讯云 SendSms 返回的 SerialNo；回执按它找回这一行。
+    provider_message_id: Mapped[str] = mapped_column(String(96), nullable=False, default="")
+    #: pending / delivered / failed / unknown；提交成功只说明待回执。
+    delivery_status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    delivery_error: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
 
 
 class CloudSetting(Base):

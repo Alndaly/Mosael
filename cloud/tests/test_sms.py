@@ -32,7 +32,11 @@ class FakeClient:
 
     def SendSms(self, request):
         self.requests.append(request)
-        return SimpleNamespace(SendStatusSet=[SimpleNamespace(Code=self.status, Message=self.message)])
+        return SimpleNamespace(
+            SendStatusSet=[
+                SimpleNamespace(Code=self.status, Message=self.message, SerialNo="test-serial-1")
+            ]
+        )
 
 
 def test_unconfigured_sms_is_an_explicit_503(tmp_path):
@@ -77,7 +81,8 @@ def test_daily_limit_is_an_actionable_error(tmp_path):
 def test_notice_template_without_parameters_omits_template_params(tmp_path):
     client = FakeClient()
     sender = TencentSmsSender(configured(tmp_path), client=client)
-    sender.send_notice(phone="+8613800138000", parameters=[], template_id="7654321")
+    serial = sender.send_notice(phone="+8613800138000", parameters=[], template_id="7654321")
+    assert serial == "test-serial-1"
     request = client.requests[0]
     assert request.TemplateId == "7654321"
     assert request.TemplateParamSet == []
