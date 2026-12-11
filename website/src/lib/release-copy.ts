@@ -1,5 +1,21 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v2.17.4": {
+    zh: [
+      "**未知工具会自己改。** 工具分派层现在会列出本轮可用工具；模型猜错名字时能立刻看到正确选项，不再连续猜 `add_clip` / `set_bgm`。",
+      "**素材和音频有明确入口。** 看画面用 `analyze_asset`，听音乐/声音用 `listen_to_audio`；时间线加 BGM 只走 `edit_timeline` 的 `insert_clip`。",
+      "**助手用量页脚常驻。** 复制、保存到笔记、朗读、耗时、Token 与计费不需要悬停才出现；会话设置也不再显示自动放行历史流水。",
+      "**ComfyUI 可选参考图更稳。** 没有参考素材时保留可选加载器和分支线，Krea2 文生图不再报 `switch` 缺失。",
+      "**短信不再把受理当送达。** 新增腾讯云回执：管理台区分已提交、已送达、送达失败和待回执。",
+    ],
+    en: [
+      "**Unknown tools self-correct.** The dispatch layer now lists the tools available this turn, so a wrong tool name immediately shows the valid choices instead of repeated guesses.",
+      "**Assets and audio have clear entry points.** Use `analyze_asset` to see image/video content and `listen_to_audio` to judge music and sound; adding BGM to a timeline goes through `edit_timeline` with `insert_clip`.",
+      "**The assistant usage footer stays visible.** Copy, save to note, read aloud, duration, tokens and billing no longer require hover; session settings also drop the auto-approval history.",
+      "**ComfyUI optional references are stable.** Optional loaders and their branch wiring stay in the graph when no reference is supplied, so Krea2 text-to-image no longer fails with a missing `switch`.",
+      "**SMS no longer treats acceptance as delivery.** Tencent Cloud delivery receipts now distinguish submitted, delivered, delivery failed and awaiting receipt in the admin console.",
+    ],
+  },
   "v2.17.3": {
     zh: [
       "**图片处理补齐了。** 新增图片背景移除、图片扩图和 2x / 4x 高清化；抠图输出透明 PNG，扩图四周各补 256px。",
