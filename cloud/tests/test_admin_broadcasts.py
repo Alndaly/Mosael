@@ -125,6 +125,7 @@ def test_sms_templates_are_managed_as_a_list(client):
     listed = client.get(api("/admin/sms-templates"))
     assert listed.status_code == 200
     assert listed.json()["templates"] == []
+    assert listed.json()["delivery_callback_url"] == "https://mosael.test/api/cloud/v1/sms/status?token=test-callback-token"
 
     invalid = client.post(api("/admin/sms-templates"), json={
         "name": "坏模板", "template_id": "bad template!", "note": "", "enabled": True,
