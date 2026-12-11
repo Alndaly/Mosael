@@ -41,3 +41,6 @@ overrides:
 # 挂在 frontend 时 peer 会被 frontend 自己的 TS 7 满足;挂在根(根不声明 typescript)则由
 # pnpm 自动装一份 TS 5 给它。overrides 和 packageExtensions 都改不了 peer 的解析,试过。
 # 到 7.13.0(截至 2026-10 的最新版)peer 仍是 ^5.x。openapi-typescript 支持 TS 7 后可挪回 frontend。
+
+patchedDependencies:
+  '@earendil-works/pi-agent-core@1.7.0': patches/@earendil-works__pi-agent-core@1.7.0.patch

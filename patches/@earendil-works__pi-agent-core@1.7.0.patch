@@ -1,0 +1,28 @@
+diff --git a/dist/agent-loop.js b/dist/agent-loop.js
+index cf5c4200c557dc8aac150c0903e21f64e24ccea1..5b4a7d6c506ae3206a6841eb311dc4909cc79b03 100644
+--- a/dist/agent-loop.js
++++ b/dist/agent-loop.js
+@@ -459,6 +459,14 @@ async function executeToolCallsParallel(currentContext, assistantMessage, toolCa
+         terminate: shouldTerminateToolBatch(orderedFinalizedCalls),
+     };
+ }
++function toolNotFoundResult(name, tools) {
++    const available = tools.map((tool) => tool.name).filter(Boolean);
++    if (available.length === 0)
++        return `Tool ${name} not found. No tools are available in this turn.`;
++    const shown = available.slice(0, 80).join(", ");
++    const suffix = available.length > 80 ? `, … (${available.length - 80} more; call capability_search)` : "";
++    return `Tool ${name} not found. Use one of: ${shown}${suffix}. Calling it again fails the same way.`;
++}
+ function shouldTerminateToolBatch(finalizedCalls) {
+     return finalizedCalls.length > 0 && finalizedCalls.every((finalized) => finalized.result.terminate === true);
+ }
+@@ -489,7 +497,7 @@ async function prepareToolCall(currentContext, assistantMessage, toolCall, confi
+     if (!tool) {
+         return {
+             kind: "immediate",
+-            result: createErrorToolResult(`Tool ${toolCall.name} not found`),
++            result: createErrorToolResult(toolNotFoundResult(toolCall.name, tools)),
+             isError: true,
+         };
+     }

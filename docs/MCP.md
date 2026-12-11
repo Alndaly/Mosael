@@ -17,7 +17,7 @@
 
 | 工具 | 门控 | 说明 |
 | --- | --- | --- |
-| `analyze_asset` | 直接执行 | Analyze an EXISTING image/video media asset with a multimodal model. |
+| `analyze_asset` | 直接执行 | View/read an EXISTING image/video media asset's content with a multimodal model. |
 | `analyze_document_pages` | 直接执行 | Look at pages of a DOCUMENT asset with a vision model — layout, charts, tables, screenshots, slide design. |
 | `append_note` | 直接执行 | Append requested writing or research to a note without replacing existing content. |
 | `ask_user` | 等作答 | Ask the user to choose between options you cannot decide for them. |
@@ -108,7 +108,7 @@
 | `edit_note` | 确认卡 | Confirmation required: change passages of an existing note in place. |
 | `edit_project` | 直接执行 | Runs directly: rename a VIDEO PROJECT. Get project_id from list_projects. |
 | `edit_scene` | 直接执行 | Edit an actual 3D scene atomically, with undoable immutable revisions. Read get_scene first. |
-| `edit_timeline` | 确认卡 | Confirmation required: propose edits to a VIDEO TIMELINE (ids from inspect_sequence). |
+| `edit_timeline` | 确认卡 | Confirmation required: the ONLY tool for editing a VIDEO TIMELINE, including audio/BGM clips. |
 | `edit_workflow` | 确认卡 | Confirmation required: edit an EXISTING VISUAL WORKFLOW with granular graph ops. |
 | `extract_audio` | 确认卡 | Confirmation required: extract the audio track from an EXISTING video into a NEW .m4a asset. |
 | `fetch_url` | 直接执行 | Read-only: fetch one public web page as readable text. |

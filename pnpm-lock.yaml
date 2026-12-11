@@ -165,6 +165,9 @@ settings:
 overrides:
   '@electron/get': ^5.1.0
 
+patchedDependencies:
+  '@earendil-works/pi-agent-core@1.7.0': ce8df586bf8eabee28249d6062674ecc84fa7e9b537bd256bf6def5fa55eff73
+
 importers:
 
   .:
@@ -199,7 +202,7 @@ importers:
     dependencies:
       '@earendil-works/pi-agent-core':
         specifier: ^1.7.0
-        version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7)
+        version: 1.7.0(patch_hash=ce8df586bf8eabee28249d6062674ecc84fa7e9b537bd256bf6def5fa55eff73)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7)
       '@earendil-works/pi-ai':
         specifier: ^1.7.0
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7)
@@ -5251,7 +5254,7 @@ snapshots:
       react: 19.3.1
       tslib: 2.9.1
 
-  '@earendil-works/pi-agent-core@1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7)':
+  '@earendil-works/pi-agent-core@1.7.0(patch_hash=ce8df586bf8eabee28249d6062674ecc84fa7e9b537bd256bf6def5fa55eff73)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7)':
     dependencies:
       '@earendil-works/pi-ai': 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7)
       '@earendil-works/pi-schema': 1.7.0

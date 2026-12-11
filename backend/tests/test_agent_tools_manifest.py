@@ -73,6 +73,8 @@ def test_high_risk_tool_descriptions_disambiguate_common_misuse() -> None:
     assert "Do NOT use for workflow" in descriptions["edit_timeline"]
     assert "use edit_workflow" in descriptions["edit_timeline"]
     assert "Do NOT use for video" in descriptions["edit_workflow"]
+    assert "ONLY tool for editing a VIDEO TIMELINE" in descriptions["edit_timeline"]
+    assert "kind=insert_clip" in descriptions["edit_timeline"]
     assert "use edit_timeline" in descriptions["edit_workflow"]
     assert "NOT for routine" in descriptions["update_workflow"]
     assert "use edit_workflow" in descriptions["update_workflow"]

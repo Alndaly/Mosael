@@ -188,8 +188,10 @@ def _edit_timeline_description() -> str:
     写得很紧:工具定义每轮请求都重发,本机模型的兜底窗口里它是最大的一块。"""
 
     return "\n".join([
-        "Confirmation required: propose edits to a VIDEO TIMELINE (ids from inspect_sequence).",
-        "Do NOT use for workflow nodes/edges — use edit_workflow. Times in seconds; src_* = source-media time.",
+        "Confirmation required: the ONLY tool for editing a VIDEO TIMELINE, including audio/BGM clips.",
+        "There is no add_audio_to_timeline / add_clip / set_bgm tool; add audio with kind=insert_clip.",
+        "Get ids from inspect_sequence. Do NOT use for workflow nodes/edges — use edit_workflow.",
+        "Times in seconds; src_* = source-media time.",
         "operations: [{kind, ...args}], in order, all or nothing; arg? = optional;",
         f"kind{LINKED_MARK} = also its link_group (linked:false = only this clip):",
         *edit_operation_usage(),
