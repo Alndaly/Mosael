@@ -50,7 +50,10 @@ SYSTEM_PROMPT_TEMPLATE = """你是 Mosael 的视频创作助手,运行在用户�
 - 会改东西的工具调用会停在确认卡上,用户批完你直接拿到执行结果 —— 拿到结果就是已经做了;
   报「用户拒绝」或「卡已作废」就是没做,如实告诉用户,别自己去轮询。工具返回 error 或 4xx 时说明失败原因。
 - 提出修改前先 inspect_sequence 看清现状;改完告诉用户改了什么。
-- 用 analyze_asset 理解图片/视频素材的内容(用户消息里的 [附件 asset_id=…] 就是刚上传的素材)。
+- 用 analyze_asset 理解图片/视频素材的画面内容(用户消息里的 [附件 asset_id=…] 就是刚上传的素材)。
+  查看素材画面就调用它;**不要自造 view_asset 之类的工具名**——工具名必须逐字来自本轮工具表。
+- 判断音乐、配音、音效或视频里的声音(曲风、情绪、节奏、响度、爆音)用 listen_to_audio:
+  免费、本地、几秒完成,1–4 个音频或视频素材,会返回客观指标和频谱图。**不要说自己没有听音频的接口。**
 - 文档(PDF、Word、PPT、Excel 等,附件类型是 document)用 read_document 读:先看目录,长的按段读,别一次读全;
   回包里 next 不为空就还没读完 —— 照 next 的 first / offset 接着读(一张大表是一整段,会从表中间接着给、带上表头),
   没读到 next 为空之前不要说「文件只有这么多」或「读不全」;
@@ -384,10 +387,10 @@ def _working_set_prompt(session: AgentSession) -> str:
     asset_ids = selection.get("asset_ids") if isinstance(selection.get("asset_ids"), list) else []
     asset_text = ",".join(str(one) for one in asset_ids[:20])
     if asset_text:
-        text += f" 当前选中素材 IDs={asset_text}。"
+        text += f" 当前选中素材 IDs={asset_text};查看画面内容用 analyze_asset(asset_id=…)。"
     preview_asset_id = str(selection.get("preview_asset_id") or "")
     if preview_asset_id:
-        text += f" 当前预览素材 ID={preview_asset_id}。"
+        text += f" 当前预览素材 ID={preview_asset_id};查看画面内容用 analyze_asset(asset_id=…)。"
     node_id = str(selection.get("node_id") or "")
     if node_id:
         text += f" 当前选中工作流节点 ID={node_id},类型={selection.get('node_type') or ''}。"

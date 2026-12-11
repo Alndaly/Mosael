@@ -550,9 +550,10 @@ def create_mask(
 
 @tool(effect="reads")
 def analyze_asset(asset_id: str, question: str = "", mode: str = "auto") -> dict[str, Any]:
-    """Analyze an EXISTING image/video media asset with a multimodal model.
+    """View/read an EXISTING image/video media asset's content with a multimodal model.
 
-    Use after list_assets when you need to understand visual content,
+    Use this to view, inspect or analyze visual content after list_assets,
+    when you need to understand scenes,
     scenes, on-screen text, mood, or best moments for cutting. Do NOT use for
     documents, web pages, workflow graphs, or to generate new media — use
     fetch_url/get_workflow/generate_*. To check how something SOUNDS (music, voice-over,
@@ -597,7 +598,8 @@ def listen_to_audio(
 ) -> list[TextContent | ImageContent]:
     """Read-only: LISTEN to 1–4 audio or video assets (a video's soundtrack) — free, local, a few seconds.
 
-    You cannot hear audio yourself; this measures it so you can judge it. Use it after you
+    You cannot hear audio yourself; this measures it so you can judge it. Use it whenever
+    you need to know what a track or voice sounds like (genre, mood, tempo), after you
     generate or pick music / voice-over / sound effects, before you tell the user it is done,
     and whenever the user says something "sounds wrong". Returns, per clip:
       - loudness: integrated LUFS (short-video norm ≈ −14), loudness range, true peak (dBTP);
