@@ -82,10 +82,27 @@ def _name_output(graph: dict[str, Any], job: JobContext) -> None:
 _MEDIA_COLLECTIONS = (REFERENCE_IMAGES, REFERENCE_VIDEOS, REFERENCE_AUDIOS)
 
 
+#: 这些加载器的 `none` 是**合法值**，还会输出 `has_image` / `has_video` / `has_audio`
+#: 这样的布尔值给分支节点。剪掉它们会把指向它们的 `switch` 一起删掉，ComfyUI 随后报
+#: 「Required input is missing: switch」。普通 `LoadImage` / `VHS_LoadVideo` / `LoadAudio`
+#: 空值会在执行时失败，仍然需要剪掉。
+_OPTIONAL_MEDIA_LOADERS = frozenset({
+    "Optional Load Image", "Optional Load Video", "Optional Load Audio",
+})
+
+
 def _drop_media_nodes(graph: dict[str, Any], paths: tuple[str, ...]) -> None:
-    """剪掉没有用到的媒体节点，并删掉所有指向它的输入连线。"""
+    """剪掉没有用到的媒体节点，并删掉所有指向它的输入连线。
+
+    可选加载器是例外：没有素材时它们本来就该留在图里输出 `None` 与 `has_* = False`，
+    下游的惰性 switch 才能选中另一条分支。把它们当普通媒体节点删掉会连带删除分支
+    控制连线，导致 ComfyUI 校验失败。
+    """
     for path in paths:
         node_id = path.split(".", 1)[0]
+        node = graph.get(node_id)
+        if isinstance(node, dict) and node.get("class_type") in _OPTIONAL_MEDIA_LOADERS:
+            continue
         graph.pop(node_id, None)
         for node in graph.values():
             inputs = node.get("inputs")

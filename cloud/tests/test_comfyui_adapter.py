@@ -681,3 +681,42 @@ def test_unused_reference_media_nodes_are_pruned_before_submit():
     assert "ref_videos.ref_video_0" in graph["105:104"]["inputs"]
     assert all(f"ref_videos.ref_video_{i}" not in graph["105:104"]["inputs"] for i in (1, 2))
     assert all(f"ref_audios.ref_audio_{i}" not in graph["105:104"]["inputs"] for i in range(3))
+
+def test_unused_optional_loader_stays_because_it_also_drives_a_switch():
+    """可选参考图节点同时给 switch 提供 has_image；没传参考图时不能剪掉它。"""
+    graphs: list[dict] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        graphs.append(json.loads(request.read())["prompt"])
+        return httpx2.Response(200, json={"prompt_id": "optional-job"})
+
+    prompt = {
+        "27": {"class_type": "PrimitiveString", "inputs": {"value": "with reference"}},
+        "6": {"class_type": "PrimitiveString", "inputs": {"value": "without reference"}},
+        "28": {
+            "class_type": "ComfySwitchNode",
+            "inputs": {"switch": ["32", 2], "on_true": ["27", 0], "on_false": ["6", 0]},
+        },
+        "32": {
+            "class_type": "Optional Load Image",
+            "inputs": {"image": "none", "allow_none": True},
+        },
+        "9": {"class_type": "SaveImage", "inputs": {"images": ["28", 0]}},
+    }
+    config = {"workflows": {"krea2-text-2-image": {
+        "prompt": prompt,
+        "bindings": {
+            "prompt": "6.inputs.value",
+            "reference_images": {"paths": ["32.inputs.image"], "required": False},
+        },
+    }}}
+
+    result = ComfyUIAdapter(transport=httpx2.MockTransport(handler)).submit(
+        _context(input={"prompt": "a cat"}, config=config, upstream_model="krea2-text-2-image")
+    )
+
+    assert result.status == "pending", result.error_detail
+    graph = graphs[0]
+    assert graph["32"]["inputs"] == {"image": "none", "allow_none": True}
+    assert graph["28"]["inputs"]["switch"] == ["32", 2]
+
