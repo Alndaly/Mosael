@@ -426,6 +426,9 @@ uv run python -m cloud.cli account-create --email appreview@example.com --kind t
 群发状态按实际投递结果落库：全部收件人都没有对应联系方式时是 `failed`；有收件人成功、也有收件人被跳过时是 `partial`；只有全部成功才是 `completed`。「已跳过」在发送记录里单独计数，不混进「已发送」或「失败」。
 没有启用模板时短信发送返回 `sms_template_required`，验证码登录不受影响。腾讯云基础凭据仍只来自环境变量，模板列表不保存 Secret / AppId / 签名。
 
+**短信的「提交」和「送达」分开记录。** `SendSms` 返回 `Code=Ok` 只说明腾讯云已受理，真实送达结果由腾讯云异步回执返回。发送成功后收件人先记为 `delivery_status=pending`（界面显示「待回执」），并把腾讯云 `SerialNo` 存进 `provider_message_id`。配置 `CLOUD_TENCENT_SMS_CALLBACK_TOKEN` 后，管理台短信模板区会显示
+`POST /api/cloud/v1/sms/status?token=…` 的回调地址；把这条地址填到腾讯云短信控制台的应用回调地址即可。回执按 `sid` 找回收件人，成功写 `delivered`，失败写 `failed` 并把 `description` / `errmsg` 存成失败原因；重复回执只覆盖最终状态，不会重复累计数字。未配置回调令牌时该接口返回 404，避免伪造送达状态。
+
 相关管理接口：
 
 | 方法 | 路径 | 作用 |
@@ -434,6 +437,7 @@ uv run python -m cloud.cli account-create --email appreview@example.com --kind t
 | POST | `/admin/sms-templates` | 新增模板；模板 ID 全局唯一 |
 | PATCH | `/admin/sms-templates/{id}` | 修改名称 / 模板 ID / 备注 / 启停 |
 | DELETE | `/admin/sms-templates/{id}` | 删除模板；已发出的广播保留模板快照 |
+| POST | `/sms/status?token=…` | 腾讯云短信送达回执；必须带环境变量里的回调令牌 |
 
 群发任务在后台线程逐条发送，进程重启会把未完成的 `queued/running` 标成 `failed`，
 避免自动重复打扰用户；收件人明细保留供审计。
