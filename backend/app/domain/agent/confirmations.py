@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy import false, update
 from sqlalchemy.orm import Session
 
+from app.core.app_scopes import AppGrant
 from app.core.i18n import render_message
 from mosael_formats.i18n import DEFAULT_LOCALE
 from app.core.unit_of_work import after_commit
@@ -13,7 +14,7 @@ from app.domain.agent.confirmable.registry import check_request, tool_spec
 from app.domain.agent.errors import ConfirmationError
 from app.domain.agent.sessions import decides_for_filter, ensure_decides_for
 from app.domain.jobs import reset_receipt, set_receipt
-from app.domain.permissions import ensure_workspace_perm, holds_workspace_perm
+from app.domain.permissions import PermissionDenied, ensure_workspace_perm, holds_workspace_perm
 from app.domain.agent import origins
 from app.domain.agent.receipts import receipt_to_session
 
@@ -197,6 +198,43 @@ def authorize_and_approve(
     # `decision_mode` 不在这里定:默认就是 manual(人点的),自动放行会在派活之前先改掉它。
     confirmation.decided_by = user.id
     return approve_confirmation(db, confirmation, choices)
+
+
+def approve_via_host(
+    db: Session, user: User, app: AppGrant, confirmation: ToolConfirmation, choices: dict[str, bool] | None = None
+) -> ToolConfirmation:
+    """外部应用替他确认一张卡(ADR 0125 决定 3)。和桌面、飞书、手机一样**最终走 `authorize_and_approve`** ——
+    批准只有一份实现;这里多的是三道只对外部应用才有的闸:
+
+    1. 应用有 `cards:approve`(路由表已经挡过一次,但 MCP 那条入口不走路由表,闸得在这里);
+    2. 卡的档位在应用勾过的那几档里(`AgentApp.approves`);
+    3. 工具没有声明「每次都问」(`always_asks`,如改技能、Computer Use 有后果的一步)—— 这类只在 Mosael 里点。
+
+    过不了的卡原样留着等人在 Mosael 里点,应用拿到 403 和一句说清去哪点的话。
+    留痕:`decision_mode = "host"`,`decided_by` 是应用的主人,`decided_via` 是哪个应用。
+    """
+    _ensure_host_may_decide(app)
+    if not app.approves_tier(confirmation.permission):
+        raise PermissionDenied("confirmErr_hostTier")
+    spec = tool_spec(confirmation.tool)
+    if spec is not None and spec.asks_every_time(confirmation.payload):
+        raise PermissionDenied("confirmErr_hostAlwaysAsks")
+    confirmation.decision_mode = "host"
+    confirmation.decided_via = app.id
+    return authorize_and_approve(db, user, confirmation, choices)
+
+
+def reject_via_host(db: Session, user: User, app: AppGrant, confirmation: ToolConfirmation) -> ToolConfirmation:
+    """外部应用替他拒绝一张卡。拒绝不产生后果,不看档位,只要有 `cards:approve`;同样记下是哪个应用。"""
+    _ensure_host_may_decide(app)
+    confirmation.decision_mode = "host"
+    confirmation.decided_via = app.id
+    return authorize_and_reject(db, user, confirmation)
+
+
+def _ensure_host_may_decide(app: AppGrant) -> None:
+    if not app.may("cards:approve"):
+        raise PermissionDenied("confirmErr_hostScope")
 
 
 def effective_permission(db: Session, tool: str, payload: dict[str, Any]) -> str:

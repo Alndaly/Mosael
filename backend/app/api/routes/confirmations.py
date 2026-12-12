@@ -1,17 +1,24 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
 from app.api.deps import CurrentUser, DbSession, PresentedToken, Tx
+from app.api.deps.auth import calling_app
 from app.api.schemas import ConfirmationApproval, ConfirmationCreate, ConfirmationOut
 from app.db.models import ToolConfirmation
 from app.domain.agent import autopilot
 from app.domain.agent import use_cases as agent_use_cases
-from app.domain.agent.confirmations import authorize_and_approve, authorize_and_reject
+from app.domain.agent.confirmations import approve_via_host, authorize_and_approve, authorize_and_reject, reject_via_host
 from app.domain.agent.errors import ConfirmationError
 from app.domain.agent.proposals import propose
 from app.domain.agent import confirmations as confirmations_domain
+from app.core.app_scopes import AppGrant
 
 router = APIRouter(tags=["confirmations"])
+
+#: 这次是不是外部应用来批 / 拒的(ADR 0125 决定 3);是就走「宿主代为确认」那条入口,多三道闸。
+CallingApp = Annotated[AppGrant | None, Depends(calling_app)]
 
 
 @router.post("/confirmations", response_model=ConfirmationOut)
@@ -74,21 +81,28 @@ def get_confirmation(confirmation_id: str, db: DbSession, user: CurrentUser) -> 
 
 # 路由这一层只做两件事:认身份(CurrentUser)、把领域异常翻译成 HTTP 码。
 # 「能不能批、批了会发生什么」在 domain/agent/confirmations.authorize_and_* 里,
-# 和飞书卡片那条入口共用同一份 —— 校验规则不该按入口各写一遍。
+# 和飞书卡片那条入口共用同一份 —— 校验规则不该按入口各写一遍。外部应用走 *_via_host,最终也落到同一份。
 @router.post("/confirmations/{confirmation_id}/approve", response_model=ConfirmationOut)
-def approve(confirmation_id: str, db: Tx, user: CurrentUser, body: ConfirmationApproval | None = None) -> ToolConfirmation:
+def approve(
+    confirmation_id: str, db: Tx, user: CurrentUser, app: CallingApp, body: ConfirmationApproval | None = None
+) -> ToolConfirmation:
     """批准。请求体可选:卡上有开关(「建好就启用」)时带上拨好的值,没带就照开卡时的缺省。"""
     confirmation = _get_or_404(db, confirmation_id)
+    choices = body.choices if body is not None else None
     try:
-        return authorize_and_approve(db, user, confirmation, choices=body.choices if body is not None else None)
+        if app is not None:
+            return approve_via_host(db, user, app, confirmation, choices)
+        return authorize_and_approve(db, user, confirmation, choices=choices)
     except ConfirmationError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/confirmations/{confirmation_id}/reject", response_model=ConfirmationOut)
-def reject(confirmation_id: str, db: Tx, user: CurrentUser) -> ToolConfirmation:
+def reject(confirmation_id: str, db: Tx, user: CurrentUser, app: CallingApp) -> ToolConfirmation:
     confirmation = _get_or_404(db, confirmation_id)
     try:
+        if app is not None:
+            return reject_via_host(db, user, app, confirmation)
         return authorize_and_reject(db, user, confirmation)
     except ConfirmationError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

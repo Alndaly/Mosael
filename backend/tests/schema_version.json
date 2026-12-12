@@ -1,13 +1,13 @@
 {
-  "version": 62,
+  "version": 63,
   "steps": [
     "migrate-agent-history-drops-dsml-markup",
     "migrate-agent-questions-feishu-message-id",
     "migrate-agent-sessions-working-set",
     "migrate-agent-timelines-name-the-invoked-tool",
     "migrate-agent-voice-prefs-store-a-voice-ref",
-    "migrate-assets-content-hash",
     "migrate-assets-record-their-voices",
+    "migrate-auth-sessions-name-their-app",
     "migrate-bound-profiles-use-the-account-partition",
     "migrate-browser-profiles-pin-identity",
     "migrate-character-voices-become-voice-refs",
@@ -28,6 +28,7 @@
     "migrate-subtitle-style-becomes-text-look",
     "migrate-tool-confirmations-feishu-message-id",
     "migrate-tool-confirmations-make-tool-calls-idempotent",
+    "migrate-tool-confirmations-record-the-approving-app",
     "migrate-update-feed-url",
     "migrate-voice-default-stores-a-voice-ref",
     "migrate-workflow-publish-nodes-get-content-kind"

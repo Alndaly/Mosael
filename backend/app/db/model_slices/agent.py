@@ -267,11 +267,15 @@ class ToolConfirmation(Base):
     requested_by: Mapped[str] = mapped_column(String(120), nullable=False, default="external-agent")
     #: 这张卡是**怎么**过的:manual(人点的)/ session-allow(工具白名单)/ auto / bypass /
     #: no-card(这一次本就不用问人,如智能体跑画板上一格的一项只读能力,见 ConfirmableTool.needs_card)/
-    #: grant(同一轮里他批过的一张卡仍覆盖这一次,见 ConfirmableTool.grant)。
+    #: grant(同一轮里他批过的一张卡仍覆盖这一次,见 ConfirmableTool.grant)/
+    #: host(外部应用替他确认的,见 confirmations.approve_via_host;是哪个应用记在 `decided_via`)。
     #: 自动放行必须留痕,而且要能一眼看出是哪一档放的 —— 事后能查是 bypass 唯一可接受的前提。
     decision_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="manual", server_default="manual")
     #: 记在谁头上。自动放行也有人 —— 那次 turn 是以他的身份跑的,授权闸也是按他校验的。
     decided_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    #: 经哪个外部应用确认的(`agent_apps.id`,ADR 0125 决定 3);人在 Mosael 里点的、自动放行的都为空。
+    #: 不设外键:应用吊销后行还在(见 AgentApp),留痕要一直查得到。
+    decided_via: Mapped[str | None] = mapped_column(String(64), nullable=True)
     #: 判定依据:档位、计数快照、规则命中、判断者的输入与裁决。
     #: 判定是 (工具, 参数, 准则) 的纯函数,把输入记下来,事后就能复算"当时为什么放行"。
     decision_detail: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)

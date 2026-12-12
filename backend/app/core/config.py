@@ -200,6 +200,8 @@ LOGIN_SESSION_TTL = timedelta(days=30)
 #: 的代价从永久压到半小时。对话回合的令牌被用着时按这个周期滑动续期(回合要等出图出视频,长度不设上限),
 #: 见 core/security.renew_if_stale。
 SERVICE_SESSION_TTL = timedelta(minutes=30)
+#: 外部应用(ADR 0125):周期是「这个应用还在用」—— 被用着就往后续,九十天没人用自己过期。吊销是另一回事,随时可做。
+APP_SESSION_TTL = timedelta(days=90)
 
 
 def allowed_hosts() -> list[str]:

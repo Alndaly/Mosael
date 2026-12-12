@@ -269,8 +269,9 @@ tool_confirmations
 `ToolConfirmation` 加三列:
 
 ```
-decision_mode    TEXT   -- manual | session-allow | auto | bypass | no-card | grant
+decision_mode    TEXT   -- manual | session-allow | auto | bypass | no-card | grant | host
 decided_by       TEXT   -- user_id;自动放行也记行动人
+decided_via      TEXT   -- 经哪个外部应用确认的(agent_apps.id,ADR 0125);在 Mosael 里定的为空
 decision_detail  JSON   -- 命中的规则 / 计数快照 / 派生出的档位
 ```
 
@@ -341,6 +342,18 @@ destroy)**不提供**这个按钮:同一个工具名下,这两档的每一张卡
 - 批准之后用**批准者自己**接的连接执行(连接归人),别人批不了。
 
 人自己点的(插件页「试一下」、工作流插件节点、画板上自己点运行)不开卡。
+
+### 4.14 外部应用代为确认(`host`,ADR 0125 决定 3)
+
+判定不变(上面这套 `autopilot.decide` 照旧),变的是**谁能点「同意」**:用户在「设置 → 外部应用」里建的应用,带着 `cards:approve`
+作用域时,可以从外部宿主那一侧批 / 拒卡(`confirmations.approve_via_host` / `reject_via_host`,最终都落到 `authorize_and_*`)。批准多三道闸:
+
+- 应用有 `cards:approve`(路由表挡一次,领域里再挡一次 —— MCP 那条入口不走路由表);
+- 卡的档位在应用勾过的那几档里(`AgentApp.approves`,缺省勾 edit / render-cost / ai-cost,`external`、`destroy` 要人自己勾);
+- 工具没有声明「每次都问」(§4.12)—— 这类永远只在 Mosael 里点。
+
+过不了的卡原样留着等人点,应用拿到 403。留痕 `decision_mode = host`、`decided_by` 是应用的主人、`decided_via` 是哪个应用;
+拒绝不看档位,同样留痕。应用只碰建它时选的那个工作区(别的工作区里的卡对它是 404)。
 
 ---
 

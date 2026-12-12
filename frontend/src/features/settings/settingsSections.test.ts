@@ -59,6 +59,7 @@ describe("设置页结构", () => {
       "agent-memory": [],
       "agent-skills": [],
       "agent-autopilot": [],
+      "agent-apps": [],
       feishu: [],
       capabilities: [],
       "stock-media": ["settingsStockProviders", "stockKeySave", "stockKeyFree"],

@@ -23,6 +23,7 @@ from app.ai.providers.contracts.separation import SeparationError
 from app.ai.runtime.errors import RuntimeSetupError
 from app.ai.sidecar.pi_client import SidecarError
 from app.core.outbound_guard import AllowlistError
+from app.domain.agent_apps import AgentAppError
 from app.domain.accounts import (
     AccountError,
     AccountNotFound,
@@ -141,6 +142,7 @@ STATUS_BY_ERROR: dict[type[Exception], int | None] = {
     JobError: 409,
     LastDeploymentAdmin: 409,
     MemberError: 409,
+    AgentAppError: 422,
     ResetOwnPassword: 409,
     RuntimeSetupError: 409,
     SchedulerBusy: 409,

@@ -14,6 +14,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.asgi import adding_headers
+from app.core.credential_scope import request_scope
 from app.core.i18n import normalize_locale, set_current_locale, tr
 from app.domain.jobs import stop_watching_new_jobs, watch_new_jobs
 
@@ -35,6 +36,23 @@ class CarryLocale:
         if scope["type"] == "http":
             set_current_locale(normalize_locale(Headers(scope=scope).get("accept-language")))
         await self.app(scope, receive, send)
+
+
+class ScopeCredentials:
+    """给每个请求放一个「凭据限定在哪个工作区」的盒子(见 core/credential_scope 为什么是盒子)。
+
+    要在中间件里放:鉴权依赖与路由各在一份复制出来的上下文里跑,只有在它们之前、异步那一侧放进去的东西两边才看得见同一份。
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        with request_scope():
+            await self.app(scope, receive, send)
 
 
 class AnnounceNewJobs:

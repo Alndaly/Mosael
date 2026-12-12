@@ -43,6 +43,7 @@ from app.db.model_slices.identity import AuthSession, InviteLink, OAuthIdentity,
 from app.db.model_slices.sharing import ResourceShare  # noqa: E402,F401
 from app.db.model_slices.cloud_login import CloudLogin  # noqa: E402,F401
 from app.db.model_slices.remote_access import RemoteDevice, RemoteHost  # noqa: E402,F401
+from app.db.model_slices.agent_apps import AgentApp  # noqa: E402,F401
 from app.db.model_slices.projects import Project  # noqa: E402,F401
 from app.db.model_slices.media import Asset, AssetNsfwMark, Font, Lut  # noqa: E402,F401
 from app.db.model_slices.documents import AssetExtraction  # noqa: E402,F401

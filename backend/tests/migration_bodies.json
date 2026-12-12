@@ -5,6 +5,7 @@
   "migrate-agent-timelines-name-the-invoked-tool": "b7e4135a40cf169d",
   "migrate-agent-voice-prefs-store-a-voice-ref": "282c6b436d958675",
   "migrate-assets-record-their-voices": "9a411ef0b7215e13",
+  "migrate-auth-sessions-name-their-app": "058c2097b317ec78",
   "migrate-bound-profiles-use-the-account-partition": "d4a40e65310bd20f",
   "migrate-browser-profiles-pin-identity": "d957b75417e51c8f",
   "migrate-character-voices-become-voice-refs": "15b741a4ce388b0c",
@@ -25,6 +26,7 @@
   "migrate-subtitle-style-becomes-text-look": "716bb94d6e6957b1",
   "migrate-tool-confirmations-feishu-message-id": "8449e28b6f789c21",
   "migrate-tool-confirmations-make-tool-calls-idempotent": "3caa4e9d573bd279",
+  "migrate-tool-confirmations-record-the-approving-app": "695043c5dab4d7d3",
   "migrate-update-feed-url": "fa97538573db7b15",
   "migrate-voice-default-stores-a-voice-ref": "33a7b621d77bda54",
   "migrate-workflow-publish-nodes-get-content-kind": "18d27ac78d2251e7"

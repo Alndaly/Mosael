@@ -11,6 +11,7 @@
     "JobReceiptNotice",
     "ModelPicker",
     "PendingDecisions",
+    "PermissionBadge",
     "PlanCard",
     "QueuedMessages",
     "SessionSettingsMenu",

@@ -93,6 +93,20 @@ def test_在对话里点批准_素材真的删了() -> None:
     chat.assert_deleted(card_id)
 
 
+def test_外部应用替人批准_素材真的删了() -> None:
+    """ADR 0125 决定 3:外部应用带着 `cards:approve`、勾了「永久删除」这一档,从外部宿主那一侧批。"""
+    chat = Chat()
+    card_id = chat.agent_deletes()
+    app = chat.client.post("/api/agent-apps", json={
+        "name": "Claude Code", "workspace_id": chat.workspace_id, "scopes": ["cards:approve"], "approves": ["destroy"],
+    }).json()
+
+    approved = chat.client.post(f"/api/confirmations/{card_id}/approve", headers={"Authorization": f"Bearer {app['token']}"})
+
+    assert approved.status_code == 200, approved.text
+    chat.assert_deleted(card_id)
+
+
 def test_在飞书卡片上点批准_素材真的删了() -> None:
     chat = Chat()
     card_id = chat.agent_deletes()
@@ -188,6 +202,7 @@ ENTRIES = {
     ("app/api/routes/confirmations.py", "approve"): test_在对话里点批准_素材真的删了,
     ("app/integrations/feishu/approvals.py", "handle_card_action"): test_在飞书卡片上点批准_素材真的删了,
     ("app/domain/agent/autopilot.py", "_execute_thread"): test_完全放行档_自动放行的删除真的删了,
+    ("app/domain/agent/confirmations.py", "approve_via_host"): test_外部应用替人批准_素材真的删了,
 }
 
 

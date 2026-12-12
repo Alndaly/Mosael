@@ -25,9 +25,17 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "工具 {name} 声明了会开确认卡,却没有开出一张待批的卡。它的实现要调 open_card() 并返回 confirmation_reply()。",
         "en": "Tool {name} declares effect=confirms but returned without a pending confirmation card. Its body must call open_card() and return confirmation_reply().",
     },
+    "routeErr_appRevoked": {
+        "zh": "这个外部应用已被吊销,请在 Mosael 的「设置 → 外部应用」里重建。",
+        "en": "This external app has been revoked; create a new one in Mosael under Settings → External apps.",
+    },
+    "routeErr_appNotAllowed": {
+        "zh": "这个外部应用的权限里没有这一项。",
+        "en": "This external app isn't allowed to do this.",
+    },
     "routeErr_remoteLocalOnly": {
-        "zh": "这项设置只能在这台电脑上改,手机连进来时改不了。",
-        "en": "This can only be changed on the computer itself, not from a connected device.",
+        "zh": "这项设置只能在这台电脑上、用你登录的账号改;手机和外部应用都改不了。",
+        "en": "This can only be changed on the computer itself while signed in; connected devices and external apps can't change it.",
     },
     #: 推到手机上的通知的明文层(ADR 0115 §7、ADR 0121):Cloud 看得见,所以只有任务种类和状态 —— 不带提示词、文件名(拍板 4)。
     "pushJobDone": {"zh": "完成了", "en": "Finished"},

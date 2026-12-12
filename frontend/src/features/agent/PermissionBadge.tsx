@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
  * 而这行字正是用户点「批准」之前唯一会看的东西。改成查表 + 未知值原样透出,新增档次要么
  * 有对应文案,要么显眼地缺文案,不会伪装成别的档次。
  */
-const LABEL_KEYS = {
+export const PERMISSION_LABEL_KEYS = {
   edit: "permEdit",
   destroy: "permDestroy",
   "ai-cost": "permAiCost",
@@ -44,7 +44,7 @@ const TONE_CLASS: Record<PermissionTone, string> = {
 
 export function PermissionBadge({ permission }: { permission: string }) {
   const t = useI18n();
-  const key = LABEL_KEYS[permission as keyof typeof LABEL_KEYS];
+  const key = PERMISSION_LABEL_KEYS[permission as keyof typeof PERMISSION_LABEL_KEYS];
   /* 不许换行、不许被挤扁:它和一行可以很长的文字同在一个 flex 行里,两边都可缩时,
      这两个字会被压成一列竖排。 */
   return (

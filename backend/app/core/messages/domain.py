@@ -957,4 +957,17 @@ MESSAGES: dict[str, dict[str, str]] = {
     "outboundReason_metadata": {"zh": "云服务器的元数据地址", "en": "a cloud metadata address"},
     "outboundReason_unspecified": {"zh": "未指定地址(等于本机)", "en": "the unspecified address (this machine)"},
     "outboundReason_special": {"zh": "保留或特殊用途的地址", "en": "a reserved or special-purpose address"},
+    # ADR 0125 决定 1:建外部应用时填的东西说不通。
+    "agentAppErr_name": {
+        "zh": "给这个应用起个名字(不超过 {limit} 个字)。",
+        "en": "Give the app a name (up to {limit} characters).",
+    },
+    "agentAppErr_noScope": {
+        "zh": "至少勾一项这个应用能做的事。",
+        "en": "Pick at least one thing this app may do.",
+    },
+    "agentAppErr_approvesNeedScope": {
+        "zh": "勾了「替我确认」就要至少选一档能确认的卡;没勾就不要带档位。",
+        "en": "Allowing the app to confirm cards needs at least one tier, and tiers only apply when that's allowed.",
+    },
 }

@@ -33,15 +33,15 @@ Accepted — 2026-12-12。维护者拍板四件事：
 ### 1. 一个新主语：应用令牌(`AuthSession.kind = "app"`)
 
 - 新表 `agent_apps`:一行代表用户授权过的一个外部宿主(Claude Code、Codex、脚本……)。
-  字段：名字、属于谁(`user_id`)、限定的工作区、作用域(`scopes`)、**代批上限**(`approves_up_to`)、
-  建立时间、最近使用时间、吊销时间。令牌本身仍是 `auth_sessions` 里 `kind="app"` 的一行(只存摘要),
+  字段：名字、属于谁(`user_id`)、限定的工作区、作用域(`scopes`)、**能代批的档位**(`approves`,一组,见下方「已交付 · 第 2 步」)、
+  建立时间、吊销时间(「最近使用」读凭据行上的 `last_seen_at`,不另存)。令牌本身仍是 `auth_sessions` 里 `kind="app"` 的一行(只存摘要),
   `app_id` 指回 `agent_apps`。
 - **只有坐在电脑前的人能建、能吊销**(`require_local_login`,和远程设备同一条规矩):手机、服务令牌、
   应用令牌自己都不能再发令牌。
 - 作用域只有三个，够用再加：
   - `agent:run` —— 建会话、发一轮、收事件流、停止;
   - `tools:call` —— 不经智能体，直接调一个工具;
-  - `cards:approve` —— 由宿主代为确认确认卡(决定 3),上限是 `approves_up_to`。
+  - `cards:approve` —— 由宿主代为确认确认卡(决定 3),只限 `approves` 里的档位。
 - 鉴权在 `api/deps/auth.get_current_user` 这一个收口点上加一条：`kind == "app"` 时按作用域放行路径
   (表驱动，和 `service_request_allowed` 同形状，但**是另一张表**)。**服务令牌一个字都不改** ——
   它故意不能批卡，放宽它等于拆墙。
@@ -63,7 +63,7 @@ Accepted — 2026-12-12。维护者拍板四件事：
 - 批准链路加一个入口:`confirmations.approve_via_host(db, app, confirmation, choices)`。它和桌面、飞书、手机一样，
   最终调 `authorize_and_approve` —— 批准只有一份实现。多出来的三道闸：
   1. 令牌有 `cards:approve` 作用域;
-  2. 卡的档位 ≤ `agent_apps.approves_up_to`(用户建令牌时自己选，缺省 `ai-cost`;`external`、`destroy` 要显式勾选);
+  2. 卡的档位在 `agent_apps.approves` 里(用户建应用时自己勾，缺省勾编辑 / 渲染成本 / AI 成本;`external`、`destroy` 要显式勾选);
   3. 工具没有声明「每次都问」(`always_asks`,如改技能)—— 这类永远只在 Mosael 里点。
   留痕:`decision_mode = "host"`,`decided_by` 是令牌的主人，另记 `decided_via = app_id`。
 - MCP 侧的流程：工具调用开了卡 → 服务端发 `elicitation/create`(卡的摘要、档位、可选开关)→ 宿主的用户点同意 →
@@ -111,12 +111,35 @@ Accepted — 2026-12-12。维护者拍板四件事：
 会话回退 / 分支、子智能体可选模型与 thinking 档、提示缓存按供应商配置、智能体评测集与过程导出、
 hooks 与自定义命令、可写挂载的编码沙箱、大结果落盘回查。各自开工前单独写 ADR。
 
+## 已交付 · 第 2 步(决定 1 + 决定 3 的批准闸)
+
+- **表与凭据**:`agent_apps`(`app/db/model_slices/agent_apps.py`);凭据是 `auth_sessions` 里 `kind = "app"`、`app_id` 指回应用的一行,
+  原文带 `mosael_app_` 前缀、只在建好那次响应里出现。周期九十天、被用着就往后续(`APP_SESSION_TTL`,`renew_if_stale`)。
+  迁移:`auth_sessions.app_id`、`tool_confirmations.decided_via` 两列(启动时自动加)。
+- **作用域 → 路由**:`app/core/app_scopes.py`,和 `service_request_allowed` 同形状的另一张表;服务令牌的表没动。
+  表里没有的路由一律 403 —— 工作区清单、素材、设置、建应用都不在里面。
+- **工作区限定**:`app/core/credential_scope.py`。收口点认出应用后把这次请求限定在它的工作区;工作区闸
+  (`domain/permissions._member_row`)是唯一的成员查询,限定在 A 的令牌问 B 得到的就是「不是成员」(404)。
+  用一个可变的盒子(中间件 `ScopeCredentials` 放进去)而不是直接 `ContextVar.set`:同步的鉴权依赖和路由各在一份复制出来的上下文里跑,
+  依赖里 set 的值路由看不到。
+- **建与吊销**:`app/domain/agent_apps.py` + `POST/GET/DELETE /api/agent-apps`,全部 `require_local_login`。吊销写 `revoked_at`、删凭据行,
+  应用行留着(卡上的 `decided_via` 还指着它)。
+- **代为确认**:`confirmations.approve_via_host` / `reject_via_host`,批卡路由按 `calling_app` 分入口,最终都落到 `authorize_and_*`。
+  留痕 `decision_mode = "host"`、`decided_via = app_id`;时间线上写「由外部应用代为确认」。
+- **设置页**:「智能体 → 外部应用」(`frontend/src/features/settings/AgentAppsSection.tsx`),建好直接弹出令牌,只这一次。
+
+**和上面原文不同的一处:代批档位是一组勾选，不是一个上限。** 五档里前三档(改内容 / 花渲染 / 花模型调用)一档比一档重，
+但「对外生效」和「永久删除」之间没有谁大谁小 —— 想让脚本能代批删除、却不能代批往外发，一个上限表达不了。
+
+**边界(留给第 4 步)**:应用发起的一轮对话，在 sidecar 里仍用那一轮自己的回合令牌调工具 —— 回合令牌绑在那次会话上，而会话在应用的工作区里;
+工具调用不会因此越出工作区，但回合令牌本身不带「这是哪个应用发起的」。MCP 服务端落地时再决定要不要把 `app_id` 带进回合。
+
 ## 推进顺序
 
 | 序 | 内容 | 依赖 |
 | --- | --- | --- |
 | 1 | ADR 0123 P1 + P2:Computer Use 收成 3 个工具、按 App 授权 | 无 |
-| 2 | 决定 1:应用令牌、`agent_apps`、设置页 | 无 |
+| 2 | 决定 1:应用令牌、`agent_apps`、设置页 ✅ | 无 |
 | 3 | 决定 2:`audience` + 对外清单 + 快照 | 无 |
 | 4 | 决定 3 + 4:MCP 服务端与宿主代批 | 2、3 |
 | 5 | 决定 5:命令行 | 4 |
@@ -125,8 +148,8 @@ hooks 与自定义命令、可写挂载的编码沙箱、大结果落盘回查�
 
 ## Consequences
 
-- 一个外部宿主拿到 `cards:approve` 且上限到 `external`,就能替用户点有后果的卡。这是维护者选定的取舍;
-  兜底是：上限由用户在 Mosael 里建令牌时自己选、每张卡都留痕 `decided_via`、令牌随时可吊销、`always_asks` 永远不外放。
+- 一个外部宿主拿到 `cards:approve` 且勾了 `external`,就能替用户点有后果的卡。这是维护者选定的取舍;
+  兜底是：档位由用户在 Mosael 里建应用时自己勾、每张卡都留痕 `decided_via`、令牌随时可吊销、`always_asks` 永远不外放。
 - `audience` 的推导规则会把新工具默认放出去(确认卡照开)。快照让每一次「对外清单变了」都出现在 diff 里。
 - 命令前缀授权是 `external` 档里**唯一**能「本会话允许」的口子，只对 `host_run_command` 开，范围被前缀和信任目录同时圈住。
 - 旧的单条 `host_run_command` 行为不变;新能力都是加在旁边的、有声明的口子，没有兼容分支。

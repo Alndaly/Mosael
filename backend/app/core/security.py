@@ -6,15 +6,17 @@ import re
 import secrets
 from datetime import timedelta
 
-from app.core.config import LOGIN_SESSION_TTL, SERVICE_SESSION_TTL
+from app.core.config import APP_SESSION_TTL, LOGIN_SESSION_TTL, SERVICE_SESSION_TTL
 # 哈希是纯函数,单独一个模块 —— 迁移那边也要用它,而 core/db 不能认识 core/security(会成环)。
 from app.core.token_digest import token_digest
 
 """Password hashing (stdlib PBKDF2) and opaque session tokens."""
 
 __all__ = [
+    "APP_TOKEN_PREFIX",
     "find_session",
     "hash_password",
+    "mint_app_session",
     "mint_login_session",
     "mint_remote_session",
     "mint_service_session",
@@ -92,6 +94,10 @@ def revoke_other_logins(db, user_id: str, keep_raw: str | None) -> int:
 LOGIN_RENEW_THRESHOLD = LOGIN_SESSION_TTL / 2
 #: 回合令牌同理:剩余不足半个周期、又正被用着,就往后推一个周期。
 TURN_RENEW_THRESHOLD = SERVICE_SESSION_TTL / 2
+#: 外部应用同理。
+APP_RENEW_THRESHOLD = APP_SESSION_TTL / 2
+#: 外部应用令牌的原文前缀:在日志、密钥扫描、用户的 shell 配置里一眼认得出是 Mosael 的应用令牌。
+APP_TOKEN_PREFIX = "mosael_app_"
 
 
 def prune_expired_sessions(db) -> int:
@@ -140,6 +146,17 @@ def mint_remote_session(db, user_id: str) -> str:
     return _mint(db, user_id, kind="remote", ttl=SERVICE_SESSION_TTL, commit=True)
 
 
+def mint_app_session(db, user_id: str, app_id: str) -> str:
+    """为一个外部应用(ADR 0125 决定 1)铸造凭据。**不提交** —— 和应用行在同一个事务里进库,要么都在要么都不在。
+
+    原文只在建应用的那次响应里出现一次,库里只存摘要。能走哪些路由由应用的作用域定(见 core/app_scopes),
+    能碰哪个工作区由应用定(见 core/credential_scope);它不能再铸任何令牌(建应用只认本机登录态)。
+    """
+    raw = APP_TOKEN_PREFIX + new_session_token()
+    _store(db, raw, user_id, kind="app", ttl=APP_SESSION_TTL, app_id=app_id)
+    return raw
+
+
 #: 服务令牌(交给 sidecar、飞书连接这类进程外的调用方)**只能**用在这几组路由上:取工具清单、调工具、
 #: 等确认卡 / 选择卡的结果、回写供应商凭据 —— sidecar 用到的正好是这些(agent-sidecar/src)。此前它和登录态
 #: 一样通行全部接口,半小时内谁拿到它(sidecar 进程、它起的子进程)就能以这个人的身份调任何 REST。
@@ -182,22 +199,28 @@ def _mint(
     commit: bool,
     agent_session_id: str | None = None,
 ) -> str:
-    from app.db.models import AuthSession, now
-
-    prune_expired_sessions(db)
     token = new_session_token()
-    db.add(
-        AuthSession(
-            token=token_digest(token),
-            user_id=user_id,
-            kind=kind,
-            expires_at=now() + ttl,
-            agent_session_id=agent_session_id,
-        )
-    )
+    _store(db, token, user_id, kind=kind, ttl=ttl, agent_session_id=agent_session_id)
     if commit:
         db.commit()
     return token
+
+
+def _store(
+    db, raw: str, user_id: str, *, kind: str, ttl: timedelta, agent_session_id: str | None = None, app_id: str | None = None
+) -> None:
+    """凭据行只此一处落库(只存摘要)。顺手清掉过期的 —— 表变大的那一刻恰好就是该清理的那一刻。"""
+    from app.db.models import AuthSession, now
+
+    prune_expired_sessions(db)
+    db.add(AuthSession(
+        token=token_digest(raw),
+        user_id=user_id,
+        kind=kind,
+        expires_at=now() + ttl,
+        agent_session_id=agent_session_id,
+        app_id=app_id,
+    ))
 
 
 def renew_if_stale(db, session) -> None:
@@ -211,6 +234,7 @@ def renew_if_stale(db, session) -> None:
       (「Invalid or expired session」),导出那一步永远到不了。现在它跟着回合活:被用着就再续半小时,
       回合结束由 host 撤销;没人再用,半小时后自己过期 —— 泄漏的代价仍然被这一轮的长度封住;
     - **远程通道令牌**(`remote`,ADR 0115):和回合令牌同一个节奏 —— 通道被用着就续半小时,通道关闭时撤销;
+    - **外部应用**(`app`,ADR 0125):「这个应用还在用」,被用着就续一个应用周期(九十天);
     - 其余服务令牌(设备码登录、OAuth 刷新、上下文压缩):一次性的短操作,不续。
     """
     from app.db.models import now
@@ -219,6 +243,8 @@ def renew_if_stale(db, session) -> None:
         threshold, ttl = LOGIN_RENEW_THRESHOLD, LOGIN_SESSION_TTL
     elif (session.kind == "service" and session.agent_session_id) or session.kind == "remote":
         threshold, ttl = TURN_RENEW_THRESHOLD, SERVICE_SESSION_TTL
+    elif session.kind == "app":
+        threshold, ttl = APP_RENEW_THRESHOLD, APP_SESSION_TTL
     else:
         return
     moment = now()

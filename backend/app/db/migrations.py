@@ -75,6 +75,33 @@ def _migrate_tool_confirmations_feishu_message_id() -> None:
         conn.execute(text("ALTER TABLE tool_confirmations ADD COLUMN feishu_message_id VARCHAR(128)"))
 
 
+def _migrate_auth_sessions_name_their_app() -> None:
+    """auth_sessions 新增 app_id:外部应用的凭据指回 `agent_apps`(ADR 0125 决定 1)。
+
+    老凭据都不是应用的,留空。必须在 SCHEMA 之前:已有库上的 `create_all` 不会补列。
+    """
+    inspector = inspect(engine)
+    if "auth_sessions" not in set(inspector.get_table_names()):
+        return
+    if "app_id" in {c["name"] for c in inspector.get_columns("auth_sessions")}:
+        return
+    with engine.begin() as conn:
+        conn.execute(text(
+            "ALTER TABLE auth_sessions ADD COLUMN app_id VARCHAR(64) REFERENCES agent_apps(id) ON DELETE CASCADE"
+        ))
+
+
+def _migrate_tool_confirmations_record_the_approving_app() -> None:
+    """tool_confirmations 新增 decided_via:经哪个外部应用确认的(ADR 0125 决定 3)。老卡都是在 Mosael 里定的,留空。"""
+    inspector = inspect(engine)
+    if "tool_confirmations" not in set(inspector.get_table_names()):
+        return
+    if "decided_via" in {c["name"] for c in inspector.get_columns("tool_confirmations")}:
+        return
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE tool_confirmations ADD COLUMN decided_via VARCHAR(64)"))
+
+
 def _migrate_agent_questions_feishu_message_id() -> None:
     """agent_questions 新增 feishu_message_id:选择卡发到飞书后的消息 id。
 
@@ -1552,6 +1579,9 @@ def migration_plan() -> MigrationPlan:
             _migrate_assets_record_their_voices,
             # ADR 0058:ORM 上的 Entity / EntityReference 指望设定卡那三列在(关键词、配色、组里的名字)。
             _migrate_entities_carry_a_character_sheet,
+            # ADR 0125:外部应用的凭据指回 agent_apps;确认卡记下是哪个应用代为确认的。
+            _migrate_auth_sessions_name_their_app,
+            _migrate_tool_confirmations_record_the_approving_app,
         ),
         *_recurring(
             MigrationPhase.SCHEMA,

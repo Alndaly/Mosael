@@ -12,10 +12,12 @@ import re
 from fastapi import Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
+from app.core.app_scopes import AppGrant, app_request_allowed
+from app.core.credential_scope import confine_to_workspace
 from app.core.db import session_scope
 from app.core.i18n import tr
 from app.core.security import find_session, renew_if_stale, service_request_allowed
-from app.db.models import AuthSession, User, now
+from app.db.models import AgentApp, AuthSession, User, now
 
 #: 客户端自报身份的请求头,语法是 `<界面>/<版本>`(例如 `app/1.4.3`、`browser-extension/0.1.0`)。
 CLIENT_VERSION_HEADER = "X-Mosael-Client"
@@ -81,6 +83,8 @@ def get_current_user(
         # 服务令牌只给 sidecar 这类进程外调用方做它该做的那几件事(见 core/security.service_request_allowed):
         # 那几组路由上读;写只有调工具、作废等到点的卡、回写自己的凭据 —— 批卡、答选择卡不行。
         raise HTTPException(status_code=403, detail="Service token is not allowed on this endpoint")
+    if session.kind == "app":
+        request.state.agent_app = _admit_app(db, session, request)
     user = db.get(User, session.user_id)
     if user is None:
         raise HTTPException(status_code=401, detail="Invalid or expired session")
@@ -89,6 +93,24 @@ def get_current_user(
     #: 凭据是哪一种,给只认「坐在电脑前」的路由看(见 require_local_login)。
     request.state.session_kind = session.kind
     return user
+
+
+def _admit_app(db: Session, session: AuthSession, request: Request) -> AppGrant:
+    """外部应用(ADR 0125 决定 1)的两道闸:这条路由在它的作用域里(core/app_scopes),它只碰建它时选的那个工作区
+    (core/credential_scope —— 工作区闸在 domain/permissions 里只此一处,限定一次,处处生效)。"""
+    app = db.get(AgentApp, session.app_id) if session.app_id else None
+    if app is None or app.revoked_at is not None:
+        # 吊销时凭据行一起删了,走到这里只可能是同一瞬间的竞态。
+        raise HTTPException(status_code=401, detail=tr("routeErr_appRevoked"))
+    if not app_request_allowed(app.scopes, request.method, request.url.path):
+        raise HTTPException(status_code=403, detail=tr("routeErr_appNotAllowed"))
+    confine_to_workspace(app.workspace_id)
+    return AppGrant.of(app)
+
+
+def calling_app(request: Request) -> AppGrant | None:
+    """这次请求是不是外部应用发的;是就是那个应用。批卡的路由据此走「宿主代为确认」那条入口(见 confirmations.approve_via_host)。"""
+    return getattr(request.state, "agent_app", None)
 
 
 def _record_client(db: Session, session: AuthSession, request: Request) -> None:
@@ -115,7 +137,8 @@ def require_local_login(request: Request, user: User = Depends(get_current_user)
     """只认本机的人登录的凭据(`login`),不认远程通道(ADR 0115)、不认服务令牌。
 
     远程访问的管理 —— 开关、允许新设备、撤销设备 —— 是「坐在电脑前的人」才能做的事:手机能批一张确认卡,
-    但不能替自己批准下一台手机,也不能把电脑的大门开得更大。
+    但不能替自己批准下一台手机,也不能把电脑的大门开得更大。外部应用的建与吊销同理(ADR 0125):应用令牌、
+    手机都不能再发令牌。
     """
     if getattr(request.state, "session_kind", "") != "login":
         raise HTTPException(status_code=403, detail=tr("routeErr_remoteLocalOnly"))

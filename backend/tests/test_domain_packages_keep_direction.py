@@ -31,6 +31,7 @@ AGENT_IMPORTERS: dict[str, str] = {
     "members": "成员权限变化要让该成员正在跑的回合作废",
     "restart": "重启收尾:上一个进程留下的进行中回合要按会话收尾",
     "server_workflows": "服务端工作流的触发要登记成本地任务的回执",
+    "agent_apps": "外部应用能代批哪几档,用的是工具档位那一份词表(tools/catalog.Permission)",
 }
 
 #: 任务总线**可以认识**谁,为什么。清单之外的一律不许 —— 底座不该知道业务流程。

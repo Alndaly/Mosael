@@ -63,6 +63,7 @@ from app.api.routes.notifications import router as notifications_router
 from app.api.routes.collaboration import router as collaboration_router
 from app.api.routes.cloud import router as cloud_router
 from app.api.routes.remote_access import router as remote_access_router
+from app.api.routes.agent_apps import router as agent_apps_router
 from app.api.routes.job_worker import router as job_worker_router
 from app.api.routes.browser_worker import router as browser_worker_router
 from app.api.routes.publish_worker import router as publish_worker_router
@@ -72,7 +73,7 @@ from app.api.routes.workflows import router as workflows_router
 from app.api.routes.triggers import router as triggers_router
 from app.api.routes.workspaces import router as workspaces_router
 from app.core.config import allowed_hosts, settings
-from app.api.middleware import NEW_JOBS_HEADER, AnnounceNewJobs, AnswerCrashes, CarryLocale
+from app.api.middleware import NEW_JOBS_HEADER, AnnounceNewJobs, AnswerCrashes, CarryLocale, ScopeCredentials
 from app.api.deps import require_worker_key
 from app.core.logging import configure_logging
 from app.core.rate_limit import install_rate_limiting
@@ -491,6 +492,7 @@ def create_app() -> FastAPI:
     # 会让拖视频进度条慢好几倍)。
     # 最先加 = 最里层:它答出来的 500 还要经过 CORS(和语言),见 AnswerCrashes 的说明。
     app.add_middleware(AnswerCrashes)
+    app.add_middleware(ScopeCredentials)
     app.add_middleware(CarryLocale)
     app.add_middleware(AnnounceNewJobs)
     # Auth is bearer-token (no cookies) and the packaged Electron shell loads the frontend
@@ -624,6 +626,7 @@ def create_app() -> FastAPI:
     # 社区分享的只读反代(Cloud 只接受官网同源;见 domain/cloud_binding)。
     app.include_router(cloud_router, prefix="/api", dependencies=protected)
     app.include_router(remote_access_router, prefix="/api", dependencies=protected)
+    app.include_router(agent_apps_router, prefix="/api", dependencies=protected)
     return app
 
 

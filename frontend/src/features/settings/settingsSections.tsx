@@ -5,6 +5,7 @@ import {
   Cloud,
   Link2,
   ImageIcon,
+  KeyRound,
   MessageSquare,
   PanelLeft,
   Monitor,
@@ -25,6 +26,7 @@ import { SettingsPageHeader } from "@/components/settings/settings-layout";
 import { AccountSection } from "@/features/settings/AccountSection";
 import { CloudAccountSection } from "@/features/settings/AccountSection.cloud";
 import { RemoteAccessSection } from "@/features/settings/RemoteAccessSection";
+import { AgentAppsSection } from "@/features/settings/AgentAppsSection";
 import { AgentMemorySection } from "@/features/settings/AgentMemorySection";
 import { AgentSkillsSection } from "@/features/settings/AgentSkillsSection";
 import { AgentVoiceSection } from "@/features/settings/AgentVoiceSection";
@@ -280,6 +282,16 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
         icon: <ShieldCheck size={14} />,
         render: ({ workspace }) => <AutopilotRulesSection workspace={workspace} />,
       },
+      // 外部应用(ADR 0125):别的宿主怎么用这里的智能体 —— 和「自动放行」挨着,两页回答的都是「谁能替你点同意」。
+      withPageHeader(
+        {
+          id: "agent-apps",
+          label: "agentAppsTitle",
+          icon: <KeyRound size={14} />,
+          render: ({ workspace }) => <AgentAppsSection workspace={workspace} />,
+        },
+        "agentAppsDesc",
+      ),
     ],
   },
   {

@@ -532,3 +532,8 @@ export type QueryFamily = (typeof QUERY_FAMILIES)[number];
 export const remoteAccessKeys = {
   state: () => ["remote-access"] as const,
 };
+
+/** 外部应用(ADR 0125):设置里「外部应用」那一页,按工作区列。 */
+export const agentAppKeys = {
+  list: (workspaceId: string) => ["agent-apps", workspaceId] as const,
+};

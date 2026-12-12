@@ -74,8 +74,11 @@ class AuthSession(Base):
 
     token: Mapped[str] = mapped_column(String(80), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    #: login(人)| service(子进程回连)。决定要不要滑动续期。
+    #: login(人)| service(子进程回连)| remote(手机经远程通道,ADR 0115)| app(外部应用,ADR 0125)。决定要不要滑动续期、
+    #: 能走哪些路由(见 api/deps/auth.get_current_user)。
     kind: Mapped[str] = mapped_column(String(16), nullable=False, default="login", server_default="login")
+    #: `kind = "app"` 时是哪个外部应用(见 db.model_slices.agent_apps);其余为空。应用被删(随用户级联)时凭据一起走。
+    app_id: Mapped[str | None] = mapped_column(ForeignKey("agent_apps.id", ondelete="CASCADE"), nullable=True)
     #: 这份凭据属于哪次智能体会话(service 令牌;登录令牌为空)。**确认卡的归属从这里来**——
     #: 归属由凭据决定,不由调用方在请求体里声明,否则任何拿着同一份凭据的通道都能把自己的动作
     #: 挂到一个开了自动放行的会话上。不设外键:会话删掉之后令牌仍要能认出人来(周期结束自然消失)。

@@ -256,4 +256,17 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": ",借用浏览器档案「{name}」的登录态",
         "en": ", borrowing the signed-in session of browser profile \u201c{name}\u201d",
     },
+    # ADR 0125 决定 3:外部应用替用户确认确认卡时的三道闸。
+    "confirmErr_hostScope": {
+        "zh": "这个外部应用没有「替你确认」的权限。请在 Mosael 里处理这张卡,或在「设置 → 外部应用」里重建一个勾上它的应用。",
+        "en": "This app isn't allowed to confirm cards for you. Handle the card in Mosael, or create an app with that permission in Settings → External apps.",
+    },
+    "confirmErr_hostTier": {
+        "zh": "这张卡的档位不在这个外部应用能替你确认的范围里,它留在 Mosael 里等你点。",
+        "en": "This card's tier is beyond what this app may confirm for you; it's waiting for you in Mosael.",
+    },
+    "confirmErr_hostAlwaysAsks": {
+        "zh": "这一类操作每次都要你在 Mosael 里亲自点,外部应用不能代为确认。",
+        "en": "This kind of action always needs your own click in Mosael; an app can't confirm it for you.",
+    },
 }

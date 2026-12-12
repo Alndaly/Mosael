@@ -27,6 +27,8 @@ TABLE_OWNERS: dict[str, tuple[str, ...]] = {
     #: 远程访问(ADR 0115):主机密钥与开关、被允许的设备,只归 remote_access 域建。
     "RemoteHost": ("app/domain/remote_access/",),
     "RemoteDevice": ("app/domain/remote_access/",),
+    #: 外部应用(ADR 0125):用户授权过的外部宿主,只归 agent_apps 域建(它的凭据行在 core/security 里铸)。
+    "AgentApp": ("app/domain/agent_apps.py",),
     # 创作核心
     "Project": ("app/domain/projects/",),
     "Asset": ("app/domain/assets/",),

@@ -137,9 +137,10 @@ function decisionWord(card: Confirmation, t: Translate): string {
   }
 }
 
-const DECISION_WORDS: Record<string, "confirmDecisionManual" | "confirmDecisionGrant"> = {
+const DECISION_WORDS: Record<string, "confirmDecisionManual" | "confirmDecisionGrant" | "confirmDecisionHost"> = {
   manual: "confirmDecisionManual",
   grant: "confirmDecisionGrant",
+  host: "confirmDecisionHost",
 };
 
 type ReplayImage = { url?: string; width?: number; height?: number; error?: string };

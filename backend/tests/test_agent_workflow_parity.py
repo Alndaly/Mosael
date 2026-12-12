@@ -229,8 +229,8 @@ def test_确认卡的权限档次前端都有文案() -> None:
 
     frontend = Path(__file__).resolve().parents[2] / "frontend/src"
     badge = (frontend / "features/agent/PermissionBadge.tsx").read_text("utf-8")
-    table = re.search(r"const LABEL_KEYS = \{(.*?)\} as const;", badge, re.S)
-    assert table is not None, "PermissionBadge.tsx 里找不到 LABEL_KEYS —— 改了形状就回来改这条"
+    table = re.search(r"export const PERMISSION_LABEL_KEYS = \{(.*?)\} as const;", badge, re.S)
+    assert table is not None, "PermissionBadge.tsx 里找不到 PERMISSION_LABEL_KEYS —— 改了形状就回来改这条"
     keys = dict(re.findall(r'"?([\w-]+)"?:\s*"(\w+)"', table.group(1)))
     # 文案表:入口 app/messages.ts,正文按分区放在 app/messages/<语言>/*.ts
     tables = [frontend / "app/messages.ts", *sorted((frontend / "app/messages").rglob("*.ts"))]

@@ -36,6 +36,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   { id: "agent-memory", label: "agentMemoryTitle", keywords: [] },
   { id: "agent-skills", label: "agentSkillsTitle", keywords: [] },
   { id: "agent-autopilot", label: "autopilotTitle", keywords: [] },
+  { id: "agent-apps", label: "agentAppsTitle", keywords: [] },
   { id: "feishu", label: "feishuTitle", keywords: [] },
   { id: "capabilities", label: "capabilityProvidersTitle", keywords: [], terms: ["settingsSearchTermsCapabilities"] },
   { id: "stock-media", label: "settingsStockTitle", keywords: ["settingsStockProviders", "stockKeySave", "stockKeyFree"], terms: ["settingsSearchTermsStock"] },

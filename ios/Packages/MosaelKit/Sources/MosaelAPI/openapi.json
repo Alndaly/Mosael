@@ -31461,6 +31461,129 @@
           }
         }
       }
+    },
+    "/api/agent-apps": {
+      "get": {
+        "tags": [
+          "agent-apps"
+        ],
+        "summary": "List Agent Apps",
+        "description": "他在这个工作区建过、还没吊销的应用。",
+        "operationId": "list_agent_apps_api_agent_apps_get",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentAppOut"
+                  },
+                  "title": "Response List Agent Apps Api Agent Apps Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "agent-apps"
+        ],
+        "summary": "Create Agent App",
+        "description": "建一个应用。响应里的 `token` 只出现这一次。",
+        "operationId": "create_agent_app_api_agent_apps_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentAppIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentAppCreated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-apps/{app_id}": {
+      "delete": {
+        "tags": [
+          "agent-apps"
+        ],
+        "summary": "Revoke Agent App",
+        "description": "吊销:它的令牌下一次请求就是 401。",
+        "operationId": "revoke_agent_app_api_agent_apps__app_id__delete",
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "App Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -31734,6 +31857,194 @@
         ],
         "title": "AdminUserOut",
         "description": "管理员看到的一个人。"
+      },
+      "AgentAppCreated": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "workspace_id": {
+            "type": "string",
+            "title": "Workspace Id"
+          },
+          "scopes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "agent:run",
+                "tools:call",
+                "cards:approve"
+              ]
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "approves": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "edit",
+                "destroy",
+                "render-cost",
+                "ai-cost",
+                "external"
+              ]
+            },
+            "type": "array",
+            "title": "Approves"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Used At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "workspace_id",
+          "scopes",
+          "approves",
+          "created_at",
+          "token"
+        ],
+        "title": "AgentAppCreated",
+        "description": "刚建好的应用,带着令牌原文 —— **只这一次**,之后谁也拿不到。"
+      },
+      "AgentAppIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "workspace_id": {
+            "type": "string",
+            "title": "Workspace Id"
+          },
+          "scopes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "agent:run",
+                "tools:call",
+                "cards:approve"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Scopes"
+          },
+          "approves": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "edit",
+                "destroy",
+                "render-cost",
+                "ai-cost",
+                "external"
+              ]
+            },
+            "type": "array",
+            "title": "Approves"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "workspace_id",
+          "scopes"
+        ],
+        "title": "AgentAppIn"
+      },
+      "AgentAppOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "workspace_id": {
+            "type": "string",
+            "title": "Workspace Id"
+          },
+          "scopes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "agent:run",
+                "tools:call",
+                "cards:approve"
+              ]
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "approves": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "edit",
+                "destroy",
+                "render-cost",
+                "ai-cost",
+                "external"
+              ]
+            },
+            "type": "array",
+            "title": "Approves"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Used At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "workspace_id",
+          "scopes",
+          "approves",
+          "created_at"
+        ],
+        "title": "AgentAppOut"
       },
       "AgentBundleOut": {
         "properties": {

@@ -22,6 +22,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.credential_scope import within_scope
 from app.core.i18n import LocalizedError
 from app.domain.roles import role_at_least
 from app.core.usage_scope import bind_workspace
@@ -37,13 +38,24 @@ class NotVisible(LocalizedError):
     403 会告诉他"这个 id 是存在的",那正是要避免的泄漏。"""
 
 
-def _membership(db: Session, user: User, workspace_id: str) -> WorkspaceMember:
-    member = db.scalar(
+def _member_row(db: Session, user: User, workspace_id: str) -> WorkspaceMember | None:
+    """他在这个工作区的成员行 —— **工作区闸只此一处**,下面每个闸、问句都从这里取。
+
+    凭据被限定在别的工作区时(外部应用,见 core/credential_scope)答「不是成员」:限定在 A 的令牌问 B,
+    得到的和真不是成员同一个回答(404),连 B 存在都不告诉它。
+    """
+    if not within_scope(workspace_id):
+        return None
+    return db.scalar(
         select(WorkspaceMember).where(
             WorkspaceMember.workspace_id == workspace_id,
             WorkspaceMember.user_id == user.id,
         )
     )
+
+
+def _membership(db: Session, user: User, workspace_id: str) -> WorkspaceMember:
+    member = _member_row(db, user, workspace_id)
     if member is None:
         # Non-members get 404, never 403 — don't leak that the workspace exists.
         raise NotVisible("Not found")
@@ -84,12 +96,7 @@ def ensure_workspace_access(db: Session, user: User, workspace_id: str) -> None:
 
 
 def workspace_role(db: Session, user: User, workspace_id: str) -> str | None:
-    member = db.scalar(
-        select(WorkspaceMember).where(
-            WorkspaceMember.workspace_id == workspace_id,
-            WorkspaceMember.user_id == user.id,
-        )
-    )
+    member = _member_row(db, user, workspace_id)
     return member.role if member else None
 
 
