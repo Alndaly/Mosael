@@ -318,10 +318,7 @@ def _enforce_effect(definition: Any, payload: dict[str, Any]) -> None:
     if not isinstance(body, dict) or body.get("status") != "pending" or not str(body.get("confirmation_id") or ""):
         raise HTTPException(
             status_code=500,
-            detail=(
-                f"Tool {definition.name} declares effect=confirms but returned without a pending "
-                "confirmation card. Its body must call open_card() and return confirmation_reply()."
-            ),
+            detail=tr("routeErr_toolNoPendingCard", name=definition.name),
         )
 
 

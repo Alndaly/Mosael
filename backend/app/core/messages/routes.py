@@ -20,6 +20,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "That pagination cursor is invalid.",
     },
     #: 部署显式关掉了 MosaelCloud(`MOSAEL_CLOUD_URL` 设成空,ADR 0088 §0)。只说找谁,不教用户设环境变量。
+    #: 工具声明了「开卡」却没开出一张待批的卡 —— 是工具实现的错,不是调用方的;原文给写工具的人看。
+    "routeErr_toolNoPendingCard": {
+        "zh": "工具 {name} 声明了会开确认卡,却没有开出一张待批的卡。它的实现要调 open_card() 并返回 confirmation_reply()。",
+        "en": "Tool {name} declares effect=confirms but returned without a pending confirmation card. Its body must call open_card() and return confirmation_reply().",
+    },
     "routeErr_remoteLocalOnly": {
         "zh": "这项设置只能在这台电脑上改,手机连进来时改不了。",
         "en": "This can only be changed on the computer itself, not from a connected device.",
