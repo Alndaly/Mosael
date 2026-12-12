@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { ImagePlus, Link2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { importFromUrl, listBrowserProfiles, probeUrl, type UrlProbe, type Workspace } from "@/api/client";
+import { importFromUrl, importImageUrl, listBrowserProfiles, probeUrl, type UrlProbe, type Workspace } from "@/api/client";
 import type { MessageKey } from "@/app/messages";
 import { useI18n } from "@/app/preferences";
 import { NONE, optionalValue } from "@/components/ui/selectSentinel";
@@ -16,7 +16,6 @@ import { OptionPicker } from "@/components/ui/option-picker";
 import { Switch } from "@/components/ui/switch";
 import { Truncate } from "@/components/ui/truncate";
 import { FailureCard, rawFailureFields } from "@/components/failure/FailureCard";
-import { importImageUrl } from "@/features/media/importImageUrl";
 import { knownBestHeight, qualityHint, qualityOptions } from "@/features/media/urlImportQuality";
 import { formatTimecode } from "@/lib/time";
 import { cn } from "@/lib/utils";

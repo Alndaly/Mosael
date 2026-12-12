@@ -73,6 +73,15 @@ export function listJobChildren(jobId: string): Promise<Job[]> {
   return api<Job[]>(`/api/jobs/${jobId}/children`);
 }
 
+/** 结束的任务记录保留多久(天);`null` = 永久。 */
+export type JobRetention = { days: number | null };
+export function getJobRetention(): Promise<JobRetention> {
+  return api<JobRetention>("/api/admin/job-retention");
+}
+export function setJobRetention(days: number | null): Promise<JobRetention> {
+  return api<JobRetention>("/api/admin/job-retention", { method: "PUT", body: JSON.stringify({ days }) });
+}
+
 export type JobCenter = components["schemas"]["JobCenterOut"];
 
 /**

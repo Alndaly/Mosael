@@ -4,7 +4,7 @@
  *  值为空;若查重时不分种类,它就会和「无 handle 的控制边」撞车,导致「先连属性再连顺序」
  *  时把已有数据边误判成重复、把控制边拒掉。 */
 import type { WorkflowGraph } from "../../api/client";
-import { dependentsCleared, type DependencySpec } from "../nodeForms/dependents";
+import { dependentsCleared, type DependencySpec } from "@/features/nodeForms/dependents";
 
 type WEdge = WorkflowGraph["edges"][number];
 

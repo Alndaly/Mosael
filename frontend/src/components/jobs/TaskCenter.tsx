@@ -4,7 +4,7 @@ import { Activity, Ban, CheckCircle2, ChevronDown, CircleAlert, Eraser, ListChec
 
 import { toast } from "sonner";
 
-import { api, clearTaskCenter, getJob, taskCenterQuery, type JobSummary } from "@/api/client";
+import { cancelJob as cancelJobRequest, clearTaskCenter, getJob, taskCenterQuery, type JobSummary } from "@/api/client";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
 import { useI18n, usePreferences } from "@/app/preferences";
@@ -76,7 +76,7 @@ export function TaskCenter({ workspaceId }: { workspaceId: string }) {
   const [showCleared, setShowCleared] = React.useState(false);
   const cleared = useQuery({ ...taskCenterQuery(workspaceId, { cleared: true }), enabled: open && showCleared });
   const cancelJob = useMutation({
-    mutationFn: (jobId: string) => api(`/api/jobs/${jobId}/cancel`, { method: "POST" }),
+    mutationFn: (jobId: string) => cancelJobRequest(jobId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: jobsQuery.queryKey }),
     onError: (error: Error) => toast.error(error.message),
   });

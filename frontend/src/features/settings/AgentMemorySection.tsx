@@ -3,8 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Brain, ChevronDown, Pencil, Plus, Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 
-import { api, type Workspace } from "@/api/client";
-import type { components } from "@/api/generated/schema";
+import {
+  createAgentMemory,
+  deleteAgentMemory,
+  listAgentMemories,
+  updateAgentMemory,
+  type AgentMemory,
+  type Workspace,
+} from "@/api/client";
 import { errorText } from "@/api/errorMessage";
 import { usePreferences, useI18n } from "@/app/preferences";
 import { BulkActionBar, BulkCheckbox, BulkSelectTrigger } from "@/components/app/bulkSelection";
@@ -20,8 +26,6 @@ import { SettingsEmpty, SettingsGroup, SettingsListBlock, SettingsListItem } fro
 import { parseServerTime, relativeTime } from "@/lib/time";
 import { formatCombo } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
-
-type AgentMemory = components["schemas"]["AgentMemoryOut"];
 
 /**
  * 单条记忆的字数上限,与后端 `domain/agent/memory.MAX_CONTENT_CHARS` 同一个数。
@@ -55,19 +59,13 @@ export function AgentMemorySection({ workspace }: { workspace: Workspace }) {
   const [bulkDeleting, setBulkDeleting] = React.useState(false);
 
   const queryKey = ["agent-memories", workspace.id];
-  const memories = useQuery({
-    queryKey,
-    queryFn: () => api<AgentMemory[]>(`/api/agent/memories?workspace_id=${encodeURIComponent(workspace.id)}`),
-  });
+  const memories = useQuery({ queryKey, queryFn: () => listAgentMemories(workspace.id) });
   const refresh = () => qc.invalidateQueries({ queryKey });
   const fail = (error: unknown) => toast.error(errorText(error));
 
   const create = useMutation({
     mutationFn: (content: string) =>
-      api<AgentMemory>("/api/agent/memories", {
-        method: "POST",
-        body: JSON.stringify({ workspace_id: workspace.id, content, source: "user" }),
-      }),
+      createAgentMemory({ workspace_id: workspace.id, content, source: "user" }),
     onSuccess: () => {
       closeEditor();
       void refresh();
@@ -75,8 +73,7 @@ export function AgentMemorySection({ workspace }: { workspace: Workspace }) {
     onError: fail,
   });
   const update = useMutation({
-    mutationFn: ({ id, content }: { id: string; content: string }) =>
-      api<AgentMemory>(`/api/agent/memories/${id}`, { method: "PATCH", body: JSON.stringify({ content }) }),
+    mutationFn: ({ id, content }: { id: string; content: string }) => updateAgentMemory(id, content),
     onSuccess: () => {
       closeEditor();
       void refresh();
@@ -84,7 +81,7 @@ export function AgentMemorySection({ workspace }: { workspace: Workspace }) {
     onError: fail,
   });
   const remove = useMutation({
-    mutationFn: (id: string) => api(`/api/agent/memories/${id}`, { method: "DELETE" }),
+    mutationFn: (id: string) => deleteAgentMemory(id),
     onSuccess: () => {
       setDeleting(null);
       void refresh();
@@ -96,7 +93,7 @@ export function AgentMemorySection({ workspace }: { workspace: Workspace }) {
   const bulk = useMultiSelect(rows, (row) => row.id);
   //: 后端没有批量删接口:逐条发、一次性回报(见 lib/batchAction)。
   const removeMany = useBatchAction({
-    run: (id) => api(`/api/agent/memories/${id}`, { method: "DELETE" }),
+    run: (id) => deleteAgentMemory(id),
     selection: bulk,
     doneMessage: (n) => t("bulkDeleteDone").replace("{n}", String(n)),
     onSettled: () => {

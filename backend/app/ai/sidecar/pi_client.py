@@ -822,7 +822,20 @@ def _run_pi(
                     )
                 raise SidecarError(detail, failed_state, **error_kwargs)
             elif kind == "aborted":
+                # 用户按了停止,但这一轮**跑过**:说过的、做过的、花掉多少都要交回去。
+                # 只回一个 turnId 会让后端把记忆回滚到上一次成功,而工具调用的副作用已经落库
+                # —— 下一轮模型会以为自己没做过,再做一遍(见 sidecar 的 stopped.ts)。
                 aborted = True
+                result_text = str(event.get("text", ""))
+                result_state = event.get("sessionState")
+                usage = event.get("usage")
+                result_usage = usage if isinstance(usage, dict) else None
+                context = event.get("context")
+                result_context = context if isinstance(context, dict) else None
+                compaction = event.get("compaction")
+                result_compaction = compaction if isinstance(compaction, dict) else None
+                watchdog.stop()
+                break
     finally:
         # Every terminal path owns the same cleanup: success, protocol error, callback error,
         # timeout, and user abort. Stop the clocks first — a timer that fires while we are

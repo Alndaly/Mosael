@@ -19,12 +19,12 @@ import { toast } from "sonner";
 import {
   createWorkflowTrigger,
   deleteWorkflowTrigger,
+  listFeishuBots,
   listWorkflowTriggerEvents,
   listWorkflowTriggers,
   updateWorkflowTrigger,
   type WorkflowTrigger,
 } from "@/api/client";
-import { api } from "@/api/transport";
 import { usePreferences } from "@/app/preferences";
 import { ConfirmDialog, ModalShell } from "@/components/app/modals";
 import { FailureCard } from "@/components/failure/FailureCard";
@@ -105,7 +105,7 @@ export function WorkflowTriggersDialog({
   });
   const bots = useQuery({
     queryKey: ["feishu-bots", workspaceId],
-    queryFn: () => api<BotLite[]>(`/api/feishu/bots?workspace_id=${encodeURIComponent(workspaceId)}`),
+    queryFn: () => listFeishuBots(workspaceId),
     enabled: open,
   });
 

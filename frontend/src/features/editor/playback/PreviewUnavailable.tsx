@@ -1,7 +1,7 @@
 import React from "react";
 import { Loader2, RefreshCw, TriangleAlert } from "lucide-react";
 
-import { api, type Asset } from "@/api/client";
+import { regenerateAssetProxy, type Asset } from "@/api/client";
 import { useI18n } from "@/app/preferences";
 import { Button } from "@/components/ui/button";
 import { Truncate } from "@/components/ui/truncate";
@@ -40,7 +40,7 @@ export function PreviewUnavailable({
     setRetrying(true);
     setRetryError(false);
     try {
-      await Promise.all(assets.map((asset) => api(`/api/assets/${asset.id}/proxy`, { method: "POST" })));
+      await Promise.all(assets.map((asset) => regenerateAssetProxy(asset.id)));
       onRetried?.();
     } catch {
       setRetryError(true);

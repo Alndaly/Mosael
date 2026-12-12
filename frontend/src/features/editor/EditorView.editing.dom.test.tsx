@@ -43,6 +43,12 @@ vi.mock("@/api/client", async (importOriginal) => {
   return { ...(await importOriginal<typeof import("@/api/client")>()), ...apiMocks };
 });
 
+//: 领域函数在 `@/api/transport` 里绑定 `api`,不经过 `@/api/client` 那个转发导出。
+vi.mock("@/api/transport", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/transport")>()),
+  api: mocks.api,
+}));
+
 vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key, usePreferences: () => ({ locale: "zh-CN" }) }));
 
 //: 「替换媒体」的挑选弹窗(AssetGridPicker)一直挂着;看大图的灯箱在应用根上,这里不挂,给一个桩。

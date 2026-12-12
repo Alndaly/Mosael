@@ -1,8 +1,7 @@
 import React from "react";
 import { parseServerTime } from "@/lib/time";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/api/transport";
-import type { Scene, SceneContent } from "@/api/domains/scenes";
+import { getSceneRevision, listSceneRevisions, type Scene, type SceneContent } from "@/api/domains/scenes";
 import { errorText } from "@/api/errorMessage";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,10 +27,7 @@ export function SceneHistory({
   const t = useI18n();
   const list = useQuery({
     queryKey: ["scene-revisions", scene.id, open],
-    queryFn: () =>
-      api<{ revision: number; name: string; created_at: string }[]>(
-        `/api/scenes/${scene.id}/revisions?workspace_id=${scene.workspace_id}`,
-      ),
+    queryFn: () => listSceneRevisions(scene.workspace_id, scene.id),
     enabled: open,
   });
   return (
@@ -60,9 +56,7 @@ export function SceneHistory({
                 variant="ghost"
                 size="sm"
                 onClick={() =>
-                  void api<{ name: string; content: SceneContent }>(
-                    `/api/scenes/${scene.id}/revisions/${r.revision}?workspace_id=${scene.workspace_id}`,
-                  )
+                  void getSceneRevision(scene.workspace_id, scene.id, r.revision)
                     .then(onRestore)
                     .catch((e) => toast.error(errorText(e)))
                 }

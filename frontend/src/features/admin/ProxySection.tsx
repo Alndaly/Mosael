@@ -1,8 +1,7 @@
 import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api } from "@/api/client";
-import type { components } from "@/api/generated/schema";
+import { getNetworkConfig, setNetworkConfig } from "@/api/client";
 import { useI18n } from "@/app/preferences";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +9,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { SETTINGS_FIELD_WIDTH } from "@/components/settings/settings-layout";
 import { ADMIN_CARD, AdminRow, AdminSection } from "./adminLayout";
 
-type NetworkConfig = components["schemas"]["NetworkConfigOut"];
 
 /**
  * 出站代理 —— 这台部署的后端怎么连出去。
@@ -24,7 +22,7 @@ export function ProxySection() {
   const qc = useQueryClient();
   const config = useQuery({
     queryKey: ["network-config"],
-    queryFn: () => api<NetworkConfig>("/api/settings/network"),
+    queryFn: () => getNetworkConfig(),
   });
   // 绕过列表**一行一个**地编辑,存回去仍是逗号分隔(后端两种都认,见 domain/network)。
   // 此前是一个单行输入框装着九个逗号串起来的域名,只看得见前两个半,读起来像凭空冒出来的。
@@ -36,9 +34,9 @@ export function ProxySection() {
   };
   const save = useMutation({
     mutationFn: () =>
-      api<NetworkConfig>("/api/settings/network", {
-        method: "PUT",
-        body: JSON.stringify({ proxy_url: current.proxy_url.trim(), no_proxy: toLines(current.no_proxy).split("\n").join(", ") }),
+      setNetworkConfig({
+        proxy_url: current.proxy_url.trim(),
+        no_proxy: toLines(current.no_proxy).split("\n").join(", "),
       }),
     onSuccess: (next) => {
       setForm(null);

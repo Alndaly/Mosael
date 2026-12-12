@@ -1,0 +1,178 @@
+{
+  "agent": [
+    "AgentStatusRow",
+    "CanvasAgentChat",
+    "ChatBubble",
+    "ChatComposer",
+    "ComposerAttachMenu",
+    "ComposerChips",
+    "ConfirmationCenter",
+    "DictateButton",
+    "JobReceiptNotice",
+    "ModelPicker",
+    "PendingDecisions",
+    "PlanCard",
+    "QueuedMessages",
+    "SessionSettingsMenu",
+    "SubagentPanel",
+    "ToolCalls",
+    "ToolName",
+    "VoiceDock",
+    "activePlace",
+    "chatSkeleton",
+    "composerAttachments",
+    "composerDraft",
+    "confirmationCaches",
+    "currentAgentSession",
+    "effectiveModel",
+    "homeLabel",
+    "messageUsage",
+    "pageViews",
+    "places",
+    "references",
+    "sessionSelection",
+    "skills/SkillEditorDialog",
+    "skills/SkillImportDialog",
+    "skills/SkillReviewDialog",
+    "speechSettings",
+    "stickToBottom",
+    "trace/TraceView",
+    "trace/traceModel",
+    "useAgentConversation",
+    "userMessage"
+  ],
+  "ai-studio": [
+    "AiStudio",
+    "ChatWorkspace",
+    "goToPlace"
+  ],
+  "auth": [
+    "LoginView"
+  ],
+  "boards": [
+    "BoardNodeLabel",
+    "BoardsView",
+    "PromptEditor",
+    "boardNodes"
+  ],
+  "browser-pool": [
+    "BrowserPageList",
+    "BrowserPreview",
+    "LivePanels",
+    "embeddedFocus",
+    "session-tools/BrowserDownloads",
+    "session-tools/BrowserSessionTools"
+  ],
+  "collaboration": [
+    "CollaborationSheet",
+    "CommentCard",
+    "CommentComposer"
+  ],
+  "desktop": [
+    "MainStaleBadge",
+    "MainStaleNotice",
+    "mainStale"
+  ],
+  "editor": [
+    "MediaPool",
+    "TextLook",
+    "VoicePanel",
+    "editorStore",
+    "playback/scenePaint",
+    "sequenceCache",
+    "sequenceEditScope",
+    "textStyle"
+  ],
+  "entities": [
+    "AssetEntities",
+    "EntityMention",
+    "EntityPickerDialog",
+    "EntityPreviewDialog",
+    "entityFocus",
+    "entityMeta"
+  ],
+  "home": [
+    "HomeView"
+  ],
+  "markers": [
+    "AnnotationControls",
+    "AnnotationModeHint",
+    "MarkerEditorProvider",
+    "MarkerListButton",
+    "MarkerPin",
+    "markers",
+    "useMarkerShortcuts"
+  ],
+  "media": [
+    "AssetPreviewModalById",
+    "RecordingProvider",
+    "TagChips",
+    "recordingContext",
+    "useAssetAudioActions",
+    "useImportMediaFiles"
+  ],
+  "nodeForms": [
+    "AssetGridField",
+    "JsonField",
+    "NodeConfigForm",
+    "RefEditor",
+    "RefToken",
+    "ReferenceParameterControl",
+    "dependents",
+    "fieldActivation",
+    "fieldTypes",
+    "nodeIcons",
+    "nodePicker",
+    "refCatalog",
+    "refDoc",
+    "refLook",
+    "stageEditors"
+  ],
+  "notes": [
+    "NoteEditor",
+    "NotesView",
+    "SaveToNote",
+    "strings"
+  ],
+  "plugins": [
+    "ComfyNavigationSwitch",
+    "MissingModelNotice",
+    "comfyNavigation",
+    "localServiceStatus",
+    "workbench/OpenInWorkbench",
+    "workbench/OpenInWorkbenchIcon",
+    "workbench/followPlaces",
+    "workbench/workbenchAddress",
+    "workbench/workbenchSession"
+  ],
+  "publish": [
+    "AddAccountDialog"
+  ],
+  "remoteAccess": [
+    "RemoteApprovalHost"
+  ],
+  "scenes": [
+    "ScenePickerDialog",
+    "sceneRouteMemory"
+  ],
+  "shell": [
+    "SidebarShortcutButtons"
+  ],
+  "voice": [
+    "SpeechVoiceFields",
+    "VoiceCreationDialogs",
+    "VoiceLibrary",
+    "VoiceList",
+    "remoteVoiceConsent",
+    "speechEngines",
+    "useSpeechVoice",
+    "useVoiceLibrary"
+  ],
+  "workflows": [
+    "AttestRevisionButton",
+    "RunParamsForm",
+    "WorkflowsView",
+    "runParams",
+    "workflowCanvasSkin"
+  ]
+}

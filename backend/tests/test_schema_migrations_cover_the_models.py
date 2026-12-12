@@ -153,6 +153,38 @@ def test_从基线那一代的库升上来_模型要的每一列都在() -> None
     )
 
 
+def test_内部表_agent_turn_events_加列也要有迁移() -> None:
+    """上面那条只走 `Base.metadata`,而 `agent_turn_events` 故意不在里面(见 INTERNAL_TABLES)。
+
+    它在每次启动时用 `checkfirst` 补建 —— 也就是说**只建缺失的表,从不给已存在的表加列**。
+    所以「给 TURN_EVENTS 加一列」这件事,在新装的机器上一切正常,在升级的机器上会让
+    `record_turn_event` 的 INSERT 直接报错,而**智能体每一轮都在写这张表**。
+
+    判据和上面那条一样:照基线建库、跑真迁移、按模型对。
+    """
+    import sqlite3
+
+    from app.core.config import settings
+    from app.db.agent_turn_events import TURN_EVENTS
+    from app.db.migrations import init_db
+    from tests.util import fresh_client
+
+    fresh_client()
+    database = settings.db_path
+    _build_baseline_database(database, seeded=False)
+
+    init_db()
+
+    with sqlite3.connect(database) as connection:
+        present = {row[1] for row in connection.execute('PRAGMA table_info("agent_turn_events")')}
+    missing = [column.name for column in TURN_EVENTS.columns if column.name not in present]
+    assert not missing, (
+        "从基线那一代的库升上来之后,agent_turn_events 少了这些列 —— 启动时补建不会加列,"
+        "智能体第一轮写入就会失败:\n  " + "\n  ".join(missing)
+        + "\n在 app/db/migrations.py 里补一条 ADD COLUMN 迁移。"
+    )
+
+
 def test_保留迁移都在最早支持版本的库上跑过() -> None:
     """v1.9.11 的库跑完当前计划后,模型要的列都在,数据分支真的走过,重跑不再改变结果。"""
     from app.core.config import settings

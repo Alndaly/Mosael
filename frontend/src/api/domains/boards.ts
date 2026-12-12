@@ -133,6 +133,11 @@ export function getBoard(boardId: string, workspaceId: string): Promise<Board> {
   return api<Board>(`/api/boards/${boardId}?workspace_id=${encodeURIComponent(workspaceId)}`);
 }
 
+/** 引用胶囊点下去时问一句「它还在不在」—— 只要 id,不带工作区。 */
+export function probeBoard(boardId: string): Promise<unknown> {
+  return api<unknown>(`/api/boards/${boardId}`);
+}
+
 /** 放一格时间线格之前,先给这张画板建好它那条时间线(ADR 0030)。`copyOf`:复制一格时照原件复制一条(副本不和原件共用)。 */
 export function createBoardSequence(
   boardId: string,

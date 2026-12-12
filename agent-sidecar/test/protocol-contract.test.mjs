@@ -34,6 +34,20 @@ function unionMembers(text) {
   return [...text.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]).sort();
 }
 
+test("终态负载:protocol.ts 的 TurnPayload 字段 == 契约里的 turn_result_fields", () => {
+  const start = SOURCE.indexOf("export interface TurnPayload");
+  assert.ok(start > 0, "protocol.ts 没有 TurnPayload 了?");
+  const fields = [...SOURCE.slice(start, SOURCE.indexOf("\n}", start)).matchAll(/^\s{2}([a-zA-Z]+)\??:/gm)]
+    .map((m) => m[1]);
+  assert.deepEqual(fields.sort(), [...CONTRACT.turn_result_fields].sort());
+});
+
+test("aborted 带的是同一份 TurnPayload —— 停止那一轮不能只回一个 turnId", () => {
+  const member = SOURCE.match(/type: "aborted";[^\n]*/)?.[0];
+  assert.ok(member, "protocol.ts 里没有 aborted 事件了?");
+  assert.match(member, /&\s*TurnPayload/, "aborted 不再带 TurnPayload:用户按停止后模型会忘掉自己刚做的事");
+});
+
 test("error 事件的 code 与 pi.ts 的 StallCode 都是契约里那组 error_codes", () => {
   const start = SOURCE.indexOf('type: "error";');
   const code = SOURCE.slice(start).match(/code\?:\s*([^;]+);/);

@@ -66,6 +66,14 @@ export function scenePreviewUrl(ws: string, id: string, revision: number): strin
   return `${API_BASE}/api/scenes/${encodeURIComponent(id)}/preview?${query}`;
 }
 
+export type SceneRevisionSummary = { revision: number; name: string; created_at: string };
+/** 场景的版本记录,新的在前? 照后端给什么摆什么(SceneHistory 按 sequence 画)。 */
+export const listSceneRevisions = (ws: string, sceneId: string) =>
+  api<SceneRevisionSummary[]>(`/api/scenes/${sceneId}/revisions?${query(ws)}`);
+/** 某一版的内容,用来「恢复到这里」—— 恢复本身还是 saveScene。 */
+export const getSceneRevision = (ws: string, sceneId: string, revision: number) =>
+  api<{ name: string; content: SceneContent }>(`/api/scenes/${sceneId}/revisions/${revision}?${query(ws)}`);
+
 export const createScene = (ws: string, name: string, content: SceneContent) =>
   api<Scene>("/api/scenes", {
     method: "POST",

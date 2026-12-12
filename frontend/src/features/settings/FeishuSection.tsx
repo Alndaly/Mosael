@@ -3,11 +3,25 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { KeyRound, Link2, Loader2, MessageSquare, Pencil, QrCode, RefreshCcw, Trash2 } from "lucide-react";
 
-import { api, type Workspace } from "@/api/client";
-import { updateFeishuBot } from "@/api/domains/feishu";
+import type { Workspace } from "@/api/client";
+import {
+  createFeishuBot,
+  deleteFeishuBinding,
+  deleteFeishuBot,
+  getFeishuOnboarding,
+  issueFeishuBindCode,
+  listFeishuBindings,
+  listFeishuBots,
+  restartFeishuBot,
+  startFeishuOnboarding,
+  updateFeishuBot,
+  type FeishuBindCode,
+  type FeishuBinding,
+  type FeishuBot,
+  type FeishuOnboarding,
+} from "@/api/domains/feishu";
 import { FailureCard } from "@/components/failure/FailureCard";
 import { ConfirmDialog } from "@/components/app/modals";
-import type { components } from "@/api/generated/schema";
 import { useI18n } from "@/app/preferences";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -18,10 +32,9 @@ import { Input } from "@/components/ui/input";
 import { ModalShell } from "@/components/app/modals";
 import { SettingsBlock, SettingsEmpty, SettingsGroup, SettingsList, SettingsListBlock, SettingsListItem } from "@/components/settings/settings-layout";
 
-type FeishuBot = components["schemas"]["FeishuBotOut"];
-type Onboarding = components["schemas"]["FeishuOnboardingOut"];
-type BindCode = components["schemas"]["FeishuBindCodeOut"];
-type Binding = components["schemas"]["FeishuBindingOut"];
+type BindCode = FeishuBindCode;
+type Binding = FeishuBinding;
+type Onboarding = FeishuOnboarding;
 
 const CAPABILITIES = ["readonly", "editor", "full"] as const;
 
@@ -62,7 +75,7 @@ export function FeishuSection({ workspace }: { workspace: Workspace }) {
 
   const bots = useQuery({
     queryKey: ["feishu-bots", workspace.id],
-    queryFn: () => api<FeishuBot[]>(`/api/feishu/bots?workspace_id=${workspace.id}`),
+    queryFn: () => listFeishuBots(workspace.id),
     refetchInterval: 4000,
     refetchOnWindowFocus: true,
   });
@@ -70,7 +83,7 @@ export function FeishuSection({ workspace }: { workspace: Workspace }) {
   const onboarding = useQuery({
     queryKey: ["feishu-onboarding", workspace.id],
     enabled: scanning,
-    queryFn: () => api<Onboarding>(`/api/feishu/onboarding/${workspace.id}`),
+    queryFn: () => getFeishuOnboarding(workspace.id),
     refetchInterval: 2000,
     refetchOnWindowFocus: true,
   });
@@ -88,7 +101,7 @@ export function FeishuSection({ workspace }: { workspace: Workspace }) {
   }, [onboarding.data?.qr_url, onboarding.data?.phase, qc, workspace.id]);
 
   const beginScan = useMutation({
-    mutationFn: () => api<Onboarding>(`/api/feishu/onboarding/${workspace.id}`, { method: "POST" }),
+    mutationFn: () => startFeishuOnboarding(workspace.id),
     onSuccess: (state) => {
       if (state.qr_url) void QRCode.toDataURL(state.qr_url, { width: 180, margin: 1 }).then(setQrDataUrl);
     },
@@ -99,10 +112,7 @@ export function FeishuSection({ workspace }: { workspace: Workspace }) {
 
   const addBot = useMutation({
     mutationFn: () =>
-      api<FeishuBot>("/api/feishu/bots", {
-        method: "POST",
-        body: JSON.stringify({ workspace_id: workspace.id, app_id: appId.trim(), app_secret: appSecret.trim() }),
-      }),
+      createFeishuBot({ workspace_id: workspace.id, app_id: appId.trim(), app_secret: appSecret.trim() }),
     onSuccess: () => {
       setAppId("");
       setAppSecret("");
@@ -112,8 +122,8 @@ export function FeishuSection({ workspace }: { workspace: Workspace }) {
   });
 
   const patchBot = useMutation({
-    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
-      api<FeishuBot>(`/api/feishu/bots/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    mutationFn: ({ id, body }: { id: string; body: Parameters<typeof updateFeishuBot>[1] }) =>
+      updateFeishuBot(id, body),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["feishu-bots", workspace.id] }),
   });
   //: 编辑:名称 / App ID / App Secret。**此前没有这个入口** —— 而"主密钥换过之后旧密文解不开"唯一的
@@ -138,7 +148,7 @@ export function FeishuSection({ workspace }: { workspace: Workspace }) {
   });
 
   const restartBot = useMutation({
-    mutationFn: (id: string) => api<FeishuBot>(`/api/feishu/bots/${id}/restart`, { method: "POST" }),
+    mutationFn: (id: string) => restartFeishuBot(id),
     //: **点了就有反应**:后端重启一条连接是"立刻受理、后台去连",接口很快就返回;而这一页是每 4 秒
     //: 轮询一次 —— 只等接口回来再 invalidate 的话,中间这几秒按钮不转、状态还是上一轮的「错误」,
     //: 看起来就像"点了没反应"(维护者 2026-10-24:「刷新没有 loading」)。这里先把这一行标成
@@ -152,7 +162,7 @@ export function FeishuSection({ workspace }: { workspace: Workspace }) {
     onSettled: () => void qc.invalidateQueries({ queryKey: ["feishu-bots", workspace.id] }),
   });
   const removeBot = useMutation({
-    mutationFn: (id: string) => api(`/api/feishu/bots/${id}`, { method: "DELETE" }),
+    mutationFn: (id: string) => deleteFeishuBot(id),
     onSuccess: () => {
       setRemoving(null);
       void qc.invalidateQueries({ queryKey: ["feishu-bots", workspace.id] });
@@ -172,7 +182,7 @@ export function FeishuSection({ workspace }: { workspace: Workspace }) {
   const [bindBotId, setBindBotId] = React.useState<string | null>(null);
   const [bindCode, setBindCode] = React.useState<BindCode | null>(null);
   const issueCode = useMutation({
-    mutationFn: (botId: string) => api<BindCode>(`/api/feishu/bots/${botId}/bind-code`, { method: "POST" }),
+    mutationFn: (botId: string) => issueFeishuBindCode(botId),
     onSuccess: (code, botId) => {
       setBindBotId(botId);
       setBindCode(code);
@@ -184,12 +194,12 @@ export function FeishuSection({ workspace }: { workspace: Workspace }) {
     // 轮询跟着弹窗开关走:关上就停,省掉后台空转;query key 用的 bindBotId 不清空,
     // 所以缓存里的列表在退场动画期间照常显示。
     enabled: Boolean(bindBotId) && bindOpen,
-    queryFn: () => api<Binding[]>(`/api/feishu/bots/${bindBotId}/bindings`),
+    queryFn: () => listFeishuBindings(bindBotId!),
     refetchInterval: 2000,
     refetchOnWindowFocus: true,
   });
   const removeBinding = useMutation({
-    mutationFn: (openId: string) => api(`/api/feishu/bots/${bindBotId}/bindings/${openId}`, { method: "DELETE" }),
+    mutationFn: (openId: string) => deleteFeishuBinding(bindBotId!, openId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["feishu-bindings", bindBotId] }),
   });
 

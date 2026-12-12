@@ -4,7 +4,7 @@ import { Archive, FileOutput, Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
 import { useI18n } from "@/app/preferences";
-import { api, getAuthToken, isCustomServer } from "@/api/client";
+import { getAuthToken, getJobRetention, isCustomServer, setJobRetention, stageDataRestore } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -19,7 +19,6 @@ import {
 import { OptionPicker } from "@/components/ui/option-picker";
 import { ADMIN_CARD, AdminRow, AdminSection } from "./adminLayout";
 
-type JobRetention = { days: number | null };
 const FOREVER = "forever";
 //: 能选的几档(天);后端 domain/deployment.JOB_RETENTION_CHOICES 照同一组校验,别的数回 422。
 const RETENTION_DAYS = [90, 180, 365];
@@ -31,10 +30,10 @@ const RETENTION_DAYS = [90, 180, 365];
 function JobRetentionRow() {
   const t = useI18n();
   const qc = useQueryClient();
-  const retention = useQuery({ queryKey: ["admin", "job-retention"], queryFn: () => api<JobRetention>("/api/admin/job-retention") });
+  const retention = useQuery({ queryKey: ["admin", "job-retention"], queryFn: () => getJobRetention() });
   const save = useMutation({
     mutationFn: (days: number | null) =>
-      api<JobRetention>("/api/admin/job-retention", { method: "PUT", body: JSON.stringify({ days }) }),
+      setJobRetention(days),
     onSuccess: (saved) => qc.setQueryData(["admin", "job-retention"], saved),
     onError: (error: Error) => toast.error(error.message),
   });
@@ -183,12 +182,7 @@ export function DataDiagnosticsSection() {
                 if (!pendingRestore || !applyRestore) return;
                 setRestoring(true);
                 try {
-                  const form = new FormData();
-                  form.append("file", pendingRestore);
-                  const staged = await api<{ stage_id: string }>("/api/settings/data/restore/stage", {
-                    method: "POST",
-                    body: form,
-                  });
+                  const staged = await stageDataRestore(pendingRestore);
                   await applyRestore(staged.stage_id);
                 } catch {
                   setRestoring(false);

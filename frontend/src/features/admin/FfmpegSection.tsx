@@ -4,8 +4,13 @@ import { CheckCircle2, Download, RotateCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { useJob } from "@/lib/useJob";
-import { api } from "@/api/client";
-import type { components } from "@/api/generated/schema";
+import {
+  getFfmpegSettings,
+  installFfmpeg,
+  recheckFfmpeg,
+  setFfmpegPath,
+  type FfmpegSettings,
+} from "@/api/client";
 import { errorText } from "@/api/errorMessage";
 import { useI18n } from "@/app/preferences";
 import { FailureCard } from "@/components/failure/FailureCard";
@@ -15,10 +20,8 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ADMIN_CARD, AdminRow, AdminRowNote, AdminRowState, AdminSection } from "./adminLayout";
 
-type FfmpegSettings = components["schemas"]["FfmpegSettingsOut"];
 
 const QUERY_KEY = ["settings-ffmpeg"] as const;
-const ENDPOINT = "/api/settings/ffmpeg";
 
 /**
  * 管理 → 引擎 → FFmpeg(ADR 0048 第一步)。
@@ -33,10 +36,10 @@ const ENDPOINT = "/api/settings/ffmpeg";
 export function FfmpegSection({ workspaceId }: { workspaceId: string }) {
   const t = useI18n();
   const qc = useQueryClient();
-  const config = useQuery({ queryKey: QUERY_KEY, queryFn: () => api<FfmpegSettings>(ENDPOINT) });
+  const config = useQuery({ queryKey: QUERY_KEY, queryFn: () => getFfmpegSettings() });
   const [draft, setDraft] = React.useState<string | null>(null);
   const save = useMutation({
-    mutationFn: (path: string) => api<FfmpegSettings>(ENDPOINT, { method: "PUT", body: JSON.stringify({ path }) }),
+    mutationFn: (path: string) => setFfmpegPath(path),
     onSuccess: (data) => {
       qc.setQueryData(QUERY_KEY, data);
       setDraft(null);
@@ -47,7 +50,7 @@ export function FfmpegSection({ workspaceId }: { workspaceId: string }) {
     meta: { silentError: true },
   });
   const recheck = useMutation({
-    mutationFn: () => api<FfmpegSettings>(`${ENDPOINT}/recheck`, { method: "POST" }),
+    mutationFn: () => recheckFfmpeg(),
     onSuccess: (data) => qc.setQueryData(QUERY_KEY, data),
     onError: (error) => toast.error(errorText(error)),
   });
@@ -157,7 +160,7 @@ function InstallRow({ workspaceId, install, onDone }: {
   const t = useI18n();
   const [jobId, setJobId] = React.useState<string | null>(null);
   const start = useMutation({
-    mutationFn: () => api<{ id: string }>(`${ENDPOINT}/install`, { method: "POST", body: JSON.stringify({ workspace_id: workspaceId }) }),
+    mutationFn: () => installFfmpeg(workspaceId),
     onSuccess: (job) => setJobId(job.id),
     onError: (error) => toast.error(errorText(error)),
   });

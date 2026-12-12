@@ -2,7 +2,7 @@ import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bot } from "lucide-react";
 
-import { api } from "@/api/client";
+import { getAgentSession } from "@/api/client";
 import type { components } from "@/api/generated/schema";
 import { useI18n } from "@/app/preferences";
 
@@ -113,7 +113,7 @@ function AgentOrigin({ sessionId }: { sessionId: string }) {
   const t = useI18n();
   const source = useQuery({
     queryKey: agentKeys.session(sessionId),
-    queryFn: () => api<{ title?: string }>(`/api/agent/sessions/${sessionId}`),
+    queryFn: () => getAgentSession(sessionId),
     staleTime: 60_000,
     retry: false,
   });

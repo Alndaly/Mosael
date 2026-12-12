@@ -71,6 +71,18 @@ export function urlSupport(workspaceId: string, url: string): Promise<{ supporte
   return api(`/api/assets/url-support?${new URLSearchParams({ workspace_id: workspaceId, url })}`);
 }
 
+/** 贴一条图片直链,直接收进素材库。 */
+export type ImageUrlImportBody = {
+  workspace_id: string;
+  project_id?: string | null;
+  url: string;
+  name?: string | null;
+};
+
+export function importImageUrl(body: ImageUrlImportBody): Promise<Asset> {
+  return api<Asset>("/api/assets/import-image-url", { method: "POST", body: JSON.stringify(body) });
+}
+
 /** Download selected remote entries into the asset library as one background job. */
 export function importFromUrl(body: {
   workspace_id: string;

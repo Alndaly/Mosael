@@ -96,7 +96,7 @@ import {
   uniqueBoardName,
 } from "@/features/boards/boardTransfer";
 import { sequencesFilledFrom } from "@/features/boards/useBoardSequenceLinks";
-import { sequenceCellKey } from "@/features/editor/sequenceCache";
+import { sequenceAllKey, sequenceCellKey } from "@/features/editor/sequenceCache";
 import { createWriteQueue, sameContent } from "@/lib/optimisticWrites";
 import { importEach, importFailureText } from "@/lib/importEach";
 import { assetKeys, boardKeys } from "@/api/queryKeys";
@@ -851,7 +851,7 @@ function BoardDetail({
       for (const sequenceId of sequencesFilledFrom(base, fresh.canvas)) {
         // 这一格的时间线被服务端接过素材;剪辑页的工程列表读的是同一份事实,一起失效。
         void queryClient.invalidateQueries({ queryKey: sequenceCellKey(sequenceId) });
-        void queryClient.invalidateQueries({ queryKey: ["sequences"] });
+        void queryClient.invalidateQueries({ queryKey: sequenceAllKey() });
       }
       api?.adopt(merged, { base, fresh: fresh.canvas });
       announceOffscreen(base, merged, fresh.canvas);

@@ -6,7 +6,7 @@
  */
 
 import { listPluginPackages, getWorkflowLibrary } from "@/api/client";
-import { adoptAgentSession } from "@/features/agent/currentAgentSession";
+import { adoptAgentSession } from "@/features/agent/sessionSelection";
 import { comfyParts, homeOf, type AgentPlace } from "@/features/agent/places";
 import type { SessionHome } from "@/features/agent/homeLabel";
 import { openWorkbench, workbenchAvailable } from "@/features/plugins/workbench/workbenchSession";

@@ -12,6 +12,9 @@ import type { Sequence } from "@/api/domains/editor";
  * 所有返回 `Sequence` 的 mutation 都走 `writeSequence`:列表在缓存里就更新它,画板格在缓存里
  * 就更新它。没在缓存里的不凭空创建 —— 那会把「本来不读这条」的页面也拖进来。
  */
+/** 整族。删掉一条、或只回 job 的 mutation 用它一次性作废列表与画板格。 */
+export const sequenceAllKey = () => ["sequences"] as const;
+
 export const sequenceListKey = (projectId: string) => ["sequences", projectId] as const;
 
 export const sequenceCellKey = (sequenceId: string) => ["sequences", "board-cell", sequenceId] as const;

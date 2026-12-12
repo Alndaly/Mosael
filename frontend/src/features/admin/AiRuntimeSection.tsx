@@ -2,15 +2,13 @@ import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { api } from "@/api/client";
-import type { components } from "@/api/generated/schema";
+import { getAiRuntimeConfig, setAiMaxRetries, type AiRuntimeConfig } from "@/api/client";
 import { errorText } from "@/api/errorMessage";
 import { useI18n } from "@/app/preferences";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ADMIN_CARD, AdminRow, AdminSection } from "./adminLayout";
 
-type AiRuntimeConfig = components["schemas"]["AiRuntimeConfigOut"];
 
 const clampRetries = (n: number): number => Math.max(0, Math.min(10, Math.floor(Number.isFinite(n) ? n : 3)));
 
@@ -25,7 +23,7 @@ export function AiRuntimeSection() {
   const qc = useQueryClient();
   const config = useQuery({
     queryKey: ["ai-runtime"],
-    queryFn: () => api<AiRuntimeConfig>("/api/settings/ai-runtime"),
+    queryFn: () => getAiRuntimeConfig(),
   });
   const [draft, setDraft] = React.useState<number | null>(null);
   React.useEffect(() => {
@@ -34,7 +32,7 @@ export function AiRuntimeSection() {
 
   const save = useMutation({
     mutationFn: (max_retries: number) =>
-      api<AiRuntimeConfig>("/api/settings/ai-runtime", { method: "PUT", body: JSON.stringify({ max_retries }) }),
+      setAiMaxRetries(max_retries),
     onSuccess: (data) => {
       qc.setQueryData(["ai-runtime"], data);
       setDraft(data.max_retries);

@@ -1,5 +1,6 @@
 import type { Transform } from "@/features/editor/TransformOverlay";
 import type { ClipAppearance, MaskShape } from "@/features/editor/clipAppearance";
+import { fillFit } from "@/features/editor/playback/fillFit";
 
 /**
  * The preview's canvas-drawing step: given already-resolved media + sampled transforms, paint one
@@ -95,18 +96,17 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
     // "blur" paints a full-frame blurred cover backdrop, then the sharp contain-fit picture.
     const freeElement = appearance.mask.shape !== "none" || appearance.shadow.enabled;
     const followsBaseFill = isBase && !freeElement;
-    const contain = followsBaseFill && fillMode !== "cover";
-    if (followsBaseFill && fillMode === "blur") {
-      const bs = Math.max(width / mw, height / mh);
+    const fit = fillFit(followsBaseFill ? fillMode : "cover", { width, height }, { width: mw, height: mh });
+    if (followsBaseFill && fit.backdropScale !== null) {
+      const bs = fit.backdropScale;
       ctx.save();
       //: 设备像素 = 输出像素 × 当前缩放(canvas filter 不看变换矩阵,见上面的常量)。
       ctx.filter = `blur(${BACKGROUND_BLUR_SIGMA * shadowScaleX}px)`;
       ctx.drawImage(img, (width - mw * bs) / 2, (height - mh * bs) / 2, mw * bs, mh * bs);
       ctx.restore();
     }
-    const fit = contain ? Math.min(width / mw, height / mh) : Math.max(width / mw, height / mh);
-    const dw = mw * fit;
-    const dh = mh * fit;
+    const dw = mw * fit.scale;
+    const dh = mh * fit.scale;
 
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, tf.opacity));
@@ -170,8 +170,8 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
       // 直觉上容易写成"取源的中心正方 min(mw,mh)" —— 那是**多取**:1080×1920 的源进
       // 1920×1080 的画幅,正确的是 607.5 而不是 1080,多取 1.78 倍,于是圆里的内容被缩小
       // 同样的倍数(圆本身一样大,里面的东西小了一圈)。同比例的素材两者相等,所以很难看出来。
-      const sourceWidth = drawWidth / fit;
-      const sourceHeight = drawHeight / fit;
+      const sourceWidth = drawWidth / fit.scale;
+      const sourceHeight = drawHeight / fit.scale;
       ctx.drawImage(
         img,
         (mw - sourceWidth) / 2,

@@ -42,9 +42,17 @@
     "paused",
     "context_full"
   ],
+  "turn_result_fields": [
+    "text",
+    "sessionState",
+    "usage",
+    "context",
+    "compaction"
+  ],
   "notes": [
     "backend/app/ai/sidecar/pi_client.py 必须为每个 event 留分支;ready 是启动握手,不进回合事件循环。",
     "请求字段由 test_sidecar_requests_have_readers 继续钉住;payload 形状变化必须同时改两侧测试。",
-    "error 事件的 code 是「这一轮跑起来了、但没说完」的机器可读原因(error_codes):sidecar 的 protocol.ts 与 pi.ts 的 StallCode、后端 pi_client.TURN_CUT_SHORT 必须是同一组 —— 后端靠它把这类失败原样说给人听,而不是误判成供应商配置写错。"
+    "error 事件的 code 是「这一轮跑起来了、但没说完」的机器可读原因(error_codes):sidecar 的 protocol.ts 与 pi.ts 的 StallCode、后端 pi_client.TURN_CUT_SHORT 必须是同一组 —— 后端靠它把这类失败原样说给人听,而不是误判成供应商配置写错。",
+    "终态负载(turn_result_fields):`turn_done` 与 `aborted` 是同一件事的两种结局,必须带同一组字段 —— 这一轮跑过,记忆/用量/水位都要回去。少一个,后端就把记忆回滚到上一次成功,而工具副作用已经落库。"
   ]
 }

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { api, type Project, type ProjectWithStats } from "@/api/client";
+import { createProject, type ProjectWithStats } from "@/api/client";
 import { projectKeys } from "@/api/queryKeys";
 import { useI18n } from "@/app/preferences";
 
@@ -43,13 +43,7 @@ export function useCreateProject(workspaceId: string, onCreated: (projectId: str
   return useMutation({
     mutationFn: (name?: string) => {
       const existing = qc.getQueryData<ProjectWithStats[]>(key) ?? [];
-      return api<Project>("/api/projects", {
-        method: "POST",
-        body: JSON.stringify({
-          workspace_id: workspaceId,
-          name: name?.trim() || nextProjectName(t("projectDefault"), existing),
-        }),
-      });
+      return createProject(workspaceId, name?.trim() || nextProjectName(t("projectDefault"), existing));
     },
     onSuccess: (created) => {
       qc.setQueryData<ProjectWithStats[]>(key, (old) => [

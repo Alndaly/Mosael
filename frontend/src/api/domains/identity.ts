@@ -117,6 +117,33 @@ export function authBootstrap(): Promise<components["schemas"]["BootstrapOut"]> 
   return api<components["schemas"]["BootstrapOut"]>("/api/auth/bootstrap");
 }
 
+/** 用户名 + 密码换一枚令牌。 */
+export function login(username: string, password: string): Promise<AuthOut> {
+  return api<AuthOut>("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
+}
+
+/** 自助注册;空库的第一个账号不需要邀请码,之后要么开放注册、要么凭邀请码。 */
+export function register(body: {
+  username: string;
+  password: string;
+  display_name?: string;
+  invite_code?: string;
+}): Promise<AuthOut> {
+  return api<AuthOut>("/api/auth/register", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function logout(): Promise<void> {
+  return api("/api/auth/logout", { method: "POST" });
+}
+
+/**
+ * 当前登录的人。默认是完整用户;`/me` 对部署管理员还多一个 `is_deployment_admin`,
+ * 需要那一个标记的调用方传自己的类型进来。
+ */
+export function getMe<T = User>(): Promise<T> {
+  return api<T>("/api/auth/me");
+}
+
 export function setOpenRegistration(open: boolean): Promise<{ open: boolean }> {
   return api<{ open: boolean }>("/api/admin/registration", { method: "PUT", body: JSON.stringify({ open }) });
 }

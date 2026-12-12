@@ -5,11 +5,14 @@ import { CornerUpLeft, Eye, FolderInput, FolderPlus, ListChecks, MessageSquarePl
 import { toast } from "sonner";
 
 import {
-  api,
   createSessionGroup,
+  deleteAgentSession,
+  deleteGenerationSession,
   deleteSessionGroup,
   listSessionGroups,
   renameSessionGroup,
+  updateAgentSession,
+  updateGenerationSession,
   type SessionGroup,
   type SessionGroupKind,
 } from "@/api/client";
@@ -80,7 +83,8 @@ export interface ListedSession {
  */
 interface SessionKindSpec {
   sessionsQueryKey: string;
-  path: (id: string) => string;
+  update: (id: string, body: Record<string, unknown>) => Promise<unknown>;
+  remove: (id: string) => Promise<unknown>;
   shareKind: "agent_session" | "generation_session";
   title: MessageKey;
   newSession: MessageKey;
@@ -107,7 +111,8 @@ interface SessionKindSpec {
 const SESSION_KINDS: Record<SessionGroupKind, SessionKindSpec> = {
   agent: {
     sessionsQueryKey: "agent-sessions",
-    path: (id: string) => `/api/agent/sessions/${id}`,
+    update: updateAgentSession,
+    remove: deleteAgentSession,
     shareKind: "agent_session" as const,
     title: "chatSessionsTitle",
     newSession: "chatNewSession",
@@ -123,7 +128,8 @@ const SESSION_KINDS: Record<SessionGroupKind, SessionKindSpec> = {
   },
   generation: {
     sessionsQueryKey: "generation-sessions",
-    path: (id: string) => `/api/generation/sessions/${id}`,
+    update: updateGenerationSession,
+    remove: deleteGenerationSession,
     shareKind: "generation_session" as const,
     title: "generationSessionsTitle",
     newSession: "generationNewSession",
@@ -146,10 +152,7 @@ function manageable(session: ListedSession): boolean {
 
 /** 收进分组;`null` = 移出分组(接口用空串表达"改成没有")。 */
 function moveSessionToGroup(kind: SessionGroupKind, sessionId: string, groupId: string | null): Promise<unknown> {
-  return api(SESSION_KINDS[kind].path(sessionId), {
-    method: "PATCH",
-    body: JSON.stringify({ group_id: groupId ?? "" }),
-  });
+  return SESSION_KINDS[kind].update(sessionId, { group_id: groupId ?? "" });
 }
 
 /**
@@ -307,15 +310,14 @@ export function SessionList<S extends ListedSession>({
   );
 
   const renameSession = useMutation({
-    mutationFn: ({ id, name }: { id: string; name: string }) =>
-      api(spec.path(id), { method: "PATCH", body: JSON.stringify({ title: name }) }),
+    mutationFn: ({ id, name }: { id: string; name: string }) => spec.update(id, { title: name }),
     onSuccess: () => {
       setRenamingSession(null);
       refresh();
     },
   });
   const removeSession = useMutation({
-    mutationFn: (id: string) => api(spec.path(id), { method: "DELETE" }),
+    mutationFn: (id: string) => spec.remove(id),
     onSuccess: (_data, id) => {
       setDeletingSession(null);
       onDeleted([id]);
@@ -330,7 +332,7 @@ export function SessionList<S extends ListedSession>({
       const failures: string[] = [];
       for (const id of ids) {
         try {
-          await api(spec.path(id), { method: "DELETE" });
+          await spec.remove(id);
           removed.push(id);
         } catch (error) {
           failures.push(String((error as Error).message));

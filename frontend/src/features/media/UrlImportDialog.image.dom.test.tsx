@@ -5,6 +5,8 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type * as AssetsModule from "@/api/domains/assets";
+
 /**
  * 「从链接导入」里的图片直链入口。
  *
@@ -38,7 +40,10 @@ vi.mock("@/api/client", async (original) => {
   };
 });
 
-vi.mock("@/features/media/importImageUrl", () => ({ importImageUrl: mocks.importImageUrl }));
+vi.mock("@/api/domains/assets", async (original) => {
+  const actual = await original<typeof AssetsModule>();
+  return { ...actual, importImageUrl: mocks.importImageUrl };
+});
 
 import { UrlImportDialog } from "@/features/media/UrlImportDialog";
 

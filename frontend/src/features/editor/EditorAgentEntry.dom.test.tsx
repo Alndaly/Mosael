@@ -16,6 +16,13 @@ vi.mock("@/api/client", async (importOriginal) => ({
   ...apiMocks,
 }));
 
+//: 领域函数(`listProjectSequences` 之类)在 `@/api/transport` 里绑定 `api`,不经过 `@/api/client`
+//: 那个转发导出 —— 只 mock 后者的话,它们仍会发真请求并撞上 401。
+vi.mock("@/api/transport", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/transport")>()),
+  api: apiMocks.api,
+}));
+
 vi.mock("@/app/preferences", () => ({
   useI18n: () => (key: string) => {
     if (key === "editorAgentContext") {

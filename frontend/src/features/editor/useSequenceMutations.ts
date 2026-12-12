@@ -2,11 +2,12 @@ import React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { assetKeys, transcriptKeys } from "@/api/queryKeys";
-import { sequenceListKey, writeSequence } from "@/features/editor/sequenceCache";
+import { sequenceAllKey, sequenceListKey, writeSequence } from "@/features/editor/sequenceCache";
 import { errorText } from "@/api/errorMessage";
 import {
   addTrack,
   api,
+  createSequence as createSequenceRequest,
   baseRevisionOf,
   cutClipRange,
   cutClipRangesBatch,
@@ -82,7 +83,7 @@ export function useSequenceMutations({
   const qc = useQueryClient();
   //: 返回整条时间线的 mutation 走 writeSequence;拿不到整条(删除、只回 job)的走这里 ——
   //: `sequences` 前缀同时盖住剪辑页的工程列表和画板的时间线格。
-  const refreshSequences = () => qc.invalidateQueries({ queryKey: ["sequences"] });
+  const refreshSequences = () => qc.invalidateQueries({ queryKey: sequenceAllKey() });
   // Drag ops return the updated sequence — write it straight into the cache (no refetch
   // round-trip) so the clip lands at its final spot in the SAME commit the draft clears.
   // Awaiting an invalidate/refetch here instead left a stale-data window: the clip flashed
@@ -146,10 +147,7 @@ export function useSequenceMutations({
 
   const createSequence = useMutation({
     mutationFn: () =>
-      api<Sequence>("/api/sequences", {
-        method: "POST",
-        body: JSON.stringify({ workspace_id: workspaceId, project_id: projectId, name: t("mainSequence") }),
-      }),
+      createSequenceRequest(workspaceId, projectId, t("mainSequence")),
     onSuccess: refreshSequences,
   });
   const insertClipMutation = useMutation({

@@ -23,6 +23,7 @@ import {
 import {
   api,
   importLocalAsset,
+  listProjects,
   type ProjectWithStats,
   type Workspace,
 } from "@/api/client";
@@ -606,8 +607,7 @@ function Studio({
   }, []);
   const projects = useQuery({
     queryKey: projectKeys.list(workspace.id),
-    queryFn: () =>
-      api<ProjectWithStats[]>(`/api/projects?workspace_id=${workspace.id}`),
+    queryFn: () => listProjects(workspace.id),
     staleTime: 0,
     //: 项目列表页需要保持新鲜;选中项目之后不再轮询(剪辑页有自己的查询)。
     refetchInterval: view === "projects" ? 5_000 : false,

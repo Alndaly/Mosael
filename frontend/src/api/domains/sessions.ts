@@ -135,3 +135,17 @@ export const listAgentUsageEvents = <T>(sessionId: string) =>
 
 export const agentManifest = <T>() => api<T>("/api/agent/manifest");
 export const listAgentTools = <T>() => api<T[]>("/api/agent/tools");
+
+// ---- 跨会话记忆 ----
+//
+// 记忆会静默影响此后每一次对话,用户看得见、改得动的那一页读的也是这一份。
+
+export type AgentMemory = components["schemas"]["AgentMemoryOut"];
+export const listAgentMemories = (workspaceId: string) =>
+  api<AgentMemory[]>(`/api/agent/memories?workspace_id=${encodeURIComponent(workspaceId)}`);
+export const createAgentMemory = (body: { workspace_id: string; content: string; source: string }) =>
+  api<AgentMemory>("/api/agent/memories", { method: "POST", body: JSON.stringify(body) });
+export const updateAgentMemory = (memoryId: string, content: string) =>
+  api<AgentMemory>(`/api/agent/memories/${memoryId}`, { method: "PATCH", body: JSON.stringify({ content }) });
+export const deleteAgentMemory = (memoryId: string) =>
+  api(`/api/agent/memories/${memoryId}`, { method: "DELETE" });

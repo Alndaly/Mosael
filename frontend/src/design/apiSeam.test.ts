@@ -17,10 +17,10 @@ import { blankComments } from "@/design/jsxSource";
 export const RATCHET = true;
 
 const SRC = join(import.meta.dirname, "..");
-//: 存量。**只减不增** —— 迁完一块就把这个数字改小。
-const BASELINE = 56;
-//: 界面代码里(注释不算)以 `/api/` 开头的字面量,不论交给谁。存量,**只减不增**。
-const LITERAL_BASELINE = 56;
+//: 存量已清零:**新代码一律走 `api/domains/*`**。
+const BASELINE = 0;
+//: 界面代码里(注释不算)以 `/api/` 开头的字面量,不论交给谁。**只减不增**,现在是零。
+const LITERAL_BASELINE = 0;
 
 function sources(dir: string): string[] {
   const out: string[] = [];

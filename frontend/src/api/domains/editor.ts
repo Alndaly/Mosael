@@ -127,6 +127,18 @@ export function duplicateClips(
   return edit(sequence, "/clips/duplicate", { method: "POST", body: JSON.stringify(body) });
 }
 
+/** 一个项目里的几条时间线(剪辑页左侧列表)。 */
+export function listProjectSequences(projectId: string): Promise<Sequence[]> {
+  return api<Sequence[]>(`/api/projects/${projectId}/sequences`);
+}
+
+export function createSequence(workspaceId: string, projectId: string, name: string): Promise<Sequence> {
+  return api<Sequence>("/api/sequences", {
+    method: "POST",
+    body: JSON.stringify({ workspace_id: workspaceId, project_id: projectId, name }),
+  });
+}
+
 export function getSequence(sequenceId: string): Promise<Sequence> {
   return api<Sequence>(`/api/sequences/${sequenceId}`);
 }

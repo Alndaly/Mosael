@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
-import { api, listMembers, type Workspace } from "@/api/client";
+import { getAutopilotRules, listMembers, setAutopilotRules, type Workspace } from "@/api/client";
 import { useI18n } from "@/app/preferences";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -62,7 +62,7 @@ export function AutopilotRulesSection({ workspace }: { workspace: Workspace }) {
   const qc = useQueryClient();
   const query = useQuery({
     queryKey: ["autopilot-rules", workspace.id],
-    queryFn: () => api<{ rules: Rules }>(`/api/workspaces/${workspace.id}/autopilot-rules`),
+    queryFn: () => getAutopilotRules<Rules>(workspace.id),
   });
   // 改准则要 admin(后端 ensure_workspace_role)。**没权限就别给可编辑的控件** —— 让人填完一整页
   // 再用一个 403 告诉他不行,是把"看得见但做不到"当成了提示。
@@ -84,10 +84,7 @@ export function AutopilotRulesSection({ workspace }: { workspace: Workspace }) {
 
   const save = useMutation({
     mutationFn: (rules: Rules) =>
-      api<{ rules: Rules }>(`/api/workspaces/${workspace.id}/autopilot-rules`, {
-        method: "PUT",
-        body: JSON.stringify({ rules }),
-      }),
+      setAutopilotRules<Rules>(workspace.id, rules),
     onSuccess: (data, sent) => {
       //: 存的时候还在改的话,手上那份比刚存下的新 —— 不拿回执盖掉。
       adopt(data.rules, sent);

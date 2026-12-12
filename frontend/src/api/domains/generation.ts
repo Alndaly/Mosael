@@ -72,9 +72,44 @@ export function createPodcast(body: PodcastCreate): Promise<GenerationCreateResp
   return api<GenerationCreateResponse>("/api/generation/podcast", { method: "POST", body: JSON.stringify(body) });
 }
 
-/**
- * 生成记录,按时间正序。`sessionId`:只要那条创作会话里的(创作页一页页取;对话里的回执按它找回自己那条记录,
- * 看后端说没说 `retrievable`)。
+export type GenerationSession = components["schemas"]["GenerationSessionOut"];
+
+/** 一个工作区里的创作会话;`kind` 不给就是全部(服务端筛,列表有条数上限)。 */
+export function listGenerationSessions(workspaceId: string, kind?: string): Promise<GenerationSession[]> {
+  const query = new URLSearchParams({ workspace_id: workspaceId });
+  if (kind) query.set("kind", kind);
+  return api<GenerationSession[]>(`/api/generation/sessions?${query.toString()}`);
+}
+
+export function createGenerationSession(body: Record<string, unknown>): Promise<GenerationSession> {
+  return api<GenerationSession>("/api/generation/sessions", { method: "POST", body: JSON.stringify(body) });
+}
+
+/** 改会话记着的引擎(连接 · 模型 · 种类)。 */
+export function updateGenerationSession(sessionId: string, body: Record<string, unknown>): Promise<GenerationSession> {
+  return api<GenerationSession>(`/api/generation/sessions/${sessionId}`, { method: "PATCH", body: JSON.stringify(body) });
+}
+
+export function deleteGenerationSession(sessionId: string): Promise<unknown> {
+  return api(`/api/generation/sessions/${sessionId}`, { method: "DELETE" });
+}
+
+/** 提交一次生成。请求体由创作页按模型能力拼,后端原样留档在记录里(GenerationJobOut.request)。 */
+export function createGenerationJob(body: Record<string, unknown>): Promise<GenerationCreateResponse> {
+  return api<GenerationCreateResponse>("/api/generation/jobs", { method: "POST", body: JSON.stringify(body) });
+}
+
+export type CapabilityProfileSchema = components["schemas"]["CapabilityProfileSchemaOut"];
+
+/** 自定义参数组的语义化结构(字段键 / 形状 / 分组),表单按它长控件。 */
+export function getCapabilityProfileSchema(kind: string): Promise<CapabilityProfileSchema> {
+  return api<CapabilityProfileSchema>(
+    `/api/generation/capability-profile-schema?${new URLSearchParams({ kind })}`,
+  );
+}
+
+/** 生成记录,按时间正序。`sessionId`:只要那条创作会话里的(创作页一页页取;对话里的回执按它找回自己那条记录,
+ *  看后端说没说 `retrievable`)。
  */
 export function listGenerationJobs(
   workspaceId: string,

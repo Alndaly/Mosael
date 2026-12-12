@@ -56,6 +56,9 @@ export const getNoteSourceMessage = (workspaceId: string, messageId: string) =>
   api<{ content: string }>(`/api/notes/sources/message/${messageId}?workspace_id=${encodeURIComponent(workspaceId)}`);
 
 export type NoteReference = components["schemas"]["NoteReferenceOut"];
+/** 引用胶囊点下去时问一句「它还在不在」。只认 id:引用可能是从别的会话带过来的,手里没有工作区。 */
+export const probeNote = (noteId: string) => api<unknown>(`/api/notes/${noteId}`);
+
 export const getNoteReference = (workspaceId: string, id: string, revision?: number) =>
   api<NoteReference>(`/api/notes/${encodeURIComponent(id)}/reference?${new URLSearchParams({workspace_id: workspaceId, ...(revision ? {revision: String(revision)} : {})})}`);
 export const noteReferenceQuery = (workspaceId: string, id: string, revision?: number) => ({

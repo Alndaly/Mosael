@@ -1,7 +1,9 @@
 import { toast } from "sonner";
 
-import type { Asset } from "@/api/client";
-import { api } from "@/api/transport";
+import { getAsset, type Asset } from "@/api/domains/assets";
+import { probeBoard } from "@/api/domains/boards";
+import { probeNote } from "@/api/domains/notes";
+import { getWorkflow } from "@/api/domains/workflows";
 import { useI18n } from "@/app/preferences";
 import { assetPreviewItem } from "@/components/app/asset-preview";
 import { useImagePreview } from "@/components/app/image-preview";
@@ -21,16 +23,19 @@ import type { AgentReference, ReferenceKind } from "@/features/agent/references"
  * 对应的事件了 —— 这里此前绕过它直接写 hash,才把自己关在了"只有跨页才灵"的一半里。
  * 笔记不需要事件:NotesView 自己听着 hashchange。
  */
-const ROUTES: Record<ReferenceKind, { probe: (id: string) => string; href?: (id: string) => string; event?: string }> = {
-  asset: { probe: (id) => `/api/assets/${id}` },
-  note: { probe: (id) => `/api/notes/${id}`, href: (id) => noteHref(id) },
+const ROUTES: Record<
+  ReferenceKind,
+  { probe: (id: string) => Promise<unknown>; href?: (id: string) => string; event?: string }
+> = {
+  asset: { probe: (id) => getAsset(id) },
+  note: { probe: (id) => probeNote(id), href: (id) => noteHref(id) },
   board: {
-    probe: (id) => `/api/boards/${id}`,
+    probe: (id) => probeBoard(id),
     href: boardHref,
     event: OPEN_BOARD_EVENT,
   },
   workflow: {
-    probe: (id) => `/api/workflows/${id}`,
+    probe: (id) => getWorkflow(id),
     href: (id) => `#/workflows?workflow=${encodeURIComponent(id)}`,
     event: "mosael:open-workflow",
   },
@@ -66,7 +71,7 @@ export function useReferencePreview() {
   const open = async (reference: AgentReference, options: { passage?: { text: string; start: number } } = {}) => {
     const route = ROUTES[reference.kind];
     if (!route) return;
-    const found = await api<Asset | unknown>(route.probe(reference.id)).catch(() => null);
+    const found = await route.probe(reference.id).catch(() => null);
     if (!found) {
       toast.error(t("agentRefGone").replace("{name}", reference.name), {
         description: t("agentRefGoneHint"),

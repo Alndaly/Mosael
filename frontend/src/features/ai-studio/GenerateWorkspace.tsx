@@ -31,6 +31,8 @@ import { toast } from "sonner";
 import {
   api,
   assetFileUrl,
+  createGenerationJob,
+  createGenerationSession,
   createPodcast,
   createSpeech,
   assetPreviewUrl,
@@ -39,17 +41,20 @@ import {
   entityReceipt,
   entityKeys,
   getEntity,
+  listGenerationJobs,
+  listGenerationSessions,
   listJobs,
   optimizeImagePrompt,
   repeatGeneration,
   retrieveGeneration,
+  updateGenerationSession,
   type Asset,
   type EntityFocus,
   type EntitySummary,
   type ShotAngle,
-  type GenerationCreateResponse,
   type GenerationJob,
   type GenerationOption,
+  type GenerationSession,
   type JobSummary,
   type Workspace,
 } from "@/api/client";
@@ -220,8 +225,6 @@ import {
 import { cn } from "@/lib/utils";
 import { InlineMarkdown } from "@/components/markdown/InlineMarkdown";
 
-type GenerationSession = components["schemas"]["GenerationSessionOut"];
-
 /** 一条会话一次取多少条记录(往上翻再多要这么多,ADR 0052)。 */
 const RECORD_PAGE = 40;
 
@@ -388,10 +391,7 @@ export function GenerateWorkspace({
     //: 键以 ["generation-sessions", 工作区] 开头:会话列表、共享菜单按这个前缀失效,两页一起刷。
     queryKey: ["generation-sessions", workspace.id, filter],
     //: 在服务端筛,不在界面上筛:列表有条数上限,界面筛的话一种会话能把另一种挤出去。
-    queryFn: () =>
-      api<GenerationSession[]>(
-        `/api/generation/sessions?workspace_id=${workspace.id}${filter === "all" ? "" : `&kind=${filter}`}`,
-      ),
+    queryFn: () => listGenerationSessions(workspace.id, filter === "all" ? undefined : filter),
   });
   //: 别处要求打开某一条创作会话(任务中心「前往」、资产详情「在哪里用过」、mosael:// 深链):筛选回到「全部」
   //: (那一条是什么种类这边不知道),开着它。
@@ -451,9 +451,7 @@ export function GenerateWorkspace({
     //: 同一条会话多要一页时照旧摆着这一页,不闪回占位;换了会话不拿上一条的顶着
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === activeSession?.id ? previous : undefined),
     queryFn: () =>
-      api<GenerationJob[]>(
-        `/api/generation/jobs?workspace_id=${workspace.id}&session_id=${activeSession!.id}&limit=${recordLimit + 1}`,
-      ),
+      listGenerationJobs(workspace.id, { sessionId: activeSession!.id, limit: recordLimit + 1 }),
     refetchInterval: (query) => {
       const activeJobIds = new Set(
         (jobs.data ?? []).filter((job) => job.status === "queued" || job.status === "running").map((job) => job.id),
@@ -869,17 +867,12 @@ export function GenerateWorkspace({
           payload.provider_profile_id = selectedModel.provider_profile_id;
           payload.model = selectedModel.model;
         }
-        const created = await api<GenerationSession>("/api/generation/sessions", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
+        const created = await createGenerationSession(payload);
         targetSessionId = created.id;
         setSessionId(created.id);
         window.localStorage.setItem(sessionKey, created.id);
       }
-      await api<GenerationCreateResponse>("/api/generation/jobs", {
-        method: "POST",
-        body: JSON.stringify({
+      await createGenerationJob({
           workspace_id: workspace.id,
           session_id: targetSessionId,
           project_id: null,
@@ -909,8 +902,7 @@ export function GenerateWorkspace({
           entity_ids: mentionedEntities.map((one) => one.id),
           entity_focus: focusForRequest(mentionedEntities, entityFocus),
           pose: { shot_angle: poseMentionsAsReference ? null : poseAngle, as_reference: poseMentionsAsReference },
-          digital_human_consent: needsDigitalHumanConsent && digitalHumanConsent,
-        }),
+        digital_human_consent: needsDigitalHumanConsent && digitalHumanConsent,
       });
       return targetSessionId;
     },
@@ -1014,10 +1006,7 @@ export function GenerateWorkspace({
       model: string;
       kind: string;
     }) =>
-      api<GenerationSession>(`/api/generation/sessions/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ provider_profile_id, model, kind }),
-      }),
+      updateGenerationSession(id, { provider_profile_id, model, kind }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["generation-sessions", workspace.id] });
     },

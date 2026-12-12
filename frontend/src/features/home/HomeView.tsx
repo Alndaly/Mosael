@@ -14,7 +14,15 @@ import {
   X,
 } from "lucide-react";
 
-import { api, assetThumbnailUrl, deleteProject, renameProject, type Project, type ProjectWithStats, type Workspace } from "@/api/client";
+import {
+  assetThumbnailUrl,
+  deleteProject,
+  getDailyPoem,
+  renameProject,
+  type Project,
+  type ProjectWithStats,
+  type Workspace,
+} from "@/api/client";
 import { projectKeys } from "@/api/queryKeys";
 import { useI18n, usePreferences } from "@/app/preferences";
 import { STUDIO_PAGE, CollectionTabs } from "@/components/layout/StudioPage";
@@ -92,7 +100,7 @@ export function HomeView({
     setPoemSpins((n) => n + 1);
     setPoemLoading(true);
     try {
-      const remote = await api<{ text: string; author: string; source: string; dynasty: string }>("/api/home/poem");
+      const remote = await getDailyPoem();
       if (remote?.text) {
         setPoem({ text: remote.text, author: remote.author || remote.dynasty, source: remote.source });
         return;

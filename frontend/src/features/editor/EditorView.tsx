@@ -9,6 +9,7 @@ import { useRecorder } from "@/features/media/recordingContext";
 
 import {
   api,
+  listProjectSequences,
   getAsset,
   getJob,
   importStockMedia,
@@ -131,7 +132,7 @@ function Editor({ workspace, project }: { workspace: Workspace; project: Project
 
   const sequences = useQuery({
     queryKey: sequenceListKey(project.id),
-    queryFn: () => api<Sequence[]>(`/api/projects/${project.id}/sequences`),
+    queryFn: () => listProjectSequences(project.id),
   });
   //: 链接里点名的那条时间线(画板上时间线格的「在剪辑里打开」,ADR 0030:一张画板的几格时间线在同一个项目里)。
   //: **跟 hashchange 走**,不是只在挂载时读一次:人已经开着剪辑页时点另一格时间线,只改 hash

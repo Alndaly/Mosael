@@ -26,6 +26,7 @@ import { SteerLedger } from "./steerQueue.js";
 import { refreshCredential, runCompaction, runGatewayCompletion, runPiTurn } from "./pi.js";
 import { buildAllTools } from "./tools.js";
 import { describeError } from "./errors";
+import { turnPayload } from "./frames.js";
 
 /**
  * Turns currently running, so a later frame can reach into one.
@@ -114,7 +115,7 @@ async function handleRunTurn(msg: Extract<Request, { type: "run_turn" }>): Promi
         },
       },
     );
-    if (result.aborted) send({ type: "aborted", turnId });
+    if (result.aborted) send({ type: "aborted", turnId, ...turnPayload(result) });
     // 失败就是失败。尤其 stopReason=length 只挤出「我」这类碎片时，不能把非空当作成功。
     else if (result.errorMessage) {
       // 带上 sessionState:这一轮**跑过**,只是结果是错的。丢掉它等于让后端把记忆回滚到
@@ -130,15 +131,7 @@ async function handleRunTurn(msg: Extract<Request, { type: "run_turn" }>): Promi
       });
       return;
     }
-    send({
-      type: "turn_done",
-      turnId,
-      text: result.text,
-      sessionState: result.sessionState,
-      usage: result.usage,
-      context: result.context,
-      compaction: result.compaction ?? null,
-    });
+    send({ type: "turn_done", turnId, ...turnPayload(result) });
     return;
   }
   // 无 provider:退回 echo(便于纯传输测试)

@@ -198,6 +198,29 @@ export type Request =
   | AuthCancelRequest;
 
 
+/** 一次压缩的落点。压缩必须被看见 —— 静默它,用户就不知道早期消息已经不在上下文里了。 */
+export interface CompactionInfo {
+  droppedMessages: number;
+  tokensBefore: number;
+  tokensAfter: number;
+  summary: string;
+}
+
+/**
+ * 一轮结束时要交回去的东西。
+ *
+ * `turn_done` / `aborted` 说的是同一件事的两种结局:这一轮**跑过**。模型说过的话、动过的工具、
+ * 花掉的额度、水位都要跟着结果回去 —— 只报结局不报负载,后端会把记忆回滚到上一次成功,
+ * 而工具调用的副作用已经落库了,下一轮模型会以为自己没做过、再做一遍(见 stopped.ts)。
+ */
+export interface TurnPayload {
+  text: string;
+  sessionState: unknown;
+  usage?: Record<string, unknown>;
+  context?: { tokens: number; window: number };
+  compaction?: CompactionInfo | null;
+}
+
 /** Sidecar -> backend events. */
 export type Event =
   | { type: "ready" }
@@ -225,21 +248,12 @@ export type Event =
       parentCallId: string;
       archive: { task: string; steps: number; error: string | null; trace: unknown[] };
     }
-  | {
-      type: "turn_done";
-      turnId: string;
-      text: string;
-      sessionState: unknown;
-      usage?: Record<string, unknown>;
-      /** 本轮结束时的上下文水位。窗口按当前模型给 —— 换模型上限就变。 */
-      context?: { tokens: number; window: number };
-      /** 本轮开始前发生的压缩;没发生则不带。前端据此在对话流里插一条标记 ——
-       *  压缩必须被看见,否则用户不知道早期消息已经不在上下文里了。 */
-      compaction?: { droppedMessages: number; tokensBefore: number; tokensAfter: number; summary: string } | null;
-    }
+  | ({ type: "turn_done"; turnId: string } & TurnPayload)
   | { type: "queued"; turnId: string; requestId: string; mode: "steer" | "follow_up"; pending: boolean }
   | { type: "steer_applied"; turnId: string; steerId: string }
-  | { type: "aborted"; turnId: string }
+  //: 用户按下了停止。**带和 turn_done 同一份负载**:这一轮跑过,停之前说出来的那段、做到哪一步、
+  //: 花掉多少都要交回去。只回一个 turnId 等于让后端把记忆回滚到上一次成功。
+  | ({ type: "aborted"; turnId: string } & TurnPayload)
   //: 这一轮开始 / 结束等人(批确认卡、答选择卡)。后端在等人的那段时间停掉整轮时限的表:人慢慢看卡不该把这一轮判成超时。
   //: 几张卡同时等时成对发,后端按计数停表。
   | { type: "awaiting_user"; turnId: string; waiting: boolean }
@@ -253,7 +267,7 @@ export type Event =
       turnId: string;
       sessionState: unknown;
       context?: { tokens: number; window: number };
-      compaction?: { droppedMessages: number; tokensBefore: number; tokensAfter: number; summary: string } | null;
+      compaction?: CompactionInfo | null;
       /** 摘要这次模型调用的真实用量；轮前压缩则并入 turn_done.usage。 */
       usage?: Record<string, unknown>;
     }

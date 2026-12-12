@@ -102,3 +102,24 @@ export function renameProject(projectId: string, name: string): Promise<Project>
 export function deleteProject(projectId: string): Promise<unknown> {
   return api(`/api/projects/${projectId}`, { method: "DELETE" });
 }
+
+/** 工作区里的项目,带素材数 / 时间线数 / 总时长 —— 项目列表页直接摆这些统计。 */
+export function listProjects(workspaceId: string): Promise<ProjectWithStats[]> {
+  return api<ProjectWithStats[]>(`/api/projects?workspace_id=${encodeURIComponent(workspaceId)}`);
+}
+
+export function createProject(workspaceId: string, name: string): Promise<Project> {
+  return api<Project>("/api/projects", { method: "POST", body: JSON.stringify({ workspace_id: workspaceId, name }) });
+}
+
+/** 自动放行的准则。响应体是裸 dict(见后端 routes),草稿的形状由界面自己的类型定。 */
+export function getAutopilotRules<T = Record<string, unknown>>(workspaceId: string): Promise<{ rules: T }> {
+  return api<{ rules: T }>(`/api/workspaces/${workspaceId}/autopilot-rules`);
+}
+
+export function setAutopilotRules<T = Record<string, unknown>>(workspaceId: string, rules: T): Promise<{ rules: T }> {
+  return api<{ rules: T }>(`/api/workspaces/${workspaceId}/autopilot-rules`, {
+    method: "PUT",
+    body: JSON.stringify({ rules }),
+  });
+}

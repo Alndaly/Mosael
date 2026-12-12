@@ -3,8 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   ApiOfflineError,
-  api,
+  authBootstrap,
   getAuthToken,
+  getMe,
+  login,
+  logout,
+  register,
   setAuthToken,
   setUnauthorizedHandler,
   updateMe,
@@ -54,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // those entries go stale.
     qc.clear();
     try {
-      const bootstrap = await api<{ has_users: boolean; open_registration: boolean }>("/api/auth/bootstrap");
+      const bootstrap = await authBootstrap();
       setHasUsers(bootstrap.has_users);
       setOpenRegistration(bootstrap.open_registration);
     } catch {
@@ -86,7 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       try {
-        const me = await api<User>("/api/auth/me");
+        const me = await getMe();
         setUser(me);
         setStatus("authenticated");
       } catch (error) {
@@ -132,19 +136,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     hasUsers,
     openRegistration,
     login: async (username, password) => {
-      applyAuth(await api<AuthOut>("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }));
+      applyAuth(await login(username, password));
     },
     register: async (username, password, displayName, inviteCode) => {
       applyAuth(
-        await api<AuthOut>("/api/auth/register", {
-          method: "POST",
-          body: JSON.stringify({
-            username,
-            password,
-            display_name: displayName || username,
-            // 空库的第一个账号不需要码;之后这个部署要么开放注册,要么得有人给他一个。
-            invite_code: inviteCode ?? "",
-          }),
+        await register({
+          username,
+          password,
+          display_name: displayName || username,
+          // 空库的第一个账号不需要码;之后这个部署要么开放注册,要么得有人给他一个。
+          invite_code: inviteCode ?? "",
         }),
       );
     },
@@ -154,7 +155,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     updateAvatar,
     logout: async () => {
       try {
-        await api("/api/auth/logout", { method: "POST" });
+        await logout();
       } catch {
         // Local session cleanup happens regardless.
       }
@@ -196,7 +197,7 @@ export function useIsDeploymentAdmin(): boolean {
 export function useDeploymentAdmin(): boolean | undefined {
   const me = useQuery({
     queryKey: ["auth-me"],
-    queryFn: () => api<{ is_deployment_admin: boolean }>("/api/auth/me"),
+    queryFn: () => getMe<{ is_deployment_admin: boolean }>(),
   });
   return me.data?.is_deployment_admin;
 }
