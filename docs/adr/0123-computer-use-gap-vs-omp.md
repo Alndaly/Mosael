@@ -1,6 +1,6 @@
 # 0123 — Computer Use 实用性差距(对照 omp):诊断与改造方案
 
-- 状态：**部分采纳** — 2026-12-07 提出；同日维护者拍板问题 1、3「按建议来」，问题 2（授权粒度）、4（后台投递）待定（见文末）
+- 状态：**已采纳** — 2026-12-07 提出；同日维护者拍板问题 1、3「按建议来」；2026-12-12 拍板问题 2（按 App、按任务授权）、问题 4（后台投递放 P3），见文末
 - 日期：2026-12-07
 - 相关：[ADR 0075](0075-computer-use.md)（三层边界与安全模型）、[ADR 0081](0081-desktop-driver-and-model-driven-web.md)（DesktopDriver 端口、L3 自研）、
   [ADR 0112](0112-agent-tools-on-demand.md) / [ADR 0119](0119-capability-catalog-and-progressive-disclosure.md)（按需工具、能力目录）
@@ -185,7 +185,43 @@ ADR 0081 已经立了 `DesktopDriver` 端口（observe / act / verify / capabili
 - **问题 1 工具面**：按建议，收成 `computer_observe` / `computer_act` / `computer_apps` 三个、常驻主表，旧的整套删掉。
 - **问题 3 看不见图的模型**：按建议，OCR 文字框作为正式感知通道，并在开工前告诉模型这一轮看不看得见图。
   同时修掉「看得见却被当成看不见」的识别缺口（上一节）。
-- 问题 2、4 仍待定。
+
+## 已拍板（2026-12-12）
+
+- **问题 2 授权**：同意「按 App、按任务授权一次，有后果的动作逐次确认」，修订 ADR 0075 决定 3。落地方式见下文「P1 + P2 的落地设计」。
+- **问题 4 后台投递**：放在 P3，先把工具面（P1）和授权（P2）做稳。
+- 同日的上位决定见 [ADR 0125](0125-agent-coding-and-external-hosts.md)（编码与外部宿主）。
+
+## P1 + P2 的落地设计（2026-12-12）
+
+P1 与 P2 一起做：授权就挂在 `computer_act` 这一个工具上，分两次改等于把卡写两遍。
+
+**工具面（三个，常驻主表）**
+
+| 工具 | 效果 | 做什么 |
+| --- | --- | --- |
+| `computer_apps()` | reads | 列出有可见窗口的应用（含 Mosael 自己）：应用名、pid、窗口（id、标题、大小）、是否受保护 |
+| `computer_observe(target, include)` | reads | 拍一帧：截图 + 控件树（一行一个节点，`e<N>` 引用，框换算成这一帧的像素）+ OCR 文字框，三者同坐标、同一个 `frame_id` |
+| `computer_act(target, frame_id, steps, consequential)` | confirms | 在这一帧上按顺序做最多 12 步，失败即停，做完自动再拍一帧 |
+
+- `target`：`"mosael"`、`{"app": "<应用名>"}` 或 `{"window_id": <id>}`，由驱动解析；L1（Mosael 自己）与 L3（别的应用）同一个形状。
+- 步骤：`click`（`x,y` / `ref` / `text` 三选一，`text` 必须恰好命中这一帧 OCR 的一行）、`type`、`press`、`scroll`、`drag`、`hover`、
+  `wait`（毫秒或等到某段文字）、`verify`、`open`（启动或切到这个应用，可带文件或网址）、`clipboard_read`、`clipboard_write`。
+- 和 ADR 草案的一处偏离：「打开应用」不在 `computer_apps` 里，而是 `computer_act` 的 `open` 步骤 —— 启动应用也是对那个应用动手，
+  应该过同一道授权；`computer_apps` 因此是纯读。
+- 合成一帧的事放在 Electron 的驱动里（`DesktopDriverMac.frame` / `OwnWindowDriver.frame`），执行步骤也在驱动里（`act`）；
+  后端只做校验、开卡、缩放与回填。宿主桥只剩 `computer:apps`、`computer:observe`、`computer:act` 三条动作通道（外加急停、收尾、状态）。
+- 旧的 26 个 `computer_*` / `computer_desktop_*` 工具、它们的确认卡和 23 条桥通道整套删除，不留别名；`computer_` 从按需前缀里拿掉。
+
+**授权（P2）**
+
+- `computer_act` 的卡写清：操作哪个应用、这一次要做的每一步。卡上一个开关「这件事做完之前，允许继续操作『<应用>』」（缺省开）。
+- 判定（`autopilot.decide`）新增一条「应用授权」：同一会话、同一 `turn_id` 里，已经有一张由人批准、开关打开、同一应用的 `computer_act` 卡，
+  这一次就直接执行，留痕 `decision_mode = "app-grant"`。**授权凭据就是那张卡本身** —— 不加表、不加列，查得到也审得到；
+  换一轮（用户发了下一句）就重新问。
+- 有后果的动作（发送、提交、付款、删除、发布）由模型在调用上标 `consequential: true`，这类调用**永远开卡**，不吃应用授权；
+  卡上点名是哪一步。提示词和技能 `computer-use` 写明这条规矩。
+- 受保护应用（钥匙串、系统设置、密码管理器等，`PROTECTED_OWNERS`）照旧直接拒绝；红边、胶囊、急停原样保留。
 
 ## 待维护者拍板（原文）
 

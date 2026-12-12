@@ -1,0 +1,132 @@
+# ADR 0125: 智能体会写代码，也能被别的宿主调用
+
+## Status
+
+Accepted — 2026-12-12。维护者拍板四件事：
+
+1. 「编码」和「被外部宿主调用」正式是 Mosael 智能体的一部分能力;
+2. 宿主命令**按命令前缀**授权，不按目录;
+3. 外部宿主调用时，确认卡**可以由宿主代为确认**(MCP elicitation,见决定 3);
+4. Computer Use 按 App、按任务授权一次;后台投递放在 ADR 0123 的 P3(见该 ADR 文末)。
+
+修订 ADR 0007(权限模式多一档 `plan`)、ADR 0106(信任目录里的命令授权)。
+依据：`.claude/reviews/2026-12-12/AGENT_GAPS.md`(对 omp 差距分析的逐条核实，不进公开仓库)。
+
+## Context
+
+核实后的现状：
+
+- **编码的零件大半在**:信任目录里的 `host_list_dir` / `host_read_file`(带偏移)/ `host_search_files`(按文件名)
+  免卡;`host_write_file` / `host_move_file` 免卡(`gate:trusted-paths`);`host_run_command` 走 `external` 卡，
+  白名单里有 `python`、`node`、`npx`、`git` —— **白名单不是安全边界，卡才是**。缺的是:按内容搜索、局部修改、
+  不用每条命令都点卡的授权方式、超过 120 秒的命令、「先想清楚再动手」的闸。系统提示词还写着「不要执行 shell 命令」,
+  和工具表自相矛盾。
+- **出口的零件也在**:工具登记处 `domain/agent/tools/catalog` 给每个工具记了名字、说明、JSON Schema、
+  `effect` / `permission` / `cost` / `authorized_by`;所有批准收口在 `confirmations.authorize_and_approve`;
+  会话、发消息、SSE、批卡都是 Bearer 令牌就能调的 HTTP 接口(Chrome 扩展、iOS 远程就是这么接的)。
+  缺的是：一种代表「第三方应用」的令牌、一条「哪些工具能对外」的声明、MCP 服务端、命令行。
+- MCP 服务端 7 月就有过，2026-09-29(`337a4d0ad`)因为「进程内调用不需要经 HTTP 回连」拿掉了 ——
+  那是实现层的取舍，不是产品上不要出口。这次不是把旧文件找回来，而是在登记处上长一个新的适配层。
+
+## Decision
+
+### 1. 一个新主语：应用令牌(`AuthSession.kind = "app"`)
+
+- 新表 `agent_apps`:一行代表用户授权过的一个外部宿主(Claude Code、Codex、脚本……)。
+  字段：名字、属于谁(`user_id`)、限定的工作区、作用域(`scopes`)、**代批上限**(`approves_up_to`)、
+  建立时间、最近使用时间、吊销时间。令牌本身仍是 `auth_sessions` 里 `kind="app"` 的一行(只存摘要),
+  `app_id` 指回 `agent_apps`。
+- **只有坐在电脑前的人能建、能吊销**(`require_local_login`,和远程设备同一条规矩):手机、服务令牌、
+  应用令牌自己都不能再发令牌。
+- 作用域只有三个，够用再加：
+  - `agent:run` —— 建会话、发一轮、收事件流、停止;
+  - `tools:call` —— 不经智能体，直接调一个工具;
+  - `cards:approve` —— 由宿主代为确认确认卡(决定 3),上限是 `approves_up_to`。
+- 鉴权在 `api/deps/auth.get_current_user` 这一个收口点上加一条：`kind == "app"` 时按作用域放行路径
+  (表驱动，和 `service_request_allowed` 同形状，但**是另一张表**)。**服务令牌一个字都不改** ——
+  它故意不能批卡，放宽它等于拆墙。
+
+### 2. 「能不能对外」是工具声明的一部分
+
+- `ToolDefinition` 加一个必填语义的字段 `audience`:`"everyone"`(内外都给)或 `"in_app"`(只给 Mosael 自己的智能体)。
+  缺省值由登记处按已有声明推出、并**由快照钉住**(`contracts/external-tools.json`,覆盖棘轮登记):
+  - 依赖 Mosael 界面上下文的(`kit` 不为空、画布 / 页面内操作、`ask_user` 这类停下来问人的)→ `in_app`;
+  - 其余 → `everyone`,确认卡照常开。
+  推导只是起点：哪个工具对外与否的变化都会出现在快照 diff 里，由人审，不靠读代码猜。
+- 对外的工具清单 = 登记处 ∩ `audience == "everyone"` ∩ 令牌作用域。MCP、命令行、HTTP 三条出口共用这一个函数
+  (`domain/agent/tools/exposure.py`),不各抄一份。
+
+### 3. 确认卡可以由宿主代为确认(MCP elicitation)
+
+确认卡的**判定**不变(`autopilot.decide`、规则、判断者都照旧),变的是**谁能点「同意」**。
+
+- 批准链路加一个入口:`confirmations.approve_via_host(db, app, confirmation, choices)`。它和桌面、飞书、手机一样，
+  最终调 `authorize_and_approve` —— 批准只有一份实现。多出来的三道闸：
+  1. 令牌有 `cards:approve` 作用域;
+  2. 卡的档位 ≤ `agent_apps.approves_up_to`(用户建令牌时自己选，缺省 `ai-cost`;`external`、`destroy` 要显式勾选);
+  3. 工具没有声明「每次都问」(`always_asks`,如改技能)—— 这类永远只在 Mosael 里点。
+  留痕:`decision_mode = "host"`,`decided_by` 是令牌的主人，另记 `decided_via = app_id`。
+- MCP 侧的流程：工具调用开了卡 → 服务端发 `elicitation/create`(卡的摘要、档位、可选开关)→ 宿主的用户点同意 →
+  `approve_via_host` → 工具执行，结果作为这次 `tools/call` 的返回。
+- 三种情况卡会**留在 Mosael 里等人点**,MCP 返回「待确认 + 卡 id + 去哪点」:宿主不支持 elicitation、
+  档位超过上限、`always_asks`。这不是兼容分支，是能力协商：同一张卡，换一个能点它的人。
+
+### 4. MCP 服务端:`app/mcp/`
+
+- 用官方 `mcp` Python SDK(已是后端依赖)。两种传输：
+  - **Streamable HTTP**,挂在 FastAPI 的 `/mcp`,应用令牌做 Bearer;
+  - **stdio**,`mosael mcp`(见决定 5)起一个薄进程，转发到本机后端的 `/mcp`,令牌从环境变量 `MOSAEL_TOKEN` 取。
+- 暴露两层：
+  - 工具层：决定 2 的对外清单，参数 schema 直接用登记处的那份;
+  - 智能体层：一个 `mosael_agent` 工具，把一件事交给 Mosael 自己的智能体，回结论和产物(作用域 `agent:run`)。
+- 布局:`app/mcp/server.py`(装配)、`app/mcp/tools.py`(登记处 → MCP 工具)、`app/mcp/approval.py`(决定 3 的 elicitation)、
+  `app/mcp/transport_http.py`。领域里不出现 MCP 的类型。
+
+### 5. 命令行:`mosael`
+
+- `mosael agent run "<任务>" [--workspace] [--json]`:建会话、发一轮、流式打印事件(`--json` 是一行一个事件)、
+  遇卡按决定 3 的规则处理(终端里问，或提示去 Mosael 点);退出码表达结局(完成 / 失败 / 被停 / 有卡没批)。
+- `mosael mcp`:决定 4 的 stdio 入口。
+- 实现在后端的 `app/cli/`(现有 `cli.py` 拆成包，按子命令分文件);桌面版提供「安装命令行工具」,在 PATH 里放一个
+  指向随包后端的小 shim。
+
+### 6. 编码：长在现有的闸里，不开无闸 shell
+
+- **两个新工具**(信任目录内，免卡，和 `host_write_file` 同一道 `gate:trusted-paths`):
+  - `host_grep(path, pattern, glob, context)`:按内容搜，有 `rg` 用 `rg`,没有就退到纯 Python 实现;
+  - `host_edit_file(path, edits[])`:精确替换，每段 `old` 必须恰好出现一次，否则整次不写 —— 和编辑器里的局部改同一种语义。
+- **命令前缀授权**(修订 ADR 0106):卡上多一个选项「本会话允许 `<前缀>` 在 `<信任目录>` 里运行」,
+  记成 `{tool: "host_run_command", prefix: ["pnpm", "test"], root: "<信任目录>"}`。`decide()` 里只认三条都满足的调用：
+  命令 + 参数以该前缀开头、`cwd` 在那个信任目录下、仍在本会话。前缀至少要有命令名之后的一段(`git` 不行，`git status` 可以),
+  `python` / `node` / `npx` 只能整行精确匹配 —— 它们的下一个参数就是任意代码。
+- **后台命令**:`host_run_command(background=true)` 变成任务总线上的 `host_command` 任务(超时上限 30 分钟、日志落盘、
+  可取消),配一个只读的 `host_command_output(job_id, offset)` 跟日志。前台调用的 120 秒上限不变。
+- **`plan` 权限档**(修订 ADR 0007):只放行 `reads`;`writes` 和确认卡一律回「先提计划」。模型用 `propose_plan`
+  开一张卡，用户批了才回到原来的档位。这是权限层的事，不是提示词里的一句请求。
+- **提示词**:「不要执行 shell 命令」那句换成一节「在信任目录里写代码」:先读后改、局部改优先、命令走前缀授权、
+  改完跑测试。具体做法进内置技能 `coding`(遵守 ADR 0040 的提示词字数上限)。
+
+### 7. 不在这一轮做的(记下来，免得以为忘了)
+
+会话回退 / 分支、子智能体可选模型与 thinking 档、提示缓存按供应商配置、智能体评测集与过程导出、
+hooks 与自定义命令、可写挂载的编码沙箱、大结果落盘回查。各自开工前单独写 ADR。
+
+## 推进顺序
+
+| 序 | 内容 | 依赖 |
+| --- | --- | --- |
+| 1 | ADR 0123 P1 + P2:Computer Use 收成 3 个工具、按 App 授权 | 无 |
+| 2 | 决定 1:应用令牌、`agent_apps`、设置页 | 无 |
+| 3 | 决定 2:`audience` + 对外清单 + 快照 | 无 |
+| 4 | 决定 3 + 4:MCP 服务端与宿主代批 | 2、3 |
+| 5 | 决定 5:命令行 | 4 |
+| 6 | 决定 6:两个编码工具、前缀授权、提示词与技能 | 无 |
+| 7 | 决定 6:`plan` 档、后台命令 | 6 |
+
+## Consequences
+
+- 一个外部宿主拿到 `cards:approve` 且上限到 `external`,就能替用户点有后果的卡。这是维护者选定的取舍;
+  兜底是：上限由用户在 Mosael 里建令牌时自己选、每张卡都留痕 `decided_via`、令牌随时可吊销、`always_asks` 永远不外放。
+- `audience` 的推导规则会把新工具默认放出去(确认卡照开)。快照让每一次「对外清单变了」都出现在 diff 里。
+- 命令前缀授权是 `external` 档里**唯一**能「本会话允许」的口子，只对 `host_run_command` 开，范围被前缀和信任目录同时圈住。
+- 旧的单条 `host_run_command` 行为不变;新能力都是加在旁边的、有声明的口子，没有兼容分支。
