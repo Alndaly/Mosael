@@ -49,7 +49,7 @@ Accepted — 2026-12-12。维护者拍板四件事：
 ### 2. 「能不能对外」是工具声明的一部分
 
 - `ToolDefinition` 加一个必填语义的字段 `audience`:`"everyone"`(内外都给)或 `"in_app"`(只给 Mosael 自己的智能体)。
-  缺省值由登记处按已有声明推出、并**由快照钉住**(`contracts/external-tools.json`,覆盖棘轮登记):
+  缺省值由登记处按已有声明推出、并**由快照钉住**(契约目录下新建一份 `external-tools.json`,覆盖棘轮登记):
   - 依赖 Mosael 界面上下文的(`kit` 不为空、画布 / 页面内操作、`ask_user` 这类停下来问人的)→ `in_app`;
   - 其余 → `everyone`,确认卡照常开。
   推导只是起点：哪个工具对外与否的变化都会出现在快照 diff 里，由人审，不靠读代码猜。

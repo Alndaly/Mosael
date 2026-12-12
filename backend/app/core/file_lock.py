@@ -12,7 +12,7 @@ POSIX 用 `flock`，Windows 用 `msvcrt.locking`。锁随 fd 关闭释放，进�
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
 from typing import BinaryIO
 
@@ -32,7 +32,7 @@ class LockHeld(RuntimeError):
 
 
 @contextlib.contextmanager
-def exclusive(path: Path, *, blocking: bool = True) -> Iterator[None]:
+def exclusive(path: Path, *, blocking: bool = True) -> Generator[None]:
     """独占 `path` 这把锁。`blocking=False` 时被占用就抛 `LockHeld`。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     handle = open(path, "a+b")

@@ -29,7 +29,6 @@ import {
 import { toast } from "sonner";
 
 import {
-  api,
   assetFileUrl,
   createGenerationJob,
   createGenerationSession,
@@ -54,12 +53,10 @@ import {
   type ShotAngle,
   type GenerationJob,
   type GenerationOption,
-  type GenerationSession,
   type JobSummary,
   type Workspace,
 } from "@/api/client";
 import { jobSettled } from "@/components/jobs/runStatus";
-import type { components } from "@/api/generated/schema";
 import { errorText } from "@/api/errorMessage";
 import type { MessageKey } from "@/app/messages";
 import { MissingModelNotice, UpgradeInLibraryButton } from "@/features/plugins/MissingModelNotice";

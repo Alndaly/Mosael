@@ -18,7 +18,6 @@ import {
   type FeishuBindCode,
   type FeishuBinding,
   type FeishuBot,
-  type FeishuOnboarding,
 } from "@/api/domains/feishu";
 import { FailureCard } from "@/components/failure/FailureCard";
 import { ConfirmDialog } from "@/components/app/modals";
@@ -34,7 +33,6 @@ import { SettingsBlock, SettingsEmpty, SettingsGroup, SettingsList, SettingsList
 
 type BindCode = FeishuBindCode;
 type Binding = FeishuBinding;
-type Onboarding = FeishuOnboarding;
 
 const CAPABILITIES = ["readonly", "editor", "full"] as const;
 

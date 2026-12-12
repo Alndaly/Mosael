@@ -7,7 +7,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key }));
 const api = vi.hoisted(() => vi.fn());
-vi.mock("@/api/client", () => ({ api, getAuthToken: () => "test-token", isCustomServer: () => false }));
+vi.mock("@/api/transport", async (original) => ({ ...await original<typeof import("@/api/transport")>(), api: api }));
+vi.mock("@/api/client", async (original) => ({
+  ...await original<typeof import("@/api/client")>(),
+  getAuthToken: () => "test-token",
+  isCustomServer: () => false,
+}));
 
 import { DataDiagnosticsSection } from "./DataDiagnosticsSection";
 

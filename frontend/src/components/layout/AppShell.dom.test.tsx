@@ -10,7 +10,15 @@ import { usePageTrail } from "./pageTrail";
 import { NAV_ITEMS } from "./navLabels";
 
 const state = vi.hoisted(() => ({ admin: false, user: { username: "studio" } as Record<string, unknown> }));
-vi.mock("@/api/client", async (original) => ({ ...await original<typeof import("@/api/client")>(), api: async () => ({ is_deployment_admin: state.admin }) }));
+vi.mock("@/api/transport", async (original) => {
+  const real = await original<typeof import("@/api/transport")>();
+  return {
+    ...real,
+    //: 只答「我是谁」这一问;别的请求(任务中心的列表……)照旧走真的那条,不被这份回答冒名顶替。
+    api: (async (path: string, init?: RequestInit) =>
+      path === "/api/auth/me" ? { is_deployment_admin: state.admin } : real.api(path, init)) as typeof real.api,
+  };
+});
 // useIsDeploymentAdmin 用真的:它问的是 /api/auth/me,而上面那个 api 桩按 state.admin 回话 ——
 // 「管理员才看得到管理」这条就是从那一问开始的,桩掉它等于跳过了要测的东西。
 vi.mock("@/app/auth", async (original) => ({

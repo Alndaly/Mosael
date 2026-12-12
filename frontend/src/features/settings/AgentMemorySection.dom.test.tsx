@@ -18,9 +18,7 @@ type Row = {
 let rows: Row[] = [];
 const api = vi.fn();
 
-vi.mock("@/api/client", () => ({
-  api: (...args: unknown[]) => api(...args),
-}));
+vi.mock("@/api/transport", async (original) => ({ ...await original<typeof import("@/api/transport")>(), api: (...args: unknown[]) => api(...args) }));
 
 vi.mock("@/app/preferences", () => ({
   useI18n: () => (key: string) => key,

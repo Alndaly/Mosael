@@ -12,11 +12,15 @@ vi.mock("@/api/client", async original => ({
   ...await original<typeof import("@/api/client")>(),
   workspaceSummary: mocks.summary,
   deleteProject: mocks.deleteProject,
+  assetThumbnailUrl: (id: string) => `/thumbnail/${id}`,
+}));
+//: 建项目、每日一句走具名的 client 函数,它们经传输层的 api 发请求 —— 桩打在那一层。
+vi.mock("@/api/transport", async (original) => ({
+  ...await original<typeof import("@/api/transport")>(),
   api: async (path: string, init?: { body?: string }) =>
     path === "/api/projects"
       ? { id: "brand-new", workspace_id: "studio-a", name: JSON.parse(init?.body ?? "{}").name, active_sequence_id: null }
       : { text: "A quiet moment", author: "Studio", source: "" },
-  assetThumbnailUrl: (id: string) => `/thumbnail/${id}`,
 }));
 vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key, usePreferences: () => ({ locale: "en-US" }) }));
 vi.mock("@/lib/deepLink", () => ({ gotoRecord: mocks.navigate }));

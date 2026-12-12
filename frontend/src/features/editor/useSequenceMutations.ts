@@ -6,7 +6,6 @@ import { sequenceAllKey, sequenceListKey, writeSequence } from "@/features/edito
 import { errorText } from "@/api/errorMessage";
 import {
   addTrack,
-  api,
   createSequence as createSequenceRequest,
   baseRevisionOf,
   cutClipRange,

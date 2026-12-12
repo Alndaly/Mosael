@@ -56,10 +56,14 @@ def test_两次启动用同一个配置值就还是同一个(worker_key) -> None
     assert first == second == "stable-secret"
 
 
-def test_配了也照样写文件(worker_key) -> None:
-    """本机执行器读的还是文件 —— 两种拓扑走同一条路,不是两套实现。"""
-    module, key = worker_key("also-on-disk")
-    assert module.key_path().read_text(encoding="utf-8").strip() == key
+def test_配了就不落盘(worker_key) -> None:
+    """配了的密钥只活在环境变量里(壳同时交给后端和执行器),不写进数据目录。
+
+    0600 只挡别的用户,挡不住同用户的插件子进程 —— 而插件正是这条通道最该防的调用方
+    (见 app/core/worker_key.issue_worker_key)。只有开发态没配的时候才退回写文件。"""
+    module, key = worker_key("only-in-the-environment")
+    path = module.key_path()
+    assert not path.exists() or path.read_text(encoding="utf-8").strip() != key
 
 
 def test_空白配置当作没配(worker_key) -> None:

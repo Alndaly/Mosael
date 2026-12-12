@@ -12,7 +12,7 @@ import asyncio
 import contextlib
 import logging
 import secrets
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
@@ -56,7 +56,7 @@ class RelayHub:
         self._sockets: dict[str, set[WebSocket]] = {}
 
     @contextlib.contextmanager
-    def track(self, token_id: str, socket: WebSocket) -> Iterator[None]:
+    def track(self, token_id: str, socket: WebSocket) -> Generator[None]:
         """登记一条已认证的连接;退出时自动摘掉。"""
         bucket = self._sockets.setdefault(token_id, set())
         bucket.add(socket)

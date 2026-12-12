@@ -2,7 +2,7 @@ import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { getAiRuntimeConfig, setAiMaxRetries, type AiRuntimeConfig } from "@/api/client";
+import { getAiRuntimeConfig, setAiMaxRetries } from "@/api/client";
 import { errorText } from "@/api/errorMessage";
 import { useI18n } from "@/app/preferences";
 import { Button } from "@/components/ui/button";

@@ -13,7 +13,7 @@ import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 
-import { getCapabilityProfileSchema, type CapabilityProfileSchema } from "@/api/client";
+import { getCapabilityProfileSchema } from "@/api/client";
 import { useI18n } from "@/app/preferences";
 import { Chip } from "@/components/ui/chip";
 import { AddRow } from "@/components/ui/add-row";
@@ -26,7 +26,6 @@ import { Truncate } from "@/components/ui/truncate";
 import type { GenerationKind } from "@/lib/generationCapabilities";
 import { isImeKeystroke } from "@/lib/shortcuts";
 
-type Schema = CapabilityProfileSchema;
 type Descriptor = Record<string, unknown>;
 
 function useSchema(kind: GenerationKind) {

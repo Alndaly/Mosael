@@ -62,8 +62,7 @@ let rechecks = 0;
 let installs = 0;
 //: 那颗安装任务:起来之后按 running → succeeded 走一遍(进度那一行据此说话)。
 let task: { id: string; status: string; progress: number; error: string | null } = { id: "j1", status: "running", progress: 0.4, error: null };
-vi.mock("@/api/client", () => ({
-  api: (url: string, init?: { method?: string; body?: string }) => {
+vi.mock("@/api/transport", async (original) => ({ ...await original<typeof import("@/api/transport")>(), api: (url: string, init?: { method?: string; body?: string }) => {
     if (url === "/api/settings/ffmpeg" && !init) return Promise.resolve(stored);
     if (url === "/api/settings/ffmpeg" && init?.method === "PUT") {
       const { path } = JSON.parse(init.body ?? "{}") as { path: string };

@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import { useRecorder } from "@/features/media/recordingContext";
 
 import {
-  api,
   listProjectSequences,
   getAsset,
   getJob,
@@ -20,7 +19,6 @@ import {
   type AssetCard,
   type Clip,
   type Project,
-  type Sequence,
   type StockItem,
   type Workspace,
 } from "@/api/client";

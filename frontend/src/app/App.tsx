@@ -21,10 +21,8 @@ import {
 } from "lucide-react";
 
 import {
-  api,
   importLocalAsset,
   listProjects,
-  type ProjectWithStats,
   type Workspace,
 } from "@/api/client";
 import { createAppQueryClient } from "@/app/queryClient";

@@ -7,8 +7,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, expect, it, vi } from "vitest";
 
 const api = vi.fn();
-vi.mock("@/api/client", () => ({
-  api: (path: string, init?: RequestInit) => api(path, init),
+vi.mock("@/api/transport", async (original) => ({ ...await original<typeof import("@/api/transport")>(), api: (path: string, init?: RequestInit) => api(path, init) }));
+vi.mock("@/api/client", async (original) => ({
+  ...await original<typeof import("@/api/client")>(),
   listMembers: async () => ({ my_role: "owner", members: [] }),
 }));
 vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key }));

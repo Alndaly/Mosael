@@ -72,7 +72,7 @@ def _edges() -> set[tuple[str, str]]:
     """(引用方包, 被引方包)。同包内部的引用不算依赖。"""
     modules = _modules()
     edges: set[tuple[str, str]] = set()
-    for name, (package, path) in modules.items():
+    for package, path in modules.values():
         for target in _imports(path):
             if not target.startswith("app.domain."):
                 continue
