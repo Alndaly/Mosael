@@ -61,6 +61,19 @@ function shadowColor(color: string, opacity: number): string {
   return `rgba(${r}, ${g}, ${b}, ${opacity})`;
 }
 
+/**
+ * 模糊背景那道压暗背景的模糊强度:σ(输出画幅像素)。
+ *
+ * 导出把它直接交给 ffmpeg 的 `gblur=sigma=…`;预览的 `ctx.filter = "blur(…)"` 里那个长度
+ * **就是** σ(CSS 滤镜的 `blur()` 以标准差为单位,和 `shadowBlur` 的 2σ 不是一回事)。
+ * 预览画布按 DPR 放大,而 canvas filter 以**设备像素**计,所以下面还要乘当前变换的比例 ——
+ * 否则同一份场景在 Retina 上的预览会比成片清楚一档。
+ *
+ * 两边必须相等,由 `contracts/shared-constants.json` 钉住;错开时不会报错,只是成片和预览
+ * 看起来不一样,而用户没法靠预览判断交付效果。
+ */
+export const BACKGROUND_BLUR_SIGMA = 20;
+
 /** Clear the frame and draw every layer bottom→top. Pure with respect to `layers`/`opts`; the only
     effect is on `ctx`. Identical output whether `ctx` is an on-screen canvas or an OffscreenCanvas. */
 export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePaintOptions): void {
@@ -86,7 +99,8 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
     if (followsBaseFill && fillMode === "blur") {
       const bs = Math.max(width / mw, height / mh);
       ctx.save();
-      ctx.filter = "blur(24px)";
+      //: 设备像素 = 输出像素 × 当前缩放(canvas filter 不看变换矩阵,见上面的常量)。
+      ctx.filter = `blur(${BACKGROUND_BLUR_SIGMA * shadowScaleX}px)`;
       ctx.drawImage(img, (width - mw * bs) / 2, (height - mh * bs) / 2, mw * bs, mh * bs);
       ctx.restore();
     }

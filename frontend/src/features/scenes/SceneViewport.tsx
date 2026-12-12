@@ -456,6 +456,7 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
                   }
                 });
                 node.add(copy);
+                needsRender = true; // 模型是异步到的:props 没变,但这一帧必须画出来
                 fitShadow();   // 模型有多大只有加载完才知道,阴影盒子要跟着重新框
                 select();
                 if (
@@ -575,6 +576,7 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
           h = element.clientHeight;
         if (w && h) {
           renderer.setSize(w, h);
+          needsRender = true;
           observerCamera.aspect = w / h;
           observerCamera.updateProjectionMatrix();
           setInset(cameraInset(w, h, aspectRatio(latest.current.shot)));
@@ -600,6 +602,7 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
       }
       /** 点了轴柄:站到目标的那一侧,**距离不变**。和工具栏「视角」里那几档同一条路。 */
       lookAlongAxis.current = (axis: AxisName, sign: 1 | -1) => {
+        needsRender = true;
         const observing = !!latest.current.observing;
         const controls = observing ? observerOrbit : orbit;
         const camera = observing ? observerCamera : editorCamera;
@@ -614,7 +617,28 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
         camera.position.copy(target).addScaledVector(direction.normalize(), distance);
         controls.update();
       };
-      let lastPath = "",
+      /**
+       * **空闲的视口不该每帧重画。** 这里记下上一次画出去的那组输入:props 的几项 + 阻尼 /
+       * 操纵器这类「不在 props 里」的动因(`needsRender`)。都没变就整帧跳过 —— 不采样、
+       * 不重建路径、不调 `renderer.render`。
+       */
+      let needsRender = true;
+      let lastTime = Number.NaN,
+        lastContent: SceneContent | null = null,
+        lastSelected: string | null = null,
+        lastPosing: string | null | undefined,
+        lastPreview = false,
+        lastObserving = false,
+        lastMode = latest.current.mode,
+        lastSnap = latest.current.snap,
+        lastNavigation = latest.current.navigation,
+        lastShotId = "",
+        lastShotDuration = -1,
+        lastShotEasing: string | undefined;
+      /** 路径那根线只在**镜头自己**变了之后重建;此前每帧 `JSON.stringify` 一遍机位再比字符串。 */
+      let lastPathRig: SceneObject | null | undefined,
+        lastPathDuration = -1,
+        lastPathEasing: string | undefined,
         observedShot = "";
       function frameOverview(
         direction: "perspective" | "front" | "top" = "perspective",
@@ -643,20 +667,51 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
         if (p.observing && observedShot !== p.shot.id) {
           frameOverview();
           observedShot = p.shot.id;
+          needsRender = true;
         }
-        if (orbit.enabled) orbit.update();
-        if (observerOrbit.enabled) observerOrbit.update();
+        //: 阻尼没停时 `update()` 回 true —— 相机动了才要再画;停住之后这里不再点亮任何东西。
+        if (orbit.enabled && orbit.update()) needsRender = true;
+        if (observerOrbit.enabled && observerOrbit.update()) needsRender = true;
+        //: 操纵器拖动期间每帧都在改画面,而写回 content 要等松手(或 change 事件)。
+        if (transform.dragging || jointTransform.dragging) needsRender = true;
+        const changed =
+          needsRender ||
+          p.time !== lastTime ||
+          p.content !== lastContent ||
+          p.selected !== lastSelected ||
+          p.posing !== lastPosing ||
+          p.preview !== lastPreview ||
+          !!p.observing !== lastObserving ||
+          p.mode !== lastMode ||
+          p.snap !== lastSnap ||
+          p.navigation !== lastNavigation ||
+          p.shot.id !== lastShotId ||
+          p.shot.duration !== lastShotDuration ||
+          p.shot.easing !== lastShotEasing;
+        if (!changed) return;
+        needsRender = false;
+        lastTime = p.time;
+        lastContent = p.content;
+        lastSelected = p.selected;
+        lastPosing = p.posing;
+        lastPreview = p.preview;
+        lastObserving = !!p.observing;
+        lastMode = p.mode;
+        lastSnap = p.snap;
+        lastNavigation = p.navigation;
+        lastShotId = p.shot.id;
+        lastShotDuration = p.shot.duration;
+        lastShotEasing = p.shot.easing;
         const rig = cameraOfShot(p.content, p.shot);
-        const signature = JSON.stringify([
-          rig?.track,
-          rig?.position,
-          rig?.target,
-          rig?.fov,
-          p.shot.duration,
-          p.shot.easing,
-        ]);
-        if (signature !== lastPath) {
-          lastPath = signature;
+        //: 机位对象是不可变更新出来的:别的物体在动时它的引用不变,不重建这根线。
+        if (
+          rig !== lastPathRig ||
+          p.shot.duration !== lastPathDuration ||
+          p.shot.easing !== lastPathEasing
+        ) {
+          lastPathRig = rig;
+          lastPathDuration = p.shot.duration;
+          lastPathEasing = p.shot.easing;
           if (path) {
             scene.remove(path);
             path.geometry.dispose();
@@ -864,6 +919,7 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
               ];
         },
         focus: () => {
+          needsRender = true;
           if (latest.current.observing) {
             frameOverview();
             return;
@@ -896,6 +952,7 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
           editorCamera.updateProjectionMatrix();
         },
         view: (direction) => {
+          needsRender = true;
           if (latest.current.observing) {
             frameOverview(direction);
             return;
@@ -917,6 +974,7 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
           handle.focus();
         },
         editCamera: (shot, time) => {
+          needsRender = true;
           const frame = frameAt({ ...latest.current, shot }, time);
           orbit.update();
           pose(editorCamera, frame);

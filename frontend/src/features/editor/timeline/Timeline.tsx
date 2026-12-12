@@ -390,17 +390,29 @@ export function Timeline({
   }, [editMode, dragDraft, draftByClip, allClips, tracks]);
   const assetById = React.useMemo(() => new Map(assets.map((asset) => [asset.id, asset])), [assets]);
 
+  //: 视口换算成时间窗:片段、刻度、波形都只碰落在 [windowStart, windowEnd] 里的。
+  //: 放在波形之前 —— 长序列里绝大多数音频片段在视口外,不筛就得把整条序列的波形全拉下来。
+  const viewportWidth = viewport.width || FALLBACK_VIEWPORT_PX;
+  const bufferPx = Math.max(VIRTUAL_MIN_BUFFER_PX, viewportWidth);
+  const windowStart = Math.max(0, pxToTime(viewport.left - bufferPx, pxPerSecond));
+  const windowEnd = pxToTime(viewport.left + viewportWidth + bufferPx, pxPerSecond);
+  const inWindow = (start: number, end: number) => end >= windowStart && start <= windowEnd;
+
   //: 有声音的片段画波形 —— 视频也带声音(和 PR / DaVinci 一样),图片没有,放在视频轨上也不画。
-  //: 按片段的素材类型收,不按轨道;下面画的时候只按素材查这张表。
+  //: 按片段的素材类型收,不按轨道;下面画的时候只按素材查这张表。**只收视口里出现的片段**:
+  //: 滚过去时再按缓存取(`staleTime: Infinity`),不会为了一条看不见的片段去拉数据。
   const waveformAssetIds = React.useMemo(() => {
     const ids = new Set<string>();
     for (const clip of allClips) {
+      if (!inWindow(clip.timeline_start, clipEnd(clip))) continue;
       if (clip.asset_id && kindHasSound(clip.asset_kind) && assetById.get(clip.asset_id)?.media_info.has_waveform) {
         ids.add(clip.asset_id);
       }
     }
     return [...ids];
-  }, [allClips, assetById]);
+    //: windowStart / windowEnd 已经把 inWindow 读的两样都盖住了;它本身每次渲染都是新函数。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allClips, assetById, windowStart, windowEnd]);
   const waveformQueries = useQueries({
     queries: waveformAssetIds.map((assetId) => ({
       queryKey: ["waveform", assetId],
@@ -439,13 +451,7 @@ export function Timeline({
     const screenX = timeToPx(time, pxPerSecond) - (el?.scrollLeft ?? 0);
     return { time, screenX: screenX >= 0 && screenX <= width ? screenX : width / 2 };
   };
-  // 视口换算成时间窗:片段与刻度只画落在 [windowStart, windowEnd] 里的。
-  const viewportWidth = viewport.width || FALLBACK_VIEWPORT_PX;
-  const bufferPx = Math.max(VIRTUAL_MIN_BUFFER_PX, viewportWidth);
-  const windowStart = Math.max(0, pxToTime(viewport.left - bufferPx, pxPerSecond));
-  const windowEnd = pxToTime(viewport.left + viewportWidth + bufferPx, pxPerSecond);
   const ticks = rulerTicks(windowStart, Math.min(duration, windowEnd), pxPerSecond);
-  const inWindow = (start: number, end: number) => end >= windowStart && start <= windowEnd;
   const zoomAround = (nextPxPerSecond: number, anchor: { time: number; screenX: number }) => {
     // Zoom out can't go below "the whole timeline fits the viewport" — past that is dead space.
     const viewportPx = hscrollRef.current?.clientWidth ?? 0;

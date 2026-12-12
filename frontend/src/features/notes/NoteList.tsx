@@ -1,6 +1,6 @@
 import React from "react";
 import { parseServerTime } from "@/lib/time";
-import { noteSnippet } from "@/features/notes/noteSnippet";
+import { noteSnippet } from "@/lib/noteSnippet";
 import type { WriteBlock } from "@/components/layout/useWriteBlocked";
 import {
   CheckSquare,

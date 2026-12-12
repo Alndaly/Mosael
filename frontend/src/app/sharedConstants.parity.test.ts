@@ -22,6 +22,7 @@ import studioViews from "../../../contracts/studio-views.json";
 import { STUDIO_VIEWS } from "@/components/layout/navLabels";
 import { WINDOW_CHROME_HEIGHT } from "@/lib/windowChrome";
 import { PUBLISH_BAR_HEIGHT } from "@/app/App";
+import { BACKGROUND_BLUR_SIGMA } from "@/features/editor/playback/scenePaint";
 import { BOARD_ITEM_TITLE_MAX } from "@/features/boards/BoardNodeLabel";
 import { BOARD_TEXT_MAX } from "@/features/boards/boardNodes";
 
@@ -47,6 +48,11 @@ describe("shared-constants 的前端一侧", () => {
 
   it("画板一格正文的长度上限:便签输入框的 maxLength 等于后端校验的那个数", () => {
     expect(BOARD_TEXT_MAX).toBe(constantNamed("board_text_max_chars").value);
+  });
+
+  it("模糊背景的 σ:预览和导出用同一个数", () => {
+    //: 预览还要按设备像素缩放去乘 —— 那是几何,不是常量;这里钉住两边认的同一个 σ。
+    expect(BACKGROUND_BLUR_SIGMA).toBe(constantNamed("scene_background_blur_sigma").value);
   });
 
   it("契约点名的前端实现位置都还在", () => {

@@ -496,6 +496,45 @@ describe("窄的时候工具条不折成两行", () => {
   });
 });
 
+describe("波形只为视口里的片段取", () => {
+  it("远在几小时外的音频片段不拉波形,视口里那条照常拉", async () => {
+    const originalFetch = globalThis.fetch;
+    const fetched = vi.fn((_input: RequestInfo | URL) => new Promise<Response>(() => undefined));
+    globalThis.fetch = fetched as never;
+    try {
+      const sequence = {
+        id: "s", name: "S", width: 1920, height: 1080, fps: 30,
+        tracks: [
+          track("v1", "video", 0, [
+            clip("near", "v1", 0, 0, 4, { asset_id: "a1", asset_kind: "video" }),
+            clip("far", "v1", 0, 1_000_000, 4, { asset_id: "a2", asset_kind: "video" }),
+          ]),
+        ],
+      } as unknown as Sequence;
+      const assets = [
+        { id: "a1", kind: "video", name: "a1", media_info: { has_waveform: true, duration: 10 } },
+        { id: "a2", kind: "video", name: "a2", media_info: { has_waveform: true, duration: 10 } },
+      ] as never;
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={client}>
+          <TooltipProvider>
+            <DndContext>
+              <Timeline sequence={sequence} assets={assets} onInsertClip={vi.fn()} onMoveClip={vi.fn()} onTrimClip={vi.fn()} />
+            </DndContext>
+          </TooltipProvider>
+        </QueryClientProvider>,
+      );
+      await waitFor(() => expect(fetched).toHaveBeenCalled());
+      const urls = fetched.mock.calls.map((call) => String(call[0]));
+      expect(urls.some((url) => url.includes("/api/assets/a1/waveform"))).toBe(true);
+      expect(urls.some((url) => url.includes("/api/assets/a2/waveform"))).toBe(false);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
 describe("波形的依赖数组是定长的", () => {
   //: 此前 waveformByAsset 的依赖是 `[ids, ...每条波形的 data]`:有声片段从 0 段变成 N 段时 React 报
   //: 「changed size between renders」(打开剪辑页就报)。

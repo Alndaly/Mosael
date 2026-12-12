@@ -7,7 +7,7 @@ import { Editor } from "@tiptap/react";
 import { afterEach, expect, it } from "vitest";
 import { noteExtensions } from "./editorExtensions";
 import { HIGHLIGHT } from "./NoteHighlight";
-import { noteSnippet } from "./noteSnippet";
+import { noteSnippet } from "@/lib/noteSnippet";
 import { plainExcerpt } from "@/lib/plainExcerpt";
 
 const editors: Editor[] = [];

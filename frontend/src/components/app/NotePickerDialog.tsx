@@ -7,7 +7,7 @@ import { useI18n, usePreferences } from "@/app/preferences";
 import { PickListDialog } from "@/components/app/PickListDialog";
 import { Button } from "@/components/ui/button";
 import { Truncate } from "@/components/ui/truncate";
-import { noteSnippet } from "@/features/notes/noteSnippet";
+import { noteSnippet } from "@/lib/noteSnippet";
 import { relativeTime } from "@/lib/time";
 
 export function NotePickerDialog({

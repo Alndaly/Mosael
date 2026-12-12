@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_CLIP_APPEARANCE } from "../clipAppearance";
-import { paintScene, type ScenePaintLayer } from "./scenePaint";
+import { BACKGROUND_BLUR_SIGMA, paintScene, type ScenePaintLayer } from "./scenePaint";
 
 function context() {
   return {
@@ -9,6 +9,13 @@ function context() {
     drawImage: vi.fn(), beginPath: vi.fn(), rect: vi.fn(), roundRect: vi.fn(), arc: vi.fn(), fill: vi.fn(), clip: vi.fn(),
     globalAlpha: 1, filter: "none", fillStyle: "", shadowColor: "", shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0,
   };
+}
+
+/** 画布按 DPR 缩放时的那份假上下文:变换矩阵换成真的,其余照旧只记调用。 */
+function scaledContext(scale: number) {
+  return Object.assign(context(), {
+    getTransform: () => ({ a: scale, b: 0, c: 0, d: scale, e: 0, f: 0 }) as DOMMatrix,
+  });
 }
 
 const baseLayer = (): ScenePaintLayer => ({
@@ -35,8 +42,7 @@ describe("paintScene clip appearance", () => {
   });
 
   it("DPR 缩放画布时阴影按设备像素补偿,视觉尺寸不缩水", () => {
-    const ctx = context() as ReturnType<typeof context> & { getTransform: () => DOMMatrix };
-    ctx.getTransform = () => ({ a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 }) as DOMMatrix;
+    const ctx = scaledContext(2);
     const layer = baseLayer();
     layer.appearance = {
       mask: { shape: "rounded", radius: 0.2 },
@@ -50,6 +56,21 @@ describe("paintScene clip appearance", () => {
     paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "cover" });
 
     expect(ctx.fill).toHaveBeenCalledTimes(1);
+  });
+
+  it("模糊背景:预览按设备像素放大 σ,和导出同一个常量", () => {
+    //: canvas 的 filter 以设备像素计,而画布按 DPR 放大 —— 不乘缩放,Retina 上的预览会比成片
+    //: 清楚一档(导出那边是 gblur=sigma=BACKGROUND_BLUR_SIGMA,单位是输出画幅像素)。
+    const ctx = scaledContext(2);
+    let backdropFilter = "";
+    ctx.drawImage.mockImplementationOnce(() => {
+      backdropFilter = ctx.filter;
+    });
+    const layer = { ...baseLayer(), isBase: true };
+
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "blur" });
+
+    expect(backdropFilter).toBe(`blur(${BACKGROUND_BLUR_SIGMA * 2}px)`);
   });
 
   it("draws a shadow behind the masked shape", () => {

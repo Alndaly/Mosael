@@ -15,7 +15,7 @@ import { toPlainText } from "@/components/markdown/inlineSyntax";
 import { Input } from "@/components/ui/input";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { Hint } from "@/components/ui/tooltip";
-import { NoteReferenceField } from "@/features/notes/NotePickerDialog";
+import { NoteReferenceField } from "@/components/app/NotePickerDialog";
 import { canTakeUpstream, fieldDataType } from "@/features/nodeForms/fieldTypes";
 import { isOneOfFallback, isTakenByOneOfPeer, isWorkflowFieldActive } from "@/features/nodeForms/fieldActivation";
 import { ItemsField, itemsFromValue } from "@/features/nodeForms/ItemsField";

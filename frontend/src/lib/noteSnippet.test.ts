@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { noteSnippet } from "./noteSnippet";
+import { noteSnippet } from "@/lib/noteSnippet";
 
 describe("笔记的一行摘要只留读得懂的字", () => {
   it("代码块围栏、图片地址、表格竖线和分隔行都不露出来(截图里那一条)", () => {

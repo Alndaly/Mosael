@@ -1,7 +1,7 @@
 import { CANVAS_WINDOW_SURFACE_CLASS } from "@/components/app/canvasPanelLayout";
 import { AnnotationModeHint } from "@/features/markers/AnnotationModeHint";
 import { NO_UPSTREAM, upstreamOf } from "./boardUpstream";
-import { NotePickerDialog } from "@/features/notes/NotePickerDialog";
+import { NotePickerDialog } from "@/components/app/NotePickerDialog";
 import { useCanvasInputMode, canvasWheelProps, CANVAS_POINTER_PROPS } from "@/components/app/canvasInputMode";
 import { emptyCanvasDoubleClick, type ScreenPoint } from "@/components/app/canvasPointPicker";
 import React from "react";

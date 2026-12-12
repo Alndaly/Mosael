@@ -1080,6 +1080,11 @@ def _paste(canvas, image, x: int, y: int) -> None:
 # ffmpeg 先跳到 src_in 之前最近的关键帧,默认 accurate_seek 会精确解码并丢弃到 src_in、并把
 # 该点重置为时间 0,所以 trim 改成从 0 起算、长度不变,帧仍然精确。src_in≈0(图片、从头的
 # 片段)不加 -ss,行为与之前完全一致。
+#: 模糊背景(画幅填充模式 blur)的模糊强度:gblur 用的 σ,单位是输出画幅像素。预览那一侧
+#: (`frontend/src/features/editor/playback/scenePaint.ts`)用同一个数当 canvas filter 的 blur 半径,
+#: 两边相等由 `contracts/shared-constants.json` 钉住 —— 成片与预览的模糊必须看起来一样。
+BACKGROUND_BLUR_SIGMA = 20
+
 _INPUT_SEEK_THRESHOLD = 0.05
 #: 快进点比入点再往前留这么多秒,trim 从这里切到入点。**快进点正好落在关键帧上时**(相机、录屏素材的剪辑点
 #: 很常见),各路从快进点起解:声音解码器的头一帧没有前一帧可以叠(AAC 的 MDCT 重叠、MP3 的比特池、Opus 的
@@ -1176,7 +1181,8 @@ def _base_video_chain(source: str, i: int, src_in: float, src_out: float, setpts
     if fill_mode == "blur":
         return (
             f"{head},split=2[bg{i}][fg{i}];"
-            f"[bg{i}]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},gblur=sigma=20[bgb{i}];"
+            f"[bg{i}]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},"
+            f"gblur=sigma={BACKGROUND_BLUR_SIGMA}[bgb{i}];"
             f"[fg{i}]scale={width}:{height}:force_original_aspect_ratio=decrease[fgc{i}];"
             f"[bgb{i}][fgc{i}]overlay=(W-w)/2:(H-h)/2{end}"
         )
@@ -1772,7 +1778,7 @@ def build_ffmpeg_command(
                     filters.append(f"{head},split=2[eltsrc{i}][bgsrc{i}]")
                     filters.append(
                         f"[bgsrc{i}]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},"
-                        f"gblur=sigma=20{tail},format=yuv420p[bg{i}]"
+                        f"gblur=sigma={BACKGROUND_BLUR_SIGMA}{tail},format=yuv420p[bg{i}]"
                     )
                     head = f"[eltsrc{i}]"
                 else:
