@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import Network
+import Synchronization
 
 /// 打洞直连那条路(ADR 0115 第 5 步):不在同一个网里时,经 Cloud 交换一次地址,打通一个 UDP 洞,在上面跑 QUIC。
 ///
@@ -13,11 +14,12 @@ import Network
 /// 候选有 IPv4 也有 IPv6(`[ip]:端口`):手机运营商的 IPv4 NAT 常是每连一个新目标换一个端口的那种,碰上家里只认端口的路由器就打不通;
 /// 两头都有公网 IPv6 时中间没有地址转换,只有有状态防火墙,同样「先朝对面发一个包」就能开门。IPv6 和 IPv4 用同一个本地端口号。
 ///
-/// **打洞只走物理网卡(`avoidingTunnels`),绕开 VPN / 代理的隧道网卡(utun、ipsec)。** 手机上开着 Clash、Surge 这类「VPN」时,
-/// 默认路由是它的 utun:UDP 被它在用户态接过去、换一个口再发(或者干脆不转 IPv6),报给电脑的地址和端口就和实际发出去的对不上,
-/// 两头的 NAT / 防火墙谁也不给对方开门 —— 真机实测停在「朝电脑的地址握手」,每一路都写着「经 utun14」。打洞要的正是两头直接对上,
-/// 所以 STUN 和 QUIC 都钉在蜂窝 / Wi‑Fi 上;隧道的地址(例如假 IP 段 198.18.x)也不报成候选。VPN 若强制接管全部流量,
-/// 物理网卡上发不出去,这一路就是打不通,自动选路时照旧回到中转。
+/// **打洞只走物理网卡。** 手机上开着 Clash、Surge 这类「VPN」时,默认路由是它的 utun:UDP 被它在用户态接过去、
+/// 换一个口再发(或者干脆不转 IPv6),报给电脑的地址和端口就和实际发出去的对不上,两头的 NAT / 防火墙谁也不给对方开门。
+/// `prohibitedInterfaceTypes` 只挡绑定、不挡路由 —— 真机 trace 仍然写着「经 utun9」。所以这里取当前路径上的
+/// 物理网卡(`.wifi` / `.cellular` / `.wiredEthernet`)并设成 `requiredInterface`,让 STUN 和 QUIC 都从它出去;
+/// 隧道的地址(假 IP 段 198.18.x)也不报成候选。VPN 若强制接管全部流量,物理网卡上发不出去,这一路就是打不通,
+/// 自动选路时照旧回到中转。
 ///
 /// 里面跑的和别的路完全同一套:Noise 握手、分帧、多路复用。QUIC 的证书不验 —— 电脑是谁由 Noise 认。
 /// 收发用 `NWConnection`(`requiredLocalEndpoint` + 复用),不用 iOS 26 的 `NetworkConnection`:见 `NWConnection+Async`。
@@ -32,9 +34,46 @@ enum HolePunch {
     static let keepAliveSeconds = 15
     static let maxCandidates = 8
 
-    /// 只走物理网卡:VPN / 代理的隧道网卡在 Network.framework 里是 `.other`(见类型注释)。
-    static func avoidingTunnels(_ parameters: NWParameters) -> NWParameters {
+    /// 当前承载默认路由的**物理**网卡。VPN 的 utun 也在 `availableInterfaces` 里,但它的 type 是 `.other`;
+    /// 只靠 `prohibitedInterfaceTypes` 挡不住路由,必须把它设成 `requiredInterface`。
+    static func physicalInterface() async -> NWInterface? {
+        let monitor = NWPathMonitor()
+        let queue = DispatchQueue(label: "com.mosael.punch.physical")
+        let done = Mutex(false)
+        return await withCheckedContinuation { continuation in
+            monitor.pathUpdateHandler = { path in
+                guard let physical = path.availableInterfaces.first(where: {
+                    $0.type == .wifi || $0.type == .cellular || $0.type == .wiredEthernet
+                }) else { return }
+                let take = done.withLock { already -> Bool in
+                    if already { return false }
+                    already = true
+                    return true
+                }
+                guard take else { return }
+                continuation.resume(returning: physical)
+                monitor.cancel()
+            }
+            monitor.start(queue: queue)
+            //: 路径更新迟迟不来(例如刚切网)时别把整次打洞拖死:400ms 内拿不到就回 nil,交给中转。
+            queue.asyncAfter(deadline: .now() + .milliseconds(400)) {
+                let take = done.withLock { already -> Bool in
+                    if already { return false }
+                    already = true
+                    return true
+                }
+                if take {
+                    continuation.resume(returning: nil)
+                    monitor.cancel()
+                }
+            }
+        }
+    }
+
+    /// 把参数钉到这块物理网卡上;`prohibitedInterfaceTypes` 再挡一次 .other / .loopback。
+    static func onPhysicalInterface(_ parameters: NWParameters, _ interface: NWInterface?) -> NWParameters {
         parameters.prohibitedInterfaceTypes = [.other, .loopback]
+        parameters.requiredInterface = interface
         return parameters
     }
 
@@ -65,8 +104,11 @@ enum HolePunch {
             return .punchFailed(trace.fail(String(localized: "Cloud 给的 STUN 地址看不懂:\(stun)", bundle: .module)))
         }
 
+        guard let physical = await physicalInterface() else {
+            return .punchFailed(trace.fail(String(localized: "没有可用的物理网卡:流量可能全被 VPN 接管", bundle: .module)))
+        }
         trace.enter(.openSocket)
-        let udp = avoidingTunnels(NWParameters.udp)
+        let udp = onPhysicalInterface(NWParameters.udp, physical)
         udp.allowLocalEndpointReuse = true
         let probe = NWConnection(to: stunEndpoint, using: udp)
         defer { probe.cancel() }  // 中途失败时也放掉;走到起 QUIC 之前会先放(见下)
@@ -102,7 +144,9 @@ enum HolePunch {
         //: 问 STUN 的口先放掉:它占着,QUIC 绑不上同一个口(实测 EADDRINUSE)。NAT 的映射不跟着套接字走,放掉也还在。
         probe.cancel()
         let attempts = firstOfEachFamily(theirs.prefix(maxCandidates).compactMap(endpoint)).map { target in
-            { @Sendable in await attempt(target, from: localPort, handshake: handshake, within: budget, trace: trace) }
+            { @Sendable in
+                await attempt(target, from: localPort, on: physical, handshake: handshake, within: budget, trace: trace)
+            }
         }
         let outcome = await HostChannel.race(attempts, within: budget)
         if case .unreachable = outcome {
@@ -147,12 +191,13 @@ enum HolePunch {
         return nil
     }
 
-    private static func attempt(_ target: NWEndpoint, from localPort: NWEndpoint.Port, handshake: HostChannel.Handshake,
-                                within budget: Duration, trace: PunchTrace) async -> HostChannel.DirectOutcome {
+    private static func attempt(_ target: NWEndpoint, from localPort: NWEndpoint.Port, on interface: NWInterface,
+                                handshake: HostChannel.Handshake, within budget: Duration,
+                                trace: PunchTrace) async -> HostChannel.DirectOutcome {
         let options = NWProtocolQUIC.Options(alpn: [alpn])
         options.idleTimeout = idleTimeoutMilliseconds
         sec_protocol_options_set_verify_block(options.securityProtocolOptions, { _, _, accept in accept(true) }, .global())
-        let parameters = avoidingTunnels(NWParameters(quic: options))
+        let parameters = onPhysicalInterface(NWParameters(quic: options), interface)
         //: 和报出去的候选同一个端口号:IPv4 走 STUN 问过的那个口(NAT 映射就是给它开的),IPv6 在同号的口上发(电脑朝这个号打过洞)。
         let anyAddress: NWEndpoint.Host = if case .hostPort(.ipv6, _) = target { .ipv6(.any) } else { .ipv4(.any) }
         parameters.requiredLocalEndpoint = .hostPort(host: anyAddress, port: localPort)
@@ -251,7 +296,7 @@ struct LocalAddresses: Equatable {
             switch Int32(address.pointee.sa_family) {
             case AF_INET:
                 let ip = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
-                if ip >> 16 == 0xA9FE { continue }  // 169.254/16
+                guard isUsableIPv4(ip) else { continue }
                 let text = "\(ip >> 24).\(ip >> 16 & 0xFF).\(ip >> 8 & 0xFF).\(ip & 0xFF)"
                 if !found.ipv4.contains(text) { found.ipv4.append(text) }
             case AF_INET6:
@@ -271,6 +316,13 @@ struct LocalAddresses: Equatable {
     /// VPN / 代理的隧道网卡:utun(Clash、Surge、系统 VPN、iCloud 专用代理)、ipsec、ppp。打洞绕开它们(见 `HolePunch`)。
     static func isTunnel(_ interfaceName: String) -> Bool {
         ["utun", "ipsec", "ppp"].contains { interfaceName.hasPrefix($0) }
+    }
+
+    /// 能报给电脑的 IPv4:169.254/16 是链路本地;198.18/15 是 Clash / Surge 的假 IP 段。
+    static func isUsableIPv4(_ ip: UInt32) -> Bool {
+        if ip >> 16 == 0xA9FE { return false }
+        if ip >> 24 == 198, (ip >> 16) & 0xFF == 18 || (ip >> 16) & 0xFF == 19 { return false }
+        return true
     }
 
     /// 2000::/3:全球单播。链路本地(fe80::/10)、ULA(fc00::/7,含 tailnet 的 fd7a::)都不在里面。

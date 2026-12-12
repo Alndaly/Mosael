@@ -207,6 +207,10 @@ struct HolePunchTests {
         #expect(HolePunch.endpoint("2409:8a28::7:47615") == nil, "IPv6 不带方括号分不清哪段是端口,不认")
         #expect(HolePunch.endpoint("[not-an-ip]:47615") == nil)
         #expect(LocalAddresses.isGlobalUnicast(Data(IPv6Address("2409:8a28::7")!.rawValue)))
+        #expect(!LocalAddresses.isUsableIPv4(0xC6120001), "198.18.0.1 是 Clash 的假 IP,不能报成候选")
+        #expect(!LocalAddresses.isUsableIPv4(0xC613FFFF), "198.19.255.255 同属 198.18/15")
+        #expect(LocalAddresses.isUsableIPv4(0xC0A80A01), "192.168.10.1 是正常局域网地址")
+        #expect(!LocalAddresses.isUsableIPv4(0xA9FE0001), "169.254/16 是链路本地")
         #expect(!LocalAddresses.isGlobalUnicast(Data(IPv6Address("fe80::1")!.rawValue)), "链路本地出不了这个网")
         #expect(!LocalAddresses.isGlobalUnicast(Data(IPv6Address("fd7a:115c:a1e0::1")!.rawValue)), "ULA(tailnet)出不了这个网")
     }
@@ -216,7 +220,7 @@ struct HolePunchTests {
         #expect(LocalAddresses.isTunnel("ipsec0"))
         #expect(!LocalAddresses.isTunnel("pdp_ip0"), "蜂窝")
         #expect(!LocalAddresses.isTunnel("en0"), "Wi‑Fi")
-        let parameters = HolePunch.avoidingTunnels(.udp)
+        let parameters = HolePunch.onPhysicalInterface(.udp, nil)
         #expect(parameters.prohibitedInterfaceTypes?.contains(.other) == true,
                 "STUN 和 QUIC 不能走隧道:代理换了出口端口,报给电脑的地址就对不上")
     }
