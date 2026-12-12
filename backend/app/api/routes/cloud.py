@@ -9,6 +9,8 @@ MosaelCloud,也打不开社区分享。这一层做两件事:
 
 云端 401 = 那枚令牌已经被吊销:清掉本地那一行,把 401 交回去,让界面回到"要重新登录"。
 Cloud 的地址、客户端、超时、同源头与身份头都在 `domain/cloud_binding` 里,这里只做转发。
+**这里转发出去的每一条路径都受 `cloud/openapi.json` 约束**:测试会拿 Cloud 的真实路由对一遍
+(见 `tests/test_cloud_contract_reaches_every_client.py`),Cloud 改了路径或方法,这里先红。
 """
 
 from __future__ import annotations

@@ -383,6 +383,21 @@ uv run python -m cloud.cli balance --email a@b.com
 - 套餐定价:`cloud.cli plan-set … --price 29`(元);不给 `--price` 就不在线卖,只能管理员开通。
 - 测试(`tests/test_payments.py`)跑真的签名 / 验签 / 解密代码,只把网络换成假网关;**还没有用真商户号或沙箱联调过**。
 
+## 接口描述(跨服务契约)
+
+`cloud/openapi.json` 是**提交进仓库**的接口快照:桌面后端反代 Cloud、iOS 直连 Cloud,两边的测试都拿它
+对照([`backend/tests/test_cloud_contract_reaches_every_client.py`](../backend/tests/test_cloud_contract_reaches_every_client.py))。
+Cloud 改了路由或方法,先重新生成再提交:
+
+```bash
+cd cloud
+uv run python scripts/export_openapi.py           # 生成/更新 cloud/openapi.json
+uv run python scripts/export_openapi.py --check   # 快照过期就退出 1(CI 的 pytest 里也跑它)
+```
+
+快照里还有一处 `x-mosael.device_name_max`:它是 domain 判的设备名长度(不是某条路由的入参上限),
+客户端照着它校验,所以也由这一份说了算。
+
 ## 测试
 
 ```bash
@@ -394,7 +409,7 @@ uv run ruff check
 CI 的 `cloud` job([`.github/workflows/tests.yml`](../.github/workflows/tests.yml))跑的就是上面这两条,
 root 的 `pnpm lint` 里也带着同一份 ruff。CI 不启动这个服务,也不连外网。OAuth 测试注入
 `tests/conftest.py` 里的 `FakeOAuthProvider`(会像真 provider 一样校验 PKCE 与 redirect_uri),
-**不连 GitHub / Google**。
+**不连 GitHub / Google**。`test_openapi_snapshot_is_fresh` 也在这一组里,所以接口快照不可能悄悄落后于路由。
 
 ## 生产
 
