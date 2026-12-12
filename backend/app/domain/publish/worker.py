@@ -19,7 +19,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Asset, Job, PublishAccount, PublishTask, now
-from app.domain.jobs import emit_job_event, register_cancel_listener, say, start_job
+from app.domain.jobs import (
+    emit_job_event,
+    finish_job,
+    record_late_success,
+    register_cancel_listener,
+    say,
+    start_job,
+)
 from app.domain.notifications import notify
 from app.domain.publish.post import published_post
 from app.domain.publish import (
@@ -334,20 +341,21 @@ def _sync_job(db: Session, task: PublishTask) -> None:
     if job is None:
         return
     if task.status == "success":
-        # **终态之间可以改写**:发布器卡住被回收成「失败」之后又回报了成功(视频确实发出去了),记成功 ——
-        # 那是平台上真实发生的事。所以这里不经 finish_job(它不改已经落了终态的行)。
-        job.status = "succeeded"
-        job.progress = 1.0
-        say(job, "jobMsg_publishDone", title=task.title)
-        # 作品信息跟着进 job 结果:工作流的发布节点等的是 job,下游节点(比如拿作品 ID 去查数据)
-        # 从这里取。
-        job.result = {"platform_status": task.status, "post": dict(task.post or {})}
-        emit_job_event(db, job.id, "publish.finished", {"status": task.status})
+        fields = {
+            "progress": 1.0,
+            # 作品信息跟着进 job 结果:工作流的发布节点等的是 job,下游节点(比如拿作品 ID 去查数据)
+            # 从这里取。
+            "result": {"platform_status": task.status, "post": dict(task.post or {})},
+        }
+        #: 正常收尾走 finish_job;被回收成「失败」之后又回报了成功(视频确实发出去了)走
+        #: record_late_success —— 终态改写只开这一条(见 jobs)。
+        if finish_job(db, job, status="succeeded", **fields) or record_late_success(db, job, **fields):
+            say(job, "jobMsg_publishDone", title=task.title)
+            emit_job_event(db, job.id, "publish.finished", {"status": task.status})
     elif task.status in ("failed", "cancelled"):
-        job.status = "failed"
-        job.error = task.error_message or task.status
-        say(job, "jobMsg_publishFailed" if task.status == "failed" else "jobMsg_publishCancelled", title=task.title)
-        emit_job_event(db, job.id, "publish.failed", {"status": task.status, "error": job.error})
+        if finish_job(db, job, status="failed", error=task.error_message or task.status):
+            say(job, "jobMsg_publishFailed" if task.status == "failed" else "jobMsg_publishCancelled", title=task.title)
+            emit_job_event(db, job.id, "publish.failed", {"status": task.status, "error": job.error})
     elif start_job(db, job):
         # 中间态(要登录、等人工……)。任务已经落了终态的(回收成失败之后发布器又报了一句进度)不写回「在跑」。
         say(job, "jobMsg_publishStatus", status=task.status, title=task.title)

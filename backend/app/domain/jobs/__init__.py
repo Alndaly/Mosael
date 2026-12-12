@@ -463,6 +463,28 @@ def finish_job(db: Session, job: Job, **fields: Any) -> bool:
     return True
 
 
+def record_late_success(db: Session, job: Job, **fields: Any) -> bool:
+    """发布器被回收成「失败」之后又回报了成功:那一单在平台上**确实发出去了**,照实记成功。
+
+    只开这一条终态改写(`failed → succeeded`),别的终态改写一概不做:
+
+    - 被停下的(`cancelled`)不改 —— 停下是人的决定,迟到的「成功」推翻不了它(ADR 0049,
+      同 `_terminal_is_terminal`);
+    - 已经成功的不用改,重复回报什么都不写;
+    - 一条带条件的 UPDATE:两个会话同时回报也只有一个生效,不读-改-写。
+
+    返回 False = 这一行不是「回收成失败」的状态,调用方照常收尾即可。不提交,跟调用方那次事务走。
+    """
+    settled = db.execute(
+        update(Job).where(Job.id == job.id, Job.status == "failed").values(status="succeeded", **fields)
+    )
+    if settled.rowcount != 1:
+        return False
+    db.refresh(job)
+    logger.info("job %s [%s] recorded a late success after being reaped", job.id, job.kind)
+    return True
+
+
 def start_job(db: Session, job: Job, **fields: Any) -> bool:
     """排队 → 在跑。**执行体起步只经这里。** 返回 False = 它在排队时已经落了终态(被取消了),执行体照此直接退出,
     什么都不做。

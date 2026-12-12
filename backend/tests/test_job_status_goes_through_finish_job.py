@@ -23,12 +23,11 @@ APP = pathlib.Path(__file__).resolve().parents[1] / "app"
 OWNER = "domain/jobs/__init__.py"
 
 #: 还没改过来的执行体。**只减不增**:改好一处就从这里删一处。
-REMAINING = {
-    # 发布任务的状态机在 PublishTask 上,_sync_job 把它映射到 job。起步和中间态已经经 start_job;剩下的两处是
-    # **终态之间**的改写 —— 发布器卡住被回收成「失败」之后又回报了成功(视频确实发出去了),要照实记成功,
-    # 而 finish_job 不改已经落了终态的行。「终态不回头」由 jobs._terminal_is_terminal 在 ORM 上守着。
-    "domain/publish/worker.py",
-}
+#:
+#: 发布器曾在这里:它的状态机在 PublishTask 上,`_sync_job` 把**终态之间**的改写直接赋给 job。现在
+#: 「回收成失败之后又回报成功」走 `jobs.record_late_success`(一条带条件的 UPDATE,只开 failed → succeeded),
+#: 其余收尾走 `finish_job` —— 没有直接赋值了。空集合留着,下一处冒出来时按同一格式登记。
+REMAINING: set[str] = set()
 
 
 def _writes_job_status(tree: ast.AST) -> bool:
