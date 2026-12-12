@@ -36,6 +36,7 @@
     "declare": [
       {
         "name": "word_count",
+        "effects": "none",
         "label": {
           "zh": "统计字数",
           "en": "Word count"
@@ -102,6 +103,7 @@
       },
       {
         "name": "extract_hashtags",
+        "effects": "none",
         "label": {
           "zh": "提取话题标签",
           "en": "Extract hashtags"
@@ -158,6 +160,7 @@
       },
       {
         "name": "split_lines",
+        "effects": "none",
         "label": {
           "zh": "断成字幕行",
           "en": "Split into subtitle lines"
@@ -244,6 +247,7 @@
       },
       {
         "name": "truncate",
+        "effects": "none",
         "label": {
           "zh": "按字数截短",
           "en": "Shorten to a length"
@@ -330,6 +334,7 @@
       },
       {
         "name": "clean_text",
+        "effects": "none",
         "label": {
           "zh": "清理文案",
           "en": "Tidy up copy"
@@ -414,6 +419,7 @@
       },
       {
         "name": "strip_markdown",
+        "effects": "none",
         "label": {
           "zh": "Markdown 转纯文本",
           "en": "Markdown to plain text"
@@ -482,6 +488,7 @@
       },
       {
         "name": "extract_links",
+        "effects": "none",
         "label": {
           "zh": "提取链接与提及",
           "en": "Extract links and mentions"

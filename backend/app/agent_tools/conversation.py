@@ -37,7 +37,7 @@ from app.domain.jobs.constants import TERMINAL_STATUSES
 from app.domain.notifications import use_cases as notifications
 from app.media.paths import resolve_key
 
-@tool(effect="writes")
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
 def update_plan(steps: list[Any], new_plan: bool = False) -> dict[str, Any]:
     """Runs directly: publish/refresh your task plan for the current conversation.
 
@@ -188,7 +188,7 @@ def get_job(job_id: str) -> dict[str, Any]:
     return job
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="edit", authorized_by=("gate:workspace-notice",))
 def notify_workspace(title: str, body: str = "", workspace_id: str = "") -> dict[str, Any]:
     """Runs directly: push an in-app notification to the workspace members.
 
@@ -284,7 +284,7 @@ def get_answer(question_id: str) -> dict[str, Any]:
     return {"status": "answered", "answers": row.get("answers") or {}}
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="ai-cost", cost="ai", authorized_by=("gate:caller-scope",))
 def notify_agent_session(session_id: str, message: str) -> dict[str, Any]:
     """Runs directly: send a message to ANOTHER agent session (@-mention style).
 

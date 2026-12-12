@@ -119,7 +119,7 @@ function runTurn(send, turnId, apiBase, modelBase) {
     turnId,
     prompt: "建一个工作流",
     systemPrompt: "s",
-    provider: { baseUrl: `${modelBase}/v1`, apiKey: "k", vendor: "openai" },
+    provider: { baseUrl: `${modelBase}/v1`, apiKey: "k" },
     model: "m",
     apiBase,
     token: "t",

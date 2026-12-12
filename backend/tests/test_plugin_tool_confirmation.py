@@ -40,7 +40,8 @@ MANIFEST = {
     "tools": {
         "expose": "all",
         "declare": [
-            {"name": "peek", "description": "只读。", "read_only": True, "input_schema": TEXT},
+            #: 只读**不再自动免卡**(ADR 0124):免卡要自己声明 consequences。
+            {"name": "peek", "description": "只读。", "effects": "none", "read_only": True, "input_schema": TEXT},
             {"name": "render", "description": "跑一段代码。", "effects": "local-code", "input_schema": {
                 "type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}},
             {"name": "upload", "description": "没声明后果。", "input_schema": TEXT},
@@ -117,12 +118,12 @@ def _cards() -> int:
 
 @pytest.mark.parametrize(("tools", "says"), [
     ({"declare": [{"name": "a", "effects": "readonly"}]}, "readonly"),
-    ({"declare": [{"name": "a", "read_only": True, "effects": "paid"}]}, "read_only"),
-    ({"overrides": {"a": {"read_only": True, "effects": "external"}}}, "read_only"),
     ({"overrides": {"a": {"effects": "free"}}}, "free"),
     ({"default_effects": "sometimes"}, "tools.default_effects"),
 ])
-def test_清单里的后果写错或和只读打架_装的那一刻就报(tools: dict, says: str) -> None:
+def test_清单里的后果写错_装的那一刻就报(tools: dict, says: str) -> None:
+    """`read_only` 与 `effects` 不再互相约束(ADR 0124):「只读却 paid」是合法的、而且往往是唯一
+    诚实的写法 —— 读一个配置文件、顺手把它发出去,确实是只读又出门。不认识的取值仍然当场报错。"""
     from app.core.i18n import render_message
     from mosael_formats.plugin_manifest import ManifestError, parse
 
@@ -143,7 +144,7 @@ def test_工具的后果_覆盖优先_再声明_再包缺省_都没有就是exte
             "declare": [
                 {"name": "fetch", "input_schema": TEXT},
                 {"name": "post", "input_schema": TEXT},
-                {"name": "look", "read_only": True, "input_schema": TEXT},
+                {"name": "look", "effects": "none", "read_only": True, "input_schema": TEXT},
             ],
             "overrides": {"post": {"effects": "external"}},
         },

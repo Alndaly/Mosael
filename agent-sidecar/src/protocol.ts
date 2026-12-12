@@ -8,40 +8,61 @@
  */
 import type { Credential } from "@earendil-works/pi-ai";
 
+/** 本轮的一张图片:字节 + 媒体类型。pi 只在所选模型声明图片输入时用它(见 pi.ts)。 */
+export interface ImageAttachment {
+  data: string;
+  mimeType: string;
+}
+
+/**
+ * 供应商那一格。一轮对话、网关补全、手动压缩**共用这一份** —— 三处各拼一遍就会漏格
+ * (手动压缩那份曾少了思考档位表,摘要请求按「不知道这个模型怎么思考」发,对关不掉思考的 Gemini 是 400)。
+ */
+export interface ProviderFrame {
+  baseUrl: string;
+  apiKey: string;
+  /** 来自供应商 /models 目录;端点没给就缺省,由 pi.ts 按云端/本地选择回退值。 */
+  contextWindow?: number | null;
+  maxOutputTokens?: number | null;
+  /** 按模型的手动覆盖。没填就是 undefined —— 由 sidecar 保持保守默认,而不是当成 false。 */
+  reasoning?: boolean | null;
+  vision?: boolean | null;
+  reasoningEffort?: boolean | null;
+  thinkingLevelMap?: Record<string, string | null> | null;
+  developerRole?: boolean | null;
+  /** 由 pi 的原生 Provider 承载时它的 id(端点/协议/模型目录/授权流程都在它里面)。订阅计划带 `credential`;
+   *  不带的是 API Key 连接(Google Gemini),钥匙就是上面的 `apiKey`(见 pi.ts 的 buildApiKeyModels)。 */
+  piProvider?: string;
+  /** 订阅计划的当前 OAuth 凭据(pi 的 Credential 原样)。 */
+  credential?: Credential | null;
+  /** 凭据刷新后写回后端时定位档案。 */
+  profileId?: string;
+}
+
+/** 无工具补全的采样 / 重试开关。 */
+export interface GatewayOptions {
+  temperature?: number;
+  maxTokens?: number;
+  maxRetries?: number;
+  timeoutMs?: number;
+  /** 供应商独有的采样参数:原样并进请求体,这里不解释它。 */
+  samplingParams?: Record<string, unknown>;
+}
+
 /** Backend -> sidecar. */
 export interface RunTurnRequest {
   type: "run_turn";
   turnId: string;
   prompt: string;
   /** Current-turn images; pi.ts applies them only when the selected model declares image input. */
-  images?: Array<{ data: string; mimeType: string }>;
+  images?: ImageAttachment[];
   systemPrompt: string;
   workspaceId: string;
   /** Base URL + bearer token for calling Mosael's HTTP API from tools (S3+). */
   apiBase: string;
   token: string;
-  /** Resolved provider for pi-ai (S2+): OpenAI-compatible endpoint + model. */
-  provider?: {
-    baseUrl: string;
-    apiKey: string;
-    vendor: string;
-    /** 来自供应商 /models 目录;端点没给就缺省,由 pi.ts 按云端/本地选择回退值。 */
-    contextWindow?: number | null;
-    maxOutputTokens?: number | null;
-    /** 按模型的手动覆盖。没填就是 undefined —— 由 sidecar 保持保守默认,而不是当成 false。 */
-    reasoning?: boolean | null;
-    vision?: boolean | null;
-    reasoningEffort?: boolean | null;
-    thinkingLevelMap?: Record<string, string | null> | null;
-    developerRole?: boolean | null;
-    /** 由 pi 的原生 Provider 承载时它的 id(端点/协议/模型目录/授权流程都在它里面)。订阅计划带 `credential`;
-     *  不带的是 API Key 连接(Google Gemini),钥匙就是上面的 `apiKey`(见 pi.ts 的 buildApiKeyModels)。 */
-    piProvider?: string;
-    /** 订阅计划的当前 OAuth 凭据(pi 的 Credential 原样)。 */
-    credential?: Credential | null;
-    /** 凭据刷新后写回后端时定位档案。 */
-    profileId?: string;
-  };
+  /** Resolved provider for pi-ai (S2+). */
+  provider?: ProviderFrame;
   model?: string;
   /** Opaque pi session/compaction state to resume (S5+). */
   sessionState?: unknown;
@@ -62,18 +83,12 @@ export interface GatewayCompletionRequest {
   turnId: string;
   systemPrompt: string;
   prompt: string;
-  images?: Array<{ data: string; mimeType: string }>;
-  provider: NonNullable<RunTurnRequest["provider"]>;
+  images?: ImageAttachment[];
+  provider: NonNullable<ProviderFrame>;
   model: string;
   apiBase: string;
   token: string;
-  options?: {
-    temperature?: number;
-    maxTokens?: number;
-    maxRetries?: number;
-    timeoutMs?: number;
-    samplingParams?: Record<string, unknown>;
-  };
+  options?: GatewayOptions;
 }
 
 /**
@@ -130,7 +145,6 @@ export interface AbortRequest {
   requestId: string;
 }
 
-/** 只压缩,不对话。对应界面上的「立即压缩」—— 用户想主动整理上下文,而不是先发一句话。 */
 /** 只刷新凭据。对话之外的旁路(如额度查询)在令牌过期时先走这一步。 */
 export interface RefreshCredentialRequest {
   type: "refresh_credential";
@@ -142,11 +156,12 @@ export interface RefreshCredentialRequest {
   token: string;
 }
 
+/** 只压缩,不对话。对应界面上的「立即压缩」—— 用户想主动整理上下文,而不是先发一句话。
+ *  摘要用 compaction.ts 自己的提示词:调用方的系统提示对这次压缩没有消费者,所以不在帧里。 */
 export interface CompactRequest {
   type: "compact";
   turnId: string;
-  systemPrompt: string;
-  provider?: RunTurnRequest["provider"];
+  provider?: ProviderFrame;
   model?: string;
   sessionState?: unknown;
   apiBase: string;
@@ -206,6 +221,29 @@ export interface CompactionInfo {
   summary: string;
 }
 
+/** 上下文水位(本轮结束时)。前端据此画进度条,窗口按当前模型给 —— 换模型上限就变。 */
+export interface TokenContext {
+  tokens: number;
+  window: number;
+}
+
+/**
+ * 三个终态共用的那几项。
+ *
+ * `turn_done` / `aborted` 之外,`error` 也是终态:失败点之前的工具调用真的发生过、额度已经花掉、
+ * 轮前压缩也可能已经做了。从前 `error` 少带 `compaction`,于是一轮「压缩过之后才失败」的对话,
+ * 后端只知道记忆是压缩后的,却不知道该告诉用户早期消息已经被摘要掉了 —— 压缩必须被看见。
+ *
+ * `sessionState` 在 `error` 上可缺:sidecar 整个进程没了时确实无从补起,那时后端只能靠
+ * 「有过一轮、失败了」这件事去补(见 host 的 unseen_since_last_success)。
+ */
+export interface TerminalPayload {
+  sessionState?: unknown;
+  usage?: Record<string, unknown>;
+  context?: TokenContext;
+  compaction?: CompactionInfo | null;
+}
+
 /**
  * 一轮结束时要交回去的东西。
  *
@@ -213,15 +251,19 @@ export interface CompactionInfo {
  * 花掉的额度、水位都要跟着结果回去 —— 只报结局不报负载,后端会把记忆回滚到上一次成功,
  * 而工具调用的副作用已经落库了,下一轮模型会以为自己没做过、再做一遍(见 stopped.ts)。
  */
-export interface TurnPayload {
+export interface TurnPayload extends TerminalPayload {
   text: string;
+  /** 成功 / 中止时一定有:那一轮跑完了,记忆就在手边。 */
   sessionState: unknown;
-  usage?: Record<string, unknown>;
-  context?: { tokens: number; window: number };
-  compaction?: CompactionInfo | null;
 }
 
-/** Sidecar -> backend events. */
+/**
+ * Sidecar -> backend events.
+ *
+ * **关联键不是事件里的 `turnId`。** 一轮的关联靠「发给它的 `requestId`」(回执原样带回)和
+ * 「这个进程只有一轮」这个事实。`turnId` 现在只是随帧重复的标签 —— 留着是为了将来一个进程
+ * 跑多轮,别把它当关联键用。见 contracts/sidecar-protocol.json 的 notes。
+ */
 export type Event =
   | { type: "ready" }
   | { type: "text_delta"; turnId: string; delta: string }
@@ -249,7 +291,14 @@ export type Event =
       archive: { task: string; steps: number; error: string | null; trace: unknown[] };
     }
   | ({ type: "turn_done"; turnId: string } & TurnPayload)
-  | { type: "queued"; turnId: string; requestId: string; mode: "steer" | "follow_up"; pending: boolean }
+  //: steer 的回执:这条插进队列了吗。pending=false 只有一个意思 —— 那一轮在用户打字和这一帧
+  //: 到达之间结束了,后端据此把它当成普通的下一轮发,而不是摘掉队列标。
+  //: `SteerRequest.mode` 不回传:它是影响插话方式的请求字段,做成回执只是一句恒真的回声(后端从不读)。
+  | { type: "steer_queued"; turnId: string; requestId: string; pending: boolean }
+  //: queue(整队重新声明)的回执:声明之后还剩几条。和 steer 的 pending 是两件事,所以不压成一个布尔。
+  //: 0 既可能是「声明后为空」,也可能是「这一轮已经没在跑」(队列跟着轮次一起没了) —— 帧只能说到这一步;
+  //: 「根本写不进去」是另一回事,后端在写失败时自己就知道(没有轮次 → None)。
+  | { type: "queue_declared"; turnId: string; requestId: string; kept: number }
   | { type: "steer_applied"; turnId: string; steerId: string }
   //: 用户按下了停止。**带和 turn_done 同一份负载**:这一轮跑过,停之前说出来的那段、做到哪一步、
   //: 花掉多少都要交回去。只回一个 turnId 等于让后端把记忆回滚到上一次成功。
@@ -266,7 +315,7 @@ export type Event =
       type: "compacted";
       turnId: string;
       sessionState: unknown;
-      context?: { tokens: number; window: number };
+      context?: TokenContext;
       compaction?: CompactionInfo | null;
       /** 摘要这次模型调用的真实用量；轮前压缩则并入 turn_done.usage。 */
       usage?: Record<string, unknown>;
@@ -275,16 +324,13 @@ export type Event =
   //: 把失败记在最后一条 assistant 消息上),此时工具可能已经调过很多次、副作用已经落库。
   //: 不交出来的话,后端只能把记忆回滚到上一次成功 —— 模型下次醒来时不知道自己做过那些事,
   //: 于是会再做一遍。
-  | {
+  | ({
       type: "error";
       turnId: string | null;
       message: string;
       /** 机器可读原因，避免后端把「这一轮没说完」误判成供应商配置错误:输出额度耗尽 / 工具调用丢了 / 供应商暂停。 */
       code?: "output_limit" | "tool_call_lost" | "paused" | "context_full";
-      sessionState?: unknown;
-      usage?: Record<string, unknown>;
-      context?: { tokens: number; window: number };
-    }
+    } & TerminalPayload)
   // ── 登录流程 ───────────────────────────────────────────────────────────────
   // pi 要展示给用户的东西(授权链接、设备码、进度)原样转发:`event` 就是 pi 的 AuthEvent,
   // 不在这里翻译成自定义结构 —— 上游加一种事件类型时,前端至少还能拿到原文。

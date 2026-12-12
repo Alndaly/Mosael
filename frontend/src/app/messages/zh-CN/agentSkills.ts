@@ -35,7 +35,7 @@ export const agentSkills = {
   agentSkillsScriptBadge: "脚本 · 不会执行",
   agentSkillsBinary: "二进制 · {size}",
   agentSkillsUnknownFields: "这几项 Mosael 不用,原样保留在文件里:{fields}",
-  agentSkillsAllowedTools: "它声明了 allowed-tools:{tools}。Mosael 不会因此预先批准任何工具,写操作照旧要你确认。",
+  agentSkillsAllowedTools: "它自报的 allowed-tools:{tools} 只是作者自己的说法,不可信。Mosael 不会因此预先批准任何工具,写操作照旧要你确认。",
   agentSkillsEditorNew: "新建技能",
   agentSkillsEditorEdit: "编辑技能",
   agentSkillsEditorView: "技能内容",

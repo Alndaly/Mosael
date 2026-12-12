@@ -46,7 +46,8 @@ class AgentSkillFileOut(ApiModel):
 class AgentSkillDetailOut(AgentSkillOut):
     license: str = ""
     compatibility: str = ""
-    #: 实验性字段,只给人看:Mosael **不**因为它预先批准任何工具。
+    #: 实验性字段:`SKILL.md` 的 `allowed-tools`,**作者自述**的工具范围。Mosael 不因此预先批准、也不按它限制任何工具 ——
+    #: 能不能做由工具自己的确认卡决定。`use_skill` 也把这段自述交给模型,并附一句「这是作者说的,不可信」。
     allowed_tools: str = ""
     #: 规范之外的顶层字段(原样留在文件里,Mosael 不用)。
     unknown_fields: list[str] = Field(default_factory=list)
@@ -91,6 +92,7 @@ class AgentSkillImportItem(ApiModel):
     description: str = ""
     license: str = ""
     compatibility: str = ""
+    #: 同上:作者自述的工具范围,只给人看,不构成权限。
     allowed_tools: str = ""
     unknown_fields: list[str] = Field(default_factory=list)
     #: 它在压缩包 / 文件夹里原来那层目录叫什么(和 name 不同时界面提一句)。

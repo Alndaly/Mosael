@@ -88,7 +88,7 @@ def comfy_canvas_edit(ops: list[dict[str, Any]], instance_id: str = "", workspac
     return confirmation_reply(confirmation)
 
 
-@tool(effect="writes", needs="workflow_library", kit="comfyui")
+@tool(effect="writes", needs="workflow_library", kit="comfyui", permission="external", authorized_by=("gate:opened-session",))
 def comfy_canvas_new(template: str = "", pack: str = "", ops: list[dict[str, Any]] | None = None, name: str = "", path: str = "",
                      instance_id: str = "", workspace_id: str = "") -> dict[str, Any]:
     """Open a workflow in a NEW workbench tab; the open ones stay untouched, nothing is saved (the user saves).

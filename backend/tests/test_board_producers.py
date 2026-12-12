@@ -333,6 +333,8 @@ _BOARD = {"surfaces": ["workflow", "board"]}
 PLUGIN_TOOLS = [
     {
         "name": "shout",
+        #: 只读**不再自动免卡**(ADR 0124):要免卡就得自己声明 consequences。
+        "effects": "none",
         "read_only": True,
         "input_schema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
         "node": {**_BOARD, "outputs": ["summary", "count"], "output_types": {"summary": "text", "count": "number"},
@@ -357,9 +359,9 @@ PLUGIN_TOOLS = [
     #: 下面四个不是内容变换,不上画板(工作流里照样用):
     #: 列清单(缺省的一个 output,类型不明)、看状态(文字没点名落板,是摘要)、
     #: 装环境(点名落板的只有文字,又不吃任何内容 —— 是一份报告)、必填一份 JSON(画板上填不了)。
-    {"name": "listing", "read_only": True,
+    {"name": "listing", "effects": "none", "read_only": True,
      "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}}, "node": dict(_BOARD)},
-    {"name": "status", "read_only": True, "input_schema": {"type": "object", "properties": {}},
+    {"name": "status", "effects": "none", "read_only": True, "input_schema": {"type": "object", "properties": {}},
      "node": {**_BOARD, "outputs": ["summary"], "output_types": {"summary": "text"}}},
     {"name": "setup", "input_schema": {"type": "object", "properties": {"reinstall": {"type": "boolean"}}},
      "node": {**_BOARD, "outputs": ["summary"], "output_types": {"summary": "text"}, "board_outputs": ["summary"]}},

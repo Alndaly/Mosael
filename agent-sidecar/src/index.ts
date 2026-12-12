@@ -26,7 +26,7 @@ import { SteerLedger } from "./steerQueue.js";
 import { refreshCredential, runCompaction, runGatewayCompletion, runPiTurn } from "./pi.js";
 import { buildAllTools } from "./tools.js";
 import { describeError } from "./errors";
-import { turnPayload } from "./frames.js";
+import { terminalPayload, turnPayload } from "./frames.js";
 
 /**
  * Turns currently running, so a later frame can reach into one.
@@ -118,16 +118,15 @@ async function handleRunTurn(msg: Extract<Request, { type: "run_turn" }>): Promi
     if (result.aborted) send({ type: "aborted", turnId, ...turnPayload(result) });
     // 失败就是失败。尤其 stopReason=length 只挤出「我」这类碎片时，不能把非空当作成功。
     else if (result.errorMessage) {
-      // 带上 sessionState:这一轮**跑过**,只是结果是错的。丢掉它等于让后端把记忆回滚到
-      // 上一次成功,而那几次工具调用的副作用是真的留在库里了。
+      // 和 turn_done / aborted 交同一份负载:这一轮**跑过**,只是结果是错的。丢掉 sessionState 等于让
+      // 后端把记忆回滚到上一次成功,而那几次工具调用的副作用是真的留在库里了;丢掉 compaction
+      // 等于让「压缩过之后才失败」的那一轮悄悄少了一句「早期消息已经摘要掉了」。
       send({
         type: "error",
         turnId,
         message: result.errorMessage,
         code: result.errorCode,
-        sessionState: result.sessionState,
-        usage: result.usage,
-        context: result.context,
+        ...terminalPayload(result),
       });
       return;
     }
@@ -244,7 +243,7 @@ async function main(): Promise<void> {
         if (!agent) {
           // The turn finished between the user typing and this frame arriving. Saying so lets
           // the backend send it as an ordinary next turn instead of dropping it.
-          send({ type: "queued", turnId: msg.turnId, requestId: msg.requestId, mode: msg.mode ?? "steer", pending: false });
+          send({ type: "steer_queued", turnId: msg.turnId, requestId: msg.requestId, pending: false });
         } else {
           const message = {
             role: "user" as const,
@@ -255,12 +254,14 @@ async function main(): Promise<void> {
           if (msg.mode === "follow_up") agent.followUp(message);
           else agent.steer(message);
           if (msg.steerId) steerLedger(msg.turnId).recordQueued(msg.steerId, msg.mode !== "follow_up");
-          send({ type: "queued", turnId: msg.turnId, requestId: msg.requestId, mode: msg.mode ?? "steer", pending: true });
+          send({ type: "steer_queued", turnId: msg.turnId, requestId: msg.requestId, pending: true });
         }
       } else if (msg.type === "queue") {
         const agent = active.get(msg.turnId);
         const kept = agent ? steerLedger(msg.turnId).declare(agent, msg.items) : [];
-        send({ type: "queued", turnId: msg.turnId, requestId: msg.requestId, mode: "steer", pending: Boolean(agent) && kept.length > 0 });
+        // 回执带**数量**:声明之后还剩几条。没有在跑的轮次时是 0 —— 队列跟着轮次一起没了,
+        // 后端据此如实交代,而不是把「声明后为空」和「没有轮次」压进同一个 false。
+        send({ type: "queue_declared", turnId: msg.turnId, requestId: msg.requestId, kept: kept.length });
       } else if (msg.type === "refresh_credential") {
         oneShot(
           handleRefreshCredential(msg).catch((err) => send({ type: "error", turnId: msg.turnId, message: describeError(err) })),

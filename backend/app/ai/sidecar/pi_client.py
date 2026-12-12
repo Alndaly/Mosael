@@ -65,6 +65,10 @@ class SidecarError(LocalizedError, RuntimeError):
 
     `usage` 与 `context` 也属于失败现场。供应商已经完成的推理照样产生用量；丢掉它们会让失败气泡
     显示成按用户输入字符估出来的几百 Token，并让计费记录与上下文水位同时失真。
+
+    `compaction` 同理：失败的那一轮可能**在开始前就压缩过**（水位到了 / 用户点了「立即压缩」）。
+    `sessionState` 回存的是压缩后的消息，而 `compaction` 不交出去，用户就永远不会被告知早期消息
+    已经被摘要掉了 —— 成功路径靠 `turn_done.compaction` 说这句话，失败路径只有这里。
     """
 
     def __init__(
@@ -75,6 +79,7 @@ class SidecarError(LocalizedError, RuntimeError):
         human: str = "",
         usage: dict | None = None,
         context: dict | None = None,
+        compaction: dict | None = None,
         code: str = "",
         **params: object,
     ) -> None:
@@ -83,6 +88,7 @@ class SidecarError(LocalizedError, RuntimeError):
         self.human = human
         self.usage = usage
         self.context = context
+        self.compaction = compaction
         self.code = code
 
 
@@ -126,7 +132,6 @@ def _provider_frame(provider: dict) -> dict:
     return {
         "baseUrl": provider.get("base_url", ""),
         "apiKey": provider.get("api_key", ""),
-        "vendor": provider.get("vendor", ""),
         # 供应商目录给了才带上;没有就不传,由 sidecar 用保守回退而不是硬编一个大数。
         "contextWindow": provider.get("context_window"),
         "maxOutputTokens": provider.get("max_output_tokens"),
@@ -275,7 +280,9 @@ class _LiveTurn:
         self._ack = threading.Event()
         self._ack_type: str | None = None
         self._ack_request_id = ""
-        self._ack_value: bool | None = None
+        # 回执的原样负载，**不是一个布尔**：steer 答 `pending`，queue 答 `kept`（还剩几条），
+        # abort 答 `accepted`。压成一个 bool 会让「声明后为空」和「没有在跑的轮次」变成同一个 false。
+        self._ack_value: dict | None = None
 
     def send(self, frame: dict) -> bool:
         """Write one frame. False when the turn already ended, so callers can fall back."""
@@ -292,16 +299,19 @@ class _LiveTurn:
                 self.closed = True
                 return False
 
-    def send_awaiting_ack(self, frame: dict, *, ack_type: str, timeout: float = ACK_TIMEOUT_SECONDS) -> bool:
-        """Write one frame and wait for the sidecar to say whether it took it.
+    def send_awaiting_ack(self, frame: dict, *, ack_type: str, timeout: float = ACK_TIMEOUT_SECONDS) -> dict | None:
+        """Write one frame and wait for the sidecar's reply payload. None when there is none.
 
         **「字节写出去了吗」和「对面接住了吗」是两个问题**,而这一层原先只答得上第一个。
         99% 的情况下答案相同,所以它一直看着是对的 —— 命中那 1% 时,用户丢的是自己刚打的
         一句话:后端把「写成功」当成「插进去了」,于是把那条消息的 `queued` 标摘掉,
         而它既没进正在跑的那一轮,也不会再被排队执行。
 
-        sidecar 一侧**早就把答案发出来了**(`queued{pending}`,注释写着"说出来是为了让后端
+        sidecar 一侧**早就把答案发出来了**(`steer_queued{pending}`,注释写着"说出来是为了让后端
         把它当成普通的下一轮发过去而不是丢掉"),只是后端的事件循环里没有它的分支。
+
+        返回的是回执帧里那几个字段的原样字典（`{"pending": …}` / `{"kept": …}` / `{"accepted": …}`），
+        每个调用方读自己那一个。**None 才是「没有回执」**：没有在跑的轮次、写不出去、或超时。
         """
         with self._ack_lock:
             self._ack_request_id = uuid.uuid4().hex
@@ -309,13 +319,13 @@ class _LiveTurn:
             self._ack_value = None
             self._ack.clear()
             if not self.send({**frame, "requestId": self._ack_request_id}):
-                return False
+                return None
             if not self._ack.wait(timeout):
                 logger.warning("sidecar 未在 %.1f 秒内回执 %s,按「没接住」处理", timeout, ack_type)
-                return False
-            return bool(self._ack_value)
+                return None
+            return self._ack_value
 
-    def ack(self, ack_type: str, value: bool, request_id: str) -> None:
+    def ack(self, ack_type: str, value: dict | None, request_id: str) -> None:
         """读流的线程读到一条回执事件时调这里；类型与请求 id 都必须对应。"""
         if self._ack_type != ack_type or not request_id or self._ack_request_id != request_id:
             return
@@ -330,7 +340,7 @@ class _LiveTurn:
             except Exception:  # noqa: BLE001 — the process may already be gone
                 pass
         # 这一轮没了,任何还在等回执的调用方应当立刻拿到「没接住」,而不是干等满超时。
-        self._ack_value = False
+        self._ack_value = None
         self._ack.set()
 
 
@@ -346,15 +356,22 @@ def steer_turn(session_id: str, prompt: str, mode: str = "steer", steer_id: str 
         live = _LIVE.get(session_id)
     if live is None:
         return False
-    return live.send_awaiting_ack(
+    ack = live.send_awaiting_ack(
         {"type": "steer", "turnId": live.turn_id, "prompt": prompt, "mode": mode,
          **({"steerId": steer_id} if steer_id else {})},
-        ack_type="queued",
+        ack_type="steer_queued",
     )
+    return bool(ack and ack.get("pending"))
 
 
-def set_turn_queue(session_id: str, items: list[dict[str, str]]) -> bool:
-    """Replace the running turn's steering queue. False when there is no turn to talk to.
+def set_turn_queue(session_id: str, items: list[dict[str, str]]) -> int | None:
+    """Replace the running turn's steering queue. Returns how many entries are still pending.
+
+    None means there is **no turn to talk to** — the frame could not be written, so the queue went
+    away with the turn and nothing can be said about it. An int (including 0) is the sidecar's own
+    answer to "声明这份队列之后还剩几条"; 0 is an ordinary outcome (the user cancelled the last
+    pending message), and the sidecar also answers 0 once the turn is already tearing down — that
+    last step is why this returns a count instead of a "did it work" bool.
 
     Declaring the whole queue rather than deleting one entry is what makes per-message cancel
     possible at all: pi can clear its queue but cannot remove a single item from it.
@@ -362,10 +379,15 @@ def set_turn_queue(session_id: str, items: list[dict[str, str]]) -> bool:
     with _LIVE_LOCK:
         live = _LIVE.get(session_id)
     if live is None:
-        return False
-    return live.send_awaiting_ack(
-        {"type": "queue", "turnId": live.turn_id, "items": items}, ack_type="queued"
+        return None
+    ack = live.send_awaiting_ack(
+        {"type": "queue", "turnId": live.turn_id, "items": items}, ack_type="queue_declared"
     )
+    if ack is None:
+        return None
+    kept = ack.get("kept")
+    # 回执照理总有这个数;没有就是协议漂了 —— 那时说「不知道」,别编一个 0.
+    return int(kept) if isinstance(kept, (int, float)) else None
 
 
 def abort_turn(session_id: str) -> bool:
@@ -379,7 +401,8 @@ def abort_turn(session_id: str) -> bool:
         live = _LIVE.get(session_id)
     if live is None:
         return False
-    return live.send_awaiting_ack({"type": "abort", "turnId": live.turn_id}, ack_type="aborted_ack")
+    ack = live.send_awaiting_ack({"type": "abort", "turnId": live.turn_id}, ack_type="aborted_ack")
+    return bool(ack and ack.get("accepted"))
 
 
 #: 谁来补代理设置。**默认原样返回** —— 这一层是基础设施,不认识"网络配置"存在哪张表。
@@ -755,16 +778,25 @@ def _run_pi(
                 saw_tool = True
                 if on_tool is not None:
                     on_tool(event)
-            elif kind == "queued":
+            elif kind == "steer_queued":
                 # 「这条插进去了吗」的回执。pending=False 意味着那一轮在用户打字和这一帧
                 # 到达之间结束了 —— 调用方据此把消息当成普通的下一轮发,而不是摘掉队列标。
-                live.ack("queued", bool(event.get("pending")), str(event.get("requestId") or ""))
+                live.ack("steer_queued", {"pending": bool(event.get("pending"))}, str(event.get("requestId") or ""))
+            elif kind == "queue_declared":
+                # 整队重新声明的回执：**还剩几条**。0 是「声明后为空」，不是「没接住」。
+                kept = event.get("kept")
+                live.ack(
+                    "queue_declared",
+                    {"kept": int(kept) if isinstance(kept, (int, float)) else 0},
+                    str(event.get("requestId") or ""),
+                )
             elif kind == "steer_applied":
                 steer_id = str(event.get("steerId") or "")
                 if steer_id and on_steer_applied is not None:
                     on_steer_applied(steer_id)
             elif kind == "aborted_ack":
-                live.ack("aborted_ack", bool(event.get("accepted")), str(event.get("requestId") or ""))
+                # 回执原样收下(`accepted`),由 abort_turn 读 —— 这一层不再把负载压成一个布尔。
+                live.ack("aborted_ack", {"accepted": bool(event.get("accepted"))}, str(event.get("requestId") or ""))
             elif kind == "awaiting_user":
                 # 等人批卡 / 作答的这段不算进任何一把表(见 AWAITING_USER_PAUSE_CAP_SECONDS)。成对来,按计数停表。
                 waiting = bool(event.get("waiting"))
@@ -800,10 +832,14 @@ def _run_pi(
                 failed_state = event.get("sessionState")
                 failed_usage = event.get("usage")
                 failed_context = event.get("context")
+                # 失败前那次压缩：这一轮可能压过之后才失败，记忆回存的是压缩后的消息，
+                # 而「早期消息已经被摘要掉」这句话只能从这里带到用户面前。
+                failed_compaction = event.get("compaction")
                 error_code = str(event.get("code") or "")
                 error_kwargs = {
                     "usage": failed_usage if isinstance(failed_usage, dict) else None,
                     "context": failed_context if isinstance(failed_context, dict) else None,
+                    "compaction": failed_compaction if isinstance(failed_compaction, dict) else None,
                     "code": error_code,
                 }
                 if error_code in TURN_CUT_SHORT:
@@ -956,7 +992,6 @@ def compact_session(
     frame = {
         "type": "compact",
         "turnId": request_id or uuid.uuid4().hex,
-        "systemPrompt": "",
         "apiBase": api_base,
         "token": token,
         "provider": _provider_frame(provider),

@@ -249,6 +249,7 @@
       },
       {
         "name": "storage_presign",
+        "effects": "external",
         "label": {
           "zh": "签一条限时直链",
           "en": "Sign a direct link"
@@ -362,6 +363,7 @@
       },
       {
         "name": "storage_list",
+        "effects": "none",
         "label": {
           "zh": "列出桶里的对象",
           "en": "List bucket objects"

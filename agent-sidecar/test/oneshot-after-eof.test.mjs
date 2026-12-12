@@ -53,7 +53,7 @@ child.stdin.write(JSON.stringify({
   systemPrompt: "只给正文",
   prompt: "写一句",
   images: [],
-  provider: { baseUrl: `${base}/v1`, apiKey: "k", vendor: "openai" },
+  provider: { baseUrl: `${base}/v1`, apiKey: "k" },
   model: "m",
   apiBase: "http://127.0.0.1:1",
   token: "ephemeral",

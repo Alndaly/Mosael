@@ -21,7 +21,7 @@ from __future__ import annotations
 import threading
 
 from app.ai.sidecar import pi_client
-from app.ai.sidecar.pi_client import _LIVE, _LIVE_LOCK, _LiveTurn, abort_turn, steer_turn
+from app.ai.sidecar.pi_client import _LIVE, _LIVE_LOCK, _LiveTurn, abort_turn, set_turn_queue, steer_turn
 
 
 class _Pipe:
@@ -52,7 +52,8 @@ def _drop(session_id: str) -> None:
         _LIVE.pop(session_id, None)
 
 
-def _answer(live: _LiveTurn, ack_type: str, value: bool, request_id: str | None = None) -> None:
+def _answer(live: _LiveTurn, ack_type: str, value: dict | None, request_id: str | None = None) -> None:
+    """回执带的是**原样负载**,不是一个布尔:steer 答 pending、queue 答 kept、abort 答 accepted。"""
     live.ack(ack_type, value, live._ack_request_id if request_id is None else request_id)
 
 
@@ -64,7 +65,7 @@ def test_对面说没接住时返回False_哪怕管道写成功了() -> None:
         caller.start()
         # sidecar:那一轮刚好结束了 —— pending=False。
         _wait_until(lambda: bool(live._ack_type))
-        _answer(live, "queued", False)
+        _answer(live, "steer_queued", {"pending": False})
         caller.join(timeout=30)
 
         assert result == [False], "写成功被当成了插进去 —— 这条消息会被摘掉队列标然后蒸发"
@@ -79,7 +80,7 @@ def test_对面说接住了才返回True() -> None:
         caller = threading.Thread(target=lambda: result.append(steer_turn("s2", "改成横屏")))
         caller.start()
         _wait_until(lambda: bool(live._ack_type))
-        _answer(live, "queued", True)
+        _answer(live, "steer_queued", {"pending": True})
         caller.join(timeout=30)
 
         assert result == [True]
@@ -105,7 +106,7 @@ def test_那一轮当场结束时_等回执的人立刻拿到False_而不是干�
 def test_对面一声不吭时按没接住处理() -> None:
     live = _live("s4")
     try:
-        assert live.send_awaiting_ack({"type": "steer"}, ack_type="queued", timeout=0.05) is False
+        assert live.send_awaiting_ack({"type": "steer"}, ack_type="steer_queued", timeout=0.05) is None
     finally:
         _drop("s4")
 
@@ -119,7 +120,7 @@ def test_停止也等回执_一轮刚开始时按下不算数() -> None:
         caller = threading.Thread(target=lambda: result.append(abort_turn("s5")))
         caller.start()
         _wait_until(lambda: live._ack_type == "aborted_ack")
-        _answer(live, "aborted_ack", False)
+        _answer(live, "aborted_ack", {"accepted": False})
         caller.join(timeout=30)
 
         assert result == [False]
@@ -127,10 +128,32 @@ def test_停止也等回执_一轮刚开始时按下不算数() -> None:
         _drop("s5")
 
 
+def test_整队声明的回执带剩余条数_不是布尔() -> None:
+    """`queue` 问的是「声明之后还剩几条」,和 steer 的「插进去了吗」不是一件事。0 也是有效回答
+    (声明之后队列空了),所以它不能和「没有在跑的轮次」共用一个 false。"""
+    live = _live("s8")
+    try:
+        result: list[int | None] = []
+        caller = threading.Thread(target=lambda: result.append(set_turn_queue("s8", [])))
+        caller.start()
+        _wait_until(lambda: live._ack_type == "queue_declared")
+        _answer(live, "queue_declared", {"kept": 3})
+        caller.join(timeout=30)
+
+        assert result == [3], "整队声明的回执被压成了一个布尔 —— 剩余条数没人看得见"
+    finally:
+        _drop("s8")
+
+
+def test_没有在跑的轮次时_整队声明回None() -> None:
+    """None 才是「没有轮次可谈」;0 说的是「声明之后为空」。这两个答案不一样。"""
+    assert set_turn_queue("no-such-session", []) is None
+
+
 def test_回执认类型_别人的回执不算数() -> None:
     live = _live("s6")
     try:
-        result: list[bool] = []
+        result: list[dict | None] = []
         caller = threading.Thread(
             target=lambda: result.append(
                 live.send_awaiting_ack({"type": "abort"}, ack_type="aborted_ack", timeout=30)
@@ -138,14 +161,14 @@ def test_回执认类型_别人的回执不算数() -> None:
         )
         caller.start()
         _wait_until(lambda: live._ack_type == "aborted_ack")
-        _answer(live, "queued", True)
+        _answer(live, "steer_queued", {"pending": True})
         #: 收不收是 ack() 当场定的:看那一下之后等待有没有被唤醒。此前是等的一方只等 0.4 秒,别人的回执晚到也是 False ——
         #: 机器一忙,类型不对的回执被收下了也看不出来。
         assert not live._ack.is_set(), "别人的回执把等待唤醒了"
-        _answer(live, "aborted_ack", False)
+        _answer(live, "aborted_ack", {"accepted": False})
         caller.join(timeout=30)
 
-        assert result == [False]
+        assert result == [{"accepted": False}]
     finally:
         _drop("s6")
 
@@ -154,26 +177,26 @@ def test_迟到的上一帧回执不能替下一帧作答() -> None:
     live = _live("s7")
     try:
         first = threading.Thread(
-            target=lambda: live.send_awaiting_ack({"type": "steer"}, ack_type="queued", timeout=0.05)
+            target=lambda: live.send_awaiting_ack({"type": "steer"}, ack_type="steer_queued", timeout=0.05)
         )
         first.start()
         _wait_until(lambda: bool(live._ack_request_id))
         previous = live._ack_request_id
         first.join(timeout=30)
 
-        result: list[bool] = []
+        result: list[dict | None] = []
         caller = threading.Thread(
             target=lambda: result.append(
-                live.send_awaiting_ack({"type": "steer"}, ack_type="queued", timeout=30)
+                live.send_awaiting_ack({"type": "steer"}, ack_type="steer_queued", timeout=30)
             )
         )
         caller.start()
         _wait_until(lambda: bool(live._ack_request_id) and live._ack_request_id != previous)
-        _answer(live, "queued", True, previous)
+        _answer(live, "steer_queued", {"pending": True}, previous)
         assert not live._ack.is_set(), "上一帧迟到的回执错配给了这次请求"
-        _answer(live, "queued", False)
+        _answer(live, "steer_queued", {"pending": False})
         caller.join(timeout=30)
-        assert result == [False]
+        assert result == [{"pending": False}]
     finally:
         _drop("s7")
 

@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.i18n import LocalizedError, tr
-from app.db.models import AgentSkill, PluginPackage
+from app.db.models import AgentSkill, PluginInstance, PluginPackage
 from mosael_formats.agent_skill import (
     AGENT_INTERFACE_FILE,
     MAX_FILE_BYTES,
@@ -138,11 +138,28 @@ def default_enabled(source: str, *, shipped: bool = False) -> bool:
     return source == BUILTIN or (source == PLUGIN and shipped)
 
 
-def plugin_roots(db: Session) -> list[tuple[str, str, Path]]:
-    """装着的插件包里的 `skills/` 目录:[(包 id, 显示名, 目录)]。"""
+def plugin_roots(db: Session, *, live_only: bool = True) -> list[tuple[str, str, Path]]:
+    """装着的插件包里的 `skills/` 目录:[(包 id, 显示名, 目录)]。
 
+    包本身没有「启用」状态(见 db.model_slices.plugins.PluginPackage),启用的是实例。所以「这个包的技能还该不该
+    在目录里」按实例的三种情况判,不是「必须有启用实例」:
+
+    - **一个实例都没有**(装了但从没配过):照列。否则随 Mosael 发的插件带的技能(ADR 0042 §8 默认开着)会在
+      升级后被当成「没启用」从目录里整批消失 —— 而装插件时顺手建的默认连接就是停用的(domain/plugins/instances.add),
+      「没实例」不等于「用户关掉了」。
+    - **至少一个实例 `enabled=True`**:照列。一个包可以接多次(TikHub 的 B 站、抖音),只要还有一个连接在用,
+      这份技能就还有用。
+    - **有实例,但一个都没启用**:不列。用户停用 / 撤权了连接,就不该继续教模型怎么用那个连接。
+    """
+
+    configured = live = set()
+    if live_only:
+        configured = set(db.scalars(select(PluginInstance.package_id).distinct()))
+        live = set(db.scalars(select(PluginInstance.package_id).distinct().where(PluginInstance.enabled)))
     out = []
     for package in db.scalars(select(PluginPackage).order_by(PluginPackage.id)):
+        if package.id in configured and package.id not in live:
+            continue
         raw = dict(package.manifest or {})
         path = str(raw.get(PATH_KEY) or "")
         if not path:
@@ -254,8 +271,16 @@ def list_skills(db: Session, workspace_id: str) -> list[Skill]:
 
 
 def stale_rows(db: Session, workspace_id: str, skills: list[Skill]) -> list[AgentSkill]:
-    """索引里有、文件夹已经没了的行(技能被删掉、插件被卸掉)。由技能域在列出设置页时清掉。"""
+    """索引里有、**磁盘上**已经没有的行(技能被删掉、插件被卸掉)。由技能域在列出设置页时清掉。
+
+    「列不出来」不等于「没了」:连接全停用时插件技能不进目录(见 plugin_roots),但它们仍在盘上,
+    索引行必须留着 —— 否则用户在那条技能上按过的开关会被顺手删掉,重新启用连接之后市场装的技能
+    回到默认关。所以这里再并一遍**不看连接状态**的那份盘上清单。
+    """
     present = {(one.source, one.package_id, one.name) for one in skills}
+    present |= {(BUILTIN, "", name) for name, _ in _folders(BUILTIN_ROOT)}
+    for package_id, _, root in plugin_roots(db, live_only=False):
+        present |= {(PLUGIN, package_id, name) for name, _ in _folders(root)}
     return [
         row
         for row in db.scalars(select(AgentSkill).where(AgentSkill.workspace_id == workspace_id))

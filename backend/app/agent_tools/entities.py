@@ -50,7 +50,7 @@ def get_entity(entity_id: str) -> dict[str, Any]:
     return use_case(lambda db, user: projections.detail(db, entities_use_cases.entity(db, user, entity_id)), out=EntityOut)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
 def create_entity(
     kind: str,
     name: str,
@@ -88,7 +88,7 @@ def create_entity(
     )
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
 def set_entity_voice(entity_id: str, engine: str, voice: str) -> dict[str, Any]:
     """Give a CHARACTER in the asset library its voice (a workspace edit, no confirmation). engine and voice come from
     list_speech_engines (e.g. "builtin:edge" + "zh-CN-XiaoyiNeural"). Workflows then speak that character's lines in it
@@ -107,7 +107,7 @@ def set_entity_voice(entity_id: str, engine: str, voice: str) -> dict[str, Any]:
     return use_case(apply, out=EntityOut)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
 def attach_entity_reference(
     entity_id: str, asset_id: str, role: str = "", label: str = "", cover: bool = False
 ) -> dict[str, Any]:

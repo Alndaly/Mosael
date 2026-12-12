@@ -161,6 +161,7 @@
       },
       {
         "name": "list_workflows",
+        "effects": "none",
         "read_only": true,
         "label": {
           "zh": "列出工作流",
@@ -291,6 +292,7 @@
       },
       {
         "name": "server_status",
+        "effects": "none",
         "read_only": true,
         "label": {
           "zh": "服务器状态",
@@ -321,6 +323,7 @@
       },
       {
         "name": "list_models",
+        "effects": "none",
         "read_only": true,
         "label": {
           "zh": "列出模型文件",

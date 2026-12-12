@@ -74,8 +74,9 @@ UPSTREAM_READ_ONLY = {"get_scene_info", "look", "get_addon_status", "search_asse
 
 
 def test_upstream_read_only_tools_skip_the_card_and_writers_do_not():
-    """没标只读的 MCP 工具按 external 算,智能体每调一次都先开确认卡 —— 查一下 API 的写法、看一眼视口也要人点。
-    改场景、下载资产、导出文件、调付费生成的那些照旧要确认;原始的代码执行入口只给互通用。"""
+    """没标后果的 MCP 工具按 external 算,智能体每调一次都先开确认卡 —— 改场景、下载资产、导出文件、
+    调付费生成的那些照旧要确认;只读且**自己声明了 none** 的那几个不弹卡(「只读」不再自动等于「免卡」,
+    见 mosael_formats.effects.plugin_tool_effects);原始的代码执行入口只给互通用。"""
     from mosael_formats.effects import NONE, plugin_tool_effects
 
     raw = json.loads(MANIFEST.read_text())
@@ -83,7 +84,7 @@ def test_upstream_read_only_tools_skip_the_card_and_writers_do_not():
 
     def effects(name):
         override = overrides.get(name) or {}
-        return plugin_tool_effects(read_only=override.get('read_only') is True, declared=override.get('effects'),
+        return plugin_tool_effects(declared=override.get('effects'),
                                    default=raw['tools'].get('default_effects'))
 
     assert {name for name in overrides if effects(name) == NONE} == UPSTREAM_READ_ONLY

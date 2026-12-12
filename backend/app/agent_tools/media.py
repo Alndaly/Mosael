@@ -550,7 +550,7 @@ def create_mask(
     return confirmation_reply(confirmation)
 
 
-@tool(effect="reads")
+@tool(effect="reads", cost="ai")
 def analyze_asset(asset_id: str, question: str = "", mode: str = "auto") -> dict[str, Any]:
     """View/read an EXISTING image/video media asset's content with a multimodal model.
 
@@ -643,7 +643,7 @@ def _queue_shot_breakdown(db, user, asset_id: str):
     return analysis_use_cases.start_shots(db, user, asset_id, session_target=target)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
 def update_asset_tags(asset_id: str, tags: list[str]) -> dict[str, Any]:
     """Runs directly: replace an EXISTING media asset's tag list.
 
@@ -657,7 +657,7 @@ def update_asset_tags(asset_id: str, tags: list[str]) -> dict[str, Any]:
     return {"asset_id": asset["id"], "name": asset["name"], "tags": asset.get("tags", [])}
 
 
-@tool(effect="reads")
+@tool(effect="reads", cost="ai")
 def translate_text(text: str, target: str, engine: str = "", workspace_id: str = "") -> dict[str, Any]:
     """Runs directly: translate text into a target language.
 
@@ -674,7 +674,7 @@ def translate_text(text: str, target: str, engine: str = "", workspace_id: str =
     return {"text": (translations or [""])[0]}
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="ai-cost", cost="ai", authorized_by=("gate:caller-scope",))
 def transcribe_asset(asset_id: str) -> dict[str, Any]:
     """Runs directly: run speech-to-text on an audio/video asset; returns the job.
 
@@ -738,7 +738,7 @@ def dub_subtitles(
     return confirmation_reply(confirmation)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
 def create_project(
     name: str, workspace_id: str = "", project_id: str = "", timeline: bool = False,
     width: int = 0, height: int = 0, fps: float = 0,
@@ -771,7 +771,7 @@ def create_project(
     return use_case(build)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
 def edit_project(project_id: str, name: str) -> dict[str, Any]:
     """Runs directly: rename a VIDEO PROJECT. Get project_id from list_projects.
 
@@ -781,7 +781,7 @@ def edit_project(project_id: str, name: str) -> dict[str, Any]:
     return use_case(projects_use_cases.rename, project_id, request.name, out=ProjectOut)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
 def update_asset(asset_id: str, name: str = "", project_id: str = "") -> dict[str, Any]:
     """Runs directly: rename an asset and/or move it into a project.
 
@@ -847,7 +847,7 @@ def delete_projects(project_ids: list[str], workspace_id: str = "") -> dict[str,
     return confirmation_reply(confirmation)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("gate:caller-scope",))
 def import_media_from_url(
     url: str,
     kind: str = "video",
@@ -943,7 +943,7 @@ def search_stock_media(
     return use_case(run)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("gate:caller-scope",))
 def import_stock_media(
     provider: str,
     item_id: str,

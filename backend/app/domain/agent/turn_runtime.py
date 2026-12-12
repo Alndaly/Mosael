@@ -32,8 +32,12 @@ class TurnRuntime(Protocol):
         """把一句话插进正在跑的那一轮。没有在跑的(或运行时没收下)回 False,调用方改成排队。"""
         ...
 
-    def set_queue(self, session_id: str, items: list[dict[str, str]]) -> bool:
-        """声明这一轮后面排着的整份队列(运行时只能整份清空,删不了单条)。"""
+    def set_queue(self, session_id: str, items: list[dict[str, str]]) -> int | None:
+        """声明这一轮后面排着的整份队列(运行时只能整份清空,删不了单条)。
+
+        返回声明之后**还剩几条**;`None` 表示没有在跑的轮次(队列跟着轮次一起没了)。
+        0 是「声明后为空」,不是失败。
+        """
         ...
 
     def compact(self, **kwargs: Any) -> CompactionResult:
@@ -53,7 +57,7 @@ class PiSidecarRuntime:
     def steer(self, session_id: str, prompt: str, mode: str = "steer", steer_id: str = "") -> bool:
         return pi_client.steer_turn(session_id, prompt, mode=mode, steer_id=steer_id)
 
-    def set_queue(self, session_id: str, items: list[dict[str, str]]) -> bool:
+    def set_queue(self, session_id: str, items: list[dict[str, str]]) -> int | None:
         return pi_client.set_turn_queue(session_id, items)
 
     def compact(self, **kwargs: Any) -> CompactionResult:

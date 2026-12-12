@@ -35,7 +35,7 @@ TOKENED = {
     },
     "tools": {
         "expose": "all",
-        "declare": [{"name": "shout", "description": "大写。", "read_only": True,
+        "declare": [{"name": "shout", "description": "大写。", "effects": "none", "read_only": True,
                      "input_schema": {"type": "object", "properties": {"text": {"type": "string"}}}}],
     },
 }

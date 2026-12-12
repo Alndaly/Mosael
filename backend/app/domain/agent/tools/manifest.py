@@ -355,7 +355,11 @@ def _builtin_specs(db: Any, user_id: str | None, kits: frozenset[str] | None) ->
             awaits_answer=tool.awaits_answer,
             # 显式声明,不再由「有没有确认卡」推出来 —— 那个推论对浏览器动作是错的,
             # 而这个标记决定的是子智能体拿得到什么。
-            read_only=tool.effect == "reads",
+            #
+            # **「只读」还要「不花钱」**:analyze_asset / translate_text / analyze_document_pages
+            # 不改任何东西,但每调用一次就替一个用户看不见的执行者花一次模型调用(子智能体的中间
+            # 过程用户不看,也就没人对它花钱这件事负责)。代价标在工具上(`cost`),不是靠名字猜。
+            read_only=tool.effect == "reads" and tool.cost == "none",
         )
         for tool in tools
         if (provided is None or tool.needs in provided)

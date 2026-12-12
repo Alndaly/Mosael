@@ -21,7 +21,7 @@ class FakeTurnRuntime:
     run_fn: Callable[..., Any] | None = None
     abort_fn: Callable[..., bool] | None = None
     steer_fn: Callable[..., bool] | None = None
-    set_queue_fn: Callable[..., bool] | None = None
+    set_queue_fn: Callable[..., int | None] | None = None
     compact_fn: Callable[..., Any] | None = None
 
     def run(self, adapter: str, **kwargs: Any) -> Any:
@@ -37,8 +37,9 @@ class FakeTurnRuntime:
             return False
         return self.steer_fn(session_id, prompt, mode=mode, steer_id=steer_id)
 
-    def set_queue(self, session_id: str, items: list[dict[str, str]]) -> bool:
-        return self.set_queue_fn(session_id, items) if self.set_queue_fn else False
+    def set_queue(self, session_id: str, items: list[dict[str, str]]) -> int | None:
+        # 和真实运行时同一个回答:没有在跑的轮次是 None,不是 False。
+        return self.set_queue_fn(session_id, items) if self.set_queue_fn else None
 
     def compact(self, **kwargs: Any) -> Any:
         if self.compact_fn is None:

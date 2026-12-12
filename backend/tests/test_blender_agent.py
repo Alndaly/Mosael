@@ -155,7 +155,8 @@ def test_internal_工具不进智能体工具表_也不进插件页(monkeypatch)
     instance = SimpleNamespace(id="i", name="Blender", package_id="dev.mosael.blender", enabled=True)
     monkeypatch.setattr(plugin_tools, "all_tools", lambda db, inst: [
         {"name": "execute_blender_code", "internal": True, "description": "", "input_schema": {}, "read_only": False},
-        {"name": "get_scene_info", "internal": False, "description": "", "input_schema": {}, "read_only": True},
+        {"name": "get_scene_info", "internal": False, "description": "", "input_schema": {},
+         "read_only": True, "effects": "none"},
     ])
     monkeypatch.setattr(plugin_tools.inst, "blocked_reason", lambda db, i: None)
     monkeypatch.setattr(plugin_tools.inst, "exposed_tools", lambda db, i: {"execute_blender_code", "get_scene_info"})

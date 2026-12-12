@@ -49,6 +49,7 @@
     "declare": [
       {
         "name": "poseatlas_library",
+        "effects": "none",
         "label": {
           "zh": "PoseAtlas 参考库",
           "en": "PoseAtlas reference library"

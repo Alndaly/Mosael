@@ -66,10 +66,6 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "插件清单 {path}:{tool} 的 effects 只能是 {allowed} 之一,写的是「{value}」",
         "en": "In plugin manifest {path}, the effects of {tool} must be one of {allowed}, not “{value}”.",
     },
-    "pluginErr_manifestReadOnlyEffects": {
-        "zh": "插件清单 {path}:工具 {tool} 标了 read_only,effects 却写成「{value}」—— 只读的工具没有后果,两处说的不是一回事",
-        "en": "In plugin manifest {path}, tool {tool} is marked read_only yet declares effects “{value}”; a read-only tool has no effects, so the two contradict each other.",
-    },
     "pluginErr_manifestCapabilityNeedsProcess": {
         "zh": "插件清单 {path}:能力 {capability} 只能由本地脚本形态的插件提供(MCP 插件不支持)",
         "en": "In plugin manifest {path}, the {capability} capability can only be provided by a local-script plugin (not MCP).",

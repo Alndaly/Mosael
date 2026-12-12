@@ -36,7 +36,7 @@
 | `ensure_deployment_admin` | `User.is_deployment_admin` | 网络、插件、解释器和模型下载等整个部署的配置 |
 | `require_asset` / `require_sequence_access` | 资源存在 + 上述读/写闸门 | 资源定位与授权收在同一领域入口 |
 | `require_worker_key` | 数据目录下的进程密钥 | 本机卫星进程的 claim / report / heartbeat |
-| 确认卡 | 工具 manifest 的 `confirmation` + 会话规则 | 智能体对不可逆或对外动作的用户授权 |
+| 确认卡 | 工具 manifest 的 `confirmation` + 会话规则 | 智能体对不可逆或对外动作的用户授权;免卡的写工具见 §2.1,它们的档位与授权来源写在工具登记处,`manual` 模式不逐次拦它们(有意:见 §2.1) |
 | `sharing.ensure_usable` | 是主人,或主人把它共享进了它所在的工作区 | **用**私有身份的那一刻:发布账号(`publish.start_publish`)、浏览器池档案(`browser.open_session` / `attach_session` / `usable_profile`)。`actor` 必填,None 被拒 |
 | `sharing.ensure_manageable` | 是主人(`owner_user_id == actor`),工作区 admin 也不行 | **管**私有身份:发布账号的改名 / 停用 / 改代理 / 复检 / 删除(`publish.update_account` / `recheck_account` / `delete_account`),浏览器档案的改名 / 停用 / 改代理 / 删除(`browser.update_profile` / `delete_profile`)。`actor` 必填,HTTP 回 403 |
 | 运行的授权(`domain/authority`) | 跑的人过得了闸,**且**被执行的每一版图(含子流程那一版)有一个担保人(作者或认可过它的人)也过得了 | 工作流节点调上面两道闸时,`actor=` 传 `workflows.authority.current_authority(db)`,不是 `current_actor`。见 §3.8 |
@@ -45,6 +45,39 @@
 
 工作区只使用 `owner > admin > editor > viewer` 四级角色。`ensure_workspace_perm`
 保留操作名是为了让调用点可读,而不是恢复可逐位覆盖的权限矩阵。
+
+### 2.1 智能体工具:免卡的写工具凭什么被授权
+
+智能体的 185 个内置工具分三种后果:`reads`(82)、`confirms`(65)、`writes`(38)。前两种在
+上一张表里都有位置 —— `confirms` 就是「确认卡」那一行,`reads` 没有后果。`writes` 是**免卡的写**:
+浏览器动作(每次点击弹卡等于让浏览器自动化不可用)、宿主文件、笔记/记忆/计划、素材与项目。
+它免卡是有意的,但「免卡」不等于「没人同意过」:入口卡同意过一整段浏览器会话,宿主文件被用户
+配置的可信目录圈住。为了让这件事可核对而不是靠读代码猜,每个 `writes` 工具必须在登记处写两项
+(`backend/app/domain/agent/tools/catalog.py`):
+
+| 项 | 取值 | 谁在守 |
+| --- | --- | --- |
+| `permission` | `edit` / `destroy` / `render-cost` / `ai-cost` / `external`(与确认卡同一份词表) | `tests/test_tool_consequences_are_declared.py`:缺了就红 |
+| `authorized_by` | `tool:<确认卡工具名>`(入口卡)或 `gate:<id>`(结构性闸门) | 同上:`tool:` 必须指向 `effect="confirms"` 的工具,`gate:` 只能取闭集 |
+
+结构性闸门(闭集,定义在 `catalog.GATES`):
+
+| `gate:` | 含义 |
+| --- | --- |
+| `gate:caller-scope` | 只写调用者自己工作区 / 这段对话里的数据(可撤回) |
+| `gate:trusted-paths` | 宿主文件只能读写用户配置过的可信目录(`host_files.ensure_trusted_path`) |
+| `gate:workspace-notice` | 通知只发给这个工作区的成员 |
+| `gate:opened-session` | 动作发生在用户已经打开过的那段会话里(浏览器池 / Blender / ComfyUI 画布) |
+
+三条随之成立的约束:
+
+- **免卡的写工具不会交给子智能体**:子智能体只拿 `effect="reads"`,那一条由宿主声明。
+- **付费的只读也不交给子智能体**:`cost != "none"` 的只读(`analyze_asset` / `translate_text` /
+  `analyze_document_pages`)不再算 `read_only` —— 子智能体的中间过程用户不看,一次无人值守的回合
+  替人花多少钱,没有人点头。
+- **确认卡工具必须真开卡**:`tests/test_tool_consequences_are_declared.py` 按调用图检查每个
+  `effect="confirms"` 的工具走得到 `open_card`。运行时的 `_enforce_effect` 是兜底 —— 它发生在
+  工具返回之后,静态这条才拦得住「先做完、再 500」。
 
 ## 3. 已修复的历史问题
 

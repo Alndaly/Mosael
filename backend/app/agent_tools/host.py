@@ -84,7 +84,7 @@ def host_read_file(path: str, offset: int = 0, length: int = 20000) -> dict[str,
     return use_case(run)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("gate:trusted-paths",))
 def host_write_file(path: str, content: str, overwrite: bool = False) -> dict[str, Any]:
     """Write a UTF-8 file inside a trusted folder, creating parent folders as needed.
 
@@ -144,7 +144,7 @@ def host_search_files(path: str, pattern: str = "", max_results: int = 100) -> d
     return use_case(run)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("gate:trusted-paths",))
 def host_move_file(source: str, destination: str, overwrite: bool = False) -> dict[str, Any]:
     """Move or rename one file/directory between trusted folders.
 
@@ -188,7 +188,7 @@ def host_delete_file(path: str, workspace_id: str = "") -> dict[str, Any]:
     return confirmation_reply(confirmation)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("gate:trusted-paths",))
 def host_import_asset(path: str, workspace_id: str = "", project_id: str = "") -> dict[str, Any]:
     """Import one local media file from a trusted folder into the Mosael asset library.
 

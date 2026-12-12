@@ -87,7 +87,7 @@ function smokeGemini() {
       turnId: "smoke-gemini",
       prompt: "hi",
       systemPrompt: "smoke test",
-      provider: { baseUrl: "http://127.0.0.1:9/v1beta", apiKey: "k", vendor: "google", piProvider: "google" },
+      provider: { baseUrl: "http://127.0.0.1:9/v1beta", apiKey: "k", piProvider: "google" },
       model: "gemini-2.5-flash",
       apiBase: "http://127.0.0.1:9",
       token: "t",

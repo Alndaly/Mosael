@@ -105,7 +105,7 @@ def browser_pool_open(profile_id: str, url: str = "", workspace_id: str = "") ->
     return confirmation_reply(confirmation)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("tool:browser_open", "tool:browser_pool_open"))
 def browser_navigate(session_id: str, url: str, workspace_id: str = "") -> dict[str, Any]:
     """Navigate an already-open browser session to a URL. Needs a session_id from browser_open.
 
@@ -114,7 +114,7 @@ def browser_navigate(session_id: str, url: str, workspace_id: str = "") -> dict[
     return _browser_act(session_id, "navigate", {"url": url, "allow_error_page": True}, workspace_id)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("tool:browser_open", "tool:browser_pool_open"))
 def browser_click(
     session_id: str, selector: str = "", text: str = "", frame: str = "", workspace_id: str = "",
 ) -> dict[str, Any]:
@@ -126,7 +126,7 @@ def browser_click(
     return _browser_act(session_id, "click", {"selector": selector, "text": text, **_in_frame(frame)}, workspace_id)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("tool:browser_open", "tool:browser_pool_open"))
 def browser_click_at(
     session_id: str,
     x: Annotated[int, Field(description="X in page CSS pixels (the visible page, not the browser window).")],
@@ -142,14 +142,14 @@ def browser_click_at(
     return _browser_act(session_id, "click_at", {"x": x, "y": y}, workspace_id)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("tool:browser_open", "tool:browser_pool_open"))
 def browser_type(session_id: str, selector: str, value: str, frame: str = "", workspace_id: str = "") -> dict[str, Any]:
     """Type text into an input/textarea in the open session. NEVER type passwords, payment, or credentials.
     frame: the iframe holding it, as in browser_click."""
     return _browser_act(session_id, "input", {"selector": selector, "value": value, **_in_frame(frame)}, workspace_id)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("tool:browser_open", "tool:browser_pool_open"))
 def browser_press(
     session_id: str,
     key: Literal["Enter", "Escape", "Space", "Tab"],
@@ -163,7 +163,7 @@ def browser_press(
     return _browser_act(session_id, "press_key", {"key": key}, workspace_id)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("tool:browser_open", "tool:browser_pool_open"))
 def browser_type_focused(
     session_id: str,
     value: str,
@@ -206,7 +206,7 @@ def browser_wait(
     return _browser_act(session_id, "wait", args, workspace_id)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("tool:browser_open", "tool:browser_pool_open"))
 def browser_close(session_id: str, workspace_id: str = "") -> dict[str, Any]:
     """Close a browser session (frees the view; a throwaway session's cookies/storage are wiped)."""
 
@@ -215,7 +215,7 @@ def browser_close(session_id: str, workspace_id: str = "") -> dict[str, Any]:
     return {"ok": True}
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("tool:browser_open", "tool:browser_pool_open"))
 def browser_scroll(session_id: str, selector: str = "", dy: int = 0, frame: str = "", workspace_id: str = "") -> dict[str, Any]:
     """Scroll the open session to an element (selector) or by dy pixels. frame: as in browser_click."""
     args: dict[str, Any] = _in_frame(frame)
@@ -226,7 +226,7 @@ def browser_scroll(session_id: str, selector: str = "", dy: int = 0, frame: str 
     return _browser_act(session_id, "scroll", args, workspace_id)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("tool:browser_open", "tool:browser_pool_open"))
 def browser_page(
     session_id: str, operation: str = "list", by: str = "index", value: str = "", workspace_id: str = "",
 ) -> dict[str, Any]:
@@ -238,7 +238,7 @@ def browser_page(
     return _browser_act(session_id, "page", {"operation": operation, "by": by, "value": value}, workspace_id)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("tool:browser_open", "tool:browser_pool_open"))
 def browser_screenshot(
     session_id: str, mode: str = "visible", selector: str = "", page_by: str = "", page_value: str = "",
     workspace_id: str = "",
@@ -252,7 +252,7 @@ def browser_screenshot(
     return _browser_act(session_id, "capture", {"mode": mode, "selector": selector, **page}, workspace_id)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("tool:browser_open", "tool:browser_pool_open"))
 def browser_upload(session_id: str, selector: str, asset_id: str, frame: str = "", workspace_id: str = "") -> dict[str, Any]:
     """Put an asset's file into a page's <input type=file> — the key step when uploading a video.
     frame: the iframe holding the file input, as in browser_click.
@@ -262,7 +262,7 @@ def browser_upload(session_id: str, selector: str, asset_id: str, frame: str = "
     return _browser_act(session_id, "upload", {"selector": selector, "asset_id": asset_id, **_in_frame(frame)}, workspace_id)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="external", authorized_by=("tool:browser_open", "tool:browser_pool_open"))
 def browser_evaluate(session_id: str, expression: str, workspace_id: str = "") -> dict[str, Any]:
     """Advanced: evaluate a JS expression in the open session's page and return its value.
 

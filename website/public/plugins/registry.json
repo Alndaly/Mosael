@@ -434,7 +434,7 @@
             "zh": "给桶里已有的对象签一条限时直链。",
             "en": "Sign a time-limited direct link for an object already in the bucket."
           },
-          "effects": "none"
+          "effects": "external"
         },
         {
           "name": "storage_fetch",

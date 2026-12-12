@@ -76,7 +76,7 @@ test("停止之后供应商那条流式连接当场断开,之后一个字也不�
       {
         systemPrompt: "s",
         prompt: "写一篇很长的文章",
-        provider: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "k", vendor: "openai" },
+        provider: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "k" },
         model: "m",
         tools: [],
         apiBase: "http://127.0.0.1:1",
@@ -145,7 +145,7 @@ test("还没出字就按停止:连接照样断开,这一轮报「被停止」而
       {
         systemPrompt: "s",
         prompt: "想一想再说",
-        provider: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "k", vendor: "openai" },
+        provider: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "k" },
         model: "m",
         tools: [],
         apiBase: "http://127.0.0.1:1",

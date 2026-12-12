@@ -380,16 +380,30 @@ def _manifest():
     return parse(raw, str(PLUGIN))
 
 
+def test_清单_只读的工具可以自己声明对外后果_装包时不判冲突() -> None:
+    """以前这两句被当成互相矛盾,装包就报错 —— 于是作者只能把它标成非只读,在「子智能体能不能拿它」
+    这件事上说假话。只读说的是「不写」,后果说的是「会不会出门」,两件事可以同时成立(ADR 0124)。"""
+    from mosael_formats.plugin_manifest import parse
+
+    raw = json.loads((PLUGIN / "mosael.plugin.json").read_text(encoding="utf-8"))
+    raw["_path"] = str(PLUGIN)
+    presign = next(tool for tool in raw["tools"]["declare"] if tool["name"] == "storage_presign")
+    presign["read_only"] = True
+    presign["effects"] = "external"
+    manifest = parse(raw, str(PLUGIN))
+    tool = next(one for one in manifest.declared_tools if one["name"] == "storage_presign")
+    assert tool["read_only"] is True and tool["effects"] == "external"
+
+
 def test_清单_上传对外有后果_流式并声明预算_拉回和只读的不问人() -> None:
     from mosael_formats.effects import plugin_tool_effects
 
     manifest = _manifest()
     tools = {tool["name"]: tool for tool in manifest.declared_tools}
-    effects = {
-        name: plugin_tool_effects(read_only=tool.get("read_only") is True, declared=tool.get("effects"), default=None)
-        for name, tool in tools.items()
-    }
-    assert effects == {"storage_upload": "external", "storage_presign": "none", "storage_fetch": "none",
+    effects = {name: plugin_tool_effects(declared=tool.get("effects"), default=None) for name, tool in tools.items()}
+    # 「只读」不再推出 none:签直链是只读的(不改桶里的东西),但它 mint 出一条**能直接取文件**的
+    # 授权 URL —— 那是免卡的 read_only 掩护过的那类能力,所以它自己声明 external。
+    assert effects == {"storage_upload": "external", "storage_presign": "external", "storage_fetch": "none",
                        "storage_list": "none"}
     assert tools["storage_upload"]["stream"] is True and tools["storage_upload"]["timeout_seconds"] == 1800
     assert manifest.provides == ["public_url"] and manifest.tool_providing("public_url") == "storage_upload"

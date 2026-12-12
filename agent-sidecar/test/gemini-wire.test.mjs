@@ -67,7 +67,6 @@ function geminiProvider(baseUrl, extra = {}) {
   return {
     baseUrl,
     apiKey: KEY,
-    vendor: "google",
     piProvider: "google",
     profileId: "profile-gemini",
     contextWindow: 1_000_000,

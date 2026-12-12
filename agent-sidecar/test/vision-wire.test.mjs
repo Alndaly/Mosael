@@ -34,7 +34,7 @@ async function captureRequest(vision) {
         systemPrompt: "s",
         prompt: "图片里是什么？",
         images: [{ type: "image", data: "aW1hZ2U=", mimeType: "image/png" }],
-        provider: { baseUrl: "https://example.test/v1", apiKey: "k", vendor: "openai", vision },
+        provider: { baseUrl: "https://example.test/v1", apiKey: "k", vision },
         model: "vision-model",
         tools: [],
         apiBase: "http://127.0.0.1:1",

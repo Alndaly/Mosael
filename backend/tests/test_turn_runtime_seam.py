@@ -41,6 +41,6 @@ def test_the_fake_fills_in_and_refuses_what_it_was_not_given(monkeypatch) -> Non
     fake = use_fake_turn_runtime(monkeypatch, steer=lambda *_a, **_k: True)
     assert use_fake_turn_runtime(monkeypatch, abort=lambda _sid: True) is fake, "第二次是补上,不是换掉"
     assert fake.steer("s", "hi") and fake.abort("s")
-    assert fake.set_queue("s", []) is False, "没给的动作按「没有在跑的一轮」回答"
+    assert fake.set_queue("s", []) is None, "没给的动作按「没有在跑的一轮」回答"
     with pytest.raises(AssertionError):
         fake.run("pi", prompt="x")

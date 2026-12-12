@@ -14,6 +14,22 @@ sidecar 多发一种事件,后端那条 `elif` 链默默落到末尾什么也不
 
 这和 `test_executor_outputs_are_declared.py` 是同一类检查(一侧产出的东西,另一侧要有落点),
 只是换到了进程边界上。
+
+## 第二层:按字段,不按名字
+
+名字对齐之后负载仍会漂 —— `aborted` 曾经只回一个 turnId、`error` 少了 `compaction`,而这两种
+帧的名字一直都对。所以这里再加一层:契约 `frames` 里每一帧的每个字段,都必须被后端的消费方
+**读过**。判据是 AST 里的 `event.get("字段")` / `event["字段"]` —— 只认挂在**事件字典本身**上的
+读取,不认「文件里出现过这个名字」:`turnId` 在 pi_client 里出现过一次(`frame["turnId"]` 构造
+发给 sidecar 的请求帧),名字碰撞正是第 7 / 8 条免检的通道。
+
+读事件的除了事件循环本身(pi_client),还有转发之后真正拆开它们的登录流程(login)与工具事件
+(stream) —— 三个文件合起来才是「后端读了这一帧的哪些字段」。
+
+**嵌套对象也一样**(契约的 `nested_frames`):`compaction` / `context` / `archive` / 登录目录
+这些对象里的子字段,要在拆开它们的地方按字段读过;没被读的写进该表的 `not_read` 并说理由。
+子字段的读法必须**不是**挂在 `event` 上 —— 子字段永远不会从事件字典本身读出来,`event.get("name")`
+是顶层的工具名,不是目录里那个 `name`。
 """
 
 from __future__ import annotations
@@ -38,12 +54,114 @@ NOT_CONSUMED: dict[str, str] = {
     "ready": "启动握手,不在回合的事件循环里",
 }
 
+#: 真正**读**事件字段的那几处:事件循环、登录流程、工具事件转时间线。
+EVENT_READERS = (
+    REPO / "backend" / "app" / "ai" / "sidecar" / "pi_client.py",
+    REPO / "backend" / "app" / "domain" / "agent" / "login.py",
+    REPO / "backend" / "app" / "domain" / "agent" / "stream.py",
+)
+
+#: 拆开事件里那些**嵌套对象**的地方。登录目录不在读流的那两个文件里拆:login 只把整份目录存进
+#: 会话,`provider_oauth` / `models.catalog` 才是把 `{id, contextWindow, maxTokens, cost}` 拆开的人。
+NESTED_EVENT_READERS = EVENT_READERS + (
+    REPO / "backend" / "app" / "api" / "routes" / "settings" / "provider_oauth.py",
+    REPO / "backend" / "app" / "domain" / "providers" / "models.py",
+)
+
+
+def _contract() -> dict:
+    import json
+
+    return json.loads(CONTRACT.read_text(encoding="utf-8"))
+
 
 def _event_types() -> set[str]:
     """共享契约里的每一种事件。**契约是唯一清单**,TS 侧由 protocol-contract 测试比对。"""
-    import json
+    return set(_contract()["events"])
 
-    return set(json.loads(CONTRACT.read_text(encoding="utf-8"))["events"])
+
+def _event_frames() -> dict[str, dict]:
+    return {
+        name: frame for name, frame in _contract()["frames"].items() if frame["direction"] == "event"
+    }
+
+
+def _read_fields(sources: dict[Path, str] | None = None) -> set[str]:
+    """消费方从**事件字典本身**读过的字段名(`event.get("x")` / `event["x"]`)。
+
+    只认这两种写法,是有意的:名字在别处出现过不算读过(见模块说明里的 `turnId` / `vendor`)。
+    """
+    if sources is None:
+        sources = {path: path.read_text(encoding="utf-8") for path in EVENT_READERS}
+    found: set[str] = set()
+    for path, text in sources.items():
+        for node in ast.walk(ast.parse(text, filename=str(path))):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "get"
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "event"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
+                found.add(node.args[0].value)
+            elif (
+                isinstance(node, ast.Subscript)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "event"
+                and isinstance(node.slice, ast.Constant)
+                and isinstance(node.slice.value, str)
+            ):
+                found.add(node.slice.value)
+    return found
+
+
+def _nested_event_frames() -> dict[str, dict]:
+    """事件帧里那些对象字段的小表(`<帧名>.<字段名>`)。方向跟着父帧走。"""
+    contract = _contract()
+    frames = contract["frames"]
+    return {
+        path: entry
+        for path, entry in contract.get("nested_frames", {}).items()
+        if frames[path.split(".", 1)[0]]["direction"] == "event"
+    }
+
+
+def _read_nested_fields(sources: dict[Path, str] | None = None) -> set[str]:
+    """子对象的字段名被读过吗 —— 只认**不是**从 `event` 上读的那些读取。
+
+    子字段不可能长在事件字典这一层:`event.get("name")` 读的是顶层的工具名,不是登录目录里的
+    `name`。所以这里把接收者是 `event` 的读取排除掉,剩下的 `item.get("…")` / `x["…"]` 才算。
+    """
+    if sources is None:
+        sources = {path: path.read_text(encoding="utf-8") for path in NESTED_EVENT_READERS}
+    found: set[str] = set()
+    for path, text in sources.items():
+        for node in ast.walk(ast.parse(text, filename=str(path))):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "get"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
+                receiver = node.func.value
+                if isinstance(receiver, ast.Name) and receiver.id == "event":
+                    continue
+                found.add(node.args[0].value)
+            elif (
+                isinstance(node, ast.Subscript)
+                and isinstance(node.slice, ast.Constant)
+                and isinstance(node.slice.value, str)
+            ):
+                receiver = node.value
+                if isinstance(receiver, ast.Name) and receiver.id == "event":
+                    continue
+                found.add(node.slice.value)
+    return found
 
 
 def _consumed_types(sources: dict[Path, str] | None = None) -> set[str]:
@@ -87,6 +205,63 @@ def test_豁免清单只减不增() -> None:
     for name, reason in NOT_CONSUMED.items():
         assert reason.strip(), f"{name} 的豁免没写理由"
         assert name in _event_types(), f"{name} 已经不是一种事件了,从豁免清单里删掉"
+
+
+def test_事件帧的每个字段都被后端读过() -> None:
+    frames = _event_frames()
+    assert len(frames) > 15, f"只解析出 {len(frames)} 种事件帧 —— 契约的 frames 少了"
+
+    read = _read_fields()
+    unread = [
+        f"{name}.{field}"
+        for name, frame in sorted(frames.items())
+        for field in frame["fields"]
+        if field not in (frame.get("not_read") or {}) and field not in read
+    ]
+    assert not unread, (
+        "这些字段 sidecar 发得出来,而后端没有任何一处读它 —— 帧照常送到,信息却没人接:\n  "
+        + "\n  ".join(unread)
+    )
+
+
+def test_事件方向的豁免只收真的没被读的() -> None:
+    """`not_read` 是**有理由的没读**,不是许愿池:列进去的字段必须真的没被读,理由也得写清。"""
+    frames = _event_frames()
+    read = _read_fields()
+    for name, frame in sorted(frames.items()):
+        for field, reason in (frame.get("not_read") or {}).items():
+            assert field in frame["fields"], f"{name}.not_read 里的 {field} 不是这一帧的字段"
+            assert reason.strip(), f"{name}.{field} 的 not_read 没写理由"
+            assert field not in read, f"{name}.{field} 已经在被读了,从 not_read 里删掉"
+
+
+def test_事件帧的嵌套子字段都被后端读过() -> None:
+    nested = _nested_event_frames()
+    assert len(nested) >= 10, f"只解析出 {len(nested)} 张事件嵌套表 —— 契约的 nested_frames 少了"
+
+    read = _read_nested_fields()
+    unread = [
+        f"{path}.{field}"
+        for path, entry in sorted(nested.items())
+        if not (entry.get("open") or entry.get("external"))
+        for field in entry["fields"]
+        if field not in (entry.get("not_read") or {}) and field not in read
+    ]
+    assert not unread, (
+        "这些子字段 sidecar 发得出来,而后端没有任何地方按字段读过它 —— 帧照常送到,信息却没人接:\n  "
+        + "\n  ".join(unread)
+    )
+
+
+def test_事件方向的嵌套豁免只收真的没被读的() -> None:
+    """`not_read` 里的子字段必须真的没有非 `event` 读取:哪天有人开始读它,这条豁免就该删掉。"""
+    nested = _nested_event_frames()
+    read = _read_nested_fields()
+    for path, entry in sorted(nested.items()):
+        for field, reason in (entry.get("not_read") or {}).items():
+            assert field in entry["fields"], f"{path}.not_read 里的 {field} 不是它的子字段"
+            assert reason.strip(), f"{path}.{field} 的 not_read 没写理由"
+            assert field not in read, f"{path}.{field} 已经被读了,从 not_read 里删掉"
 
 
 def test_turn_cut_short_codes_match_the_contract() -> None:

@@ -25,7 +25,7 @@ from app.db.models import AgentSession, User
 from app.domain import members
 from app.domain.agent.proposals import propose
 from app.domain.agent.tools import catalog
-from app.domain.agent.tools.catalog import Effect, Kit, ToolDefinition
+from app.domain.agent.tools.catalog import Cost, Effect, Kit, Permission, ToolDefinition
 
 
 class ToolInputError(LocalizedError, ValueError):
@@ -120,6 +120,8 @@ def open_card(request: dict[str, Any]) -> dict[str, Any]:
 #:   = 只读),对浏览器动作是错的 —— browser_type / click / upload / evaluate 都不走确认卡(入口
 #:   browser_open / browser_pool_open 走过一次),于是被算成只读交了出去,而池会话用的是用户在别人
 #:   站点上的**真实登录身份**。所以改成显式声明,默认也不存在:必须写。
+#:   「只读」还不够:交给子智能体的必须是 `cost="none"` 的,花了钱的那些(analyze_asset 之类)
+#:   同样不给 —— 见 domain/agent/tools/manifest.py 里 read_only 的算法。
 #: - "writes":会改东西、但**不走确认卡**。浏览器那一组在这里:每次点击都弹一张卡等于让浏览器自动化
 #:   不可用,入口那张卡才是该看清的地方。但「不弹卡」不等于「只读」。
 #:
@@ -133,6 +135,9 @@ def tool(
     description: str | None = None,
     needs: str | None = None,
     kit: Kit | None = None,
+    permission: Permission | None = None,
+    cost: Cost = "none",
+    authorized_by: tuple[str, ...] = (),
 ):
     """登记一个工具,连同它做了什么(见上)。`effect` 没有默认值 —— 漏写是 TypeError。
 
@@ -144,11 +149,19 @@ def tool(
     `kit`:工具跟着**这一轮在哪说的**走(ADR 0044 §8,见 manifest.kits_for)。不声明是通用的,哪儿都发;
     `"comfyui"` 只在 ComfyUI 工作台里发(`comfy_*`,改图的、装节点包的以后也进这一份);`"canvas"` 是改 Mosael 自家画布的那一份
     (画板、时间线、3D 场景、工作流、Blender),工作台以外哪儿都发、工作台里不发 —— 那里要的是 ComfyUI 的图。
+
+    `permission` / `cost` / `authorized_by`:**免卡的工具必须说清后果**(见 catalog 的 `_check_consequences`)。
+    `writes` 要有档位和「凭什么免卡」,`reads` 只能是「不花」或「花」(付费的只读不会被交给子智能体);
+    `confirms` 从卡上取,这里不写。
     """
     if effect not in get_args(Effect):
         raise ValueError(f"effect must be one of {get_args(Effect)}, got {effect!r}")
     if kit is not None and kit not in get_args(Kit):
         raise ValueError(f"kit must be one of {get_args(Kit)}, got {kit!r}")
+    if permission is not None and permission not in get_args(Permission):
+        raise ValueError(f"permission must be one of {get_args(Permission)}, got {permission!r}")
+    if cost not in get_args(Cost):
+        raise ValueError(f"cost must be one of {get_args(Cost)}, got {cost!r}")
 
     def register(fn):
         catalog.register(
@@ -161,6 +174,9 @@ def tool(
                 needs=needs or "",
                 kit=kit,
                 function=fn,
+                permission=permission,
+                cost=cost,
+                authorized_by=authorized_by,
             )
         )
         return fn

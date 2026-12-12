@@ -44,7 +44,7 @@ async function captureRequest(thinkingLevel) {
       {
         systemPrompt: "s",
         prompt: "1+1",
-        provider: { baseUrl: "https://api.deepseek.com", apiKey: "k", vendor: "deepseek" },
+        provider: { baseUrl: "https://api.deepseek.com", apiKey: "k" },
         model: "deepseek-v4-flash",
         tools: [],
         apiBase: "http://127.0.0.1:1",
@@ -112,7 +112,6 @@ async function captureVia(provider, thinkingLevel, model = "deepseek-v4") {
 const relay = {
   baseUrl: "https://relay.example.com/v1",
   apiKey: "k",
-  vendor: "openai-compatible",
   thinkingLevelMap: { off: null, low: "low", medium: null, high: "high" },
 };
 
@@ -136,7 +135,7 @@ test("中转端点:四个档位发出去的东西必须彼此不同 —— 这�
 });
 
 test("没给 thinkingLevelMap 的端点仍然保守 —— 不认识的模型不硬塞 reasoning_effort", async () => {
-  const unknown = { baseUrl: "https://relay.example.com/v1", apiKey: "k", vendor: "openai-compatible" };
+  const unknown = { baseUrl: "https://relay.example.com/v1", apiKey: "k" };
   const body = await captureVia(unknown, "high", "some-local-model");
   assert.equal(body?.reasoning_effort, undefined, `不该带 reasoning_effort,实际 body=${JSON.stringify(body)}`);
 });

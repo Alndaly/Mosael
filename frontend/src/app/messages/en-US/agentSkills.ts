@@ -35,7 +35,8 @@ export const agentSkills = {
   agentSkillsScriptBadge: "Script · never run",
   agentSkillsBinary: "Binary · {size}",
   agentSkillsUnknownFields: "Mosael doesn't use these fields; they stay in the file as written: {fields}",
-  agentSkillsAllowedTools: "It declares allowed-tools: {tools}. Mosael pre-approves nothing because of this; anything that changes things still asks you.",
+  agentSkillsAllowedTools:
+    "It claims allowed-tools: {tools} — the author's own word, not trustworthy. Mosael pre-approves nothing because of this; anything that changes things still asks you.",
   agentSkillsEditorNew: "New skill",
   agentSkillsEditorEdit: "Edit skill",
   agentSkillsEditorView: "Skill contents",

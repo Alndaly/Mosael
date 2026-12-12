@@ -136,7 +136,7 @@ test("停在工具执行中(等着批卡)按停止:记成停止,不是「智能�
       {
         systemPrompt: "s",
         prompt: "建一个工作流",
-        provider: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "k", vendor: "openai" },
+        provider: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "k" },
         model: "m",
         tools: [waitForCard],
         apiBase: "http://127.0.0.1:1",
@@ -175,7 +175,7 @@ test("流式出字时按停止:屏上那段部分回答留在记忆里,标明没
       {
         systemPrompt: "s",
         prompt: "写一篇很长的文章",
-        provider: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "k", vendor: "openai" },
+        provider: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "k" },
         model: "m",
         tools: [],
         apiBase: "http://127.0.0.1:1",

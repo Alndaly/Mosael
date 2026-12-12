@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "transport": "newline-delimited JSON over stdio; stdout carries protocol only",
   "requests": [
     "run_turn",
@@ -23,7 +23,8 @@
     "subtool",
     "subagent_result",
     "turn_done",
-    "queued",
+    "steer_queued",
+    "queue_declared",
     "steer_applied",
     "aborted",
     "awaiting_user",
@@ -49,10 +50,638 @@
     "context",
     "compaction"
   ],
+  "frames": {
+    "run_turn": {
+      "direction": "request",
+      "fields": [
+        "type",
+        "turnId",
+        "prompt",
+        "images",
+        "systemPrompt",
+        "workspaceId",
+        "apiBase",
+        "token",
+        "provider",
+        "model",
+        "sessionState",
+        "forceCompact",
+        "thinkingLevel"
+      ]
+    },
+    "gateway_complete": {
+      "direction": "request",
+      "fields": [
+        "type",
+        "turnId",
+        "systemPrompt",
+        "prompt",
+        "images",
+        "provider",
+        "model",
+        "apiBase",
+        "token",
+        "options"
+      ]
+    },
+    "steer": {
+      "direction": "request",
+      "fields": [
+        "type",
+        "turnId",
+        "requestId",
+        "prompt",
+        "steerId",
+        "mode"
+      ]
+    },
+    "queue": {
+      "direction": "request",
+      "fields": [
+        "type",
+        "turnId",
+        "requestId",
+        "items"
+      ]
+    },
+    "abort": {
+      "direction": "request",
+      "fields": [
+        "type",
+        "turnId",
+        "requestId"
+      ]
+    },
+    "compact": {
+      "direction": "request",
+      "fields": [
+        "type",
+        "turnId",
+        "provider",
+        "model",
+        "sessionState",
+        "apiBase",
+        "token"
+      ]
+    },
+    "refresh_credential": {
+      "direction": "request",
+      "fields": [
+        "type",
+        "turnId",
+        "piProvider",
+        "profileId",
+        "credential",
+        "apiBase",
+        "token"
+      ]
+    },
+    "auth_login": {
+      "direction": "request",
+      "fields": [
+        "type",
+        "loginId",
+        "piProvider",
+        "profileId",
+        "apiBase",
+        "token",
+        "credential"
+      ]
+    },
+    "auth_answer": {
+      "direction": "request",
+      "fields": [
+        "type",
+        "promptId",
+        "answer"
+      ]
+    },
+    "auth_cancel": {
+      "direction": "request",
+      "fields": [
+        "type",
+        "loginId"
+      ]
+    },
+    "ready": {
+      "direction": "event",
+      "fields": [
+        "type"
+      ]
+    },
+    "text_delta": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "delta"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "thinking_delta": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "delta"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "thinking_end": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "tool_start": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "toolCallId",
+        "name",
+        "args"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "tool_end": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "toolCallId",
+        "result",
+        "isError"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "subtool": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "parentCallId",
+        "phase",
+        "toolCallId",
+        "toolName",
+        "args",
+        "result",
+        "isError"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "subagent_result": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "parentCallId",
+        "archive"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "turn_done": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "text",
+        "sessionState",
+        "usage",
+        "context",
+        "compaction"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "steer_queued": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "requestId",
+        "pending"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "queue_declared": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "requestId",
+        "kept"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "steer_applied": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "steerId"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "aborted": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "text",
+        "sessionState",
+        "usage",
+        "context",
+        "compaction"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "awaiting_user": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "waiting"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "aborted_ack": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "requestId",
+        "accepted"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "credential_refreshed": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "refreshed"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "gateway_done": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "text",
+        "usage"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一次补全一个进程)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "compacted": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "sessionState",
+        "context",
+        "compaction",
+        "usage"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一次压缩一个进程)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "error": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "turnId",
+        "message",
+        "code",
+        "sessionState",
+        "usage",
+        "context",
+        "compaction"
+      ],
+      "not_read": {
+        "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
+      }
+    },
+    "auth_event": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "loginId",
+        "event"
+      ],
+      "not_read": {
+        "loginId": "和 turnId 同理:一个 sidecar 进程只跑一次登录,关联靠进程本身;后端拿 API 请求带进来的 id 找会话。"
+      }
+    },
+    "auth_prompt": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "loginId",
+        "promptId",
+        "promptType",
+        "message",
+        "placeholder",
+        "options"
+      ],
+      "not_read": {
+        "loginId": "和 turnId 同理:一个 sidecar 进程只跑一次登录,关联靠进程本身;后端拿 API 请求带进来的 id 找会话。"
+      }
+    },
+    "auth_done": {
+      "direction": "event",
+      "fields": [
+        "type",
+        "loginId",
+        "models"
+      ],
+      "not_read": {
+        "loginId": "和 turnId 同理:一个 sidecar 进程只跑一次登录,关联靠进程本身;后端拿 API 请求带进来的 id 找会话。"
+      }
+    }
+  },
   "notes": [
     "backend/app/ai/sidecar/pi_client.py 必须为每个 event 留分支;ready 是启动握手,不进回合事件循环。",
-    "请求字段由 test_sidecar_requests_have_readers 继续钉住;payload 形状变化必须同时改两侧测试。",
+    "frames 是**逐帧字段表**,两侧的三条棘轮都按字段比对:TS 侧解析 protocol.ts 的 interface / Event 联合,逐帧字段集合必须与这里完全相等(多一个少一个都红);请求方向的字段必须在 agent-sidecar/src 里被读(属性访问),事件方向的字段必须在后端的消费方(pi_client / login / stream)里被读。没被读的字段写进该帧的 not_read 并说清理由。嵌套对象(provider.*、options.*)不在这张表里,它们的字段由帧内那个顶层字段整体决定死活。",
     "error 事件的 code 是「这一轮跑起来了、但没说完」的机器可读原因(error_codes):sidecar 的 protocol.ts 与 pi.ts 的 StallCode、后端 pi_client.TURN_CUT_SHORT 必须是同一组 —— 后端靠它把这类失败原样说给人听,而不是误判成供应商配置写错。",
-    "终态负载(turn_result_fields):`turn_done` 与 `aborted` 是同一件事的两种结局,必须带同一组字段 —— 这一轮跑过,记忆/用量/水位都要回去。少一个,后端就把记忆回滚到上一次成功,而工具副作用已经落库。"
-  ]
+    "终态负载(turn_result_fields):`turn_done`、`aborted`、`error` 是同一件事的三种结局,共用 protocol.ts 的 TerminalPayload —— 这一轮跑过,记忆/用量/水位/压缩都要回去。少一个,后端就把记忆回滚到上一次成功,而工具副作用已经落库;或者让用户以为记忆坏了,其实是早期消息被摘要掉了。`error` 上只有 `text` 缺省(失败没有可落库的正文),其余几项拿得到就必须带。",
+    "事件的关联键是**轮次本身**与回执帧带回的 `requestId`,不是事件里的 `turnId`。`turnId` 随帧重复只是因为「一个进程跑一轮」这件事将来可能变 —— 别拿它当关联键。",
+    "`steer_queued{pending}` 是 steer 的回执(这条插进队列了吗),`queue_declared{kept}` 是整队重新声明的回执(声明之后还剩几条)。两个数不是一回事,所以不压进同一个字段;`SteerRequest.mode` 只是请求字段,回执不再回声。",
+    "nested_frames 按 **`<帧名>.<字段名>`** 给每个对象字段一张小表:`fields` 是它的子字段(顺序按 protocol.ts 的类型声明),`not_read` 是「没人按字段读」的那几个及理由,`open` 表示声明的是 `Record<…>`(没有固定子字段),`external` 表示类型来自别的包(Credential),协议列不出它的子字段。只展开**一层**:`auth_done.models[].cost` 这种数组里的对象再往里不列。请求方向的子字段必须在 sidecar 里被按属性读,事件方向的必须在后端被某处 `get(...)` / `[...]` 读。"
+  ],
+  "nested_frames": {
+    "run_turn.images": {
+      "fields": [
+        "data",
+        "mimeType"
+      ],
+      "not_read": {
+        "mimeType": "图片对象整个展开(`...image`)交给 pi 的图像输入,sidecar 不按字段读它。"
+      }
+    },
+    "run_turn.provider": {
+      "fields": [
+        "baseUrl",
+        "apiKey",
+        "contextWindow",
+        "maxOutputTokens",
+        "reasoning",
+        "vision",
+        "reasoningEffort",
+        "thinkingLevelMap",
+        "developerRole",
+        "piProvider",
+        "credential",
+        "profileId"
+      ]
+    },
+    "gateway_complete.images": {
+      "fields": [
+        "data",
+        "mimeType"
+      ],
+      "not_read": {
+        "mimeType": "图片对象整个展开(`...image`)交给 pi 的图像输入,sidecar 不按字段读它。"
+      }
+    },
+    "gateway_complete.provider": {
+      "fields": [
+        "baseUrl",
+        "apiKey",
+        "contextWindow",
+        "maxOutputTokens",
+        "reasoning",
+        "vision",
+        "reasoningEffort",
+        "thinkingLevelMap",
+        "developerRole",
+        "piProvider",
+        "credential",
+        "profileId"
+      ]
+    },
+    "gateway_complete.options": {
+      "fields": [
+        "temperature",
+        "maxTokens",
+        "maxRetries",
+        "timeoutMs",
+        "samplingParams"
+      ]
+    },
+    "queue.items": {
+      "fields": [
+        "steerId",
+        "prompt"
+      ]
+    },
+    "compact.provider": {
+      "fields": [
+        "baseUrl",
+        "apiKey",
+        "contextWindow",
+        "maxOutputTokens",
+        "reasoning",
+        "vision",
+        "reasoningEffort",
+        "thinkingLevelMap",
+        "developerRole",
+        "piProvider",
+        "credential",
+        "profileId"
+      ]
+    },
+    "refresh_credential.credential": {
+      "external": "Credential"
+    },
+    "auth_login.credential": {
+      "external": "Credential"
+    },
+    "turn_done.usage": {
+      "open": true
+    },
+    "turn_done.context": {
+      "fields": [
+        "tokens",
+        "window"
+      ],
+      "not_read": {
+        "tokens": "上下文水位整块落进消息 payload,由前端画进度条;后端从没按字段读过它。",
+        "window": "上下文水位整块落进消息 payload,由前端画进度条;后端从没按字段读过它。"
+      }
+    },
+    "turn_done.compaction": {
+      "fields": [
+        "droppedMessages",
+        "tokensBefore",
+        "tokensAfter",
+        "summary"
+      ],
+      "not_read": {
+        "droppedMessages": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。",
+        "tokensBefore": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。",
+        "tokensAfter": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。",
+        "summary": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。"
+      }
+    },
+    "aborted.usage": {
+      "open": true
+    },
+    "aborted.context": {
+      "fields": [
+        "tokens",
+        "window"
+      ],
+      "not_read": {
+        "tokens": "上下文水位整块落进消息 payload,由前端画进度条;后端从没按字段读过它。",
+        "window": "上下文水位整块落进消息 payload,由前端画进度条;后端从没按字段读过它。"
+      }
+    },
+    "aborted.compaction": {
+      "fields": [
+        "droppedMessages",
+        "tokensBefore",
+        "tokensAfter",
+        "summary"
+      ],
+      "not_read": {
+        "droppedMessages": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。",
+        "tokensBefore": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。",
+        "tokensAfter": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。",
+        "summary": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。"
+      }
+    },
+    "error.usage": {
+      "open": true
+    },
+    "error.context": {
+      "fields": [
+        "tokens",
+        "window"
+      ],
+      "not_read": {
+        "tokens": "上下文水位整块落进消息 payload,由前端画进度条;后端从没按字段读过它。",
+        "window": "上下文水位整块落进消息 payload,由前端画进度条;后端从没按字段读过它。"
+      }
+    },
+    "error.compaction": {
+      "fields": [
+        "droppedMessages",
+        "tokensBefore",
+        "tokensAfter",
+        "summary"
+      ],
+      "not_read": {
+        "droppedMessages": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。",
+        "tokensBefore": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。",
+        "tokensAfter": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。",
+        "summary": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。"
+      }
+    },
+    "gateway_done.usage": {
+      "open": true
+    },
+    "compacted.usage": {
+      "open": true
+    },
+    "compacted.context": {
+      "fields": [
+        "tokens",
+        "window"
+      ],
+      "not_read": {
+        "tokens": "上下文水位整块落进消息 payload,由前端画进度条;后端从没按字段读过它。",
+        "window": "上下文水位整块落进消息 payload,由前端画进度条;后端从没按字段读过它。"
+      }
+    },
+    "compacted.compaction": {
+      "fields": [
+        "droppedMessages",
+        "tokensBefore",
+        "tokensAfter",
+        "summary"
+      ],
+      "not_read": {
+        "droppedMessages": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。",
+        "tokensBefore": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。",
+        "tokensAfter": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。",
+        "summary": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。"
+      }
+    },
+    "subagent_result.archive": {
+      "fields": [
+        "task",
+        "steps",
+        "error",
+        "trace"
+      ],
+      "not_read": {
+        "task": "子智能体存档整包填进 run_subagent 卡的 details,由前端展开;后端不拆它。",
+        "steps": "子智能体存档整包填进 run_subagent 卡的 details,由前端展开;后端不拆它。",
+        "error": "子智能体存档整包填进 run_subagent 卡的 details,由前端展开;后端不拆它。",
+        "trace": "子智能体存档整包填进 run_subagent 卡的 details,由前端展开;后端不拆它。"
+      }
+    },
+    "auth_event.event": {
+      "open": true
+    },
+    "auth_prompt.options": {
+      "fields": [
+        "id",
+        "label",
+        "description"
+      ],
+      "not_read": {
+        "label": "整张选项表交给前端渲染(读流只存了 options 这个列表),后端不拆它。",
+        "description": "整张选项表交给前端渲染(读流只存了 options 这个列表),后端不拆它。"
+      }
+    },
+    "auth_done.models": {
+      "fields": [
+        "id",
+        "name",
+        "contextWindow",
+        "maxTokens",
+        "cost"
+      ],
+      "not_read": {
+        "name": "登录目录里 pi 给的显示名后端没用:providers/models.catalog 构造 CatalogModel 时不带 name(留空串),界面用 id。"
+      }
+    }
+  }
 }

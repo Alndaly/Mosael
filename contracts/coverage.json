@@ -272,7 +272,7 @@
     },
     "shared-constants": {
       "file": "shared-constants.json",
-      "units": { "constants": 8, "protocol": 10, "budgets": 4 },
+      "units": { "constants": 9, "protocol": 10, "budgets": 4 },
       "sides": [
         {
           "runtime": "frontend",
@@ -306,7 +306,7 @@
     },
     "sidecar-protocol": {
       "file": "sidecar-protocol.json",
-      "units": { "requests": 10, "events": 21, "error_codes": 4 },
+      "units": { "requests": 10, "events": 22, "error_codes": 4 },
       "sides": [
         {
           "runtime": "sidecar",
@@ -316,7 +316,7 @@
         {
           "runtime": "backend",
           "implementations": ["backend/app/ai/sidecar/pi_client.py"],
-          "tests": ["backend/tests/test_sidecar_events_have_consumers.py"]
+          "tests": ["backend/tests/test_sidecar_events_have_consumers.py", "backend/tests/test_sidecar_requests_have_readers.py"]
         }
       ]
     },

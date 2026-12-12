@@ -57,6 +57,7 @@
           "zh": "查看 Blender 场景",
           "en": "Inspect Blender scene"
         },
+        "effects": "none",
         "read_only": true,
         "description": {
           "zh": "读取当前 Blender 场景:有哪些物体、在哪、多大,网格和骨架是否健康;可按名字筛、看某个物体的子树。只读,不改动任何东西。",
@@ -68,6 +69,7 @@
           "zh": "看一眼 Blender 场景",
           "en": "Look at the Blender scene"
         },
+        "effects": "none",
         "read_only": true,
         "description": {
           "zh": "把场景渲成一张图:视口所见、透过场景相机、或从几个角度看某个物体。只读,不改动任何东西。",
@@ -79,6 +81,7 @@
           "zh": "查看 Add-on 状态",
           "en": "Check add-on status"
         },
+        "effects": "none",
         "read_only": true,
         "description": {
           "zh": "连上的 Blender 版本、Add-on 和服务是否配套、开了哪些素材库和 3D 生成服务。只读。",
@@ -90,6 +93,7 @@
           "zh": "搜索素材库",
           "en": "Search asset libraries"
         },
+        "effects": "none",
         "read_only": true,
         "description": {
           "zh": "在 Poly Haven / Sketchfab / Poly Pizza 里搜现成的模型、贴图、HDRI。只查不下载,不改动场景。",

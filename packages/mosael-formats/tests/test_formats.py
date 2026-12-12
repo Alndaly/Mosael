@@ -184,7 +184,12 @@ def test_索引条目和官网那份_registry_json_同形() -> None:
         "id": "a.b",
         "version": "1.0.0",
         "name": "n",
-        "tools": {"declare": [{"name": "t", "read_only": True}, {"name": "u"}], "default_effects": "paid"},
+        # `t` 只读且自己声明了 none,`u` 什么都没声明 —— 后者按包缺省(paid)。
+        # 只读本身不再推出 none(见 effects.plugin_tool_effects)。
+        "tools": {
+            "declare": [{"name": "t", "read_only": True, "effects": "none"}, {"name": "u"}],
+            "default_effects": "paid",
+        },
     }
     entry = plugin_index.index_entry(raw, download="https://x.test/a.zip", bundled=False)
     assert tuple(entry) == plugin_index.ENTRY_KEYS

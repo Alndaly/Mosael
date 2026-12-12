@@ -82,7 +82,7 @@ async function turn(sessionState) {
       {
         systemPrompt: "s",
         prompt: "再来",
-        provider: { baseUrl: "https://api.example.com/v1", apiKey: "k", vendor: "openai-compatible", contextWindow: WINDOW, maxOutputTokens: 4_096 },
+        provider: { baseUrl: "https://api.example.com/v1", apiKey: "k", contextWindow: WINDOW, maxOutputTokens: 4_096 },
         model: "m",
         tools: [],
         apiBase: "http://127.0.0.1:1",

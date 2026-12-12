@@ -304,8 +304,11 @@ def _enforce_effect(definition: Any, payload: dict[str, Any]) -> None:
     """`effect="confirms"` 的工具必须真的立起一张待批的卡。
 
     此前这条只是工具函数体里的约定:声明了 confirms、却忘了调 `open_card` 的工具会直接执行完,
-    而路由完全不看 `effect`。现在契约在**执行边界**上校验 —— 新工具漏了卡,调用当场 500,
-    不会静默产生副作用。
+    而路由完全不看 `effect`。现在契约在**执行边界**上校验。
+
+    **这是兜底,不是第一道闸**:它跑在工具返回之后,一个忘了开卡的工具到这里时副作用已经发生。
+    真正拦得住那条的是 `tests/test_tool_consequences_are_declared.py` —— 它按调用图检查每个
+    confirms 工具走得到 `open_card`,在部署之前就红,而不是等某次调用先做完再 500。
     """
     if definition.effect != "confirms":
         return

@@ -75,7 +75,7 @@ test("子智能体拿到一个 30 万字的工具结果:它下一次请求里那
       {
         systemPrompt: "s",
         prompt: "任务都跑完了吗",
-        provider: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "k", vendor: "openai", contextWindow: 32_000, maxOutputTokens: 4096 },
+        provider: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "k", contextWindow: 32_000, maxOutputTokens: 4096 },
         model: "m",
         tools: [listJobs],
         apiBase: "http://127.0.0.1:1",

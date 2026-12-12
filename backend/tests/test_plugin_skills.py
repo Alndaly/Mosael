@@ -8,9 +8,12 @@ import zipfile
 
 import pytest
 
+from sqlalchemy import select
+
 from app.core.config import settings
 from app.core.db import SessionLocal
-from app.domain.agent.skills import catalog, runtime, store
+from app.db.models import AgentSkill, PluginInstance, User
+from app.domain.agent.skills import catalog, runtime, store, use_cases
 from app.domain.plugins import packages
 from app.domain.plugins import registry as market
 from app.domain.plugins.errors import PluginDomainError
@@ -39,6 +42,13 @@ def _zip(files: dict[str, str]) -> bytes:
     return buffer.getvalue()
 
 
+def _connected(package_id: str, *, enabled: bool) -> None:
+    """落一条连接。测试只关心启用状态:`instances.add` 还要建授权记录、通知替宿主做事的那一侧,这里用不上。"""
+    with SessionLocal() as db:
+        db.add(PluginInstance(package_id=package_id, name="一次接入", enabled=enabled))
+        db.commit()
+
+
 def test_装上带技能的插件_技能以插件为来源列出_默认关_开了才进目录() -> None:
     client = fresh_client()
     ws = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
@@ -60,6 +70,79 @@ def test_装上带技能的插件_技能以插件为来源列出_默认关_开�
         assert read["content"] == "每批 10 张"
     listed = {one["ref"]: one for one in client.get(f"/api/workspaces/{ws}/skills").json()}
     assert listed["dev.test.skilled:batch-upscale"]["source"] == "plugin"
+
+
+def test_插件技能挂在启用中的连接上_连接全停用就不列_没配过的照列() -> None:
+    """包没有「启用」状态,启用的是实例(ADR 0040 §9):停用了这个插件的连接,它的技能就不该再教模型怎么用那个连接。
+    但「从没配过连接」不是「用户关掉了」—— 装插件时顺手建的默认连接本来就是停用的,按「没实例」照列,
+    随版发的插件技能(ADR 0042 §8 默认开)才不会在一次升级后整批消失。"""
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    market.install_archive(_zip({
+        "mosael.plugin.json": json.dumps(MANIFEST, ensure_ascii=False), "main.py": "print('{}')",
+        "skills/batch-upscale/SKILL.md": SKILL,
+    }), settings.plugins_dir, overwrite=True)
+    with SessionLocal() as db:
+        packages.scan(db, settings.plugins_dir)
+        db.commit()
+        store.set_enabled(db, ws, catalog.find(db, ws, "dev.test.skilled:batch-upscale"), True, user_id=None)
+        db.commit()
+        assert "- dev.test.skilled:batch-upscale(" in runtime.skills_prompt(db, ws), "一个连接都没有:照列"
+
+    _connected("dev.test.skilled", enabled=False)
+    with SessionLocal() as db:
+        assert catalog.find(db, ws, "dev.test.skilled:batch-upscale") is None, "连接停用了:技能不再出现"
+        assert "batch-upscale" not in runtime.skills_prompt(db, ws)
+
+    _connected("dev.test.skilled", enabled=True)
+    with SessionLocal() as db:
+        assert "- dev.test.skilled:batch-upscale(" in runtime.skills_prompt(db, ws), "多实例里有一个启用就够"
+        # 停用那一段不该顺手删掉用户在它身上做过的选择:索引行还在,开关还是开着的。
+        row = db.scalar(
+            select(AgentSkill).where(
+                AgentSkill.workspace_id == ws,
+                AgentSkill.package_id == "dev.test.skilled",
+                AgentSkill.name == "batch-upscale",
+            )
+        )
+        assert row is not None and row.enabled is True
+
+
+def test_停用连接只是看不到_不删技能索引行() -> None:
+    """「列不出来」与「不存在」是两件事:连接全停用时设置页列不出这条技能,设置页那次列举会清掉
+    已经没了的索引行 —— 但它还在盘上。清掉的话,连接重新启用之后市场装的技能回到默认关,
+    用户按过的开关被一次停用悄悄吃掉。"""
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    market.install_archive(_zip({
+        "mosael.plugin.json": json.dumps(MANIFEST, ensure_ascii=False), "main.py": "print('{}')",
+        "skills/batch-upscale/SKILL.md": SKILL,
+    }), settings.plugins_dir, overwrite=True)
+    with SessionLocal() as db:
+        packages.scan(db, settings.plugins_dir)
+        db.commit()
+        store.set_enabled(db, ws, catalog.find(db, ws, "dev.test.skilled:batch-upscale"), True, user_id=None)
+        db.commit()
+
+    _connected("dev.test.skilled", enabled=False)
+    # 设置页的那次列举 = 列表 + forget_stale。
+    with SessionLocal() as db:
+        use_cases.list_skills(db, db.scalars(select(User)).first(), ws)
+    with SessionLocal() as db:
+        assert catalog.find(db, ws, "dev.test.skilled:batch-upscale") is None
+        row = db.scalar(
+            select(AgentSkill).where(
+                AgentSkill.workspace_id == ws,
+                AgentSkill.package_id == "dev.test.skilled",
+                AgentSkill.name == "batch-upscale",
+            )
+        )
+        assert row is not None and row.enabled is True, "连接停用不是「技能没了」"
+
+    _connected("dev.test.skilled", enabled=True)
+    with SessionLocal() as db:
+        found = catalog.find(db, ws, "dev.test.skilled:batch-upscale")
+        assert found is not None and found.enabled is True, "重新启用后,用户开过的还开着"
 
 
 @pytest.mark.parametrize(

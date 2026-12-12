@@ -14,8 +14,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiOfflineError } from "@/api/client";
 import { AuthProvider, useAuth } from "@/app/auth";
 
-vi.mock("@/api/client", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/api/client")>();
+//: 领域函数(`api/domains/identity`)直接从 `@/api/transport` 取 `api`,不再经过 `@/api/client`
+//: 那份聚合出口 —— 只 mock 聚合出口时,`api` 换成假的,`authBootstrap` 这些仍然是真函数,
+//: 于是这个测试会**真的发请求**去够本机后端:后端起来时它拿到 401 判成「会话失效」,
+//: 后端没起来时它拿到 offline。两种结果都能让它看起来「有时过有时不过」。
+vi.mock("@/api/transport", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/api/transport")>();
   return {
     ...real,
     api: vi.fn(),
@@ -28,7 +32,7 @@ vi.mock("@/api/client", async (importOriginal) => {
   };
 });
 
-const { api } = await import("@/api/client");
+const { api } = await import("@/api/transport");
 
 function Probe() {
   const { status } = useAuth();

@@ -177,8 +177,19 @@ v6 补上 `cacheWrite`:pi 上报的 `input` / `cacheRead` / `cacheWrite` 是提�
 | sidecar | `agent-sidecar/src/protocol.ts` | `agent-sidecar/test/protocol-contract.test.mjs` |
 | 后端 | `backend/app/ai/sidecar/pi_client.py` | `backend/tests/test_sidecar_events_have_consumers.py` / `test_sidecar_requests_have_readers.py` |
 
-两侧是两种语言,没有共享类型系统。契约冻结请求/事件名称;后端必须为每种事件留分支,sidecar 必须真的读每个请求字段。
-payload 形状继续由两侧各写一份测试,但改名/增删协议帧必须同时改契约。
+两侧是两种语言,没有共享类型系统。契约冻结请求/事件名称**和每一帧的字段表**(`frames`,顺序与 `protocol.ts` 的
+interface 一致):后端必须为每种事件留分支、并真的读它的字段,sidecar 必须真的读每个请求字段 —— 没被读的字段写在
+该帧的 `not_read` 里并说清理由(如事件的 `turnId` 不参与关联)。只对齐名字是不够的:名字一直都对、负载照样会漂
+(`aborted` 曾只回一个 turnId,`error` 曾少带 `compaction`)。改名、增删协议帧或字段必须同时改契约。
+
+**对象字段里还有一层**:`nested_frames` 给帧里每个对象字段一张小表,键是 `<帧名>.<字段名>`
+(`run_turn.provider`、`gateway_complete.options`、终态的 `context` / `compaction`、登录目录、子智能体存档……),
+`fields` 是它的子字段(顺序按类型声明)。这就是 `provider.vendor` 当年活下来的地方 —— 顶层 `provider` 一直有人读,
+它自己是死字段却没人看得出来。三种标记替代字段表:`open`(声明是 `Record<…>`,没有固定子字段)、
+`external`(类型来自别的包,如 pi-ai 的 `Credential`,协议列不出子字段)、`not_read`(子字段名 + 没被读的理由)。
+只展开**一层**:数组里的对象(如 `auth_done.models[].cost`)再往里不列。请求方向的子字段必须在 sidecar 里按属性访问
+被读,事件方向的必须被后端拆开这些负载的地方读到 —— 名字级判据,同名不同物会算过(没有共享类型系统的代价);
+TS 侧的字段集合才是精确的那一道。
 ### `host-bridge.json` —— Electron 宿主桥契约
 
 「Computer Use 经哪条本机回环桥、认哪些通道、文件名和请求上限是什么。」

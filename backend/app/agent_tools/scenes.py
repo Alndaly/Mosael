@@ -38,7 +38,7 @@ def get_scene(scene_id: str, workspace_id: str = "") -> dict[str, Any]:
     return use_case(scenes_use_cases.read, workspace_id or default_workspace_id(), scene_id, out=SceneOut)
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
 def create_scene(name: str, workspace_id: str = "") -> dict[str, Any]:
     """Create an empty persistent 3D scene. Then use edit_scene to add geometry and camera shots.
     Uses the user's selected chat model; no specific model or external generation service required."""
@@ -48,7 +48,7 @@ def create_scene(name: str, workspace_id: str = "") -> dict[str, Any]:
     return use_case(scenes_use_cases.create, request.workspace_id, request.name, request.content, out=SceneOut)
 
 
-@tool(effect="writes", kit="canvas")
+@tool(effect="writes", kit="canvas", permission="edit", authorized_by=("gate:caller-scope",))
 def edit_scene(scene_id: str, base_revision: int, objects: list[dict[str, Any]] | None = None,
                remove_ids: list[str] | None = None, shots: list[dict[str, Any]] | None = None,
                name: str | None = None, workspace_id: str = "") -> dict[str, Any]:
@@ -180,7 +180,7 @@ def blender_execute(code: str, purpose: str = "", instance_id: str = "") -> dict
     return confirmation_reply(confirmation)
 
 
-@tool(effect="writes", kit="canvas")
+@tool(effect="writes", kit="canvas", permission="external", authorized_by=("gate:opened-session",))
 def blender_send_scene(scene_id: str, shot_id: str = "", instance_id: str = "",
                        workspace_id: str = "") -> dict[str, Any]:
     """Send a Mosael 3D scene into Blender, so you can refine it there with real modeling.
@@ -207,7 +207,7 @@ def blender_send_scene(scene_id: str, shot_id: str = "", instance_id: str = "",
     return use_case(send)
 
 
-@tool(effect="writes", kit="canvas")
+@tool(effect="writes", kit="canvas", permission="external", authorized_by=("gate:opened-session",))
 def blender_import_to_scene(scene_id: str, base_revision: int, name: str = "", objects: list[str] | None = None,
                             position: list[float] | None = None, instance_id: str = "",
                             workspace_id: str = "") -> dict[str, Any]:
@@ -228,7 +228,7 @@ def blender_import_to_scene(scene_id: str, base_revision: int, name: str = "", o
     )
 
 
-@tool(effect="writes", kit="canvas")
+@tool(effect="writes", kit="canvas", permission="render-cost", cost="render", authorized_by=("gate:opened-session",))
 def render_scene_references(scene_id: str, shot_id: str, render: str = "stills", project_id: str = "",
                             workspace_id: str = "") -> dict[str, Any]:
     """Render blockout references of one shot of a 3D scene and save them as assets:

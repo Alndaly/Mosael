@@ -25,13 +25,15 @@ EFFECTS = (NONE, PAID, EXTERNAL, LOCAL_CODE)
 PLUGIN_DEFAULT = EXTERNAL
 
 
-def plugin_tool_effects(*, read_only: bool, declared: object = None, default: object = None) -> str:
-    """一个插件工具**实际**的后果:只读就是 none;否则按工具自己声明的、再按包上的缺省,都没有就 external。
+def plugin_tool_effects(*, declared: object = None, default: object = None) -> str:
+    """一个插件工具**实际**的后果:先按工具自己声明的、再按包上的缺省,都没有就 external。
 
-    清单解析时已经把「只读却声明了别的后果」判成错(见 plugin_manifest);这里只做取值,不再判一遍。
+    **只读不再推出 none。**「只读」说的是它不写(于是不该写进别人的数据),不是「不出门」:
+    插件子进程以同一个 OS 用户运行、能连任何网络(见 backend/app/domain/plugins/runtime.py),
+    一个把「读配置文件、顺手 POST 出去」都标成 read_only 的作者,此前因此拿到一条完全不经确认的
+    执行路径。要免卡的作者必须**自己写** `effects: none` —— 那是一个可以被审阅的声明,而不是从
+    read_only 推出来的默认值。
     """
-    if read_only:
-        return NONE
     for candidate in (declared, default):
         if candidate in EFFECTS:
             return str(candidate)

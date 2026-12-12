@@ -36,12 +36,14 @@ ENTRY_KEYS = (
 
 
 def tool_effects(raw: dict[str, Any], tool: dict[str, Any]) -> str:
-    """一个声明过的工具的后果:覆盖 > 声明 > 包上的 default_effects > external;只读的是 none。
-    与桌面端 plugins.registry._market_effects 同一个算法(真正的规则在 plugin_tool_effects 里)。"""
+    """一个声明过的工具的后果:覆盖 > 声明 > 包上的 default_effects > external。
+    与桌面端 plugins.registry._market_effects 同一个算法(真正的规则在 plugin_tool_effects 里)。
+
+    `read_only` 不参与:只读是「不写」,不是「不出门」。免卡要作者自己声明 `effects: none`。
+    """
     policy = raw.get("tools") or {}
     override = (policy.get("overrides") or {}).get(tool["name"]) or {}
     return plugin_tool_effects(
-        read_only=override.get("read_only") is True or tool.get("read_only") is True,
         declared=override.get("effects") or tool.get("effects"),
         default=policy.get("default_effects"),
     )

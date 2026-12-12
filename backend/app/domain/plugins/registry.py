@@ -118,7 +118,6 @@ def _market_effects(manifest: Manifest, tool: dict[str, Any]) -> str:
     """市场里一个声明过的工具的后果。和装上之后(plugins.tools.all_tools)同一个算法 —— 覆盖 > 声明 > 包缺省。"""
     override = manifest.overrides.get(str(tool["name"]))
     return plugin_tool_effects(
-        read_only=bool((override and override.read_only) or tool.get("read_only") is True),
         declared=(override.effects if override and override.effects else None) or tool.get("effects"),
         default=manifest.default_effects or None,
     )

@@ -36,9 +36,9 @@ def _workspace(client) -> str:
 
 
 def _create(workspace_id: str, name: str, description: str = "做一件事", body: str = "步骤一\n", title: str = "",
-            files: dict[str, bytes] | None = None) -> None:
+            files: dict[str, bytes] | None = None, allowed_tools: str = "") -> None:
     with SessionLocal() as db:
-        doc = SkillDoc(name=name, description=description, body=body).with_title(title)
+        doc = SkillDoc(name=name, description=description, body=body, allowed_tools=allowed_tools).with_title(title)
         store.create(db, workspace_id, doc, origin="created", user_id=None, files=files)
         db.commit()
 
@@ -167,6 +167,21 @@ def test_use_skill_给正文和来源说明_关着的和不存在的说清楚() 
     _enable(ws, "creative-board", False)
     assert "没有启用" in _tool(client, "use_skill", name="creative-board", workspace_id=ws)["error"]
     assert "没有叫" in _tool(client, "use_skill", name="nope", workspace_id=ws)["error"]
+
+
+def test_use_skill_把技能自报的工具范围带上_并说清它是作者自述不可信() -> None:
+    """`allowed-tools` 是作者自述,不是权限(ADR 0040 §6):模型看得见它,回包里那句说明也跟着说清楚 ——
+    不能拿它当「这个技能只会用这些工具」的保证,会改东西的操作照旧走确认卡。"""
+    client = fresh_client()
+    ws = _workspace(client)
+    _create(ws, "declared-tools", allowed_tools="Read Bash")
+
+    result = _tool(client, "use_skill", name="declared-tools", workspace_id=ws)["result"]
+    assert result["allowed_tools"] == "Read Bash"
+    assert "Read Bash" in result["notice"] and "不可信" in result["notice"] and "确认卡" in result["notice"]
+
+    plain = _tool(client, "use_skill", name="creative-board", workspace_id=ws)["result"]
+    assert plain["allowed_tools"] == "" and "不可信" not in plain["notice"], "没声明就不多说这一句"
 
 
 def test_别的工作区的技能读不到() -> None:

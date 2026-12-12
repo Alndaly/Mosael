@@ -146,9 +146,9 @@ def all_tools(db: Session, instance: PluginInstance) -> list[dict[str, Any]]:
                 "read_only": read_only,
                 # 后果(domain/effects):智能体调它之前要不要先问人、按哪一档问。**一处算出来**,
                 # 智能体工具表、画板上的能力、插件页的「需确认」徽标读的都是这一个值。
-                # 覆盖 > 工具自己声明的 > 包上的 default_effects > external;只读的一律 none。
+                # 覆盖 > 工具自己声明的 > 包上的 default_effects > external。README 里的
+                # 「只读就是 none」已经不成立了 —— 只读是「不写」,不是「不出门」(见 plugin_tool_effects)。
                 "effects": plugin_tool_effects(
-                    read_only=read_only,
                     declared=(override.effects if override and override.effects else None) or tool.get("effects"),
                     default=manifest.default_effects or None,
                 ),

@@ -36,7 +36,7 @@ test("steer 进入模型上下文时回传稳定 steerId", async () => {
       {
         systemPrompt: "s",
         prompt: "先做这一步",
-        provider: { baseUrl: "https://api.deepseek.com", apiKey: "k", vendor: "deepseek" },
+        provider: { baseUrl: "https://api.deepseek.com", apiKey: "k" },
         model: "deepseek-v4-flash",
         tools: [],
         apiBase: "http://127.0.0.1:1",

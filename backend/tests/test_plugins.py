@@ -55,6 +55,8 @@ SIMPLE = {
             {
                 "name": "shout",
                 "description": "把文本变大写。",
+                #: 只读不再自动免卡(ADR 0124):免卡要自己声明。
+                "effects": "none",
                 "read_only": True,
                 "input_schema": {
                     "type": "object",
@@ -93,7 +95,7 @@ KEYED = {
     "tools": {
         "recommended": ["shout"],
         "declare": [
-            {"name": "shout", "description": "大写。", "read_only": True,
+            {"name": "shout", "description": "大写。", "effects": "none", "read_only": True,
              "input_schema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}},
             {"name": "noisy", "description": "另一个工具。",
              "input_schema": {"type": "object", "properties": {}}},
@@ -568,7 +570,7 @@ LEGACY = {
     "version": "0.1.0",
     "entry": "main.py",
     "credentials": [{"key": "OLD_KEY", "label": "旧密钥", "required": False}],
-    "tools": [{"name": "shout", "description": "大写。", "read_only": True,
+    "tools": [{"name": "shout", "description": "大写。", "effects": "none", "read_only": True,
                "input_schema": {"type": "object", "properties": {"text": {"type": "string"}}}}],
 }
 

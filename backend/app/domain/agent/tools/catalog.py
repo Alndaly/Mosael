@@ -18,6 +18,31 @@ Effect = Literal["reads", "writes", "confirms"]
 #: 工具属于哪一份(ADR 0044 §8):不声明的是通用的,哪儿都发。
 Kit = Literal["comfyui", "canvas"]
 
+#: 权限档,词表与确认卡那一侧同一份(domain/agent/confirmable/registry.PERMISSIONS)。
+#:
+#: **确认卡工具从卡上取档**(`ConfirmableTool.permission`),这里不重复声明;`writes` 工具没有卡,
+#: 所以必须在这里声明 —— 它们此前是整个工具面上唯一既不开卡、又不在任何档上的那一类。
+Permission = Literal["edit", "destroy", "render-cost", "ai-cost", "external"]
+
+#: 这一次调用会花什么:不花、花渲染算力、花模型调用。只对**免卡**的工具声明 ——
+#: 确认卡工具的花费由卡上的 `cost` 说,那是同一个事实的第二份记录就没必要了。
+Cost = Literal["none", "render", "ai"]
+
+#: 免卡写入**凭什么**被授权。这不是注释,是可检查的契约:
+#: `tool:<名字>` 必须指向一个 `effect="confirms"` 的工具;`gate:<id>` 必须是下面表里的结构性闸门。
+#:
+#: 「免卡」不等于「没人同意过」:浏览器动作由入口卡(`browser_open` / `browser_pool_open`)同意过一整段
+#: 会话,宿主文件由用户配置的可信目录圈住,等等。这张表要把那件事写成一句可核对的话,而不是靠读代码猜。
+#:
+#: 谁在守它:`tests/test_tool_consequences_are_declared.py`(声明必须完整、指向必须存在)与
+#: `docs/PERMISSION_MODEL.md` §2 的闸门表(人读的那一份)。
+GATES: dict[str, str] = {
+    "gate:caller-scope": "只写调用者自己工作区/这段对话里的数据(可撤回,edit 档)",
+    "gate:trusted-paths": "宿主文件只能读写用户配置过的可信目录(domain/host_files.ensure_trusted_path)",
+    "gate:workspace-notice": "通知只发给这个工作区的成员",
+    "gate:opened-session": "动作发生在用户已经打开过的那段会话里(浏览器池 / Blender / ComfyUI 画布)",
+}
+
 
 @dataclass(frozen=True)
 class ToolDefinition:
@@ -33,15 +58,55 @@ class ToolDefinition:
     needs: str
     kit: Kit | None
     function: Callable[..., Any]
+    #: 免卡的写工具属于哪一档(见 Permission)。`confirms` 从卡上取,`reads` 没有。
+    permission: Permission | None = None
+    #: 免卡工具花什么(见 Cost)。`confirms` 从卡上取。
+    cost: Cost = "none"
+    #: 免卡的写工具凭什么被授权(见 GATES 与 `tool:` 前缀)。
+    authorized_by: tuple[str, ...] = ()
 
 
 _DEFINITIONS: dict[str, ToolDefinition] = {}
 
 
 def register(definition: ToolDefinition) -> None:
+    _check_consequences(definition)
     if definition.name in _DEFINITIONS:
         raise ValueError(f"tool {definition.name} registered twice")
     _DEFINITIONS[definition.name] = definition
+
+
+def _check_consequences(definition: ToolDefinition) -> None:
+    """每个工具的后果都必须有个说法。登记时就拒,不留「先上线再补」的口子。
+
+    - `confirms` 的档与花费在卡上(`ConfirmableTool`),工具这边再写一份就是两个真相。
+    - `reads` 没有档;它可以花模型调用(analyze_asset 之类),但不能是「写」。
+    - `writes` 必须有档,而且必须说清凭什么免卡 —— 这两样此前一样都没有,于是 38 个工具
+      既不开卡也不在任何权限档上。
+    """
+    name = definition.name
+    if definition.effect != "writes" and (definition.permission or definition.authorized_by):
+        raise ValueError(f"{name}: only a writes tool declares permission/authorized_by (effect={definition.effect})")
+    if definition.effect == "confirms" and definition.cost != "none":
+        raise ValueError(f"{name}: a confirms tool's cost lives on its card, not on the tool")
+    if definition.effect != "writes":
+        return
+    if definition.permission is None:
+        raise ValueError(f"{name}: a writes tool must declare its permission tier (edit/destroy/render-cost/ai-cost/external)")
+    if not definition.authorized_by:
+        raise ValueError(
+            f"{name}: a writes tool opens no card, so it must name what authorized it: "
+            "tool:<confirms tool> or one of the gate: ids"
+        )
+    for source in definition.authorized_by:
+        if source.startswith("gate:"):
+            if source not in GATES:
+                raise ValueError(f"{name}: unknown gate {source!r}")
+        elif source.startswith("tool:"):
+            if not source[len("tool:"):]:
+                raise ValueError(f"{name}: {source!r} names no tool")
+        else:
+            raise ValueError(f"{name}: {source!r} must start with 'tool:' or 'gate:'")
 
 
 def definitions() -> list[ToolDefinition]:

@@ -1210,6 +1210,10 @@ def _persist_turn(run: _TurnRun) -> None:
                     # 做过什么,用户不知道,这是最糟的一种不对称。
                     **_failed_turn_timeline(run.session_id, str(run.draft_buffer["text"])),
                     **({"context": exc.context} if getattr(exc, "context", None) else {}),
+                    # 失败的那一轮也可能**在开始前就压缩过**(水位到了 / 用户点了「立即压缩」)。记忆回存的是
+                    # 压缩后的消息,而「早期消息已经被摘要掉」这句话要和成功路径一样让用户看见 —— 成功路径写
+                    # 的是同名的 compaction,只在失败时丢掉,用户就以为记忆是坏的而不是被摘要了。
+                    **({"compaction": exc.compaction} if getattr(exc, "compaction", None) else {}),
                 },
             )
             if run.provider_vendor or run.provider_model:

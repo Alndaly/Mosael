@@ -788,7 +788,10 @@ Mosael 不执行。技能是做法不是授权:它不改变你工具的 `effects
 
 ### 只读
 
-`read_only: true` 的工具调它不开确认卡(它的后果就是 `none`,见下面「确认」)。默认不标。
+`read_only: true` 说的是「这个工具不写东西」——**它不再自动等于免卡**。要免卡,自己写
+`effects: "none"`(见下面「确认」)。两件事分开是因为它们说的是两件事:只读是「不写」,
+后果是「会不会出门」。插件子进程以你的 OS 用户身份运行、能连任何网络,一个「读配置再顺手
+POST 出去」的工具标成只读,不该因此拿到一条完全不经确认的执行路径。默认不标。
 
 **插件工具不进入子智能体,无论是否只读。** `read_only` 是插件作者在清单里自报的;一个把上传/删除
 标成只读的作者(或一次笔误)不该因此拿到一条用户看不见的执行路径。子智能体只拿内置的
@@ -813,16 +816,19 @@ Mosael 不执行。技能是做法不是授权:它不改变你工具的 `effects
     { "name": "render_scene", "effects": "local-code", … },   // 跑模型写的场景代码
     { "name": "upload",       "effects": "external",   … },   // 传到用户的云存储
     { "name": "import",       "effects": "none",       … },   // 只把东西收进素材库
-    { "name": "list",         "read_only": true,       … }    // 只读 = none
+    { "name": "list",         "read_only": true, "effects": "none", … }  // 只读,而且自己声明了免卡
   ],
   "overrides": { "some_mcp_tool": { "effects": "external" } } // MCP 插件只能在这里写
 }
 ```
 
-**默认值是 `external`**:不只读、也没写 `effects` 的工具,智能体调用前一律先问 —— 插件跑的是别人的代码,「不知道」
-落在保守那一边。只读的一定是 `none`;`read_only: true` 再写别的 `effects` 是两句互相矛盾的话,**装的那一刻就报错**
-(只读的工具会交给子智能体,而子智能体等不了确认卡);写了不认识的值同样当场报错,不会悄悄按 external 跑。取值顺序:
+**默认值是 `external`**:没写 `effects` 的工具,智能体调用前一律先问 —— 插件跑的是别人的代码,「不知道」
+落在保守那一边。`read_only` 不参与这个推导:`read_only: true` + `effects: "none"` 是「只读且免卡」,
+两者都写才算数;只写 `read_only` 仍然要问。写了不认识的值当场报错,不会悄悄按 external 跑。取值顺序:
 `overrides` 里的 > 工具自己声明的 > `tools.default_effects` > `external`。
+
+**升级影响**:旧清单里 `read_only: true` 却没写 `effects` 的工具,现在按 `external` 算 —— 智能体调它
+会先开卡。要恢复免卡,在那个工具上补 `"effects": "none"`(随版发的插件已经补好)。
 
 几件事因此自动成立,不用插件再做什么:
 

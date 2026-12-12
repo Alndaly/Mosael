@@ -58,7 +58,7 @@ def reparse_document(asset_id: str, parser: str, workspace_id: str = "") -> dict
     return confirmation_reply(confirmation)
 
 
-@tool(effect="reads")
+@tool(effect="reads", cost="ai")
 def analyze_document_pages(asset_id: str, pages: list[int], question: str = "") -> dict[str, Any]:
     """Look at pages of a DOCUMENT asset with a vision model — layout, charts, tables, screenshots, slide design.
 
@@ -79,7 +79,7 @@ def analyze_document_pages(asset_id: str, pages: list[int], question: str = "") 
 # 每记一件事、每推进一步都要点一次,没有人会用 —— 而真正的改动仍然各自出卡。
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
 def remember(content: str, workspace_id: str = "", project_id: str = "") -> dict[str, Any]:
     """Runs directly: save a durable fact or convention to cross-session memory.
 
@@ -127,7 +127,7 @@ def list_memories(workspace_id: str = "", project_id: str = "") -> list[dict[str
     ]
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="destroy", authorized_by=("gate:caller-scope",))
 def forget(memory_id: str) -> dict[str, Any]:
     """Runs directly: delete one memory entry.
 
@@ -176,7 +176,7 @@ def read_note(note_id: str, workspace_id: str = "", revision: int = 0, offset: i
             "citation_url": f"#/notes?note={note_id}&revision={n['revision']}"}
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
 def create_note(title: str, markdown: str, workspace_id: str = "", sources: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Create a persistent note when the user asks to save research or writing. Preserve factual
     sources as {kind: asset|message|note|url, id, label, quote, start?, end?, url?, revision?}.
@@ -188,7 +188,7 @@ def create_note(title: str, markdown: str, workspace_id: str = "", sources: list
                      origin="agent")
 
 
-@tool(effect="writes")
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
 def append_note(note_id: str, base_revision: int, markdown: str, workspace_id: str = "", sources: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Append requested writing or research to a note without replacing existing content.
     Read the note first and provide its base_revision; conflicts require another read.

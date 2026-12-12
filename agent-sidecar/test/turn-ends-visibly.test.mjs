@@ -72,7 +72,7 @@ async function turn(script, { tools = [], provider = {} } = {}) {
       {
         systemPrompt: "s",
         prompt: "请你重新创建对应时间线",
-        provider: { baseUrl: "https://api.example.com/v1", apiKey: "k", vendor: "openai-compatible", contextWindow: 128000, maxOutputTokens: 8192, ...provider },
+        provider: { baseUrl: "https://api.example.com/v1", apiKey: "k", contextWindow: 128000, maxOutputTokens: 8192, ...provider },
         model: "m",
         tools,
         apiBase: "http://127.0.0.1:1",

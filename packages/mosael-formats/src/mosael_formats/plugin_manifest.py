@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from collections.abc import Callable
 from typing import Any
 
-from mosael_formats.effects import EFFECTS, NONE as NO_EFFECTS
+from mosael_formats.effects import EFFECTS
 from mosael_formats.i18n import FormatError, pick_text
 from mosael_formats.plugin_env import PACKAGE_SOURCE_ENV, is_reserved
 
@@ -510,12 +510,15 @@ class _ToolsPolicy:
     default_effects: str
 
 
-def _checked_effects(value: Any, *, read_only: bool, path: str, tool: str) -> str:
-    """工具上写的 `effects`:没写是空串;写了就必须是词表里的一个,而且不能和 `read_only` 打架。
+def _checked_effects(value: Any, *, path: str, tool: str) -> str:
+    """工具上写的 `effects`:没写是空串;写了就必须是词表里的一个。
 
     **写错在装的那一刻就说**,不是跑的时候悄悄按 external 算:作者写 `"efects": "none"` 或
-    `"effects": "readonly"` 的本意是「这个不用问人」,静默改成「要问人」他不会知道为什么;反过来
-    「只读却 paid」是两句互相矛盾的话 —— 只读的工具会交给子智能体,而子智能体没法等一张确认卡。
+    `"effects": "readonly"` 的本意是「这个不用问人」,静默改成「要问人」他不会知道为什么。
+
+    `read_only` 与 `effects` 不再互相约束:只读说的是「不写」,后果说的是「会不会出门」。一份
+    只读却会往外发请求的工具,此前会被判成清单错误(于是作者只能把它标成非只读),现在允许
+    `read_only: true` + `effects: external` —— 那才是它真实的样子。
     """
     if value is None:
         return ""
@@ -523,8 +526,6 @@ def _checked_effects(value: Any, *, read_only: bool, path: str, tool: str) -> st
         raise ManifestError(
             "pluginErr_manifestBadEffects", path=path, tool=tool, value=str(value), allowed=" / ".join(EFFECTS)
         )
-    if read_only and value != NO_EFFECTS:
-        raise ManifestError("pluginErr_manifestReadOnlyEffects", path=path, tool=tool, value=value)
     return str(value)
 
 
@@ -548,7 +549,7 @@ def _tools_policy(raw: dict[str, Any], path: str, pick: Callable[[Any], str] = t
             label=pick(spec.get("label")),
             description=pick(spec.get("description")),
             read_only=read_only,
-            effects=_checked_effects(spec.get("effects"), read_only=read_only, path=path, tool=str(name)),
+            effects=_checked_effects(spec.get("effects"), path=path, tool=str(name)),
             node=spec.get("node") if isinstance(spec.get("node"), dict) else None,
             internal=spec.get("internal") is True,
         )
@@ -567,8 +568,8 @@ def _tools_policy(raw: dict[str, Any], path: str, pick: Callable[[Any], str] = t
         if name in seen:
             raise ManifestError("pluginErr_manifestDuplicateTool", path=path, tool=name)
         seen.add(name)
-        _checked_effects(tool.get("effects"), read_only=tool.get("read_only") is True, path=path, tool=name)
-    default_effects = _checked_effects(tools.get("default_effects"), read_only=False, path=path, tool="tools.default_effects")
+        _checked_effects(tool.get("effects"), path=path, tool=name)
+    default_effects = _checked_effects(tools.get("default_effects"), path=path, tool="tools.default_effects")
     recommended = [str(n) for n in (tools.get("recommended") or [])]
     return _ToolsPolicy(("all" if expose == "all" else "selected"), recommended, overrides, declared, default_effects)
 

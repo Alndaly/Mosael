@@ -99,6 +99,7 @@
     "declare": [
       {
         "name": "pan_list",
+        "effects": "none",
         "label": {
           "zh": "列出网盘目录",
           "en": "List a Netdisk folder"
@@ -150,6 +151,7 @@
       },
       {
         "name": "pan_search",
+        "effects": "none",
         "label": {
           "zh": "搜索网盘文件",
           "en": "Search Baidu Netdisk"

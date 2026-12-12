@@ -106,16 +106,23 @@ def test_sidecar_在错误事件里带上记忆() -> None:
     """协议这一侧:sidecar 手里有 sessionState,失败时也要交出来。
 
     此前 index.ts 在 result.errorMessage 时只发一个 error 事件就 return,那份记忆连线都没上。
+    现在三个终态共用 `frames.ts` 的同一份负载(sessionState / usage / context / compaction):
+    分开写就漂过 —— `error` 曾少带 compaction,失败的那一轮没人知道早期消息已经被摘要掉了。
+    帧本身真带上这几项由 `agent-sidecar/test/error-keeps-compaction.test.mjs` 驱动入口验。
     """
     from pathlib import Path
 
-    source = (Path(__file__).resolve().parents[2] / "agent-sidecar" / "src" / "index.ts").read_text()
+    root = Path(__file__).resolve().parents[2]
+    source = (root / "agent-sidecar" / "src" / "index.ts").read_text()
     error_send = source.split('message: result.errorMessage', 1)
     assert len(error_send) == 2, "错误事件的发送点变了,这条测试要跟着改"
     error_payload = error_send[1][:700]
-    assert "sessionState: result.sessionState" in error_payload, "错误事件没有带上 sessionState"
-    assert "usage: result.usage" in error_payload, "错误事件没有带上真实用量"
-    assert "context: result.context" in error_payload, "错误事件没有带上上下文水位"
+    assert "...terminalPayload(result)" in error_payload, (
+        "错误事件不再和 turn_done / aborted 共用同一份终态负载 —— 分开写就会漂"
+    )
+    shared = (root / "agent-sidecar" / "src" / "frames.ts").read_text()
+    for field in ("sessionState", "usage", "context", "compaction"):
+        assert f"{field}: result." in shared, f"终态负载里没有 {field}"
 
 
 def _say_failed(db, session_id: str, content: str, error: str, *, memory_saved: bool) -> None:
