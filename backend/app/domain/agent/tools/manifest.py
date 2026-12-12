@@ -261,7 +261,10 @@ def _plugin_tools(
             description=_describe(description, gated),
             parameters=parameters,
             confirmation=gated,
-            read_only=tool["read_only"],
+            # **插件工具永远不进子智能体。** `read_only` 是插件作者在清单里自报的;一个把上传/
+            # 删除标成只读的作者(或一次笔误)不该因此拿到一条用户看不见的执行路径。内置工具
+            # 的只读仍按 `effect="reads"` 走(见 _builtin_specs),那条是宿主声明的。
+            read_only=False,
         ))
     return specs
 

@@ -335,13 +335,21 @@ def test_the_bridge_client_speaks_one_line_of_json(monkeypatch) -> None:
     thread.start()
     monkeypatch.setenv("MOSAEL_HOST_BRIDGE_PORT", str(server.getsockname()[1]))
     monkeypatch.setenv("MOSAEL_HOST_BRIDGE_TOKEN", "app-token")
+    key = "00" * 32
+    monkeypatch.setenv("MOSAEL_HOST_BRIDGE_SIGNING_KEY", key)
     try:
         shot = computer_use.screenshot(scale=1)
     finally:
         thread.join(5)
         server.close()
 
-    assert seen == {"token": "app-token", "channel": "computer:screenshot", "payload": {}}
+    assert seen["token"] == "app-token"
+    assert seen["channel"] == "computer:screenshot"
+    assert json.loads(seen["payload_raw"]) == {}
+    ticket = seen["ticket"]
+    assert ticket["sig"] == computer_use._bridge_ticket(
+        "computer:screenshot", seen["payload_raw"], key, exp=ticket["exp"], nonce=ticket["nonce"]
+    )
     assert (shot["width"], shot["height"]) == (320, 200)
     assert base64.b64decode(shot["image"]) == _png(320, 200)
 
@@ -364,6 +372,7 @@ def test_a_bridge_refusal_is_a_sentence(monkeypatch) -> None:
     thread.start()
     monkeypatch.setenv("MOSAEL_HOST_BRIDGE_PORT", str(server.getsockname()[1]))
     monkeypatch.setenv("MOSAEL_HOST_BRIDGE_TOKEN", "app-token")
+    monkeypatch.setenv("MOSAEL_HOST_BRIDGE_SIGNING_KEY", "00" * 32)
     try:
         with pytest.raises(computer_use.ComputerUseError, match="minimized"):
             computer_use.screenshot()

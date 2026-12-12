@@ -542,8 +542,8 @@ def test_停用后智能体那条路径立刻关上() -> None:
     assert blocked.status_code == 404 and "未启用" in blocked.json()["detail"]
 
 
-def test_插件工具默认不是只读_子智能体因此拿不到() -> None:
-    """内置工具的只读判据是"没有确认门";插件工具没有确认门也照样能发请求、写文件。"""
+def test_插件工具一律不进子智能体() -> None:
+    """插件工具没有确认门也照样能发请求、写文件;`read_only` 是作者自报,不能当子智能体的通行证。"""
     client = install(KEYED)
     created = client.post("/api/plugins/dev.keyed/instances", json={"config": {"platform": "douyin"}}).json()
     client.patch(f"/api/plugins/instances/{created['id']}/credentials", json={"values": {"api_key": "k"}})
@@ -553,7 +553,7 @@ def test_插件工具默认不是只读_子智能体因此拿不到() -> None:
 
     specs = {t["name"]: t for t in client.get("/api/agent/tools").json()}
     plugin_specs = {n.split("__")[-1]: s for n, s in specs.items() if n.startswith("plugin__")}
-    assert plugin_specs["shout"]["read_only"] is True
+    assert plugin_specs["shout"]["read_only"] is False
     assert plugin_specs["noisy"]["read_only"] is False
     # 内置工具的只读仍然等价于"没有确认门",这条改动不该动到它们。
     assert specs["web_search"]["read_only"] is True

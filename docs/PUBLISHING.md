@@ -51,8 +51,9 @@ B站 / YouTube 的图文形态,但没有对应适配器,所以不出现。
 执行器是个没有用户会话的 Node 进程,走 `/api/publish/worker/*`。这条通道**要带共享密钥**
 (`X-Mosael-Worker-Key`,由 `require_worker_key` 校验)—— 「只监听 127.0.0.1」挡不住浏览器:
 用户随便打开一个网页就能 POST 到本机。真正把执行器和网页分开的是那把密钥(见
-`backend/app/core/worker_key.py`)。后端每次启动写进数据目录(0600);跨机部署时两边配同一个
-`MOSAEL_WORKER_KEY`。
+`backend/app/core/worker_key.py`)。**打包版由 Electron 壳生成,只经 `MOSAEL_WORKER_KEY`
+环境变量交给后端和执行器,不写数据目录** —— 0600 挡得住别的用户,挡不住同用户的插件。只有开发态
+(壳没给环境变量)才退回写文件。跨机部署时两边配同一个 `MOSAEL_WORKER_KEY`。
 
 | 端点 | 用途 |
 | --- | --- |

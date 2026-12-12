@@ -176,8 +176,8 @@ def test_智能体工具表给有后果的插件工具打确认标_只读和none
     assert render["confirmation"] is True and render["read_only"] is False
     #: 等法写在工具说明里(和内置确认类工具同一段协议),sidecar 按 confirmation 标阻塞轮询。
     assert "BLOCKS until the user approves" in render["description"]
-    assert peek["confirmation"] is False and peek["read_only"] is True
-    #: none 不等于只读:不问人,但子智能体照样拿不到。
+    #: 插件工具一律不进子智能体:`read_only` 是插件作者自报的,不能当通行证。
+    assert peek["confirmation"] is False and peek["read_only"] is False
     assert file_it["confirmation"] is False and file_it["read_only"] is False
     assert all(specs[setup.name(one)]["confirmation"] for one in ("upload", "bill"))
 

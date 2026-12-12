@@ -223,12 +223,13 @@ describe("接线:IPC + 回环桥都走同一个拍摄函数", () => {
     expect(MAIN).toMatch(/\n {4}computerType: \(/);
     //: 通道名只经契约表认成键;载荷和渲染层那一路同一张表(PAYLOADS)解。
     expect(MAIN).toMatch(/Object\.prototype\.hasOwnProperty\.call\(INVOKE_KEY_BY_CHANNEL, request\.channel\)/);
-    expect(MAIN).toMatch(/handler\(PAYLOADS\.invoke\[key\]\(request\.payload\)\)/);
+    expect(MAIN).toMatch(/handler\(PAYLOADS\.invoke\[key\]\(payload\)\)/);
     // 桥的地址与令牌落在数据目录的 host-bridge.json(0600),后端按同一个数据目录找它。
     expect(MAIN).toMatch(/const HOST_BRIDGE_FILE = "host-bridge\.json"/);
-    expect(MAIN).toMatch(/fs\.writeFileSync\(hostBridgeFile\(\), JSON\.stringify\(\{ port: hostBridge\.port, token \}\), \{ mode: 0o600 \}\)/);
-    expect(MAIN).toMatch(/stringify\(\{ port: hostBridge\.port, token \}\)/);
+    expect(MAIN).toMatch(/fs\.writeFileSync\(hostBridgeFile\(\), JSON\.stringify\(saved\), \{ mode: 0o600 \}\)/);
+    expect(MAIN).toMatch(/stringify\(saved\)/);
     expect(MAIN).toMatch(/hostBridgeTokenMatches\(request\.token\)/);
+    expect(MAIN).toMatch(/hostBridge\.verify\(request\)/);
   });
 
   it("拉起后端时经环境变量把桥的端口与令牌交过去,退出时收掉桥", () => {
@@ -266,6 +267,7 @@ type BridgeReply = {
 type HostBridge = {
   port: number;
   token: string;
+  signingKey: string;
   server: { address: () => AddressInfo | string | null; close: () => void };
 };
 
@@ -275,6 +277,8 @@ type BridgeHarness = {
   bridge: HostBridge;
   cursor: { showAt: (x: number, y: number) => void };
   ask: (message: unknown) => Promise<BridgeReply>;
+  /** 不走自动签票:专门测「token 对但 ticket 缺失/被改」的那条边界。 */
+  askRaw: (message: unknown) => Promise<BridgeReply>;
   close: () => void;
 };
 
@@ -375,6 +379,9 @@ async function startBridge(options: {
     computerUseCursor: cursor,
     //: 归一化判断住在 browser/driver/coords(Retina 上 capturePage 给物理像素):桥的沙箱里也递进去。
     captureToCss: require("./browser/driver/coords.cjs").captureToCss,
+    //: 桥的逐动作 ticket 验证器;开发态才把签名密钥写进 host-bridge.json。
+    createHostBridgeTicketVerifier: require("./hostBridgeTicket.cjs").createHostBridgeTicketVerifier,
+    isDev: true,
     BrowserWindow: { getAllWindows: () => options.windows },
     mainWindow: options.main ?? null,
   };
@@ -383,12 +390,26 @@ async function startBridge(options: {
     stopHostBridge: () => void;
   };
   const bridge = await api.startHostBridge();
+
+  /** 和后端 `_host_call` 一样签一张票:绑定通道、原始载荷、过期时间与 nonce。 */
+  const signed = (message: { channel: string; payload?: unknown }) => {
+    const payloadRaw = JSON.stringify(message.payload ?? {});
+    const exp = Math.floor(Date.now() / 1000) + 30;
+    const nonce = crypto.randomBytes(8).toString("hex");
+    const sig = crypto
+      .createHmac("sha256", Buffer.from(bridge.signingKey, "hex"))
+      .update(`${message.channel}\n${payloadRaw}\n${exp}\n${nonce}`)
+      .digest("hex");
+    return { ...message, payload_raw: payloadRaw, ticket: { exp, nonce, sig } };
+  };
+
   return {
     dataDir,
     logs,
     bridge,
     cursor,
-    ask: (message) => askBridge(bridge.port, message),
+    ask: (message) => askBridge(bridge.port, signed(message as { channel: string; payload?: unknown })),
+    askRaw: (message) => askBridge(bridge.port, message),
     close: () => {
       api.stopHostBridge();
       fs.rmSync(dataDir, { recursive: true, force: true });
@@ -402,6 +423,44 @@ describe("宿主桥的安全边界", () => {
     const bridge = await startBridge({ windows: [main], main });
     try {
       const reply = await bridge.ask({ channel: "computer:screenshot", payload: {} });
+      expect(reply).toMatchObject({ ok: false, status: 401 });
+      expect(main.webContents.capturePage).not.toHaveBeenCalled();
+    } finally {
+      bridge.close();
+    }
+  });
+
+  it("令牌对、但没有动作 ticket —— 401", async () => {
+    const main = fakeWindow("main");
+    const bridge = await startBridge({ windows: [main], main });
+    try {
+      const reply = await bridge.askRaw({
+        token: bridge.bridge.token,
+        channel: "computer:screenshot",
+        payload_raw: "{}",
+      });
+      expect(reply).toMatchObject({ ok: false, status: 401 });
+      expect(main.webContents.capturePage).not.toHaveBeenCalled();
+    } finally {
+      bridge.close();
+    }
+  });
+
+  it("ticket 绑定了载荷 —— 换一个载荷就拒", async () => {
+    const main = fakeWindow("main");
+    const bridge = await startBridge({ windows: [main], main });
+    try {
+      const signed = {
+        token: bridge.bridge.token,
+        channel: "computer:screenshot",
+        payload_raw: "{}",
+        ticket: {
+          exp: Math.floor(Date.now() / 1000) + 30,
+          nonce: "tamper",
+          sig: "00".repeat(32),
+        },
+      };
+      const reply = await bridge.askRaw(signed);
       expect(reply).toMatchObject({ ok: false, status: 401 });
       expect(main.webContents.capturePage).not.toHaveBeenCalled();
     } finally {

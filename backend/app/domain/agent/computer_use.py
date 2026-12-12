@@ -18,12 +18,16 @@ Electron 的 `ipcMain` 只服务渲染层,后端(Python,另一个进程)够不�
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import io
 import json
 import math
 import os
 import re
+import secrets
 import socket
+import time
 from typing import Any
 from app.core.config import settings
 
@@ -44,6 +48,11 @@ MAX_MESSAGE_BYTES = 20 * 1024 * 1024
 
 BRIDGE_PORT_ENV = "MOSAEL_HOST_BRIDGE_PORT"
 BRIDGE_TOKEN_ENV = "MOSAEL_HOST_BRIDGE_TOKEN"
+#: 逐动作 ticket 的签名密钥。打包版只经环境变量交给后端,不写数据目录;开发版也在
+#: host-bridge.json 里留一份,给 `pnpm dev:backend` 单独起的后端用。
+BRIDGE_SIGNING_ENV = "MOSAEL_HOST_BRIDGE_SIGNING_KEY"
+#: ticket 有效期。后端签完立刻发,回环上一次往返;30 秒足够,又不会留下可重放的窗口。
+BRIDGE_TICKET_TTL_SECONDS = 30
 #: 壳写在数据目录里的桥地址(0600)。和 main.cjs 的 HOST_BRIDGE_FILE 是同一个文件名。
 BRIDGE_FILE = "host-bridge.json"
 #: 桥上的通道名。和 `electron/ipc-contract.cjs` 的 `IPC.invoke.computerScreenshot` 等是同一批字符串。
@@ -995,8 +1004,8 @@ def _scaled_elements(value: object, factor: float) -> list[dict[str, Any]]:
     return out
 
 
-def _bridge_endpoint() -> tuple[int, str]:
-    """桥的地址与令牌:先看进程环境,再看数据目录里的 `host-bridge.json`。
+def _bridge_endpoint() -> tuple[int, str, str]:
+    """桥的地址、令牌与 ticket 签名密钥:先看进程环境,再看数据目录里的 `host-bridge.json`。
 
     两条都要,因为后端的起法有两种:壳拉起的那个可以走环境变量,而 `pnpm dev:backend` 单独起的
     那个只能按**同一个数据目录**找到壳写下的文件。两边都没有 = 这个后端不在桌面壳里跑
@@ -1004,16 +1013,19 @@ def _bridge_endpoint() -> tuple[int, str]:
     """
     port_text = os.environ.get(BRIDGE_PORT_ENV, "").strip()
     token = os.environ.get(BRIDGE_TOKEN_ENV, "").strip()
-    if not port_text or not token:
+    signing_key = os.environ.get(BRIDGE_SIGNING_ENV, "").strip()
+    if not port_text or not token or not signing_key:
 
         try:
             saved = json.loads((settings.data_dir / BRIDGE_FILE).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             saved = None
         if isinstance(saved, dict):
-            port_text = str(saved.get("port") or "").strip()
-            token = str(saved.get("token") or "").strip()
-    if not port_text or not token:
+            port_text = port_text or str(saved.get("port") or "").strip()
+            token = token or str(saved.get("token") or "").strip()
+            #: 打包版故意不写这一格;开发版才写。没有它 = 这个后端签不出 ticket。
+            signing_key = signing_key or str(saved.get("signingKey") or "").strip()
+    if not port_text or not token or not signing_key:
         raise ComputerUseError(
             "computer_screenshot only works in the Mosael desktop app: its window bridge isn't running "
             "for this backend. Nothing was captured."
@@ -1024,14 +1036,38 @@ def _bridge_endpoint() -> tuple[int, str]:
         raise ComputerUseError("The Mosael window bridge address is invalid; nothing was captured.") from None
     if not 0 < port < 65536:
         raise ComputerUseError("The Mosael window bridge address is invalid; nothing was captured.")
-    return port, token
+    return port, token, signing_key
+
+
+def _bridge_ticket(channel: str, payload_raw: str, signing_key: str, *, exp: int, nonce: str) -> str:
+    """一张绑定通道与原始载荷的 ticket。Electron 用同一份密钥重算。"""
+    try:
+        key = bytes.fromhex(signing_key)
+    except ValueError:
+        raise ComputerUseError("The Mosael window bridge signing key is invalid; nothing was captured.") from None
+    message = f"{channel}\n{payload_raw}\n{exp}\n{nonce}".encode()
+    return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 
 def _host_call(channel: str, payload: dict[str, Any]) -> dict[str, Any]:
     """经回环桥问 Electron 主进程一次。测试里替换的就是这一个函数(替身返回一张 PNG)。"""
-    port, token = _bridge_endpoint()
-
-    request = json.dumps({"token": token, "channel": channel, "payload": payload}, ensure_ascii=False)
+    port, token, signing_key = _bridge_endpoint()
+    payload_raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    exp = int(time.time()) + BRIDGE_TICKET_TTL_SECONDS
+    nonce = secrets.token_hex(16)
+    request = json.dumps(
+        {
+            "token": token,
+            "channel": channel,
+            "payload_raw": payload_raw,
+            "ticket": {
+                "exp": exp,
+                "nonce": nonce,
+                "sig": _bridge_ticket(channel, payload_raw, signing_key, exp=exp, nonce=nonce),
+            },
+        },
+        ensure_ascii=False,
+    )
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=CONNECT_TIMEOUT_SECONDS) as connection:
             connection.settimeout(READ_TIMEOUT_SECONDS)

@@ -39,6 +39,7 @@ const {
 } = require("./data-management.cjs");
 const { createRecordingPermissionService } = require("./recording-permissions.cjs");
 const { createComputerUseGuard } = require("./computerUseGuard.cjs");
+const { createHostBridgeTicketVerifier } = require("./hostBridgeTicket.cjs");
 //: 坐标换算只有一份(见 browser/driver/coords):Retina 截图归一化也走它。
 const { captureToCss } = require("./browser/driver/coords.cjs");
 const { createComputerUseOverlay } = require("./computerUseOverlay.cjs");
@@ -512,6 +513,22 @@ async function answerHostBridgeRequest(line, socket) {
     appendMainLog("host-bridge", "refused a request with a bad token");
     return replyHostBridge(socket, { ok: false, status: 401, error: "The host bridge refused this request." });
   }
+  //: token 只证明「调用方能读数据目录」;同用户的插件也读得到。逐动作 ticket 才是边界:
+  //: 它由后端用只在环境变量里的密钥签名,绑定通道与原始载荷,过期即废,nonce 只收一次。
+  if (!hostBridge || !hostBridge.verify(request)) {
+    appendMainLog("host-bridge", "refused a request with a bad action ticket");
+    return replyHostBridge(socket, { ok: false, status: 401, error: "The host bridge refused this request." });
+  }
+  let payload;
+  try {
+    payload = JSON.parse(request.payload_raw);
+  } catch {
+    return replyHostBridge(socket, {
+      ok: false,
+      status: 400,
+      error: "The host bridge got a request whose payload isn't JSON.",
+    });
+  }
   //: 通道写死三条(截图 / 点击 / 输入),不是通用 RPC:每多一条都是多一种能对 Mosael 干的事,
   //: 而这里刻意不开「执行任意 JS」「发给任意窗口」那种口子。
   const handlers = {
@@ -584,7 +601,7 @@ async function answerHostBridgeRequest(line, socket) {
   }
   try {
     //: 和渲染层那一路同一张契约表(PAYLOADS)解载荷:解不过是 TypeError,下面回 400。
-    const result = await handler(PAYLOADS.invoke[key](request.payload));
+    const result = await handler(PAYLOADS.invoke[key](payload));
     replyHostBridge(socket, { ok: true, result });
   } catch (error) {
     const message = String(error && error.message ? error.message : error);
@@ -592,6 +609,21 @@ async function answerHostBridgeRequest(line, socket) {
     const status = error && error.name === "TypeError" ? 400 : 503;
     replyHostBridge(socket, { ok: false, status, error: message });
   }
+}
+
+/**
+ * 发布执行器的共享密钥。**由壳生成、只经环境变量交给后端和执行器** —— 不写数据目录,
+ * 否则同用户的插件读得到,就能认领/回报任意发布任务。执行器在 main 进程里读
+ * `process.env.MOSAEL_WORKER_KEY`(见 browser/publish/publishBackend.ts)。
+ */
+let publishWorkerKey = "";
+function ensurePublishWorkerKey() {
+  // 开发态可能复用 `pnpm dev:backend` 单独起的后端,它只认数据目录里那份文件;
+  // 壳再生成一份新的会让执行器全是 401。开发态照旧走文件,打包版才用环境变量。
+  if (isDev) return (process.env.MOSAEL_WORKER_KEY || "").trim();
+  if (!publishWorkerKey) publishWorkerKey = crypto.randomBytes(32).toString("hex");
+  process.env.MOSAEL_WORKER_KEY = publishWorkerKey;
+  return publishWorkerKey;
 }
 
 /**
@@ -612,6 +644,10 @@ async function startHostBridge() {
 
 async function startHostBridgeOnce() {
   const token = crypto.randomBytes(32).toString("hex");
+  //: 每进程一份签名密钥。打包版只经环境变量交给后端,不写文件;开发版写进
+  //: host-bridge.json,让 `pnpm dev:backend` 单独起的后端也能签 ticket。
+  const signingKey = crypto.randomBytes(32).toString("hex");
+  const verifier = createHostBridgeTicketVerifier(signingKey);
   const server = nodeNet.createServer((socket) => {
     let buffered = "";
     socket.setEncoding("utf8");
@@ -641,10 +677,12 @@ async function startHostBridgeOnce() {
       resolve();
     });
   });
-  hostBridge = { port: server.address().port, token, server };
+  hostBridge = { port: server.address().port, token, signingKey, verify: verifier.verify, server };
   try {
     fs.mkdirSync(configuredDataDir, { recursive: true });
-    fs.writeFileSync(hostBridgeFile(), JSON.stringify({ port: hostBridge.port, token }), { mode: 0o600 });
+    const saved = { port: hostBridge.port, token };
+    if (isDev) saved.signingKey = signingKey;
+    fs.writeFileSync(hostBridgeFile(), JSON.stringify(saved), { mode: 0o600 });
   } catch (error) {
     // 文件写不出去,后端就找不到这条桥。桥本身留着(以后可能还有别的读法),但要留一笔。
     appendMainLog("host-bridge-file", error);
@@ -875,11 +913,16 @@ async function spawnBackendProcess() {
     MOSAEL_APP_VERSION: app.getVersion(),
     // 壳被强杀时不会执行任何清理;后端盯着这个 pid,壳没了就自己收尾退出(backend app/core/lifeline.py)。
     MOSAEL_PARENT_PID: String(process.pid),
+    // 发布 worker 的共享密钥:打包版由壳生成,后端和执行器都只从环境变量拿,不落数据目录。
+    // 开发态留空,后端照旧写文件 —— 这样复用一个手动起的后端也不会 401。
+    MOSAEL_WORKER_KEY: ensurePublishWorkerKey(),
     // Computer Use 的宿主桥(见 startHostBridge):端口和每进程随机令牌经环境变量交给这个子进程。
     // 令牌不进命令行(argv 本机可见)、不进日志;桥没起来就传空串,后端会按数据目录里的
     // host-bridge.json 再找一次,找不到就回一句人话。
     MOSAEL_HOST_BRIDGE_PORT: hostBridge ? String(hostBridge.port) : "",
     MOSAEL_HOST_BRIDGE_TOKEN: hostBridge ? hostBridge.token : "",
+    //: 逐动作 ticket 的签名密钥。只走环境变量;打包版不写数据目录。
+    MOSAEL_HOST_BRIDGE_SIGNING_KEY: hostBridge ? hostBridge.signingKey : "",
   };
   if (!isDev) {
     // 打包版从 Finder / Dock 启动时 PATH 是 launchd 的最小集,插件找不到 node / uvx(见 login-shell-path)。
@@ -1452,6 +1495,8 @@ app.whenReady().then(async () => {
   installPermissionPolicy(session.defaultSession, { isAppUrl, log: (line) => appendMainLogOnce("permission", line) });
   // 最先定语言:下面起后端时的小窗、失败时弹的错误框就要用到它。getLocale 要等 ready。
   applyLocale(app.getLocale());
+  // 发布执行器和后端共用这一份密钥;必须在任何一侧发请求之前就位。
+  ensurePublishWorkerKey();
   // 平台认证器要在 ready 之后配。没签名时它自己会跳过(见 webauthn.cjs 里的三个前提)。
   const platformAuthenticatorConfigured = require("./webauthn.cjs").configurePlatformAuthenticator();
   reportSmoke({ platformAuthenticatorConfigured });

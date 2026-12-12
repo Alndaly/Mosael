@@ -53,11 +53,17 @@ def issue_worker_key() -> str:
     worker")。把它挂到用户会话上,等于让共享服务器上任何登录用户的执行器去认领所有人的任务 ——
     那是提权,不是认证。持有这个密钥的就是"这个部署的那一个执行器",这句话本来就是它的语义。
 
-    仍然写文件:本机执行器照旧读它,两种拓扑用同一条路。
+    **本机打包版不再落盘。** 壳在启动时生成一份,经环境变量同时交给后端和发布执行器;
+    插件子进程只拿 PATH/HOME/LANG,读不到这份变量。此前密钥写在数据目录里,0600 只挡别的
+    用户,挡不住同用户的插件 —— 而插件正是这条通道最该防的调用方。只有开发态(壳没给
+    `MOSAEL_WORKER_KEY`)才退回写文件,`pnpm dev:backend` 单独起的后端照旧能读。
     """
     global _key
     configured = (os.environ.get(f"{ENV_PREFIX}WORKER_KEY") or "").strip()
-    _key = configured or secrets.token_hex(32)
+    if configured:
+        _key = configured
+        return _key
+    _key = secrets.token_hex(32)
     path = key_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     # Write then chmod, and open with 0600 from the start — writing world-readable and

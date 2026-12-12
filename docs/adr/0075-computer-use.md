@@ -34,9 +34,12 @@
   后端只负责「工具 → 确认卡 → 桥」，和现有 `confirmable` 体系同形。
 - **桥是本仓库里唯一一条「后端 → 壳」的同步通道**：只绑回环、每进程随机令牌、只认几个通道名
   （`computer:screenshot` / `click` / `type` / `scroll` / `end`）；壳拉起的后端拿
-  `MOSAEL_HOST_BRIDGE_PORT` / `MOSAEL_HOST_BRIDGE_TOKEN`，`pnpm dev:backend` 单独起的后端读数据目录里的
-  `host-bridge.json`（0600）。**两样都没有时工具回一句人话**，不假装截了张图（独立部署、远程团队服务器
-  就是这个情况）。
+  `MOSAEL_HOST_BRIDGE_PORT` / `MOSAEL_HOST_BRIDGE_TOKEN` / `MOSAEL_HOST_BRIDGE_SIGNING_KEY`，
+  `pnpm dev:backend` 单独起的后端读数据目录里的 `host-bridge.json`（0600）。**三样都没有时工具回一句人话**，
+  不假装截了张图（独立部署、远程团队服务器就是这个情况）。
+- **令牌之外还有逐动作 ticket**：token 只证明「调用方能读数据目录」，同用户的插件也读得到。每个请求
+  还带一张 HMAC ticket，绑定通道、原始载荷、过期时间与一次性 nonce；签名密钥只走环境变量（开发版才写进
+  `host-bridge.json`）。插件拿得到 token，拿不到签名密钥，也就不能直接点鼠标、敲键盘。
 - **缩放放在后端**：壳拍原图，后端按 `scale` 缩小再交给模型 —— 模型看的是布局，不需要 5K 像素；
   模型给的坐标是「它看到的那张图」上的像素，后端除以 `scale` 换回窗口 CSS 像素。
 - **只有一个窗口**：应用主窗口。**没有「选哪个窗口」这一维** —— 曾经还有 `publish`（发布器自己的

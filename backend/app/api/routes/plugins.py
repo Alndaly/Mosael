@@ -9,11 +9,12 @@ from __future__ import annotations
 from typing import Literal
 
 import anyio.from_thread
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.i18n import get_current_locale, tr, translate_fields
 from app.api.deps import CurrentUser, DbSession, Tx
+from app.api.deps.auth import require_local_login
 from app.api.schemas import (
     CapabilityTermOut,
     JobOut,
@@ -118,7 +119,7 @@ def _fail(exc: PluginDomainError, status: int = 422) -> HTTPException:
 
 # --- 包 -----------------------------------------------------------------
 
-@router.post("/plugins/scan", response_model=list[PluginPackageOut])
+@router.post("/plugins/scan", response_model=list[PluginPackageOut], dependencies=[Depends(require_local_login)])
 def scan_packages(db: DbSession, user: CurrentUser) -> list[dict]:
     ensure_deployment_admin(db, user)
     try:
@@ -148,7 +149,7 @@ def browse_market(db: DbSession, user: CurrentUser) -> PluginMarketOut:
     return PluginMarketOut.model_validate(plugin_page.market_page(db))
 
 
-@router.post("/plugins/install/preview", response_model=PluginInstallPreview)
+@router.post("/plugins/install/preview", response_model=PluginInstallPreview, dependencies=[Depends(require_local_login)])
 def preview_install(body: PluginInstallRequest, db: DbSession, user: CurrentUser) -> PluginInstallPreview:
     """下下来读一遍清单就扔 —— **让用户在装之前看见它要什么权限**。
 
@@ -188,7 +189,7 @@ def preview_install(body: PluginInstallRequest, db: DbSession, user: CurrentUser
     )
 
 
-@router.post("/plugins/install", response_model=list[PluginPackageOut])
+@router.post("/plugins/install", response_model=list[PluginPackageOut], dependencies=[Depends(require_local_login)])
 def install_from_url(body: PluginInstallRequest, db: DbSession, user: CurrentUser) -> list[dict]:
     """下下来装上,然后照常扫描一遍(建默认实例、对齐字段)。
 
@@ -829,7 +830,11 @@ def trash_workflow_folder(instance_id: str, body: WorkflowFolderRequest, db: Tx,
         raise _workflow_library_failed(exc) from exc
 
 
-@router.patch("/plugins/instances/{instance_id}/capabilities", response_model=PluginInstanceOut)
+@router.patch(
+    "/plugins/instances/{instance_id}/capabilities",
+    response_model=PluginInstanceOut,
+    dependencies=[Depends(require_local_login)],
+)
 def update_capabilities(
     instance_id: str, body: PluginCapabilityUpdate, db: Tx, user: CurrentUser
 ) -> dict:
@@ -849,7 +854,11 @@ def list_instance_permissions(instance_id: str, db: DbSession, user: CurrentUser
         raise _fail(exc, 404) from exc
 
 
-@router.patch("/plugins/instances/{instance_id}/permissions", response_model=list[PluginPermissionGrantOut])
+@router.patch(
+    "/plugins/instances/{instance_id}/permissions",
+    response_model=list[PluginPermissionGrantOut],
+    dependencies=[Depends(require_local_login)],
+)
 def update_instance_permissions(
     instance_id: str, body: PluginPermissionGrantUpdate, db: DbSession, user: CurrentUser
 ) -> list:
@@ -868,7 +877,11 @@ def list_instance_credentials(instance_id: str, db: DbSession, user: CurrentUser
         raise _fail(exc, 404) from exc
 
 
-@router.patch("/plugins/instances/{instance_id}/credentials", response_model=list[PluginCredentialOut])
+@router.patch(
+    "/plugins/instances/{instance_id}/credentials",
+    response_model=list[PluginCredentialOut],
+    dependencies=[Depends(require_local_login)],
+)
 def update_instance_credentials(
     instance_id: str, body: PluginCredentialUpdate, db: DbSession, user: CurrentUser
 ) -> list[dict]:

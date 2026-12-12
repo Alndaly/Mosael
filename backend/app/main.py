@@ -82,7 +82,7 @@ from app.media.scratch import clear_scratch
 from app.db.migrations import init_db
 
 logger = logging.getLogger(__name__)
-from app.api.deps.auth import get_current_user
+from app.api.deps.auth import get_current_user, require_local_login
 from app.api.domain_errors import install_domain_error_handlers
 from app.domain.voices.remote import RemoteConsentRequired
 from app.domain.jobs import register_external_kind
@@ -606,7 +606,9 @@ def create_app() -> FastAPI:
     app.include_router(publish_router, prefix="/api", dependencies=protected)
     app.include_router(settings_router, prefix="/api", dependencies=protected)
     app.include_router(shares_router, prefix="/api", dependencies=protected)
-    app.include_router(admin_router, prefix="/api", dependencies=protected)
+    # 部署管理、本机服务、插件包安装是「在这台机器上运行/放代码」的事:只认坐在电脑前的登录态。
+    # 手机经远程通道连进来时和普通内容操作同权,但不能替自己扩大权限、也不能在用户看不见的机器上起进程。
+    app.include_router(admin_router, prefix="/api", dependencies=[*protected, Depends(require_local_login)])
     app.include_router(confirmations_router, prefix="/api", dependencies=protected)
     app.include_router(feishu_router, prefix="/api", dependencies=protected)
     app.include_router(plugins_router, prefix="/api", dependencies=protected)
@@ -618,7 +620,7 @@ def create_app() -> FastAPI:
     app.include_router(agent_credentials_router, prefix="/api", dependencies=protected)
     app.include_router(agent_browser_router, prefix="/api", dependencies=protected)
     app.include_router(browser_profiles_router, prefix="/api", dependencies=protected)
-    app.include_router(local_services_router, prefix="/api", dependencies=protected)
+    app.include_router(local_services_router, prefix="/api", dependencies=[*protected, Depends(require_local_login)])
     # 社区分享的只读反代(Cloud 只接受官网同源;见 domain/cloud_binding)。
     app.include_router(cloud_router, prefix="/api", dependencies=protected)
     app.include_router(remote_access_router, prefix="/api", dependencies=protected)

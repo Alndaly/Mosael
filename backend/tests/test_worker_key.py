@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import stat
 
+from app.core.config import settings
 from app.core.worker_key import (
     WORKER_KEY_HEADER,
     current_worker_key,
@@ -74,6 +75,14 @@ def test_the_key_file_is_owner_only() -> None:
 def test_the_file_matches_what_the_gate_expects() -> None:
     issue_worker_key()
     assert key_path().read_text().strip() == current_worker_key()
+
+
+def test_a_configured_key_is_not_written_to_disk(monkeypatch, tmp_path) -> None:
+    """壳生成的密钥只走环境变量 —— 落盘的话,同用户的插件读得到。"""
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    monkeypatch.setenv("MOSAEL_WORKER_KEY", "k" * 64)
+    assert issue_worker_key() == "k" * 64
+    assert not key_path().exists()
 
 
 def test_a_key_from_a_previous_process_stops_working() -> None:

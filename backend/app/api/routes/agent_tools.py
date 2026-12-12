@@ -293,10 +293,33 @@ def invoke_agent_tool(
             if receipt is not None:
                 reset_receipt(receipt)
     payload = _as_payload(result)
+    _enforce_effect(definition, payload)
     if dropped:
         # 给模型的这一趟结果里也写一句:只写日志,模型会以为参数生效了。
         payload["warning"] = f"Ignored unsupported arguments: {', '.join(dropped)}"
     return payload
+
+
+def _enforce_effect(definition: Any, payload: dict[str, Any]) -> None:
+    """`effect="confirms"` 的工具必须真的立起一张待批的卡。
+
+    此前这条只是工具函数体里的约定:声明了 confirms、却忘了调 `open_card` 的工具会直接执行完,
+    而路由完全不看 `effect`。现在契约在**执行边界**上校验 —— 新工具漏了卡,调用当场 500,
+    不会静默产生副作用。
+    """
+    if definition.effect != "confirms":
+        return
+    body = payload.get("result")
+    if hasattr(body, "model_dump"):
+        body = body.model_dump()
+    if not isinstance(body, dict) or body.get("status") != "pending" or not str(body.get("confirmation_id") or ""):
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                f"Tool {definition.name} declares effect=confirms but returned without a pending "
+                "confirmation card. Its body must call open_card() and return confirmation_reply()."
+            ),
+        )
 
 
 def _as_payload(result: Any) -> dict[str, Any]:
