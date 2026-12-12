@@ -121,6 +121,9 @@
   「页面 → 媒体地址」的站点 resolver 注册表(现在为空),以及登记它时用的那把锁。注册发生在
   import 时(以后每个站点一个模块),重启就按同一份代码重建;多进程下各有一份同样的表。它不存
   用户数据,也不改变「能不能起第二个进程」的答案。
+- `app/domain/agent/computer_use.py:_frame_labels` — Computer Use 最近 32 帧里每个控件引用叫什么(`e12` → 「保存 (Button)」),
+  只为确认卡上那一句写得出元素的名字(ADR 0123)。重启就丢:卡上退回只写引用,执行不受影响(Electron 按路径 + 指纹重新核对元素);
+  多进程下各记各的 —— 开卡和拍那一帧不在同一个进程时,卡上同样退回只写引用。
 - `app/core/secrets_at_rest.py:_UNDECRYPTABLE` — 报过「这份密文解不开」的那几段密文。纯去重:
   主密钥换掉之后,每读一次配置都会解一次密,同一个错会刷满日志(2026-10-23 那份日志里就是几十行
   一模一样的 ERROR)。重启后重新报一次,不影响任何数据。
@@ -288,4 +291,4 @@
 3. **provider_auth 租约** —— 挪成数据库里的租约行(TTL + 持有者),语义不变。
 4. **publish 认领** —— 需要真正的行锁(`SELECT … FOR UPDATE SKIP LOCKED`),**这一条才是换 Postgres 的理由**,而不是"SQLite 不够大"。
 5. **agent/login `_sessions`、feishu `_processes`、scheduler** —— 这些绑着子进程,天然属于"某一个进程"。正确做法是把它们从 web 进程里搬出去,成为单独的、只有一份的常驻服务,而不是让每个 web 进程都养一份。
-- `app/domain/agent/computer_use.py:_touched_this_turn` — 这一轮智能体有没有在 Mosael 窗口里动过手(点/输入/滚动成功过一次就置位),回合收尾据此决定要不要让桌面壳熄灭「被控制中」;重启丢掉没关系,那一轮已经结束了。
+- `app/domain/agent/computer_use.py:_touched_this_turn` — 这一轮智能体有没有经 `computer_act` 动过手(做过一次就置位),回合收尾据此决定要不要让桌面壳熄灭「被控制中」;重启丢掉没关系,那一轮已经结束了。

@@ -1,9 +1,10 @@
 /**
- * ADR 0081 P1:macOS 的只读 DesktopDriver。
+ * macOS 的 DesktopDriver(ADR 0081):别的应用的窗口怎么看、怎么动。
  *
- * 枚举窗口(CGWindowList)、单窗口截图(`screencapture`)、AX 可访问性树(AXUIElement)。
- * P2 动作只接受已核对的一次性令牌或绑定截图,受保护应用直接拒绝;Swift 工具按源码哈希缓存。
- * 系统权限由 macOS 决定:缺 Screen Recording / Accessibility 时把真实错误交回去,不静默降级。
+ * 只提供底层能力 —— 枚举窗口(CGWindowList)、单窗口截图(`screencapture`)、AX 可访问性树(AXUIElement)、
+ * OCR、在一个屏幕点上执行一次输入、启动应用。「一帧」怎么合成、一串步骤怎么按帧解析坐标,
+ * 在上一层 `computerSession.cjs`(ADR 0123 P1);受保护应用在这一层的每个入口直接拒绝。
+ * Swift 工具按源码哈希缓存;缺 Screen Recording / Accessibility 时把真实错误交回去，不静默降级。
  */
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -13,7 +14,6 @@ const { spawn } = require("node:child_process");
 
 const SOURCE = path.join(__dirname, "macosWindowTools.swift");
 const MAX_OUTPUT = 8 * 1024 * 1024;
-const SNAPSHOT_TTL_MS = 60_000;
 const CAPTURE_TTL_MS = 60_000;
 const MAX_BINDINGS = 8;
 const PROTECTED_OWNERS = new Set([
@@ -129,8 +129,12 @@ function elementFingerprint(element) {
   ]);
 }
 
+function isProtectedOwner(owner) {
+  return PROTECTED_OWNERS.has(String(owner || ""));
+}
+
 function allowedOwner(owner) {
-  if (PROTECTED_OWNERS.has(String(owner || ""))) {
+  if (isProtectedOwner(owner)) {
     throw bindingError("desktop_protected_app", `Desktop actions are blocked in ${owner}.`);
   }
 }
@@ -153,43 +157,39 @@ class DesktopDriverMac {
     this.binaryPath = binaryPath;
     this.runner = runner;
     this.permissionGuide = permissionGuide;
-    this.snapshots = new Map();
     this.captures = new Map();
-  }
-
-  capabilities() {
-    return { tree: true, screenshots: true, input: true, platforms: ["macos-window"] };
   }
 
   async binary() {
     return this.binaryPath ?? ensureBinary(this.cacheDir);
   }
 
-  async captureWindowImage(windowNumber, maxDimension = null) {
-    const window = (await this.windows()).find((one) => one.id === windowNumber && one.onscreen);
-    if (!window) throw bindingError("desktop_target_not_visible", "That desktop window is no longer visible.");
-    //: 受保护应用连画面都不给读 —— 这道闸此前只挂在动作上,截图与 AX 可以绕过它。
-    allowedOwner(window.owner);
-    const output = path.join(os.tmpdir(), `mosael-evidence-${crypto.randomUUID()}.png`);
+  /** 落盘截一张、按需缩到长边 `maxDimension`、读回尺寸与字节。临时文件一定删掉。 */
+  async screencapture(args, maxDimension = null) {
+    const output = path.join(os.tmpdir(), `mosael-capture-${crypto.randomUUID()}.png`);
     try {
-      await this.runner("screencapture", ["-l", String(windowNumber), output]);
+      await this.runner("screencapture", [...args, output]);
       if (maxDimension) await this.runner("sips", ["-Z", String(maxDimension), output]);
       const { stdout: dimensions } = await this.runner("sips", ["-g", "pixelWidth", "-g", "pixelHeight", output]);
       const size = Object.fromEntries(dimensions.trim().split("\n").filter((line) => line.includes(":")).map((line) => {
         const [key, value] = line.split(":");
         return [key.trim(), Number(value.trim())];
       }));
-      return {
-        image: fs.readFileSync(output).toString("base64"),
-        width: size.pixelWidth,
-        height: size.pixelHeight,
-      };
+      return { image: fs.readFileSync(output).toString("base64"), width: size.pixelWidth, height: size.pixelHeight };
     } finally {
       fs.rmSync(output, { force: true });
     }
   }
 
-  /** 整个桌面的截图。受保护窗口只要在屏就拒绝,避免把密码管理器等整屏拍下来。 */
+  /** 回放用的一张小图(不登记成可点的帧)。 */
+  async captureWindowImage(windowNumber, maxDimension = null) {
+    const window = (await this.windows()).find((one) => one.id === windowNumber && one.onscreen);
+    if (!window) throw bindingError("desktop_target_not_visible", "That desktop window is no longer visible.");
+    //: 受保护应用连画面都不给读 —— 这道闸此前只挂在动作上,截图与 AX 可以绕过它。
+    allowedOwner(window.owner);
+    return this.screencapture(["-l", String(windowNumber)], maxDimension);
+  }
+
   /** OCR 一张图：每行 `{text, confidence, x, y, width, height}`,框是这张图的像素(左上为原点)。 */
   async ocrImage(image) {
     const binary = await this.binary();
@@ -198,46 +198,14 @@ class DesktopDriverMac {
     return { text: String(result.text || ""), lines: Array.isArray(result.lines) ? result.lines.map(ocrLine) : [] };
   }
 
-  /** OCR 一个窗口，并交回那次截图的 `capture_id`:框是那张截图的像素，可以原样交给按截图坐标的点击。 */
-  async ocrWindow(windowNumber) {
-    const shot = await this.observe({ windowNumber });
-    const result = await this.ocrImage(shot.image);
-    return { ...result, window_id: windowNumber, width: shot.width, height: shot.height, meta: shot.meta };
-  }
-
-  async fullScreenshot() {
-    const visible = await this.windows();
-    const protectedWindow = visible.find((one) => one.onscreen && PROTECTED_OWNERS.has(one.owner));
-    if (protectedWindow) {
-      throw bindingError("desktop_protected_app", `Full-screen capture is blocked while ${protectedWindow.owner} is visible.`);
-    }
-    await this.requirePermission("screen");
-    const output = path.join(os.tmpdir(), `mosael-fullscreen-${crypto.randomUUID()}.png`);
-    try {
-      await this.runner("screencapture", ["-x", output]);
-      const { stdout: dimensions } = await this.runner("sips", ["-g", "pixelWidth", "-g", "pixelHeight", output]);
-      const size = Object.fromEntries(dimensions.trim().split("\n").filter((line) => line.includes(":")).map((line) => {
-        const [key, value] = line.split(":");
-        return [key.trim(), Number(value.trim())];
-      }));
-      return {
-        image: fs.readFileSync(output).toString("base64"),
-        width: size.pixelWidth,
-        height: size.pixelHeight,
-      };
-    } finally {
-      fs.rmSync(output, { force: true });
-    }
-  }
-
-  /** 只查询,不触发系统授权弹窗。 */
+  /** 只查询，不触发系统授权弹窗。 */
   async permissions() {
     const binary = await this.binary();
     const { stdout } = await this.runner(binary, ["permissions"]);
     return parse(stdout);
   }
 
-  /** 仅供用户明确点击「向系统申请」后调用;observe 不会偷偷申请。 */
+  /** 仅供用户明确点击「向系统申请」后调用;观察不会偷偷申请。 */
   async requestPermission(kind) {
     if (!PERMISSION_KINDS.has(kind)) throw new TypeError(`Unsupported desktop permission: ${String(kind)}`);
     const binary = await this.binary();
@@ -261,107 +229,57 @@ class DesktopDriverMac {
   }
 
   /**
-   * 观察:
-   * - 不给参数:枚举窗口;
-   * - `{ windowNumber }`:`screencapture` 拍这一张(尺寸由 `sips` 读取);
-   * - `{ pid }`:读这个应用的 AX 树(一次性 snapshot_id + 元素令牌)。
+   * 拍一个窗口，登记成可点的截图(`capture_id`)。图按长边 `maxDimension` 缩过，登记的 `scale` 就是缩过之后的
+   * 「图像素 / 屏幕点」—— 模型看到的像素和点击换算用的像素是同一套。
    */
-  async observe(target = {}) {
-    const binary = await this.binary();
-    if (target.windowNumber !== undefined) {
-      // 先解析窗口并过受保护应用闸,再申请屏幕权限/截屏。受保护应用不该因为一次 observe
-      // 先弹出授权、拍完再拒绝。
-      const window = (await this.windows()).find((one) => one.id === target.windowNumber);
-      if (!window || !window.onscreen || !(window.width > 0) || !(window.height > 0)) {
-        throw new Error(`Desktop window ${target.windowNumber} is not visible; nothing was captured.`);
-      }
-      allowedOwner(window.owner);
-      await this.requirePermission("screen");
-      // `screencapture`(CGWindowListCreateImage)是当前可靠的窗口截图路径:
-      // SCScreenshotManager.captureImage 在本机命令行里会 CGS_REQUIRE_INIT 断言。
-      // 先落盘再读回,尺寸用 `sips` 读,不猜。
-      const output = path.join(os.tmpdir(), `mosael-window-${target.windowNumber}.png`);
-      await this.runner("screencapture", ["-l", String(target.windowNumber), output]);
-      const { stdout: dimensions } = await this.runner("sips", ["-g", "pixelWidth", "-g", "pixelHeight", output]);
-      const size = Object.fromEntries(dimensions.trim().split("\n").filter((line) => line.includes(":")).map((line) => {
-        const [key, value] = line.split(":");
-        return [key.trim(), Number(value.trim())];
-      }));
-      const captureId = crypto.randomUUID();
-      keepLatest(this.captures, captureId, {
-        windowNumber: target.windowNumber,
-        pid: window.pid,
-        owner: window.owner,
-        x: window.x,
-        y: window.y,
-        width: window.width,
-        height: window.height,
-        imageWidth: size.pixelWidth,
-        imageHeight: size.pixelHeight,
-        scale: size.pixelWidth / window.width,
-        at: Date.now(),
-      });
-      return {
-        image: fs.readFileSync(output).toString("base64"),
-        width: size.pixelWidth,
-        height: size.pixelHeight,
-        elements: [],
-        meta: { windowNumber: target.windowNumber, capture_id: captureId, owner: window.owner, pid: window.pid },
-      };
+  async captureWindow(windowNumber, { maxDimension = null } = {}) {
+    // 先解析窗口并过受保护应用闸，再申请屏幕权限/截屏。受保护应用不该因为一次观察先弹出授权、拍完再拒绝。
+    const window = (await this.windows()).find((one) => one.id === windowNumber);
+    if (!window || !window.onscreen || !(window.width > 0) || !(window.height > 0)) {
+      throw bindingError("desktop_target_not_visible", `Desktop window ${windowNumber} is not visible; nothing was captured.`);
     }
-    if (target.pid !== undefined) {
-      const visible = (await this.windows()).find((one) => one.pid === target.pid && one.onscreen);
-      if (!visible) throw bindingError("desktop_target_not_visible", "The target app has no visible window right now.");
-      //: AX 树里就是标题、正文和输入值 —— 受保护应用必须先在这里被挡住。
-      allowedOwner(visible.owner);
-      await this.requirePermission("accessibility");
-      const { stdout } = await this.runner(binary, ["ax", String(target.pid)]);
-      const result = parse(stdout);
-      const elements = result.elements ?? [];
-      keepLatest(this.snapshots, result.snapshot_id, { pid: target.pid, elements, at: Date.now() });
-      return { elements, meta: { pid: target.pid, snapshot_id: result.snapshot_id } };
-    }
-    return this.windows();
+    allowedOwner(window.owner);
+    await this.requirePermission("screen");
+    // `screencapture`(CGWindowListCreateImage)是当前可靠的窗口截图路径:
+    // SCScreenshotManager.captureImage 在本机命令行里会 CGS_REQUIRE_INIT 断言。
+    const shot = await this.screencapture(["-l", String(windowNumber)], maxDimension);
+    const captureId = crypto.randomUUID();
+    keepLatest(this.captures, captureId, {
+      windowNumber,
+      pid: window.pid,
+      owner: window.owner,
+      x: window.x,
+      y: window.y,
+      width: window.width,
+      height: window.height,
+      imageWidth: shot.width,
+      imageHeight: shot.height,
+      scale: shot.width / window.width,
+      at: Date.now(),
+    });
+    return { ...shot, captureId, owner: window.owner, pid: window.pid, title: window.title ?? "" };
   }
 
-  async resolveToken(token) {
-    const match = /^([A-Za-z0-9-]+):(\d+)$/.exec(String(token || ""));
-    if (!match) throw bindingError("desktop_token_invalid", "The desktop element token is invalid.");
-    const snapshot = this.snapshots.get(match[1]);
-    if (!snapshot || Date.now() - snapshot.at > SNAPSHOT_TTL_MS) {
-      throw bindingError("desktop_stale_snapshot", "The accessibility snapshot expired; observe the app again.");
-    }
-    const index = Number(match[2]);
-    const before = snapshot.elements[index];
-    if (!before) throw bindingError("desktop_token_invalid", "The desktop element token is not in that snapshot.");
-    const windows = await this.windows();
-    const visible = windows.find((one) => one.pid === snapshot.pid && one.onscreen);
-    if (!visible) {
-      throw bindingError("desktop_target_not_visible", "The target app has no visible window right now.");
-    }
+  /** 读一个应用的 AX 树。元素的 `frame` 是屏幕点(全局坐标);换算成帧像素是上一层的事。 */
+  async accessibilityTree(pid) {
+    const visible = (await this.windows()).find((one) => one.pid === pid && one.onscreen);
+    if (!visible) throw bindingError("desktop_target_not_visible", "The target app has no visible window right now.");
+    //: AX 树里就是标题、正文和输入值 —— 受保护应用必须先在这里被挡住。
     allowedOwner(visible.owner);
+    await this.requirePermission("accessibility");
     const binary = await this.binary();
-    const current = parse((await this.runner(binary, ["ax", String(snapshot.pid)])).stdout);
-    const after = (current.elements ?? []).find((element) => element.path === before.path);
-    if (!after || elementFingerprint(before) !== elementFingerprint(after)) {
-      throw bindingError("desktop_stale_snapshot", "The target element changed; observe the app again before acting.");
-    }
-    const frame = after.frame;
-    if (!frame || !(frame.width > 0) || !(frame.height > 0)) {
-      throw bindingError("desktop_target_has_no_frame", "The target element has no clickable frame.");
-    }
-    return {
-      pid: snapshot.pid,
-      windowNumber: visible.id,
-      binding: { kind: "snapshot", key: match[1] },
-      point: { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 },
-    };
+    const result = parse((await this.runner(binary, ["ax", String(pid)])).stdout);
+    return Array.isArray(result.elements) ? result.elements : [];
   }
 
+  /**
+   * 一张登记过的截图此刻还作数吗:没过期、窗口还在原处、大小没变、还是同一个应用。
+   * 每一步动作之前都问一次 —— 窗口挪了，按旧图换算的点就落在别处。
+   */
   async captureFor(captureId) {
     const capture = this.captures.get(String(captureId || ""));
     if (!capture || Date.now() - capture.at > CAPTURE_TTL_MS) {
-      throw bindingError("desktop_stale_capture", "The desktop screenshot expired; take a new screenshot.");
+      throw bindingError("desktop_stale_capture", "That frame expired; observe again.");
     }
     const window = (await this.windows()).find((one) => one.id === capture.windowNumber);
     if (!window || !window.onscreen) {
@@ -370,156 +288,58 @@ class DesktopDriverMac {
     if (window.owner !== capture.owner || Math.abs(window.x - capture.x) > 0.5
         || Math.abs(window.y - capture.y) > 0.5 || Math.abs(window.width - capture.width) > 0.5
         || Math.abs(window.height - capture.height) > 0.5) {
-      throw bindingError("desktop_stale_capture", "The window moved or resized; take a new screenshot.");
+      throw bindingError("desktop_stale_capture", "The window moved or resized since that frame; observe again.");
     }
     allowedOwner(capture.owner);
     return capture;
   }
 
-  capturePoint(capture, x, y, message = "The click point is outside the desktop screenshot.") {
-    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0
+  /** 截图像素 → 屏幕点。越界就拒，不夹到边上。 */
+  capturePoint(capture, x, y, message = "That point is outside the frame.") {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0
         || x >= capture.imageWidth || y >= capture.imageHeight) {
       throw bindingError("desktop_coordinate_invalid", message);
     }
-    return {
-      x: capture.x + x / capture.scale,
-      y: capture.y + y / capture.scale,
-    };
+    return { x: capture.x + x / capture.scale, y: capture.y + y / capture.scale };
   }
 
-  async resolveCapture(captureId, x, y) {
-    const capture = await this.captureFor(captureId);
-    return {
-      pid: capture.pid,
-      windowNumber: capture.windowNumber,
-      binding: { kind: "capture", key: String(captureId) },
-      point: this.capturePoint(capture, x, y),
-    };
-  }
-
-  async resolveDrag(action) {
-    const capture = await this.captureFor(action.captureId);
-    return {
-      pid: capture.pid,
-      windowNumber: capture.windowNumber,
-      binding: { kind: "capture", key: String(action.captureId) },
-      point: this.capturePoint(capture, action.fromX, action.fromY, "The drag start is outside the desktop screenshot."),
-      toPoint: this.capturePoint(capture, action.toX, action.toY, "The drag end is outside the desktop screenshot."),
-    };
-  }
-
-  async resolveTarget(action) {
-    const token = String(action.token || "").trim();
-    const captureId = String(action.captureId || "").trim();
-    if (Boolean(token) === Boolean(captureId)) {
-      throw bindingError("desktop_target_invalid", "Provide exactly one of token or captureId with x/y.");
+  /**
+   * 帧里的一个 AX 元素此刻还是不是它:重读这棵树，按路径找回来、比对指纹。变了就拒 ——
+   * 按一个已经换了内容的位置点下去，比报错更糟。
+   */
+  async currentElement(pid, before) {
+    const elements = await this.accessibilityTree(pid);
+    const after = elements.find((element) => element.path === before.path);
+    if (!after || elementFingerprint(before) !== elementFingerprint(after)) {
+      throw bindingError("desktop_stale_element", "That element changed or disappeared since the frame; observe again.");
     }
-    return token ? this.resolveToken(token) : this.resolveCapture(captureId, action.x, action.y);
+    const frame = after.frame;
+    if (!frame || !(frame.width > 0) || !(frame.height > 0)) {
+      throw bindingError("desktop_target_has_no_frame", "That element has no clickable frame.");
+    }
+    return { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
   }
 
-  async act(action = {}) {
-    if (!["click", "hover", "down", "up", "type", "key", "scroll", "drag"].includes(action.kind)) {
-      throw new TypeError(`Unsupported desktop action: ${String(action.kind)}`);
-    }
+  /**
+   * 在一个屏幕点上执行一次输入(Swift `perform`)。`request` 的形状:
+   * `{action, pid, point, button, clickCount, modifiers, text, clickTarget, key, holdMs, toPoint, durationMs, dx, dy}`。
+   * 受保护应用的闸在调用前由 `captureFor` / `accessibilityTree` 过;这里再按 pid 复查一次，不信任调用方。
+   */
+  async perform(request) {
+    const owner = (await this.windows()).find((one) => one.pid === request.pid && one.onscreen)?.owner;
+    if (!owner) throw bindingError("desktop_target_not_visible", "The target app has no visible window right now.");
+    allowedOwner(owner);
     await this.requirePermission("accessibility");
-    if (action.replay) await this.requirePermission("screen");
-    const target = action.kind === "drag" ? await this.resolveDrag(action) : await this.resolveTarget(action);
-    //: 一次性绑定:动作一旦开始就作废 —— 即使 CGEvent 半途失败,也不许拿旧快照再点一次。
-    (target.binding.kind === "snapshot" ? this.snapshots : this.captures).delete(target.binding.key);
-    const capture = async () => {
-      if (!action.replay) return null;
-      try {
-        return await this.captureWindowImage(target.windowNumber, 1280);
-      } catch (error) {
-        return { error: String(error?.message || error) };
-      }
-    };
-    const before = await capture();
-    const request = {
-      action: action.kind,
-      pid: target.pid,
-      point: target.point,
-      button: action.button ?? "left",
-      clickCount: action.clickCount ?? 1,
-      text: action.text ?? "",
-      modifiers: action.modifiers ?? [],
-      ...(action.kind === "type" || action.kind === "key"
-        ? { clickTarget: action.clickTarget !== false }
-        : {}),
-      ...(action.kind === "key" ? { key: action.key ?? "", holdMs: action.holdMs ?? 0 } : {}),
-      ...(action.kind === "drag" ? {
-        toPoint: target.toPoint,
-        durationMs: action.durationMs ?? 300,
-      } : {}),
-      dy: action.dy ?? 0,
-      dx: action.dx ?? 0,
-    };
     const binary = await this.binary();
-    const { stdout } = await this.runner(binary, ["perform"], 20000, JSON.stringify(request));
-    const result = parse(stdout);
-    const after = await capture();
-    return {
-      kind: action.kind,
-      action: action.kind,
-      windowNumber: target.windowNumber,
-      pid: target.pid,
-      point: result.point ?? target.point,
-      ...(action.kind === "key" ? { key: action.key, modifiers: action.modifiers ?? [], holdMs: action.holdMs ?? 0 } : {}),
-      ...(action.kind === "drag" ? {
-        toPoint: result.toPoint ?? target.toPoint,
-        durationMs: action.durationMs ?? 300,
-      } : {}),
-      ...(action.replay ? {
-        replay: {
-          at: new Date().toISOString(),
-          action: {
-            kind: action.kind,
-            button: action.button ?? "left",
-            clickCount: action.clickCount ?? 1,
-            text: action.text ?? "",
-            ...(action.kind === "type" || action.kind === "key"
-              ? { clickTarget: action.clickTarget !== false }
-              : {}),
-            ...(action.kind === "key" ? { key: action.key ?? "", holdMs: action.holdMs ?? 0 } : {}),
-            ...(action.kind === "drag" ? { durationMs: action.durationMs ?? 300 } : {}),
-            dy: action.dy ?? 0,
-          },
-          before,
-          after,
-        },
-      } : {}),
-    };
+    return parse((await this.runner(binary, ["perform"], 20000, JSON.stringify(request))).stdout);
   }
 
-  async verifyText(pid, text, absent = false) {
-    const snapshot = await this.observe({ pid });
-    const needle = String(text || "");
-    const found = (snapshot.elements || []).some((element) => [element.title, element.value, element.role]
-      .some((part) => typeof part === "string" && part.includes(needle)));
-    return {
-      ok: absent ? !found : found,
-      reason: found ? "found" : (absent ? "absent" : "not_found"),
-      evidence: { text: needle, found, snapshot_id: snapshot.meta?.snapshot_id ?? "" },
-    };
-  }
-
-  async waitForText(pid, text, timeoutMs) {
-    const started = Date.now();
-    const needle = String(text || "");
-    for (;;) {
-      const snapshot = await this.observe({ pid });
-      const found = (snapshot.elements || []).some((element) => [element.title, element.value, element.role]
-        .some((part) => typeof part === "string" && part.includes(needle)));
-      const waitedMs = Date.now() - started;
-      if (found) return { found: true, waitedMs };
-      if (waitedMs >= timeoutMs) return { found: false, waitedMs };
-      await new Promise((resolve) => setTimeout(resolve, Math.min(200, Math.max(1, timeoutMs - waitedMs))));
-    }
-  }
-
-  verify() {
-    return { ok: false, reason: "verify_not_supported", evidence: null };
+  /** 启动或切到一个应用(`open -a`),可带一个文件或网址交给它打开。 */
+  async launch(app, target = "") {
+    allowedOwner(app);
+    await this.runner("open", target ? ["-a", app, target] : ["-a", app], 20000);
+    return { app, target };
   }
 }
 
-module.exports = { DesktopDriverMac };
+module.exports = { DesktopDriverMac, PROTECTED_OWNERS, isProtectedOwner, elementFingerprint };

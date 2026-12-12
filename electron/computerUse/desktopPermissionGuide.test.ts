@@ -78,7 +78,7 @@ describe("desktop permission guide(ADR 0081)", () => {
       binaryPath: "/fake/tool",
       runner,
     });
-    await expect(driver.observe({ pid: 42 })).resolves.toMatchObject({ meta: { snapshot_id: "snap-guided" } });
+    await expect(driver.accessibilityTree(42)).resolves.toEqual(expect.any(Array));
     expect(dialog.showMessageBox).toHaveBeenCalledOnce();
     expect(runner.mock.calls.map((call) => call[1][0])).toEqual([
       "windows", "permissions", "request-permission", "permissions", "ax",

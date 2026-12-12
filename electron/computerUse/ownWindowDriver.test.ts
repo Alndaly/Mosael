@@ -37,100 +37,52 @@ function fakeWindow(): FakeWindow {
   };
 }
 
-describe("OwnWindowDriver(ADR 0081 P0)", () => {
-  it("capabilities 只声明 L1 有的东西:有截图与输入,没有可访问性树", () => {
-    const driver = new OwnWindowDriver(() => fakeWindow());
-    expect(driver.capabilities()).toEqual({
-      tree: false,
-      screenshots: true,
-      input: true,
-      platforms: ["mosael-window"],
-    });
-  });
+/** 让 executeJavaScript 对「列元素」回 rows,对别的脚本(落点检查等)回 false。 */
+function withElements(win: FakeWindow, rows: Array<Record<string, unknown>>) {
+  win.webContents.executeJavaScript = vi.fn(async (script: string) => (script.includes("querySelectorAll") ? rows : false));
+}
 
-  it("observe 返回主窗口的图,并明确 elements 为空", async () => {
+describe("OwnWindowDriver:Mosael 自己的窗口", () => {
+  it("observe 返回主窗口的图;没有可操作元素时 elements 为空", async () => {
     const driver = new OwnWindowDriver(() => fakeWindow());
     const shot = await driver.observe();
-    expect(shot.elements).toEqual([]);
-    expect(shot.meta).toEqual({ window: "main" });
-    expect(shot.width).toBe(800);
-    expect(shot.height).toBe(600);
+    expect(shot).toMatchObject({ width: 800, height: 600, cssPerPixel: 1, elements: [], meta: { window: "main" } });
     expect(shot.image).toBe(Buffer.from("png").toString("base64"));
   });
 
-  it("observe 同时给出可操作元素的 CSS 坐标清单", async () => {
+  it("observe 给出可操作元素的 CSS 坐标清单，每个元素带一个 token", async () => {
     const win = fakeWindow();
-    win.webContents.executeJavaScript = vi.fn(async () => [
+    withElements(win, [
       { role: "button", name: "保存", x: 10, y: 20, width: 80, height: 30, disabled: false },
       { role: "input", name: "搜索", x: 100, y: 20, width: 200, height: 30, disabled: false },
     ]);
-    const driver = new OwnWindowDriver(() => win);
-
-    const shot = await driver.observe();
-
+    const shot = await new OwnWindowDriver(() => win).observe();
     expect(shot.elements).toHaveLength(2);
-    expect(shot.elements[0]).toMatchObject({ role: "button", name: "保存", x: 10, y: 20 });
-    expect(win.webContents.executeJavaScript).toHaveBeenCalledOnce();
+    expect(shot.elements[0]).toMatchObject({ role: "button", name: "保存", x: 10, y: 20, token: expect.stringMatching(/:0$/) });
   });
 
-  it("元素 token 重读 DOM 后点击元素中心,且只能用一次", async () => {
+  it("长边超过 maxEdge 时缩图，并报出「一个图像素 = 多少 CSS 像素」", async () => {
+    const win = fakeWindow();
+    const resized = { isEmpty: () => false, getSize: () => ({ width: 400, height: 300 }), toPNG: () => Buffer.from("small"), resize: vi.fn() };
+    const image = { isEmpty: () => false, getSize: () => ({ width: 800, height: 600 }), toPNG: () => Buffer.from("png"), resize: vi.fn(() => resized) };
+    win.webContents.capturePage = vi.fn(async () => image);
+    const shot = await new OwnWindowDriver(() => win).observe({ maxEdge: 400 });
+    expect(image.resize).toHaveBeenCalledWith({ width: 400, height: 300, quality: "best" });
+    expect(shot).toMatchObject({ width: 400, height: 300, cssPerPixel: 2 });
+  });
+
+  it("resolveElement 重读 DOM 找回同一个元素的中心;元素变了就拒", async () => {
     const win = fakeWindow();
     const rows = [{ role: "button", name: "保存", x: 100, y: 200, width: 80, height: 40, disabled: false }];
-    win.webContents.executeJavaScript = vi.fn(async (script: string) => (
-      script.includes("querySelectorAll") ? rows : false
-    ));
+    withElements(win, rows);
     const driver = new OwnWindowDriver(() => win);
     const token = (await driver.observe()).elements[0].token;
-
-    const result = await driver.act({ kind: "click", token, button: "left", clickCount: 1 });
-
-    expect(result).toEqual({ x: 140, y: 220, button: "left", clickCount: 1, modifiers: [] });
-    expect(win.webContents.sendInputEvent).toHaveBeenLastCalledWith({
-      type: "mouseUp", x: 140, y: 220, button: "left", clickCount: 1, modifiers: [],
-    });
-    await expect(driver.act({ kind: "click", token })).rejects.toThrow(/snapshot expired/);
-  });
-
-  it("type token 先点元素再输入", async () => {
-    const win = fakeWindow();
-    const rows = [{ role: "input", name: "搜索", x: 10, y: 20, width: 100, height: 30, disabled: false }];
-    win.webContents.executeJavaScript = vi.fn(async (script: string) => (
-      script.includes("querySelectorAll") ? rows : false
-    ));
-    const driver = new OwnWindowDriver(() => win);
-    const token = (await driver.observe()).elements[0].token;
-
-    const result = await driver.act({ kind: "type", token, text: "hi" });
-
-    expect(result.typed).toBe(2);
-    expect(win.webContents.insertText).toHaveBeenCalledWith("hi");
-    expect(win.webContents.sendInputEvent).toHaveBeenCalledWith({
-      type: "mouseUp", x: 60, y: 35, button: "left", clickCount: 1, modifiers: [],
-    });
-  });
-
-  it("drag 接受两个元素 token", async () => {
-    const win = fakeWindow();
-    const rows = [
-      { role: "button", name: "文件", x: 10, y: 20, width: 40, height: 20, disabled: false },
-      { role: "button", name: "文件夹", x: 100, y: 200, width: 40, height: 20, disabled: false },
-    ];
-    win.webContents.executeJavaScript = vi.fn(async (script: string) => (
-      script.includes("querySelectorAll") ? rows : false
-    ));
-    const driver = new OwnWindowDriver(() => win);
-    const shot = await driver.observe();
-
-    const result = await driver.act({
-      kind: "drag", fromToken: shot.elements[0].token, toToken: shot.elements[1].token,
-      button: "left", durationMs: 100,
-    });
-
-    expect(result.toX).toBe(120);
-    expect(result.toY).toBe(210);
-    expect(win.webContents.sendInputEvent).toHaveBeenLastCalledWith({
-      type: "mouseUp", x: 120, y: 210, button: "left", clickCount: 1,
-    });
+    await expect(driver.resolveElement(token)).resolves.toMatchObject({ x: 140, y: 220, name: "保存" });
+    //: 快照没过期就能反复用 —— 一串步骤里同一个元素可能被点两次。
+    await expect(driver.resolveElement(token)).resolves.toMatchObject({ x: 140, y: 220 });
+    rows[0] = { ...rows[0], name: "删除" };
+    await expect(driver.resolveElement(token)).rejects.toThrow(/changed or disappeared/);
+    await expect(driver.resolveElement("garbage")).rejects.toThrow(/invalid/);
   });
 
   it("waitForText 重读 DOM 直到文字出现或超时", async () => {
@@ -140,12 +92,8 @@ describe("OwnWindowDriver(ADR 0081 P0)", () => {
       calls += 1;
       return calls >= 2;
     });
-    const driver = new OwnWindowDriver(() => win);
-
-    const result = await driver.waitForText("保存", 500);
-
+    const result = await new OwnWindowDriver(() => win).waitForText("保存", 500);
     expect(result.found).toBe(true);
-    expect(result.waitedMs).toBeGreaterThanOrEqual(0);
     expect(calls).toBe(2);
   });
 
@@ -153,52 +101,27 @@ describe("OwnWindowDriver(ADR 0081 P0)", () => {
     const win = fakeWindow();
     win.webContents.executeJavaScript = vi.fn(async () => true);
     const driver = new OwnWindowDriver(() => win);
-
     expect(await driver.verifyText("保存")).toMatchObject({ ok: true, reason: "found" });
     expect(await driver.verifyText("保存", true)).toMatchObject({ ok: false, reason: "found" });
-
     win.webContents.executeJavaScript = vi.fn(async () => false);
     expect(await driver.verifyText("保存", true)).toMatchObject({ ok: true, reason: "absent" });
   });
 
-  it("act 把三种动作交给原来的实现:click / type / scroll", async () => {
+  it("act 只收 CSS 坐标:click / type / scroll / key / drag 各走各的实现", async () => {
     const win = fakeWindow();
     const driver = new OwnWindowDriver(() => win);
-    const click = await driver.act({ kind: "click", x: 10, y: 20, button: "left", clickCount: 1 });
-    expect(click).toEqual({ x: 10, y: 20, button: "left", clickCount: 1, modifiers: [] });
-    const typed = await driver.act({ kind: "type", text: "hi" });
-    expect(typed).toEqual({ typed: 2 });
-    const scrolled = await driver.act({ kind: "scroll", dy: 2, dx: 0, x: null, y: null });
-    expect(scrolled.dy).toBe(2);
-    expect(scrolled.dx).toBe(0);
-
-    const horizontal = await driver.act({ kind: "scroll", dy: 0, dx: 2, x: 10, y: 20 });
-    expect(horizontal.dx).toBe(2);
-    const wheel = win.webContents.sendInputEvent.mock.calls
-      .map(([event]) => event)
-      .filter((event) => event.type === "mouseWheel")
-      .reduce((sum: number, event: { deltaX?: number }) => sum + Number(event.deltaX || 0), 0);
-    expect(wheel).toBe(200);
+    expect(await driver.act({ kind: "click", x: 10, y: 20, button: "left", clickCount: 1 }))
+      .toEqual({ x: 10, y: 20, button: "left", clickCount: 1, modifiers: [] });
+    expect(await driver.act({ kind: "type", text: "hi" })).toEqual({ typed: 2 });
+    expect(win.webContents.insertText).toHaveBeenCalledWith("hi");
+    const scrolled = await driver.act({ kind: "scroll", dy: 0, dx: 2, x: 10, y: 20 });
+    expect(scrolled.dx).toBe(2);
     const pressed = await driver.act({ kind: "key", key: "Enter", modifiers: ["cmd"] });
     expect(pressed).toMatchObject({ key: "Enter", modifiers: ["cmd"], keyCode: "Enter", holdMs: 0 });
     expect(win.webContents.sendInputEvent).toHaveBeenLastCalledWith({ type: "keyUp", keyCode: "Enter", modifiers: ["command"] });
-    const held = await driver.act({ kind: "key", key: "Space", modifiers: [], holdMs: 20 });
-    expect(held.holdMs).toBe(20);
-    expect(win.webContents.sendInputEvent).toHaveBeenCalled();
-    expect(win.webContents.insertText).toHaveBeenCalledWith("hi");
-
-    const dragged = await driver.act({
-      kind: "drag", fromX: 10, fromY: 20, toX: 100, toY: 200, button: "left", durationMs: 200,
-    });
-    expect(dragged).toEqual({ fromX: 10, fromY: 20, toX: 100, toY: 200, button: "left", durationMs: 200 });
-    expect(win.webContents.sendInputEvent).toHaveBeenLastCalledWith({
-      type: "mouseUp", x: 100, y: 200, button: "left", clickCount: 1,
-    });
-  });
-
-  it("verify 明确不支持,不冒充已验证", () => {
-    const driver = new OwnWindowDriver(() => fakeWindow());
-    expect(driver.verify()).toEqual({ ok: false, reason: "verify_not_supported", evidence: null });
+    const dragged = await driver.act({ kind: "drag", fromX: 10, fromY: 20, toX: 100, toY: 200, durationMs: 200 });
+    expect(dragged).toMatchObject({ fromX: 10, fromY: 20, toX: 100, toY: 200 });
+    expect(win.webContents.sendInputEvent).toHaveBeenLastCalledWith({ type: "mouseUp", x: 100, y: 200, button: "left", clickCount: 1 });
   });
 
   it("未知动作直接拒", async () => {

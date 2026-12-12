@@ -75,35 +75,11 @@ const IPC = Object.freeze({
     pageToolsFetchImages: "pageTools:fetchImages",
     pageToolsRead: "pageTools:read",
     pageToolsSaveDownload: "pageTools:saveDownload",
-    // Computer Use P0(ADR 0075):**只读地截 Mosael 自己的窗口**。没有鼠标 / 键盘 / 拖拽 / 滚动,
-    // 也不走系统截屏 —— 主进程用 webContents.capturePage() 拍自己,不需要屏幕录制权限。
-    // 后端够不着 ipcMain,它经 main.cjs 的回环桥以同一个通道名问(见 domain/agent/computer_use)。
-    computerScreenshot: "computer:screenshot",
-    // ADR 0081 P1:只读观察其他桌面应用。窗口 id / pid 只能来自桌面窗口列表,不能传路径或脚本。
-    computerDesktopWindows: "computer:desktop-windows",
-    computerDesktopScreenshot: "computer:desktop-screenshot",
-    computerDesktopAccessibility: "computer:desktop-accessibility",
-    computerDesktopClick: "computer:desktop-click",
-    computerDesktopPointer: "computer:desktop-pointer",
-    computerDesktopType: "computer:desktop-type",
-    computerDesktopKey: "computer:desktop-key",
-    computerDesktopScroll: "computer:desktop-scroll",
-    computerDesktopDrag: "computer:desktop-drag",
-    computerDesktopWait: "computer:desktop-wait",
-    computerDesktopVerify: "computer:desktop-verify",
-    computerDesktopFullScreenshot: "computer:desktop-full-screenshot",
-    computerOcr: "computer:ocr",
-    computerDesktopOcr: "computer:desktop-ocr",
-    computerClipboardRead: "computer:clipboard-read",
-    computerClipboardWrite: "computer:clipboard-write",
-    computerClick: "computer:click",
-    computerPointer: "computer:pointer",
-    computerDrag: "computer:drag",
-    computerWait: "computer:wait",
-    computerVerify: "computer:verify",
-    computerType: "computer:type",
-    computerKey: "computer:key",
-    computerScroll: "computer:scroll",
+    // Computer Use 的三个动词(ADR 0123 P1):列应用、拍一帧、在一帧上做几步。后端够不着 ipcMain,
+    // 它经 main.cjs 的回环桥以同一个通道名问(见 domain/agent/computer_use);渲染层不注册这三条。
+    computerApps: "computer:apps",
+    computerObserve: "computer:observe",
+    computerAct: "computer:act",
     // 这一轮智能体结束了(后端在回合收尾时发):「被控制中」熄灭,但**不**等于急停 —— 下一轮还能动。
     computerEnd: "computer:end",
     // 急停 / 恢复(ADR 0075 安全 3):全局热键与界面上的按钮都走这里。
@@ -649,302 +625,13 @@ function parseCaptureMode(value) {
 }
 
 /**
- * 截 Mosael 自己的窗口:载荷可以整个不给 —— **没有窗口可选**,能截的只有应用主窗口。
- * (曾经还有一个 `publish` 发布器窗口,但发布器早就不是独立窗口了,那一档是死分支。)
- *
- * `scale` 不在这里 —— 缩放是后端把图交给模型之前做的事(见 domain/agent/computer_use),
- * 主进程只负责拍一张原图。渲染层送不进来的字段(路径、分区、脚本)一律拒收。
+ * Computer Use 的三个动词(ADR 0123 P1)。宿主桥是后端进主进程的唯一入口，这里是信任边界:
+ * 形状不对、多一个键、越界一律拒;语义(落点在不在帧里、元素还在不在)由 computerSession 复核。
  */
-function parseComputerScreenshot(value) {
-  const channel = IPC.invoke.computerScreenshot;
-  const payload = value === undefined || value === null ? {} : record(value, channel);
-  onlyKeys(payload, [], channel);
-  return {};
-}
+const COMPUTER_INCLUDE = ["screenshot", "tree", "ocr"];
+const COMPUTER_STEPS = ["click", "hover", "type", "press", "scroll", "drag", "wait", "verify", "open", "clipboard_read", "clipboard_write"];
+const COMPUTER_MAX_STEPS = 12;
 
-function parseComputerDesktopWindows(value) {
-  const channel = IPC.invoke.computerDesktopWindows;
-  const payload = value === undefined || value === null ? {} : record(value, channel);
-  onlyKeys(payload, [], channel);
-  return {};
-}
-
-function desktopId(value, key, channel) {
-  if (!Number.isInteger(value) || value <= 0) throw new TypeError(`${channel}: ${key} must be a positive integer`);
-  return value;
-}
-
-function parseComputerDesktopScreenshot(value) {
-  const channel = IPC.invoke.computerDesktopScreenshot;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["windowNumber"], channel);
-  return { windowNumber: desktopId(payload.windowNumber, "windowNumber", channel) };
-}
-
-function parseComputerDesktopAccessibility(value) {
-  const channel = IPC.invoke.computerDesktopAccessibility;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["pid"], channel);
-  return { pid: desktopId(payload.pid, "pid", channel) };
-}
-
-function desktopTarget(payload, channel, extraKeys) {
-  onlyKeys(payload, ["token", "captureId", "x", "y", ...extraKeys], channel);
-  const token = typeof payload.token === "string" ? payload.token.trim() : "";
-  const captureId = typeof payload.captureId === "string" ? payload.captureId.trim() : "";
-  if (Boolean(token) === Boolean(captureId)) {
-    throw new TypeError(`${channel}: provide exactly one of token or captureId with x/y`);
-  }
-  if (token) {
-    if (!/^[A-Za-z0-9-]{1,64}:\d{1,8}$/.test(token)) throw new TypeError(`${channel}: token is invalid`);
-    return { token };
-  }
-  if (!/^[a-f0-9-]{36}$/.test(captureId)) throw new TypeError(`${channel}: captureId is invalid`);
-  const pixel = (key) => {
-    const n = payload[key];
-    if (!Number.isInteger(n) || n < 0) throw new TypeError(`${channel}: ${key} must be a non-negative integer`);
-    return n;
-  };
-  return { captureId, x: pixel("x"), y: pixel("y") };
-}
-
-function parseComputerDesktopClick(value) {
-  const channel = IPC.invoke.computerDesktopClick;
-  const payload = record(value, channel);
-  const target = desktopTarget(payload, channel, ["button", "clickCount", "modifiers"]);
-  const button = payload.button === undefined ? "left" : payload.button;
-  if (!["left", "right", "middle"].includes(button)) throw new TypeError(`${channel}: button must be "left", "right" or "middle"`);
-  const clickCount = payload.clickCount === undefined ? 1 : payload.clickCount;
-  if (![1, 2, 3].includes(clickCount)) throw new TypeError(`${channel}: clickCount must be 1, 2 or 3`);
-  return { ...target, button, clickCount, modifiers: parseModifiers(payload.modifiers, channel) };
-}
-
-function parseComputerDesktopPointer(value) {
-  const channel = IPC.invoke.computerDesktopPointer;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["action", "token", "captureId", "x", "y", "button", "modifiers"], channel);
-  const action = payload.action;
-  if (!["hover", "down", "up"].includes(action)) throw new TypeError(`${channel}: action must be hover, down or up`);
-  const target = desktopTarget(payload, channel, ["action", "button", "modifiers"]);
-  const button = payload.button === undefined ? "left" : payload.button;
-  if (!["left", "right", "middle"].includes(button)) throw new TypeError(`${channel}: button must be "left", "right" or "middle"`);
-  return { ...target, action, button, modifiers: parseModifiers(payload.modifiers, channel) };
-}
-
-function parseComputerDesktopType(value) {
-  const channel = IPC.invoke.computerDesktopType;
-  const payload = record(value, channel);
-  const target = desktopTarget(payload, channel, ["text", "clickTarget"]);
-  const text = payload.text;
-  if (typeof text !== "string" || !text) throw new TypeError(`${channel}: text must be a non-empty string`);
-  if (text.length > 2000) throw new TypeError(`${channel}: text must be at most 2000 characters`);
-  const clickTarget = payload.clickTarget === undefined ? true : payload.clickTarget;
-  if (typeof clickTarget !== "boolean") throw new TypeError(`${channel}: clickTarget must be a boolean`);
-  return { ...target, text, clickTarget };
-}
-
-function parseKeyInput(payload, channel, extraKeys) {
-  onlyKeys(payload, ["key", "modifiers", ...extraKeys], channel);
-  const key = payload.key;
-  if (typeof key !== "string" || !key.trim() || key.length > 32) {
-    throw new TypeError(`${channel}: key must be a non-empty string of at most 32 characters`);
-  }
-  const modifiers = payload.modifiers === undefined ? [] : payload.modifiers;
-  if (!Array.isArray(modifiers) || modifiers.length > 5 || modifiers.some((one) => typeof one !== "string"
-      || !["cmd", "ctrl", "alt", "shift", "meta"].includes(one))) {
-    throw new TypeError(`${channel}: modifiers must be an array of cmd, ctrl, alt, shift or meta`);
-  }
-  return { key, modifiers };
-}
-
-function parseComputerDesktopKey(value) {
-  const channel = IPC.invoke.computerDesktopKey;
-  const payload = record(value, channel);
-  const target = desktopTarget(payload, channel, ["key", "modifiers", "clickTarget", "holdMs"]);
-  const clickTarget = payload.clickTarget === undefined ? true : payload.clickTarget;
-  if (typeof clickTarget !== "boolean") throw new TypeError(`${channel}: clickTarget must be a boolean`);
-  const holdMs = payload.holdMs === undefined ? 0 : payload.holdMs;
-  if (!Number.isInteger(holdMs) || holdMs < 0 || holdMs > 300000) {
-    throw new TypeError(`${channel}: holdMs must be an integer between 0 and 300000`);
-  }
-  return {
-    ...target,
-    ...parseKeyInput(payload, channel, ["token", "captureId", "x", "y", "clickTarget", "holdMs"]),
-    clickTarget,
-    holdMs,
-  };
-}
-
-function parseComputerDesktopScroll(value) {
-  const channel = IPC.invoke.computerDesktopScroll;
-  const payload = record(value, channel);
-  const target = desktopTarget(payload, channel, ["dy", "dx"]);
-  const dy = payload.dy === undefined ? 0 : payload.dy;
-  const dx = payload.dx === undefined ? 0 : payload.dx;
-  for (const [key, value] of [["dy", dy], ["dx", dx]]) {
-    if (!Number.isInteger(value) || Math.abs(value) > 30) {
-      throw new TypeError(`${channel}: ${key} must be an integer between -30 and 30`);
-    }
-  }
-  if (dy === 0 && dx === 0) throw new TypeError(`${channel}: dx or dy must be non-zero`);
-  return { ...target, dy, dx };
-}
-
-function parseWaitText(payload, channel) {
-  const text = typeof payload.text === "string" ? payload.text.trim() : "";
-  if (!text) throw new TypeError(`${channel}: text must be a non-empty string`);
-  if (text.length > 200) throw new TypeError(`${channel}: text must be at most 200 characters`);
-  const timeoutMs = payload.timeoutMs === undefined ? 5000 : payload.timeoutMs;
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 15000) {
-    throw new TypeError(`${channel}: timeoutMs must be an integer between 100 and 15000`);
-  }
-  return { text, timeoutMs };
-}
-
-function parseComputerWait(value) {
-  const channel = IPC.invoke.computerWait;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["text", "timeoutMs"], channel);
-  return parseWaitText(payload, channel);
-}
-
-function parseComputerOcr(value) {
-  const channel = IPC.invoke.computerOcr;
-  const payload = value === undefined || value === null ? {} : record(value, channel);
-  onlyKeys(payload, [], channel);
-  return {};
-}
-
-function parseComputerDesktopOcr(value) {
-  const channel = IPC.invoke.computerDesktopOcr;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["windowNumber"], channel);
-  return { windowNumber: desktopId(payload.windowNumber, "windowNumber", channel) };
-}
-
-function parseComputerClipboardRead(value) {
-  const channel = IPC.invoke.computerClipboardRead;
-  const payload = value === undefined || value === null ? {} : record(value, channel);
-  onlyKeys(payload, [], channel);
-  return {};
-}
-
-function parseComputerClipboardWrite(value) {
-  const channel = IPC.invoke.computerClipboardWrite;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["text"], channel);
-  const text = payload.text;
-  if (typeof text !== "string" || text.length > 100_000) {
-    throw new TypeError(`${channel}: text must be a string of at most 100000 characters`);
-  }
-  return { text };
-}
-
-function parseComputerDesktopFullScreenshot(value) {
-  const channel = IPC.invoke.computerDesktopFullScreenshot;
-  const payload = value === undefined || value === null ? {} : record(value, channel);
-  onlyKeys(payload, [], channel);
-  return {};
-}
-
-function parseComputerDesktopWait(value) {
-  const channel = IPC.invoke.computerDesktopWait;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["pid", "text", "timeoutMs"], channel);
-  return { pid: desktopId(payload.pid, "pid", channel), ...parseWaitText(payload, channel) };
-}
-
-function parseVerifyText(payload, channel) {
-  const text = typeof payload.text === "string" ? payload.text.trim() : "";
-  if (!text) throw new TypeError(`${channel}: text must be a non-empty string`);
-  if (text.length > 200) throw new TypeError(`${channel}: text must be at most 200 characters`);
-  const absent = payload.absent === undefined ? false : payload.absent;
-  if (typeof absent !== "boolean") throw new TypeError(`${channel}: absent must be a boolean`);
-  return { text, absent };
-}
-
-function parseComputerVerify(value) {
-  const channel = IPC.invoke.computerVerify;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["text", "absent"], channel);
-  return parseVerifyText(payload, channel);
-}
-
-function parseComputerDesktopVerify(value) {
-  const channel = IPC.invoke.computerDesktopVerify;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["pid", "text", "absent"], channel);
-  return { pid: desktopId(payload.pid, "pid", channel), ...parseVerifyText(payload, channel) };
-}
-
-function parseDragPoint(payload, key, channel) {
-  const n = payload[key];
-  if (!Number.isInteger(n) || n < 0) throw new TypeError(`${channel}: ${key} must be a non-negative integer`);
-  return n;
-}
-
-function parseDragDuration(payload, channel) {
-  const duration = payload.durationMs === undefined ? 300 : payload.durationMs;
-  if (!Number.isInteger(duration) || duration < 100 || duration > 2000) {
-    throw new TypeError(`${channel}: durationMs must be an integer between 100 and 2000`);
-  }
-  return duration;
-}
-
-function parseDragButton(payload, channel) {
-  const button = payload.button === undefined ? "left" : payload.button;
-  if (button !== "left" && button !== "right") throw new TypeError(`${channel}: button must be "left" or "right"`);
-  return button;
-}
-
-function parseComputerDesktopDrag(value) {
-  const channel = IPC.invoke.computerDesktopDrag;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["captureId", "fromX", "fromY", "toX", "toY", "button", "durationMs"], channel);
-  const captureId = typeof payload.captureId === "string" ? payload.captureId.trim() : "";
-  if (!/^[a-f0-9-]{36}$/.test(captureId)) throw new TypeError(`${channel}: captureId is invalid`);
-  return {
-    captureId,
-    fromX: parseDragPoint(payload, "fromX", channel),
-    fromY: parseDragPoint(payload, "fromY", channel),
-    toX: parseDragPoint(payload, "toX", channel),
-    toY: parseDragPoint(payload, "toY", channel),
-    button: parseDragButton(payload, channel),
-    durationMs: parseDragDuration(payload, channel),
-  };
-}
-
-function parseComputerDrag(value) {
-  const channel = IPC.invoke.computerDrag;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["fromX", "fromY", "toX", "toY", "fromToken", "toToken", "button", "durationMs"], channel);
-  const button = parseDragButton(payload, channel);
-  const durationMs = parseDragDuration(payload, channel);
-  const fromToken = typeof payload.fromToken === "string" ? payload.fromToken.trim() : "";
-  const toToken = typeof payload.toToken === "string" ? payload.toToken.trim() : "";
-  if (Boolean(fromToken) !== Boolean(toToken)) {
-    throw new TypeError(`${channel}: fromToken and toToken must be provided together`);
-  }
-  if (fromToken && toToken) {
-    for (const [key, token] of [["fromToken", fromToken], ["toToken", toToken]]) {
-      if (!/^[A-Za-z0-9-]{1,64}:\d{1,8}$/.test(token)) throw new TypeError(`${channel}: ${key} is invalid`);
-    }
-    return { fromToken, toToken, button, durationMs };
-  }
-  return {
-    fromX: parseDragPoint(payload, "fromX", channel),
-    fromY: parseDragPoint(payload, "fromY", channel),
-    toX: parseDragPoint(payload, "toX", channel),
-    toY: parseDragPoint(payload, "toY", channel),
-    button,
-    durationMs,
-  };
-}
-
-/**
- * 点一下 Mosael 自己的窗口:坐标是**页面 CSS 像素**(左上角为原点),和 `capturePage` 拍出来的
- * 图同一个坐标系(缩放在后端做,见 domain/agent/computer_use)。按钮只认左/右,连点只认 1/2。
- */
 function parseModifiers(value, channel) {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > 5 || value.some((one) => typeof one !== "string"
@@ -954,92 +641,146 @@ function parseModifiers(value, channel) {
   return [...new Set(value)];
 }
 
-function parseComputerPointer(value) {
-  const channel = IPC.invoke.computerPointer;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["action", "x", "y", "button", "modifiers"], channel);
-  const action = payload.action;
-  if (!["hover", "down", "up"].includes(action)) throw new TypeError(`${channel}: action must be hover, down or up`);
-  const coordinate = (key) => {
-    const n = payload[key];
-    if (!Number.isInteger(n) || n < 0) throw new TypeError(`${channel}: ${key} must be a non-negative integer`);
-    return n;
-  };
-  const button = payload.button === undefined ? "left" : payload.button;
-  if (!["left", "right", "middle"].includes(button)) throw new TypeError(`${channel}: button must be "left", "right" or "middle"`);
-  return { action, x: coordinate("x"), y: coordinate("y"), button, modifiers: parseModifiers(payload.modifiers, channel) };
-}
-
-function parseComputerClick(value) {
-  const channel = IPC.invoke.computerClick;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["x", "y", "button", "clickCount", "token", "modifiers"], channel);
-  const button = payload.button === undefined ? "left" : payload.button;
-  if (!["left", "right", "middle"].includes(button)) throw new TypeError(`${channel}: button must be "left", "right" or "middle"`);
-  const clickCount = payload.clickCount === undefined ? 1 : payload.clickCount;
-  if (![1, 2, 3].includes(clickCount)) throw new TypeError(`${channel}: clickCount must be 1, 2 or 3`);
-  const modifiers = parseModifiers(payload.modifiers, channel);
-  const token = typeof payload.token === "string" ? payload.token.trim() : "";
-  if (token) {
-    if (!/^[A-Za-z0-9-]{1,64}:\d{1,8}$/.test(token)) throw new TypeError(`${channel}: token is invalid`);
-    return { token, button, clickCount, modifiers };
+/** `"mosael"` | `{app}` | `{window_id}`。 */
+function computerTarget(value, channel) {
+  if (value === "mosael") return "mosael";
+  const target = record(value, `${channel}: target`);
+  if (typeof target.app === "string") {
+    onlyKeys(target, ["app"], channel);
+    const app = target.app.trim();
+    if (!app || app.length > 100) throw new TypeError(`${channel}: target.app must be 1 to 100 characters`);
+    return { app };
   }
-  const coordinate = (key) => {
-    const n = payload[key];
-    if (!Number.isInteger(n) || n < 0) throw new TypeError(`${channel}: ${key} must be a non-negative integer`);
-    return n;
-  };
-  return { x: coordinate("x"), y: coordinate("y"), button, clickCount, modifiers };
+  onlyKeys(target, ["window_id"], channel);
+  if (!Number.isInteger(target.window_id) || target.window_id <= 0) {
+    throw new TypeError(`${channel}: target must be "mosael", {app} or {window_id}`);
+  }
+  return { window_id: target.window_id };
 }
 
-/**
- * 在 Mosael 自己的窗口里滚动:`dy` 是滚轮格数(正 = 往下,负 = 往上);可选 `x`/`y` 指定指针位置
- * (不给就落在窗口正中 —— Chromium 的滚轮事件要一个位置)。坐标同样是页面 CSS 像素。
- */
-function parseComputerScroll(value) {
-  const channel = IPC.invoke.computerScroll;
-  const payload = record(value, channel);
-  onlyKeys(payload, ["dy", "dx", "x", "y"], channel);
-  const dy = payload.dy === undefined ? 0 : payload.dy;
-  const dx = payload.dx === undefined ? 0 : payload.dx;
-  for (const [key, value] of [["dy", dy], ["dx", dx]]) {
-    if (!Number.isInteger(value) || Math.abs(value) > 30) {
-      throw new TypeError(`${channel}: ${key} must be an integer between -30 and 30 (wheel notches)`);
+function boundedText(value, key, max, channel, { required = true } = {}) {
+  if (value === undefined && !required) return undefined;
+  if (typeof value !== "string" || (required && !value) || value.length > max) {
+    throw new TypeError(`${channel}: ${key} must be a ${required ? "non-empty " : ""}string of at most ${max} characters`);
+  }
+  return value;
+}
+
+function boundedInt(value, key, min, max, channel, fallback) {
+  if (value === undefined) return fallback;
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new TypeError(`${channel}: ${key} must be an integer from ${min} to ${max}`);
+  }
+  return value;
+}
+
+/** 落点:帧像素 `x,y`、元素引用 `ref`、一行 OCR 文字(`text`,type / scroll 里叫 `at_text`)三选一。 */
+function computerSpot(step, textKey, channel, { optional = false } = {}) {
+  const hasXY = step.x !== undefined || step.y !== undefined;
+  const given = [hasXY, step.ref !== undefined, step[textKey] !== undefined].filter(Boolean).length;
+  if (given === 0 && optional) return {};
+  if (given !== 1) throw new TypeError(`${channel}: give exactly one of x/y, ref or ${textKey}`);
+  if (hasXY) {
+    return { x: boundedInt(step.x, "x", 0, 20000, channel), y: boundedInt(step.y, "y", 0, 20000, channel) };
+  }
+  if (step.ref !== undefined) {
+    if (typeof step.ref !== "string" || !/^e\d{1,4}$/.test(step.ref)) throw new TypeError(`${channel}: ref must look like e12`);
+    return { ref: step.ref };
+  }
+  return { [textKey]: boundedText(step[textKey], textKey, 200, channel) };
+}
+
+function computerStep(value, channel) {
+  const step = record(value, `${channel}: step`);
+  if (!COMPUTER_STEPS.includes(step.do)) throw new TypeError(`${channel}: step.do must be one of ${COMPUTER_STEPS.join(", ")}`);
+  const spotKeys = ["x", "y", "ref"];
+  const shape = (keys) => onlyKeys(step, ["do", ...keys], channel);
+  switch (step.do) {
+    case "click": {
+      shape([...spotKeys, "text", "button", "count", "modifiers"]);
+      const button = step.button === undefined ? "left" : oneOf(step, "button", ["left", "right", "middle"], channel);
+      return { do: "click", ...computerSpot(step, "text", channel), button, count: boundedInt(step.count, "count", 1, 3, channel, 1), modifiers: parseModifiers(step.modifiers, channel) };
     }
+    case "hover":
+      shape([...spotKeys, "text", "modifiers"]);
+      return { do: "hover", ...computerSpot(step, "text", channel), modifiers: parseModifiers(step.modifiers, channel) };
+    case "type":
+      shape([...spotKeys, "at_text", "text"]);
+      return { do: "type", ...computerSpot(step, "at_text", channel, { optional: true }), text: boundedText(step.text, "text", 2000, channel) };
+    case "press": {
+      shape(["key", "modifiers", "hold_ms"]);
+      return { do: "press", key: boundedText(step.key, "key", 32, channel), modifiers: parseModifiers(step.modifiers, channel), hold_ms: boundedInt(step.hold_ms, "hold_ms", 0, 10000, channel, 0) };
+    }
+    case "scroll": {
+      shape([...spotKeys, "at_text", "dx", "dy"]);
+      const dx = boundedInt(step.dx, "dx", -30, 30, channel, 0);
+      const dy = boundedInt(step.dy, "dy", -30, 30, channel, 0);
+      if (!dx && !dy) throw new TypeError(`${channel}: scroll needs a non-zero dx or dy`);
+      return { do: "scroll", ...computerSpot(step, "at_text", channel, { optional: true }), dx, dy };
+    }
+    case "drag": {
+      shape(["from", "to", "duration_ms"]);
+      const end = (key) => {
+        const point = record(step[key], `${channel}: ${key}`);
+        onlyKeys(point, [...spotKeys, "text"], channel);
+        return computerSpot(point, "text", channel);
+      };
+      return { do: "drag", from: end("from"), to: end("to"), duration_ms: boundedInt(step.duration_ms, "duration_ms", 100, 2000, channel, 300) };
+    }
+    case "wait":
+      shape(["ms", "text", "timeout_ms"]);
+      if ((step.ms === undefined) === (step.text === undefined)) throw new TypeError(`${channel}: wait takes either ms or text`);
+      return step.text !== undefined
+        ? { do: "wait", text: boundedText(step.text, "text", 200, channel), timeout_ms: boundedInt(step.timeout_ms, "timeout_ms", 100, 15000, channel, 5000) }
+        : { do: "wait", ms: boundedInt(step.ms, "ms", 0, 15000, channel) };
+    case "verify":
+      shape(["text", "absent"]);
+      if (step.absent !== undefined && typeof step.absent !== "boolean") throw new TypeError(`${channel}: absent must be a boolean`);
+      return { do: "verify", text: boundedText(step.text, "text", 200, channel), absent: Boolean(step.absent) };
+    case "open":
+      shape(["path_or_url"]);
+      return { do: "open", path_or_url: boundedText(step.path_or_url, "path_or_url", 2000, channel, { required: false }) ?? "" };
+    case "clipboard_read":
+      shape([]);
+      return { do: "clipboard_read" };
+    default:
+      shape(["text"]);
+      return { do: "clipboard_write", text: boundedText(step.text, "text", 10000, channel, { required: false }) ?? "" };
   }
-  if (dy === 0 && dx === 0) throw new TypeError(`${channel}: dx or dy must be non-zero`);
-  const point = (key) => {
-    if (payload[key] === undefined) return null;
-    const n = payload[key];
-    if (!Number.isInteger(n) || n < 0) throw new TypeError(`${channel}: ${key} must be a non-negative integer`);
-    return n;
-  };
-  return { dy, dx, x: point("x"), y: point("y") };
 }
 
-/** 在 Mosael 自己的窗口里按一个键或组合键。 */
-function parseComputerKey(value) {
-  const channel = IPC.invoke.computerKey;
-  const payload = record(value, channel);
-  const parsed = parseKeyInput(payload, channel, ["holdMs"]);
-  const holdMs = payload.holdMs === undefined ? 0 : payload.holdMs;
-  if (!Number.isInteger(holdMs) || holdMs < 0 || holdMs > 300000) {
-    throw new TypeError(`${channel}: holdMs must be an integer between 0 and 300000`);
-  }
-  return { ...parsed, holdMs };
+function parseComputerApps(value) {
+  return noPayload(value, IPC.invoke.computerApps);
 }
 
-/** 往 Mosael 自己的窗口里输入一段文字(输入到当前焦点,走 `webContents.insertText`)。 */
-function parseComputerType(value) {
-  const channel = IPC.invoke.computerType;
+function parseComputerObserve(value) {
+  const channel = IPC.invoke.computerObserve;
   const payload = record(value, channel);
-  onlyKeys(payload, ["text", "token"], channel);
-  const text = payload.text;
-  if (typeof text !== "string" || !text) throw new TypeError(`${channel}: text must be a non-empty string`);
-  if (text.length > 2000) throw new TypeError(`${channel}: text must be at most 2000 characters`);
-  const token = typeof payload.token === "string" ? payload.token.trim() : "";
-  if (token && !/^[A-Za-z0-9-]{1,64}:\d{1,8}$/.test(token)) throw new TypeError(`${channel}: token is invalid`);
-  return token ? { text, token } : { text };
+  onlyKeys(payload, ["target", "include"], channel);
+  const include = payload.include === undefined ? COMPUTER_INCLUDE : payload.include;
+  if (!Array.isArray(include) || !include.length || include.some((one) => !COMPUTER_INCLUDE.includes(one))) {
+    throw new TypeError(`${channel}: include must list some of ${COMPUTER_INCLUDE.join(", ")}`);
+  }
+  return { target: computerTarget(payload.target, channel), include: [...new Set(include)] };
+}
+
+function parseComputerAct(value) {
+  const channel = IPC.invoke.computerAct;
+  const payload = record(value, channel);
+  onlyKeys(payload, ["target", "frame_id", "steps", "replay"], channel);
+  if (!Array.isArray(payload.steps) || !payload.steps.length || payload.steps.length > COMPUTER_MAX_STEPS) {
+    throw new TypeError(`${channel}: steps must be 1 to ${COMPUTER_MAX_STEPS} actions`);
+  }
+  const steps = payload.steps.map((step) => computerStep(step, channel));
+  //: open 单独成一次调用:要打开的应用这时可能还没有窗口，自然也没有帧。
+  if (steps.length > 1 && steps.some((step) => step.do === "open")) throw new TypeError(`${channel}: open must be the only step`);
+  const needsFrame = steps[0].do !== "open";
+  const frameId = payload.frame_id === undefined ? "" : payload.frame_id;
+  if (typeof frameId !== "string" || (needsFrame && !/^[a-f0-9-]{36}$/.test(frameId))) {
+    throw new TypeError(`${channel}: frame_id must be the id computer_observe returned`);
+  }
+  if (payload.replay !== undefined && typeof payload.replay !== "boolean") throw new TypeError(`${channel}: replay must be a boolean`);
+  return { target: computerTarget(payload.target, channel), frame_id: frameId, steps, replay: Boolean(payload.replay) };
 }
 
 /**
@@ -1515,31 +1256,9 @@ const PAYLOADS = (() => {
       pageToolsFetchImages: parseImageUrls,
       pageToolsRead: parseReadMode,
       pageToolsSaveDownload: parseSaveDownload,
-      computerScreenshot: parseComputerScreenshot,
-      computerDesktopWindows: parseComputerDesktopWindows,
-      computerDesktopScreenshot: parseComputerDesktopScreenshot,
-      computerDesktopAccessibility: parseComputerDesktopAccessibility,
-      computerDesktopClick: parseComputerDesktopClick,
-      computerDesktopPointer: parseComputerDesktopPointer,
-      computerDesktopType: parseComputerDesktopType,
-      computerDesktopKey: parseComputerDesktopKey,
-      computerDesktopScroll: parseComputerDesktopScroll,
-      computerDesktopDrag: parseComputerDesktopDrag,
-      computerDesktopWait: parseComputerDesktopWait,
-      computerDesktopVerify: parseComputerDesktopVerify,
-      computerDesktopFullScreenshot: parseComputerDesktopFullScreenshot,
-      computerOcr: parseComputerOcr,
-      computerDesktopOcr: parseComputerDesktopOcr,
-      computerClipboardRead: parseComputerClipboardRead,
-      computerClipboardWrite: parseComputerClipboardWrite,
-      computerClick: parseComputerClick,
-      computerPointer: parseComputerPointer,
-      computerDrag: parseComputerDrag,
-      computerWait: parseComputerWait,
-      computerVerify: parseComputerVerify,
-      computerType: parseComputerType,
-      computerKey: parseComputerKey,
-      computerScroll: parseComputerScroll,
+      computerApps: parseComputerApps,
+      computerObserve: parseComputerObserve,
+      computerAct: parseComputerAct,
       computerEnd: none("computerEnd"),
       computerStop: none("computerStop"),
       computerResume: none("computerResume"),
@@ -1569,6 +1288,9 @@ const INVOKE_KEY_BY_CHANNEL = Object.freeze(
 );
 
 module.exports = {
+  parseComputerApps,
+  parseComputerObserve,
+  parseComputerAct,
   IPC,
   PAYLOADS,
   INVOKE_KEY_BY_CHANNEL,
@@ -1581,32 +1303,7 @@ module.exports = {
   parseBrowserLogin,
   parseBrowserProfile,
   parseCaptureMode,
-  parseComputerClick,
-  parseComputerClipboardRead,
-  parseComputerClipboardWrite,
-  parseComputerOcr,
-  parseComputerDesktopOcr,
-  parseComputerPointer,
-  parseComputerDrag,
-  parseComputerWait,
-  parseComputerVerify,
-  parseComputerDesktopAccessibility,
-  parseComputerDesktopClick,
-  parseComputerDesktopFullScreenshot,
-  parseComputerDesktopPointer,
-  parseComputerDesktopDrag,
-  parseComputerDesktopScroll,
-  parseComputerDesktopWait,
-  parseComputerDesktopVerify,
-  parseComputerDesktopScreenshot,
-  parseComputerDesktopType,
-  parseComputerDesktopKey,
-  parseComputerDesktopWindows,
   parseHostLayer,
-  parseComputerScreenshot,
-  parseComputerScroll,
-  parseComputerType,
-  parseComputerKey,
   parseComfyNavigation,
   parseComfyWorkbenchCall,
   parseComfyWorkbenchOpen,

@@ -55,31 +55,9 @@ export const IPC: {
     pageToolsFetchImages: "pageTools:fetchImages";
     pageToolsRead: "pageTools:read";
     pageToolsSaveDownload: "pageTools:saveDownload";
-    computerScreenshot: "computer:screenshot";
-    computerDesktopWindows: "computer:desktop-windows";
-    computerDesktopScreenshot: "computer:desktop-screenshot";
-    computerDesktopAccessibility: "computer:desktop-accessibility";
-    computerDesktopClick: "computer:desktop-click";
-    computerDesktopPointer: "computer:desktop-pointer";
-    computerDesktopType: "computer:desktop-type";
-    computerDesktopKey: "computer:desktop-key";
-    computerDesktopScroll: "computer:desktop-scroll";
-    computerDesktopDrag: "computer:desktop-drag";
-    computerDesktopWait: "computer:desktop-wait";
-    computerDesktopVerify: "computer:desktop-verify";
-    computerDesktopFullScreenshot: "computer:desktop-full-screenshot";
-    computerOcr: "computer:ocr";
-    computerDesktopOcr: "computer:desktop-ocr";
-    computerClipboardRead: "computer:clipboard-read";
-    computerClipboardWrite: "computer:clipboard-write";
-    computerClick: "computer:click";
-    computerPointer: "computer:pointer";
-    computerDrag: "computer:drag";
-    computerWait: "computer:wait";
-    computerVerify: "computer:verify";
-    computerType: "computer:type";
-    computerKey: "computer:key";
-    computerScroll: "computer:scroll";
+    computerApps: "computer:apps";
+    computerObserve: "computer:observe";
+    computerAct: "computer:act";
     computerEnd: "computer:end";
     computerStop: "computer:stop";
     computerResume: "computer:resume";
@@ -178,7 +156,11 @@ export function parseLiveActivities(value: unknown): {
 export function parseTaskNotice(value: unknown): { title: string; body: string };
 export function parseLocale(value: unknown): { locale: string };
 export function parseCaptureMode(value: unknown): { mode: "visible" | "full" };
-export function parseComputerScreenshot(value: unknown): { window: "main" | "publish" };
+export type ComputerTarget = "mosael" | { app: string } | { window_id: number };
+export type ComputerStep = { do: string } & Record<string, unknown>;
+export function parseComputerApps(value: unknown): undefined;
+export function parseComputerObserve(value: unknown): { target: ComputerTarget; include: ("screenshot" | "tree" | "ocr")[] };
+export function parseComputerAct(value: unknown): { target: ComputerTarget; frame_id: string; steps: ComputerStep[]; replay: boolean };
 export function parseHostLayer(value: unknown): {
   id: string;
   kind: "region" | "cover" | "overlay" | "panels" | "inset";
@@ -186,9 +168,6 @@ export function parseHostLayer(value: unknown): {
   width?: number;
   side?: "left" | "right";
 };
-export function parseComputerClick(value: unknown): { window: string; x: number; y: number; button: "left" | "right"; clickCount: 1 | 2 };
-export function parseComputerType(value: unknown): { window: string; text: string };
-export function parseComputerScroll(value: unknown): { window: string; dy: number; x: number | null; y: number | null };
 export function parseRegionSelection(value: unknown): {
   selection: { x: number; y: number; width: number; height: number } | null;
 };

@@ -1,5 +1,6 @@
 /**
- * Computer Use P1(ADR 0075)的 Electron 一侧:**只对 Mosael 自己的窗口**点击与输入。
+ * Mosael 自己窗口里的输入原语(ADR 0075):`OwnWindowDriver.act` 底下那几个函数。
+ * 参数形状的契约在 computerContract.test.ts,落点换算在 computerUse/computerSession.test.ts。
  *
  * 不碰真鼠标、不碰系统级输入:用替身窗口,钉四件事 ——
  *   · 坐标原样交给 `webContents.sendInputEvent`(可信输入,只在这个窗口里生效);
@@ -15,22 +16,6 @@ import { describe, expect, it, vi } from "vitest";
 
 const MAIN = fs.readFileSync(path.resolve(__dirname, "main.cjs"), "utf8");
 const DRIVER = fs.readFileSync(path.resolve(__dirname, "computerUse/ownWindowDriver.cjs"), "utf8");
-
-// CommonJS is intentional: main.cjs loads this exact runtime contract.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const contract = require("./ipc-contract.cjs") as {
-  IPC: { invoke: Record<string, string> };
-  parseComputerClick: (value: unknown) => { x: number; y: number; button: string; clickCount: number };
-  parseComputerType: (value: unknown) => { text: string };
-  parseComputerKey: (value: unknown) => { key: string; modifiers: string[] };
-  parseComputerDrag: (value: unknown) => {
-    fromX: number; fromY: number; toX: number; toY: number; button: string; durationMs: number;
-  };
-  parseComputerWait: (value: unknown) => { text: string; timeoutMs: number };
-  parseComputerVerify: (value: unknown) => { text: string; absent: boolean };
-  parseComputerPointer: (value: unknown) => { action: string; x: number; y: number; button: string; modifiers: string[] };
-  parseComputerScroll: (value: unknown) => { dy: number; x: number | null; y: number | null };
-};
 
 function sourceOf(name: string): string {
   const pattern = new RegExp(`\\n(?:async )?function ${name}\\([\\s\\S]*?\\n\\}\\n`);
@@ -95,77 +80,6 @@ function loadActions() {
     pointerMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow, cursor?: { showAt: (x: number, y: number, kind?: string) => void }) => Record<string, unknown>;
   };
 }
-
-describe("computer_click / computer_input 的 IPC 契约", () => {
-  it("两条通道与参数形状:点只认坐标 + 左右键 + 单击/双击;输入只认文本", () => {
-    expect(contract.IPC.invoke.computerClick).toBe("computer:click");
-    expect(contract.IPC.invoke.computerType).toBe("computer:type");
-    expect(contract.IPC.invoke.computerKey).toBe("computer:key");
-    expect(contract.parseComputerKey({ key: "Enter" })).toEqual({ key: "Enter", modifiers: [], holdMs: 0 });
-    expect(contract.parseComputerKey({ key: "a", modifiers: ["cmd", "shift"] })).toEqual({
-      key: "a", modifiers: ["cmd", "shift"], holdMs: 0,
-    });
-    expect(() => contract.parseComputerKey({ key: "" })).toThrow(/key must be/);
-    expect(() => contract.parseComputerKey({ key: "Enter", modifiers: ["hyper"] })).toThrow(/modifiers/);
-    expect(contract.IPC.invoke.computerDesktopKey).toBe("computer:desktop-key");
-
-    expect(contract.parseComputerClick({ x: 10, y: 20 })).toEqual({
-      x: 10, y: 20, button: "left", clickCount: 1, modifiers: [],
-    });
-    expect(contract.parseComputerClick({ token: "snap-1:0" })).toEqual({
-      token: "snap-1:0", button: "left", clickCount: 1, modifiers: [],
-    });
-    expect(() => contract.parseComputerClick({ token: "bad" })).toThrow(/token/);
-    //: 没有 window 这一维了 —— 传它就是多了一个字段,直接拒。
-    expect(() => contract.parseComputerClick({ x: 1, y: 2, window: "publish" })).toThrow(/unexpected/);
-    expect(() => contract.parseComputerClick({ x: -1, y: 0 })).toThrow(/x must be/);
-    expect(contract.parseComputerClick({ x: 1, y: 0, button: "middle", clickCount: 3 })).toMatchObject({
-      button: "middle", clickCount: 3,
-    });
-    expect(() => contract.parseComputerClick({ x: 1, y: 0, button: "back" })).toThrow(/button/);
-    expect(() => contract.parseComputerClick({ x: 1, y: 0, clickCount: 4 })).toThrow(/clickCount/);
-
-
-    expect(contract.parseComputerType({ text: "hi" })).toEqual({ text: "hi" });
-    expect(contract.parseComputerType({ text: "hi", token: "snap-1:0" })).toEqual({
-      text: "hi", token: "snap-1:0",
-    });
-    expect(() => contract.parseComputerType({ text: "" })).toThrow(/non-empty/);
-    expect(() => contract.parseComputerType({ text: "x".repeat(2001) })).toThrow(/2000/);
-
-    expect(contract.IPC.invoke.computerWait).toBe("computer:wait");
-    expect(contract.parseComputerWait({ text: " 保存 " })).toEqual({ text: "保存", timeoutMs: 5000 });
-    expect(() => contract.parseComputerWait({ text: "" })).toThrow(/text/);
-    expect(() => contract.parseComputerWait({ text: "x", timeoutMs: 20 })).toThrow(/timeoutMs/);
-    expect(contract.IPC.invoke.computerPointer).toBe("computer:pointer");
-    expect(contract.parseComputerPointer({ action: "hover", x: 1, y: 2 })).toEqual({
-      action: "hover", x: 1, y: 2, button: "left", modifiers: [],
-    });
-    expect(contract.IPC.invoke.computerVerify).toBe("computer:verify");
-    expect(contract.parseComputerVerify({ text: "保存" })).toEqual({ text: "保存", absent: false });
-    expect(contract.parseComputerVerify({ text: "保存", absent: true })).toEqual({ text: "保存", absent: true });
-
-    expect(contract.IPC.invoke.computerDrag).toBe("computer:drag");
-    expect(contract.parseComputerDrag({
-      fromX: 1, fromY: 2, toX: 3, toY: 4,
-    })).toEqual({ fromX: 1, fromY: 2, toX: 3, toY: 4, button: "left", durationMs: 300 });
-    expect(contract.parseComputerDrag({
-      fromX: 1, fromY: 2, toX: 3, toY: 4, button: "right", durationMs: 500,
-    })).toMatchObject({ button: "right", durationMs: 500 });
-    expect(() => contract.parseComputerDrag({ fromX: -1, fromY: 2, toX: 3, toY: 4 })).toThrow(/fromX/);
-    expect(() => contract.parseComputerDrag({ fromX: 1, fromY: 2, toX: 3, toY: 4, durationMs: 50 })).toThrow(/durationMs/);
-    expect(contract.parseComputerDrag({ fromToken: "snap-1:0", toToken: "snap-1:1" })).toEqual({
-      fromToken: "snap-1:0", toToken: "snap-1:1", button: "left", durationMs: 300,
-    });
-
-    expect(contract.IPC.invoke.computerScroll).toBe("computer:scroll");
-    expect(contract.parseComputerScroll({ dy: 3 })).toEqual({ dy: 3, dx: 0, x: null, y: null });
-    expect(contract.parseComputerScroll({ dy: -2, x: 10, y: 20 })).toEqual({ dy: -2, dx: 0, x: 10, y: 20 });
-    expect(() => contract.parseComputerScroll({ dy: 0 })).toThrow(/non-zero/);
-    expect(() => contract.parseComputerScroll({ dy: 31 })).toThrow(/30/);
-    expect(() => contract.parseComputerScroll({ dy: 1, x: -1 })).toThrow(/non-negative/);
-  });
-});
 
 describe("拖的是 Mosael 自己的窗口", () => {
   it("从起点按下、沿路径移动、在终点抬起", () => {

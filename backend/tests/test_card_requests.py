@@ -41,7 +41,8 @@ OPENED = _open_card_payloads()
 
 
 def test_scan_sees_the_tools() -> None:
-    assert len(OPENED) >= 50, "扫描面塌了:open_card 的写法变了?"
+    #: 下限是「扫描还在工作」的判据,不是工具个数的登记:Computer Use 的 7 张卡并成一张(ADR 0123)后是 44。
+    assert len(OPENED) >= 40, "扫描面塌了:open_card 的写法变了?"
 
 
 @pytest.mark.parametrize(("where", "tool", "keys"), OPENED, ids=[f"{w}:{t}" for w, t, _ in OPENED])

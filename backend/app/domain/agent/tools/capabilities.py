@@ -23,10 +23,8 @@ from app.domain.agent.tools.manifest import (
 
 _SEARCH_SPLIT = re.compile(r"[\s,，、/]+")
 _SUMMARY_CHARS = 180
-#: 桌面 / 浏览器工具的描述是英文;中文用户说「截图」「点击」时也要搜得到。和 sidecar 的旧检索词同一组,
-#: 现在只留在这里 —— 目录是唯一搜索入口。
+#: 浏览器工具的描述是英文;中文用户说「截图」「点击」时也要搜得到。目录是唯一搜索入口,检索词只留在这里。
 _SEARCH_HINTS = {
-    "computer_": "桌面 电脑 鼠标 键盘 点击 输入 截图 窗口 应用 desktop computer mouse keyboard click screenshot window",
     "browser_": "浏览器 网页 页面 链接 点击 输入 截图 browser web page link click type screenshot",
 }
 

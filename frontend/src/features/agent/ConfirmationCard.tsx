@@ -16,6 +16,7 @@ import { NoteEditPreview } from "@/features/agent/NoteEditPreview";
 import { PermissionBadge, permissionTone, type PermissionTone } from "@/features/agent/PermissionBadge";
 import { SKILL_CARD_PREVIEWS } from "@/features/agent/skills/SkillCardPreviews";
 import { CanvasEditPreview } from "@/features/agent/CanvasEditPreview";
+import { ComputerActPreview } from "@/features/agent/ComputerActPreview";
 import { cn } from "@/lib/utils";
 import { FailureCard } from "@/components/failure/FailureCard";
 
@@ -151,6 +152,8 @@ const TOOL_PREVIEWS: Partial<Record<string, (payload: Record<string, unknown>, i
   edit_note: (payload) => <NoteEditPreview payload={payload} />,
   //: 改 ComfyUI 画布上那张:改动清单(ADR 0042 拍板 3),清单里的节点在工作台的「助手」里能点了定位
   comfy_canvas_edit: (payload) => <CanvasEditPreview payload={payload} />,
+  //: Computer Use:每一步已经写在那一句里,这里只放「做完之前允许继续操作这个应用」(ADR 0123 P2)
+  computer_act: (payload) => <ComputerActPreview payload={payload} />,
   ...SKILL_CARD_PREVIEWS,
 };
 

@@ -216,6 +216,8 @@ export const otherUi = {
   confirmWaiting: "等你批准",
   confirmDecisionManual: "已批准",
   confirmDecisionAuto: "自动放行",
+  confirmDecisionGrant: "按你这一轮的授权放行",
+  computerCardKeepApp: "这件事做完之前，允许继续操作「{app}」",
   confirmOutcomeRunning: "执行中",
   confirmOutcomeExecuted: "已执行",
   confirmOutcomeFailed: "执行失败",

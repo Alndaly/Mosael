@@ -1,6 +1,7 @@
 /**
- * 按需工具:桌面控制 / 浏览器不进主工具表,由 capability_search 找到、run_capability 执行。
- * 这样才能把 60 多个定义从每轮上下文里拿出去,同时需要时又够得着。
+ * 按需工具:浏览器不进主工具表,由 capability_search 找到、run_capability 执行。
+ * 这样才能把几十个定义从每轮上下文里拿出去,同时需要时又够得着。
+ * Computer Use 收成三个工具之后常驻主表(ADR 0123),不再按需。
  */
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -24,7 +25,8 @@ const MANIFEST = [
   { name: "list_projects", description: "列项目", parameters: { type: "object", properties: {} }, read_only: true },
   { name: "browser_open", description: "打开浏览器页面", parameters: { type: "object", properties: { url: { type: "string" } } }, read_only: true },
   { name: "browser_read", description: "读浏览器页面", parameters: { type: "object", properties: {} }, read_only: true },
-  { name: "computer_click", description: "点击桌面", parameters: { type: "object", properties: {} }, read_only: false },
+  { name: "browser_click", description: "点击浏览器页面", parameters: { type: "object", properties: {} }, read_only: false },
+  { name: "computer_act", description: "在一帧上做几步", parameters: { type: "object", properties: {} }, read_only: false },
 ];
 
 const bodies = {};
@@ -44,8 +46,8 @@ const server = http.createServer((req, res) => {
     }
     const query = (url.searchParams.get("query") || "").toLowerCase();
     const cards = MANIFEST
-      .filter((one) => one.name.startsWith("browser_") || one.name.startsWith("computer_"))
-      .filter((one) => !query || (query === "截图" ? one.name.startsWith("computer_") : `${one.name} ${one.description}`.toLowerCase().includes(query)))
+      .filter((one) => one.name.startsWith("browser_"))
+      .filter((one) => !query || (query === "点击" ? one.name === "browser_click" : `${one.name} ${one.description}`.toLowerCase().includes(query)))
       .map((one) => ({ name: one.name, summary: one.description, source: "builtin", exposed: false, read_only: !!one.read_only }));
     return json(cards);
   }
@@ -71,17 +73,18 @@ try {
 
   assert(names.has("list_projects"), "普通工具仍直接可见");
   assert(names.has("capability_search") && names.has("run_capability") && names.has("run_read_capability"), "按需入口必须在");
-  assert(!names.has("browser_open") && !names.has("computer_click"), "按需族不该进主工具表");
+  assert(!names.has("browser_open") && !names.has("browser_click"), "按需族不该进主工具表");
+  assert(names.has("computer_act"), "Computer Use 常驻主工具表(ADR 0123)");
 
   const search = tools.find((one) => one.name === "capability_search");
   const found = JSON.parse((await search.execute("c1", { query: "browser" })).content[0].text);
-  assert.deepEqual(found.tools.map((one) => one.name), ["browser_open", "browser_read"]);
+  assert.deepEqual(found.tools.map((one) => one.name), ["browser_open", "browser_read", "browser_click"]);
 
   const detail = JSON.parse((await search.execute("c1d", { name: "browser_open" })).content[0].text);
   assert.equal(detail.tool.parameters.properties.url.type, "string");
 
-  const cn = JSON.parse((await search.execute("c1b", { query: "截图" })).content[0].text);
-  assert(cn.tools.some((one) => one.name === "computer_click"), "中文检索词也要能找到按需工具");
+  const cn = JSON.parse((await search.execute("c1b", { query: "点击" })).content[0].text);
+  assert(cn.tools.some((one) => one.name === "browser_click"), "中文检索词也要能找到按需工具");
 
   const run = tools.find((one) => one.name === "run_capability");
   const result = await run.execute("c2", { name: "browser_open", arguments: { url: "https://example.com" } });
@@ -94,7 +97,7 @@ try {
   assert.deepEqual(JSON.parse(readResult.content[0].text), { name: "browser_read", ok: true });
   assert(readResult.content.some((block) => block.type === "text" && block.text.includes("Ignored unsupported arguments: bogus")));
   await assert.rejects(
-    () => read.execute("c4", { name: "computer_click", arguments: {} }),
+    () => read.execute("c4", { name: "browser_click", arguments: {} }),
     /not read-only/,
   );
   console.log("on-demand-tools: ok");

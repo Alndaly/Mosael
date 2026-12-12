@@ -13,7 +13,7 @@
 
 <!-- BEGIN generated: tools -->
 
-共 **185** 个工具,其中 **65** 个走确认卡、**1** 个停下来等用户作答。
+共 **162** 个工具,其中 **52** 个走确认卡、**1** 个停下来等用户作答。
 
 | 工具 | 门控 | 说明 |
 | --- | --- | --- |
@@ -62,32 +62,9 @@
 | `comfy_node_types` | 直接执行 | Read-only: ComfyUI node types — search with `query` or look up exact `classes`; inputs (type, |
 | `comfy_template` | 直接执行 | Read-only: one template adapted to this machine — model status, the `changes` made (another subfolder |
 | `comfy_templates` | 直接执行 | Read-only: find official ComfyUI templates by `task`, `model` or `query`; prefer one over building |
-| `computer_batch` | 确认卡 | Confirmation required: run up to 8 UI actions in Mosael's window, in order. |
-| `computer_click` | 确认卡 | Confirmation required: click a point or an element in Mosael's app window. |
-| `computer_clipboard_read` | 确认卡 | Confirmation required: read the system clipboard text. |
-| `computer_clipboard_write` | 确认卡 | Confirmation required: replace the system clipboard text. |
-| `computer_desktop_accessibility` | 直接执行 | Read-only: read another app's macOS accessibility tree by `pid`. |
-| `computer_desktop_batch` | 确认卡 | Confirmation required: run up to 8 desktop actions in order. |
-| `computer_desktop_click` | 确认卡 | Confirmation required: click a token or captured point in another desktop app. |
-| `computer_desktop_drag` | 确认卡 | Confirmation required: drag between two points in another desktop app. |
-| `computer_desktop_full_screenshot` | 直接执行 | Read-only: capture the whole desktop, including all visible apps. |
-| `computer_desktop_input` | 确认卡 | Confirmation required: type text or press a key in another desktop app. |
-| `computer_desktop_ocr` | 直接执行 | Read-only: OCR one desktop window with local macOS Vision (Chinese and English). |
-| `computer_desktop_pointer` | 确认卡 | Confirmation required: hover or press/release a mouse button in another desktop app. |
-| `computer_desktop_screenshot` | 直接执行 | Read-only: capture another app's visible desktop window by `window_id`. |
-| `computer_desktop_scroll` | 确认卡 | Confirmation required: scroll over a token or captured point in another desktop app. |
-| `computer_desktop_verify` | 直接执行 | Read-only: check right now whether an app's accessibility tree contains the text. |
-| `computer_desktop_wait` | 直接执行 | Read-only: wait until an app's accessibility tree contains the given text. |
-| `computer_desktop_windows` | 直接执行 | Read-only: list visible desktop windows, including other apps. |
-| `computer_drag` | 确认卡 | Confirmation required: drag from one point or element to another in Mosael's app window. |
-| `computer_input` | 确认卡 | Confirmation required: type text or press a key in Mosael's app window. |
-| `computer_ocr` | 直接执行 | Read-only: OCR Mosael's app window with local macOS Vision. |
-| `computer_pointer` | 确认卡 | Confirmation required: hover or press/release a mouse button in Mosael's window. |
-| `computer_screenshot` | 直接执行 | Read-only: LOOK at Mosael's app window — returns a PNG you can see. |
-| `computer_scroll` | 确认卡 | Confirmation required: scroll in Mosael's app window (dy > 0 = down, dx > 0 = right). |
-| `computer_verify` | 直接执行 | Read-only: check right now whether visible text exists in Mosael's app window. |
-| `computer_wait` | 直接执行 | Read-only: wait until visible text appears in Mosael's app window. |
-| `computer_zoom` | 直接执行 | Read-only: crop one region of Mosael's window at higher resolution. |
+| `computer_act` | 确认卡 | Confirmation required: do up to 12 steps on one frame of a window, then observe it again. |
+| `computer_apps` | 直接执行 | Read-only: list the apps that have visible windows on this computer, Mosael first. |
+| `computer_observe` | 直接执行 | Read-only: take one frame of a window — a screenshot plus its control tree and OCR text boxes. |
 | `continue_workflow_run` | 确认卡 | Confirmation required: continue a failed, interrupted or cancelled workflow run from where it stopped. |
 | `convert_video_to_gif` | 确认卡 | Confirmation required: convert an EXISTING video asset into a NEW GIF asset. |
 | `copy_skill` | 确认卡 | Confirmation required, every time: copy a built-in or plugin skill into this workspace's own skills as |

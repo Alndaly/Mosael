@@ -437,7 +437,7 @@ class ConfirmationOut(FailureReadout, OrmModel):
         if self.summary_key:
             self.summary = render_message(self.summary_key, locale, self.summary_params)
         spec = tool_spec(self.tool)
-        self.always_asks = bool(spec is not None and spec.always_asks)
+        self.always_asks = bool(spec is not None and spec.asks_every_time(self.payload or {}))
         self.choices = {name: bool((self.payload or {}).get(name)) for name in (spec.choices if spec is not None else ())}
         self.writes = list(spec.writes) if spec is not None else []
         return self

@@ -3,7 +3,7 @@
 ## Status
 
 Accepted — 2026-09-26. Amends ADR 0021 decision 2 (board tool cells now read the same declaration) and
-[AGENT_PERMISSION_MODES.md](../AGENT_PERMISSION_MODES.md) §4.2 / §4.12.
+[AGENT_PERMISSION_MODES.md](../AGENT_PERMISSION_MODES.md) §4.2 / §4.13.
 
 ## Context
 

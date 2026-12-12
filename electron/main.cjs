@@ -386,52 +386,11 @@ const computerUseOverlay = createComputerUseOverlay({
 const computerUseCursor = createComputerUseCursor({ BrowserWindow });
 
 const { OwnWindowDriver } = require("./computerUse/ownWindowDriver.cjs");
+const { ComputerSession } = require("./computerUse/computerSession.cjs");
 const computerUseDriver = new OwnWindowDriver(() => mainWindow);
 
 const { createGuidedDesktopDriverMac } = require("./computerUse/desktopPermissionGuide.cjs");
 const desktopUseDriver = process.platform === "darwin" ? createGuidedDesktopDriverMac({ dialog, shell, t }) : null;
-
-function desktopObserve(target = {}) {
-  if (!desktopUseDriver) throw new Error("Desktop observation currently supports macOS only.");
-  return desktopUseDriver.observe(target);
-}
-
-async function desktopWait(target = {}) {
-  if (!desktopUseDriver) throw new Error("Desktop observation currently supports macOS only.");
-  return desktopUseDriver.waitForText(target.pid, target.text, target.timeoutMs);
-}
-
-async function mainWindowOcr() {
-  if (!desktopUseDriver) throw new Error("OCR currently supports macOS only.");
-  const shot = await computerUseDriver.observe();
-  return desktopUseDriver.ocrImage(shot.image);
-}
-
-async function desktopOcr(target = {}) {
-  if (!desktopUseDriver) throw new Error("Desktop OCR currently supports macOS only.");
-  return desktopUseDriver.ocrWindow(target.windowNumber);
-}
-
-async function desktopFullScreenshot() {
-  if (!desktopUseDriver) throw new Error("Desktop observation currently supports macOS only.");
-  return desktopUseDriver.fullScreenshot();
-}
-
-async function desktopVerify(target = {}) {
-  if (!desktopUseDriver) throw new Error("Desktop observation currently supports macOS only.");
-  return desktopUseDriver.verifyText(target.pid, target.text, target.absent);
-}
-
-async function desktopWindows(target = {}) {
-  return { windows: await desktopObserve(target) };
-}
-
-async function withDesktopAction(action) {
-  if (!desktopUseDriver) throw new Error("Desktop actions currently support macOS only.");
-  const result = await withComputerUse(() => action(desktopUseDriver));
-  if (result?.point) computerUseCursor.showAt(result.point.x, result.point.y);
-  return result;
-}
 
 const computerUseGuard = createComputerUseGuard({
   //: 30 秒没有新动作就自动熄灭(写成乘法,别让「固定 30 秒」的旧判据误扫到)。
@@ -451,6 +410,17 @@ function withComputerUse(action) {
   computerUseGuard.noteActivity();
   return action();
 }
+
+// 模型面只有三个动词(ADR 0123 P1):apps / observe / act。帧合成与落点换算都在 computerSession 里,
+// 这里只把两个驱动、剪贴板、守卫和指针提示接上。
+const computerSession = new ComputerSession({
+  ownWindow: computerUseDriver,
+  desktop: desktopUseDriver,
+  clipboard,
+  guarded: withComputerUse,
+  showPointer: (point) => computerUseCursor.showAt(point.x, point.y),
+  cursor: computerUseCursor,
+});
 
 /** 注册急停热键;一条都注册不上时留一笔日志(不静默)。 */
 function registerComputerUseStopShortcuts() {
@@ -495,7 +465,7 @@ function replyHostBridge(socket, message) {
 /** 解一条请求:令牌 → 通道 → 参数 → 拍。任何一步不对都回一句人话,不抛给主进程。
  *
  * 回包里的 `status` 是给人和测试看的**语义**:401 = 没有令牌 / 令牌不对;405 = 通道不对(这条桥
- * 只认 `computer:screenshot`,不是通用 RPC);400 = 参数不对;503 = 窗口此刻不在(没开 / 最小化 /
+ * 只认 computer:apps / observe / act / end,不是通用 RPC);400 = 参数不对;503 = 窗口此刻不在(没开 / 最小化 /
  * 空图)。后端只读 `ok` / `error` / `result`,`status` 不参与控制流。
  */
 async function answerHostBridgeRequest(line, socket) {
@@ -529,64 +499,17 @@ async function answerHostBridgeRequest(line, socket) {
       error: "The host bridge got a request whose payload isn't JSON.",
     });
   }
-  //: 通道写死三条(截图 / 点击 / 输入),不是通用 RPC:每多一条都是多一种能对 Mosael 干的事,
+  //: 通道写死四条(列应用 / 拍一帧 / 在帧上动手 / 回合结束),不是通用 RPC:每多一条都是多一种能对这台机器干的事,
   //: 而这里刻意不开「执行任意 JS」「发给任意窗口」那种口子。
   const handlers = {
-    computerScreenshot: () => computerUseDriver.observe(),
-    computerDesktopWindows: (payload) => desktopWindows(payload),
-    computerDesktopScreenshot: (payload) => desktopObserve(payload),
-    computerDesktopAccessibility: (payload) => desktopObserve(payload),
-    computerDesktopClick: (payload) =>
-      withDesktopAction((driver) => driver.act({ kind: "click", replay: true, ...payload })),
-    computerDesktopPointer: (pointer) =>
-      withDesktopAction((driver) => driver.act({ kind: pointer.action, ...pointer, replay: false })),
-    computerDesktopDrag: (payload) =>
-      withDesktopAction((driver) => driver.act({ kind: "drag", replay: true, ...payload })),
-    computerDesktopWait: (payload) => desktopWait(payload),
-    computerDesktopVerify: (payload) => desktopVerify(payload),
-    computerDesktopFullScreenshot: () => desktopFullScreenshot(),
-    computerOcr: () => mainWindowOcr(),
-    computerDesktopOcr: (payload) => desktopOcr(payload),
-    computerClipboardRead: () => ({ text: clipboard.readText() }),
-    computerClipboardWrite: (write) => {
-      clipboard.writeText(write.text);
-      return { written: write.text.length };
-    },
-    computerDesktopType: (payload) =>
-      withDesktopAction((driver) => driver.act({ kind: "type", replay: true, ...payload })),
-    computerDesktopKey: (payload) =>
-      withDesktopAction((driver) => driver.act({ kind: "key", replay: true, ...payload })),
-    computerDesktopScroll: (payload) =>
-      withDesktopAction((driver) => driver.act({ kind: "scroll", replay: true, ...payload })),
-    computerClick: (payload) =>
-      withComputerUse(() => computerUseDriver.act({ kind: "click", ...payload, cursor: computerUseCursor })),
-    computerPointer: (payload) => {
-      const pointer = payload;
-      return withComputerUse(() => computerUseDriver.act({
-        ...pointer, kind: pointer.action, cursor: computerUseCursor,
-      }));
-    },
-    computerDrag: (payload) =>
-      withComputerUse(() => computerUseDriver.act({ kind: "drag", ...payload, cursor: computerUseCursor })),
-    computerWait: (payload) => {
-      const wait = payload;
-      return computerUseDriver.waitForText(wait.text, wait.timeoutMs);
-    },
-    computerVerify: (payload) => {
-      const check = payload;
-      return computerUseDriver.verifyText(check.text, check.absent);
-    },
-    computerType: (payload) =>
-      withComputerUse(() => computerUseDriver.act({ kind: "type", ...payload, cursor: computerUseCursor })),
-    computerKey: (payload) =>
-      withComputerUse(() => computerUseDriver.act({ kind: "key", ...payload, cursor: computerUseCursor })),
-    computerEnd: (payload) => {
+    computerApps: () => computerSession.apps(),
+    computerObserve: ({ target, include }) => computerSession.observe(target, include),
+    computerAct: ({ target, frame_id: frameId, steps, replay }) => computerSession.act(target, frameId, steps, { replay }),
+    computerEnd: () => {
       //: 回合结束:熄灭「被控制中」。不是急停 —— 不设 stopped,下一轮还能动。
       computerUseGuard.end();
       return { active: computerUseGuard.isActive(), stopped: computerUseGuard.isStopped() };
     },
-    computerScroll: (payload) =>
-      withComputerUse(() => computerUseDriver.act({ kind: "scroll", ...payload, cursor: computerUseCursor })),
   };
   const key = Object.prototype.hasOwnProperty.call(INVOKE_KEY_BY_CHANNEL, request.channel)
     ? INVOKE_KEY_BY_CHANNEL[request.channel]
@@ -596,7 +519,7 @@ async function answerHostBridgeRequest(line, socket) {
     return replyHostBridge(socket, {
       ok: false,
       status: 405,
-      error: "The host bridge only serves computer:screenshot, computer:click, computer:type, computer:key and registered desktop observation/action channels.",
+      error: "The host bridge only serves computer:apps, computer:observe, computer:act and computer:end.",
     });
   }
   try {
@@ -848,7 +771,7 @@ async function openKeychainAccess() {
  */
 async function spawnBackendProcess() {
   // Computer Use 的宿主桥(见 startHostBridge):先起桥、把 host-bridge.json 写下去,再起后端 ——
-  // 反过来的话,后端接到的第一句 computer_screenshot 会找不到这条桥。起不来不算致命:截图工具会
+  // 反过来的话,后端接到的第一句 computer_observe 会找不到这条桥。起不来不算致命:Computer Use 的工具会
   // 回一句人话,后端照常启动。
   try {
     await startHostBridge();
@@ -1670,10 +1593,6 @@ app.whenReady().then(async () => {
   handle("pageToolsSaveDownload", (_e, payload) =>
     requirePublish().saveDownload(payload),
   );
-  // Computer Use P0(ADR 0075):只读地拍 Mosael 自己的窗口。渲染层这条路今天没有调用者(工具在后端跑,
-  // 经下面的宿主桥进来),但它和桥走**同一个** captureMosaelWindow、同一个契约解析器 —— 不多出第二条实现。
-  //: 载荷照旧由契约校验(handle 按表先解):多一个字段就拒,而不是静默忽略。
-  handle("computerScreenshot", () => computerUseDriver.observe());
   // 开发时主进程过期提示:主进程启动时加载的产物(main.cjs、几个 bundle)变了,而正在跑的还是旧的 —— 渲染层
   // 热更新成了新代码,去调旧主进程里没有的处理器就会失败。给界面一条「重启后生效」,能重启时带按钮。
   // 正式打包的应用不起这个(isDev 为假)。

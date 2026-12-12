@@ -196,8 +196,8 @@ TS 侧的字段集合才是精确的那一道。
 
 | 实现 | 位置 | 测试 |
 | --- | --- | --- |
-| Electron 主进程 | `electron/ipc-contract.cjs` 的 `IPC.invoke` + `electron/main.cjs` 的桥 | `electron/computerScreenshot.test.ts` |
-| Python 后端 | `backend/app/domain/agent/computer_use.py` | `backend/tests/test_computer_screenshot.py` |
+| Electron 主进程 | `electron/ipc-contract.cjs` 的 `IPC.invoke` + `electron/main.cjs` 的桥 | `electron/computerHostBridge.test.ts` |
+| Python 后端 | `backend/app/domain/agent/computer_use.py` | `backend/tests/test_computer_use.py` |
 
 桥是一个特权本机 RPC 面:通道名、`host-bridge.json`、令牌校验和每条通道的 handler 表必须在两侧同名。
 此前两侧各写一份常量,测试只盯自己那一侧;改名两边都绿、运行时才 405/400。现在这份 JSON 是唯一清单,

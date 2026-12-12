@@ -202,3 +202,40 @@ describe("风险徽标按档位取色", () => {
     expect(screen.getByRole("note").className).toContain("var(--warning)");
   });
 });
+
+describe("Computer Use 的卡(ADR 0123)", () => {
+  const act = (choices: Record<string, boolean>) =>
+    card({
+      tool: "computer_act",
+      headline: "在「Notes」里按顺序做 2 步:点 「Save (Button)」、按 Return",
+      warning: "",
+      choices,
+      payload: {
+        target: { app: "Notes" },
+        frame_id: "f1",
+        steps: [{ do: "click", ref: "e1" }, { do: "press", key: "Return" }],
+        _app: "Notes",
+        keep_app: true,
+      },
+    });
+
+  it("只放「做完之前允许继续操作」这个开关，不画坐标和 ref 的参数表", () => {
+    const { container } = renderCard(act({ keep_app: true }));
+    const keep = container.querySelector('[data-slot="computer-card-keep-app"]')!;
+    expect(keep.textContent).toBe("computerCardKeepApp");
+    expect(keep.querySelector('[role="checkbox"]')!.getAttribute("aria-checked")).toBe("true");
+    expect(container.querySelector("dl")).toBeNull();
+  });
+
+  it("拨掉开关，卡持有的值跟着变(批准时一起带走)", () => {
+    const { container } = renderCard(act({ keep_app: true }));
+    const box = container.querySelector('[data-slot="computer-card-keep-app"] [role="checkbox"]')!;
+    fireEvent.click(box);
+    expect(box.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("后端没给这个开关就不画", () => {
+    const { container } = renderCard(act({}));
+    expect(container.querySelector('[data-slot="computer-card-keep-app"]')).toBeNull();
+  });
+});

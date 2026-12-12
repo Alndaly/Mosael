@@ -115,10 +115,11 @@ function format(value: unknown): string {
  * 这次调用开的确认卡走到了哪一步 —— 决定之后它就是工具行里的这一句,不再是一张卡。
  *
  * 「谁放的行」要说清:自动放行(本会话始终允许、自动 / 跳过档)和用户亲手点的不是一回事,
- * 写成同一个「已批准」等于替他认了一个他没做过的决定。
+ * 写成同一个「已批准」等于替他认了一个他没做过的决定。按他在上一张卡上给的授权放行(`grant`,
+ * ADR 0123 P2)又是第三种:是他给的口子,但不是他对这一张点的头。
  */
 function decisionWord(card: Confirmation, t: Translate): string {
-  const who = card.decision_mode === "manual" ? t("confirmDecisionManual") : t("confirmDecisionAuto");
+  const who = t(DECISION_WORDS[card.decision_mode] ?? "confirmDecisionAuto");
   switch (card.status) {
     case "pending":
       return t("confirmWaiting");
@@ -135,6 +136,11 @@ function decisionWord(card: Confirmation, t: Translate): string {
       return t(expiryLabel(card.error));
   }
 }
+
+const DECISION_WORDS: Record<string, "confirmDecisionManual" | "confirmDecisionGrant"> = {
+  manual: "confirmDecisionManual",
+  grant: "confirmDecisionGrant",
+};
 
 type ReplayImage = { url?: string; width?: number; height?: number; error?: string };
 type ReplayEvidence = {

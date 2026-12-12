@@ -252,7 +252,7 @@ def test_能力目录里没进工具表的插件工具仍然搜得到_也拿得�
     assert found and found[0]["name"] in everywhere["general"]
 
     screenshots = client.get("/api/agent/capabilities", params={"query": "截图"}, headers=headers).json()
-    assert any(one["name"].startswith("computer_") for one in screenshots), "中文检索词也要找得到桌面工具"
+    assert any(one["name"].startswith("browser_") for one in screenshots), "中文检索词也要找得到按需的浏览器工具"
 
     name = next(iter(everywhere["general"]))
     detail = client.get(f"/api/agent/capabilities/{name}", headers=headers)

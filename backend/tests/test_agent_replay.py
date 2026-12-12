@@ -73,7 +73,7 @@ def test_clear_removes_files_and_metadata() -> None:
             role="assistant",
             content="",
             payload={"timeline": [{"type": "tool", "tool": {
-                "id": "t1", "name": "computer_desktop_click", "status": "done",
+                "id": "t1", "name": "computer_act", "status": "done",
                 "result": {"windowNumber": 7, "replay": {"session_id": session_id, "replay_id": "card-1"}},
             }}]},
         ))

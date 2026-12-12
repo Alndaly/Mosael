@@ -39,8 +39,8 @@ import { CAPABILITY_ENTRY_NAMES, CAPABILITY_SEARCH, RUN_CAPABILITY, RUN_READ_CAP
  */
 const TOOL_CALL_TIMEOUT_MS = 180_000;
 
-/** 这些工具不进主工具表;由 capability_search 找到、run_capability 执行。 */
-const ON_DEMAND_PREFIXES = ["computer_", "browser_"];
+/** 这些工具不进主工具表;由 capability_search 找到、run_capability 执行(Computer Use 的三个工具常驻主表,ADR 0123)。 */
+const ON_DEMAND_PREFIXES = ["browser_"];
 
 /**
  * 一张卡最多等多久(人走开了,这一轮不能无限期挂着)。

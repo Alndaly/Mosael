@@ -1,7 +1,7 @@
 {
   "version": 1,
   "description": "跨运行时契约的覆盖登记。每一份 contracts/*.json 都必须在这里登记:它落在哪几个运行时、每个运行时的实现与跑手、以及语料里有多少条语义单位。由 backend/tests/test_contract_coverage_ratchet.py 守护;新增契约、新增 parity 跑手、删减语料都会红。",
-  "minimum_units": 415,
+  "minimum_units": 395,
   "contracts": {
     "audio-mix": {
       "file": "audio-mix-cases.json",
@@ -117,17 +117,17 @@
     },
     "host-bridge": {
       "file": "host-bridge.json",
-      "units": { "channels": 26 },
+      "units": { "channels": 4 },
       "sides": [
         {
           "runtime": "electron",
           "implementations": ["electron/main.cjs"],
-          "tests": ["electron/computerScreenshot.test.ts"]
+          "tests": ["electron/computerHostBridge.test.ts"]
         },
         {
           "runtime": "backend",
           "implementations": ["backend/app/domain/agent/computer_use.py"],
-          "tests": ["backend/tests/test_computer_screenshot.py"]
+          "tests": ["backend/tests/test_computer_use.py"]
         }
       ]
     },

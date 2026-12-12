@@ -216,6 +216,8 @@ export const otherUi = {
   confirmWaiting: "Awaiting approval",
   confirmDecisionManual: "Approved",
   confirmDecisionAuto: "Auto-approved",
+  confirmDecisionGrant: "Allowed by your grant for this task",
+  computerCardKeepApp: "Until this is done, allow continuing in “{app}”",
   confirmOutcomeRunning: "running",
   confirmOutcomeExecuted: "done",
   confirmOutcomeFailed: "failed",

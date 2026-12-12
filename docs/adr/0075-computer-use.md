@@ -4,7 +4,7 @@
   「被控制中」与急停），**L3 的 macOS 只读与动作已交付**。L2 / 回放见 [ADR 0081](0081-desktop-driver-and-model-driven-web.md)
 - 修订：决定 3（每次动作一张 external 卡）由 [ADR 0123](0123-computer-use-gap-vs-omp.md) 改为「按 App、按任务授权一次，有后果的动作逐次确认」（2026-12-12）
 - 相关：ADR 0021 / 0044（确认卡与效果）、ADR 0032（宿主能力）、ADR 0038（工作台）
-- 代码位置：`backend/app/domain/agent/computer_use.py`、`backend/app/domain/agent/confirmable/computer_use.py`、
+- 代码位置：`backend/app/domain/agent/computer_use.py`、`backend/app/domain/agent/confirmable/computer.py`（ADR 0123 起三个工具共用这一张卡）、
   `electron/main.cjs`（回环桥）、`electron/computerUseGuard.cjs`、`electron/computerUseOverlay.cjs`、
   `electron/computerUseCursor.cjs`、`electron/computerUse/ownWindowDriver.cjs`（ADR 0081 的驱动端口）
 

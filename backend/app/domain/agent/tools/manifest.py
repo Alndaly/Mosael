@@ -102,9 +102,10 @@ _NAME_QUOTES = ("「」", "『』", "《》", "“”", "‘’", '""', "''", "`
 #: (`agent-sidecar/src/capabilityCalls.ts`),时间线上本来就是它。
 _CAPABILITY_LOOKUP = "capability_search"
 
-#: 不进模型主工具表的工具族:桌面前台控制、浏览器。它们由能力目录搜到、`run_capability` 执行;
+#: 不进模型主工具表的工具族:浏览器。它们由能力目录搜到、`run_capability` 执行;
 #: 这里只让上下文水位按**真正发出去的那份**算。改这组前缀时 sidecar/src/tools.ts 的 `ON_DEMAND_PREFIXES` 必须一起改。
-ON_DEMAND_TOOL_PREFIXES = ("computer_", "browser_")
+#: Computer Use 收成三个工具之后(ADR 0123)常驻主工具表 —— 三份定义不值得多一次「先搜再用」。
+ON_DEMAND_TOOL_PREFIXES = ("browser_",)
 
 #: 一轮最多发多少个**插件**工具的完整定义。一个连接可能报上百个工具;它们默认经能力目录搜到再执行,
 #: 真被这一轮用上的才进工具表。超过上限的不静默丢弃:在能力目录里仍搜得到,并计入未暴露数量。

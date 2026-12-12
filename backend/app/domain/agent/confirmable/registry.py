@@ -107,7 +107,14 @@ class ConfirmableTool:
     #: **每一张都要人点头**,没有任何自动放行:不进「本会话始终允许」、放行准则和判断者不管它、bypass 也不放
     #: (判定见 autopilot.decide 的第一条)。为会长期改变智能体以后行为的那类操作而设 —— 改技能(ADR 0043):
     #: 一次放行不该让它以后随便改自己的做法。所以它和 `gate`、`needs_card` 互斥(那两样都是「可以不问」的口子)。
-    always_asks: bool = False
+    #:
+    #: `True` = 这种卡每一张都问;给一个函数 = **按这一次的载荷**判(Computer Use 里智能体标了「撤不回」的那一步、
+    #: 读剪贴板的那一步,ADR 0123)。后者仍可进「本会话始终允许」—— 只有判为真的那几张跳过它。读法统一走 `asks_every_time`。
+    always_asks: bool | Callable[[dict[str, Any]], bool] = False
+    #: 此前**人批过的一张**是否仍覆盖这一次(ADR 0123 P2:「这件事做完之前，允许继续操作『某应用』」)。
+    #: `grant(db, confirmation, user_id)` 回放行依据(进 decision_detail),不覆盖回 None。判定见 autopilot.decide。
+    #: 授权就落在那张被批过的卡上(开关写进它的 payload),不另起表:撤回 = 这一轮结束。
+    grant: Callable[[Session, Any, str], dict[str, Any] | None] | None = None
     #: 批的人在卡上能改的几个**开关**(布尔),名字就是 payload 里的键,缺省值是开卡时 payload 里的那个。
     #: 「建好就启用」就是一个:看过全文的人可以当场决定。批准时只认这里声明过的键(见 confirmations.approve_confirmation)。
     choices: tuple[str, ...] = ()
@@ -120,8 +127,12 @@ class ConfirmableTool:
             raise ValueError(f"{self.name}: writes must be a tuple of domain/resources words, got {self.writes!r}")
         if bool(self.gate) != bool(self.gate_label):
             raise ValueError(f"{self.name}: a gate needs a gate_label (and vice versa)")
-        if self.always_asks and (self.gate or self.needs_card is not None):
-            raise ValueError(f"{self.name}: a tool that always asks can't declare a gate or needs_card")
+        if self.always_asks is True and (self.gate or self.needs_card is not None or self.grant is not None):
+            raise ValueError(f"{self.name}: a tool that always asks can't declare a gate, needs_card or grant")
+
+    def asks_every_time(self, payload: dict[str, Any]) -> bool:
+        """这一张要不要每次都问人(见 `always_asks`)。"""
+        return self.always_asks(payload) if callable(self.always_asks) else self.always_asks
 
 
 _TOOLS: dict[str, ConfirmableTool] = {}

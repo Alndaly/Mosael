@@ -209,19 +209,39 @@ P1 与 P2 一起做：授权就挂在 `computer_act` 这一个工具上，分两
   `wait`（毫秒或等到某段文字）、`verify`、`open`（启动或切到这个应用，可带文件或网址）、`clipboard_read`、`clipboard_write`。
 - 和 ADR 草案的一处偏离：「打开应用」不在 `computer_apps` 里，而是 `computer_act` 的 `open` 步骤 —— 启动应用也是对那个应用动手，
   应该过同一道授权；`computer_apps` 因此是纯读。
-- 合成一帧的事放在 Electron 的驱动里（`DesktopDriverMac.frame` / `OwnWindowDriver.frame`），执行步骤也在驱动里（`act`）；
-  后端只做校验、开卡、缩放与回填。宿主桥只剩 `computer:apps`、`computer:observe`、`computer:act` 三条动作通道（外加急停、收尾、状态）。
+- 合成一帧、执行步骤放在 Electron 的 `ComputerSession`（`electron/computerUse/computerSession.cjs`）；两个驱动退回底层能力
+  （`DesktopDriverMac`：截窗口、AX 树、OCR、按 pid 投递输入；`OwnWindowDriver`：截 Mosael 自己、DOM 元素、CSS 坐标输入）。
+  后端只做校验、开卡、记帧里元素的名字。宿主桥只剩 `computer:apps`、`computer:observe`、`computer:act`、`computer:end` 四条通道。
 - 旧的 26 个 `computer_*` / `computer_desktop_*` 工具、它们的确认卡和 23 条桥通道整套删除，不留别名；`computer_` 从按需前缀里拿掉。
 
 **授权（P2）**
 
 - `computer_act` 的卡写清：操作哪个应用、这一次要做的每一步。卡上一个开关「这件事做完之前，允许继续操作『<应用>』」（缺省开）。
 - 判定（`autopilot.decide`）新增一条「应用授权」：同一会话、同一 `turn_id` 里，已经有一张由人批准、开关打开、同一应用的 `computer_act` 卡，
-  这一次就直接执行，留痕 `decision_mode = "app-grant"`。**授权凭据就是那张卡本身** —— 不加表、不加列，查得到也审得到；
+  这一次就直接执行，留痕 `decision_mode = "grant"`。**授权凭据就是那张卡本身** —— 不加表、不加列，查得到也审得到；
   换一轮（用户发了下一句）就重新问。
 - 有后果的动作（发送、提交、付款、删除、发布）由模型在调用上标 `consequential: true`，这类调用**永远开卡**，不吃应用授权；
   卡上点名是哪一步。提示词和技能 `computer-use` 写明这条规矩。
 - 受保护应用（钥匙串、系统设置、密码管理器等，`PROTECTED_OWNERS`）照旧直接拒绝；红边、胶囊、急停原样保留。
+
+## 已交付 · P1 + P2（2026-12-12）
+
+照上面的设计做完，实现时多定了几处：
+
+- **`open` 单独成一次调用、不要帧**：要开的应用可能还没有窗口，拿不出帧；`open` 之外的步骤都要 `frame_id`。`open` 等窗口出来（最多 5 秒）再拍一帧回来。
+  `open` 的目标只能是 `{"app": 名字}`（窗口号对一个没开的应用没有意义）。
+- **授权做成通用的 `ConfirmableTool.grant`**，不在内核里认 `computer_act`：`autopilot.decide` 在「会话还在」之后、「模式是谁开的」之前问一声工具的 `grant`，
+  答「被哪张卡覆盖」就放行，`decision_mode = "grant"`（不叫 `app-grant` —— 别的工具以后也能挂自己的授权，判据各归各）。
+  授权是那个人在那张卡上亲手给的，所以排在 `mode_set_by` 之前；`decision_mode` 必须是 `manual`、`decided_by` 必须是同一个人。
+- **「每次都问」按这一次的载荷判**：`ConfirmableTool.always_asks` 可以是 `bool` 或 `payload → bool`。`computer_act` 在 `consequential` 或碰剪贴板时为真，
+  排在一切口子之前（bypass 也不替人点头）。剪贴板并进 `computer_act` 的步骤后，读可能拿到密码、写会覆盖用户刚复制的东西，和原来那两张独立卡同一个判断。
+- **档位按这一次落在哪儿**：只在 Mosael 自己的窗口里、不带 ⌘/⌃/⌥ 的步骤是 `edit`；落在别的应用上或带命令修饰键是 `external`（`escalate`）。
+  别的应用照旧过「整台电脑」那道闸（部署管理员）。
+- **卡上那一句写元素的名字**：模型写的是 `ref: "e12"`，人看不懂。后端记住最近 32 帧（observe / act 的回包）里每个 ref 叫什么，开卡时写进 `_labels`，
+  卡上读成「点 『保存 (Button)』」。只为卡上那一句，执行时 Electron 按路径 + 指纹重新核对元素。
+- **`computer_act` 的结果里没有图**：确认卡的结果以 JSON 交回模型（sidecar 的契约，图片只走读工具的 `images`），所以新帧只留 `frame_id`、控件树和 OCR；
+  要看画面再 `computer_observe` 一次（纯读，不开卡）。卡结果也能带图是另一件事，留作后续。
+- 前端：卡上的开关是 `ComputerActPreview`（每一步已经在那一句里，不再画参数表）；工具行把 `grant` 写成「按你这一轮的授权放行」，和自动放行分开。
 
 ## 待维护者拍板（原文）
 

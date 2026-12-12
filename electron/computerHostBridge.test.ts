@@ -1,10 +1,10 @@
 /**
- * Computer Use P0(ADR 0075)的 Electron 一侧:只截 **Mosael 自己的窗口**。
+ * Computer Use 的宿主桥(ADR 0075 / 0123):后端进主进程的唯一入口，以及它背后拍 Mosael 窗口的那条路。
  *
- * 不碰真屏幕、不申请屏幕录制权限:这里用替身窗口,只钉三件事 ——
- *   · 按 `window` 参数挑的是哪一个窗口(截的必须是它,别的窗口一下都不许碰);
- *   · 没有窗口 / 窗口最小化 / 拿到空图时,回来的是**一句人话**;
- *   · 走的是 `webContents.capturePage()`,不是系统截屏(`desktopCapturer` / `screencapture`)。
+ * 不碰真屏幕、不申请屏幕录制权限:窗口是替身，桥是真的 TCP 服务。钉的是 ——
+ *   · 截的是 **Mosael 自己的主窗口**,走 `webContents.capturePage()`,不是系统截屏;
+ *   · 没有窗口 / 窗口最小化 / 拿到空图时，回来的是**一句人话**;
+ *   · 桥的握手、鉴权、路由、绑定地址:只认四条写死的通道，参数和渲染层同一张契约表解。
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -22,8 +22,11 @@ const DRIVER = fs.readFileSync(path.resolve(__dirname, "computerUse/ownWindowDri
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const contract = require("./ipc-contract.cjs") as {
   IPC: { invoke: Record<string, string> };
-  parseComputerScreenshot: (value: unknown) => { window: string };
+  PAYLOADS: Record<string, unknown>;
+  INVOKE_KEY_BY_CHANNEL: Record<string, string>;
 };
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { ComputerSession } = require("./computerUse/computerSession.cjs");
 
 function sourceOf(name: string): string {
   // 顶层函数以列 0 的 `}` 收尾;内层块都是缩进的,所以非贪婪匹配不会截到半个函数。
@@ -101,17 +104,6 @@ function loadCapture() {
   return context;
 }
 
-describe("computer_screenshot 的 IPC 契约", () => {
-  it("通道名是 computer:screenshot,载荷为空 —— 只有一个窗口,没有 window 可选", () => {
-    expect(contract.IPC.invoke.computerScreenshot).toBe("computer:screenshot");
-    expect(contract.parseComputerScreenshot(undefined)).toEqual({});
-    expect(contract.parseComputerScreenshot({})).toEqual({});
-    //: 曾经还有 window="publish"(发布器窗口),那个窗口早就不存在了 —— 现在传它就是多了一个字段。
-    expect(() => contract.parseComputerScreenshot({ window: "publish" })).toThrow(/unexpected/);
-    expect(() => contract.parseComputerScreenshot({ scale: 0.5 })).toThrow(/unexpected/);
-  });
-});
-
 describe("只认主窗口", () => {
   it("给主窗口就返回它;没建 / 已销毁就是 null(不回退到窗口列表里随便找一个)", () => {
     const main = fakeWindow("main");
@@ -163,11 +155,12 @@ describe("截的是 Mosael 自己的窗口", () => {
     expect(shot).toEqual({
       width: 1024,
       height: 768,
+      cssPerPixel: 1,
       image: Buffer.from("other").toString("base64"),
     });
   });
 
-  it("回来的是它的尺寸和 PNG(转 base64 由后端做)", async () => {
+  it("回来的是它的尺寸、PNG(base64)和「一个图像素 = 多少 CSS 像素」", async () => {
     const main = fakeWindow("main");
     const { captureMosaelWindow } = loadCapture();
 
@@ -177,6 +170,7 @@ describe("截的是 Mosael 自己的窗口", () => {
     expect(shot).toEqual({
       width: 800,
       height: 600,
+      cssPerPixel: 1,
       image: Buffer.from("png:main").toString("base64"),
     });
   });
@@ -205,31 +199,30 @@ describe("截的是 Mosael 自己的窗口", () => {
 });
 
 describe("接线:IPC + 回环桥都走同一个拍摄函数", () => {
-  it("注册了 IPC 处理器,而且它拿的是 BrowserWindow 里的窗口和主窗口引用", () => {
-    //: 渲染层这条路和桥走**同一个**拍摄函数:参数只有主窗口。
-    //: 此前重构漏了这一处,仍是旧签名 `captureMosaelWindow(parseComputerScreenshot(payload), …)`,
-    //: 于是 `{}` 被当成窗口交给 `computerUseWindow`,永远回「没有 Mosael 窗口」。
-    expect(MAIN).toMatch(/handle\("computerScreenshot",[\s\S]{0,240}?computerUseDriver\.observe\(\)/);
-    //: 桥的截图 handler 直接把**主窗口**交给驱动 —— 没有"按名字挑窗口"这一步了。
-    expect(MAIN).toMatch(/\n {4}computerScreenshot: \(\) => computerUseDriver\.observe\(\)/);
+  it("渲染层不注册 computer 的三个动词:它们只经宿主桥进来", () => {
+    expect(MAIN).not.toMatch(/handle\("computer(Apps|Observe|Act)"/);
   });
 
-  it("后端那条桥只认写死的那几条 computer 通道,并复用同一份解析器与动作函数", () => {
+  it("后端那条桥只认写死的四条 computer 通道，并复用同一份解析器", () => {
     expect(MAIN).toMatch(/function startHostBridge\(/);
-    //: 通道是**一张写死的表**(截图 / 点击 / 输入),不是「把 channel 转给任意处理器」。
-    expect(MAIN).toMatch(/const handlers = \{/);
-    expect(MAIN).toMatch(/\n {4}computerScreenshot: \(/);
-    expect(MAIN).toMatch(/\n {4}computerClick: \(/);
-    expect(MAIN).toMatch(/\n {4}computerType: \(/);
+    //: 通道是**一张写死的表**,不是「把 channel 转给任意处理器」。
+    const handlers = MAIN.match(/ {2}const handlers = \{\n([\s\S]*?)\n {2}\};/)?.[1] ?? "";
+    expect([...handlers.matchAll(/^ {4}(computer[A-Za-z]+):/gm)].map((one) => one[1]))
+      .toEqual(["computerApps", "computerObserve", "computerAct", "computerEnd"]);
+    expect(handlers).toMatch(/computerSession\.observe\(target, include\)/);
+    expect(handlers).toMatch(/computerSession\.act\(target, frameId, steps, \{ replay \}\)/);
     //: 通道名只经契约表认成键;载荷和渲染层那一路同一张表(PAYLOADS)解。
     expect(MAIN).toMatch(/Object\.prototype\.hasOwnProperty\.call\(INVOKE_KEY_BY_CHANNEL, request\.channel\)/);
     expect(MAIN).toMatch(/handler\(PAYLOADS\.invoke\[key\]\(payload\)\)/);
     // 桥的地址与令牌落在数据目录的 host-bridge.json(0600),后端按同一个数据目录找它。
     expect(MAIN).toMatch(/const HOST_BRIDGE_FILE = "host-bridge\.json"/);
     expect(MAIN).toMatch(/fs\.writeFileSync\(hostBridgeFile\(\), JSON\.stringify\(saved\), \{ mode: 0o600 \}\)/);
-    expect(MAIN).toMatch(/stringify\(saved\)/);
     expect(MAIN).toMatch(/hostBridgeTokenMatches\(request\.token\)/);
     expect(MAIN).toMatch(/hostBridge\.verify\(request\)/);
+  });
+
+  it("每一步动作都经守卫(急停挡着就抛错)", () => {
+    expect(MAIN).toMatch(/new ComputerSession\(\{[\s\S]{0,300}?guarded: withComputerUse/);
   });
 
   it("拉起后端时经环境变量把桥的端口与令牌交过去,退出时收掉桥", () => {
@@ -294,6 +287,7 @@ function bridgeSources(): string {
     constant("HOST_BRIDGE_MAX_REQUEST"),
     "let hostBridge = null;\nlet hostBridgeStarting = null;\n",
     "const computerUseDriver = new OwnWindowDriver(() => mainWindow);\n",
+    "const computerSession = makeComputerSession(computerUseDriver);\n",
     sourceOf("hostBridgeFile"),
     sourceOf("computerUseWindow"),
     sourceOf("domElements"),
@@ -301,9 +295,6 @@ function bridgeSources(): string {
     sourceOf("hostBridgeTokenMatches"),
     sourceOf("replyHostBridge"),
     sourceOf("answerHostBridgeRequest"),
-    sourceOf("desktopObserve"),
-    sourceOf("desktopWindows"),
-    sourceOf("withDesktopAction"),
     sourceOf("startHostBridge"),
     sourceOf("startHostBridgeOnce"),
     sourceOf("stopHostBridge"),
@@ -351,10 +342,7 @@ function askBridge(port: number, message: unknown): Promise<BridgeReply> {
 async function startBridge(options: {
   windows: FakeWindow[];
   main?: FakeWindow | null;
-  desktopDriver?: {
-    observe: (target?: Record<string, unknown>) => Promise<unknown>;
-    act?: (action: Record<string, unknown>) => Promise<unknown>;
-  } | null;
+  desktop?: Record<string, unknown> | null;
 }): Promise<BridgeHarness> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mosael-host-bridge-"));
   const logs: string[] = [];
@@ -374,9 +362,15 @@ async function startBridge(options: {
     IPC: contract.IPC,
     PAYLOADS: contract.PAYLOADS,
     INVOKE_KEY_BY_CHANNEL: contract.INVOKE_KEY_BY_CHANNEL,
-    desktopUseDriver: options.desktopDriver ?? null,
-    withComputerUse: (action: () => unknown) => action(),
-    computerUseCursor: cursor,
+    //: 会话照生产那样装:真的 OwnWindowDriver(替身窗口),桌面驱动按需给替身。
+    makeComputerSession: (ownWindow: unknown) => new ComputerSession({
+      ownWindow,
+      desktop: options.desktop ?? null,
+      clipboard: { readText: () => "", writeText: () => {} },
+      guarded: (action: () => unknown) => action(),
+      showPointer: (point: { x: number; y: number }) => cursor.showAt(point.x, point.y),
+    }),
+    computerUseGuard: { end: vi.fn(), isActive: () => false, isStopped: () => false },
     //: 归一化判断住在 browser/driver/coords(Retina 上 capturePage 给物理像素):桥的沙箱里也递进去。
     captureToCss: require("./browser/driver/coords.cjs").captureToCss,
     //: 桥的逐动作 ticket 验证器;开发态才把签名密钥写进 host-bridge.json。
@@ -422,7 +416,7 @@ describe("宿主桥的安全边界", () => {
     const main = fakeWindow("main");
     const bridge = await startBridge({ windows: [main], main });
     try {
-      const reply = await bridge.ask({ channel: "computer:screenshot", payload: {} });
+      const reply = await bridge.ask({ channel: "computer:observe", payload: { target: "mosael" } });
       expect(reply).toMatchObject({ ok: false, status: 401 });
       expect(main.webContents.capturePage).not.toHaveBeenCalled();
     } finally {
@@ -436,8 +430,8 @@ describe("宿主桥的安全边界", () => {
     try {
       const reply = await bridge.askRaw({
         token: bridge.bridge.token,
-        channel: "computer:screenshot",
-        payload_raw: "{}",
+        channel: "computer:observe",
+        payload_raw: JSON.stringify({ target: "mosael" }),
       });
       expect(reply).toMatchObject({ ok: false, status: 401 });
       expect(main.webContents.capturePage).not.toHaveBeenCalled();
@@ -452,8 +446,8 @@ describe("宿主桥的安全边界", () => {
     try {
       const signed = {
         token: bridge.bridge.token,
-        channel: "computer:screenshot",
-        payload_raw: "{}",
+        channel: "computer:observe",
+        payload_raw: JSON.stringify({ target: "mosael" }),
         ticket: {
           exp: Math.floor(Date.now() / 1000) + 30,
           nonce: "tamper",
@@ -473,7 +467,7 @@ describe("宿主桥的安全边界", () => {
     const bridge = await startBridge({ windows: [main], main });
     try {
       const wrong = `${"0".repeat(bridge.bridge.token.length - 1)}x`;
-      const reply = await bridge.ask({ token: wrong, channel: "computer:screenshot", payload: {} });
+      const reply = await bridge.ask({ token: wrong, channel: "computer:observe", payload: { target: "mosael" } });
       expect(reply).toMatchObject({ ok: false, status: 401 });
       expect(main.webContents.capturePage).not.toHaveBeenCalled();
     } finally {
@@ -491,7 +485,7 @@ describe("宿主桥的安全边界", () => {
         payload: {},
       });
       expect(reply).toMatchObject({ ok: false, status: 405 });
-      expect(reply.error).toMatch(/computer:screenshot/);
+      expect(reply.error).toMatch(/computer:apps, computer:observe, computer:act and computer:end/);
       expect(main.webContents.capturePage).not.toHaveBeenCalled();
 
       // 换一个真实存在的通道名也一样：桥背后没有第二个处理器。
@@ -527,7 +521,7 @@ describe("宿主桥的安全边界", () => {
     try {
       expect(fs.statSync(file).mode & 0o777).toBe(0o600);
       expect(bridge.logs.join("\n")).not.toContain(bridge.bridge.token);
-      await bridge.ask({ token: "wrong", channel: "computer:screenshot", payload: {} });
+      await bridge.ask({ token: "wrong", channel: "computer:observe", payload: { target: "mosael" } });
       expect(bridge.logs.join("\n")).not.toContain(bridge.bridge.token);
     } finally {
       bridge.close();
@@ -542,8 +536,8 @@ describe("宿主桥的安全边界", () => {
     try {
       const reply = await bridge.ask({
         token: bridge.bridge.token,
-        channel: "computer:screenshot",
-        payload: {},
+        channel: "computer:observe",
+        payload: { target: "mosael" },
       });
       expect(reply.ok).toBe(true);
       expect(reply.result).toMatchObject({ width: 800, height: 600 });
@@ -554,79 +548,56 @@ describe("宿主桥的安全边界", () => {
     }
   });
 
-  it("桌面窗口、截图和 AX 三条只读通道都经过令牌与参数契约", async () => {
+  it("别的应用:apps / observe / act 都经过令牌与参数契约，落点亮指针提示", async () => {
     const main = fakeWindow("main");
-    const desktopDriver = {
-      observe: vi.fn(async (target?: Record<string, unknown>) => {
-        if (target?.windowNumber) return { image: "png", width: 800, height: 600, elements: [] };
-        if (target?.pid) return { elements: [{ id: "snap:0" }], meta: { snapshot_id: "snap" } };
-        return [{ id: 7, pid: 42, owner: "Finder", title: "Documents" }];
-      }),
+    const notes = { id: 9, pid: 77, owner: "Notes", title: "List", x: 0, y: 0, width: 400, height: 300, layer: 0, onscreen: true };
+    const capture = { windowNumber: 9, pid: 77, owner: "Notes", x: 0, y: 0, width: 400, height: 300, imageWidth: 400, imageHeight: 300, scale: 1 };
+    const desktop = {
+      windows: vi.fn(async () => [notes]),
+      captureWindow: vi.fn(async () => ({ image: "png", width: 400, height: 300, captureId: "cap", owner: "Notes", pid: 77, title: "List" })),
+      captureFor: vi.fn(async () => capture),
+      capturePoint: vi.fn((_c: unknown, x: number, y: number) => ({ x, y })),
+      permissions: vi.fn(async () => ({ accessibility: false })),
+      ocrImage: vi.fn(async () => ({ text: "", lines: [] })),
+      perform: vi.fn(async (request: { point: { x: number; y: number } }) => ({ ok: true, point: request.point })),
     };
-    const bridge = await startBridge({ windows: [main], main, desktopDriver });
+    const bridge = await startBridge({ windows: [main], main, desktop });
     try {
-      const token = bridge.bridge.token;
-      const windows = await bridge.ask({ token, channel: "computer:desktop-windows", payload: {} });
-      expect(windows).toMatchObject({ ok: true, result: { windows: [{ id: 7, pid: 42 }] } });
-      const shot = await bridge.ask({ token, channel: "computer:desktop-screenshot", payload: { windowNumber: 7 } });
-      expect(shot).toMatchObject({ ok: true, result: { image: "png", width: 800 } });
-      const ax = await bridge.ask({ token, channel: "computer:desktop-accessibility", payload: { pid: 42 } });
-      expect(ax).toMatchObject({ ok: true, result: { meta: { snapshot_id: "snap" } } });
-      expect(desktopDriver.observe.mock.calls).toEqual([[{}], [{ windowNumber: 7 }], [{ pid: 42 }]]);
+      const apps = await bridge.ask({ token: bridge.bridge.token, channel: "computer:apps", payload: {} });
+      expect(apps).toMatchObject({ ok: true, result: { apps: [{ target: "mosael" }, { app: "Notes", pid: 77 }] } });
+      const frame = await bridge.ask({ token: bridge.bridge.token, channel: "computer:observe", payload: { target: { app: "Notes" } } });
+      expect(frame).toMatchObject({ ok: true, result: { width: 400, image: "png" } });
+      const frameId = (frame.result as { frame_id: string }).frame_id;
+      const acted = await bridge.ask({ token: bridge.bridge.token, channel: "computer:act", payload: { target: { app: "Notes" }, frame_id: frameId, steps: [{ do: "click", x: 60, y: 40 }] } });
+      expect(acted).toMatchObject({ ok: true, result: { completed: true } });
+      expect(desktop.perform).toHaveBeenCalledWith(expect.objectContaining({ action: "click", pid: 77, point: { x: 60, y: 40 } }));
+      expect(bridge.cursor.showAt).toHaveBeenCalledWith(60, 40);
       expect(main.webContents.capturePage).not.toHaveBeenCalled();
     } finally {
       bridge.close();
     }
   });
 
-  it("桌面通道拒绝无效窗口 id,不会落到驱动", async () => {
+  it("参数不对回 400,一步都不落到驱动", async () => {
     const main = fakeWindow("main");
-    const desktopDriver = { observe: vi.fn() };
-    const bridge = await startBridge({ windows: [main], main, desktopDriver });
+    const desktop = { windows: vi.fn(async () => []), perform: vi.fn() };
+    const bridge = await startBridge({ windows: [main], main, desktop });
     try {
-      const reply = await bridge.ask({
-        token: bridge.bridge.token,
-        channel: "computer:desktop-screenshot",
-        payload: { windowNumber: 0 },
-      });
+      const reply = await bridge.ask({ token: bridge.bridge.token, channel: "computer:act", payload: { target: { window_id: 0 }, steps: [{ do: "click", x: 1, y: 1 }] } });
       expect(reply).toMatchObject({ ok: false, status: 400 });
-      expect(desktopDriver.observe).not.toHaveBeenCalled();
+      expect(desktop.windows).not.toHaveBeenCalled();
+      expect(desktop.perform).not.toHaveBeenCalled();
     } finally {
       bridge.close();
     }
   });
-  it("桌面动作经写死通道、参数契约和指针提示", async () => {
-    const main = fakeWindow("main");
-    const desktopDriver = {
-      observe: vi.fn(),
-      act: vi.fn(async (action: Record<string, unknown>) => ({ ...action, point: { x: 60, y: 40 } })),
-    };
-    const bridge = await startBridge({ windows: [main], main, desktopDriver });
-    try {
-      const reply = await bridge.ask({
-        token: bridge.bridge.token,
-        channel: "computer:desktop-click",
-        payload: { token: "snap-1:0", button: "right", clickCount: 2 },
-      });
-      expect(reply).toMatchObject({ ok: true, result: { point: { x: 60, y: 40 } } });
-      expect(desktopDriver.act).toHaveBeenCalledWith({
-        kind: "click", replay: true, token: "snap-1:0", button: "right", clickCount: 2, modifiers: [],
-      });
-      expect(bridge.cursor.showAt).toHaveBeenCalledWith(60, 40);
-    } finally {
-      bridge.close();
-    }
-  });
-
-
-});
-
 
   it("host bridge channels and file name match the shared contract", () => {
-    const contract = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "contracts", "host-bridge.json"), "utf8"));
-    const invoke = require("./ipc-contract.cjs").IPC.invoke;
-    for (const [name, entry] of Object.entries(contract.channels) as Array<[string, { wire: string; ipc: string }]>) {
-      expect(invoke[entry.ipc], `${name}: IPC.${entry.ipc}`).toBe(entry.wire);
+    const shared = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "contracts", "host-bridge.json"), "utf8"));
+    for (const [name, entry] of Object.entries(shared.channels) as Array<[string, { wire: string; ipc: string }]>) {
+      expect(contract.IPC.invoke[entry.ipc], `${name}: IPC.${entry.ipc}`).toBe(entry.wire);
     }
-    expect(contract.file).toBe("host-bridge.json");
+    expect(Object.keys(shared.channels).sort()).toEqual(["act", "apps", "end", "observe"]);
+    expect(shared.file).toBe("host-bridge.json");
   });
+});

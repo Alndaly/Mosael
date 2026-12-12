@@ -347,10 +347,11 @@ async function verifyMosaelText(text, absent, mainWindow) {
 }
 
 /**
- * 拍下 Mosael 主窗口,回 `{width, height, image, elements}`(图片是原图,缩放由后端做;
- * elements 坐标随后端 scale 一起缩)。参数不对 / 没窗口 / 最小化 / 空图,都抛一句人话。
+ * 拍下 Mosael 主窗口,回 `{width, height, image, cssPerPixel, elements}`。图先归一到窗口 CSS 尺寸，长边超过
+ * `maxEdge` 再缩;`cssPerPixel` 是「图上一个像素 = 多少 CSS 像素」,elements 仍是 CSS 像素。
+ * 没窗口 / 最小化 / 空图，都抛一句人话。
  */
-async function captureMosaelWindow(mainWindow) {
+async function captureMosaelWindow(mainWindow, maxEdge = null) {
   const win = computerUseWindow(mainWindow);
   if (!win) {
     throw new Error("There is no Mosael window open to screenshot. Nothing was captured.");
@@ -373,11 +374,18 @@ async function captureMosaelWindow(mainWindow) {
   //: 归一化判断也住在 browser/driver/coords(Retina 上 capturePage 给物理像素,而 sendInputEvent 认 CSS)。
   const target = captureToCss(image.getSize(), content || null);
   if (target) shot = image.resize({ width: target.width, height: target.height, quality: "best" });
+  const css = shot.getSize();
+  let cssPerPixel = 1;
+  if (maxEdge && Math.max(css.width, css.height) > maxEdge) {
+    cssPerPixel = Math.max(css.width, css.height) / maxEdge;
+    shot = shot.resize({ width: Math.round(css.width / cssPerPixel), height: Math.round(css.height / cssPerPixel), quality: "best" });
+  }
   const { width, height } = shot.getSize();
   const elements = await domElements(win);
   return {
     width,
     height,
+    cssPerPixel,
     image: shot.toPNG().toString("base64"),
     ...(elements.length ? { elements } : {}),
   };
@@ -418,13 +426,9 @@ class OwnWindowDriver {
     this.domSnapshots = new Map();
   }
 
-  capabilities() {
-    return { tree: false, screenshots: true, input: true, platforms: ["mosael-window"] };
-  }
-
-  /** 观察:主窗口的一张图 + 可见元素清单;元素带一次性 token。 */
-  async observe() {
-    const captured = await captureMosaelWindow(this.getWindow());
+  /** 观察：主窗口的一张图 + 可见元素清单;元素带 token(`resolveElement` 按它找回同一个元素)。 */
+  async observe({ maxEdge = null } = {}) {
+    const captured = await captureMosaelWindow(this.getWindow(), maxEdge);
     const snapshotId = crypto.randomUUID();
     const elements = (captured.elements ?? []).map((row, index) => ({
       ...row,
@@ -443,8 +447,8 @@ class OwnWindowDriver {
     };
   }
 
-  /** 令牌 → 当前 DOM 里的同一个元素;重读并比对指纹,过期 / 变了就拒绝。 */
-  async resolveElement(token, consume = true) {
+  /** 令牌 → 当前 DOM 里的同一个元素;重读并比对指纹,过期 / 变了就拒绝。令牌在快照过期前可以反复用。 */
+  async resolveElement(token) {
     const match = /^([A-Za-z0-9-]{1,64}):(\d{1,8})$/.exec(String(token || ""));
     if (!match) throw new Error("The element token is invalid; take a new screenshot.");
     const snapshot = this.domSnapshots.get(match[1]);
@@ -463,7 +467,6 @@ class OwnWindowDriver {
       this.domSnapshots.delete(match[1]);
       throw new Error("That element changed or disappeared; take a new screenshot before acting.");
     }
-    if (consume) this.domSnapshots.delete(match[1]);
     return {
       x: Math.round(after.x + after.width / 2),
       y: Math.round(after.y + after.height / 2),
@@ -481,56 +484,33 @@ class OwnWindowDriver {
     return verifyMosaelText(text, absent, this.getWindow());
   }
 
-  /** 动作:点 / 输入 / 按键 / 滚动。`action.kind` 只认这四种;别的直接拒。 */
+  /**
+   * 动作：坐标是**窗口 CSS 像素**(帧像素怎么换成它，元素引用怎么解析，在 `computerSession.cjs`)。
+   * 落点在确认卡 / 急停条上的一律拒绝(`assertComputerTargetAllowed`)。
+   */
   async act(action) {
     const window = this.getWindow();
-    let run = action;
-    let tokenType = false;
-    if (run.fromToken || run.toToken) {
-      if (!run.fromToken || !run.toToken) {
-        throw new Error("fromToken and toToken must be provided together.");
-      }
-      const from = await this.resolveElement(run.fromToken, false);
-      const to = await this.resolveElement(run.toToken, false);
-      this.domSnapshots.delete(from.snapshotId);
-      this.domSnapshots.delete(to.snapshotId);
-      run = { ...run, fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, fromToken: undefined, toToken: undefined };
+    if (window && ["click", "type", "key", "drag", "hover"].includes(action.kind)) {
+      await assertComputerTargetAllowed(window.webContents, action);
     }
-    if (run.token) {
-      if (run.kind !== "click" && run.kind !== "type") {
-        throw new Error("Element tokens currently target clicks and text input; use coordinates for this action.");
-      }
-      const target = await this.resolveElement(run.token);
-      tokenType = run.kind === "type";
-      run = { ...run, x: target.x, y: target.y, token: undefined };
-    }
-    if (window && (run.kind === "click" || run.kind === "type" || run.kind === "key" || run.kind === "drag" || run.kind === "hover")) {
-      await assertComputerTargetAllowed(window.webContents, tokenType ? { ...run, kind: "click" } : run);
-    }
-    switch (run.kind) {
+    switch (action.kind) {
       case "hover":
       case "down":
       case "up":
-        return pointerMosaelWindow({ ...run, action: run.kind }, window, run.cursor ?? null);
+        return pointerMosaelWindow({ ...action, action: action.kind }, window, action.cursor ?? null);
       case "click":
-        return clickMosaelWindow(run, window, run.cursor ?? null);
+        return clickMosaelWindow(action, window, action.cursor ?? null);
       case "drag":
-        return dragMosaelWindow(run, window, run.cursor ?? null);
+        return dragMosaelWindow(action, window, action.cursor ?? null);
       case "type":
-        if (tokenType) clickMosaelWindow(run, window, run.cursor ?? null);
-        return typeIntoMosaelWindow(run, window, run.cursor ?? null);
+        return typeIntoMosaelWindow(action, window, action.cursor ?? null);
       case "key":
-        return pressMosaelWindow(run, window, run.cursor ?? null);
+        return pressMosaelWindow(action, window, action.cursor ?? null);
       case "scroll":
-        return scrollMosaelWindow(run, window, run.cursor ?? null);
+        return scrollMosaelWindow(action, window, action.cursor ?? null);
       default:
-        throw new Error(`Unknown computer-use action: ${run.kind}`);
+        throw new Error(`Unknown computer-use action: ${action.kind}`);
     }
-  }
-
-  /** L1 目前没有「按用户后置条件校验」的实现,明确不支持,不冒充已验证。 */
-  verify() {
-    return { ok: false, reason: "verify_not_supported", evidence: null };
   }
 }
 

@@ -91,7 +91,8 @@ def wait_for_idle_autopilot(timeout: float = 5.0) -> bool:
 def decide(db: Session, user: User, confirmation: ToolConfirmation) -> Decision:
     """这张卡该不该自动放行。**纯读**,不改任何东西。
 
-    顺序即优先级:每次都问 → 这一次不用问人 → 没有会话 → 不是开模式的那个人 → 工具白名单 → bypass → auto 分档。
+    顺序即优先级:每次都问 → 这一次不用问人 → 没有会话 → 此前的授权仍覆盖 → 不是开模式的那个人 → 工具白名单 → bypass
+    → auto 分档。
 
     「每次都问」排在最前、在 bypass 之前(工具自己声明,见 ConfirmableTool.always_asks):这类操作会长期改变
     智能体以后的做法(改技能,ADR 0043),任何一种口子 —— 会话白名单、模式、放行准则、判断者 —— 都不该替人点头。
@@ -101,7 +102,7 @@ def decide(db: Session, user: User, confirmation: ToolConfirmation) -> Decision:
     """
 
     spec = tool_spec(confirmation.tool)
-    if spec is not None and spec.always_asks:
+    if spec is not None and spec.asks_every_time(confirmation.payload or {}):
         return Decision(approve=False, detail={"reason": "always-asks"})
     if spec is not None and spec.needs_card is not None and not spec.needs_card(db, confirmation.payload or {}):
         return Decision(approve=True, mode="no-card", detail={"permission": confirmation.permission})
@@ -112,6 +113,11 @@ def decide(db: Session, user: User, confirmation: ToolConfirmation) -> Decision:
     session = db.get(AgentSession, confirmation.session_id)
     if session is None:
         return Decision(approve=False, detail={"reason": "session-gone"})
+    granted = spec.grant(db, confirmation, user.id) if spec is not None and spec.grant is not None else None
+    if granted is not None:
+        # 同一轮里他自己批过的一张卡上勾了「做完之前允许继续」(ADR 0123 P2)。授权是**那个人在那张卡上**给的,
+        # 所以排在模式之前、不看 mode_set_by;是不是同一个人、同一轮、同一件事,由工具的 grant 判。
+        return Decision(approve=True, mode="grant", detail={"permission": confirmation.permission, **granted})
     if session.mode_set_by != user.id:
         # 飞书群聊共用一个会话(external_key 一个 chat 一个),群里任何人发消息都跑在它上面。
         # 模式是**授权动作**,只对做出授权的那个人生效。
@@ -224,7 +230,7 @@ def set_session_allowances(db: Session, user: User, session: AgentSession, entri
         spec = tool_spec(tool)
         if spec is None:
             raise PermissionModeError("agentErr_sessionAllowUnknownTool", tool=tool)
-        if spec.always_asks:
+        if spec.always_asks is True:
             raise PermissionModeError("agentErr_sessionAllowAlwaysAsks", tool=tool)
         if tool not in merged or _within(merged[tool], permission):
             merged[tool] = permission

@@ -25,7 +25,7 @@ it("桌面动作的展开明细画出前后证据,并能清空本会话回放", 
     <QueryClientProvider client={client}>
       <ToolCalls tools={[{
         id: "t1",
-        name: "computer_desktop_click",
+        name: "computer_act",
         status: "done",
         args: { token: "snap:0" },
         result: {

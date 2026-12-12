@@ -24,7 +24,7 @@ assert.deepEqual(
   invokedTool("run_read_capability", { name: "browser_snapshot", arguments: { tab: 1 } }),
   { name: "browser_snapshot", args: { tab: 1 } },
 );
-assert.deepEqual(invokedTool("run_capability", { name: "computer_screenshot" }), { name: "computer_screenshot", args: {} },
+assert.deepEqual(invokedTool("run_capability", { name: "browser_screenshot" }), { name: "browser_screenshot", args: {} },
   "没给 arguments 时就是空参数 —— 执行时也是这么传的");
 
 // 不是转手的调用、转手失败的调用,原样显示。
