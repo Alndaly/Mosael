@@ -2,6 +2,7 @@ import React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { assetKeys, transcriptKeys } from "@/api/queryKeys";
+import { sequenceListKey, writeSequence } from "@/features/editor/sequenceCache";
 import { errorText } from "@/api/errorMessage";
 import {
   addTrack,
@@ -79,24 +80,21 @@ export function useSequenceMutations({
 }) {
   const t = useI18n();
   const qc = useQueryClient();
-  const refreshSequences = () => qc.invalidateQueries({ queryKey: ["sequences", projectId] });
+  //: 返回整条时间线的 mutation 走 writeSequence;拿不到整条(删除、只回 job)的走这里 ——
+  //: `sequences` 前缀同时盖住剪辑页的工程列表和画板的时间线格。
+  const refreshSequences = () => qc.invalidateQueries({ queryKey: ["sequences"] });
   // Drag ops return the updated sequence — write it straight into the cache (no refetch
   // round-trip) so the clip lands at its final spot in the SAME commit the draft clears.
   // Awaiting an invalidate/refetch here instead left a stale-data window: the clip flashed
   // back to its original slot/track ("闪烁 / 换轨失败") and added drop lag.
-  const applySequence = (updated: Sequence) =>
-    qc.setQueryData<Sequence[]>(["sequences", projectId], (old) =>
-      (old ?? []).map((item) => (item.id === updated.id ? updated : item)),
-    );
+  const applySequence = (updated: Sequence) => writeSequence(qc, updated);
   //: 一步编辑撞上 409(时间线在这期间被别人改过、和这一步对不上):服务端附上了最新的一版,直接换掉手里这份过时的。
   //: 提示那一句由发起的 mutation(或全局兜底)弹 —— 服务端那句话里说清了是谁改的。
   React.useEffect(
     () =>
       onSequenceConflict((latest) => {
         if (latest.project_id !== projectId) return;
-        qc.setQueryData<Sequence[]>(["sequences", projectId], (old) =>
-          (old ?? []).map((item) => (item.id === latest.id ? latest : item)),
-        );
+        writeSequence(qc, latest);
       }),
     [qc, projectId],
   );
@@ -105,7 +103,7 @@ export function useSequenceMutations({
   // 而不是按下按键那一刻闭包里的 sequence(那份可能已经过时了好几步)。
   const editScope = sequenceEditScope(sequence?.id);
   const latestSequence = (): Sequence | null =>
-    qc.getQueryData<Sequence[]>(["sequences", projectId])?.find((item) => item.id === sequence?.id) ?? sequence;
+    qc.getQueryData<Sequence[]>(sequenceListKey(projectId))?.find((item) => item.id === sequence?.id) ?? sequence;
   // 写回包、清掉不再存在的选中。删除类操作用它:回包里已经没有的片段不该还挂在选中里。
   const applyAndPruneSelection = (updated: Sequence) => {
     applySequence(updated);

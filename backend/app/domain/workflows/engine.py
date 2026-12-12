@@ -95,7 +95,8 @@ def start_workflow_job(
     if target_node is not None:
         target_sub = readiness._check_target_runnable(db, workflow, revision.graph, target_node, params, actor)
     else:
-        readiness.check_runnable(db, workflow, params, actor)
+        #: 检查这一版,不再读 current —— 检查与 pin 必须是同一份图。
+        readiness.check_revision(db, workflow, revision, params, actor)
     #: 这一次要花跑的人的连接(钥匙、额度),而被执行的某一版他没担保:不开跑、一分钱不花,失败现场带着要认可的
     #: 那一版(ADR 0047)。不放进 check_runnable:那是「图本身跑不跑得起来」,定时任务启用、到点触发前都问它,
     #: 不过就停用任务 —— 而这一条是「这一版等主人认可」,任务该照常到点、每次记一条带「认可这一版」的失败。
@@ -104,7 +105,7 @@ def start_workflow_job(
     #: 单跑一个节点:只有闭包内(连同体里)有会花钱的节点,这次运行才花跑的人的钱 —— 闭包外一个 LLM
     #: 不该让一次纯模板节点的单跑等认可。
     if target_node is None or target_sub is None or spending_nodes_in_graph(target_sub):
-        waiting = readiness.unvouched_spend(db, workflow, actor, above=above)
+        waiting = readiness.unvouched_spend(db, workflow, actor, above=above, revision=revision)
     else:
         waiting = None
     if waiting is not None:

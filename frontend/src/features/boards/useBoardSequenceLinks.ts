@@ -9,7 +9,7 @@ import type { ReactFlowInstance } from "@xyflow/react";
 import type { BoardCanvas, BoardItem } from "@/api/client";
 import { errorText } from "@/api/errorMessage";
 import { appendAssetToSequence } from "@/api/domains/editor";
-import { boardSequenceKey } from "@/features/boards/SequenceCell";
+import { writeSequence } from "@/features/editor/sequenceCache";
 import { noteSequenceEdit, type SequenceEditLink } from "@/features/boards/sequenceCursor";
 import { isMediaKind } from "@/features/boards/boardNodes";
 import type { BoardPickAsset } from "@/features/boards/boardCanvasModel";
@@ -27,7 +27,7 @@ export function useBoardSequenceLinks({
   const appendToSequence = React.useCallback(async (sequenceId: string, assetId: string, link?: SequenceEditLink) => {
     try {
       const next = await appendAssetToSequence(sequenceId, assetId);
-      queryClient.setQueryData(boardSequenceKey(sequenceId), next);
+      writeSequence(queryClient, next);
       noteSequenceEdit(sequenceId, next.revision, link);
     } catch (error) {
       toast.error(errorText(error));

@@ -8,7 +8,8 @@ import { useI18n } from "@/app/preferences";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { Truncate } from "@/components/ui/truncate";
 import { BAR_PICKER, BoardComposerShell } from "@/features/boards/BoardComposerShell";
-import { boardSequenceKey, sequenceSummary } from "@/features/boards/SequenceCell";
+import { sequenceSummary } from "@/features/boards/SequenceCell";
+import { sequenceCellKey } from "@/features/editor/sequenceCache";
 import { useSubmitting } from "@/features/boards/useSubmitting";
 import { NodeConfigForm, useNodeFieldOptions, type ConfigSpec } from "@/features/nodeForms/NodeConfigForm";
 import { cn } from "@/lib/utils";
@@ -49,7 +50,7 @@ export function SequenceExportComposer({
   const working = submitting || busy;
   const sequenceId = item.sequence_id ?? "";
   const sequence = useQuery({
-    queryKey: boardSequenceKey(sequenceId),
+    queryKey: sequenceCellKey(sequenceId),
     queryFn: () => getSequence(sequenceId),
     enabled: Boolean(sequenceId),
     retry: false,

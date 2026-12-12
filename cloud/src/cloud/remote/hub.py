@@ -152,11 +152,11 @@ class RelayHub:
         relay.joined.set_result(socket)
         return relay.finished
 
-    async def pipe(self, session: str, device: WebSocket, host: WebSocket, *, budget: int,
-                   on_bytes: Callable[[int], None]) -> int:
+    async def pipe(self, session: str, device: WebSocket, host: WebSocket, *,
+                   charge: Callable[[int], bool], on_bytes: Callable[[int], None]) -> int:
         """双向转发二进制帧,直到任一端断开或额度用完;另一端用同一个关闭码关掉。返回关闭码。
 
-        `budget`:这条中转最多还能搬多少字节(本月剩余额度)。`on_bytes` 每搬一帧报一次字节数(记账)。
+        `charge`:这一帧还搬不搬得动(共享的月额度)。`on_bytes` 每搬一帧报一次字节数(记账)。
         """
         relay = self._relays.get(session)
         moved = 0
@@ -172,7 +172,9 @@ class RelayHub:
                     continue  # 中转里只有二进制帧;文本帧不转发
                 moved += len(data)
                 on_bytes(len(data))
-                if moved > budget:
+                #: 超限的这一帧不转发,但按「试图搬这么多」记账 —— 否则额度很小的账号可以用
+                #: 一帧超限、永远不落账的方式反复重连。
+                if not charge(len(data)):
                     return CLOSE_QUOTA
                 try:
                     await target.send_bytes(data)

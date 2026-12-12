@@ -19,7 +19,7 @@ import type { BoardCanvas as Canvas, BoardItem } from "@/api/client";
 import { errorText } from "@/api/errorMessage";
 import { redoSequence, undoSequence } from "@/api/domains/editor";
 import { useI18n } from "@/app/preferences";
-import { boardSequenceKey } from "@/features/boards/SequenceCell";
+import { writeSequence } from "@/features/editor/sequenceCache";
 import {
   canvasOf,
   dropRun,
@@ -367,7 +367,7 @@ export function useBoardHistory({
     };
     void replay()
       .then((next) => {
-        queryClient.setQueryData(boardSequenceKey(step.sequence), next);
+        writeSequence(queryClient, next);
         commit(retagSequenceStep(historyRef.current, where, next.revision));
       })
       .catch((error: unknown) => {

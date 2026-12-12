@@ -23,7 +23,7 @@ from urllib.parse import unquote
 
 from app.core.config import settings
 from app.core.noise import MAX_MESSAGE, KeyPair, NoiseError, Responder, Transport, pairing_code
-from app.core.security import mint_remote_session, revoke_session
+from app.core.security import find_session, mint_remote_session, renew_if_stale, revoke_session
 from app.core.unit_of_work import unit_of_work
 from app.domain.remote_access import host
 from app.domain.remote_access.frames import MAX_PAYLOAD, Frame, FrameError, FrameType, json_frame
@@ -36,6 +36,10 @@ CLOSE_DENIED = 4403
 CLOSE_TIMEOUT = 4408
 CLOSE_PROTOCOL = 4400
 CLOSE_REVOKED = 4410
+
+#: 通道开着的时候多久续一次远程会话。会话 TTL 是 30 分钟、续期阈值是 15 分钟;10 分钟一拍
+#: 足够在阈值内醒来,又不会每小时写几十次库。
+REMOTE_SESSION_RENEW_SECONDS = 10 * 60
 
 #: 一条 WebSocket 消息的上限(中转、局域网口):一条 Noise 消息再留一点余量。**不开 permessage-deflate**(`compression=None`):
 #: 密文是随机字节,压不动,压缩反而让满帧变大、越过上限被对面以 1009 关掉(实测:65535 字节的帧压成 65698)。
@@ -150,9 +154,15 @@ class Channel:
         except PipeClosed:
             return
         token = await asyncio.to_thread(_open_session, knock.user_id, device_id)
+        #: 通道开着但半小时没有一次 /api 请求,不等于人走了:续着会话,别让下一次请求撞 401
+        #: (iOS 把 401 当成「电脑不认这部手机了」,会清掉设备 key 重新配对)。
+        keeper = asyncio.create_task(_keep_session(token))
         try:
             await _Mux(self._app, pipe, transport, token).run()
         finally:
+            keeper.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await keeper
             await asyncio.to_thread(_close_session, token)
 
 
@@ -181,6 +191,23 @@ def _open_session(user_id: str, device_id: str) -> str:
 def _close_session(token: str) -> None:
     with unit_of_work() as db:
         revoke_session(db, token)
+
+
+def _renew_session(token: str) -> bool:
+    """把这条通道的远程会话往后续一次。会话已经被撤 / 过期删掉了就交回 False。"""
+    with unit_of_work() as db:
+        session = find_session(db, token)
+        if session is None:
+            return False
+        renew_if_stale(db, session)
+        return True
+
+
+async def _keep_session(token: str) -> None:
+    while True:
+        await asyncio.sleep(REMOTE_SESSION_RENEW_SECONDS)
+        if not await asyncio.to_thread(_renew_session, token):
+            return
 
 
 class Channels:

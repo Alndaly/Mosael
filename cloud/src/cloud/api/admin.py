@@ -41,12 +41,19 @@ from cloud.api.admin_schemas import (
     BroadcastIn,
     SmsTemplateIn,
 )
-from cloud.api.deps import CurrentAdmin, CurrentConfig, DbSession
+from cloud.api.deps import CurrentAdmin, CurrentConfig, DbSession, Hub
 from cloud.domain import audit
 from cloud.errors import CloudError
-from cloud.models import now
+from cloud.models import CloudDeviceToken, now
 
 router = APIRouter(tags=["admin"])
+
+
+def _device_token_ids(db: DbSession, user_id: str) -> list[str]:
+    """删令牌之前先记下来 —— 删完再查就查不到了,而已经连着的通道要按 id 断。"""
+    from sqlalchemy import select
+
+    return list(db.scalars(select(CloudDeviceToken.id).where(CloudDeviceToken.user_id == user_id)))
 
 
 @router.get("/admin/me")
@@ -114,11 +121,14 @@ def admin_user_groups(user_id: str, body: UserGroupsIn, actor: CurrentAdmin, db:
 
 
 @router.post("/admin/users/{user_id}/ban")
-def admin_ban_user(user_id: str, body: BanIn, actor: CurrentAdmin, db: DbSession) -> dict[str, object]:
+async def admin_ban_user(user_id: str, body: BanIn, actor: CurrentAdmin, db: DbSession, hub: Hub) -> dict[str, object]:
+    revoked = _device_token_ids(db, user_id)
     user = admin_console.set_ban(db, user_id, banned=True, reason=body.reason, acting_user_id=actor.id)
     audit.record(db, actor=actor, action="user.ban", target_type="user", target_id=user_id,
                  detail={"reason": body.reason})
     db.commit()
+    for token_id in revoked:
+        await hub.close_token(token_id)
     return {"user": user}
 
 
@@ -131,7 +141,7 @@ def admin_unban_user(user_id: str, actor: CurrentAdmin, db: DbSession) -> dict[s
 
 
 @router.delete("/admin/users/{user_id}", status_code=204)
-def admin_delete_user(user_id: str, request: Request, actor: CurrentAdmin, db: DbSession) -> Response:
+async def admin_delete_user(user_id: str, request: Request, actor: CurrentAdmin, db: DbSession, hub: Hub) -> Response:
     from sqlalchemy import select
 
     from cloud.models import CloudMediaArtifact, CloudMediaUpload
@@ -139,9 +149,12 @@ def admin_delete_user(user_id: str, request: Request, actor: CurrentAdmin, db: D
     keys = list(db.scalars(select(CloudMediaArtifact.storage_key).where(CloudMediaArtifact.user_id == user_id))) + list(
         db.scalars(select(CloudMediaUpload.storage_key).where(CloudMediaUpload.user_id == user_id))
     )
+    revoked = _device_token_ids(db, user_id)
     admin_console.delete_user(db, user_id, acting_user_id=actor.id)
     audit.record(db, actor=actor, action="user.delete", target_type="user", target_id=user_id)
     db.commit()
+    for token_id in revoked:
+        await hub.close_token(token_id)
     for key in keys:
         try:
             request.app.state.artifact_storage.delete(key)
@@ -190,10 +203,13 @@ def admin_adjust_user_credits(
 
 
 @router.post("/admin/users/{user_id}/reset-password")
-def admin_reset_user_password(user_id: str, actor: CurrentAdmin, db: DbSession) -> dict[str, object]:
+async def admin_reset_user_password(user_id: str, actor: CurrentAdmin, db: DbSession, hub: Hub) -> dict[str, object]:
+    revoked = _device_token_ids(db, user_id)
     temporary = admin_console.reset_password(db, user_id, acting_user_id=actor.id)
     audit.record(db, actor=actor, action="user.password_reset", target_type="user", target_id=user_id)
     db.commit()
+    for token_id in revoked:
+        await hub.close_token(token_id)
     return {"temporary_password": temporary}
 
 
@@ -206,19 +222,25 @@ def admin_revoke_user_sessions(user_id: str, actor: CurrentAdmin, db: DbSession)
 
 
 @router.delete("/admin/users/{user_id}/devices", status_code=204)
-def admin_revoke_user_devices(user_id: str, actor: CurrentAdmin, db: DbSession) -> Response:
+async def admin_revoke_user_devices(user_id: str, actor: CurrentAdmin, db: DbSession, hub: Hub) -> Response:
+    revoked = _device_token_ids(db, user_id)
     admin_console.revoke_devices(db, user_id)
     audit.record(db, actor=actor, action="user.devices_revoke", target_type="user", target_id=user_id)
     db.commit()
+    for token_id in revoked:
+        await hub.close_token(token_id)
     return Response(status_code=204)
 
 
 @router.delete("/admin/users/{user_id}/devices/{device_id}", status_code=204)
-def admin_revoke_user_device(user_id: str, device_id: str, actor: CurrentAdmin, db: DbSession) -> Response:
+async def admin_revoke_user_device(
+    user_id: str, device_id: str, actor: CurrentAdmin, db: DbSession, hub: Hub
+) -> Response:
     admin_console.revoke_device(db, user_id, device_id)
     audit.record(db, actor=actor, action="user.device_revoke", target_type="user", target_id=user_id,
                  detail={"device_id": device_id})
     db.commit()
+    await hub.close_token(device_id)
     return Response(status_code=204)
 
 

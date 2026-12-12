@@ -37,7 +37,12 @@ from app.domain.workflows.templates.catalog import requirement_problem
 _MAX_CALL_DEPTH = 8
 
 def unvouched_spend(
-    db: Session, workflow: Workflow, actor: str | None, *, above: Authority | None = None
+    db: Session,
+    workflow: Workflow,
+    actor: str | None,
+    *,
+    above: Authority | None = None,
+    revision: WorkflowRevision | None = None,
 ) -> Voucher | None:
     """这一次运行要不要花跑的人(`actor`)的连接,而被执行的某一版他没担保:要的话交回第一版等他认可的,不要就 None。
 
@@ -51,10 +56,11 @@ def unvouched_spend(
     """
     if not actor:
         return None
-    try:
-        revision = current_workflow_revision(db, workflow)
-    except WorkflowRevisionError as exc:
-        raise WorkflowDomainError.from_error(exc) from exc
+    if revision is None:
+        try:
+            revision = current_workflow_revision(db, workflow)
+        except WorkflowRevisionError as exc:
+            raise WorkflowDomainError.from_error(exc) from exc
     needed = _spend_vouchers(db, revision, workflow.workspace_id, seen=frozenset({workflow.id}))
     if not needed:
         return None
@@ -119,6 +125,23 @@ def check_runnable(
     if workspace_id is None:
         raise ValueError("check_runnable(graph) needs workspace_id")
     _check_graph_runnable(db, target, workspace_id, params, actor, seen=frozenset())
+
+
+def check_revision(
+    db: Session,
+    workflow: Workflow,
+    revision: WorkflowRevision,
+    params: dict[str, Any] | None,
+    actor: str | None,
+) -> None:
+    """开跑前检查**已经钉住的那一版**,不再回头读 current。
+
+    `start_workflow_job` 先取 revision、再检查;检查若重新读 current,两步之间有人保存一次,
+    就会「检查的是 A、跑的是 B」。这里接住那一版,和最终写进 job payload 的是同一份图。
+    """
+    _check_graph_runnable(
+        db, revision.graph, workflow.workspace_id, params, actor, seen=frozenset({workflow.id}),
+    )
 
 
 def node_in_nested_body(graph: dict[str, Any], node_id: str) -> bool:

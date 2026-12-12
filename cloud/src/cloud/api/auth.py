@@ -13,7 +13,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from cloud.api.deps import CurrentConfig, CurrentUser, DbSession
+from cloud.api.deps import CurrentConfig, CurrentUser, DbSession, Hub
 from cloud.config import API_PREFIX, CloudConfig
 from cloud.domain import mfa as mfa_domain
 from cloud.domain.identity import account_user, give_default_identity
@@ -318,8 +318,8 @@ def login_with_sms(
 
 
 @router.post("/me/password")
-def change_password(
-    body: PasswordChangeIn, request: Request, user: CurrentUser, db: DbSession, config: CurrentConfig
+async def change_password(
+    body: PasswordChangeIn, request: Request, user: CurrentUser, db: DbSession, config: CurrentConfig, hub: Hub
 ) -> dict[str, object]:
     """设置或修改 MosaelCloud 密码。
 
@@ -344,12 +344,16 @@ def change_password(
     #: 改密必须让其他会话重新认证；设备令牌是长期凭据，一并吊销（当前浏览器会话保留）。
     raw = request.cookies.get(config.cookie_name, "")
     current_hash = token_digest(raw) if raw else ""
+    revoked_devices = list(db.scalars(select(CloudDeviceToken.id).where(CloudDeviceToken.user_id == user.id)))
     db.query(CloudSession).filter(
         CloudSession.user_id == user.id,
         CloudSession.token_hash != current_hash,
     ).delete(synchronize_session=False)
     db.query(CloudDeviceToken).filter(CloudDeviceToken.user_id == user.id).delete(synchronize_session=False)
     db.commit()
+    #: 删行不等于断线:已经握过手的控制 / 中转 Socket 还活着。和吊销单枚令牌同一条处理。
+    for token_id in revoked_devices:
+        await hub.close_token(token_id)
     return {"user": account_user(user)}
 
 

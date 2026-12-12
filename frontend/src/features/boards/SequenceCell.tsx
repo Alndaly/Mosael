@@ -26,15 +26,12 @@ import { Truncate } from "@/components/ui/truncate";
 import { cn } from "@/lib/utils";
 import { isImeKeystroke } from "@/lib/shortcuts";
 import { noteSequenceEdit, readSequenceCursor, SequenceAddContext, updateSequenceCursor, useSequenceCursor } from "@/features/boards/sequenceCursor";
+import { sequenceCellKey, writeSequence } from "@/features/editor/sequenceCache";
 import { sequenceEditScope } from "@/features/editor/sequenceEditScope";
 import { useDndAccessibility } from "@/components/app/dndAccessibility";
 
 /** 贴着格子外壳内沿上半的圆角(和 boardNodes 的 CELL_INNER_TOP_RADIUS 同一个值:外壳 rounded-xl 减 1px 边框)。 */
 const CELL_INNER_TOP_RADIUS = "rounded-t-[calc(var(--radius-xl)-1px)]";
-
-/** 时间线格读的那条时间线。连线加片段、剪刀、删除都拿回整条时间线,写回这一份缓存。挂在 `sequences` 底下:
- *  智能体改了时间线(edit_timeline、edit_board 连线接片段),确认卡执行后刷新 `sequences` 时这一份跟着重取。 */
-export const boardSequenceKey = (sequenceId: string) => ["sequences", "board-cell", sequenceId] as const;
 
 /** 缩略图条上一秒多宽(像素)。每段至少 44 像素,短镜头也点得中。 */
 const PIXELS_PER_SECOND = 22;
@@ -125,7 +122,7 @@ export function stripLayout(clips: Clip[], available?: number) {
 export function SequenceCell({ sequenceId }: { sequenceId: string }) {
   const t = useI18n();
   const qc = useQueryClient();
-  const sequence = useQuery({ queryKey: boardSequenceKey(sequenceId), queryFn: () => getSequence(sequenceId), retry: false });
+  const sequence = useQuery({ queryKey: sequenceCellKey(sequenceId), queryFn: () => getSequence(sequenceId), retry: false });
   const { video, audio } = React.useMemo(() => mainTracks(sequence.data), [sequence.data]);
   const stripRef = React.useRef<HTMLDivElement | null>(null);
   //: 条的宽度(条自己的像素,不受画布缩放影响):格子缩放时段跟着压窄,不藏到右边去。
@@ -192,13 +189,13 @@ export function SequenceCell({ sequenceId }: { sequenceId: string }) {
     }
   }, [shown?.id, heard?.id, playing, coarse]);
 
-  const settle = (next: Sequence) => qc.setQueryData(boardSequenceKey(sequenceId), next);
+  const settle = (next: Sequence) => writeSequence(qc, next);
   const fail = (error: unknown) => toast.error(errorText(error));
   //: 格子里的一步撞上 409(这条时间线在剪辑页、智能体或别人那里改过,和这一步对不上):换成服务端附上的最新一版。
   React.useEffect(
     () =>
       onSequenceConflict((latest) => {
-        if (latest.id === sequenceId) qc.setQueryData(boardSequenceKey(sequenceId), latest);
+        if (latest.id === sequenceId) writeSequence(qc, latest);
       }),
     [qc, sequenceId],
   );
@@ -476,14 +473,14 @@ function SortableTile({ clip, width, zoom, picked, onPick }: {
  */
 export function useSequenceActions(sequenceId: string) {
   const qc = useQueryClient();
-  const sequence = useQuery({ queryKey: boardSequenceKey(sequenceId), queryFn: () => getSequence(sequenceId), retry: false });
+  const sequence = useQuery({ queryKey: sequenceCellKey(sequenceId), queryFn: () => getSequence(sequenceId), retry: false });
   const { time, picked } = useSequenceCursor(sequenceId);
   const { video } = mainTracks(sequence.data);
   const shown = clipAt(video, time);
   //: 剪刀切的是播放头所在的那一段;播放头落在段的边上时没什么可切。
   const cuttable = shown && time - shown.timeline_start > 0.05 && end(shown) - time > 0.05 ? shown : undefined;
   const pickedClip = video.find((clip) => clip.id === picked);
-  const settle = (next: Sequence) => qc.setQueryData(boardSequenceKey(sequenceId), next);
+  const settle = (next: Sequence) => writeSequence(qc, next);
   const fail = (error: unknown) => toast.error(errorText(error));
   const cut = useMutation({
     scope: sequenceEditScope(sequenceId),

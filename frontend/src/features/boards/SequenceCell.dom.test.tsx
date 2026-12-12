@@ -20,7 +20,8 @@ vi.mock("@/api/domains/assets", () => ({ assetFileUrl: (id: string) => `/file/${
 vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key }));
 
 import { ApiError } from "@/api/transport";
-import { boardSequenceKey, SequenceCell, SequenceToolbarActions, reorderedClips, sequenceSummary, stripLayout } from "./SequenceCell";
+import { sequenceCellKey } from "@/features/editor/sequenceCache";
+import { SequenceCell, SequenceToolbarActions, reorderedClips, sequenceSummary, stripLayout } from "./SequenceCell";
 import { onSequenceEdit, SequenceAddContext, updateSequenceCursor } from "./sequenceCursor";
 
 const clip = (id: string, start: number, length: number, extra: Record<string, unknown> = {}) => ({
@@ -217,6 +218,6 @@ describe("时间线格", () => {
   });
 
   it("缓存挂在 sequences 底下:智能体改了时间线,确认卡执行后刷新 sequences 时它跟着重取", () => {
-    expect(boardSequenceKey("seq")[0]).toBe("sequences");
+    expect(sequenceCellKey("seq")[0]).toBe("sequences");
   });
 });

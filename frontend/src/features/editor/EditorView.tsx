@@ -25,6 +25,7 @@ import {
 } from "@/api/client";
 import { errorText } from "@/api/errorMessage";
 import { useSequenceAssets } from "@/lib/assetQueries";
+import { sequenceListKey } from "@/features/editor/sequenceCache";
 import { IconButton } from "@/components/ui/icon-button";
 import { formatCombo } from "@/lib/shortcuts";
 import { useI18n } from "@/app/preferences";
@@ -129,7 +130,7 @@ function Editor({ workspace, project }: { workspace: Workspace; project: Project
 
 
   const sequences = useQuery({
-    queryKey: ["sequences", project.id],
+    queryKey: sequenceListKey(project.id),
     queryFn: () => api<Sequence[]>(`/api/projects/${project.id}/sequences`),
   });
   //: 链接里点名的那条时间线(画板上时间线格的「在剪辑里打开」,ADR 0030:一张画板的几格时间线在同一个项目里)。

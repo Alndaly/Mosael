@@ -20,11 +20,15 @@ from cloud.gateway.deps import CurrentDevice
 from cloud.errors import CloudError
 from cloud.models import CloudDeviceToken, CloudUser
 from cloud.remote.hub import CLOSE_NOT_FOUND, CLOSE_QUOTA, CLOSE_TIMEOUT, CLOSE_UNAUTHORIZED, PunchTimedOut, RelayHub
+from cloud.remote.quota import RelayQuota
 from cloud.remote.push import PushRelay
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/remote", tags=["remote"])
+
+#: Cloud 单进程;中转额度按账号在这一个进程里共享,避免两条并发连接各拿「剩余全额」。
+relay_quota = RelayQuota()
 
 
 def _hub(socket: WebSocket) -> RelayHub:
@@ -209,29 +213,40 @@ async def device_relay(socket: WebSocket, host_id: str) -> None:
     if allowance.remaining <= 0:
         await socket.close(CLOSE_QUOTA)
         return
-    await socket.accept()
+    lease = relay_quota.begin(user.id, allowance)
+    if lease is None:
+        await socket.close(CLOSE_QUOTA)
+        return
     hub = _hub(socket)
-    with hub.track(token.id, socket):
-        session = await hub.invite(host_id, {"id": token.id, "name": token.name})
-        if session is None:
-            await socket.close(CLOSE_NOT_FOUND)
-            return
-        host_socket = await hub.wait_for_host(session)
-        if host_socket is None:
-            await socket.close(CLOSE_TIMEOUT)
-            return
-        await socket.send_json({"type": "ready"})
-        moved = 0
+    moved = 0
 
-        def count(size: int) -> None:
-            nonlocal moved
-            moved += size
+    def count(size: int) -> None:
+        nonlocal moved
+        moved += size
 
+    try:
+        await socket.accept()
+        with hub.track(token.id, socket):
+            session = await hub.invite(host_id, {"id": token.id, "name": token.name})
+            if session is None:
+                await socket.close(CLOSE_NOT_FOUND)
+                return
+            host_socket = await hub.wait_for_host(session)
+            if host_socket is None:
+                await socket.close(CLOSE_TIMEOUT)
+                return
+            await socket.send_json({"type": "ready"})
+            await hub.pipe(
+                session, socket, host_socket,
+                charge=lambda size: relay_quota.charge(user.id, size),
+                on_bytes=count,
+            )
+    finally:
         try:
-            await hub.pipe(session, socket, host_socket, budget=allowance.remaining, on_bytes=count)
-        finally:
             with socket.app.state.db.session() as db:
                 remote_hosts.add_usage(db, user.id, moved)
+        finally:
+            relay_quota.finish(lease)
 
 
 @router.websocket("/relay/sessions/{session}")

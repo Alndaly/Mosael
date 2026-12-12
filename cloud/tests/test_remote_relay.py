@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from conftest import api, build_app, rows, signed_in
+from conftest import PASSWORD, api, build_app, login, rows, signed_in
 
 HOST_KEY = base64.urlsafe_b64encode(os.urandom(32)).rstrip(b"=").decode()
 
@@ -142,3 +142,17 @@ def test_吊销主机的设备令牌_主机跟着从账号下消失(client, pair
     assert client.delete(api("/device-tokens/current"), headers=_bearer(mac)).status_code == 204
     assert client.get(api("/remote/hosts"), headers=_bearer(phone)).json()["hosts"] == []
     assert rows(db_path, "SELECT COUNT(*) FROM cloud_remote_hosts") == [(0,)]
+
+
+def test_改密码会断开已经连着的控制通道(client, pair):
+    """删令牌行不等于断线:已经握过手的连接要当场关掉。"""
+    mac, _phone, _host = pair
+    login(client)  # pair 建完主机后清掉了 cookie;改密码要浏览器会话
+    with client.websocket_connect(api("/remote/host/control"), headers=_bearer(mac)) as control:
+        response = client.post(
+            api("/me/password"),
+            json={"current_password": PASSWORD, "new_password": "New-Password-1"},
+        )
+        assert response.status_code == 200, response.text
+        with pytest.raises(WebSocketDisconnect):
+            control.receive_json()

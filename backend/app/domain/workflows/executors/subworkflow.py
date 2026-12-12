@@ -23,6 +23,15 @@ from app.domain.workflows.executors.common import run_body, wait_for_job
 MAX_NEST_DEPTH = 8
 
 
+def call_workflow_hold_key(target_id: str, inputs: dict[str, Any]) -> dict[str, Any]:
+    """续跑时认哪张子单:目标工作流 + 入参。
+
+    只按入参认会把「改成调用另一张工作流」认成同一张单 —— 上回那张子运行的产出会被当成新目标的
+    产出。目标 id 必须一起进键。
+    """
+    return {"workflow_id": target_id, "inputs": inputs}
+
+
 @register("output")
 def output(db: Session, scope: RunScope, config: dict[str, Any]) -> dict[str, Any]:
     """声明工作流输出:config['values'] 里的引用已被引擎插值,原样作为具名输出返回。"""
@@ -85,13 +94,14 @@ def call_workflow(db: Session, scope: RunScope, config: dict[str, Any]) -> dict[
 
     inputs = config.get("inputs")
     params = dict(inputs) if isinstance(inputs, dict) else {}
+    what = call_workflow_hold_key(target_id, params)
     # start_workflow_job 建的子 job 经 create_job 读 contextvar,parent = 当前工作流 job → 自动收纳。
     try:
         #: 从失败处继续:上回调起的那条子运行接着跑,它跑完的节点不再跑一遍(见 run_steps)。
-        called = run_steps.held_job(db, params)
+        called = run_steps.held_job(db, what)
         if called is None:
             child = graph_runner.start_workflow_job(db, target, created_by=current_actor(db), params=params)
-            run_steps.hold(db, params, child.id)
+            run_steps.hold(db, what, child.id)
         elif called.status in ("failed", CANCELLED):
             child = graph_runner.continue_called_run(db, target, called)
         else:

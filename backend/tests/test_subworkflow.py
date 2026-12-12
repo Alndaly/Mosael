@@ -210,3 +210,12 @@ def test_subgraph_nests_arbitrarily() -> None:
     status, result, err, _ = _run(wf_id)
     assert status == "succeeded", err
     assert result["output"] == {"final": "深 世界"}
+
+
+def test_call_workflow_hold_key_includes_the_target() -> None:
+    """续跑时改成调用另一张工作流,不能被认成上回那张单。"""
+    from app.domain.workflows.executors.subworkflow import call_workflow_hold_key
+
+    assert call_workflow_hold_key("a", {"x": 1}) == call_workflow_hold_key("a", {"x": 1})
+    assert call_workflow_hold_key("a", {"x": 1}) != call_workflow_hold_key("b", {"x": 1})
+    assert call_workflow_hold_key("a", {"x": 1}) != call_workflow_hold_key("a", {"x": 2})
