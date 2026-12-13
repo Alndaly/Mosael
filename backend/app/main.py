@@ -13,6 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from fastapi import Depends
+from starlette.routing import Route
 
 #: 导入即把全部智能体工具登记进 domain/agent/tools/catalog(领域里读工具清单的人只认那里)。
 import app.agent_tools  # noqa: F401
@@ -64,6 +65,7 @@ from app.api.routes.collaboration import router as collaboration_router
 from app.api.routes.cloud import router as cloud_router
 from app.api.routes.remote_access import router as remote_access_router
 from app.api.routes.agent_apps import router as agent_apps_router
+from app.mcp.transport_http import MCP_PATH, McpEndpoint
 from app.api.routes.job_worker import router as job_worker_router
 from app.api.routes.browser_worker import router as browser_worker_router
 from app.api.routes.publish_worker import router as publish_worker_router
@@ -171,6 +173,8 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     logger.info("Mosael backend ready")
     yield
     logger.info("Mosael backend shutting down")
+    # 还开着的 MCP 会话先收掉:它们的任务组挂在这个事件循环上。
+    await _app.state.mcp.aclose()
     catalog_watch.stop_watching()
     await remote_access.stop()
     # Mosael 起的本机服务不留在后台(ADR 0041 拍板 4):最先停 —— 先请它自己退、10 秒后强杀,几个一起停。
@@ -627,6 +631,9 @@ def create_app() -> FastAPI:
     app.include_router(cloud_router, prefix="/api", dependencies=protected)
     app.include_router(remote_access_router, prefix="/api", dependencies=protected)
     app.include_router(agent_apps_router, prefix="/api", dependencies=protected)
+    # MCP 服务端(ADR 0125 决定 4):外部宿主经 MCP 调 Mosael。不挂登录依赖 —— 它只认外部应用的令牌,自己认(见 app/mcp/auth)。
+    app.state.mcp = McpEndpoint()
+    app.router.routes.append(Route(MCP_PATH, endpoint=app.state.mcp))
     return app
 
 

@@ -15,7 +15,7 @@ ADR 0125 起初写的是「档位 ≤ 上限」。五档里前三档(改内容 /
 
 ## 「最近在用」不另存
 
-凭据行上已经有 `last_seen_at`,由鉴权收口点按分钟记(api/deps/auth._record_client)。一个应用只有一行凭据,
+凭据行上已经有 `last_seen_at`,由鉴权收口点按分钟记(api/deps/auth.record_client)。一个应用只有一行凭据,
 在这里再记一份就是同一个事实的两份记录。凭据九十天没人用自己过期之后,列表里这个应用显示「已过期」,删了重建。
 """
 
@@ -50,6 +50,16 @@ class AppWithCredential:
     app: AgentApp
     #: 它的凭据行;None = 九十天没人用、已经过期清掉了。
     credential: AuthSession | None
+
+
+def live_app(db: Session, credential: AuthSession) -> AgentApp | None:
+    """这份凭据代表的那个应用 —— 吊销了(或凭据根本不是应用的)就是 None。
+
+    两个鉴权入口都按它认:HTTP 的收口点(api/deps/auth)和 MCP 服务端(app/mcp/auth)。吊销时凭据行一起删了,
+    走到「行还在、应用已吊销」只可能是同一瞬间的竞态,答案也一样:不认。
+    """
+    app = db.get(AgentApp, credential.app_id) if credential.kind == "app" and credential.app_id else None
+    return app if app is not None and app.revoked_at is None else None
 
 
 def create(

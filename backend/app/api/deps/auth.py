@@ -17,7 +17,8 @@ from app.core.credential_scope import confine_to_workspace
 from app.core.db import session_scope
 from app.core.i18n import tr
 from app.core.security import find_session, renew_if_stale, service_request_allowed
-from app.db.models import AgentApp, AuthSession, User, now
+from app.db.models import AuthSession, User, now
+from app.domain.agent_apps import live_app
 
 #: 客户端自报身份的请求头,语法是 `<界面>/<版本>`(例如 `app/1.4.3`、`browser-extension/0.1.0`)。
 CLIENT_VERSION_HEADER = "X-Mosael-Client"
@@ -89,7 +90,7 @@ def get_current_user(
     if user is None:
         raise HTTPException(status_code=401, detail="Invalid or expired session")
     renew_if_stale(db, session)
-    _record_client(db, session, request)
+    record_client(db, session, request)
     #: 凭据是哪一种,给只认「坐在电脑前」的路由看(见 require_local_login)。
     request.state.session_kind = session.kind
     return user
@@ -98,9 +99,8 @@ def get_current_user(
 def _admit_app(db: Session, session: AuthSession, request: Request) -> AppGrant:
     """外部应用(ADR 0125 决定 1)的两道闸:这条路由在它的作用域里(core/app_scopes),它只碰建它时选的那个工作区
     (core/credential_scope —— 工作区闸在 domain/permissions 里只此一处,限定一次,处处生效)。"""
-    app = db.get(AgentApp, session.app_id) if session.app_id else None
-    if app is None or app.revoked_at is not None:
-        # 吊销时凭据行一起删了,走到这里只可能是同一瞬间的竞态。
+    app = live_app(db, session)
+    if app is None:
         raise HTTPException(status_code=401, detail=tr("routeErr_appRevoked"))
     if not app_request_allowed(app.scopes, request.method, request.url.path):
         raise HTTPException(status_code=403, detail=tr("routeErr_appNotAllowed"))
@@ -113,8 +113,10 @@ def calling_app(request: Request) -> AppGrant | None:
     return getattr(request.state, "agent_app", None)
 
 
-def _record_client(db: Session, session: AuthSession, request: Request) -> None:
+def record_client(db: Session, session: AuthSession, request: Request) -> None:
     """记下"这个人现在跑的是哪一版、最近一次是什么时候"。
+
+    MCP 服务端(app/mcp/auth)也调它:同一份凭据,「上次使用」只有一处记。
 
     放在这里是因为它是**唯一**的登录身份收口点:每一个带凭据的请求都经过它,所以不需要在
     任何路由上再挂一次,也就不会有"这条路由忘了记"。

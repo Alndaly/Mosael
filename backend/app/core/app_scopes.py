@@ -69,6 +69,7 @@ def app_request_allowed(scopes: list[str], method: str, path: str) -> bool:
 
 class _AppRow(Protocol):
     id: str
+    name: str
     workspace_id: str
     scopes: list[str]
     approves: list[str]
@@ -83,13 +84,18 @@ class AppGrant:
     """
 
     id: str
+    #: 用户起的名字(「Claude Code」)。它开出来的卡上「谁请求的」写这个。
+    name: str
     workspace_id: str
     scopes: frozenset[str]
     approves: frozenset[str]
 
     @classmethod
     def of(cls, app: _AppRow) -> AppGrant:
-        return cls(id=app.id, workspace_id=app.workspace_id, scopes=frozenset(app.scopes), approves=frozenset(app.approves))
+        return cls(
+            id=app.id, name=app.name, workspace_id=app.workspace_id,
+            scopes=frozenset(app.scopes), approves=frozenset(app.approves),
+        )
 
     def may(self, scope: AppScope) -> bool:
         return scope in self.scopes

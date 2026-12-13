@@ -218,7 +218,7 @@ def test_看图工具返回的是图片块_通道上拆成文字和图片() -> N
     from app.agent_tools.registry import ImageContent, TextContent
 
     from app.agent_tools import registry
-    from app.api.routes.agent_tools import _as_payload
+    from app.agent_tools.invocation import _as_payload
 
     blocks = registry.with_images({"revision": 2, "images": [{"view": "top", "mime_type": "image/jpeg", "data": "QQ=="}]})
     assert isinstance(blocks[0], TextContent) and isinstance(blocks[1], ImageContent)

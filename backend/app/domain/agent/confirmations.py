@@ -213,12 +213,9 @@ def approve_via_host(
     过不了的卡原样留着等人在 Mosael 里点,应用拿到 403 和一句说清去哪点的话。
     留痕:`decision_mode = "host"`,`decided_by` 是应用的主人,`decided_via` 是哪个应用。
     """
-    _ensure_host_may_decide(app)
-    if not app.approves_tier(confirmation.permission):
-        raise PermissionDenied("confirmErr_hostTier")
-    spec = tool_spec(confirmation.tool)
-    if spec is not None and spec.asks_every_time(confirmation.payload):
-        raise PermissionDenied("confirmErr_hostAlwaysAsks")
+    refusal = host_refusal(app, confirmation)
+    if refusal is not None:
+        raise PermissionDenied(refusal)
     confirmation.decision_mode = "host"
     confirmation.decided_via = app.id
     return authorize_and_approve(db, user, confirmation, choices)
@@ -230,6 +227,19 @@ def reject_via_host(db: Session, user: User, app: AppGrant, confirmation: ToolCo
     confirmation.decision_mode = "host"
     confirmation.decided_via = app.id
     return authorize_and_reject(db, user, confirmation)
+
+
+def host_refusal(app: AppGrant, confirmation: ToolConfirmation) -> str | None:
+    """这个应用**不能**替人批这张卡的理由(文案 key);能批回 None。三道闸只写在这里 ——
+    `approve_via_host` 据它拒,MCP 服务端据它决定要不要去问宿主的用户(app/mcp/approval):问了也批不了的,不问。"""
+    if not app.may("cards:approve"):
+        return "confirmErr_hostScope"
+    if not app.approves_tier(confirmation.permission):
+        return "confirmErr_hostTier"
+    spec = tool_spec(confirmation.tool)
+    if spec is not None and spec.asks_every_time(confirmation.payload):
+        return "confirmErr_hostAlwaysAsks"
+    return None
 
 
 def _ensure_host_may_decide(app: AppGrant) -> None:

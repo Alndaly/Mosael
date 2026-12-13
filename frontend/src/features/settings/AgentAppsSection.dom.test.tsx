@@ -26,7 +26,7 @@ vi.mock("@/app/preferences", () => ({
   usePreferences: () => ({ locale: "en-US" }),
 }));
 
-import { AgentAppsSection } from "./AgentAppsSection";
+import { AgentAppsSection, claudeCodeCommand } from "./AgentAppsSection";
 
 function renderSection() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -80,6 +80,9 @@ describe("AgentAppsSection", () => {
     expect(bodyOf("POST")).toEqual({ name: "Claude Code", workspace_id: "ws-1", scopes: ["agent:run"], approves: [] });
     const token = await screen.findByText("mosael_app_secret");
     expect(token.getAttribute("data-slot")).toBe("agent-app-token");
+    // 接入 Claude Code 的整行命令,令牌已经填好
+    const mcp = document.querySelector<HTMLElement>("[data-slot=agent-app-mcp]")!;
+    expect(within(mcp).getByText(claudeCodeCommand("mosael_app_secret"))).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "agentAppsTokenDone" }));
     await waitFor(() => expect(screen.queryByText("mosael_app_secret")).toBeNull());
     expect(await screen.findByText("Claude Code")).toBeTruthy();
@@ -112,5 +115,13 @@ describe("AgentAppsSection", () => {
     await user.click(within(dialog).getByRole("button", { name: "agentAppsRevoke" }));
     await waitFor(() => expect(api.mock.calls.some(([url, init]) => url === "/api/agent-apps/a1" && (init as RequestInit)?.method === "DELETE")).toBe(true));
     expect(await screen.findByText("agentAppsEmpty")).toBeTruthy();
+  });
+});
+
+describe("claudeCodeCommand", () => {
+  it("HTTP 传输、指向这台后端的 /mcp、令牌放请求头", () => {
+    expect(claudeCodeCommand("mosael_app_x", "http://127.0.0.1:8800")).toBe(
+      'claude mcp add --transport http mosael http://127.0.0.1:8800/mcp --header "Authorization: Bearer mosael_app_x"',
+    );
   });
 });

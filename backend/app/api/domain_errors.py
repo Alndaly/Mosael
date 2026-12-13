@@ -70,6 +70,7 @@ from app.domain.members import MemberError
 from app.domain.notes import NoteDomainError
 from app.domain.notifications.use_cases import NoNotifiableMembers
 from app.domain.permissions import NotVisible, PermissionDenied
+from app.agent_tools.invocation import ToolArgumentsError, ToolContractBroken
 from app.domain.plugins.errors import PluginDomainError
 from app.domain.plugins.oauth import PluginOAuthError
 from app.domain.providers.choices import UnknownCapability
@@ -193,6 +194,8 @@ STATUS_BY_ERROR: dict[type[Exception], int | None] = {
     #: 网络素材的错误自己声明状态(缺钥匙 422 / 条目不存在 404 / 平台 502)。
     StockError: OWN_STATUS,
     SceneDomainError: OWN_STATUS,
+    ToolArgumentsError: OWN_STATUS,
+    ToolContractBroken: OWN_STATUS,
     EntityDomainError: OWN_STATUS,
     BlenderDomainError: OWN_STATUS,
     RemoteAccessError: OWN_STATUS,

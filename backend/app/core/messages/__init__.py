@@ -17,6 +17,7 @@ from app.core.messages import (
     entities,
     generation,
     integrations,
+    mcp,
     node_catalog,
     plugins,
     routes,
@@ -27,7 +28,7 @@ from app.core.messages import (
 
 PARTS = (
     plugins, routes, confirmable, ai_chat, domain, integrations, ai_runtime, node_catalog, workflows,
-    boards, audio, generation, agent, entities, social, web_capture,
+    boards, audio, generation, agent, entities, social, web_capture, mcp,
 )
 
 

@@ -159,6 +159,40 @@ hooks 与自定义命令、可写挂载的编码沙箱、大结果落盘回查�
 
 **插件工具不对外**:它们随人、随连接变,快照钉不住;要对外得先有插件工具自己的 `audience` 声明,留到有人需要时再定。
 
+## 已交付 · 第 4 步(决定 3 + 4)
+
+- **`/mcp`**:Streamable HTTP,挂在 FastAPI 上(`app/mcp/transport_http.McpEndpoint`)。**只认外部应用的令牌**,每个 POST 都认一次
+  (`app/mcp/auth.admit`:有效、没过期、应用没吊销),认不出是 HTTP 401 带 `WWW-Authenticate: Bearer` —— 吊销在下一次请求就生效,
+  不等 MCP 会话结束。登录令牌、回合令牌不认。
+- **工具层**(`app/mcp/tools.py`):清单就是 `exposure.external_tool_specs`,`read_only` 翻成 `readOnlyHint`;调用前 `ensure_exposed`,
+  然后走 **`app/agent_tools/invocation.invoke`** —— 从 `/api/agent/tools/{name}` 的路由里抽出来的那份(参数对齐、身份、回执、后果契约),
+  HTTP 与 MCP 两条通道共用。卡上「谁请求的」写应用的名字。
+- **智能体层**(`app/mcp/agent.py`,作用域 `agent:run`):`mosael_agent(task, session_id)` 在应用的工作区里开一段工作室对话
+  (标题「应用名:任务」,AI Studio 里看得见)、发一轮、等到它做完(最多 10 分钟),回 `{session_id, status, reply, actions}`;
+  `actions` 是这一轮开过的卡和结局。等不完回 `running` + `session_id`,带着它、`task` 留空再调就接着等;带 `session_id` 加任务就是接着那段对话说。
+- **宿主代批**(`app/mcp/approval.py`):开了卡(工具层直接开的,或智能体这一轮里开的)→ 能交给宿主就问 → `approve_via_host` / `reject_via_host`。
+  不问的三种原样留在 Mosael,回 `pending` + `confirmation_id` + 一句话说明为什么、去哪点(之后可调对外工具 `get_confirmation` 看结局):
+  `confirmations.host_refusal` 判出来的(没 `cards:approve`、档位没勾、`always_asks`),和客户端没声明能弹表单的。
+  对话框关掉(`cancel`)= 没答,卡照旧等着。卡上声明过的开关(`choices`,如「建好就启用」)作为表单里的布尔项,缺省是开卡时的值。
+- **两种协议年代**:2025-11-25 及以前在调用中途发 `elicitation/create`;2026-07-28 起回 `InputRequiredResult`(SEP-2322),
+  客户端问完带着答案重发原调用。`request_state` 是客户端回传的、不可信:工具层只用它认出是哪张卡(卡得是这个工具开的),
+  智能体层还要过一次 `writable_session`;批的时候照样过全部的闸。
+- **限定跟着处理函数走**:SDK 在会话自己的任务组里跑处理函数,看不到 HTTP 中间件放进请求上下文的那个盒子,
+  所以每个处理函数自己开 `request_scope()` + `confine_to_workspace`(`auth.acting_for`)。
+- **会话管理器跟着事件循环走**:第一次请求时起,关机时 lifespan 收(`McpEndpoint.aclose`);测试里每个 uvicorn 是新循环、不跑 lifespan,换了循环就起新的。
+  DNS rebinding 由外层的 `TrustedHostMiddleware` 统一守,SDK 自带的那道关掉。
+- **测试**:`tests/test_mcp_server.py` 真起 uvicorn、用官方 SDK 的客户端,两种协议年代各走一遍(认人、清单、工作区限定、同意 / 拒绝 / 留在 Mosael、
+  智能体层与它这一轮里的卡、`request_state` 串卡)。
+
+**和上面原文不同的三处:**
+
+1. **布局多了三个文件**:`auth.py`(认人与限定)、`agent.py`(智能体层,和工具层平级)、`results.py`(我们的结果 → `CallToolResult`)。
+   原文的四个都在,职责没变。
+2. **回合令牌不带「这是哪个应用发起的」。** `mosael_agent` 这一轮里的卡由谁来批,看的是**批的那一刻**拿着哪个应用的令牌,
+   而不是谁发起的这一轮 —— 卡本身不认发起方,批准的闸已经完整(作用域、档位、工作区、`always_asks`);再记一份发起方只是多一条留痕,
+   要的时候加在 `AgentSession` 上,不进令牌。
+3. **stdio 随命令行做**(第 5 步):`mosael mcp` 只是把 stdio 转发到 `/mcp`,和 `mosael agent run` 同一个包。
+
 ## 推进顺序
 
 | 序 | 内容 | 依赖 |
@@ -166,7 +200,7 @@ hooks 与自定义命令、可写挂载的编码沙箱、大结果落盘回查�
 | 1 | ADR 0123 P1 + P2:Computer Use 收成 3 个工具、按 App 授权 | 无 |
 | 2 | 决定 1:应用令牌、`agent_apps`、设置页 ✅ | 无 |
 | 3 | 决定 2:`audience` + 对外清单 + 快照 ✅ | 无 |
-| 4 | 决定 3 + 4:MCP 服务端与宿主代批 | 2、3 |
+| 4 | 决定 3 + 4:MCP 服务端与宿主代批 ✅ | 2、3 |
 | 5 | 决定 5:命令行 | 4 |
 | 6 | 决定 6:两个编码工具、前缀授权、提示词与技能 | 无 |
 | 7 | 决定 6:`plan` 档、后台命令 | 6 |

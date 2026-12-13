@@ -66,7 +66,7 @@ def test_能力目录不对外() -> None:
 
 
 def test_没有直接调工具的作用域就什么都不给() -> None:
-    grant = AppGrant(id="a", workspace_id="w", scopes=frozenset({"agent:run"}), approves=frozenset())
+    grant = AppGrant(id="a", name="脚本", workspace_id="w", scopes=frozenset({"agent:run"}), approves=frozenset())
     with pytest.raises(PermissionDenied):
         ensure_exposed(grant, "list_assets")
 

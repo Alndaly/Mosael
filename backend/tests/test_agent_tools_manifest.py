@@ -326,7 +326,7 @@ def test_多给一个键不会让整轮白跑() -> None:
 
     直接测收敛函数:走路由的话工具体会经回环再打一次 HTTP,测试进程里没有在听的服务器,
     断言就落到了 401 上,证明不了参数这一步。"""
-    from app.api.routes.agent_tools import _fit_arguments
+    from app.agent_tools.invocation import _fit_arguments
 
     def update_plan(steps: list) -> dict:
         return {"steps": steps}
@@ -337,7 +337,7 @@ def test_多给一个键不会让整轮白跑() -> None:
 
 
 def test_带_kwargs_的工具原样放行() -> None:
-    from app.api.routes.agent_tools import _fit_arguments
+    from app.agent_tools.invocation import _fit_arguments
 
     def anything(**kwargs) -> dict:
         return kwargs

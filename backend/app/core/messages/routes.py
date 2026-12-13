@@ -21,10 +21,6 @@ MESSAGES: dict[str, dict[str, str]] = {
     },
     #: 部署显式关掉了 MosaelCloud(`MOSAEL_CLOUD_URL` 设成空,ADR 0088 §0)。只说找谁,不教用户设环境变量。
     #: 工具声明了「开卡」却没开出一张待批的卡 —— 是工具实现的错,不是调用方的;原文给写工具的人看。
-    "routeErr_toolNoPendingCard": {
-        "zh": "工具 {name} 声明了会开确认卡,却没有开出一张待批的卡。它的实现要调 open_card() 并返回 confirmation_reply()。",
-        "en": "Tool {name} declares effect=confirms but returned without a pending confirmation card. Its body must call open_card() and return confirmation_reply().",
-    },
     "routeErr_appRevoked": {
         "zh": "这个外部应用已被吊销,请在 Mosael 的「设置 → 外部应用」里重建。",
         "en": "This external app has been revoked; create a new one in Mosael under Settings → External apps.",
@@ -172,14 +168,6 @@ MESSAGES: dict[str, dict[str, str]] = {
     "routeErr_pluginCallFailed": {
         "zh": "插件调用失败",
         "en": "The plugin call failed.",
-    },
-    "routeErr_toolArgsNone": {
-        "zh": "(无)",
-        "en": "(none)",
-    },
-    "routeErr_toolBadArgs": {
-        "zh": "{detail};该工具接受的参数:{accepted}",
-        "en": "{detail}; this tool accepts: {accepted}",
     },
     "routeErr_unknownModel": {
         "zh": "未知模型",

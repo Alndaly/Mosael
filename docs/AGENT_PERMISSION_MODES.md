@@ -356,6 +356,11 @@ destroy)**不提供**这个按钮:同一个工具名下,这两档的每一张卡
 拒绝不看档位,同样留痕。应用只碰建它时选的那个工作区(别的工作区里的卡对它是 404)。
 应用直接调工具(`tools:call`)时开出来的卡也走这里;它能直接调哪些工具见 `docs/PERMISSION_MODEL.md` §2.2(`audience`)。
 
+经 MCP(`/mcp`,`app/mcp/approval.py`)来的卡,宿主那一侧的人可以当场点:服务端发表单(旧协议是调用中途的 `elicitation/create`,
+2026-07-28 起是回 `InputRequiredResult` 让客户端问完重发),同意 → `approve_via_host`,拒绝 → `reject_via_host`,关掉对话框 = 没答。
+**问了也批不了的不问**(`confirmations.host_refusal` 判出的三种),客户端没声明能弹表单的也不问:卡留在 Mosael,MCP 回 `pending` + 卡 id。
+`mosael_agent` 这一轮里开的卡同样这样处理,看的是批的那一刻拿着哪个应用的令牌。
+
 ---
 
 ## 5. 数据模型改动

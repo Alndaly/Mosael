@@ -970,6 +970,19 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "勾了「替我确认」就要至少选一档能确认的卡;没勾就不要带档位。",
         "en": "Allowing the app to confirm cards needs at least one tier, and tiers only apply when that's allowed.",
     },
+    # 跑一个登记过的工具(app/agent_tools/invocation;HTTP 与 MCP 两条通道共用)。
+    "toolErr_noPendingCard": {
+        "zh": "工具 {name} 声明了会开确认卡,却没有开出一张待批的卡。它的实现要调 open_card() 并返回 confirmation_reply()。",
+        "en": "Tool {name} declares effect=confirms but returned without a pending confirmation card. Its body must call open_card() and return confirmation_reply().",
+    },
+    "toolErr_argsNone": {
+        "zh": "(无)",
+        "en": "(none)",
+    },
+    "toolErr_badArgs": {
+        "zh": "{detail};该工具接受的参数:{accepted}",
+        "en": "{detail}; this tool accepts: {accepted}",
+    },
     # ADR 0125 决定 2:外部应用直接调工具,只认对外清单(domain/agent/tools/exposure)。
     "toolErr_appNoToolsScope": {
         "zh": "这个外部应用没有「直接调工具」的权限。请在「设置 → 外部应用」里重建一个勾上它的应用。",

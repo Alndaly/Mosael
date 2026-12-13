@@ -4,6 +4,7 @@ import { KeyRound, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import {
+  API_BASE,
   createAgentApp,
   listAgentApps,
   revokeAgentApp,
@@ -239,9 +240,23 @@ function CreateAppDialog({
   );
 }
 
-/** 建好之后的令牌:只这一次。关掉就再也拿不到 —— 弄丢了吊销重建。 */
+/** MCP 服务端挂在后端的哪儿(backend/app/mcp/transport_http.MCP_PATH)。 */
+const MCP_PATH = "/mcp";
+
+/** 接入 Claude Code 的那一行:HTTP 传输、地址就是这台后端的 `/mcp`、令牌放请求头(ADR 0125 决定 4)。 */
+export function claudeCodeCommand(token: string, apiBase: string = API_BASE): string {
+  return `claude mcp add --transport http mosael ${apiBase}${MCP_PATH} --header "Authorization: Bearer ${token}"`;
+}
+
+/** 建好之后的令牌:只这一次。关掉就再也拿不到 —— 弄丢了吊销重建。顺带给出接入 Claude Code 的整行命令,令牌已经填好。 */
 function TokenDialog({ app, onClose }: { app: AgentAppCreated; onClose: () => void }) {
   const t = useI18n();
+  const command = claudeCodeCommand(app.token);
+  const copy = (text: string, copied: MessageKey) =>
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => toast.success(t(copied)))
+      .catch(() => undefined);
   return (
     <ModalShell
       open
@@ -249,16 +264,7 @@ function TokenDialog({ app, onClose }: { app: AgentAppCreated; onClose: () => vo
       title={t("agentAppsTokenTitle").replace("{name}", app.name)}
       footer={
         <>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(app.token)
-                .then(() => toast.success(t("agentAppsTokenCopied")))
-                .catch(() => undefined)
-            }
-          >
+          <Button variant="outline" size="sm" onClick={() => copy(app.token, "agentAppsTokenCopied")}>
             {t("agentAppsTokenCopy")}
           </Button>
           <Button size="sm" onClick={onClose}>
@@ -267,11 +273,25 @@ function TokenDialog({ app, onClose }: { app: AgentAppCreated; onClose: () => vo
         </>
       }
     >
-      <div className="grid gap-2">
-        <p className="m-0 text-ui-sm leading-[1.5] text-muted-foreground">{t("agentAppsTokenHint")}</p>
-        <code data-slot="agent-app-token" className="rounded-md bg-muted px-3 py-2 font-mono text-ui-sm [overflow-wrap:anywhere]">
-          {app.token}
-        </code>
+      <div className="grid gap-3">
+        <div className="grid gap-2">
+          <p className="m-0 text-ui-sm leading-[1.5] text-muted-foreground">{t("agentAppsTokenHint")}</p>
+          <code data-slot="agent-app-token" className="rounded-md bg-muted px-3 py-2 font-mono text-ui-sm [overflow-wrap:anywhere]">
+            {app.token}
+          </code>
+        </div>
+        <div data-slot="agent-app-mcp" className="grid gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-ui-sm font-medium">{t("agentAppsMcpTitle")}</span>
+            <Button variant="inline" size="sm" onClick={() => copy(command, "agentAppsMcpCopied")}>
+              {t("agentAppsMcpCopy")}
+            </Button>
+          </div>
+          <code className="rounded-md bg-muted px-3 py-2 font-mono text-ui-xs [overflow-wrap:anywhere]">{command}</code>
+          <small className="text-ui-xs leading-[1.5] text-muted-foreground">
+            {t("agentAppsMcpHint").replace("{url}", `${API_BASE}${MCP_PATH}`)}
+          </small>
+        </div>
       </div>
     </ModalShell>
   );

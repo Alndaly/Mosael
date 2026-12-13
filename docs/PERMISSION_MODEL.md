@@ -76,14 +76,14 @@
   `analyze_document_pages`)不再算 `read_only` —— 子智能体的中间过程用户不看,一次无人值守的回合
   替人花多少钱,没有人点头。
 - **确认卡工具必须真开卡**:`tests/test_tool_consequences_are_declared.py` 按调用图检查每个
-  `effect="confirms"` 的工具走得到 `open_card`。运行时的 `_enforce_effect` 是兜底 —— 它发生在
+  `effect="confirms"` 的工具走得到 `open_card`。运行时的 `_enforce_effect`(`app/agent_tools/invocation.py`)是兜底 —— 它发生在
   工具返回之后,静态这条才拦得住「先做完、再 500」。
 
 ### 2.2 智能体工具:哪些交给外部应用(`audience`,ADR 0125 决定 2)
 
 每个内置工具还声明**给谁**:`everyone`(内外都给)或 `in_app`(只给 Mosael 自己的智能体)。外部应用(带 `tools:call`
 作用域的令牌)直接调工具时,只认 `everyone` 的那一份 —— 清单只在 `domain/agent/tools/exposure.py` 算一次,
-HTTP、以后的 MCP 服务端与命令行都读它。对外的工具照样开确认卡,卡由谁来点见 `docs/AGENT_PERMISSION_MODES.md` §4.14。
+HTTP(`/api/agent/tools`)、MCP 服务端(`/mcp`,`app/mcp/tools.py`)与以后的命令行都读它;调用本身也只有一份(`app/agent_tools/invocation.invoke`)。对外的工具照样开确认卡,卡由谁来点见 `docs/AGENT_PERMISSION_MODES.md` §4.14。
 
 没写 `audience` 的由登记处按已有声明推出来(`catalog.derived_audience`):
 
