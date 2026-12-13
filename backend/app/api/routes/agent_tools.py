@@ -42,6 +42,7 @@ from app.domain.agent.autopilot import session_for_token
 from app.domain.agent.confirmable.plugin_tools import exposed_tool
 from app.domain.agent.plugin_lookup import PluginLookupError, unknown_inputs
 from app.domain.agent.errors import ConfirmationError
+from app.domain.agent import plan_mode
 from app.domain.agent.proposals import propose
 from app.domain.effects import needs_card
 from app.domain.plugins.errors import PluginDomainError
@@ -217,6 +218,10 @@ def invoke_agent_tool(
         ensure_exposed(app, name)
     if workspace_id:
         ensure_workspace_member(db, user, workspace_id)
+    #: 「先计划」档(ADR 0125 决定 6):这次调用属于哪段对话由凭据认出来,档里只许读 —— 插件工具一并拦在这里。
+    refusal = plan_mode.tool_refusal(session_of_token(db, token), name)
+    if refusal:
+        return {"error": refusal}
     if name.startswith(PLUGIN_TOOL_PREFIX):
         return _invoke_plugin_tool(db, name, body, user, token, workspace_id)
     #: 只认登记过的工具(domain/agent/tools/catalog),不认哪个模块里随便一个公开的可调用对象。

@@ -240,6 +240,8 @@ export const otherUi = {
   permAiCost: "AI cost",
   permRenderCost: "Render cost",
   permExternal: "Outside this app",
+  permModePlan: "Plan first",
+  permModePlanHint: "Read-only research; it hands you a plan before changing anything, then returns to the previous mode once you approve",
   permModeManual: "Ask each time",
   permModeAuto: "Auto-approve",
   permModeBypass: "Approve everything",

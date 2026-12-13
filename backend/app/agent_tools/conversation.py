@@ -9,8 +9,11 @@ from typing import Any
 
 from app.agent_tools.registry import (
     caller_workspaces,
+    confirmation_reply,
     default_workspace_id,
     ImageContent,
+    open_card,
+    REQUESTED_BY,
     SESSION_ID,
     TextContent,
     tool,
@@ -189,6 +192,31 @@ def get_job(job_id: str) -> dict[str, Any]:
     if session_id and job and job.get("status") in TERMINAL_STATUSES:
         use_case(receipts.acknowledge_seen, job_id, session_id)
     return job
+
+
+# 「先计划」档(ADR 0125 决定 6,domain/agent/plan_mode):这一档里只许读,改东西之前交一份计划。只在对话里有意义。
+
+
+@tool(effect="confirms", audience="in_app")
+def propose_plan(plan: str) -> dict[str, Any]:
+    """Confirmation required: in PLAN mode, hand the user your plan before changing anything.
+
+    Only available while the conversation is in plan mode (the user picked "Plan first"):
+    there, tools that change things are refused until a plan is approved. Investigate with
+    read-only tools first, then call this once with the whole plan in Markdown — goal, the
+    files or objects you will touch, the steps in order, how you will verify. When the user
+    approves, the conversation returns to the mode it had before and you carry out the plan;
+    if they reject it, revise according to their reason and propose again.
+    """
+    confirmation = open_card(
+        {
+            "workspace_id": default_workspace_id(),
+            "tool": "propose_plan",
+            "requested_by": REQUESTED_BY.get(),
+            "payload": {"plan": plan},
+        },
+    )
+    return confirmation_reply(confirmation)
 
 
 @tool(effect="writes", permission="edit", authorized_by=("gate:workspace-notice",))

@@ -102,6 +102,20 @@ def _migrate_tool_confirmations_record_the_approving_app() -> None:
         conn.execute(text("ALTER TABLE tool_confirmations ADD COLUMN decided_via VARCHAR(64)"))
 
 
+def _migrate_agent_sessions_remember_the_mode_before_planning() -> None:
+    """agent_sessions 新增 plan_return_mode:进「先计划」档之前是哪一档,计划批了回到它(ADR 0125 决定 6)。
+
+    老会话都不在这一档,留空。必须在 SCHEMA 之前:已有库上的 `create_all` 不会补列。
+    """
+    inspector = inspect(engine)
+    if "agent_sessions" not in set(inspector.get_table_names()):
+        return
+    if "plan_return_mode" in {c["name"] for c in inspector.get_columns("agent_sessions")}:
+        return
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE agent_sessions ADD COLUMN plan_return_mode VARCHAR(16)"))
+
+
 def _migrate_agent_questions_feishu_message_id() -> None:
     """agent_questions 新增 feishu_message_id:选择卡发到飞书后的消息 id。
 
@@ -1582,6 +1596,8 @@ def migration_plan() -> MigrationPlan:
             # ADR 0125:外部应用的凭据指回 agent_apps;确认卡记下是哪个应用代为确认的。
             _migrate_auth_sessions_name_their_app,
             _migrate_tool_confirmations_record_the_approving_app,
+            # ADR 0125 决定 6:会话记下进「先计划」档之前的那一档。
+            _migrate_agent_sessions_remember_the_mode_before_planning,
         ),
         *_recurring(
             MigrationPhase.SCHEMA,

@@ -17,6 +17,8 @@ Resource = Literal[
     #: 插件那边这台服务器上的模型文件(下载下来的、装上预览图的):改它的活不在这几个页面里发起,
     #: 所以「下完了」得让别处开着的模型库跟着刷新(JobKind.affects)。
     "models",
+    #: 智能体对话本身(档位、授权):批了一张改对话设置的卡(「先计划」档的计划卡,ADR 0125 决定 6),界面上的档位要跟着变。
+    "agent_sessions",
 ]
 
 RESOURCES: tuple[str, ...] = get_args(Resource)

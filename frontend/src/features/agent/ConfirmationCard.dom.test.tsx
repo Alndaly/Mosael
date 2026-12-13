@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -275,5 +275,26 @@ describe("本机命令的卡(ADR 0125 决定 6)", () => {
   it("后端给不出前缀的命令,卡上没有这个开关", () => {
     const { container } = renderCard(command({}));
     expect(container.querySelector('[data-slot="host-command-allow-prefix"]')).toBeNull();
+  });
+});
+
+describe("计划卡(「先计划」档,ADR 0125 决定 6)", () => {
+  const plan = "# 修掉登录 bug\n\n1. 读 `auth.py`\n2. 改判空\n3. 跑测试";
+  const planCard = (payload: Record<string, unknown>) =>
+    card({ tool: "propose_plan", headline: "批准这份计划并开始执行:修掉登录 bug", warning: "", always_asks: true, writes: ["agent_sessions"], payload });
+
+  it("整份计划按 Markdown 摊开,不收进原始数据(Markdown 引擎懒加载,不进首屏)", async () => {
+    const { container } = renderCard(planCard({ plan }));
+    await waitFor(() => expect(container.querySelector('[data-slot="plan-preview"] h1')).not.toBeNull());
+    const preview = container.querySelector('[data-slot="plan-preview"]')!;
+    expect(preview.querySelector("h1")?.textContent).toBe("修掉登录 bug");
+    expect(preview.querySelectorAll("li")).toHaveLength(3);
+  });
+
+  it("没有计划正文就不画这一块", async () => {
+    const { container } = renderCard(planCard({}));
+    await import("@/features/agent/PlanPreview");
+    await act(async () => {});
+    expect(container.querySelector('[data-slot="plan-preview"]')).toBeNull();
   });
 });

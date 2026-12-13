@@ -94,6 +94,9 @@ JOB_KINDS: dict[str, JobKind] = {
         JobKind("scrub_metadata", "always", ("assets",), view="media"),
         #: 不隔离的本机代码（agent 的 run_host_code 确认之后）：可能下载很久，必须有任务、进度和取消。
         JobKind("host_code", "always", ()),
+        #: 后台本机命令(agent 的 host_run_command background=true,ADR 0125 决定 6):测试、构建、开发服务器,最长 30 分钟;
+        #: 输出写盘,智能体用 host_command_output 读。改的是信任目录里的文件,不是哪种工作区数据。
+        JobKind("host_command", "always", ()),
     )
 }
 

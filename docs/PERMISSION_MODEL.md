@@ -43,13 +43,15 @@
 | `host_files.ensure_readable` | 是部署管理员,或路径(realpath 之后)落在管理员共享给成员的本机文件夹里 | **读一个用户给出的本机路径**的那一刻:工作流 `browser_upload` 的 `file_path`、智能体浏览器 upload 动作、按本机路径导入素材。放行得到 `HostFile`,`browser.upload_file` 只收它。`actor` 必填,None 被拒 |
 | `host_files.ensure_whole_machine` | 是部署管理员 | 在这台电脑上**不隔离地跑代码**:`run_host_code`、`blender_execute` 确认卡(批准的人) |
 | 命令前缀授权(`domain/agent/command_allowances`) | 同一对话、同一个批的人、命令以记下的前缀开头、工作目录在记下的信任目录里(此刻仍信任) | `host_run_command` 卡上「本会话允许 `<前缀>` 在 `<信任目录>` 里运行」(ADR 0125 决定 6):`external` 档里唯一能「本会话允许」的口子,只由人在 Mosael 里亲手批出来;规则见 `docs/AGENT_PERMISSION_MODES.md` §4.12 |
+| 「先计划」档(`domain/agent/plan_mode`) | 对话的 `permission_mode == "plan"` | 工具入口(`tool_refusal`)只放行 `reads`、问人的选择卡与 `propose_plan` / `update_plan`,插件工具一律拒;开卡入口(`ensure_card_allowed`,在 `proposals.propose` 里)只开得出 `propose_plan`。计划卡 `always_asks`,批了回到原档。它在 `decide()` 之前,不是第四种放行档;见 `docs/AGENT_PERMISSION_MODES.md` §4.15 |
+| 后台命令(`domain/host_command`,`host_command` 任务) | 与前台同一张 `host_run_command` 卡、同一套前缀授权 | 批了之后进任务总线:超时上限 30 分钟、日志 32 MiB 封顶(写满停下进程树)、可取消;`host_command_output` 只读,要 `ensure_whole_machine`,任务按 `job_center_use_cases.readable` 取 —— 看不见别人的任务 |
 
 工作区只使用 `owner > admin > editor > viewer` 四级角色。`ensure_workspace_perm`
 保留操作名是为了让调用点可读,而不是恢复可逐位覆盖的权限矩阵。
 
 ### 2.1 智能体工具:免卡的写工具凭什么被授权
 
-智能体的 164 个内置工具分三种后果:`reads`(73)、`confirms`(52)、`writes`(39)(2026-12-13 数)。前两种在
+智能体的 166 个内置工具分三种后果:`reads`(74)、`confirms`(53)、`writes`(39)(2026-12-13 数,含第 7 步的 `host_command_output`、`propose_plan`)。前两种在
 上一张表里都有位置 —— `confirms` 就是「确认卡」那一行,`reads` 没有后果。`writes` 是**免卡的写**:
 浏览器动作(每次点击弹卡等于让浏览器自动化不可用)、宿主文件、笔记/记忆/计划、素材与项目。
 它免卡是有意的,但「免卡」不等于「没人同意过」:入口卡同意过一整段浏览器会话,宿主文件被用户

@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import AgentMessage, AgentSession, Asset
-from app.domain.agent import memory as agent_memory, origins, places
+from app.domain.agent import memory as agent_memory, origins, places, plan_mode
 from app.domain.agent.skills import runtime as skills_runtime
 from app.db.model_slices.boards import Board
 from app.db.model_slices.notes import Note
@@ -106,6 +106,13 @@ SYSTEM_PROMPT_TEMPLATE = """你是 Mosael 的视频创作助手,运行在用户�
 - 在信任目录里写代码:先读后改,局部改优先(host_edit_file),命令走前缀授权,改完跑测试;先 use_skill("coding")。
 工作区 ID: {workspace_id}。用用户使用的语言回复,简洁、面向创作者,不提内部实现。"""
 
+
+#: 「先计划」档的那段(在模板之外,只在这一档时出现,不占 5000 字的预算)。
+PLAN_MODE_NOTE = (
+    "【先计划】用户把这段对话设成了「先计划」档:这一档里只能读、能问,改东西的工具和确认卡都会被拒。"
+    "先用只读工具把情况查清楚(需要时问人),再用 propose_plan 交一份完整计划(目标、要动的文件或对象、步骤、怎么验证);"
+    "人批了,对话回到原来的档位,你照计划做;被拒了,按理由改了再提。"
+)
 
 #: 这一轮模型看不见图时追加的一段(ADR 0123):截图对它是空的,桌面观察只能靠文字通道。
 BLIND_MODEL_NOTE = (
@@ -434,6 +441,9 @@ def build_system_prompt(db: Session, session: AgentSession, *, sees_images: bool
         prompt += '\n\n【用户设定】本次会话视频分析方式=原生:调用 analyze_asset 分析视频时必须传 mode="native"(直读整段视频)。'
     elif session.analysis_video_mode == "frames":
         prompt += '\n\n【用户设定】本次会话视频分析方式=抽帧:调用 analyze_asset 分析视频时必须传 mode="frames"(抽帧+转写)。'
+    # 「先计划」档(ADR 0125 决定 6):闸在权限层(plan_mode),这句只是让模型一开始就知道,不必先撞一次拒绝。
+    if session.permission_mode == plan_mode.MODE:
+        prompt += "\n\n" + PLAN_MODE_NOTE
     # 外部渠道(飞书……)各自补一段:权限档、回复形态。见 domain/agent/origins。
     if sees_images is False:
         prompt += "\n\n" + BLIND_MODEL_NOTE

@@ -79,9 +79,11 @@ class AgentSession(Base):
     #: 会话当前关注上下文:`{"project_id": "...", "surface": "ai"}`。它只帮助理解“这个项目/这段”
     #: 等指代,不是项目绑定或权限边界;Agent 可以自己列项目、选项目、跨项目操作。
     working_set: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
-    #: 权限模式:manual(默认)/ auto / bypass。挂在**会话**上 —— 「这次对话里哪一类动作不用问我」
-    #: 是每次对话的选择,和思考档位同类。
+    #: 权限模式:manual(默认)/ auto / bypass / plan。挂在**会话**上 —— 「这次对话里哪一类动作不用问我」
+    #: 是每次对话的选择,和思考档位同类。plan(「先计划」)只许读,见 domain/agent/plan_mode。
     permission_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="manual", server_default="manual")
+    #: 进 plan 之前是哪一档:计划批了回到它(domain/agent/plan_mode.leave);不在 plan 时为空。
+    plan_return_mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
     #: 模式是**谁**开的。行动人不是他就退回手动:飞书群聊共用一个会话,群里任何人发消息都跑在
     #: 同一个会话上 —— 没有这一条,A 开的 bypass 会替 B 做决定。而会话本身不记 owner。
     #: 谁开的这个模式。**不能用 owner_user_id 顶替**(ADR 0008 D6 曾经提过这个简化):飞书会话

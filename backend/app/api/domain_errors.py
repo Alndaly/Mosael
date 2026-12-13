@@ -34,6 +34,7 @@ from app.domain.accounts import (
     WrongPassword,
 )
 from app.domain.agent.autopilot import PermissionModeError
+from app.domain.agent.plan_mode import PlanModeRefusal
 from app.domain.agent.host import HostError
 from app.domain.agent.places import PlaceError
 from app.domain.agent.sessions import SessionListError
@@ -167,6 +168,8 @@ STATUS_BY_ERROR: dict[type[Exception], int | None] = {
     MediaToolError: 422,
     NothingToSay: 422,
     PermissionModeError: 422,
+    # 「先计划」档里开别的卡、不在这一档时开计划卡:现在的状态不让,不是没权限(ADR 0125 决定 6)。
+    PlanModeRefusal: 409,
     PlaceError: 422,
     SessionListError: 422,
     PluginOAuthError: 422,

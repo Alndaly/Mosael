@@ -1,5 +1,5 @@
 import React from "react";
-import { ShieldAlert, ShieldCheck, ShieldQuestion } from "lucide-react";
+import { ListChecks, ShieldAlert, ShieldCheck, ShieldQuestion } from "lucide-react";
 
 import type { components } from "@/api/generated/schema";
 import { useOptionalAuth } from "@/app/auth";
@@ -15,7 +15,8 @@ import { cn } from "@/lib/utils";
 
 type AgentSession = components["schemas"]["AgentSessionOut"];
 
-export const PERMISSION_MODES = ["manual", "auto", "bypass"] as const;
+//: 从紧到松排:「先计划」(只许读)在最上,「全部放行」在最下。
+export const PERMISSION_MODES = ["plan", "manual", "auto", "bypass"] as const;
 export type PermissionMode = (typeof PERMISSION_MODES)[number];
 
 /** 当前档位;认不出来的值一律按最保守的那档显示。 */
@@ -25,6 +26,7 @@ export function permissionModeOf(settings: { permission_mode?: string | null } |
 }
 
 export const PERMISSION_MODE_ICON = {
+  plan: ListChecks,
   manual: ShieldQuestion,
   auto: ShieldCheck,
   bypass: ShieldAlert,
@@ -36,6 +38,9 @@ export const PERMISSION_MODE_ICON = {
  * 放在「会话设置」弹层里,和思考档位、分析方式并列 —— 它是每次对话开头定一次的东西。**但非默认
  * 档必须在收起状态下也看得见**:用户不知道自己此刻授权了什么,就等于没有授权。所以设置按钮上挂
  * 一个随档变色的点(见 SessionSettingsMenu),bypass 用最重的样式。
+ *
+ * plan(「先计划」,ADR 0125 决定 6)比逐条确认还紧:只许读,改东西前智能体交一张计划卡,批了回到进来之前那一档
+ * (服务端记着,见 domain/agent/plan_mode);计划卡批完,卡上的 `writes` 会让这里重新拉一次会话,档位自己换回去。
  *
  * bypass 要多点一次:那一档里智能体可以用你的账号公开发布、向外部服务发请求、在这台机器上跑代码,
  * 后果不在这个应用里、撤不回来 —— 不该像主题开关那样顺手滑过去。
@@ -134,10 +139,11 @@ export function PermissionModePicker({ workspaceId, place, session }: { workspac
   );
 }
 
-const LABEL = { manual: "permModeManual", auto: "permModeAuto", bypass: "permModeBypass" } as const;
+const LABEL = { plan: "permModePlan", manual: "permModeManual", auto: "permModeAuto", bypass: "permModeBypass" } as const;
 const HINT = {
+  plan: "permModePlanHint",
   manual: "permModeManualHint",
   auto: "permModeAutoHint",
   bypass: "permModeBypassHint",
 } as const;
-export const ACCENT = { manual: "", auto: "text-primary", bypass: "text-destructive" } as const;
+export const ACCENT = { plan: "text-primary", manual: "", auto: "text-primary", bypass: "text-destructive" } as const;

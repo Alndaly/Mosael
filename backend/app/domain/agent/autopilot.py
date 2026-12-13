@@ -468,7 +468,8 @@ __all__ = [
 
 
 #: 权限模式:manual 每张卡都问人;auto 按规则与判断者放行;bypass 不问就做。
-PERMISSION_MODES = ("manual", "auto", "bypass")
+#: `plan`(「先计划」,ADR 0125 决定 6)只许读,改东西前先 `propose_plan`:闸在 domain/agent/plan_mode。
+PERMISSION_MODES = ("manual", "auto", "bypass", "plan")
 
 
 class PermissionModeError(LocalizedError, ValueError):
@@ -485,6 +486,8 @@ def set_permission_mode(db: Session, user: User, session: AgentSession, mode: st
       一个工作区级别的决定,不是每个 editor 自己能给自己开的。
     - **飞书会话不给 bypass**:那是一个群里所有人共用的对话,而 bypass 不该由一个人替一群人开。
     - 记下**是谁开的**:授权只对做出授权的那个人生效(见 decide)。
+    - **进 plan 记下原来那一档**(`plan_return_mode`),计划批了回到它;从 plan 切到别的档(人自己切,或计划批了)就清掉。
+      已经在 plan 里再选一次 plan 不覆盖 —— 否则「原来那一档」就成了 plan 自己。
     """
     if mode not in PERMISSION_MODES:
         raise PermissionModeError("agentErr_badPermissionMode", modes="/".join(PERMISSION_MODES))
@@ -492,6 +495,11 @@ def set_permission_mode(db: Session, user: User, session: AgentSession, mode: st
         if session.origin != "ui":
             raise PermissionDenied("agentErr_sharedSessionNoBypass")
         ensure_workspace_role(db, user, session.workspace_id, "admin")
+    if mode == "plan":
+        if session.permission_mode != "plan":
+            session.plan_return_mode = session.permission_mode
+    else:
+        session.plan_return_mode = None
     session.permission_mode = mode
     session.mode_set_by = user.id
     session.mode_set_at = now()

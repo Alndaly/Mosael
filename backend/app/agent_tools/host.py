@@ -10,9 +10,10 @@ from typing import Any
 from app.agent_tools.registry import confirmation_reply, default_workspace_id, open_card, REQUESTED_BY, tool, use_case
 from app.api.schemas import AssetOut
 from app.core.config import settings
-from app.domain import host_edits, host_files
+from app.domain import host_command, host_edits, host_files
 from app.domain import host_grep as grep_engine
 from app.domain.assets import use_cases as assets_use_cases
+from app.domain.job_center import use_cases as job_center_use_cases
 
 # ---------- 本机文件:只在信任目录内自动操作 ----------
 #
@@ -265,6 +266,7 @@ def host_run_command(
     args: list[str] | None = None,
     cwd: str = "",
     timeout_seconds: int = 60,
+    background: bool = False,
     workspace_id: str = "",
 ) -> dict[str, Any]:
     """Confirmation required: run one allowlisted local developer command with structured argv.
@@ -272,7 +274,12 @@ def host_run_command(
     No shell is involved: pass the executable name in `command` and every argument in `args`.
     The working directory must be inside a trusted folder; omitted uses the first trusted folder.
     Only git, Python/Node/pnpm/npm, ffmpeg/ffprobe, rg, ls/pwd/cat/head/tail/wc and mkdir are
-    allowed. Still requires a deployment admin and a confirmation card.
+    allowed. Still requires a deployment admin and a confirmation card (or a prefix the user
+    allowed for this conversation).
+
+    Foreground (default) waits up to 120 s and returns stdout/stderr. `background=true` is for
+    long work (full test suites, builds, dev servers): up to 1800 s, returns a `job_id` at once;
+    read the combined output with host_command_output and poll status with get_job.
     """
     confirmation = open_card(
         {
@@ -284,10 +291,29 @@ def host_run_command(
                 "args": args or [],
                 "cwd": cwd,
                 "timeout_seconds": timeout_seconds,
+                "background": background,
             },
         },
     )
     return confirmation_reply(confirmation)
+
+
+@tool(effect="reads", audience="in_app")
+def host_command_output(job_id: str, offset: int = 0, length: int = 16384) -> dict[str, Any]:
+    """Read-only: read the log of a background host_run_command, `length` bytes from byte `offset`.
+
+    stdout and stderr are combined. Returns {status, exit_code, text, next_offset, size, eof};
+    pass `next_offset` as the next `offset` to continue. `eof` true means the command finished
+    and you have read everything. At most 65536 bytes per call.
+    """
+
+    def run(db, user) -> dict[str, Any]:
+        # 日志是整机命令的输出:和开卡跑命令同一道闸(部署管理员),外加这个任务对他可见。
+        host_files.ensure_whole_machine(db, actor=user.id)
+        job = job_center_use_cases.readable(db, user, job_id)
+        return host_command.read_output(job, offset=offset, length=length)
+
+    return use_case(run)
 
 
 @tool(effect="confirms")

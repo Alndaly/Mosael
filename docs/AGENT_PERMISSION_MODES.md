@@ -5,6 +5,8 @@
 > 拿什么钉住」。
 >
 > 前置的四条修复已经落地(§1),它们改变了本方案的可行范围 —— 其中一条正是自动放行的阻塞项。
+>
+> 2026-12-13 起多一档「先计划」(`plan`,ADR 0125 决定 6):它不是第四种「放行多少」,而是「先别动手」,见 §4.15。
 
 ## 0. 一句话
 
@@ -136,6 +138,7 @@
 | **手动**(默认) | 确认卡 | 确认卡 | 确认卡 |
 | **auto** | 直接放行 | **上限内放行,超了弹卡** | **规则 → 判断者**(见 §4.7) |
 | **bypass** | 直接放行 | 直接放行 | 直接放行 |
+| **先计划**(`plan`) | 拒,先提计划 | 拒,先提计划 | 拒,先提计划 |
 
 > 表里的“确认卡”有一个例外：用户在某张卡上点过「本会话始终允许」的工具，在手动档下也不再逐条问；
 > 那是逐工具的显式授权，不属于模式档位。见 §4.10。计费类的会话白名单仍受上面的连开上限约束。
@@ -370,13 +373,32 @@ destroy)**不提供**这个按钮:同一个工具名下,这两档的每一张卡
 **问了也批不了的不问**(`confirmations.host_refusal` 判出的三种),客户端没声明能弹表单的也不问:卡留在 Mosael,MCP 回 `pending` + 卡 id。
 `mosael_agent` 这一轮里开的卡同样这样处理,看的是批的那一刻拿着哪个应用的令牌。
 
+### 4.15 「先计划」档(`plan`,ADR 0125 决定 6)
+
+前三档回答「哪些卡不用问人」;这一档回答「现在能不能动手」—— 所以它**不在 `decide()` 里**,而在 `decide()` 之前的两个入口上
+(`domain/agent/plan_mode.py`):
+
+- **工具入口**(`tool_refusal`,`POST /api/agent/tools/{name}`):放行 `effect="reads"`、问人的选择卡(`awaits_answer`)、
+  `propose_plan` 与 `update_plan`(对话自己的待办);写东西的、开卡的、**所有插件工具**(后果是插件自报的)回一句
+  `planErr_toolNeedsPlan`,工具不跑。不在对话里的调用(登录令牌直连、外部应用)没有档位,不管。
+- **开卡入口**(`ensure_card_allowed`,`proposals.propose` —— §4.1 那个唯一入口):这一档只开得出 `propose_plan`;
+  不在这一档时它开不出来。卡类工具在工具入口已被拒,这一道是其它路径的兜底。
+
+`propose_plan` 那张卡 `always_asks`(§4.12):auto、bypass、「本会话始终允许」都不替人批 —— 批它的意思就是「可以动手了」。
+批了经 `set_permission_mode` 回到进这一档之前的那一档(记在 `agent_sessions.plan_return_mode`;缺省 `manual`;回 bypass 照样要
+admin),拒了留在这一档。卡写 `agent_sessions`,界面据此重拉会话。
+
+进这一档、再选一次、切到别的档:`set_permission_mode` 只在**从别的档进来**时记下原档,人自己切走时清掉 —— 不会出现
+「先计划 → 先计划」把原档覆盖成 `plan`、批了之后回不去的情况。
+
 ---
 
 ## 5. 数据模型改动
 
 ```
 agent_sessions
-  + permission_mode   TEXT NOT NULL DEFAULT 'manual'   -- manual | auto | bypass
+  + permission_mode   TEXT NOT NULL DEFAULT 'manual'   -- manual | auto | bypass | plan
+  + plan_return_mode  VARCHAR(16) NULL                 -- 进「先计划」之前那一档(§4.15,schema 64)
   + mode_set_by       TEXT NULL                        -- user_id
   + mode_set_at       DATETIME NULL                    -- 计数的起点
   + auto_allow_tools  JSON NOT NULL DEFAULT '[]'          -- [{tool, permission}]

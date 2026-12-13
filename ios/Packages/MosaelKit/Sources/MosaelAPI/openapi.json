@@ -37401,7 +37401,8 @@
                 "projects",
                 "notes",
                 "skills",
-                "models"
+                "models",
+                "agent_sessions"
               ]
             },
             "type": "array",
@@ -40690,7 +40691,8 @@
                 "projects",
                 "notes",
                 "skills",
-                "models"
+                "models",
+                "agent_sessions"
               ]
             },
             "type": "array",

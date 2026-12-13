@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.core.unit_of_work import after_commit
 from app.db.models import AgentSession, ToolConfirmation, User
-from app.domain.agent import autopilot, origins
+from app.domain.agent import autopilot, origins, plan_mode
 from app.domain.agent.confirmations import prepare_confirmation
 from app.domain.agent.stream import _stream_turn_id, get_stream_state
 from app.domain.agent.errors import ConfirmationError
@@ -58,6 +58,8 @@ def propose(
     """
     ensure_workspace_perm(db, user, workspace_id, "edit")
     session = db.get(AgentSession, session_id) if session_id else None
+    #: 「先计划」档(ADR 0125 决定 6):`open_card` 开卡都经过这里 —— 档里只开得出计划卡。
+    plan_mode.ensure_card_allowed(session, tool)
     turn_id = _stream_turn_id(session_id) if session_id and session is not None and session.status == "running" else None
     #: 收尾之后流状态还会留一会儿(供界面读最后一份快照);已收尾的 turn 不能再绑到新卡上。
     if turn_id and get_stream_state(session_id or "").get("done"):

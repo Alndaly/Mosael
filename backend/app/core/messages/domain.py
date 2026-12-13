@@ -739,6 +739,43 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "这台电脑上找不到命令 {command}",
         "en": "The command {command} isn't available on this computer.",
     },
+    "hostCmdErr_exitCode": {
+        "zh": "命令退出码 {code}",
+        "en": "The command exited with code {code}.",
+    },
+    "hostCmdErr_logTooLarge": {
+        "zh": "后台命令的输出超过 {limit} KiB,已停下",
+        "en": "The background command wrote more than {limit} KiB of output and was stopped.",
+    },
+    "hostCmdErr_notCommandJob": {
+        "zh": "这个任务不是后台本机命令,没有可读的输出",
+        "en": "This job isn't a background local command, so there is no output to read.",
+    },
+    "hostCmdErr_readRange": {
+        "zh": "offset 不能为负,length 要在 1–{max} 之间",
+        "en": "offset can't be negative and length must be between 1 and {max}.",
+    },
+    # 「先计划」权限档(domain/agent/plan_mode,ADR 0125 决定 6)。头一句是给模型看的:它据此改走 propose_plan。
+    "planErr_toolNeedsPlan": {
+        "zh": "这段对话在「先计划」档:{tool} 会改东西,先用只读工具把情况查清楚,再用 propose_plan 交一份计划,人批了才能动手。",
+        "en": "This conversation is in Plan-first mode: {tool} changes things. Investigate with read-only tools, then submit a plan with propose_plan; you can act once it is approved.",
+    },
+    "planErr_notPlanning": {
+        "zh": "这段对话不在「先计划」档,不用提计划,直接做就行。",
+        "en": "This conversation isn't in Plan-first mode, so there is no plan to submit. Go ahead.",
+    },
+    "planErr_empty": {
+        "zh": "计划是空的",
+        "en": "The plan is empty.",
+    },
+    "planErr_tooLong": {
+        "zh": "计划太长了(最多 {limit} 字),拆成几步分别提",
+        "en": "The plan is too long (max {limit} characters). Split it and propose the parts separately.",
+    },
+    "planErr_noSession": {
+        "zh": "这张计划卡不属于哪段对话了,批不了",
+        "en": "This plan card no longer belongs to a conversation, so it can't be approved.",
+    },
     # 按内容搜(domain/host_grep,ADR 0125 决定 6)。
     "hostGrepErr_emptyPattern": {
         "zh": "搜索模式不能为空",

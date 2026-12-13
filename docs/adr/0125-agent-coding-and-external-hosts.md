@@ -259,6 +259,43 @@ hooks 与自定义命令、可写挂载的编码沙箱、大结果落盘回查�
 **和上面原文不同的一处:前缀授权记在自己的表里,不记在卡上。** 已有的 `grant`(Computer Use,ADR 0123 P2)把授权留在被批过的那张卡上、
 「这一轮结束就失效」;前缀授权活过整段对话,得**看得见、能一条条撤**,而且两张卡同时批不能互相盖掉 —— 一行一条最直接。
 
+## 已交付 · 第 7 步(决定 6 的后半:后台命令、「先计划」档)
+
+- **后台命令**(`domain/host_command.py`):
+  - 同一张 `host_run_command` 卡,多一个 `background`。卡上那句换成「在后台运行……」(`confirm_runHostCommandBackground`);
+    前缀授权照样覆盖它 —— 同一条命令、同一个信任目录,前台后台只差超时和看输出的方式。
+  - 批了之后不在请求里等:`start_job` 建一个 `host_command` 任务(`JOB_KINDS` 新增,前端图标 `SquareTerminal`),
+    执行体跑在任务的取消开关里,`run_logged(..., group=True)` —— 取消一拉,整棵进程树停下。卡回给模型 `{job_id, status, log}`。
+  - 上限:超时 `timeout_cap(background=True)` = 1800 秒(前台仍是 120);日志 `LOG_BYTES_CAP` = 32 MiB,一个看守线程盯文件大小,
+    写过上限就停下进程树、任务落失败(`hostCmdErr_logTooLarge`),收尾再对一次大小,跑得快的命令也逃不过。
+  - 日志在 `<data_dir>/host_commands/<job_id>.log`(stdout、stderr 合在一起),七天前的日志在下一次起任务时清掉。
+  - 退出码不是 0 → 任务失败,`result.exit_code` 照样记下(模型读输出时要它)。
+- **`host_command_output(job_id, offset, length)`**:`reads / in_app`,先过 `ensure_whole_machine`,任务按 `job_center_use_cases.readable`
+  取(看不见别人的任务),只读 `host_command` 这一种。回 `{status, exit_code, text, offset, next_offset, size, eof}`,一次最多 64 KiB;
+  一段只在**完整字符**的边界上结束(汉字三个字节,按字节切会劈成两半),`eof` 只在任务已经结束**而且**读到末尾时为真。
+- **「先计划」档**(修订 ADR 0007):
+  - `PERMISSION_MODES` 多一档 `plan`。进这一档时把原来那一档记在会话的新列 `plan_return_mode` 里(迁移
+    `_migrate_agent_sessions_remember_the_mode_before_planning`,`DATABASE_SCHEMA_VERSION` 64);再选一次 `plan` 不覆盖它,
+    人自己切到别的档就清掉。
+  - 闸在权限层(`domain/agent/plan_mode.py`),两处:
+    - **工具入口**(`tool_refusal`,接在 `POST /api/agent/tools/{name}` 上):放行 `reads`、问人的选择卡(`awaits_answer`)、
+      `PLANNING_TOOLS`(`propose_plan`、`update_plan`);别的一律回 `planErr_toolNeedsPlan`。插件工具**一律拒** ——
+      它们的后果是插件作者自报的,不由宿主声明。
+    - **开卡入口**(`ensure_card_allowed`,在 `proposals.propose` 里):这一档只开得出 `propose_plan`;反过来,不在这一档时它开不出来。
+      卡类工具在工具入口就被拒了,这里是另一条路(子流程、直接调用)的兜底 —— 变异检查里「工具入口放过卡类工具」存活,
+      正是因为这一道接住了,是有意的双层。
+  - `propose_plan(plan)`(`agent_tools/conversation.py` → `confirmable/plan.py`):Markdown 计划,两万字以内;卡 `always_asks` ——
+    auto / bypass、「本会话始终允许」都不替人批(批它等于说「从现在起可以改东西了」)。批了经 `set_permission_mode` 回到原来那一档
+    (缺省 `manual`;回 bypass 照样要 admin,过不了卡就失败),卡 `writes=("agent_sessions",)`,界面据此重拉会话、档位自己换回去;
+    拒了留在这一档。
+  - 系统提示在这一档多一段 `PLAN_MODE_NOTE`(不在模板里,不占 5000 字的棘轮)。内置技能 `coding` 多一节「先计划」档。
+  - 前端:档位选择器把 `plan` 排在最前(图标 `ListChecks`,选了直接切,不弹二次确认);确认卡上 `PlanPreview` 把整份计划按 Markdown
+    摊开(左边条、可滚动),不收进原始数据。新资源 `agent_sessions` → 查询键 `agent-session` / `agent-sessions`。
+
+**和上面原文不同的两处。** 一是 `update_plan` 和问人的选择卡也放行:前者只动这次对话自己的待办,后者本来就是「问」;
+二是工具入口那道闸眼下接在 `api/routes/agent_tools.py`,第 4 步把调用收进 `agent_tools/invocation.py` 时要一起搬过去,
+MCP 那条路也要带上(外部应用的调用没有会话、没有档位,`tool_refusal` 对它们直接放行,所以眼下没有漏口)。
+
 ## 推进顺序
 
 | 序 | 内容 | 依赖 |
@@ -269,7 +306,7 @@ hooks 与自定义命令、可写挂载的编码沙箱、大结果落盘回查�
 | 4 | 决定 3 + 4:MCP 服务端与宿主代批 ✅ | 2、3 |
 | 5 | 决定 5:命令行 ✅ | 4 |
 | 6 | 决定 6:两个编码工具、前缀授权、提示词与技能 ✅ | 无 |
-| 7 | 决定 6:`plan` 档、后台命令 | 6 |
+| 7 | 决定 6:`plan` 档、后台命令 ✅ | 6 |
 
 ## Consequences
 

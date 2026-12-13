@@ -240,6 +240,8 @@ export const otherUi = {
   permAiCost: "AI 成本",
   permRenderCost: "渲染成本",
   permExternal: "对外生效",
+  permModePlan: "先计划",
+  permModePlanHint: "只读调研;改东西之前先交一份计划给你批,批了回到原来那一档",
   permModeManual: "逐条确认",
   permModeAuto: "自动放行",
   permModeBypass: "全部放行",

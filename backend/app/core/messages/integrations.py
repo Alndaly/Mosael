@@ -368,6 +368,11 @@ MESSAGES: dict[str, dict[str, str]] = {
     "jobMsg_hostCodeQueued": {"zh": "本机代码排队中", "en": "Host code queued"},
     "jobMsg_hostCodeRunning": {"zh": "正在这台电脑上执行代码", "en": "Running code on this computer"},
     "jobMsg_hostCodeDone": {"zh": "本机代码执行完成", "en": "Host code finished"},
+    # 后台本机命令(domain/host_command,ADR 0125 决定 6)。
+    "jobMsg_hostCommandQueued": {"zh": "本机命令 {command} 排队中", "en": "Local command {command} queued"},
+    "jobMsg_hostCommandRunning": {"zh": "正在后台运行 {command}", "en": "Running {command} in the background"},
+    "jobMsg_hostCommandDone": {"zh": "{command} 跑完了", "en": "{command} finished"},
+    "jobMsg_hostCommandFailed": {"zh": "{command} 退出码 {code}", "en": "{command} exited with code {code}"},
     "jobMsg_asrFailed": {"zh": "转写失败", "en": "Transcription failed"},
     "jobMsg_ttsRunning": {"zh": "合成《{voice}》配音中", "en": "Synthesising voiceover with “{voice}”"},
     "jobMsg_ttsDone": {"zh": "配音已生成", "en": "Voiceover generated"},
@@ -959,6 +964,14 @@ MESSAGES: dict[str, dict[str, str]] = {
     "confirm_runHostCommand": {
         "zh": "在本机运行命令「{command}」(工作目录:{cwd})",
         "en": "Run the local command “{command}” (working directory: {cwd})",
+    },
+    "confirm_runHostCommandBackground": {
+        "zh": "在本机**后台**运行命令「{command}」(工作目录:{cwd}),最长 30 分钟,可在任务中心停下",
+        "en": "Run the local command “{command}” **in the background** (working directory: {cwd}) for up to 30 minutes; you can stop it in the task center",
+    },
+    "confirm_proposePlan": {
+        "zh": "批准这份计划后,智能体回到原来的权限档动手:{head}",
+        "en": "Approve this plan and the agent returns to its previous permission mode to carry it out: {head}",
     },
     "hostCmdErr_noCwd": {
         "zh": "没有可用的信任工作目录,请先在设置里共享一个本机文件夹",

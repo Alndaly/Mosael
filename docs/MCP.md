@@ -13,7 +13,7 @@
 
 <!-- BEGIN generated: tools -->
 
-共 **164** 个工具,其中 **52** 个走确认卡、**1** 个停下来等用户作答。
+共 **166** 个工具,其中 **53** 个走确认卡、**1** 个停下来等用户作答。
 
 | 工具 | 门控 | 说明 |
 | --- | --- | --- |
@@ -107,6 +107,7 @@
 | `get_workflow` | 直接执行 | Read-only: inspect one VISUAL WORKFLOW graph in full. |
 | `get_workflow_run` | 直接执行 | Read-only: how far one workflow run has got — status, progress, finished and remaining top-level steps, |
 | `grab_video_frame` | 确认卡 | Confirmation required: save one frame of an EXISTING video asset as a NEW image asset. |
+| `host_command_output` | 直接执行 | Read-only: read the log of a background host_run_command, `length` bytes from byte `offset`. |
 | `host_delete_file` | 确认卡 | Confirmation required: permanently delete one file inside a trusted folder. |
 | `host_edit_file` | 直接执行 | Edit an existing UTF-8 file inside a trusted folder by exact replacements: [{"old", "new"}, ...]. |
 | `host_grep` | 直接执行 | Read-only: search file CONTENTS under one trusted folder (or in one file) with a regular expression. |
@@ -148,6 +149,7 @@
 | `listen_to_audio` | 直接执行 | Read-only: LISTEN to 1–4 audio or video assets (a video's soundtrack) — free, local, a few seconds. |
 | `notify_agent_session` | 直接执行 | Runs directly: send a message to ANOTHER agent session (@-mention style). |
 | `notify_workspace` | 直接执行 | Runs directly: push an in-app notification to the workspace members. |
+| `propose_plan` | 确认卡 | Confirmation required: in PLAN mode, hand the user your plan before changing anything. |
 | `publish_asset` | 确认卡 | Confirmation required: publish an asset to a platform with a logged-in account. |
 | `read_document` | 直接执行 | Read-only: read an imported DOCUMENT asset (PDF, Word, PowerPoint, Excel, CSV, Markdown, text, web page, EPUB). |
 | `read_note` | 直接执行 | Read a note with its source references and immutable revision. Cite citation_url after |

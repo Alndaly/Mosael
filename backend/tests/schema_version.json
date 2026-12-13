@@ -1,8 +1,9 @@
 {
-  "version": 63,
+  "version": 64,
   "steps": [
     "migrate-agent-history-drops-dsml-markup",
     "migrate-agent-questions-feishu-message-id",
+    "migrate-agent-sessions-remember-the-mode-before-planning",
     "migrate-agent-sessions-working-set",
     "migrate-agent-timelines-name-the-invoked-tool",
     "migrate-agent-voice-prefs-store-a-voice-ref",

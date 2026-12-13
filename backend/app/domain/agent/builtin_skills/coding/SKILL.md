@@ -19,7 +19,8 @@ metadata:
 | `host_read_file` | 读文本,一次最多 20000 字,`next_offset` 接着读 | 不要 |
 | `host_edit_file` | 几段精确替换,全成或一个字都不写 | 不要 |
 | `host_write_file` | 新建文件;覆盖要 `overwrite=true` | 不要 |
-| `host_run_command` | 跑一条白名单里的开发命令(不经 shell) | 确认卡 |
+| `host_run_command` | 跑一条白名单里的开发命令(不经 shell);`background=true` 放到后台 | 确认卡 |
+| `host_command_output` | 读后台命令的输出(按字节偏移一段段读) | 不要 |
 
 ## 先读后改
 
@@ -46,7 +47,16 @@ metadata:
   前缀是命令名加第一段参数(`pnpm test`、`git status`);`python` / `node` / `npx` 只能整行一模一样才算。
   所以**同一类命令保持同样的写法**:每次都用 `pnpm test -- <文件>` 而不是一会儿 `pnpm test`、一会儿 `npx vitest`,
   用户勾过一次就不用再点。
-- 一条命令最多跑 120 秒;更长的(全套测试、构建)先只跑相关的那一部分。
+- 前台一条命令最多跑 120 秒。更长的(全套测试、完整构建、开发服务器)用 `background=true`:最长 30 分钟,
+  批了立刻回一个 `job_id`;用 `host_command_output(job_id, offset)` 读输出(stdout 和 stderr 合在一起),
+  拿回的 `next_offset` 当下一次的 `offset`,`eof` 为真说明跑完且读完了;状态也可以用 `get_job` 看。
+  用户能在任务中心停下它。不要为了等它反复空读 —— 先做别的,隔一会儿再读。
+
+## 「先计划」档
+
+用户可能把对话设成「先计划」:这一档里只能读和问,改文件、跑命令、任何确认卡都会被拒。照「先读后改」把情况查清楚,
+然后用 `propose_plan` 交**一份**完整计划(目标、要动的文件、步骤、怎么验证)。批了,对话回到原来的档位,照计划做;
+被拒了,按用户给的理由改了再提。
 
 ## 改完跑测试
 

@@ -1,7 +1,7 @@
 # ADR 0007:智能体的三档权限模式
 
 > 状态:**已落地**。设计定于 2026-08-02 的一次讨论;落地口径以下方指向的复验文档为准。
-> 修订:[ADR 0125](0125-agent-coding-and-external-hosts.md) 决定 6 增加第四档 `plan`(只读调研,批了计划才放开写),2026-12-12。
+> 修订:[ADR 0125](0125-agent-coding-and-external-hosts.md) 决定 6 增加第四档 `plan`(只读调研,批了计划才放开写),2026-12-12。2026-12-13 落地(ADR 0125「已交付 · 第 7 步」;口径见 AGENT_PERMISSION_MODES.md「先计划」一节)。
 > 相关:[MCP.md](../MCP.md) 的确认门控与 `external` 档、`domain/agent/confirmations.py`。
 >
 > **落地方案见 [AGENT_PERMISSION_MODES.md](../AGENT_PERMISSION_MODES.md)**,它对照代码复验了本文的

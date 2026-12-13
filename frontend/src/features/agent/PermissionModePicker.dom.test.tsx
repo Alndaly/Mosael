@@ -9,11 +9,12 @@ vi.mock("@/app/preferences", () => ({
 vi.mock("@/app/auth", () => ({
   useOptionalAuth: () => ({ user: { id: "u1" } }),
 }));
+const mutate = vi.fn();
 vi.mock("@/features/agent/currentAgentSession", () => ({
-  useSessionSettings: () => ({ settings: { permission_mode: "manual" }, update: { mutate: vi.fn() } }),
+  useSessionSettings: () => ({ settings: { permission_mode: "manual" }, update: { mutate } }),
 }));
 
-import { PermissionModePicker } from "./PermissionModePicker";
+import { PermissionModePicker, permissionModeOf } from "./PermissionModePicker";
 
 describe("全部放行的二次确认", () => {
   it("从会话设置浮层里打开时压在 popper 之上", async () => {
@@ -35,5 +36,23 @@ describe("全部放行的二次确认", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("「先计划」档(ADR 0125 决定 6)", () => {
+  it("排在最前、选了直接切,不弹二次确认", async () => {
+    render(<PermissionModePicker workspaceId="w1" place={{ kind: "studio", id: "" }} session={null} />);
+    fireEvent.click(screen.getByRole("combobox", { name: "permModeLabel" }));
+    const options = await screen.findAllByRole("option");
+    expect(options[0]?.textContent).toContain("permModePlan");
+
+    fireEvent.click(options[0]!);
+    expect(mutate).toHaveBeenCalledWith({ permission_mode: "plan" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("后端回来的 plan 认得出,不被当成未知值落回 manual", () => {
+    expect(permissionModeOf({ permission_mode: "plan" })).toBe("plan");
+    expect(permissionModeOf({ permission_mode: "nonsense" })).toBe("manual");
   });
 });

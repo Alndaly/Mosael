@@ -51,6 +51,7 @@ ARGS: dict[str, dict[str, Any]] = {
     "host_write_file": {"path": "/nonexistent-mosael-smoke/file.txt", "content": "smoke"},
     "host_search_files": {"path": "/nonexistent-mosael-smoke", "pattern": "txt"},
     "host_grep": {"path": "/nonexistent-mosael-smoke", "pattern": "smoke"},
+    "host_command_output": {"job_id": "no-such-job"},
     "host_edit_file": {"path": "/nonexistent-mosael-smoke/file.txt", "edits": [{"old": "a", "new": "b"}]},
     "host_move_file": {"source": "/nonexistent-mosael-smoke/a.txt", "destination": "/nonexistent-mosael-smoke/b.txt"},
     "host_import_asset": {"path": "/nonexistent-mosael-smoke/a.mp4"},

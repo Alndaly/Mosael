@@ -145,6 +145,9 @@ const SETTLED = {
   expired: { icon: Ban, label: "confirmExpiredTurnEnded", className: "text-muted-foreground" },
 } as const;
 
+//: 计划按 Markdown 排,而 Markdown 引擎(streamdown)不该进首屏 —— 确认中心挂在外壳上(见 app/pageChunks.test.ts)。
+const PlanPreview = React.lazy(() => import("@/features/agent/PlanPreview").then((module) => ({ default: module.PlanPreview })));
+
 /**
  * 有专门画法的工具:通用参数表说不清「批了之后会变成什么样」的那几种。没列的走通用参数表。
  * 原始数据那一折所有工具都留着。
@@ -157,6 +160,12 @@ const TOOL_PREVIEWS: Partial<Record<string, (payload: Record<string, unknown>, i
   computer_act: (payload) => <ComputerActPreview payload={payload} />,
   //: 本机命令:命令和目录已在那一句里,这里只放「本会话允许这个前缀在这个信任目录里运行」(ADR 0125 决定 6)
   host_run_command: (payload) => <HostCommandPreview payload={payload} />,
+  //: 「先计划」档的计划卡:要批的是整份计划,全文摊开(ADR 0125 决定 6)
+  propose_plan: (payload) => (
+    <React.Suspense fallback={null}>
+      <PlanPreview payload={payload} />
+    </React.Suspense>
+  ),
   ...SKILL_CARD_PREVIEWS,
 };
 

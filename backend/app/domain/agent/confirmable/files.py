@@ -6,6 +6,9 @@
 前缀和信任目录在开卡时就算好、写进 payload(`_prefix`、`_root`、`_cwd`),批的人看见的就是将要记下的;开关缺省关、
 开卡时一律拨回关 —— 只有批的人能打开它。人亲手批了一张开着它的卡,批准那一下记一条(domain/agent/command_allowances);
 之后同一对话里被它覆盖的卡由 `grant` 放行(autopilot.decide)。
+
+`background=true` 的命令批了之后不在这一次里跑完,而是放成一个 `host_command` 后台任务(domain/host_command:最多 30 分钟、
+能停、输出写盘,模型用 `host_command_output` 读)。卡上照实写「在后台运行」,前缀授权对前台后台一视同仁 —— 授权的是这一类命令。
 """
 
 from __future__ import annotations
@@ -79,6 +82,7 @@ def _validate_command(db: Session, workspace_id: str, payload: dict[str, Any], a
             str(payload.get("command") or ""),
             payload.get("args") or [],
             float(payload.get("timeout_seconds") or 60),
+            background=bool(payload.get("background")),
         )
     except host_command.HostCommandError as exc:
         raise ConfirmationError(exc.key, **exc.params) from exc
@@ -103,10 +107,13 @@ def _command_grant(db: Session, confirmation: Any, user_id: str) -> dict[str, An
 
 
 def _summarize_command(db: Session, payload: dict[str, Any]) -> Summary:
-    return "confirm_runHostCommand", {
+    params = {
         "command": " ".join([str(payload.get("command") or ""), *[str(one) for one in payload.get("args") or []]]),
         "cwd": str(payload.get("cwd") or ""),
     }
+    if payload.get("background"):
+        return "confirm_runHostCommandBackground", params
+    return "confirm_runHostCommand", params
 
 
 def _execute_command(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
@@ -115,6 +122,17 @@ def _execute_command(db: Session, confirmation: Any, actor: str | None) -> dict[
     # 批准这一下就是授权本身:先记下前缀(命令跑失败也算数 —— 人批的是「这一类命令」,不是这一次的结果)。
     command_allowances.record_from_card(db, confirmation)
     try:
+        if payload.get("background"):
+            job = host_command.start_job(
+                db,
+                workspace_id=confirmation.workspace_id,
+                command=str(payload.get("command") or ""),
+                args=payload.get("args") or [],
+                cwd=cwd,
+                timeout=float(payload.get("timeout_seconds") or 60),
+                created_by=actor,
+            )
+            return {"job_id": job.id, "status": job.status, "log": "host_command_output"}
         return host_command.run(
             str(payload.get("command") or ""),
             payload.get("args") or [],
@@ -135,6 +153,7 @@ class HostRunCommandRequest(CardRequest):
     args: Any = None
     cwd: str | None = None
     timeout_seconds: int | None = None
+    background: bool = False
 
 
 confirmable_tool(ConfirmableTool(
