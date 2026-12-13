@@ -20,6 +20,8 @@ export const IPC: {
     dataCreateBackup: "data:createBackup";
     dataApplyRestore: "data:applyRestore";
     backendRetry: "backend:retry";
+    cliStatus: "cli:status";
+    cliInstall: "cli:install";
     pickPath: "dialog:pickPath";
     publishLogin: "publish:login";
     publishOpenPage: "publish:openPage";

@@ -84,7 +84,7 @@ Accepted — 2026-12-12。维护者拍板四件事：
 
 ### 5. 命令行:`mosael`
 
-- `mosael agent run "<任务>" [--workspace] [--json]`:建会话、发一轮、流式打印事件(`--json` 是一行一个事件)、
+- `mosael agent run "<任务>" [--json]`(交付时去掉了 `--workspace`,见「已交付 · 第 5 步」):建会话、发一轮、流式打印事件(`--json` 是一行一个事件)、
   遇卡按决定 3 的规则处理(终端里问，或提示去 Mosael 点);退出码表达结局(完成 / 失败 / 被停 / 有卡没批)。
 - `mosael mcp`:决定 4 的 stdio 入口。
 - 实现在后端的 `app/cli/`(现有 `cli.py` 拆成包，按子命令分文件);桌面版提供「安装命令行工具」,在 PATH 里放一个
@@ -196,6 +196,34 @@ hooks 与自定义命令、可写挂载的编码沙箱、大结果落盘回查�
    要的时候加在 `AgentSession` 上,不进令牌。
 3. **stdio 随命令行做**(第 5 步):`mosael mcp` 只是把 stdio 转发到 `/mcp`,和 `mosael agent run` 同一个包。
 
+## 已交付 · 第 5 步(决定 5)
+
+- **包**(`backend/app/cli/`,一条子命令一个文件):`agent_run.py`(`mosael agent run`)、`mcp_bridge.py`(`mosael mcp`)、
+  `admin.py`(`reset-password`,原 `cli.py`)、`feishu.py`(`feishu-worker`)、`connection.py`(连哪台后端、拿哪把钥匙)。
+  `COMMANDS` 仍是打包入口(`run_backend.py`)判断「这是命令、不是起服务」的那张表 —— 开发版 `python -m app.cli`,打包版就是 `mosael-backend`。
+- **命令行是后端的客户端**:经 HTTP 和正在跑的后端说话,不碰数据目录。地址 `--url` > `MOSAEL_BACKEND_URL` > `127.0.0.1:${MOSAEL_BACKEND_PORT:-8800}`
+  (和桌面壳同一套变量);钥匙**只从** `MOSAEL_TOKEN` 取(参数会进进程列表和 shell 历史)。终端的话跟着 `LANG` 走(`core/messages/cli.py`)。
+- **`mosael agent run "<任务>" [--session ID] [--json] [--no-input]`**:在应用的工作区开一段工作室对话(或接着 `--session`)、发一轮,
+  跟着 `/stream` 打新增的正文和工具进展;卡另开一个线程每秒看一次,判断和 MCP 那条同三条(`cards:approve`、档位勾过、不是 `always_asks`)
+  外加「终端有人」—— 都满足就在终端里问 y/N,否则打一句「去 Mosael 里确认」接着等;批的那一刻后端照样过全部的闸,403 也只是退回提示。
+  Ctrl-C 调停止接口。**退出码就是结局**:0 做完、1 失败、2 用法或钥匙不对、3 被停、4 有卡没人批(人拒绝的不算 —— 那是一个决定)。
+  `--json` 一行一个事件(`session` / `text` / `tool` / `card*` / `done`),`done` 带 `outcome`、`exit_code`、`reply`、卡的结局。
+- **`mosael mcp`**:一座桥,不是第二个服务端。两头都用官方 SDK 的传输(`stdio_server` ↔ `streamable_http_client`),消息原样搬。
+  桥自己只做一件事:2026-07-28 起的协议每个请求要带路由头(`MCP-Protocol-Version` / `Mcp-Method` / `Mcp-Name`),stdio 上没有头,
+  版本在 `params._meta` 里 —— 桥把它抄成 HTTP 头(`_routed`)。握手年代的请求原样过。
+- **「安装命令行工具」**(桌面版 设置 → 外部应用 → 命令行;`electron/cli-shim.cjs`):在 `~/.local/bin`(Windows:`%LOCALAPPDATA%\Mosael\bin`)
+  写一个两行脚本 `exec` 打包版的后端二进制 —— 不是软链(PyInstaller 的启动器按自己的位置找库,软链各平台解析不一)。不改 PATH,
+  不在 PATH 上就告诉人加哪一行;同名文件不是我们写的就不动;Mosael 挪了位置显示「过期」,再装一次。开发模式不提供。
+- **测试**:`tests/test_cli.py` 真起 uvicorn(夹具 `live_backend`,和 MCP 测试共用),命令行从进程外连进来:做完 / 失败 / 被停 / 有卡没批 /
+  终端里批 / 钥匙不对各走一遍,stdio 桥两种协议年代各走一遍(确认卡的表单穿过桥问到宿主);`electron/cli-shim.test.ts` 跑真的脚本。
+
+**和上面原文不同的三处:**
+
+1. **没有 `--workspace`。** 应用的令牌本来就限定在一个工作区,让人再写一遍只会写错;命令行问后端要(新接口 `GET /api/agent-apps/current`:
+   应用看自己的名字、工作区、作用域、档位,任何作用域都放行它;登录令牌是 404)。
+2. **「被停」落在消息上。** 被停的一轮,助手消息的 `payload.stopped = true`(`domain/agent/host.py`)—— 此前只能从正文去猜,退出码分不出「做完」和「被停」。
+3. **多了 `--session`、`--no-input`。** 接着一段对话说是常事(和 `mosael_agent` 的 `session_id` 对应);脚本里跑、明知没人答的,用 `--no-input` 直接不问。
+
 ## 推进顺序
 
 | 序 | 内容 | 依赖 |
@@ -204,7 +232,7 @@ hooks 与自定义命令、可写挂载的编码沙箱、大结果落盘回查�
 | 2 | 决定 1:应用令牌、`agent_apps`、设置页 ✅ | 无 |
 | 3 | 决定 2:`audience` + 对外清单 + 快照 ✅ | 无 |
 | 4 | 决定 3 + 4:MCP 服务端与宿主代批 ✅ | 2、3 |
-| 5 | 决定 5:命令行 | 4 |
+| 5 | 决定 5:命令行 ✅ | 4 |
 | 6 | 决定 6:两个编码工具、前缀授权、提示词与技能 | 无 |
 | 7 | 决定 6:`plan` 档、后台命令 | 6 |
 

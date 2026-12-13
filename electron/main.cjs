@@ -23,6 +23,7 @@ const nodeNet = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 const { loginShellPath } = require("./login-shell-path.cjs");
+const commandLine = require("./cli-shim.cjs");
 const { SEALED_NAME, shellToken, unlockMasterKey } = require("./master-key.cjs");
 const { createAppUrlCheck, createSenderCheck, guardNavigation } = require("./app-origin.cjs");
 const { installPermissionPolicy } = require("./web-permissions.cjs");
@@ -1692,6 +1693,15 @@ app.whenReady().then(async () => {
   handle("pickPath", (event, payload) =>
     pickPath(dialog, BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow(), payload),
   );
+  // 「安装命令行工具」:开发模式回 null(没有打包的后端二进制;开发者用 `uv run python -m app.cli`)。
+  const commandLineTarget = async () => ({
+    target: backendCommand().command,
+    file: commandLine.shimFile({ home: app.getPath("home") }),
+    pathEnv: await shellPath(),
+  });
+  handle("cliStatus", async () => (isDev ? null : commandLine.cliStatus(await commandLineTarget())));
+  handle("cliInstall", async () => (isDev ? null : commandLine.installCli(await commandLineTarget())));
+
   handle("dataExportDiagnostics", async () => {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
     const picked = await dialog.showSaveDialog({

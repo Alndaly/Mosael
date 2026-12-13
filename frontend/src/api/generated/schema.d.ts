@@ -11095,6 +11095,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent-apps/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current Agent App
+         * @description 拿着应用令牌问「我是谁」。命令行(app/cli)据此知道对话建在哪个工作区、一张卡能不能由它在终端里问人。
+         *
+         *     别的凭据(登录、回合令牌)没有「当前应用」,404。
+         */
+        get: operations["current_agent_app_api_agent_apps_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent-apps/{app_id}": {
         parameters: {
             query?: never;
@@ -11348,6 +11370,22 @@ export interface components {
             last_used_at?: string | null;
             /** Expires At */
             expires_at?: string | null;
+        };
+        /**
+         * AgentAppSelf
+         * @description 外部应用问「我是谁」时拿到的:它自己的名字、工作区、作用域与能代批的档位。不带凭据的时刻 —— 那是给建它的人看的。
+         */
+        AgentAppSelf: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Workspace Id */
+            workspace_id: string;
+            /** Scopes */
+            scopes: ("agent:run" | "tools:call" | "cards:approve")[];
+            /** Approves */
+            approves: ("edit" | "destroy" | "render-cost" | "ai-cost" | "external")[];
         };
         /**
          * AgentBundleOut
@@ -45851,6 +45889,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentAppCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_agent_app_api_agent_apps_current_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAppSelf"];
                 };
             };
             /** @description Validation Error */

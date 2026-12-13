@@ -40,6 +40,16 @@ class AgentAppOut(ApiModel):
     expires_at: datetime | None = None
 
 
+class AgentAppSelf(ApiModel):
+    """外部应用问「我是谁」时拿到的:它自己的名字、工作区、作用域与能代批的档位。不带凭据的时刻 —— 那是给建它的人看的。"""
+
+    id: str
+    name: str
+    workspace_id: str
+    scopes: list[AppScope]
+    approves: list[Permission]
+
+
 class AgentAppCreated(AgentAppOut):
     """刚建好的应用,带着令牌原文 —— **只这一次**,之后谁也拿不到。"""
 

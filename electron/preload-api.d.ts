@@ -387,6 +387,11 @@ export interface MosaelDesktopBridge {
   notifyTask(notice: { title: string; body?: string }): void;
   getOpenAtLogin(): Promise<{ enabled: boolean; needsApproval: boolean } | null>;
   setOpenAtLogin(enabled: boolean): Promise<{ enabled: boolean; needsApproval: boolean } | null>;
+  /** 「安装命令行工具」(electron/cli-shim.cjs)。null = 这个环境不提供(开发模式没有打包的后端)。 */
+  commandLine: {
+    status(): Promise<CommandLineStatus | null>;
+    install(): Promise<CommandLineStatus | null>;
+  };
   recordingPermissions: {
     getStatus(kind: RecordingPermissionKind): Promise<RecordingPermissionStatus>;
     request(kind: Exclude<RecordingPermissionKind, "screen">): Promise<boolean | null>;
@@ -425,4 +430,19 @@ export interface MosaelDesktopBridge {
     reveal(): Promise<string>;
     onChange(callback: (css: string) => void): () => void;
   };
+}
+
+/** 用户 bin 目录里那个 `mosael` 此刻的样子(electron/cli-shim.cjs 的 cliStatus)。 */
+export interface CommandLineStatus {
+  /** 脚本的完整路径,如 ~/.local/bin/mosael。 */
+  file: string;
+  dir: string;
+  /** 所在目录在用户终端的 PATH 上。 */
+  onPath: boolean;
+  /** 装着,且指向这一份 Mosael。 */
+  installed: boolean;
+  /** 装着,但指向别处(Mosael 挪过位置)。 */
+  outdated: boolean;
+  /** 同名文件不是 Mosael 写的:没有动它。 */
+  foreign: boolean;
 }

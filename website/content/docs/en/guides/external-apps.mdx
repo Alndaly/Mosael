@@ -1,0 +1,94 @@
+---
+title: External apps, MCP and the command line
+description: Give Claude Code, Cursor or your own scripts a key that only reaches one workspace. Call Mosael's tools over MCP, hand tasks to Mosael's agent, or run mosael agent run in a terminal. Confirmation cards follow Mosael's rules, and you decide by tier whether they can be approved from outside.
+seo_title: "Mosael external apps: MCP server, command line and approving cards"
+keywords: MCP, Claude Code, command line, mosael agent run, external apps, token, confirmation cards
+order: 27
+updated: 2026-12-13
+version: 2.17.4
+---
+
+Other programs can use Mosael too: ask Claude Code to cut a clip or build a workflow, or run `mosael agent run "sort this week's footage"` from a script.
+They use an **external app token**: a key that only reaches one workspace and only does what you ticked.
+
+## Create an app
+
+Open Settings → External apps and click New app in the top right:
+
+- **Workspace**: the one you're in when you create it. The token can't reach any other workspace; to switch, revoke and create a new one.
+- **What it can do** (tick at least one):
+  - **Hand tasks to the agent**: start a conversation, send a turn, watch progress, stop. The conversation lives in AI Studio, so you can follow along anytime.
+  - **Call tools directly**: call the tools open to external apps without going through the agent. Things like controlling the computer or local files stay with Mosael's own agent.
+  - **Approve cards for me**: click Approve from the external app. Only for the **tiers** you tick. Publishing externally and permanent deletion are off by default, and actions marked "always ask" can only be approved in Mosael.
+- The token is shown **only once** after you create the app, so copy it somewhere safe. It expires after ninety days without use.
+
+You can rename an app or change what it can do and its tiers later. The token stays the same and the change applies from its next request. You can revoke it anytime, and its next request is refused.
+
+## Connect over MCP (Claude Code and others)
+
+Mosael's backend includes an MCP server at `http://127.0.0.1:8800/mcp` (for a remote deployment, that server's address plus `/mcp`).
+The window that opens after you create an app has a ready-made command to paste into a terminal:
+
+```bash
+claude mcp add --transport http mosael http://127.0.0.1:8800/mcp --header "Authorization: Bearer <token>"
+```
+
+Other MCP clients use the same address with the same `Authorization` header. Once connected you'll see:
+
+- the tools open to external apps (if you ticked Call tools directly);
+- `mosael_agent` (if you ticked Hand tasks to the agent): hands one task to Mosael's agent, waits for it to finish, and returns its reply and the cards that turn opened.
+
+## Command line: `mosael`
+
+In the desktop app, open Settings → External apps and click Install command line tool in the Command line row at the bottom. It puts a `mosael` command in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Mosael\bin`) that runs the backend bundled with Mosael. If that folder isn't on your terminal's PATH, the row tells you the line to add to your shell config.
+If you move Mosael, click Reinstall.
+
+Put the key in the `MOSAEL_TOKEN` environment variable. It isn't accepted as an argument, because arguments end up in your shell history:
+
+```bash
+export MOSAEL_TOKEN=<token>
+```
+
+### `mosael agent run`
+
+```bash
+mosael agent run "Group this week's footage by scene"
+```
+
+It opens a conversation in the app's workspace, sends the task, and prints the agent's reply and the tools it uses as it goes. Press Ctrl-C to stop the turn.
+
+| Option | What it does |
+| --- | --- |
+| `--session <ID>` | Continue this conversation (the ID is printed after every run) |
+| `--json` | One JSON event per line for scripts; the last line, `done`, has the outcome, exit code and reply |
+| `--no-input` | Never ask about cards in the terminal; just point to Mosael |
+| `--url <address>` | Backend address. Defaults to `MOSAEL_BACKEND_URL`, then this machine on port 8800 |
+
+**When a card comes up:** if the app may approve cards, that tier is ticked, and someone is at the terminal, it asks `[y/N]` there. Otherwise it prints a line pointing you to Mosael and keeps waiting while you approve it there.
+
+**The exit code is the outcome**, so scripts can branch on it:
+
+| Exit code | Outcome |
+| --- | --- |
+| 0 | Done |
+| 1 | The turn failed |
+| 2 | Wrong usage, the token was refused, or the app can't hand tasks to the agent |
+| 3 | Stopped |
+| 4 | A card was never decided, so that step didn't run (cards you declined don't count) |
+
+### `mosael mcp`
+
+For MCP hosts that only launch a subprocess and talk over standard input and output, use this command. It forwards stdio to the backend's `/mcp`, so it's the same server as the HTTP connection above.
+
+```json
+{
+  "mcpServers": {
+    "mosael": { "command": "mosael", "args": ["mcp"], "env": { "MOSAEL_TOKEN": "<token>" } }
+  }
+}
+```
+
+## Who clicked Approve
+
+Every card records where it was decided: in Mosael, or by which external app. Revoking an app doesn't erase the cards it approved.
+Auto-approval rules don't apply to cards an external app opens directly. Those cards aren't attached to a conversation, so either you approve them in Mosael or an app with that tier ticked does.

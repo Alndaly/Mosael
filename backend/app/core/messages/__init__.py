@@ -12,6 +12,7 @@ from app.core.messages import (
     ai_runtime,
     audio,
     boards,
+    cli,
     confirmable,
     domain,
     entities,
@@ -28,7 +29,7 @@ from app.core.messages import (
 
 PARTS = (
     plugins, routes, confirmable, ai_chat, domain, integrations, ai_runtime, node_catalog, workflows,
-    boards, audio, generation, agent, entities, social, web_capture, mcp,
+    boards, audio, generation, agent, entities, social, web_capture, mcp, cli,
 )
 
 

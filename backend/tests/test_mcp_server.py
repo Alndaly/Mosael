@@ -10,9 +10,7 @@
 
 from __future__ import annotations
 
-import threading
 import time
-from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -21,35 +19,18 @@ import httpx
 import httpx2
 import mcp_types as types
 import pytest
-import uvicorn
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 from app.core.db import SessionLocal
 from app.db.models import AgentMessage, AgentSession, ToolConfirmation, Workflow
-from app.main import app
 from app.mcp import approval
 from tests.test_agent_apps import _create, _workspace_of
 from tests.test_agent_queue import _session
-from tests.util import free_port, fresh_client
+from tests.util import fresh_client
 
 #: 两种协议年代:旧的握手(请求中途问),新的按版本直接用(回 InputRequiredResult、客户端重发)。
 ERAS = ["legacy", "2026-07-28"]
-
-
-@pytest.fixture
-def base_url() -> Iterator[str]:
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=free_port(), log_level="warning", lifespan="off"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    try:
-        yield f"http://127.0.0.1:{server.config.port}"
-    finally:
-        server.should_exit = True
-        thread.join(timeout=15)
 
 
 def _app(client, *, scopes=("tools:call",), approves=()) -> tuple[str, str]:
@@ -89,7 +70,7 @@ def _workflow_card(ws: str) -> ToolConfirmation:
 # ---------- 认人 ----------
 
 
-def test_只认外部应用的令牌_吊销了下一次就不认(base_url) -> None:
+def test_只认外部应用的令牌_吊销了下一次就不认(live_backend) -> None:
     client = fresh_client()
     login = client.headers["Authorization"]
     token, ws = _app(client)
@@ -99,7 +80,7 @@ def test_只认外部应用的令牌_吊销了下一次就不认(base_url) -> No
 
     def post(authorization: str | None) -> httpx.Response:
         headers = {"Authorization": authorization} if authorization else {}
-        return http.post(f"{base_url}/mcp", json=body, headers=headers)
+        return http.post(f"{live_backend}/mcp", json=body, headers=headers)
 
     with httpx.Client(timeout=10, trust_env=False) as http:
         assert post(None).status_code == 401
@@ -115,13 +96,13 @@ def test_只认外部应用的令牌_吊销了下一次就不认(base_url) -> No
 
 
 @pytest.mark.parametrize("mode", ERAS)
-def test_清单是对外清单_有agent_run才有mosael_agent(base_url, mode) -> None:
+def test_清单是对外清单_有agent_run才有mosael_agent(live_backend, mode) -> None:
     client = fresh_client()
     tools_only, _ = _app(client)
     both, _ = _app(client, scopes=("tools:call", "agent:run"))
 
     async def names(token: str) -> set[str]:
-        async with _connect(base_url, token, mode=mode) as mcp:
+        async with _connect(live_backend, token, mode=mode) as mcp:
             return {tool.name for tool in (await mcp.list_tools()).tools}
 
     listed = _run(lambda: names(tools_only))
@@ -130,13 +111,13 @@ def test_清单是对外清单_有agent_run才有mosael_agent(base_url, mode) ->
     assert "mosael_agent" in _run(lambda: names(both))
 
 
-def test_工具里只看得见应用的工作区_只给内部的工具调不了(base_url) -> None:
+def test_工具里只看得见应用的工作区_只给内部的工具调不了(live_backend) -> None:
     client = fresh_client()
     client.post("/api/workspaces", json={"name": "另一个"})
     token, ws = _app(client)
 
     async def go() -> tuple[types.CallToolResult, types.CallToolResult]:
-        async with _connect(base_url, token, mode="legacy") as mcp:
+        async with _connect(live_backend, token, mode="legacy") as mcp:
             return await mcp.call_tool("list_workspaces", {}), await mcp.call_tool("host_trusted_dirs", {})
 
     listed, internal = _run(go)
@@ -146,13 +127,13 @@ def test_工具里只看得见应用的工作区_只给内部的工具调不了(
 
 
 @pytest.mark.parametrize("mode", ERAS)
-def test_开卡交给宿主的人_同意就执行_留痕记下是哪个应用(base_url, mode) -> None:
+def test_开卡交给宿主的人_同意就执行_留痕记下是哪个应用(live_backend, mode) -> None:
     client = fresh_client()
     token, ws = _app(client, approves=("edit",), scopes=("tools:call", "cards:approve"))
     asked: list[str] = []
 
     async def go() -> types.CallToolResult:
-        async with _connect(base_url, token, mode=mode, asked=asked) as mcp:
+        async with _connect(live_backend, token, mode=mode, asked=asked) as mcp:
             return await mcp.call_tool("create_workflow", {"name": "宿主批的"})
 
     result = _run(go)
@@ -167,12 +148,12 @@ def test_开卡交给宿主的人_同意就执行_留痕记下是哪个应用(ba
 
 
 @pytest.mark.parametrize("mode", ERAS)
-def test_宿主的人拒绝就不做(base_url, mode) -> None:
+def test_宿主的人拒绝就不做(live_backend, mode) -> None:
     client = fresh_client()
     token, ws = _app(client, approves=("edit",), scopes=("tools:call", "cards:approve"))
 
     async def go() -> types.CallToolResult:
-        async with _connect(base_url, token, mode=mode, answer="decline") as mcp:
+        async with _connect(live_backend, token, mode=mode, answer="decline") as mcp:
             return await mcp.call_tool("create_workflow", {"name": "不要"})
 
     result = _run(go)
@@ -188,13 +169,13 @@ def test_宿主的人拒绝就不做(base_url, mode) -> None:
         (("tools:call", "cards:approve"), ("edit",), None),  # 客户端不会弹表单
     ],
 )
-def test_问了也批不了的卡留在Mosael里等人(base_url, scopes, approves, answer) -> None:
+def test_问了也批不了的卡留在Mosael里等人(live_backend, scopes, approves, answer) -> None:
     client = fresh_client()
     token, ws = _app(client, scopes=scopes, approves=approves)
     asked: list[str] = []
 
     async def go() -> types.CallToolResult:
-        async with _connect(base_url, token, mode="legacy", answer=answer, asked=asked) as mcp:
+        async with _connect(live_backend, token, mode="legacy", answer=answer, asked=asked) as mcp:
             return await mcp.call_tool("create_workflow", {"name": "等人"})
 
     result = _run(go)
@@ -234,13 +215,13 @@ def _fake_turn(monkeypatch, *, open_card: bool = False) -> None:
     monkeypatch.setattr(host, "_run_turn_thread", run)
 
 
-def test_交给智能体_等这一轮做完回它的答复(base_url, monkeypatch) -> None:
+def test_交给智能体_等这一轮做完回它的答复(live_backend, monkeypatch) -> None:
     _fake_turn(monkeypatch)
     client = fresh_client()
     token, ws = _app(client, scopes=("agent:run",))
 
     async def go() -> types.CallToolResult:
-        async with _connect(base_url, token, mode="legacy") as mcp:
+        async with _connect(live_backend, token, mode="legacy") as mcp:
             return await mcp.call_tool("mosael_agent", {"task": "整理一下素材"})
 
     result = _run(go)
@@ -252,13 +233,13 @@ def test_交给智能体_等这一轮做完回它的答复(base_url, monkeypatch
 
 
 @pytest.mark.parametrize("mode", ERAS)
-def test_这一轮里开的卡也交给宿主的人(base_url, monkeypatch, mode) -> None:
+def test_这一轮里开的卡也交给宿主的人(live_backend, monkeypatch, mode) -> None:
     _fake_turn(monkeypatch, open_card=True)
     client = fresh_client()
     token, ws = _app(client, scopes=("agent:run", "cards:approve"), approves=("edit",))
 
     async def go() -> types.CallToolResult:
-        async with _connect(base_url, token, mode=mode) as mcp:
+        async with _connect(live_backend, token, mode=mode) as mcp:
             return await mcp.call_tool("mosael_agent", {"task": "建一个工作流"})
 
     result = _run(go)
@@ -267,24 +248,24 @@ def test_这一轮里开的卡也交给宿主的人(base_url, monkeypatch, mode)
     assert _workflow_card(ws).decision_mode == "host"
 
 
-def test_没有agent_run就交不了(base_url) -> None:
+def test_没有agent_run就交不了(live_backend) -> None:
     client = fresh_client()
     token, _ = _app(client)
 
     async def go() -> types.CallToolResult:
-        async with _connect(base_url, token, mode="legacy") as mcp:
+        async with _connect(live_backend, token, mode="legacy") as mcp:
             return await mcp.call_tool("mosael_agent", {"task": "x"})
 
     assert _run(go).is_error
 
 
-def test_request_state_只认这个工具自己开的卡(base_url) -> None:
+def test_request_state_只认这个工具自己开的卡(live_backend) -> None:
     """`request_state` 是客户端回传的:拿一张卡的 id 配别的工具名重发,不认;卡也不会因此被批。"""
     client = fresh_client()
     token, ws = _app(client, approves=("edit",), scopes=("tools:call", "cards:approve"))
 
     async def go() -> types.CallToolResult:
-        async with _connect(base_url, token, mode="2026-07-28", answer=None) as mcp:
+        async with _connect(live_backend, token, mode="2026-07-28", answer=None) as mcp:
             await mcp.call_tool("create_workflow", {"name": "等人"})
             accept = {approval.CARD_INPUT: types.ElicitResult(action="accept")}
             return await mcp.call_tool("list_assets", {}, request_state=_workflow_card(ws).id, input_responses=accept)

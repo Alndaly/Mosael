@@ -56,15 +56,17 @@ _ROUTES: dict[AppScope, tuple[tuple[str, re.Pattern[str]], ...]] = {
 }
 
 
+#: 不论勾了哪项作用域都能走的:「我是谁」—— 应用自己的名字、工作区、作用域与能代批的档位(命令行据此知道建对话建在哪、
+#: 一张卡要不要在终端里问)。只读、只关于它自己。
+_EVERY_APP: tuple[tuple[str, re.Pattern[str]], ...] = (("GET", re.compile(r"/api/agent-apps/current")),)
+
+
 def app_request_allowed(scopes: list[str], method: str, path: str) -> bool:
     """带着这几个作用域的应用能不能走这一条。认不出的作用域名不给任何路由。"""
     verb = "GET" if method.upper() in ("GET", "HEAD") else method.upper()
-    return any(
-        verb == allowed and pattern.fullmatch(path)
-        for scope in scopes
-        if scope in _ROUTES
-        for allowed, pattern in _ROUTES[scope]  # type: ignore[index]
-    )
+    known = [scope for scope in scopes if scope in _ROUTES]
+    routes = [*(_EVERY_APP if known else ()), *(route for scope in known for route in _ROUTES[scope])]  # type: ignore[index]
+    return any(verb == allowed and pattern.fullmatch(path) for allowed, pattern in routes)
 
 
 class _AppRow(Protocol):

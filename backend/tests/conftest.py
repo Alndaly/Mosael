@@ -430,3 +430,27 @@ def _restore_process_snapshots(request):
     _let_the_body_threads_finish(request.node)
     for module, attribute, value in saved:
         setattr(module, attribute, value)
+
+
+@pytest.fixture
+def live_backend():
+    """真起一个后端(uvicorn,跑在线程里),给的是它的地址 —— 给要走真实 HTTP 的测试:MCP 客户端、命令行都是从进程外连进来的。
+
+    `lifespan="off"`:库和数据目录由这份 conftest 管;MCP 的会话管理器不靠 lifespan(见 app/mcp/transport_http)。
+    """
+    import uvicorn
+
+    from app.main import app
+    from tests.util import free_port
+
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=free_port(), log_level="warning", lifespan="off"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 15
+    while not server.started and time.monotonic() < deadline:
+        time.sleep(0.05)
+    try:
+        yield f"http://127.0.0.1:{server.config.port}"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=15)

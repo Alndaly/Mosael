@@ -3,8 +3,9 @@
 Runs the FastAPI app on 127.0.0.1 only (plan §20). Port comes from
 MOSAEL_BACKEND_PORT (default 8800).
 
-Given a management command instead (`mosael-backend reset-password <用户名>`, see app/cli), it runs that
-against the same data directory and exits — the packaged app has no Python to run `python -m app.cli` with.
+Given a command instead (`mosael-backend agent run "…"`, `mosael-backend mcp`, `mosael-backend reset-password <用户名>`,
+see app/cli), it runs that and exits — the packaged app has no Python to run `python -m app.cli` with. The desktop app's
+"install command line tool" puts a `mosael` on PATH that is exactly this binary.
 """
 
 from __future__ import annotations

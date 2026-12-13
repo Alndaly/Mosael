@@ -121,6 +121,11 @@ const desktopBridge = {
   notifyTask: (notice) => ipcRenderer.send(IPC.send.systemNotify, notice),
   getOpenAtLogin: () => invoke(IPC.invoke.getOpenAtLogin),
   setOpenAtLogin: (enabled) => invoke(IPC.invoke.setOpenAtLogin, enabled),
+  // 「安装命令行工具」(见 cli-shim.cjs);开发模式回 null。
+  commandLine: {
+    status: () => invoke(IPC.invoke.cliStatus),
+    install: () => invoke(IPC.invoke.cliInstall),
+  },
   recordingPermissions: {
     getStatus: (kind) => invoke(IPC.invoke.recordingStatus, kind),
     request: (kind) => invoke(IPC.invoke.recordingRequest, kind),

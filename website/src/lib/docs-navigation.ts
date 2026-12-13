@@ -4,7 +4,7 @@ export const DOC_GROUPS = [
   { id: "create", pages: ["guides/media", "guides/documents", "guides/assets", "guides/notes", "guides/boards", "guides/scenes"] },
   { id: "produce", pages: ["guides/editing", "guides/ai-studio", "guides/agent-skills", "guides/digital-humans", "guides/voice"] },
   { id: "automate", pages: ["guides/workflows", "guides/scheduler", "guides/browser-pool", "guides/publishing", "guides/community"] },
-  { id: "extend", pages: ["guides/browser-extension", "guides/plugins", "guides/comfyui", "guides/writing-plugins", "guides/remote", "guides/admin"] },
+  { id: "extend", pages: ["guides/browser-extension", "guides/plugins", "guides/comfyui", "guides/writing-plugins", "guides/external-apps", "guides/remote", "guides/admin"] },
   { id: "about", pages: ["about/project", "about/contact"] },
 ] as const;
 

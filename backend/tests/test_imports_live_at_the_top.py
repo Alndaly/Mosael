@@ -6,7 +6,7 @@
 
 剩下的冻结在下面,多半是**有意**的:
 
-- `main.py` 是组装根,`_wire_seams` 里逐条登记的接缝写在一起读;`cli.py` 要启动快,打包版里也只拉起用到的那一条;
+- `main.py` 是组装根,`_wire_seams` 里逐条登记的接缝写在一起读;`cli/` 要启动快,打包版里也只拉起用到的那一条(`agent run` / `mcp` 用不着数据库);
 - `core/`、`db/` 是底层:它们在函数里用到上层(迁移要调领域函数改数据)是分层规则允许的反向依赖,挪到顶部就违反分层;
 - 其余是同一个本地名在不同函数里指不同的东西、写在 `try` 里的可选依赖,或者函数里给这个名字重新赋值 —— 挪上去会改写意思。
 
@@ -32,7 +32,8 @@ FROZEN = {
     "api/routes/plugins.py": 1,
     "api/routes/settings/system.py": 1,
     "api/routes/workflows.py": 1,
-    "cli.py": 5,
+    "cli/admin.py": 4,
+    "cli/feishu.py": 1,
     "core/interpreter.py": 1,
     "core/secrets_at_rest.py": 1,
     "core/security.py": 5,

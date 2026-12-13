@@ -243,6 +243,16 @@ def test_还没出字就被停下_记成停止不是模型什么都没回(monkey
     last = _last_assistant(sid)
     assert last.error is None, "按了停止被记成失败(此前是「模型没有返回任何内容,请检查供应商配置」)"
     assert last.content == "(还没开始回答就停下了。)"
+    assert last.payload.get("stopped") is True, "结局说得出「被停」(命令行的退出码据此区分),不靠正文去猜"
+
+
+def test_正常做完的一轮不带停止标记(monkeypatch) -> None:
+    use_fake_turn_runtime(monkeypatch, run=lambda *a, **k: TurnResult(text="好了"))
+    client = fresh_client()
+    sid = _session(client)
+    client.post(f"/api/agent/sessions/{sid}/messages", json={"content": "x"})
+    _wait_idle(sid)
+    assert "stopped" not in (_last_assistant(sid).payload or {})
 
 
 def test_只思考就被停下_落成停止而不是空气泡(monkeypatch) -> None:

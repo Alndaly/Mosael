@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { PERMISSION_LABEL_KEYS } from "@/features/agent/PermissionBadge";
+import { CommandLineRow } from "@/features/settings/CommandLineRow";
 import { relativeTime } from "@/lib/time";
 
 /** 三项作用域各自的名字与一句说明,按后端 core/app_scopes 的顺序。 */
@@ -67,66 +68,69 @@ export function AgentAppsSection({ workspace }: { workspace: Workspace }) {
   const rows = apps.data ?? [];
 
   return (
-    <SettingsGroup
-      title={t("agentAppsList")}
-      actions={
-        <Button variant="outline" size="sm" onClick={() => setCreating(true)}>
-          <Plus size={13} /> {t("agentAppsAdd")}
-        </Button>
-      }
-    >
-      <AppDialog
-        open={creating}
-        workspaceId={workspace.id}
-        onOpenChange={setCreating}
-        onSaved={(next) => {
-          setCreating(false);
-          if ("token" in next) setCreated(next);
-          void refresh();
-        }}
-      />
-      <AppDialog
-        open={editing !== null}
-        workspaceId={workspace.id}
-        editing={editing}
-        onOpenChange={(next) => !next && setEditing(null)}
-        onSaved={() => {
-          setEditing(null);
-          void refresh();
-        }}
-      />
-      {created && <TokenDialog app={created} onClose={() => setCreated(null)} />}
-      <ConfirmDialog
-        open={revoking !== null}
-        title={t("agentAppsRevokeTitle").replace("{name}", revoking?.name ?? "")}
-        body={t("agentAppsRevokeBody")}
-        confirmLabel={t("agentAppsRevoke")}
-        pending={revoke.isPending}
-        onCancel={() => setRevoking(null)}
-        onConfirm={() => revoking && revoke.mutate(revoking.id)}
-      />
-
-      {apps.isError ? (
-        <SettingsEmpty
-          icon={<KeyRound size={20} />}
-          title={t("pageLoadError")}
-          body={errorText(apps.error)}
-          action={
-            <Button variant="secondary" onClick={() => void apps.refetch()}>
-              {t("retry")}
-            </Button>
-          }
+    <>
+      <SettingsGroup
+        title={t("agentAppsList")}
+        actions={
+          <Button variant="outline" size="sm" onClick={() => setCreating(true)}>
+            <Plus size={13} /> {t("agentAppsAdd")}
+          </Button>
+        }
+      >
+        <AppDialog
+          open={creating}
+          workspaceId={workspace.id}
+          onOpenChange={setCreating}
+          onSaved={(next) => {
+            setCreating(false);
+            if ("token" in next) setCreated(next);
+            void refresh();
+          }}
         />
-      ) : apps.data && rows.length === 0 ? (
-        <SettingsEmpty icon={<KeyRound size={20} />} title={t("agentAppsEmpty")} body={t("agentAppsEmptyHint")} />
-      ) : rows.length > 0 ? (
-        <SettingsListBlock>
-          {rows.map((app) => (
-            <AppRow key={app.id} app={app} onEdit={() => setEditing(app)} onRevoke={() => setRevoking(app)} />
-          ))}
-        </SettingsListBlock>
-      ) : null}
-    </SettingsGroup>
+        <AppDialog
+          open={editing !== null}
+          workspaceId={workspace.id}
+          editing={editing}
+          onOpenChange={(next) => !next && setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            void refresh();
+          }}
+        />
+        {created && <TokenDialog app={created} onClose={() => setCreated(null)} />}
+        <ConfirmDialog
+          open={revoking !== null}
+          title={t("agentAppsRevokeTitle").replace("{name}", revoking?.name ?? "")}
+          body={t("agentAppsRevokeBody")}
+          confirmLabel={t("agentAppsRevoke")}
+          pending={revoke.isPending}
+          onCancel={() => setRevoking(null)}
+          onConfirm={() => revoking && revoke.mutate(revoking.id)}
+        />
+
+        {apps.isError ? (
+          <SettingsEmpty
+            icon={<KeyRound size={20} />}
+            title={t("pageLoadError")}
+            body={errorText(apps.error)}
+            action={
+              <Button variant="secondary" onClick={() => void apps.refetch()}>
+                {t("retry")}
+              </Button>
+            }
+          />
+        ) : apps.data && rows.length === 0 ? (
+          <SettingsEmpty icon={<KeyRound size={20} />} title={t("agentAppsEmpty")} body={t("agentAppsEmptyHint")} />
+        ) : rows.length > 0 ? (
+          <SettingsListBlock>
+            {rows.map((app) => (
+              <AppRow key={app.id} app={app} onEdit={() => setEditing(app)} onRevoke={() => setRevoking(app)} />
+            ))}
+          </SettingsListBlock>
+        ) : null}
+      </SettingsGroup>
+      <CommandLineRow />
+    </>
   );
 }
 

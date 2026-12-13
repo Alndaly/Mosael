@@ -156,6 +156,17 @@ def test_别人的和吊销了的改不了() -> None:
     assert _edit(client, created["id"]).status_code == 404
 
 
+def test_应用问我是谁_拿到自己的工作区与档位_别的凭据没有() -> None:
+    client = fresh_client()
+    ws = _workspace_of(_session(client))
+    created = _create(client, ws, name="脚本", scopes=("cards:approve", "agent:run"), approves=("ai-cost", "edit")).json()
+    me = client.get("/api/agent-apps/current", headers=_bearer(created["token"]))
+    assert me.status_code == 200, me.text
+    assert me.json() == {"id": created["id"], "name": "脚本", "workspace_id": ws,
+                         "scopes": ["agent:run", "cards:approve"], "approves": ["edit", "ai-cost"]}
+    assert client.get("/api/agent-apps/current").status_code == 404, "登录令牌没有「当前应用」"
+
+
 # ---------- 作用域与工作区 ----------
 
 

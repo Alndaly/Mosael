@@ -4,7 +4,7 @@
 
 - 开发版:`python -m app.integrations.feishu.worker <bot_id>`;
 - 打包版(冻结二进制,盘上没有 `app` 包):`mosael-backend feishu-worker <bot_id>`
-  —— 同一个二进制带管理命令(`app/cli.py`)。写成 `python -m` 在那一版里是
+  —— 同一个二进制带管理命令(`app/cli/feishu.py`)。写成 `python -m` 在那一版里是
   `ModuleNotFoundError: app.integrations`(2026-10-23 真机)。
 独立进程是 lark_oapi SDK 的硬约束:它的 ws 客户端共享模块级事件循环,同一进程跑多条连接会互相污染。
 

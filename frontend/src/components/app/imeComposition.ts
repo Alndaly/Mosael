@@ -22,7 +22,7 @@ import { COMPOSE_SETTLE_MS } from "@/components/app/useExternalContent";
  * 等 ProseMirror 收尾（`COMPOSE_SETTLE_MS` 晚于它的 20ms）之后，若组词期间文档变过而此后还没有过
  * 正常的 update，就把组词里最后那个改了文档的事务重放成一次 update。
  */
-export const ImeComposition = Extension.create<object, { pending: Transaction | null; timer: number | undefined }>({
+export const ImeComposition = Extension.create<object, { pending: Transaction | null; timer: ReturnType<typeof setTimeout> | undefined }>({
   name: "imeComposition",
 
   addStorage() {
@@ -42,8 +42,8 @@ export const ImeComposition = Extension.create<object, { pending: Transaction | 
 
   addProseMirrorPlugins() {
     const settle = () => {
-      window.clearTimeout(this.storage.timer);
-      this.storage.timer = window.setTimeout(() => {
+      clearTimeout(this.storage.timer);
+      this.storage.timer = setTimeout(() => {
         const transaction = this.storage.pending;
         if (!transaction || this.editor.isDestroyed || this.editor.view.composing) return;
         this.storage.pending = null;
@@ -54,7 +54,9 @@ export const ImeComposition = Extension.create<object, { pending: Transaction | 
   },
 
   onDestroy() {
-    window.clearTimeout(this.storage.timer);
+    // 全局的 clearTimeout,不经 window:Tiptap 的 React 绑定把销毁放在一个延时里,它可能在页面(测试里是 jsdom)
+    // 已经拆掉之后才跑,那时 `window` 已不存在 —— CI 上红过一次(NoteSelectionToolbar 的用例跑完之后)。
+    clearTimeout(this.storage.timer);
   },
 });
 

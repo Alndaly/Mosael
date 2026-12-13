@@ -30,6 +30,9 @@ const IPC = Object.freeze({
     dataApplyRestore: "data:applyRestore",
     // 后端连崩被认输之后,界面上的「重试」请主进程真的重拉它(见 backend-lifecycle 的 retry)。
     backendRetry: "backend:retry",
+    // 「安装命令行工具」:放一个 `mosael` 到用户的 bin 目录(见 cli-shim.cjs)。
+    cliStatus: "cli:status",
+    cliInstall: "cli:install",
     // 路径格旁边的「选择…」:系统的选文件 / 选文件夹对话框(见 path-picker.cjs)。
     pickPath: "dialog:pickPath",
     publishLogin: "publish:login",
@@ -1221,6 +1224,8 @@ const PAYLOADS = (() => {
       dataCreateBackup: named(parseAuthToken, "dataCreateBackup"),
       dataApplyRestore: parseRestoreStage,
       backendRetry: none("backendRetry"),
+      cliStatus: none("cliStatus"),
+      cliInstall: none("cliInstall"),
       pickPath: parsePickPath,
       publishLogin: named(parsePublishTarget, "publishLogin"),
       publishOpenPage: named(parsePublishTarget, "publishOpenPage"),

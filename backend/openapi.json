@@ -32060,6 +32060,38 @@
         }
       }
     },
+    "/api/agent-apps/current": {
+      "get": {
+        "tags": [
+          "agent-apps"
+        ],
+        "summary": "Current Agent App",
+        "description": "拿着应用令牌问「我是谁」。命令行(app/cli)据此知道对话建在哪个工作区、一张卡能不能由它在终端里问人。\n\n别的凭据(登录、回合令牌)没有「当前应用」,404。",
+        "operationId": "current_agent_app_api_agent_apps_current_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentAppSelf"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agent-apps/{app_id}": {
       "put": {
         "tags": [
@@ -32728,6 +32760,58 @@
           "created_at"
         ],
         "title": "AgentAppOut"
+      },
+      "AgentAppSelf": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "workspace_id": {
+            "type": "string",
+            "title": "Workspace Id"
+          },
+          "scopes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "agent:run",
+                "tools:call",
+                "cards:approve"
+              ]
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "approves": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "edit",
+                "destroy",
+                "render-cost",
+                "ai-cost",
+                "external"
+              ]
+            },
+            "type": "array",
+            "title": "Approves"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "workspace_id",
+          "scopes",
+          "approves"
+        ],
+        "title": "AgentAppSelf",
+        "description": "外部应用问「我是谁」时拿到的:它自己的名字、工作区、作用域与能代批的档位。不带凭据的时刻 —— 那是给建它的人看的。"
       },
       "AgentBundleOut": {
         "properties": {

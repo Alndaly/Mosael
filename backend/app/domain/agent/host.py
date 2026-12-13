@@ -1119,6 +1119,8 @@ def _persist_turn(run: _TurnRun) -> None:
                 # 压缩必须被看见:静默压缩会让用户以为模型"忘了"早期内容。
                 **({"compaction": run.result.compaction} if run.result.compaction else {}),
                 **({"timeline": timeline} if timeline else {}),
+                # 这一轮是被停下的(界面上的停止键、命令行的 Ctrl-C):结局要说得出「被停」,不让读的人从正文里猜。
+                **({"stopped": True} if run.result.aborted else {}),
             }
             if tail_empty:
                 # 插话后模型没有产出:删掉空草稿,把本轮的 usage / 水位挂回上一段，不造空气泡。

@@ -50,7 +50,7 @@ def self_command(*args: str) -> list[str]:
 
     **这不是把冻结的 exe 当解释器**(那是 `base_python()` 明令禁止的那件事):冻结版里
     `sys.executable` 是应用自己,而"再跑一个自己的管理子命令"正是它存在的意义 ——
-    飞书长连接就这么起(`mosael-backend feishu-worker <bot_id>`,见 `app/cli.py`)。
+    飞书长连接就这么起(`mosael-backend feishu-worker <bot_id>`,见 `app/cli/feishu.py`)。
     统一从这里出:全项目只有这一处读 `sys.executable`,新代码就不会各写各的。
     """
     return [sys.executable, *args]

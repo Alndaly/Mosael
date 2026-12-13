@@ -129,6 +129,8 @@ def servers():
 _RAW_HTTP_ALLOWED = {
     "core/outbound_guard.py": "那道闸本身:它的传输层里套着真正发请求的 httpx 传输",
     "domain/plugins/mcp_bridge.py": "远程 MCP 用的是 SDK 要的 httpx2,经守卫代理出去(proxy= 那张票)",
+    "cli/connection.py": "命令行是另一个进程里的客户端,只连用户指给它的那台 Mosael 后端(缺省本机);不是服务端替谁出站",
+    "cli/mcp_bridge.py": "stdio 桥:SDK 的 streamable_http_client 要 httpx2,连的同样是那台 Mosael 后端",
 }
 #: 允许用 urllib 发请求的地方:只有看护自己起的子进程(本机服务的健康检查,地址是代码按它自己分的端口拼的)。
 _URLLIB_ALLOWED = {"domain/local_services/supervisor.py"}
