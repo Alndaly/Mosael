@@ -33365,6 +33365,12 @@
             "maxItems": 3,
             "title": "Skills"
           },
+          "skill_arguments": {
+            "type": "string",
+            "maxLength": 8000,
+            "title": "Skill Arguments",
+            "default": ""
+          },
           "place": {
             "anyOf": [
               {
@@ -34169,6 +34175,20 @@
             "title": "Problem",
             "default": ""
           },
+          "argument_hint": {
+            "type": "string",
+            "title": "Argument Hint",
+            "default": ""
+          },
+          "invocation": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "user"
+            ],
+            "title": "Invocation",
+            "default": "auto"
+          },
           "license": {
             "type": "string",
             "title": "License",
@@ -34422,6 +34442,20 @@
             "title": "Allowed Tools",
             "default": ""
           },
+          "argument_hint": {
+            "type": "string",
+            "title": "Argument Hint",
+            "default": ""
+          },
+          "invocation": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "user"
+            ],
+            "title": "Invocation",
+            "default": "auto"
+          },
           "unknown_fields": {
             "items": {
               "type": "string"
@@ -34538,6 +34572,20 @@
             "type": "string",
             "title": "Problem",
             "default": ""
+          },
+          "argument_hint": {
+            "type": "string",
+            "title": "Argument Hint",
+            "default": ""
+          },
+          "invocation": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "user"
+            ],
+            "title": "Invocation",
+            "default": "auto"
           }
         },
         "type": "object",
@@ -34586,6 +34634,21 @@
             "maxLength": 500,
             "title": "Compatibility",
             "default": ""
+          },
+          "argument_hint": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Argument Hint",
+            "default": ""
+          },
+          "invocation": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "user"
+            ],
+            "title": "Invocation",
+            "default": "auto"
           },
           "body": {
             "type": "string",

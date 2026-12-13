@@ -27,7 +27,9 @@ metadata:
   version: "1.0"
 allowed-tools:
   - Read
+argument-hint: "<文件>"
 disable-model-invocation: true
+context: fork
 ---
 
 # PDF Processing
@@ -101,11 +103,14 @@ def test_改的时候不认识的字段和别的metadata原样留着(tmp_path) -
     staged = client.post(f"/api/workspaces/{ws}/skill-imports", files={"archive": ("pdf.zip", _zip({"SKILL.md": REAL_WORLD.encode()}))}).json()
     client.post(f"/api/workspaces/{ws}/skill-imports/{staged['import_id']}", json={"choices": [{"name": "pdf-processing"}]})
     detail = client.get(f"/api/workspaces/{ws}/skills/pdf-processing").json()
-    assert detail["unknown_fields"] == ["disable-model-invocation"] and detail["allowed_tools"] == "Read"
+    assert detail["unknown_fields"] == ["context"] and detail["allowed_tools"] == "Read"
+    assert detail["argument_hint"] == "<文件>" and detail["invocation"] == "user", "Claude Code 的两个字段读成表单上的两项"
     assert detail["metadata"] == {"author": "example-org", "version": "1.0"}
-    client.put(f"/api/workspaces/{ws}/skills/pdf-processing", json=_skill("pdf-processing", "改过的说明", title="PDF"))
+    form = {**_skill("pdf-processing", "改过的说明", title="PDF"), "argument_hint": "<文件> [页码]", "invocation": "user"}
+    client.put(f"/api/workspaces/{ws}/skills/pdf-processing", json=form)
     text = (catalog.workspace_dir(ws) / "pdf-processing" / "SKILL.md").read_text(encoding="utf-8")
-    assert "disable-model-invocation: true" in text and "  - Read" in text and 'author: "example-org"' in text
+    assert "context: fork" in text and "  - Read" in text and 'author: "example-org"' in text
+    assert 'argument-hint: "<文件> [页码]"' in text and "disable-model-invocation: true" in text
     assert 'mosael-title: "PDF"' in text and 'description: "改过的说明"' in text
 
 
@@ -182,7 +187,8 @@ def test_导入真实写法的压缩包_先看全文再落地_导出再导回来
     preview = staged.json()
     [item] = preview["skills"]
     assert item["name"] == "pdf-processing" and item["folder"] == "pdf-processing-main"
-    assert item["unknown_fields"] == ["disable-model-invocation"] and item["allowed_tools"] == "Read"
+    assert item["unknown_fields"] == ["context"] and item["allowed_tools"] == "Read"
+    assert item["argument_hint"] == "<文件>" and item["invocation"] == "user", "审阅时看得到「只能点名」"
     files = {one["path"]: one for one in item["files"]}
     assert files["SKILL.md"]["text"] == REAL_WORLD, "审阅给全文"
     assert files["scripts/extract.py"]["script"] and files["assets/logo.png"]["binary"]

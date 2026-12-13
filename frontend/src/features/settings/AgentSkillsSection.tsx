@@ -257,6 +257,8 @@ function SkillRow({
       tags={
         <>
           {needsReview(skill) && !skill.enabled ? <SettingsTag tone="warning">{t("agentSkillsUnreviewed")}</SettingsTag> : null}
+          {/* 只能由人「/」点名(ADR 0126 决定 4):智能体看不见它,所以在这里说一声,免得人以为「开着却从来不用」。 */}
+          {skill.invocation === "user" ? <SettingsTag>{t("agentSkillsUserOnlyTag")}</SettingsTag> : null}
           <AgentSourceTag skill={skill} workspaceId={workspaceId} />
         </>
       }

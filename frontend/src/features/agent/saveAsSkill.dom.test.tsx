@@ -2,7 +2,7 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * 「存成技能」(ADR 0040 §7):会话设置里一个按钮。用这次对话的模型起草一份 SKILL.md,填进同一个编辑表单,
@@ -34,6 +34,15 @@ vi.mock("@/features/agent/PermissionModePicker", () => ({
 }));
 
 import { SessionSettingsMenu } from "@/features/agent/SessionSettingsMenu";
+
+//: 技能编辑器里「只能我用「/」点名」是 Radix 的勾选框,它量尺寸要 ResizeObserver;jsdom 没有。
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as never;
+});
 
 const SESSION = { id: "s-1", workspace_id: "ws-1", auto_allow_tools: [] } as never;
 const DRAFT = { name: "long-to-short", title: "长视频切竖屏", description: "把长视频切成竖屏短片", body: "1. 转写\n2. 挑段落\n" };
@@ -76,6 +85,7 @@ describe("存成技能", () => {
     await waitFor(() => expect(api.createSkill).toHaveBeenCalled());
     expect(api.createSkill.mock.calls[0]).toEqual(["ws-1", {
       name: "long-to-short", title: "长视频切竖屏", description: "把长视频切成竖屏短片", license: "", compatibility: "",
+      argument_hint: "", invocation: "auto",
       body: "1. 转写\n2. 挑能独立成段的几分钟\n3. 裁成 9:16", from_conversation: true,
     }]);
   });

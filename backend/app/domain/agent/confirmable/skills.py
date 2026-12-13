@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
@@ -136,6 +136,8 @@ class CreateSkillRequest(CardRequest):
     body: str
     files: dict[str, str] = {}
     enable: bool = True
+    argument_hint: str = Field(default="", max_length=200)
+    invocation: Literal["auto", "user"] = "auto"
     skills_in_use: list[Any] = Field(default_factory=list, alias="_skills_in_use")
 
 
@@ -147,6 +149,8 @@ class UpdateSkillRequest(CardRequest):
     description: str | None = None
     body: str | None = None
     files: dict[str, str | None] | None = None
+    argument_hint: str | None = Field(default=None, max_length=200)
+    invocation: Literal["auto", "user"] | None = None
     skills_in_use: list[Any] = Field(default_factory=list, alias="_skills_in_use")
 
 
@@ -160,6 +164,8 @@ class CopySkillRequest(CardRequest):
     description: str | None = None
     body: str | None = None
     files: dict[str, str | None] | None = None
+    argument_hint: str | None = Field(default=None, max_length=200)
+    invocation: Literal["auto", "user"] | None = None
     skills_in_use: list[Any] = Field(default_factory=list, alias="_skills_in_use")
 
 

@@ -30,17 +30,23 @@ vi.mock("@floating-ui/dom", () => ({
   computePosition: () => Promise.resolve({ x: 10, y: 10 }),
 }));
 
-import { ChatComposer, documentText, emptyDocument } from "@/features/agent/ChatComposer";
+import { ChatComposer, documentText, emptyDocument, skillArguments } from "@/features/agent/ChatComposer";
 import { ReferenceDocument } from "@/features/agent/ReferenceDocument";
 import { MAX_FORCED_SKILLS, collectSkills, type SkillOption } from "@/features/agent/SkillChip";
 
 afterEach(cleanup);
 
 const OPTIONS: SkillOption[] = [
-  { ref: "short-video-ads", title: "做带货短视频", description: "从商品图写脚本、配音、出竖屏", sourceLabel: "工作区成员写的" },
-  { ref: "brand-rules", title: "品牌规范", description: "片头、字体、颜色", sourceLabel: "从 brand.zip 导入" },
-  { ref: "dev.example.tips:tips", title: "小窍门", description: "插件带的", sourceLabel: "插件「Tips」" },
-  { ref: "fourth", title: "第四个", description: "x", sourceLabel: "x" },
+  {
+    ref: "short-video-ads",
+    title: "做带货短视频",
+    description: "从商品图写脚本、配音、出竖屏",
+    sourceLabel: "工作区成员写的",
+    argumentHint: "<商品名>",
+  },
+  { ref: "brand-rules", title: "品牌规范", description: "片头、字体、颜色", sourceLabel: "从 brand.zip 导入", argumentHint: "" },
+  { ref: "dev.example.tips:tips", title: "小窍门", description: "插件带的", sourceLabel: "插件「Tips」", argumentHint: "" },
+  { ref: "fourth", title: "第四个", description: "x", sourceLabel: "x", argumentHint: "" },
 ];
 
 function mount() {
@@ -98,6 +104,31 @@ describe("「/」点名技能", () => {
     const document: JSONContent = onChange.mock.calls.at(-1)![0];
     expect(collectSkills(document)).toEqual(["short-video-ads"]);
     expect(documentText(document).trim()).toBe("/做带货短视频");
+  });
+
+  it("带参数提示的:菜单里写着要什么,挑了之后光标后面淡淡地提示,一写字就消失", async () => {
+    const { editor, onChange, view } = mount();
+    await type(editor, "/带货");
+    await waitFor(() => expect(rows().length).toBe(1));
+    expect(rows()[0].querySelector("[data-skill-option-hint]")?.textContent).toBe("<商品名>");
+    fireEvent.click(rows()[0]);
+    const hint = () => view.container.querySelector("[data-skill-argument-hint]");
+    await waitFor(() => expect(hint()?.textContent).toBe("<商品名>"));
+    await type(editor, "夏季防晒霜");
+    await waitFor(() => expect(hint()).toBeNull());
+    const document: JSONContent = onChange.mock.calls.at(-1)![0];
+    expect(documentText(document).trim()).toBe("/做带货短视频 夏季防晒霜");
+    expect(skillArguments(document)).toBe("夏季防晒霜");
+  });
+
+  it("没写参数提示的:菜单和输入框里都不多出东西", async () => {
+    const { editor, view } = mount();
+    await type(editor, "/品牌");
+    await waitFor(() => expect(rows().length).toBe(1));
+    expect(rows()[0].querySelector("[data-skill-option-hint]")).toBeNull();
+    fireEvent.click(rows()[0]);
+    await waitFor(() => expect(view.container.querySelector('[data-agent-skill="brand-rules"]')).toBeTruthy());
+    expect(view.container.querySelector("[data-skill-argument-hint]")).toBeNull();
   });
 
   it("插件的技能带前缀也挑得中", async () => {

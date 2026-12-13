@@ -228,7 +228,9 @@ metadata:
 - 执行技能里的脚本(以后走代码沙箱加确认卡)。
 - 个人技能(只属于某个人、跨工作区)。今天只有工作区一级。
 - 技能市场、社区分享。导出的 `.zip` 就是分享的方式。
-- Claude Code 的扩展字段(`disable-model-invocation`、`argument-hint` 等)的行为;只原样保留。
+- ~~Claude Code 的扩展字段(`disable-model-invocation`、`argument-hint` 等)的行为;只原样保留。~~
+  **已由 ADR 0126 决定 4 修订**:这两个字段 Mosael 现在认 —— 正文里的 `$ARGUMENTS` 换成「/技能」后面那段话,
+  `disable-model-invocation: true` 的技能只能由人点名。其余扩展字段(`user-invocable`、`context` 等)照旧只原样保留。
 - 插件更新后让人重新审阅它的技能(装插件本来就是部署管理员对它代码的信任,比信任一段说明大得多)。
 - 顶层 `description`(§8,清单版本 8 再做)。
 

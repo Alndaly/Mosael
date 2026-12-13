@@ -11620,6 +11620,11 @@ export interface components {
             quote?: components["schemas"]["AgentMessageQuoteIn"] | null;
             /** Skills */
             skills?: string[];
+            /**
+             * Skill Arguments
+             * @default
+             */
+            skill_arguments: string;
             place?: components["schemas"]["PlaceIn"] | null;
         };
         /** AgentMessageOut */
@@ -11940,6 +11945,17 @@ export interface components {
              */
             problem: string;
             /**
+             * Argument Hint
+             * @default
+             */
+            argument_hint: string;
+            /**
+             * Invocation
+             * @default auto
+             * @enum {string}
+             */
+            invocation: "auto" | "user";
+            /**
              * License
              * @default
              */
@@ -12079,6 +12095,17 @@ export interface components {
              * @default
              */
             allowed_tools: string;
+            /**
+             * Argument Hint
+             * @default
+             */
+            argument_hint: string;
+            /**
+             * Invocation
+             * @default auto
+             * @enum {string}
+             */
+            invocation: "auto" | "user";
             /** Unknown Fields */
             unknown_fields?: string[];
             /**
@@ -12142,6 +12169,17 @@ export interface components {
              * @default
              */
             problem: string;
+            /**
+             * Argument Hint
+             * @default
+             */
+            argument_hint: string;
+            /**
+             * Invocation
+             * @default auto
+             * @enum {string}
+             */
+            invocation: "auto" | "user";
         };
         /**
          * AgentSkillWrite
@@ -12167,6 +12205,17 @@ export interface components {
              * @default
              */
             compatibility: string;
+            /**
+             * Argument Hint
+             * @default
+             */
+            argument_hint: string;
+            /**
+             * Invocation
+             * @default auto
+             * @enum {string}
+             */
+            invocation: "auto" | "user";
             /**
              * Body
              * @default

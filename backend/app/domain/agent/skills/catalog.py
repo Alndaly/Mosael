@@ -21,6 +21,7 @@ import mimetypes
 import re
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import Literal
 from pathlib import Path
 
 from sqlalchemy import select
@@ -63,6 +64,11 @@ AGENT = "agent"
 SCRIPT_SUFFIXES = frozenset({".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".ps1", ".bat", ".cmd"})
 
 BUILTIN_ROOT = Path(__file__).resolve().parent.parent / "builtin_skills"
+#: 谁能用一个技能(`Skill.invocation`)。文件里是 Claude Code 的 `disable-model-invocation: true`。
+Invocation = Literal["auto", "user"]
+AUTO: Invocation = "auto"
+USER_ONLY: Invocation = "user"
+
 _WORKSPACE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
@@ -116,8 +122,18 @@ class Skill:
 
     @property
     def active(self) -> bool:
-        """会出现在系统提示的目录里、模型能 use_skill 的那些。"""
+        """开着、能用:人能「/」点名的那些。模型能不能自己用,还要看 `model_invocable`。"""
         return self.enabled and self.usable
+
+    @property
+    def invocation(self) -> Invocation:
+        """谁能用它(ADR 0126 决定 4):`auto` = 模型判断该用时自己用,人也能点名;`user` = 只能由人用「/」点名。"""
+        return USER_ONLY if self.doc is not None and self.doc.disable_model_invocation else AUTO
+
+    @property
+    def model_invocable(self) -> bool:
+        """会出现在系统提示的技能目录里、模型能 use_skill 的那些。"""
+        return self.active and self.invocation == AUTO
 
 
 def skills_dir() -> Path:

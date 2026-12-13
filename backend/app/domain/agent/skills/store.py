@@ -422,6 +422,8 @@ def preview_import(db: Session, workspace_id: str, import_id: str) -> dict:
                 "license": doc.license,
                 "compatibility": doc.compatibility,
                 "allowed_tools": doc.allowed_tools,
+                "argument_hint": doc.argument_hint,
+                "invocation": "user" if doc.disable_model_invocation else "auto",
                 "unknown_fields": sorted(doc.extra),
                 "folder": str(entry.get("folder") or ""),
                 "conflict": "" if clash is None else ("builtin" if clash.source == BUILTIN else "workspace"),

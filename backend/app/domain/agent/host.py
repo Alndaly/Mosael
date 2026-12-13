@@ -577,6 +577,7 @@ def post_user_message(
     answers: dict | None = None,
     quote: dict | None = None,
     skills: list[str] | None = None,
+    skill_arguments: str = "",
     place: Place | None = None,
     steer_if_running: bool = False,
 ) -> AgentMessage:
@@ -599,7 +600,7 @@ def post_user_message(
     # 前两样和排队那条共用 user_prompt,免得两条路各拼各的(引用当初就是这么漏掉的)。
     prompt = user_prompt(
         content,
-        {"references": references, "context": context, "skills": skills},
+        {"references": references, "context": context, "skills": skills, "skill_arguments": skill_arguments},
         db=db,
         workspace_id=session.workspace_id,
     )
@@ -619,6 +620,8 @@ def post_user_message(
         **({"quote": quote} if quote else {}),
         #: 「/」点名的技能(ADR 0040 §4):排队那条路照它把全文挂上,气泡照它画胶囊。
         **({"skills": list(skills)} if skills else {}),
+        #: 去掉技能胶囊之后的那段话,填进技能正文的 `$ARGUMENTS`(ADR 0126 决定 4)。排队那条路同样要它。
+        **({"skill_arguments": skill_arguments.strip()} if skills and skill_arguments.strip() else {}),
         **({"place": place.as_payload()} if place else {}),
         **origin_marker,
     }

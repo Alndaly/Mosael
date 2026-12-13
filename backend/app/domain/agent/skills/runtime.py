@@ -17,6 +17,7 @@ from app.domain.agent.skills import catalog
 from app.domain.agent.skills.catalog import Skill, SkillDomainError
 from app.db.models import AgentMessage
 from app.domain.agent.stream import get_stream_state
+from mosael_formats.agent_skill import substitute_arguments
 
 #: 目录里每条说明最多多少字、整段最多多少字。和记忆一样是每轮都付的钱,用户看不见这笔账,所以封顶。
 MAX_LISTED_DESCRIPTION_CHARS = 300
@@ -39,7 +40,8 @@ def _line(skill: Skill) -> str:
     if len(description) > MAX_LISTED_DESCRIPTION_CHARS:
         description = description[: MAX_LISTED_DESCRIPTION_CHARS - 1] + "…"
     title = f"({skill.title})" if skill.title != skill.name else ""
-    return f"- {skill.ref}{title}:{description}"
+    hint = skill.doc.argument_hint if skill.doc else ""
+    return f"- {skill.ref}{title}:{description}" + (f"(参数:{hint})" if hint else "")
 
 
 def skills_prompt(db: Session, workspace_id: str) -> str:
@@ -47,7 +49,8 @@ def skills_prompt(db: Session, workspace_id: str) -> str:
 
     顺序固定(内置、工作区、插件,各自按名字),同样的技能每轮是同一段字。放不下的只列名字,名字也放不下就说「另有 N 个」。
     """
-    skills = catalog.active_skills(db, workspace_id)
+    #: 只能由人点名的(`disable-model-invocation`)不进目录:模型不知道它,也就不会自己去用。
+    skills = [one for one in catalog.active_skills(db, workspace_id) if one.model_invocable]
     if not skills:
         return ""
     lines = [_line(skill) for skill in skills]
@@ -89,9 +92,14 @@ def _usable(db: Session, workspace_id: str, ref: str) -> Skill:
     return skill
 
 
-def use_skill(db: Session, workspace_id: str, ref: str) -> dict:
-    """`use_skill` 的回包:说明在前,正文、文件清单在后。"""
+def use_skill(db: Session, workspace_id: str, ref: str, arguments: str = "") -> dict:
+    """`use_skill` 的回包:说明在前,正文、文件清单在后。正文里的 `$ARGUMENTS` 换成 `arguments`。
+
+    只能由人点名的技能模型用不了 —— 不在目录里,知道名字也不行;人「/」点名它时全文已经挂在那一轮上。
+    """
     skill = _usable(db, workspace_id, ref)
+    if not skill.model_invocable:
+        raise SkillDomainError("skillErr_userOnly", status=409, name=skill.ref)
     assert skill.doc is not None
     files = [one for one in catalog.files_of(skill) if one.path != "SKILL.md"]
     return {
@@ -100,7 +108,7 @@ def use_skill(db: Session, workspace_id: str, ref: str) -> dict:
         "source": catalog.source_label(skill),
         "allowed_tools": skill.doc.allowed_tools,
         "notice": _notice(skill),
-        "instructions": skill.doc.body,
+        "instructions": substitute_arguments(skill.doc.body, arguments),
         "files": [{"path": one.path, "size": one.size, **({"script": True} if one.script else {})} for one in files],
         **({"files_note": "标了 script 的文件只是参考:Mosael 不执行技能里的脚本。"} if any(one.script for one in files) else {}),
     }
@@ -115,8 +123,12 @@ def read_skill_file(db: Session, workspace_id: str, ref: str, path: str, offset:
     return out
 
 
-def forced_context(db: Session, workspace_id: str, refs: list[str]) -> str:
-    """用户在输入框里用「/」点名的技能:全文挂到这一轮(和 use_skill 同一句说明)。用不了的照实说。"""
+def forced_context(db: Session, workspace_id: str, refs: list[str], arguments: str = "") -> str:
+    """用户在输入框里用「/」点名的技能:全文挂到这一轮(和 use_skill 同一句说明)。用不了的照实说。
+
+    `arguments` 是这条消息去掉技能胶囊之后的那段话(「/做带货短视频 夏季防晒霜」里的「夏季防晒霜」),
+    填进正文的 `$ARGUMENTS`(ADR 0126 决定 4)。只能由人点名的技能在这里照常挂上 —— 这正是它的用法。
+    """
     blocks: list[str] = []
     for ref in list(dict.fromkeys(str(one) for one in refs if str(one).strip()))[:MAX_FORCED_SKILLS]:
         try:
@@ -125,7 +137,8 @@ def forced_context(db: Session, workspace_id: str, refs: list[str]) -> str:
             blocks.append(f"(用户点名的技能「{ref}」现在用不了:{exc})")
             continue
         assert skill.doc is not None
-        blocks.append(f"【用户点名用技能:{skill.ref}】{_notice(skill)}\n\n{skill.doc.body.strip()}")
+        body = substitute_arguments(skill.doc.body, arguments).strip()
+        blocks.append(f"【用户点名用技能:{skill.ref}】{_notice(skill)}\n\n{body}")
     if not blocks:
         return ""
     text = "用户在这条消息里点名要用下面的技能(全文已经附上,不用再 use_skill):\n\n" + "\n\n".join(blocks)

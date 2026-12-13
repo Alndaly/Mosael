@@ -118,9 +118,9 @@ def draft_from_session(db: Session, user: User, session_id: str) -> dict[str, st
 # ---------------------------------------------------------------- 智能体工具
 
 
-def use_skill(db: Session, user: User, workspace_id: str, ref: str) -> dict:
+def use_skill(db: Session, user: User, workspace_id: str, ref: str, arguments: str = "") -> dict:
     ensure_workspace_access(db, user, workspace_id)
-    return runtime.use_skill(db, workspace_id, ref)
+    return runtime.use_skill(db, workspace_id, ref, arguments)
 
 
 def read_skill_file(db: Session, user: User, workspace_id: str, ref: str, path: str, offset: int = 0) -> dict:

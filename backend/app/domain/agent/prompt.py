@@ -272,7 +272,8 @@ def user_prompt(
     #: 输入框里用「/」点名的技能(ADR 0040 §4):全文挂在这一轮,模型不用再 use_skill。
     forced = [str(one) for one in (payload.get("skills") or []) if isinstance(one, str)]
     if forced and db is not None:
-        prompt = _prompt_with_context(prompt, skills_runtime.forced_context(db, workspace_id, forced))
+        arguments = str(payload.get("skill_arguments") or "")
+        prompt = _prompt_with_context(prompt, skills_runtime.forced_context(db, workspace_id, forced, arguments))
     return _prompt_with_context(prompt, payload.get("context"))
 
 

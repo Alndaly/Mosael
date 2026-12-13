@@ -21,7 +21,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.domain.agent.skills import catalog, store
-from app.domain.agent.skills.catalog import AGENT, BUILTIN, WORKSPACE, Skill, SkillDomainError
+from app.domain.agent.skills.catalog import AGENT, AUTO, BUILTIN, USER_ONLY, WORKSPACE, Invocation, Skill, SkillDomainError
 from mosael_formats.agent_skill import (
     MAX_FILE_BYTES,
     SKILL_FILENAME,
@@ -56,6 +56,8 @@ def compose_doc(
     body: str,
     license: str = "",
     compatibility: str = "",
+    argument_hint: str = "",
+    invocation: Invocation = AUTO,
     base: SkillDoc | None = None,
 ) -> SkillDoc:
     """表单 / 工具参数 → SkillDoc,一处规整:说明压成一行,正文去掉首尾空行、以换行结尾。
@@ -71,10 +73,30 @@ def compose_doc(
         license=license.strip(),
         compatibility=compatibility.strip(),
         metadata=metadata,
+        argument_hint=" ".join(argument_hint.split()),
+        disable_model_invocation=invocation == USER_ONLY,
     )
     if base is not None:
         doc = replace(doc, allowed_tools=base.allowed_tools, allowed_tools_raw=base.allowed_tools_raw, extra=base.extra)
     return doc.with_title(title)
+
+
+#: SKILL.md 头和正文里智能体能改的那几项;给了其中任何一项,SKILL.md 就重写一遍。
+_DOC_FIELDS = ("title", "description", "body", "argument_hint", "invocation")
+
+
+def _invocation(raw: Any, default: Invocation) -> Invocation:
+    """卡的参数模型(confirmable/skills)已经把它限定在 auto / user;没给就是 `default`。"""
+    return default if raw is None else raw
+
+
+def _invocation_fields(payload: dict[str, Any], base: SkillDoc) -> dict[str, Any]:
+    """改 / 复制时这两项:给了用新的,没给照旧 —— 和标题、说明、正文同一个规矩(没给就是不改)。"""
+    hint = payload.get("argument_hint")
+    return {
+        "argument_hint": str(hint) if hint is not None else base.argument_hint,
+        "invocation": _invocation(payload.get("invocation"), USER_ONLY if base.disable_model_invocation else AUTO),
+    }
 
 
 def _checked(doc: SkillDoc) -> SkillDoc:
@@ -199,6 +221,8 @@ def listing(db: Session, workspace_id: str) -> list[dict[str, Any]]:
             "kind": skill.source,
             "enabled": skill.enabled,
             "editable": skill.editable,
+            "invocation": skill.invocation,
+            **({"argument_hint": skill.doc.argument_hint} if skill.doc and skill.doc.argument_hint else {}),
             "files": len(files),
             "bytes": sum(one.size for one in files),
             **({"problem": skill.problem} if skill.problem else {}),
@@ -236,6 +260,8 @@ def _new_skill(db: Session, workspace_id: str, payload: dict[str, Any]) -> tuple
         title=str(payload.get("title") or ""),
         description=str(payload.get("description") or ""),
         body=str(payload.get("body") or ""),
+        argument_hint=str(payload.get("argument_hint") or ""),
+        invocation=_invocation(payload.get("invocation"), AUTO),
     ))
     _name_is_free(db, workspace_id, doc.name)
     files = {path: content.encode("utf-8") for path, content in agent_files(payload.get("files"), deletions=False).items()
@@ -268,7 +294,7 @@ def _updated(skill: Skill, payload: dict[str, Any]) -> tuple[dict[str, bytes], l
     current = store.read_all(skill)
     after = dict(current)
     base = skill.doc
-    if any(payload.get(key) is not None for key in ("title", "description", "body")):
+    if any(payload.get(key) is not None for key in _DOC_FIELDS):
         doc = _checked(compose_doc(
             name=base.name,
             title=str(payload["title"]) if payload.get("title") is not None else base.title,
@@ -276,6 +302,7 @@ def _updated(skill: Skill, payload: dict[str, Any]) -> tuple[dict[str, bytes], l
             body=str(payload["body"]) if payload.get("body") is not None else base.body,
             license=base.license,
             compatibility=base.compatibility,
+            **_invocation_fields(payload, base),
             base=base,
         ))
         after[SKILL_FILENAME] = render_skill_md(doc).encode("utf-8")
@@ -333,6 +360,7 @@ def _copied(db: Session, workspace_id: str, payload: dict[str, Any]) -> tuple[Sk
         body=str(payload["body"]) if payload.get("body") is not None else base.body,
         license=base.license,
         compatibility=base.compatibility,
+        **_invocation_fields(payload, base),
         base=base,
     ))
     _name_is_free(db, workspace_id, doc.name)

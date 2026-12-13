@@ -184,6 +184,7 @@ def post_agent_message(
         origin_session_id=body.origin_session_id,
         quote=body.quote.model_dump() if body.quote else None,
         skills=body.skills,
+        skill_arguments=body.skill_arguments,
         place=places.checked(body.place.kind, body.place.id) if body.place else None,
     )
 

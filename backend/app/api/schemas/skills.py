@@ -31,6 +31,10 @@ class AgentSkillOut(ApiModel):
     editable: bool
     #: 读不了 / 不能用的原因;空串 = 好的。有原因的开不了。
     problem: str = ""
+    #: 「/」点名后那段话该写什么(`argument-hint`),「/」菜单和输入框里提示给人看。
+    argument_hint: str = ""
+    #: 谁能用它(ADR 0126 决定 4):auto = 模型判断该用时自己用,人也能点名;user = 只能由人用「/」点名。
+    invocation: Literal["auto", "user"] = "auto"
 
 
 class AgentSkillFileOut(ApiModel):
@@ -65,6 +69,8 @@ class AgentSkillWrite(ApiModel):
     description: str = Field(min_length=1, max_length=1024)
     license: str = Field(default="", max_length=500)
     compatibility: str = Field(default="", max_length=500)
+    argument_hint: str = Field(default="", max_length=200)
+    invocation: Literal["auto", "user"] = "auto"
     body: str = Field(default="", max_length=64 * 1024)
     #: 从对话「存成技能」来的(只影响来源怎么写)。
     from_conversation: bool = False
@@ -94,6 +100,8 @@ class AgentSkillImportItem(ApiModel):
     compatibility: str = ""
     #: 同上:作者自述的工具范围,只给人看,不构成权限。
     allowed_tools: str = ""
+    argument_hint: str = ""
+    invocation: Literal["auto", "user"] = "auto"
     unknown_fields: list[str] = Field(default_factory=list)
     #: 它在压缩包 / 文件夹里原来那层目录叫什么(和 name 不同时界面提一句)。
     folder: str = ""

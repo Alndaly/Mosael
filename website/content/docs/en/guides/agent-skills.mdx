@@ -48,7 +48,11 @@ Click **New skill** and fill in:
 - **Description**: what it does and when to use it. **The agent decides whether to use the skill from this sentence**, so include the
   phrases that should trigger it ("use when the user asks for a promo or product video");
 - **Method**: the Markdown body, written for the agent. After saving, add long reference material, templates and examples as **files**,
-  and say in the body which file to read.
+  and say in the body which file to read. Wherever the body says `$ARGUMENTS`, the text typed after "/skill" goes in when it's used
+  (see "Using skills in a conversation");
+- **Argument hint**: one line telling people what to type after picking it with `/`, such as `<product> [style]`;
+- **Only I can use it, with "/"**: when ticked, the agent won't use the skill on its own and doesn't see it. For things like releases or
+  clean-ups, where a person decides when they happen. Its row in the list is tagged **"/" only**.
 
 ### Saving a conversation as a skill
 
@@ -65,8 +69,9 @@ and `description` header, then the body) and any other files.
 - **Import**: **Import .zip** or **Import folder**. Nothing is installed straight away: every file of every skill is shown in full, and you
   choose which to install, whether to rename them, and whether to enable them (off by default). A name that clashes with a built-in skill
   must be changed; a clash with one of yours can replace it.
-- Mosael's own additions stay where the spec leaves room for them: the display name is `mosael-title` under `metadata`. Other tools'
-  extra fields (Claude Code's `disable-model-invocation`, for example) are kept in the file as written; Mosael doesn't use them.
+- Mosael's own additions stay where the spec leaves room for them: the display name is `mosael-title` under `metadata`. The argument hint
+  and "only I can use it" are written as Claude Code's fields of the same meaning (`argument-hint`, `disable-model-invocation`), so both
+  tools read them. Other tools' extra fields are kept in the file as written; Mosael doesn't use them.
 
 Skill folders live in the data directory under `skills/<workspace id>/<name>/`, so you can open them in any editor. A folder someone drops
 there appears in the list **turned off**; enabling it shows the full content first, like an import.
@@ -79,6 +84,10 @@ there appears in the list **turned off**; enabling it shows the full content fir
 - **You name one**: type `/` in the message box and pick a skill; it becomes a chip. When you send, that turn follows the skill directly
   instead of waiting for the agent to think of it. Up to 3 per message. `/` only opens the menu at the start of a line or after a space,
   so typing a URL won't.
+- **With arguments**: when a skill has an argument hint, the menu and the message box show it faintly after you pick it. What you type
+  after the chip replaces `$ARGUMENTS` in the skill's body — "/Product promo shorts summer sunscreen" turns "write three selling points
+  for $ARGUMENTS" into "write three selling points for summer sunscreen". This is what other tools call a custom command: Mosael has no
+  separate concept for it — a command is a skill that takes arguments and that only people invoke.
 
 ## Letting the agent manage skills
 

@@ -18,6 +18,7 @@ import { skillKeys } from "@/api/queryKeys";
 import { useI18n } from "@/app/preferences";
 import { DIALOG_FIELD, ModalShell } from "@/components/app/modals";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,6 +29,8 @@ import { SkillContent, formatBytes } from "@/features/agent/skills/SkillContent"
 export const SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const MAX_SKILL_NAME = 64;
 export const MAX_SKILL_DESCRIPTION = 1024;
+/** `argument-hint` 的上限(和格式包 `MAX_ARGUMENT_HINT_CHARS` 同一个数)。 */
+const MAX_ARGUMENT_HINT = 200;
 
 /** 打开编辑器的三种方式:新建(可带一份「存成技能」起草的稿)、改一个工作区技能、看一个只读的(内置 / 插件)。 */
 export type SkillEditorTarget =
@@ -35,9 +38,34 @@ export type SkillEditorTarget =
   | { kind: "edit"; ref: string }
   | { kind: "view"; ref: string };
 
-type Fields = { name: string; title: string; description: string; license: string; compatibility: string; body: string };
+type Fields = {
+  name: string;
+  title: string;
+  description: string;
+  license: string;
+  compatibility: string;
+  body: string;
+  argumentHint: string;
+  /** 只能由人用「/」点名(`invocation: "user"`)。 */
+  userOnly: boolean;
+};
 
-const EMPTY: Fields = { name: "", title: "", description: "", license: "", compatibility: "", body: "" };
+const EMPTY: Fields = {
+  name: "",
+  title: "",
+  description: "",
+  license: "",
+  compatibility: "",
+  body: "",
+  argumentHint: "",
+  userOnly: false,
+};
+
+/** 表单上是一行字的那几项(勾选框另算)。 */
+type TextField = Exclude<keyof Fields, "userOnly">;
+
+/** 正文里这个记号在「/」点名时换成后面那段话(和后端 `ARGUMENTS_PLACEHOLDER` 同一个)。 */
+const ARGUMENTS_PLACEHOLDER = "$ARGUMENTS";
 
 function fieldsOf(skill: AgentSkillDetail): Fields {
   return {
@@ -47,6 +75,8 @@ function fieldsOf(skill: AgentSkillDetail): Fields {
     license: skill.license ?? "",
     compatibility: skill.compatibility ?? "",
     body: skill.body ?? "",
+    argumentHint: skill.argument_hint ?? "",
+    userOnly: skill.invocation === "user",
   };
 }
 
@@ -126,6 +156,8 @@ export function SkillEditorDialog({
     description: fields.description.trim(),
     license: fields.license.trim(),
     compatibility: fields.compatibility.trim(),
+    argument_hint: fields.argumentHint.trim(),
+    invocation: fields.userOnly ? "user" : "auto",
     body: fields.body,
     from_conversation: target?.kind === "create" && Boolean(target.fromConversation),
   });
@@ -157,7 +189,7 @@ export function SkillEditorDialog({
     : ref
       ? t("agentSkillsEditorEdit")
       : t("agentSkillsEditorNew");
-  const set = (key: keyof Fields) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const set = (key: TextField) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const value = event.target.value;
     setFields((current) => {
       const next = { ...current, [key]: value };
@@ -247,6 +279,28 @@ export function SkillEditorDialog({
             <Textarea rows={12} value={fields.body} onChange={set("body")} className="font-mono text-ui-xs"
               placeholder={t("agentSkillsFieldBodyPlaceholder")} />
             <small>{t("agentSkillsFieldBodyHint")}</small>
+          </label>
+          {/* 「命令」就是技能的这两项(ADR 0126 决定 4):「/」后面那段话往哪填、智能体能不能自己用它。 */}
+          <label className={DIALOG_FIELD}>
+            <span>{t("agentSkillsFieldArgumentHint")}</span>
+            <Input value={fields.argumentHint} maxLength={MAX_ARGUMENT_HINT} onChange={set("argumentHint")}
+              placeholder={t("agentSkillsFieldArgumentHintPlaceholder")} className="font-mono" />
+            <small data-slot="skill-arguments-hint">
+              {fields.body.includes(ARGUMENTS_PLACEHOLDER)
+                ? t("agentSkillsFieldArgumentHintUsed")
+                : t("agentSkillsFieldArgumentHintHelp")}
+            </small>
+          </label>
+          <label className="flex cursor-pointer items-start gap-2">
+            <Checkbox
+              className="mt-0.5"
+              checked={fields.userOnly}
+              onCheckedChange={(value) => setFields((current) => ({ ...current, userOnly: value === true }))}
+            />
+            <span className="grid gap-1">
+              <span className="text-ui-sm">{t("agentSkillsUserOnly")}</span>
+              <small className="text-ui-xs leading-[1.4] text-muted-foreground">{t("agentSkillsUserOnlyHint")}</small>
+            </span>
           </label>
           <div className="grid gap-3">
             <label className={DIALOG_FIELD}>

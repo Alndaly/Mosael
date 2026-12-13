@@ -67,7 +67,14 @@ function NewSkillPreview({ payload }: { payload: Record<string, unknown> }) {
   }));
   return (
     <div className="grid min-w-0 gap-2" data-slot="skill-card-new">
-      <SkillContent head={{ description: text(payload.description) }} files={files} />
+      <SkillContent
+        head={{
+          description: text(payload.description),
+          argument_hint: text(payload.argument_hint),
+          invocation: payload.invocation === "user" ? "user" : "auto",
+        }}
+        files={files}
+      />
       <EnableChoice label="agentSkillCardEnable" />
     </div>
   );

@@ -325,6 +325,9 @@ class AgentMessageCreate(ApiModel):
     #: 输入框里用「/」点名的技能(ADR 0040 §4),写模型看到的名字(插件的带 `插件 id:`)。全文挂到这一轮;
     #: 落库进 payload["skills"],气泡照它画胶囊。最多 3 个 —— 每个都是整份正文。
     skills: list[str] = Field(default_factory=list, max_length=3)
+    #: 这条消息去掉技能胶囊之后的那段话:填进点名技能正文里的 `$ARGUMENTS`(ADR 0126 决定 4)。
+    #: 由输入框算(它知道哪一段是胶囊),后端不从 `content` 里反推。没点名技能时不用。
+    skill_arguments: str = Field(default="", max_length=8000)
     #: 这一句是在界面上哪一处说的(ADR 0044)。落进 payload["place"],只决定这一轮发哪些工具 —— 不替任何东西开权限,
     #: 所以只校验形状。飞书、另一段对话的通知没有。
     place: PlaceIn | None = None

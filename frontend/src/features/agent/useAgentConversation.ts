@@ -35,6 +35,7 @@ import type { AgentUsageEvent } from "@/features/agent/messageUsage";
 import { placePayload } from "@/features/agent/places";
 import type { AgentReference } from "@/features/agent/references";
 import { collectSkills } from "@/features/agent/SkillChip";
+import { skillArguments } from "@/features/agent/ChatComposer";
 import { sessionPolling, transcriptPolling, useTranscriptFollowsSession } from "@/features/agent/transcriptFollowsSession";
 import { useAgentTurnStream } from "@/features/agent/useAgentTurnStream";
 import { useTurnElapsedSeconds } from "@/features/agent/useTurnElapsedSeconds";
@@ -167,7 +168,8 @@ export function useAgentConversation(current: CurrentAgentSession, workspaceId: 
         ...(extra ? { context: extra } : {}),
         ...(document ? { body_document: document } : {}),
         ...(quote ? { quote } : {}),
-        ...(skills.length ? { skills } : {}),
+        //: 去掉胶囊之后那段话,填进技能正文的 `$ARGUMENTS`(ADR 0126 决定 4)。
+        ...(skills.length ? { skills, skill_arguments: skillArguments(document) } : {}),
         //: 这一句是在哪说的:决定这一轮发哪些工具(ADR 0044 §8)。
         place: placePayload(current.place),
       });

@@ -165,6 +165,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "技能「{name}」在这个工作区里没有启用 —— 请用户在 设置 → 智能体 → 技能 里打开",
         "en": "The skill “{name}” isn't enabled in this workspace; ask the user to turn it on under Settings → Agent → Skills.",
     },
+    "skillErr_userOnly": {
+        "zh": "技能「{name}」只能由用户在输入框里用「/」点名,你不能自己用它;用户点名时全文会直接附在那条消息上",
+        "en": "The skill “{name}” can only be invoked by the user with “/” in the message box; you can't use it yourself. When the user names it, its full text comes attached to that message.",
+    },
     "skillErr_broken": {"zh": "技能「{name}」现在用不了:{detail}", "en": "The skill “{name}” can't be used right now: {detail}"},
     "skillErr_exists": {"zh": "已经有一个叫「{name}」的技能了", "en": "There is already a skill named “{name}”."},
     "skillErr_readOnly": {

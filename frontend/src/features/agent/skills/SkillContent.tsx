@@ -21,6 +21,8 @@ export interface SkillContentHead {
   license?: string;
   compatibility?: string;
   allowed_tools?: string;
+  argument_hint?: string;
+  invocation?: "auto" | "user";
   unknown_fields?: string[];
 }
 
@@ -57,6 +59,18 @@ export function SkillContent({ head, files }: { head: SkillContentHead; files: r
           <>
             <dt className="text-muted-foreground">{t("agentSkillsFieldCompatibility")}</dt>
             <dd className="m-0 text-foreground">{head.compatibility}</dd>
+          </>
+        ) : null}
+        {head.argument_hint ? (
+          <>
+            <dt className="text-muted-foreground">{t("agentSkillsFieldArgumentHint")}</dt>
+            <dd className="m-0 font-mono text-foreground">{head.argument_hint}</dd>
+          </>
+        ) : null}
+        {head.invocation === "user" ? (
+          <>
+            <dt className="text-muted-foreground">{t("agentSkillsFieldInvocation")}</dt>
+            <dd className="m-0 text-foreground" data-slot="skill-user-only">{t("agentSkillsUserOnly")}</dd>
           </>
         ) : null}
       </dl>

@@ -53,6 +53,8 @@ def _out(skill: Skill) -> dict:
         "enabled": skill.enabled,
         "editable": skill.editable,
         "problem": skill.problem,
+        "argument_hint": skill.doc.argument_hint if skill.doc else "",
+        "invocation": skill.invocation,
     }
 
 
@@ -79,7 +81,8 @@ def _detail(skill: Skill) -> dict:
 def _doc(body: AgentSkillWrite, base: SkillDoc | None = None) -> SkillDoc:
     """表单 → SkillDoc(和智能体的工具同一处规整,见 managing.compose_doc)。改的时候 metadata 里显示名以外的键原样留着。"""
     return managing.compose_doc(name=body.name, title=body.title, description=body.description, body=body.body,
-                                license=body.license, compatibility=body.compatibility, base=base)
+                                license=body.license, compatibility=body.compatibility,
+                                argument_hint=body.argument_hint, invocation=body.invocation, base=base)
 
 
 @router.get("/workspaces/{workspace_id}/skills", response_model=list[AgentSkillOut])

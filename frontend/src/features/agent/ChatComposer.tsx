@@ -10,7 +10,15 @@ import { RefSuggestion } from "@/components/app/refSuggestion";
 import { useSuggestionMenu } from "@/components/app/suggestionMenu";
 import { useExternalContent } from "@/components/app/useExternalContent";
 import { ReferenceChip, ReferenceThumb, REFERENCE_NODE } from "@/features/agent/ReferenceChip";
-import { MAX_FORCED_SKILLS, SKILL_NODE, SkillChip, collectSkills, searchSkills, type SkillOption } from "@/features/agent/SkillChip";
+import {
+  MAX_FORCED_SKILLS,
+  SKILL_NODE,
+  SkillArgumentHint,
+  SkillChip,
+  collectSkills,
+  searchSkills,
+  type SkillOption,
+} from "@/features/agent/SkillChip";
 import {
   NO_REFERENCES,
   REFERENCE_KINDS,
@@ -109,7 +117,7 @@ export function appendText(document: JSONContent | undefined, text: string): JSO
  * **不借编辑器实例来做这件事**:发送时手上只有 state 里的文档,而编辑器可能还没建、
  * 或者已经被清空。一个纯函数在哪儿都能调,也测得动。
  */
-export function documentText(document: JSONContent | undefined): string {
+export function documentText(document: JSONContent | undefined, { skills = true }: { skills?: boolean } = {}): string {
   const parts: string[] = [];
   const walk = (node: JSONContent | undefined) => {
     if (!node) return;
@@ -119,7 +127,7 @@ export function documentText(document: JSONContent | undefined): string {
     }
     if (node.type === SKILL_NODE) {
       const attrs = (node.attrs ?? {}) as { title?: string; ref?: string };
-      parts.push(`/${String(attrs.title || attrs.ref || "")}`);
+      if (skills) parts.push(`/${String(attrs.title || attrs.ref || "")}`);
       return;
     }
     if (node.type === "text") {
@@ -137,6 +145,14 @@ export function documentText(document: JSONContent | undefined): string {
   };
   walk(document);
   return parts.join("").replace(/\n+$/, "");
+}
+
+/**
+ * 「/技能 后面那段话」:去掉技能胶囊之后的正文,填进技能正文的 `$ARGUMENTS`(ADR 0126 决定 4)。
+ * 由输入框算,因为只有这里知道哪一段是胶囊;`@` 引用照旧写成 `@名字`。
+ */
+export function skillArguments(document: JSONContent | null | undefined): string {
+  return documentText(document ?? undefined, { skills: false }).trim();
 }
 
 /**
@@ -233,6 +249,7 @@ export function ChatComposer({
       Placeholder.configure({ placeholder: placeholder ?? "" }),
       ReferenceChip,
       SkillChip,
+      SkillArgumentHint,
       //: 「/」点名技能。**只在行首或空格后面触发**(默认的 allowedPrefixes):正文里打网址、路径时不该弹菜单。
       //: 两个建议插件不能共用默认的插件键 —— 共用的话后挂上的那个会把前一个的状态盖掉。
       RefSuggestion.extend({ name: "skillSuggestion" }).configure({
@@ -253,7 +270,7 @@ export function ChatComposer({
               .focus()
               .deleteRange(range)
               .insertContent([
-                { type: SKILL_NODE, attrs: { ref: picked.ref, title: picked.title } },
+                { type: SKILL_NODE, attrs: { ref: picked.ref, title: picked.title, hint: picked.argumentHint } },
                 { type: "text", text: " " },
               ])
               .run();
@@ -421,7 +438,13 @@ export function ChatComposer({
             >
               <span className="flex min-w-0 items-baseline gap-1.5">
                 <Truncate className="flex-none text-ui-xs font-medium text-foreground">{item.title}</Truncate>
-                <Truncate className="min-w-0 flex-1 font-mono text-ui-2xs text-muted-foreground">{item.ref}</Truncate>
+                {/* 点了之后该接着写什么(`argument-hint`),和输入框里那行淡字是同一句。 */}
+                {item.argumentHint ? (
+                  <Truncate className="min-w-0 max-w-[50%] flex-none font-mono text-ui-2xs text-muted-foreground" data-skill-option-hint="">
+                    {item.argumentHint}
+                  </Truncate>
+                ) : null}
+                <Truncate className="min-w-0 flex-1 text-right font-mono text-ui-2xs text-muted-foreground">{item.ref}</Truncate>
               </span>
               <Truncate lines={2} className="text-ui-2xs text-muted-foreground">
                 <InlineMarkdown text={item.description} links={false} />

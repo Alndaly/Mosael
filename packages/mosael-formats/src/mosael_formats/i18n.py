@@ -211,6 +211,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "SKILL.md 缺少必填字段 {field}",
         "en": "SKILL.md is missing the required field {field}.",
     },
+    "skillErr_fieldNotBool": {
+        "zh": "SKILL.md 的 {field} 只能写 true 或 false",
+        "en": "In SKILL.md, {field} must be true or false.",
+    },
     "skillErr_fieldNotText": {
         "zh": "SKILL.md 的 {field} 要是一段文字",
         "en": "In SKILL.md, {field} must be text.",

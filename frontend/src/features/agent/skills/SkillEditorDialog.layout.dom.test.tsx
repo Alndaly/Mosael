@@ -10,7 +10,7 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   createSkill: vi.fn(),
@@ -27,6 +27,15 @@ vi.mock("@/app/preferences", () => ({
 
 import { SkillEditorDialog } from "@/features/agent/skills/SkillEditorDialog";
 import { widthShare } from "@/test/rowWidth";
+
+//: 「只能我用「/」点名」是 Radix 的勾选框,它量尺寸要 ResizeObserver;jsdom 没有。
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as never;
+});
 
 describe("编辑器弹窗的字段", () => {
   it("每个字段各占一行、占满内容宽", () => {

@@ -11,7 +11,8 @@ from mosael_formats import agent_skill as skill
 from mosael_formats.agent_skill import SkillDoc, SkillError
 
 #: 照 Anthropic 公开技能库与 Claude Code 文档里的写法拼的一份:块标量、引号、metadata、列表形式的
-#: allowed-tools、规范之外的字段(Claude Code 的 `disable-model-invocation`、一个列表套映射的 `hooks`)。
+#: allowed-tools、Claude Code 的 `argument-hint` / `disable-model-invocation`(Mosael 认的两个),
+#: 再加一个规范之外、Mosael 不认的字段(列表套映射的 `hooks`)。
 REAL_WORLD = """---
 name: pdf-processing
 description: >-
@@ -26,6 +27,7 @@ metadata:
 allowed-tools:
   - Read
   - Bash(python:*)
+argument-hint: "<文件> [页码]"
 disable-model-invocation: true
 hooks:
   - matcher: "Bash"
@@ -48,7 +50,8 @@ def test_真实写法的头_各字段读对() -> None:
     assert doc.metadata == {"author": "example-org", "version": "1.0", "mosael-title": "处理 PDF"}
     assert doc.title == "处理 PDF"
     assert doc.allowed_tools == "Read Bash(python:*)"
-    assert set(doc.extra) == {"disable-model-invocation", "hooks"}
+    assert doc.argument_hint == "<文件> [页码]" and doc.disable_model_invocation is True
+    assert set(doc.extra) == {"hooks"}
     assert doc.extra["hooks"].startswith("hooks:\n  - matcher:") and "# 注释" in doc.extra["hooks"], "不认识的字段留原文"
     assert doc.body.startswith("# PDF Processing")
 
@@ -318,3 +321,44 @@ def test_openai_yaml的界面信息_读不出来就是空的() -> None:
     too_long = ("interface:\n  display_name: " + "长" * 81 + "\n").encode()
     for broken in (None, b"", b"interface: &a\n  x: *a\n", b"\xff\xfe", b"interface: plain", b"other:\n  display_name: X\n", too_long):
         assert skill.read_agent_interface(broken).display_name == ""
+
+
+# ---------------------------------------------------------------- 「命令」= 技能的两个字段(ADR 0126 决定 4)
+
+
+def test_两个字段_没写就是默认_写了按标准名字写回() -> None:
+    plain = skill.parse_skill_md("---\nname: a\ndescription: d\n---\nbody\n")
+    assert plain.argument_hint == "" and plain.disable_model_invocation is False
+    assert "argument-hint" not in skill.render_skill_md(plain) and "disable-model-invocation" not in skill.render_skill_md(plain)
+    doc = SkillDoc(name="a", description="d", argument_hint='<商品名> "风格"', disable_model_invocation=True)
+    text = skill.render_skill_md(doc)
+    assert 'argument-hint: "<商品名> \\"风格\\""\n' in text and "disable-model-invocation: true\n" in text
+    assert skill.parse_skill_md(text) == doc
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("true", True), ("True", True), ("false", False), ("FALSE", False), ('"true"', True)])
+def test_只能点名_认_true_false(raw: str, expected: bool) -> None:
+    doc = skill.parse_skill_md(f"---\nname: a\ndescription: d\ndisable-model-invocation: {raw}\n---\n")
+    assert doc.disable_model_invocation is expected
+
+
+@pytest.mark.parametrize("raw", ["yes", "1", "[true]"])
+def test_只能点名_别的写法报错而不是猜(raw: str) -> None:
+    with pytest.raises(SkillError) as caught:
+        skill.parse_skill_md(f"---\nname: a\ndescription: d\ndisable-model-invocation: {raw}\n---\n")
+    assert caught.value.key == "skillErr_fieldNotBool"
+
+
+@pytest.mark.parametrize("hint", ["x" * (skill.MAX_ARGUMENT_HINT_CHARS + 1), "两\n行"])
+def test_参数提示_一行且不过长(hint: str) -> None:
+    with pytest.raises(SkillError) as caught:
+        skill.validate(SkillDoc(name="a", description="d", argument_hint=hint))
+    assert caught.value.key == "skillErr_tooLong"
+
+
+def test_ARGUMENTS_换成点名后那段话() -> None:
+    doc = SkillDoc(name="a", description="d", body="给 $ARGUMENTS 写三条标题。素材:$ARGUMENTS\n")
+    assert doc.takes_arguments
+    assert skill.substitute_arguments(doc.body, "  夏季防晒霜 ") == "给 夏季防晒霜 写三条标题。素材:夏季防晒霜\n"
+    assert skill.substitute_arguments(doc.body, "") == "给  写三条标题。素材:\n", "没给就换成空串"
+    assert not SkillDoc(name="a", description="d", body="没有记号").takes_arguments

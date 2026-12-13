@@ -14,9 +14,14 @@
 | `compatibility` | 否 | ≤500 个字符 |
 | `metadata` | 否 | 字符串到字符串的映射。Mosael 自己的扩展放这里:`mosael-title`(显示名) |
 | `allowed-tools` | 否 | 实验性。**Mosael 读出来给人看,不预先批准任何东西**(ADR 0040 §6) |
+| `argument-hint` | 否 | ≤200 个字符、一行。「/」点名后那段话该写什么(`<商品名> [风格]`),输入框里提示给人看 |
+| `disable-model-invocation` | 否 | `true` = 只能由人用「/」点名:不进模型看到的技能目录,模型也 `use_skill` 不了它 |
+
+后两个是 Claude Code 的字段(ADR 0126 决定 4:「命令」就是技能的这两个字段,不另立一个概念)。正文里的 `$ARGUMENTS`
+在用的那一刻换成「/」后面那段话(`substitute_arguments`),和 Claude Code 同一个约定。
 
 `name` 按 Anthropic 的写法收(只认 ASCII),比参考校验器 skills-ref(收 Unicode 小写字母)严一档 —— Mosael 导出的技能
-拿到 Claude 那边也认。规范之外的顶层字段(Claude Code 的 `disable-model-invocation` 等)**原样留着**:读的时候把那几行
+拿到 Claude 那边也认。规范之外、上表之外的顶层字段(Claude Code 的 `user-invocable`、`context` 等)**原样留着**:读的时候把那几行
 原文收进 `extra`,写回时一字不改地放回去。
 
 ## 只认 YAML 的一个子集
@@ -51,7 +56,13 @@ MAX_LICENSE_CHARS = 500
 #: Mosael 的显示名(`metadata.mosael-title`)。列表一行、「/」菜单一行放得下。
 TITLE_KEY = "mosael-title"
 MAX_TITLE_CHARS = 80
-KNOWN_FIELDS = ("name", "description", "license", "compatibility", "metadata", "allowed-tools")
+MAX_ARGUMENT_HINT_CHARS = 200
+KNOWN_FIELDS = (
+    "name", "description", "license", "compatibility", "metadata", "allowed-tools",
+    "argument-hint", "disable-model-invocation",
+)
+#: 正文里这个记号在用的那一刻换成「/技能 后面那段话」(Claude Code 同一约定)。
+ARGUMENTS_PLACEHOLDER = "$ARGUMENTS"
 
 #: 大小上限(ADR 0040 §6)。`SKILL.md` 用到时整份进上下文,所以它最紧。
 MAX_SKILL_MD_BYTES = 64 * 1024
@@ -90,7 +101,16 @@ class SkillDoc:
     allowed_tools: str = ""
     #: `allowed-tools` 那几行原文。Mosael 不编辑它(它不批准任何东西),写回时原样放回。
     allowed_tools_raw: str = ""
+    #: `argument-hint`:「/」点名后那段话该写什么,给人看的一行提示。
+    argument_hint: str = ""
+    #: `disable-model-invocation`:只能由人点名,模型自己不会用(也用不了)它。
+    disable_model_invocation: bool = False
     extra: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def takes_arguments(self) -> bool:
+        """正文里有没有 `$ARGUMENTS` —— 有的话,「/」后面那段话会填进去。"""
+        return ARGUMENTS_PLACEHOLDER in self.body
 
     @property
     def title(self) -> str:
@@ -129,7 +149,7 @@ def split_frontmatter(text: str) -> tuple[str, str]:
 
 
 def _doc_from(data: dict[str, Any], raw_blocks: dict[str, str], body: str) -> SkillDoc:
-    for key in ("name", "description", "license", "compatibility"):
+    for key in ("name", "description", "license", "compatibility", "argument-hint"):
         if key in data and not isinstance(data[key], str):
             raise SkillError("skillErr_fieldNotText", field=key)
     metadata = data.get("metadata", {})
@@ -151,8 +171,23 @@ def _doc_from(data: dict[str, Any], raw_blocks: dict[str, str], body: str) -> Sk
         metadata={str(key): value for key, value in metadata.items()},
         allowed_tools=tools.strip(),
         allowed_tools_raw=raw_blocks.get("allowed-tools", ""),
+        argument_hint=str(data.get("argument-hint", "")).strip(),
+        disable_model_invocation=_flag(data, "disable-model-invocation"),
         extra={key: raw for key, raw in raw_blocks.items() if key not in KNOWN_FIELDS},
     )
+
+
+def _flag(data: dict[str, Any], key: str) -> bool:
+    """布尔字段。标量都读成了字符串,这里只认 `true` / `false`(不分大小写),空 = false;别的写法报错而不是猜。"""
+    value = data.get(key, "")
+    if not isinstance(value, str) or value.strip().lower() not in ("", "true", "false"):
+        raise SkillError("skillErr_fieldNotBool", field=key)
+    return value.strip().lower() == "true"
+
+
+def substitute_arguments(body: str, arguments: str) -> str:
+    """正文里的 `$ARGUMENTS` 换成「/技能 后面那段话」;没给就换成空串(和 Claude Code 一样)。没有这个记号的正文原样返回。"""
+    return body.replace(ARGUMENTS_PLACEHOLDER, arguments.strip())
 
 
 def check_name(name: str) -> None:
@@ -177,6 +212,8 @@ def validate(doc: SkillDoc, *, folder: str | None = None) -> None:
         raise SkillError("skillErr_tooLong", field="license", max=MAX_LICENSE_CHARS)
     if len(doc.title) > MAX_TITLE_CHARS or "\n" in doc.title:
         raise SkillError("skillErr_tooLong", field=f"metadata.{TITLE_KEY}", max=MAX_TITLE_CHARS)
+    if len(doc.argument_hint) > MAX_ARGUMENT_HINT_CHARS or "\n" in doc.argument_hint:
+        raise SkillError("skillErr_tooLong", field="argument-hint", max=MAX_ARGUMENT_HINT_CHARS)
     if len(render_skill_md(doc).encode("utf-8")) > MAX_SKILL_MD_BYTES:
         raise SkillError("skillErr_skillMdTooLarge", limit=MAX_SKILL_MD_BYTES // 1024)
 
@@ -195,6 +232,10 @@ def render_skill_md(doc: SkillDoc) -> str:
         lines.append(doc.allowed_tools_raw.rstrip("\n"))
     elif doc.allowed_tools:
         lines.append(f"allowed-tools: {_quote(doc.allowed_tools)}")
+    if doc.argument_hint:
+        lines.append(f"argument-hint: {_quote(doc.argument_hint)}")
+    if doc.disable_model_invocation:
+        lines.append("disable-model-invocation: true")
     lines += [raw.rstrip("\n") for raw in doc.extra.values()]
     lines.append("---")
     body = doc.body.strip("\n")
@@ -896,9 +937,11 @@ def plugin_skill_files(files: dict[str, bytes], *, root: str = "skills") -> list
 
 __all__ = [
     "AGENT_INTERFACE_FILE",
+    "ARGUMENTS_PLACEHOLDER",
     "AgentInterface",
     "KNOWN_FIELDS",
     "MAX_ARCHIVE_UNPACKED_BYTES",
+    "MAX_ARGUMENT_HINT_CHARS",
     "MAX_DESCRIPTION_CHARS",
     "MAX_FILE_BYTES",
     "MAX_NAME_CHARS",
@@ -928,6 +971,7 @@ __all__ = [
     "read_skill_archive",
     "render_skill_md",
     "split_frontmatter",
+    "substitute_arguments",
     "validate",
     "write_skill_archive",
 ]

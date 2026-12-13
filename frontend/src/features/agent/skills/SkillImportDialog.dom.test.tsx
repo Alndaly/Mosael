@@ -41,6 +41,8 @@ function item(over: Partial<AgentSkillImportItem> = {}): AgentSkillImportItem {
     license: "",
     compatibility: "",
     allowed_tools: "",
+    argument_hint: "",
+    invocation: "auto",
     unknown_fields: [],
     folder: "",
     conflict: "",
