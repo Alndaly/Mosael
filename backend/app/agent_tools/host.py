@@ -19,7 +19,11 @@ from app.domain.assets import use_cases as assets_use_cases
 # domain/host_files:桌面管理员是两个 Mosael 工作目录,成员只有管理员共享的目录。
 
 
-@tool(effect="reads")
+# 这一族都只给 Mosael 自己的智能体(audience="in_app",ADR 0125 决定 2):外部宿主本来就在这台机器上、
+# 有自己的文件与命令工具,经 Mosael 再绕一圈只多出一个把可信目录借出去的口子。run_code 跑在沙箱里,照常对外。
+
+
+@tool(effect="reads", audience="in_app")
 def host_trusted_dirs() -> dict[str, Any]:
     """Read-only: list the local folders where file tools may operate without a confirmation card.
 
@@ -31,7 +35,7 @@ def host_trusted_dirs() -> dict[str, Any]:
     return use_case(lambda db, user: {"folders": host_files.trusted_folders(db, actor=user.id)})
 
 
-@tool(effect="reads")
+@tool(effect="reads", audience="in_app")
 def host_list_dir(path: str) -> dict[str, Any]:
     """Read-only: list one local folder inside a trusted folder.
 
@@ -59,7 +63,7 @@ def host_list_dir(path: str) -> dict[str, Any]:
     return use_case(run)
 
 
-@tool(effect="reads")
+@tool(effect="reads", audience="in_app")
 def host_read_file(path: str, offset: int = 0, length: int = 20000) -> dict[str, Any]:
     """Read-only: read a text file inside a trusted folder.
 
@@ -84,7 +88,7 @@ def host_read_file(path: str, offset: int = 0, length: int = 20000) -> dict[str,
     return use_case(run)
 
 
-@tool(effect="writes", permission="external", authorized_by=("gate:trusted-paths",))
+@tool(effect="writes", permission="external", authorized_by=("gate:trusted-paths",), audience="in_app")
 def host_write_file(path: str, content: str, overwrite: bool = False) -> dict[str, Any]:
     """Write a UTF-8 file inside a trusted folder, creating parent folders as needed.
 
@@ -106,7 +110,7 @@ def host_write_file(path: str, content: str, overwrite: bool = False) -> dict[st
     return use_case(run)
 
 
-@tool(effect="reads")
+@tool(effect="reads", audience="in_app")
 def host_search_files(path: str, pattern: str = "", max_results: int = 100) -> dict[str, Any]:
     """Read-only: find files under one trusted folder by a case-insensitive name substring.
 
@@ -144,7 +148,7 @@ def host_search_files(path: str, pattern: str = "", max_results: int = 100) -> d
     return use_case(run)
 
 
-@tool(effect="writes", permission="external", authorized_by=("gate:trusted-paths",))
+@tool(effect="writes", permission="external", authorized_by=("gate:trusted-paths",), audience="in_app")
 def host_move_file(source: str, destination: str, overwrite: bool = False) -> dict[str, Any]:
     """Move or rename one file/directory between trusted folders.
 
@@ -170,7 +174,7 @@ def host_move_file(source: str, destination: str, overwrite: bool = False) -> di
     return use_case(run)
 
 
-@tool(effect="confirms")
+@tool(effect="confirms", audience="in_app")
 def host_delete_file(path: str, workspace_id: str = "") -> dict[str, Any]:
     """Confirmation required: permanently delete one file inside a trusted folder.
 
@@ -188,7 +192,7 @@ def host_delete_file(path: str, workspace_id: str = "") -> dict[str, Any]:
     return confirmation_reply(confirmation)
 
 
-@tool(effect="writes", permission="external", authorized_by=("gate:trusted-paths",))
+@tool(effect="writes", permission="external", authorized_by=("gate:trusted-paths",), audience="in_app")
 def host_import_asset(path: str, workspace_id: str = "", project_id: str = "") -> dict[str, Any]:
     """Import one local media file from a trusted folder into the Mosael asset library.
 
@@ -213,7 +217,7 @@ def host_import_asset(path: str, workspace_id: str = "", project_id: str = "") -
     return use_case(run, out=AssetOut)
 
 
-@tool(effect="confirms")
+@tool(effect="confirms", audience="in_app")
 def host_run_command(
     command: str,
     args: list[str] | None = None,
@@ -287,7 +291,7 @@ def run_code(code: str, inputs: dict[str, Any] | None = None) -> dict[str, Any]:
     return confirmation_reply(confirmation)
 
 
-@tool(effect="confirms")
+@tool(effect="confirms", audience="in_app")
 def run_host_code(code: str, inputs: dict[str, Any] | None = None) -> dict[str, Any]:
     """Confirmation required: run Python directly on the user's computer, NOT isolated.
 

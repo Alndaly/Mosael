@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, HTTPException
-from app.api.deps import CurrentUser, DbSession, PresentedToken, Tx
-from app.api.deps.auth import calling_app
+from fastapi import APIRouter, HTTPException
+from app.api.deps import CallingApp, CurrentUser, DbSession, PresentedToken, Tx
 from app.api.schemas import ConfirmationApproval, ConfirmationCreate, ConfirmationOut
 from app.db.models import ToolConfirmation
 from app.domain.agent import autopilot
@@ -13,12 +10,8 @@ from app.domain.agent.confirmations import approve_via_host, authorize_and_appro
 from app.domain.agent.errors import ConfirmationError
 from app.domain.agent.proposals import propose
 from app.domain.agent import confirmations as confirmations_domain
-from app.core.app_scopes import AppGrant
 
 router = APIRouter(tags=["confirmations"])
-
-#: 这次是不是外部应用来批 / 拒的(ADR 0125 决定 3);是就走「宿主代为确认」那条入口,多三道闸。
-CallingApp = Annotated[AppGrant | None, Depends(calling_app)]
 
 
 @router.post("/confirmations", response_model=ConfirmationOut)

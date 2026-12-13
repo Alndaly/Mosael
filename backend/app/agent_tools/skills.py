@@ -25,7 +25,10 @@ from app.domain.agent.skills.runtime import skills_in_turn
 # 工具照旧走确认卡;回包里那句 notice 每次都写明它来自哪里。
 
 
-@tool(effect="reads")
+# 技能是 Mosael 智能体的工作方法(ADR 0040),整族只给它自己(audience="in_app");外部宿主有它自己的技能。
+
+
+@tool(effect="reads", audience="in_app")
 def use_skill(name: str, workspace_id: str = "") -> dict[str, Any]:
     """Read-only: load a skill — a written procedure for one kind of task — before doing that task.
 
@@ -43,7 +46,7 @@ def use_skill(name: str, workspace_id: str = "") -> dict[str, Any]:
     return use_case(skills_use_cases.use_skill, ws, name)
 
 
-@tool(effect="reads")
+@tool(effect="reads", audience="in_app")
 def read_skill_file(name: str, path: str, offset: int = 0, workspace_id: str = "") -> dict[str, Any]:
     """Read-only: read one file bundled with a skill (a reference document, template, example…).
 
@@ -84,7 +87,7 @@ def _given(**fields: Any) -> dict[str, Any]:
     return {key: value for key, value in fields.items() if value is not None}
 
 
-@tool(effect="reads")
+@tool(effect="reads", audience="in_app")
 def list_skills(name: str = "", workspace_id: str = "") -> list[dict[str, Any]] | dict[str, Any]:
     """Read-only: every skill in this workspace, disabled ones too — name, title, description, source, enabled, editable.
 
@@ -98,7 +101,7 @@ def list_skills(name: str = "", workspace_id: str = "") -> list[dict[str, Any]] 
     return use_case(skills_use_cases.agent_listing, ws)
 
 
-@tool(effect="confirms")
+@tool(effect="confirms", audience="in_app")
 def create_skill(
     name: str,
     description: str,
@@ -119,7 +122,7 @@ def create_skill(
     return _skill_card("create_skill", payload, workspace_id or default_workspace_id())
 
 
-@tool(effect="confirms")
+@tool(effect="confirms", audience="in_app")
 def update_skill(
     name: str,
     title: str | None = None,
@@ -138,7 +141,7 @@ def update_skill(
     return _skill_card("update_skill", payload, workspace_id or default_workspace_id())
 
 
-@tool(effect="confirms")
+@tool(effect="confirms", audience="in_app")
 def copy_skill(
     name: str,
     new_name: str,
@@ -156,19 +159,19 @@ def copy_skill(
     return _skill_card("copy_skill", payload, workspace_id or default_workspace_id())
 
 
-@tool(effect="confirms")
+@tool(effect="confirms", audience="in_app")
 def set_skill_enabled(name: str, enabled: bool, workspace_id: str = "") -> dict[str, Any]:
     """Confirmation required, every time: turn a skill on or off in this workspace (on shows its full text)."""
     return _skill_card("set_skill_enabled", {"name": name, "enabled": enabled}, workspace_id or default_workspace_id())
 
 
-@tool(effect="confirms")
+@tool(effect="confirms", audience="in_app")
 def delete_skill(name: str, workspace_id: str = "") -> dict[str, Any]:
     """Confirmation required, every time: permanently delete one of this workspace's own skills."""
     return _skill_card("delete_skill", {"name": name}, workspace_id or default_workspace_id())
 
 
-@tool(effect="confirms")
+@tool(effect="confirms", audience="in_app")
 def import_skill(url: str, skills: list[str] | None = None, replace: bool = False, workspace_id: str = "") -> dict[str, Any]:
     """Confirmation required, every time: import skills from an https link to a .zip or a GitHub skill folder
     (https://github.com/<owner>/<repo>/tree/<branch>/<folder>).

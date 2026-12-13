@@ -18,6 +18,10 @@ Effect = Literal["reads", "writes", "confirms"]
 #: 工具属于哪一份(ADR 0044 §8):不声明的是通用的,哪儿都发。
 Kit = Literal["comfyui", "canvas"]
 
+#: 这个工具给谁(ADR 0125 决定 2):`everyone` 内外都给 —— 外部应用(带 `tools:call` 的令牌)也能直接调;
+#: `in_app` 只给 Mosael 自己的智能体。对外清单只有一份,在 `tools/exposure`。
+Audience = Literal["everyone", "in_app"]
+
 #: 权限档,词表与确认卡那一侧同一份(domain/agent/confirmable/registry.PERMISSIONS)。
 #:
 #: **确认卡工具从卡上取档**(`ConfirmableTool.permission`),这里不重复声明;`writes` 工具没有卡,
@@ -44,6 +48,30 @@ GATES: dict[str, str] = {
 }
 
 
+#: 授权来自 Mosael 里**打开过的一段会话**(浏览器池、Blender、ComfyUI 画布):那段会话在这个应用的窗口里,
+#: 外部宿主够不着,它的工具也就不对外。
+_OPENED_IN_APP = "gate:opened-session"
+
+
+def derived_audience(*, kit: Kit | None, awaits_answer: bool, authorized_by: tuple[str, ...]) -> Audience:
+    """工具没写 `audience` 时按已有声明推出来(ADR 0125 决定 2)。推导只是起点,结果由快照钉住
+    (`tests/external_tools.json`):哪个工具对外与否变了,都出现在那份 diff 里,由人审。
+
+    依赖 Mosael 界面的给 `in_app`:
+    - `awaits_answer` —— 停下来在 Mosael 里问人(ask_user);
+    - `kit == "comfyui"` —— 改的是工作台里开着的那张 ComfyUI 图;
+    - 凭「打开过的会话」或某张入口卡(`tool:`)免卡的 —— 会话开在这个应用里。
+
+    其余给 `everyone`,确认卡照开。推不出来、要人判断的(操作这台电脑、宿主文件、对话内部的工具),
+    在登记处显式写 `audience="in_app"`。
+    """
+    if awaits_answer or kit == "comfyui":
+        return "in_app"
+    if any(source == _OPENED_IN_APP or source.startswith("tool:") for source in authorized_by):
+        return "in_app"
+    return "everyone"
+
+
 @dataclass(frozen=True)
 class ToolDefinition:
     name: str
@@ -57,6 +85,8 @@ class ToolDefinition:
     #: 只对接了这种插件能力的人才发它(插件清单 `provides` 里的名字);空 = 谁都发。
     needs: str
     kit: Kit | None
+    #: 给谁(见 Audience)。登记处没写就由 `derived_audience` 推出来,所以这里总有值。
+    audience: Audience
     function: Callable[..., Any]
     #: 免卡的写工具属于哪一档(见 Permission)。`confirms` 从卡上取,`reads` 没有。
     permission: Permission | None = None

@@ -25,7 +25,7 @@ from app.db.models import AgentSession, User
 from app.domain import members
 from app.domain.agent.proposals import propose
 from app.domain.agent.tools import catalog
-from app.domain.agent.tools.catalog import Cost, Effect, Kit, Permission, ToolDefinition
+from app.domain.agent.tools.catalog import Audience, Cost, Effect, Kit, Permission, ToolDefinition, derived_audience
 
 
 class ToolInputError(LocalizedError, ValueError):
@@ -138,6 +138,7 @@ def tool(
     permission: Permission | None = None,
     cost: Cost = "none",
     authorized_by: tuple[str, ...] = (),
+    audience: Audience | None = None,
 ):
     """登记一个工具,连同它做了什么(见上)。`effect` 没有默认值 —— 漏写是 TypeError。
 
@@ -153,6 +154,9 @@ def tool(
     `permission` / `cost` / `authorized_by`:**免卡的工具必须说清后果**(见 catalog 的 `_check_consequences`)。
     `writes` 要有档位和「凭什么免卡」,`reads` 只能是「不花」或「花」(付费的只读不会被交给子智能体);
     `confirms` 从卡上取,这里不写。
+
+    `audience`:给谁(ADR 0125 决定 2)。不写就按 `kit` / `awaits_answer` / `authorized_by` 推(catalog.derived_audience);
+    推不出来的 —— 操作这台电脑、宿主文件、只在对话里有意义的 —— 显式写 `"in_app"`。对外清单的变化由快照钉住。
     """
     if effect not in get_args(Effect):
         raise ValueError(f"effect must be one of {get_args(Effect)}, got {effect!r}")
@@ -162,6 +166,8 @@ def tool(
         raise ValueError(f"permission must be one of {get_args(Permission)}, got {permission!r}")
     if cost not in get_args(Cost):
         raise ValueError(f"cost must be one of {get_args(Cost)}, got {cost!r}")
+    if audience is not None and audience not in get_args(Audience):
+        raise ValueError(f"audience must be one of {get_args(Audience)}, got {audience!r}")
 
     def register(fn):
         catalog.register(
@@ -173,6 +179,7 @@ def tool(
                 awaits_answer=awaits_answer,
                 needs=needs or "",
                 kit=kit,
+                audience=audience or derived_audience(kit=kit, awaits_answer=awaits_answer, authorized_by=authorized_by),
                 function=fn,
                 permission=permission,
                 cost=cost,

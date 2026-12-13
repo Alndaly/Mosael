@@ -79,6 +79,30 @@
   `effect="confirms"` 的工具走得到 `open_card`。运行时的 `_enforce_effect` 是兜底 —— 它发生在
   工具返回之后,静态这条才拦得住「先做完、再 500」。
 
+### 2.2 智能体工具:哪些交给外部应用(`audience`,ADR 0125 决定 2)
+
+每个内置工具还声明**给谁**:`everyone`(内外都给)或 `in_app`(只给 Mosael 自己的智能体)。外部应用(带 `tools:call`
+作用域的令牌)直接调工具时,只认 `everyone` 的那一份 —— 清单只在 `domain/agent/tools/exposure.py` 算一次,
+HTTP、以后的 MCP 服务端与命令行都读它。对外的工具照样开确认卡,卡由谁来点见 `docs/AGENT_PERMISSION_MODES.md` §4.14。
+
+没写 `audience` 的由登记处按已有声明推出来(`catalog.derived_audience`):
+
+| 声明 | 推出 | 理由 |
+| --- | --- | --- |
+| `awaits_answer=True` | `in_app` | 停下来在 Mosael 里问人 |
+| `kit="comfyui"` | `in_app` | 改的是工作台里开着的那张 ComfyUI 图 |
+| `authorized_by` 含 `gate:opened-session` 或 `tool:` | `in_app` | 凭 Mosael 里打开过的那段会话免卡 |
+| 其余 | `everyone` | 确认卡照开 |
+
+推不出来、要人判断的在登记处显式写 `audience="in_app"`,每一族前写一句理由:操作这台电脑(`computer_*`)、宿主文件与本机代码
+(`host_*`、`run_host_code`,外部宿主本来就在这台机器上)、浏览器与 Blender 的入口和只读、对话内部的(计划、卡片、等待、串会话)、
+记忆、技能。**插件工具不对外**:它们随人随连接变,快照钉不住。
+
+| 谁在守 | 守什么 |
+| --- | --- |
+| `tests/test_external_tools_are_pinned.py` | 对外清单和每个工具的后果冻在 `tests/external_tools.json`:多放一个、收回一个、档位变了都红;确实要变跑 `python -m tests.freeze_external_tools` |
+| `tests/test_external_tools.py` | 应用拿到的是对外清单、只给内部的与插件工具直接调是 403、能力目录不对外、工具里列工作区只列被限定的那一个 |
+
 ## 3. 已修复的历史问题
 
 ### 3.1 实例管理员曾可自助获得 — ✅ 已修复

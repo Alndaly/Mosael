@@ -35,7 +35,11 @@ logger = logging.getLogger(__name__)
 TARGET_HELP = 'Which window: "mosael" (this app), {"app": "<name from computer_apps>"}, or {"window_id": <id>}.'
 
 
-@tool(effect="reads")
+# 三个工具都只给 Mosael 自己的智能体(audience="in_app"):操作这台电脑按 Mosael 里的这一轮授权(ADR 0123 P2),
+# 外部宿主有它自己的 Computer Use。
+
+
+@tool(effect="reads", audience="in_app")
 def computer_apps() -> dict[str, Any]:
     """Read-only: list the apps that have visible windows on this computer, Mosael first.
 
@@ -48,7 +52,7 @@ def computer_apps() -> dict[str, Any]:
     return computer_use.apps()
 
 
-@tool(effect="reads")
+@tool(effect="reads", audience="in_app")
 def computer_observe(
     target: Annotated[str | dict[str, Any], Field(description=TARGET_HELP)],
     include: Annotated[
@@ -78,7 +82,7 @@ def computer_observe(
     })
 
 
-@tool(effect="confirms")
+@tool(effect="confirms", audience="in_app")
 def computer_act(
     target: Annotated[str | dict[str, Any], Field(description=TARGET_HELP + " Must be the window the frame came from.")],
     frame_id: Annotated[str, Field(description="The frame_id computer_observe (or the previous computer_act) returned.")] = "",

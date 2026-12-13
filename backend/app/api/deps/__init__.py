@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.core.db import session_scope
 from app.core.worker_key import WORKER_KEY_HEADER, verify_worker_key
-from app.api.deps.auth import get_current_user, presented_token
+from app.api.deps.auth import calling_app, get_current_user, presented_token
+from app.core.app_scopes import AppGrant
 from app.db.models import User
 
 DbSession = Annotated[Session, Depends(session_scope)]
@@ -37,6 +38,8 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 #: 这次请求带进来的凭据原文。只给需要把它继续传下去的路由用(工具通道的回连);
 #: 认人一律走 CurrentUser。
 PresentedToken = Annotated[str, Depends(presented_token)]
+#: 这次是哪个外部应用在调(ADR 0125);登录态、回合令牌等其余凭据是 None。批卡、对外工具清单按它分流。
+CallingApp = Annotated[AppGrant | None, Depends(calling_app)]
 
 
 def require_worker_key(request: Request) -> None:

@@ -116,7 +116,10 @@ def view_scene(scene_id: str, views: list[str] | None = None, shot_id: str = "",
     return with_images(data)
 
 
-@tool(effect="reads", kit="canvas")
+# Blender 会话由 Mosael 打开(gate:opened-session):看、执行这几个也只给 Mosael 自己的智能体。
+
+
+@tool(effect="reads", kit="canvas", audience="in_app")
 def blender_inspect(instance_id: str = "", workspace_id: str = "") -> dict[str, Any]:
     """Read-only: what is in the Blender scene the user has open right now — every object's name,
     type, parent, location, rotation (degrees), scale, dimensions (metres) and, for meshes, vertex /
@@ -126,7 +129,7 @@ def blender_inspect(instance_id: str = "", workspace_id: str = "") -> dict[str, 
     return use_case(blender_use_cases.inspect, workspace_id or default_workspace_id(), instance_id)
 
 
-@tool(effect="reads", kit="canvas")
+@tool(effect="reads", kit="canvas", audience="in_app")
 def blender_look(views: list[str] | None = None, objects: list[str] | None = None, shading: str = "solid",
                  zoom: float = 1.0, instance_id: str = "",
                  workspace_id: str = "") -> list[TextContent | ImageContent]:
@@ -155,7 +158,7 @@ def blender_look(views: list[str] | None = None, objects: list[str] | None = Non
     return with_images(data)
 
 
-@tool(effect="confirms", kit="canvas")
+@tool(effect="confirms", kit="canvas", audience="in_app")
 def blender_execute(code: str, purpose: str = "", instance_id: str = "") -> dict[str, Any]:
     """Confirmation required: run Python (bpy) inside the user's open Blender to model.
 

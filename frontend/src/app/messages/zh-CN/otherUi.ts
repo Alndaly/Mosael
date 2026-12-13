@@ -268,7 +268,7 @@ export const otherUi = {
   agentAppsScopeRun: "交给智能体办事",
   agentAppsScopeRunHint: "建对话、发一轮、看进度、停止。",
   agentAppsScopeTools: "直接调用工具",
-  agentAppsScopeToolsHint: "不经智能体直接调一个工具;要确认的照样开卡。",
+  agentAppsScopeToolsHint: "不经智能体直接调对外开放的工具,要确认的照样开卡;操作电脑、本机文件这类只留给 Mosael 自己的智能体。",
   agentAppsScopeApprove: "替我确认确认卡",
   agentAppsScopeApproveHint: "在外部应用里点同意。只限下面勾的档位;「每次都问」的操作仍只能在 Mosael 里点。",
   agentAppsTiers: "能替你确认的档位",

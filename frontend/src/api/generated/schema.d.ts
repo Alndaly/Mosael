@@ -9645,6 +9645,8 @@ export interface paths {
          *     sidecar 每一轮开始时拿这一轮的令牌来取 —— 令牌铸的时候就记着是哪段对话,于是清单按**这一轮在哪说的**裁(ADR 0044 §8,
          *     见 places.turn_place 与 tool_manifest.kits_for):ComfyUI 工作台里说的有 `comfy_*`、没有改 Mosael 画布的那一份,别处反过来。
          *     没有对话的调用方(登录令牌、MCP 直连)全给。
+         *
+         *     外部应用拿到的是**对外清单**(ADR 0125 决定 2,见 tools/exposure):只给声明了 `audience="everyone"` 的内置工具。
          */
         get: operations["list_agent_tools_api_agent_tools_get"];
         put?: never;
@@ -9732,6 +9734,8 @@ export interface paths {
          *
          *     The runtime does not need to know how a tool is implemented — that knowledge living in two
          *     places is what caused the drift this module exists to end.
+         *
+         *     外部应用只能调对外清单里的(见 tools/exposure.ensure_exposed);只给 Mosael 自己智能体的回 403,说清楚改走 `agent:run`。
          */
         post: operations["invoke_agent_tool_api_agent_tools__name__post"];
         delete?: never;

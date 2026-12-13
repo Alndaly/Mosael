@@ -37,7 +37,10 @@ from app.domain.jobs.constants import TERMINAL_STATUSES
 from app.domain.notifications import use_cases as notifications
 from app.media.paths import resolve_key
 
-@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
+# 计划、卡片、等待、取答案只在 Mosael 的一段对话里有意义(audience="in_app");外部宿主有自己的这几样。
+
+
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",), audience="in_app")
 def update_plan(steps: list[Any], new_plan: bool = False) -> dict[str, Any]:
     """Runs directly: publish/refresh your task plan for the current conversation.
 
@@ -67,7 +70,7 @@ WIDGET_HTML_LIMIT = 60_000
 WIDGET_TITLE_LIMIT = 80
 
 
-@tool(effect="reads")
+@tool(effect="reads", audience="in_app")
 def show_widget(title: str, html: str) -> dict[str, Any]:
     """Show a sandboxed HTML view (map, chart, a small page) IN YOUR ANSWER, right where you called it.
 
@@ -157,7 +160,7 @@ def _screenshot_asset_image(asset_id: object) -> str | None:
 SLEEP_CAP_SECONDS = 60.0
 
 
-@tool(effect="reads")
+@tool(effect="reads", audience="in_app")
 def sleep(seconds: float) -> dict[str, Any]:
     """Runs directly: pause for a few seconds before the next step.
 
@@ -200,7 +203,10 @@ def notify_workspace(title: str, body: str = "", workspace_id: str = "") -> dict
     return use_case(notifications.post, workspace_id, title, body, out=NotificationOut)
 
 
-@tool(effect="reads")
+# 对话之间串门是 Mosael 智能体内部的事(audience="in_app");外部应用要开对话走 `agent:run`。
+
+
+@tool(effect="reads", audience="in_app")
 def list_agent_sessions(workspace_id: str = "") -> list[dict[str, Any]]:
     """Runs directly: list the agent sessions in this workspace (id, title, status, where it was opened).
 
@@ -272,7 +278,7 @@ def ask_user(questions: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-@tool(effect="reads")
+@tool(effect="reads", audience="in_app")
 def get_answer(question_id: str) -> dict[str, Any]:
     """Read what the user picked for an ask_user question (or whether they skipped)."""
 
@@ -284,7 +290,7 @@ def get_answer(question_id: str) -> dict[str, Any]:
     return {"status": "answered", "answers": row.get("answers") or {}}
 
 
-@tool(effect="writes", permission="ai-cost", cost="ai", authorized_by=("gate:caller-scope",))
+@tool(effect="writes", permission="ai-cost", cost="ai", authorized_by=("gate:caller-scope",), audience="in_app")
 def notify_agent_session(session_id: str, message: str) -> dict[str, Any]:
     """Runs directly: send a message to ANOTHER agent session (@-mention style).
 

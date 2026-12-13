@@ -531,6 +531,6 @@ def register_temporary_tool(monkeypatch, fn, *, effect: str = "writes") -> None:
 
     definition = ToolDefinition(
         name=fn.__name__, description=fn.__doc__ or "", parameters=parameters_schema(fn), effect=effect,
-        awaits_answer=False, needs="", kit=None, function=fn,
+        awaits_answer=False, needs="", kit=None, audience="everyone", function=fn,
     )
     monkeypatch.setitem(catalog._DEFINITIONS, fn.__name__, definition)

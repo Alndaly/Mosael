@@ -79,7 +79,10 @@ def analyze_document_pages(asset_id: str, pages: list[int], question: str = "") 
 # 每记一件事、每推进一步都要点一次,没有人会用 —— 而真正的改动仍然各自出卡。
 
 
-@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
+# 记忆是 Mosael 智能体自己的上下文(audience="in_app"):外部宿主有它自己的记忆,往这里写等于替 Mosael 改它下一轮的提示。
+
+
+@tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",), audience="in_app")
 def remember(content: str, workspace_id: str = "", project_id: str = "") -> dict[str, Any]:
     """Runs directly: save a durable fact or convention to cross-session memory.
 
@@ -107,7 +110,7 @@ def remember(content: str, workspace_id: str = "", project_id: str = "") -> dict
     return {"memory_id": row["id"], "content": row["content"], "scope": "project" if row.get("project_id") else "workspace"}
 
 
-@tool(effect="reads")
+@tool(effect="reads", audience="in_app")
 def list_memories(workspace_id: str = "", project_id: str = "") -> list[dict[str, Any]]:
     """Read-only: list what you already remember in this workspace.
 
@@ -127,7 +130,7 @@ def list_memories(workspace_id: str = "", project_id: str = "") -> list[dict[str
     ]
 
 
-@tool(effect="writes", permission="destroy", authorized_by=("gate:caller-scope",))
+@tool(effect="writes", permission="destroy", authorized_by=("gate:caller-scope",), audience="in_app")
 def forget(memory_id: str) -> dict[str, Any]:
     """Runs directly: delete one memory entry.
 

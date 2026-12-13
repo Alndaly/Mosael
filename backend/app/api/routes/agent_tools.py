@@ -24,12 +24,13 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core.i18n import tr
-from app.api.deps import CurrentUser, DbSession, PresentedToken, Tx
+from app.api.deps import CallingApp, CurrentUser, DbSession, PresentedToken, Tx
 from app.domain.permissions import ensure_workspace_member
 from app.core.security import find_session
 # 清单本身在领域层 —— 上下文水位也要按它算"工具定义占了多少",而那段代码在 api 层之下。
 from app.agent_tools.registry import ImageContent, TextContent, calling_as, confirmation_reply
 from app.domain.agent.tools import catalog
+from app.domain.agent.tools.exposure import ensure_exposed, external_tool_specs
 from app.domain.agent.tools.capabilities import (
     CapabilityCard,
     capability_cards,
@@ -66,14 +67,17 @@ class ToolInvocation(BaseModel):
 
 
 @router.get("/agent/tools", response_model=list[ToolSpec])
-def list_agent_tools(db: DbSession, user: CurrentUser, token: PresentedToken) -> list[ToolSpec]:
+def list_agent_tools(db: DbSession, user: CurrentUser, token: PresentedToken, app: CallingApp) -> list[ToolSpec]:
     """The tools an agent runtime may offer. Derived from the MCP registry, never a second list.
 
     sidecar 每一轮开始时拿这一轮的令牌来取 —— 令牌铸的时候就记着是哪段对话,于是清单按**这一轮在哪说的**裁(ADR 0044 §8,
     见 places.turn_place 与 tool_manifest.kits_for):ComfyUI 工作台里说的有 `comfy_*`、没有改 Mosael 画布的那一份,别处反过来。
     没有对话的调用方(登录令牌、MCP 直连)全给。
-    """
 
+    外部应用拿到的是**对外清单**(ADR 0125 决定 2,见 tools/exposure):只给声明了 `audience="everyone"` 的内置工具。
+    """
+    if app is not None:
+        return external_tool_specs(db, user.id, app)
     return agent_tool_specs(db, user.id, session_of_token(db, token))
 
 
@@ -240,13 +244,18 @@ def invoke_agent_tool(
     db: Tx,
     user: CurrentUser,
     token: PresentedToken,
+    app: CallingApp,
     workspace_id: str = "",
 ) -> dict[str, Any]:
     """Run one registered tool as the calling user.
 
     The runtime does not need to know how a tool is implemented — that knowledge living in two
     places is what caused the drift this module exists to end.
+
+    外部应用只能调对外清单里的(见 tools/exposure.ensure_exposed);只给 Mosael 自己智能体的回 403,说清楚改走 `agent:run`。
     """
+    if app is not None:
+        ensure_exposed(app, name)
     if workspace_id:
         ensure_workspace_member(db, user, workspace_id)
     if name.startswith(PLUGIN_TOOL_PREFIX):

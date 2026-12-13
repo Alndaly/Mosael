@@ -49,8 +49,8 @@ Accepted — 2026-12-12。维护者拍板四件事：
 ### 2. 「能不能对外」是工具声明的一部分
 
 - `ToolDefinition` 加一个必填语义的字段 `audience`:`"everyone"`(内外都给)或 `"in_app"`(只给 Mosael 自己的智能体)。
-  缺省值由登记处按已有声明推出、并**由快照钉住**(契约目录下新建一份 `external-tools.json`,覆盖棘轮登记):
-  - 依赖 Mosael 界面上下文的(`kit` 不为空、画布 / 页面内操作、`ask_user` 这类停下来问人的)→ `in_app`;
+  缺省值由登记处按已有声明推出、并**由快照钉住**(`backend/tests/external_tools.json`,见下面「已交付 · 第 3 步」):
+  - 依赖 Mosael 界面上下文的(ComfyUI 工作台、凭 Mosael 里打开过的会话免卡的、`ask_user` 这类停下来问人的)→ `in_app`;
   - 其余 → `everyone`,确认卡照常开。
   推导只是起点：哪个工具对外与否的变化都会出现在快照 diff 里，由人审，不靠读代码猜。
 - 对外的工具清单 = 登记处 ∩ `audience == "everyone"` ∩ 令牌作用域。MCP、命令行、HTTP 三条出口共用这一个函数
@@ -134,13 +134,38 @@ hooks 与自定义命令、可写挂载的编码沙箱、大结果落盘回查�
 **边界(留给第 4 步)**:应用发起的一轮对话，在 sidecar 里仍用那一轮自己的回合令牌调工具 —— 回合令牌绑在那次会话上，而会话在应用的工作区里;
 工具调用不会因此越出工作区，但回合令牌本身不带「这是哪个应用发起的」。MCP 服务端落地时再决定要不要把 `app_id` 带进回合。
 
+## 已交付 · 第 3 步(决定 2)
+
+- **声明**:`catalog.Audience` 与 `ToolDefinition.audience`(必填,登记装饰器 `@tool(audience=…)`,不写就由 `catalog.derived_audience` 推)。
+  推导三条:`awaits_answer`、`kit == "comfyui"`、`authorized_by` 含 `gate:opened-session` 或 `tool:`(入口卡)→ `in_app`;其余 `everyone`。
+- **显式 `in_app`**(推不出来、要人判断的,每一族前写一句理由):`computer_*`、`host_*` 与 `run_host_code`、浏览器入口卡与只读、
+  Blender 的看与执行、对话内部的(`update_plan` / `show_widget` / `sleep` / `get_answer` / 串会话的两个)、记忆三件、技能一族。
+  162 个内置工具里对外 91 个。
+- **对外清单**:`domain/agent/tools/exposure.py` —— `external_tool_specs`(清单)、`ensure_exposed`(调用前的闸)。
+  `GET /api/agent/tools` 与 `POST /api/agent/tools/{name}` 按 `CallingApp` 分流:外部应用拿对外清单,调只给内部的工具是 403,话里指向 `agent:run`。
+- **快照**:`backend/tests/external_tools.json` 记对外的每个工具和它的后果(`reads` / `writes:<档>` / `confirms:<档>`),
+  `tests/test_external_tools_are_pinned.py` 守着;确实要变跑 `python -m tests.freeze_external_tools`。
+- **工作区列表也限定**:`members.workspaces_of` 只列凭据被限定的那个工作区 —— 第 2 步只守了「按 id 碰」(`_member_row`),
+  `list_workspaces` 这类列表会把别的工作区的名字交出去,没给工作区的工具也会回落到别的工作区。
+
+**和上面原文不同的三处:**
+
+1. **推导不按「`kit` 不为空」。** `kit="canvas"` 说的是「ComfyUI 工作台里不发」,画板、时间线、工作流本身是数据,
+   外部宿主按 id 改它们和 Mosael 自己的智能体没有区别;真正离不开这个应用窗口的是工作台(`comfyui`)和「打开过的会话」。
+2. **快照不进 `contracts/`。** 那里放的是两个运行时必须字面一致的语义(覆盖棘轮要求至少两侧);对外清单只有后端一份实现,
+   MCP 服务端和命令行都调 `exposure`,不是另一份实现。它和迁移指纹一样,是后端测试旁边的一份冻结记录。
+3. **能力目录不对外。** `tools:call` 的路由表去掉了 `/api/agent/capabilities`:那是 Mosael 智能体按需搜工具用的,里面有插件工具和只给内部的;
+   外部宿主一次拿全对外清单就够了。
+
+**插件工具不对外**:它们随人、随连接变,快照钉不住;要对外得先有插件工具自己的 `audience` 声明,留到有人需要时再定。
+
 ## 推进顺序
 
 | 序 | 内容 | 依赖 |
 | --- | --- | --- |
 | 1 | ADR 0123 P1 + P2:Computer Use 收成 3 个工具、按 App 授权 | 无 |
 | 2 | 决定 1:应用令牌、`agent_apps`、设置页 ✅ | 无 |
-| 3 | 决定 2:`audience` + 对外清单 + 快照 | 无 |
+| 3 | 决定 2:`audience` + 对外清单 + 快照 ✅ | 无 |
 | 4 | 决定 3 + 4:MCP 服务端与宿主代批 | 2、3 |
 | 5 | 决定 5:命令行 | 4 |
 | 6 | 决定 6:两个编码工具、前缀授权、提示词与技能 | 无 |

@@ -970,4 +970,13 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "勾了「替我确认」就要至少选一档能确认的卡;没勾就不要带档位。",
         "en": "Allowing the app to confirm cards needs at least one tier, and tiers only apply when that's allowed.",
     },
+    # ADR 0125 决定 2:外部应用直接调工具,只认对外清单(domain/agent/tools/exposure)。
+    "toolErr_appNoToolsScope": {
+        "zh": "这个外部应用没有「直接调工具」的权限。请在「设置 → 外部应用」里重建一个勾上它的应用。",
+        "en": "This app isn't allowed to call tools directly. Create an app with that permission in Settings → External apps.",
+    },
+    "toolErr_inAppOnly": {
+        "zh": "{name} 只给 Mosael 自己的智能体用,外部应用不能直接调。可以用「交给智能体办事」把这件事交给 Mosael。",
+        "en": "{name} is only available to Mosael's own agent; external apps can't call it directly. Hand the task to Mosael's agent instead.",
+    },
 }

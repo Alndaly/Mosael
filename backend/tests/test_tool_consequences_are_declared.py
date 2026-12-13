@@ -78,7 +78,7 @@ def test_paid_reads_are_not_handed_to_subagents() -> None:
     一次无人值守的回合替人花多少钱,没有人点头。花费声明在工具上(`cost`),不再靠名字猜。"""
     from app.domain.agent.tools import manifest
 
-    specs = {one.name: one for one in manifest._builtin_specs(None, None, None)}
+    specs = {one.name: one for one in manifest.builtin_specs(None, None, None)}
     paid = [one for one in _declared_tools() if one.effect == "reads" and one.cost != "none"]
     assert {one.name for one in paid} == {"analyze_asset", "translate_text", "analyze_document_pages"}
     handed_out = sorted(one.name for one in paid if specs[one.name].read_only)

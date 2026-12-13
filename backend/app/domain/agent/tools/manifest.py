@@ -20,6 +20,7 @@ from app.db.models import AgentMessage, AgentSession, PluginInstance
 from app.domain.agent.places import COMFYUI, home_of, turn_place
 from app.domain.agent.plugin_schema import agent_description, agent_parameters, omitted_note
 from app.domain.agent.tools import catalog
+from app.domain.agent.tools.catalog import Audience
 from app.domain.effects import needs_card
 from app.domain.place_names import comfy_parts
 from app.domain.plugins import instances as inst, tools as plugins_tools
@@ -264,7 +265,7 @@ def _plugin_tools(
             confirmation=gated,
             # **插件工具永远不进子智能体。** `read_only` 是插件作者在清单里自报的;一个把上传/
             # 删除标成只读的作者(或一次笔误)不该因此拿到一条用户看不见的执行路径。内置工具
-            # 的只读仍按 `effect="reads"` 走(见 _builtin_specs),那条是宿主声明的。
+            # 的只读仍按 `effect="reads"` 走(见 builtin_specs),那条是宿主声明的。
             read_only=False,
         ))
     return specs
@@ -343,8 +344,13 @@ def session_kits(db: Any, session_id: str) -> frozenset[str] | None:
     return frozenset(kits)
 
 
-def _builtin_specs(db: Any, user_id: str | None, kits: frozenset[str] | None) -> list[ToolSpec]:
-    """内置工具的完整定义,按这一轮的 kit 与这个人接到的能力裁。插件工具不在这里。"""
+def builtin_specs(
+    db: Any, user_id: str | None, kits: frozenset[str] | None, *, audience: Audience | None = None
+) -> list[ToolSpec]:
+    """内置工具的完整定义,按这一轮的 kit 与这个人接到的能力裁。插件工具不在这里。
+
+    `audience`:只要给这一类人的(ADR 0125 决定 2)。对外清单传 `"everyone"`,见 tools/exposure;Mosael 自己的智能体不传,全给。
+    """
     tools = catalog.definitions()
     provided = _provided_capabilities(db, user_id)
     return [
@@ -365,6 +371,7 @@ def _builtin_specs(db: Any, user_id: str | None, kits: frozenset[str] | None) ->
         for tool in tools
         if (provided is None or tool.needs in provided)
         and (kits is None or tool.kit in (None, *kits))
+        and (audience is None or tool.audience == audience)
     ]
 
 
@@ -374,7 +381,7 @@ def all_agent_tool_specs(db: Any, user_id: str | None = None, session: Any = Non
     和 `agent_tool_specs` 的差别只在插件工具:这里不按「这一轮用不用得上」筛,也不受每轮上限约束。
     """
     kits = session_kits(db, session.id) if session is not None else None
-    return _builtin_specs(db, user_id, kits) + _plugin_tools(db, user_id, kits, None)
+    return builtin_specs(db, user_id, kits) + _plugin_tools(db, user_id, kits, None)
 
 
 def agent_tool_specs(db: Any, user_id: str | None = None, session: Any = None) -> list[ToolSpec]:
@@ -389,7 +396,7 @@ def agent_tool_specs(db: Any, user_id: str | None = None, session: Any = None) -
     """
     turn = turn_of(db, session) if session is not None else None
     kits = session_kits(db, session.id) if session is not None else None
-    return _builtin_specs(db, user_id, kits) + _plugin_tools(db, user_id, kits, turn)
+    return builtin_specs(db, user_id, kits) + _plugin_tools(db, user_id, kits, turn)
 
 
 def visible_tool_specs(specs: list[ToolSpec]) -> list[ToolSpec]:

@@ -268,7 +268,7 @@ export const otherUi = {
   agentAppsScopeRun: "Hand tasks to the agent",
   agentAppsScopeRunHint: "Start conversations, send a turn, follow progress, stop.",
   agentAppsScopeTools: "Call tools directly",
-  agentAppsScopeToolsHint: "Call a tool without the agent; actions that need confirming still open a card.",
+  agentAppsScopeToolsHint: "Call the tools open to external apps without the agent; actions that need confirming still open a card. Controlling this computer, local files and the like stay with Mosael's own agent.",
   agentAppsScopeApprove: "Confirm cards for me",
   agentAppsScopeApproveHint: "Approve from inside the app, only for the tiers ticked below. Actions that always ask can still only be approved in Mosael.",
   agentAppsTiers: "Tiers it may confirm",

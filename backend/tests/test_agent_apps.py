@@ -234,6 +234,7 @@ def test_路由表() -> None:
     assert not app_request_allowed(run, "PATCH", "/api/agent/sessions/s1"), "改会话设置(权限模式)不是跑一件事"
     assert not app_request_allowed(run, "POST", "/api/confirmations/c1/approve")
     assert app_request_allowed(call, "POST", "/api/agent/tools/create_workflow")
+    assert not app_request_allowed(call, "GET", "/api/agent/capabilities"), "能力目录里有插件工具和只给内部的,不对外"
     assert not app_request_allowed(call, "POST", "/api/agent/sessions")
     assert app_request_allowed(approve, "POST", "/api/confirmations/c1/approve")
     assert not app_request_allowed(approve, "POST", "/api/confirmations/c1/answer")

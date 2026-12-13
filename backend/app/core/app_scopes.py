@@ -6,7 +6,8 @@
 作用域只有三个,够用再加:
 
 - `agent:run`     —— 把一件事交给 Mosael 的智能体:建会话、发一轮、收事件流、停止;看这段对话里开的确认卡;
-- `tools:call`    —— 不经智能体,直接调一个工具(调用开了卡就等卡);
+- `tools:call`    —— 不经智能体,直接调一个工具(调用开了卡就等卡)。清单是**对外清单**(domain/agent/tools/exposure),
+                     一次给全;Mosael 智能体按需搜工具的能力目录(`/api/agent/capabilities`)不对外 —— 那里有插件工具和只给内部的工具;
 - `cards:approve` —— 替用户确认确认卡。能确认哪几档由应用自己的 `approves` 定,判据在 domain/agent/confirmations.approve_via_host。
 
 这里也放「这一次是哪个应用、它被允许做什么」的快照(`AppGrant`):鉴权收口点、批卡入口、以后的 MCP 入口都读它,
@@ -43,7 +44,6 @@ _ROUTES: dict[AppScope, tuple[tuple[str, re.Pattern[str]], ...]] = {
     "tools:call": (
         ("GET", re.compile(r"/api/agent/tools")),
         ("POST", re.compile(r"/api/agent/tools/[^/]+")),
-        ("GET", re.compile(r"/api/agent/capabilities(/[^/]+)?")),
         ("GET", re.compile(r"/api/confirmations")),
         ("GET", re.compile(_CARD)),
     ),

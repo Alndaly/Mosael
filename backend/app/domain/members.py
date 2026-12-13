@@ -17,6 +17,7 @@ from datetime import timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
+from app.core.credential_scope import within_scope
 from app.core.i18n import LocalizedError, tr
 from app.core.token_digest import token_digest
 from app.core.unit_of_work import after_commit
@@ -177,14 +178,18 @@ def create_workspace(db: Session, name: str, owner: User) -> Workspace:
 
 
 def workspaces_of(db: Session, user_id: str) -> list[tuple[Workspace, str]]:
-    """他所在的工作区和他在里面的角色,新建的在前。"""
+    """他所在的工作区和他在里面的角色,新建的在前。
+
+    凭据被限定在一个工作区时(外部应用,见 core/credential_scope)只列那一个 —— 这是 permissions._member_row 那道闸的
+    「列表」那一半:别的工作区对它来说不存在,连名字也不给;没给工作区的工具回落到「第一个」,落到的也就是它被限定的那个。
+    """
     rows = db.execute(
         select(Workspace, WorkspaceMember.role)
         .join(WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id)
         .where(WorkspaceMember.user_id == user_id)
         .order_by(Workspace.created_at.desc())
     ).all()
-    return [(workspace, role) for workspace, role in rows]
+    return [(workspace, role) for workspace, role in rows if within_scope(workspace.id)]
 
 
 def invite_member(db: Session, workspace_id: str, inviter: User, username: str, role: str) -> tuple[User, WorkspaceInvitation]:
