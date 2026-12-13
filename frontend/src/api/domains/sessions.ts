@@ -1,5 +1,5 @@
-import type { components } from "@/api/generated/schema";
-import { API_BASE, api, apiStream, getAuthToken } from "@/api/transport";
+import type { components, operations } from "@/api/generated/schema";
+import { API_BASE, api, apiFile, apiStream, getAuthToken } from "@/api/transport";
 
 export type SessionGroup = components["schemas"]["SessionGroupOut"];
 export type SessionGroupKind = "agent" | "generation";
@@ -103,6 +103,13 @@ export const revokeCommandAllowance = (sessionId: string, allowanceId: string) =
   api<AgentSession>(`/api/agent/sessions/${sessionId}/command-allowances/${encodeURIComponent(allowanceId)}`, {
     method: "DELETE",
   });
+
+/** 导出这段对话(ADR 0126 决定 3):`markdown` 给人读,`jsonl` 给机器读。文件名由后端按标题与日期定。 */
+export type AgentExportFormat = NonNullable<
+  NonNullable<operations["export_agent_session_api_agent_sessions__session_id__export_get"]["parameters"]["query"]>["format"]
+>;
+export const exportAgentSession = (sessionId: string, format: AgentExportFormat) =>
+  apiFile(`/api/agent/sessions/${sessionId}/export?format=${format}`, `${sessionId}.${format === "jsonl" ? "jsonl" : "md"}`);
 
 export const listAgentMessages = (sessionId: string) =>
   api<AgentMessage[]>(`/api/agent/sessions/${sessionId}/messages`);

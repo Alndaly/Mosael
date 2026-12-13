@@ -551,7 +551,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
         # 跨源时浏览器默认只让页面读到几个基础响应头;这个要点名放行,前端才看得见。
-        expose_headers=[NEW_JOBS_HEADER, "X-Mosael-More"],
+        # Content-Disposition:导出类的接口(对话导出等)由后端定文件名,界面经 fetch 取字节时要读得到它(transport.apiFile)。
+        expose_headers=[NEW_JOBS_HEADER, "X-Mosael-More", "Content-Disposition"],
     )
     # 名单里的 `null` 只给打包版的界面(file://)用;任何网页里的 sandboxed iframe 也是 `null`。桌面版在 CORS
     # **外面**再加一道:null 来源必须带主密钥派生的壳令牌(见 core/shell_origin)。后加的中间件在外层,先于 CORS 生效。

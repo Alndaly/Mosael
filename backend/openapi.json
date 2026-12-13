@@ -26096,6 +26096,61 @@
         }
       }
     },
+    "/api/agent/sessions/{session_id}/export": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Export Agent Session",
+        "description": "把这段对话导出成一个文件(ADR 0126 决定 3):`markdown` 给人读,`jsonl` 给机器读(评测用例的原料)。\n看得见这段对话就导得出;不含模型内部状态与任何凭据,见 domain/agent/export/records。",
+        "operationId": "export_agent_session_api_agent_sessions__session_id__export_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "jsonl",
+                "markdown"
+              ],
+              "type": "string",
+              "default": "markdown",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agent/sessions/{session_id}": {
       "get": {
         "tags": [

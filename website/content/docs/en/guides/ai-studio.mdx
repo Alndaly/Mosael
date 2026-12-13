@@ -27,9 +27,13 @@ The agent uses Mosael's MCP tools to **see your project and propose changes**: s
   (ten minutes), it continues on its own judgement or wraps up; answer later and your answer still
   reaches the conversation.
 - **Skills**: written methods for a kind of task that the agent reads only when needed; type `/` in the message box to name one. See [Agent skills](/docs/guides/agent-skills).
-- The left column lists **conversations** — every conversation you have had anywhere; each is independent and can be renamed / deleted. Someone else's
+- The left column lists **conversations** — every conversation you have had anywhere; each is independent; right-click one to rename, group, share, export or delete it. Someone else's
   conversation shared into the workspace is read-only. Those that were not opened in AI Studio say where they were opened under the title
   ("Opened in Edit "Promo"", "Opened in the note "Weekly"") and have a **Go back there** button that takes you to that page to continue it there.
+- **Export**: right-click a conversation → **Export**. **Markdown** is one document for people: a section per message, with thinking, tool arguments and
+  results folded away, and how each confirmation was decided, the tokens each turn used and which model they were billed to written out. **JSONL** is for
+  programs: one record per line (the conversation, each message with every step, confirmations). Neither contains the model's internal state or any keys;
+  tool results keep their first 2,000 characters and an image count.
 - **You start on a new conversation**: opening AI Studio (or the assistant anywhere) shows a conversation that has not started yet — it is only
   created, and only appears in the history, once you send the first message. While the app stays open, each place remembers which conversation you
   were in, so switching pages and coming back brings you back to it; after a restart every place starts on a new conversation again, and the old ones

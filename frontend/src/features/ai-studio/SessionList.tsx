@@ -39,6 +39,7 @@ import { MenuItemBody } from "@/components/ui/menu";
 import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { Hint } from "@/components/ui/tooltip";
 import { Truncate } from "@/components/ui/truncate";
+import { SessionExportMenuItem } from "@/features/ai-studio/SessionExportMenuItem";
 import { SessionShareMenuItem } from "@/features/ai-studio/SessionShareMenuItem";
 import { useMultiSelect } from "@/lib/useMultiSelect";
 import { cn } from "@/lib/utils";
@@ -106,6 +107,8 @@ interface SessionKindSpec {
    * (后端 domain/sharing 的写闸:只有主人能写),差的只是这句话。
    */
   sharedIsViewOnly: MessageKey;
+  /** 右键菜单里有没有「导出」(ADR 0126 决定 3)。导出的是智能体对话的过程;创作会话是一串生成结果,不在这一份格式里。 */
+  exportable: boolean;
 }
 
 const SESSION_KINDS: Record<SessionGroupKind, SessionKindSpec> = {
@@ -125,6 +128,7 @@ const SESSION_KINDS: Record<SessionGroupKind, SessionKindSpec> = {
     deleteGroupBody: "chatDeleteGroupBody",
     deleteManyBody: "chatDeleteSessionsBody",
     sharedIsViewOnly: "chatSessionReadOnly",
+    exportable: true,
   },
   generation: {
     sessionsQueryKey: "generation-sessions",
@@ -142,6 +146,7 @@ const SESSION_KINDS: Record<SessionGroupKind, SessionKindSpec> = {
     deleteGroupBody: "generationDeleteGroupBody",
     deleteManyBody: "generationDeleteSessionsBody",
     sharedIsViewOnly: "generationSessionReadOnly",
+    exportable: false,
   },
 };
 
@@ -917,6 +922,7 @@ function SessionRow({
           workspaceId={workspaceId}
           queryKey={SESSION_KINDS[kind].sessionsQueryKey}
         />
+        {SESSION_KINDS[kind].exportable && <SessionExportMenuItem sessionId={session.id} />}
         <ContextMenuSeparator />
         <ContextMenuItem className="text-destructive focus:text-destructive" onSelect={onDelete}>
           <MenuItemBody icon={<Trash2 />} label={t("delete")} />

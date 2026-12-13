@@ -58,6 +58,7 @@ describe("界面文案", () => {
       .filter((key) => zh[key] === en[key] && /^[A-Za-z][a-z]+( [a-z]+)*$/.test(zh[key]))
       .sort();
     expect(untranslated).toEqual([
+      "agentSessionExportMarkdown", // 格式名(导出成 Markdown)
       "homeChartPlatformWebhook", // Webhook:术语
       "languageEn", // 语言名「English」就写它自己
       "modelDownloadSourceCivitai", // 站名

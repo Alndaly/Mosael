@@ -880,6 +880,13 @@ steering 存在「最后一次取队列之后 settle」的竞态,而 sidecar 是
 `subagent` 交给 sidecar;没设模型就跟随这一轮的模型。sidecar 第一次派发时才建它的模型,提示缓存用自己的路由键
 (`<会话>:subagent`)。全部子智能体花掉的加总成终态帧的 `subagentUsage`,后端另记一条 `agent_subagent` 账,记在实际用的那个模型上。
 
+### 对话导出
+
+`GET /api/agent/sessions/{id}/export?format=markdown|jsonl`([ADR-0126](adr/0126-agent-runtime-depth.md) 决定 3)。
+`domain/agent/export/records` 把一段对话按发生顺序写成有类型的记录(`session` / `message` 带步骤、用量与账 / 没挂上步骤的
+`confirmation`),`jsonl` 与 `markdown` 两个写法读同一串;格式名 `mosael.agent-session/1`,字段只增不改。不含 `adapter_state`、
+系统提示、凭据;工具结果只留摘要。界面在 AI Studio 对话那一行的右键菜单里。
+
 ### 智能体互通
 
 `list_agent_sessions` 列出本工作区的会话(忙/闲);`notify_agent_session` 给另一个会话发

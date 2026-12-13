@@ -217,6 +217,30 @@ export async function apiBlob(path: string, init?: RequestInit): Promise<Blob> {
   return (await request(path, init)).blob();
 }
 
+/**
+ * 回的是一个**有名字的文件**(导出):字节 + 后端在 `Content-Disposition` 里定的文件名。文件名由后端定 ——
+ * 它知道标题怎么清洗、扩展名是什么,界面不另拼一份。后端没给名字时用 `fallbackName`。
+ */
+export async function apiFile(path: string, fallbackName: string): Promise<{ blob: Blob; filename: string }> {
+  const response = await request(path);
+  return { blob: await response.blob(), filename: filenameFromDisposition(response.headers.get("Content-Disposition")) ?? fallbackName };
+}
+
+/** `attachment; filename="a.md"; filename*=UTF-8''%E5%AF%B9.md` → `对.md`。优先 RFC 5987 那一格(能写中文),没有再用 ASCII 那格。 */
+export function filenameFromDisposition(header: string | null): string | null {
+  if (!header) return null;
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1].trim());
+    } catch {
+      // 编码坏了:落到下面那格 ASCII 名字。
+    }
+  }
+  const plain = /filename="([^"]+)"/i.exec(header) ?? /filename=([^;]+)/i.exec(header);
+  return plain ? plain[1].trim() : null;
+}
+
 /** 回的是一条流(SSE,或者一份不落内存的字节:原文件下载,见 domains/assets 的 openAssetFile)而不是一次性的响应体。报错、掉线、401 和 `api` 同一套处理。 */
 export async function apiStream(path: string, init?: RequestInit): Promise<ReadableStream<Uint8Array>> {
   const response = await request(path, init);

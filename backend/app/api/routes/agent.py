@@ -4,6 +4,7 @@ import tempfile
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 import asyncio
 
@@ -52,7 +53,9 @@ from app.api.schemas import (
 )
 from app.core.config import app_version
 from app.db.models import AgentMessage, AgentQuestion, AgentSession, ProviderUsageEvent
+from app.domain.agent.export import ExportFormat, export_session
 from app.domain.agent.tools.toolsets import list_agent_toolsets
+from app.domain.workflows.file_export import ascii_file_stem
 from app.domain.agent.sessions import readable_session, writable_session
 
 router = APIRouter(tags=["agent"])
@@ -139,6 +142,21 @@ def list_agent_messages(session_id: str, db: DbSession, user: CurrentUser) -> li
 @router.get("/agent/sessions/{session_id}/usage-events", response_model=list[ProviderUsageEventOut])
 def list_agent_usage_events(session_id: str, db: DbSession, user: CurrentUser) -> list[ProviderUsageEvent]:
     return agent_use_cases.usage_events(db, user, session_id)
+
+
+@router.get("/agent/sessions/{session_id}/export")
+def export_agent_session(session_id: str, db: DbSession, user: CurrentUser, format: ExportFormat = "markdown") -> Response:
+    """把这段对话导出成一个文件(ADR 0126 决定 3):`markdown` 给人读,`jsonl` 给机器读(评测用例的原料)。
+    看得见这段对话就导得出;不含模型内部状态与任何凭据,见 domain/agent/export/records。"""
+    exported = export_session(db, readable_session(db, user, session_id), format)
+    return Response(
+        content=exported.body.encode("utf-8"),
+        media_type=exported.media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{ascii_file_stem(exported.filename)}"; '
+            f"filename*=UTF-8''{quote(exported.filename)}"
+        },
+    )
 
 
 @router.get("/agent/sessions/{session_id}", response_model=AgentSessionOut)

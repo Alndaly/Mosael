@@ -8884,6 +8884,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/sessions/{session_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Agent Session
+         * @description 把这段对话导出成一个文件(ADR 0126 决定 3):`markdown` 给人读,`jsonl` 给机器读(评测用例的原料)。
+         *     看得见这段对话就导得出;不含模型内部状态与任何凭据,见 domain/agent/export/records。
+         */
+        get: operations["export_agent_session_api_agent_sessions__session_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/sessions/{session_id}": {
         parameters: {
             query?: never;
@@ -41697,6 +41718,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProviderUsageEventOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_agent_session_api_agent_sessions__session_id__export_get: {
+        parameters: {
+            query?: {
+                format?: "jsonl" | "markdown";
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
