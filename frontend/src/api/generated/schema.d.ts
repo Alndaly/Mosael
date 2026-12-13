@@ -19329,6 +19329,8 @@ export interface components {
             developer_role?: boolean | null;
             /** Structured Output */
             structured_output?: boolean | null;
+            /** Prompt Cache */
+            prompt_cache?: ("short" | "long" | "none") | null;
             /** Known Structured Output */
             known_structured_output?: boolean | null;
             /** Known Vision */
@@ -19378,6 +19380,8 @@ export interface components {
             developer_role?: boolean | null;
             /** Structured Output */
             structured_output?: boolean | null;
+            /** Prompt Cache */
+            prompt_cache?: ("short" | "long" | "none") | null;
             /** Generation Capability Ref */
             generation_capability_ref?: string | null;
             /** Generation Capability Refs */

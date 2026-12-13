@@ -143,6 +143,8 @@ def _provider_frame(provider: dict) -> dict:
         # 某一档发什么值、发不发得出去 —— 各家不是同一套词,见 domain/providers/thinking。
         "thinkingLevelMap": provider.get("thinking_level_map"),
         "developerRole": provider.get("developer_role"),
+        # 提示缓存留多久(ADR 0126 决定 2)。没设就不传,pi 按它的缺省(short)。
+        "promptCache": provider.get("prompt_cache"),
         # 由 pi 的原生 Provider 承载时它的 id(订阅计划,或 Gemini 这类 API Key 连接);订阅的另带当前 OAuth 凭据,
         # 刷新后由 sidecar 写回后端。
         "piProvider": provider.get("pi_provider", ""),
@@ -721,6 +723,9 @@ def _run_pi(
         # 思考档位。off 时 pi 根本不向供应商要思考 —— "模型是推理模型"只决定怎么解析,
         # 与"这一轮要不要思考"是两件事。
         "thinkingLevel": thinking_level,
+        # 提示缓存的会话路由键(OpenAI 系据它把同一段对话送到同一台机器上，命中缓存)。
+        # 只管路由、不管授权 —— 这次调用属于谁仍由 token 认(见 agent-sidecar/src/tools.ts)。
+        "promptCacheKey": session_id,
         # 图片字节只随本轮送入。sidecar 会再按实际所选模型的 input 能力决定是否使用；
         # 文本模型不接收它们，正文里的 asset_id 仍可让智能体回落 analyze_asset。
         "images": images or [],

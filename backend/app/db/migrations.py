@@ -116,6 +116,20 @@ def _migrate_agent_sessions_remember_the_mode_before_planning() -> None:
         conn.execute(text("ALTER TABLE agent_sessions ADD COLUMN plan_return_mode VARCHAR(16)"))
 
 
+def _migrate_provider_models_choose_a_prompt_cache() -> None:
+    """provider_models 新增 prompt_cache:提示缓存留多久(ADR 0126 决定 2)。
+
+    老的模型行都没设过，留空 = 自动(和今天的行为一样)。必须在 SCHEMA 之前：已有库上的 `create_all` 不会补列。
+    """
+    inspector = inspect(engine)
+    if "provider_models" not in set(inspector.get_table_names()):
+        return
+    if "prompt_cache" in {c["name"] for c in inspector.get_columns("provider_models")}:
+        return
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE provider_models ADD COLUMN prompt_cache VARCHAR(8)"))
+
+
 def _migrate_agent_questions_feishu_message_id() -> None:
     """agent_questions 新增 feishu_message_id:选择卡发到飞书后的消息 id。
 
@@ -1598,6 +1612,8 @@ def migration_plan() -> MigrationPlan:
             _migrate_tool_confirmations_record_the_approving_app,
             # ADR 0125 决定 6:会话记下进「先计划」档之前的那一档。
             _migrate_agent_sessions_remember_the_mode_before_planning,
+            # ADR 0126 决定 2:模型行记下提示缓存留多久。
+            _migrate_provider_models_choose_a_prompt_cache,
         ),
         *_recurring(
             MigrationPhase.SCHEMA,

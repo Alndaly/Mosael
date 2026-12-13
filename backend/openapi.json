@@ -49362,6 +49362,22 @@
             ],
             "title": "Structured Output"
           },
+          "prompt_cache": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "short",
+                  "long",
+                  "none"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Cache"
+          },
           "known_structured_output": {
             "anyOf": [
               {
@@ -49556,6 +49572,22 @@
               }
             ],
             "title": "Structured Output"
+          },
+          "prompt_cache": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "short",
+                  "long",
+                  "none"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Cache"
           },
           "generation_capability_ref": {
             "anyOf": [

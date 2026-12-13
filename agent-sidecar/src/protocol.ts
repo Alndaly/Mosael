@@ -30,6 +30,8 @@ export interface ProviderFrame {
   reasoningEffort?: boolean | null;
   thinkingLevelMap?: Record<string, string | null> | null;
   developerRole?: boolean | null;
+  /** 提示缓存留多久(ADR 0126 决定 2,backend/app/domain/providers/prompt_cache.py)。没设 = pi 的缺省(short)。 */
+  promptCache?: "short" | "long" | "none" | null;
   /** 由 pi 的原生 Provider 承载时它的 id(端点/协议/模型目录/授权流程都在它里面)。订阅计划带 `credential`;
    *  不带的是 API Key 连接(Google Gemini),钥匙就是上面的 `apiKey`(见 pi.ts 的 buildApiKeyModels)。 */
   piProvider?: string;
@@ -70,6 +72,8 @@ export interface RunTurnRequest {
   forceCompact?: boolean;
   /** 思考档位(off/low/medium/high)。不传即 off —— 不向供应商要思考。 */
   thinkingLevel?: "off" | "low" | "medium" | "high";
+  /** 提示缓存的会话路由键(就是这段对话的 id):同一段对话的请求落到同一台机器上，命中缓存。只管路由、不管授权。 */
+  promptCacheKey?: string;
 }
 
 /**

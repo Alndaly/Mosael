@@ -6,6 +6,7 @@ from datetime import datetime
 from pydantic import Field, field_validator
 from app.api.schemas.base import ApiModel, OrmModel
 from app.api.schemas.plugins import EntryGroupOut
+from app.domain.providers.prompt_cache import PromptCache
 
 class ProviderCatalogStatusOut(ApiModel):
     """一条连接的模型目录取没取到。`problem` 为空就是取到了(或这条连接不靠现取目录)。
@@ -56,6 +57,8 @@ class ProviderModelOut(ApiModel):
     developer_role: bool | None = None
     #: 这个端点能不能把 JSON Schema 当成**生成时的硬约束**(见 domain/providers/structured_output)。
     structured_output: bool | None = None
+    #: 提示缓存留多久。null = 自动(跟运行时的缺省)。
+    prompt_cache: PromptCache | None = None
     #: 查证过的结论:True/False = 已知,None = 没查证过(维持现状:照发,被拒了再降级)。
     #: 和上面那一格是两回事 —— 那是"用户填了什么",这是"我们知道什么"。
     known_structured_output: bool | None = None
@@ -88,6 +91,7 @@ class ProviderModelUpdate(ApiModel):
     reasoning_effort: bool | None = None
     developer_role: bool | None = None
     structured_output: bool | None = None
+    prompt_cache: PromptCache | None = None
     generation_capability_ref: str | None = None
     generation_capability_refs: dict[str, str | None] | None = None
 

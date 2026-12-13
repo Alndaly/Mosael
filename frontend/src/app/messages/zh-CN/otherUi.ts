@@ -572,6 +572,7 @@ export const otherUi = {
   traceEmptyBody: "发一条消息,这里会逐步记下它做了什么、每步花了多久。",
   traceTurn: "第 {n} 轮",
   traceTurnCacheRead: "缓存读 {n}",
+  traceTurnCacheHit: "命中 {p}%",
   traceTurnStep: "第 {turn} 轮 · 第 {step} 步",
   traceTab_summary: "概要",
   traceTab_payload: "入参",

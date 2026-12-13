@@ -445,6 +445,8 @@ export function TraceView({
                           {t("traceStatInput").replace("{n}", tokens(usage.input))} ·{" "}
                           {t("traceStatOutput").replace("{n}", tokens(usage.output))}
                           {usage.cacheRead != null && ` · ${t("traceTurnCacheRead").replace("{n}", tokens(usage.cacheRead))}`}
+                          {usage.cacheHit != null &&
+                            ` · ${t("traceTurnCacheHit").replace("{p}", String(Math.round(usage.cacheHit * 100)))}`}
                         </span>
                       ) : null;
                     })()}

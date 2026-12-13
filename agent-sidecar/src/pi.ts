@@ -9,6 +9,7 @@ import {
   createProvider,
   InMemoryCredentialStore,
   type Api,
+  type CacheRetention,
   type Credential,
   type CredentialStore,
   type ImageContent,
@@ -639,6 +640,25 @@ export function leaveThinkingToModel(model: Model<Api>, options: StreamOptions):
   };
 }
 
+/** 这一轮的提示缓存怎么要(ADR 0126 决定 2):留多久来自模型设置，路由键是这段对话的 id。 */
+export interface PromptCache {
+  retention?: CacheRetention;
+  key?: string;
+}
+
+/**
+ * 把提示缓存的两格并进一次请求的选项。调用方自己给了的(pi 内部的缓存预热之类)不覆盖。
+ *
+ * 不认这两格的协议 pi 不发 —— OpenAI 兼容那条只在官方端点或明确支持长档的网关上带 `prompt_cache_key`,
+ * Anthropic 那条换成 `cache_control` 的时长;所以这里不用按供应商分支。
+ */
+export function withPromptCache(options: StreamOptions, cache: PromptCache): StreamOptions {
+  const next = { ...options };
+  if (cache.retention && next.cacheRetention === undefined) next.cacheRetention = cache.retention;
+  if (cache.key && next.sessionId === undefined) next.sessionId = cache.key;
+  return next;
+}
+
 /**
  * pi 的 Agent、压缩、子智能体共用的流式入口。
  *
@@ -648,12 +668,16 @@ export function leaveThinkingToModel(model: Model<Api>, options: StreamOptions):
  * 收到的永远是"别思考",思考档位调什么都没用。pi 的 StreamFn 契约原文就写着
  * "Models.streamSimple satisfies this shape",我照着 stream 写才踩进去。
  */
-function streamFnFor(models: Models) {
+function streamFnFor(models: Models, cache: PromptCache = {}) {
   return (
     m: Parameters<typeof models.streamSimple>[0],
     context: Parameters<typeof models.streamSimple>[1],
     options: Parameters<typeof models.streamSimple>[2],
-  ) => dsmlStream(models.streamSimple(m, context, leaveThinkingToModel(m as Model<Api>, options)));
+  ) => dsmlStream(models.streamSimple(m, context, leaveThinkingToModel(m as Model<Api>, withPromptCache(options, cache))));
+}
+
+function promptCacheOf(provider: PiTurnInput["provider"], key?: string): PromptCache {
+  return { retention: provider.promptCache ?? undefined, key: key || undefined };
 }
 
 /**
@@ -693,7 +717,7 @@ export async function runCompaction(input: {
 }): Promise<{ sessionState: unknown; context: { tokens: number; window: number }; compaction: CompactionResult["info"]; usage: Record<string, unknown> }> {
   const { models, model } = await resolveModels(input.provider, input.model, input.apiBase, input.token);
   const prior = Array.isArray(input.sessionState) ? (input.sessionState as AgentMessage[]) : [];
-  const { messages, info, usage } = await prepareContext(prior, model as Model<Api>, streamFnFor(models), true);
+  const { messages, info, usage } = await prepareContext(prior, model as Model<Api>, streamFnFor(models, promptCacheOf(input.provider)), true);
   return {
     sessionState: messages,
     context: { tokens: contextTokens(messages as unknown as CompactionMessage[]), window: Number(model?.contextWindow) || 0 },
@@ -722,6 +746,8 @@ export interface PiTurnInput {
   /** 思考档位。off 时 pi 根本不向供应商要思考(reasoning 传 undefined),
    *  所以"模型是推理模型"和"这一轮要不要思考"是两件事,前者只决定怎么解析。 */
   thinkingLevel?: "off" | "low" | "medium" | "high";
+  /** 提示缓存的会话路由键(这段对话的 id,见 protocol.RunTurnRequest)。 */
+  promptCacheKey?: string;
   /**
    * 用户按过「停止」吗(index.ts 收到 abort 帧时记下)。
    *
@@ -820,6 +846,8 @@ export async function runGatewayCompletion(
       timeoutMs: input.options?.timeoutMs,
       samplingParams: input.options?.samplingParams,
       toolChoice: "none",
+      // 一次性补全没有下一轮可复用，不带路由键;但「关」要照办 —— 不认缓存参数的自建端点靠它不报错。
+      ...withPromptCache({}, promptCacheOf(input.provider)),
     }),
   );
   if (answer.stopReason === "error") throw new Error(answer.errorMessage || "模型补全失败");
@@ -836,7 +864,8 @@ export async function runPiTurn(input: PiTurnInput, handlers: PiTurnHandlers): P
   const prior = Array.isArray(input.sessionState) ? (input.sessionState as AgentMessage[]) : [];
   const images = model?.input?.includes("image") ? (input.images ?? []) : [];
   let contextFull = false;
-  const streamFn = streamFnFor(models);
+  // 子智能体也用这一个 streamFn:同一段对话的路由键，落到同一台机器上。
+  const streamFn = streamFnFor(models, promptCacheOf(input.provider, input.promptCacheKey));
   // 轮前按 token 水位压缩(超过窗口 80% 触发,或调用方显式要求)。
   const { messages: priorMessages, info: compaction, usage: compactionUsage } = await prepareContext(
     prior,

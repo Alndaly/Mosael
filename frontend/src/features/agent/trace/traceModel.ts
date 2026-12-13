@@ -48,7 +48,7 @@ export type TraceTurn = {
   /** 这一轮涉及的消息 id —— 用量事件按 agent_message_id 归集,靠它把 token 摊回到轮上。 */
   messageIds: string[];
   /** 这一轮的 token 明细。没有用量事件就是 null(未知),不是全零。 */
-  usage: { input: number | null; output: number | null; cacheRead: number | null } | null;
+  usage: { input: number | null; output: number | null; cacheRead: number | null; cacheHit: number | null } | null;
   /** 整轮墙钟耗时,来自助手消息的 usage.duration_seconds。 */
   durationSeconds: number | null;
   /** 首 token 延迟(秒),来自 usage.first_token_seconds。老会话没有这个键 —— 那是未知,不是 0。 */
@@ -413,10 +413,12 @@ export function buildTurns(
     const own = usageEvents.filter((event) => event.agent_message_id && turn.messageIds.includes(event.agent_message_id));
     if (own.length > 0) {
       const summary = summarizeMessageUsage(own);
+      const cacheRead = cacheTokens(own, "cache_read");
       turn.usage = {
         input: summary.inputTokens,
         output: summary.outputTokens,
-        cacheRead: cacheTokens(own, "cache_read"),
+        cacheRead,
+        cacheHit: cacheHitRatio(summary.inputTokens, cacheRead, cacheTokens(own, "cache_write")),
       };
     }
     const durations = turn.events
@@ -515,6 +517,17 @@ function runningToolSeconds(event: TraceEvent, live: TraceLiveClock | null): num
  * **一条都没报过就是 null,不是 0。** 不是每个供应商都回缓存字段;当 0 算的话,命中率会稳稳
  * 显示成「0%」—— 一个看起来是结论的数字,实际上只是「这家没告诉我们」。这两句话得让人分得开。
  */
+/**
+ * 这一轮的提示词里有多少是从缓存读的(ADR 0126 决定 2)。分母是**提示词总量** = input + 缓存读 + 缓存写
+ * (三者不相交，和统计页的命中率同一个算法，见后端 billing/usage),不含补全 —— 否则比例随回答长短漂移。
+ * 供应商没报缓存读 = 未知(null),不是 0%。
+ */
+function cacheHitRatio(input: number | null, cacheRead: number | null, cacheWrite: number | null): number | null {
+  if (cacheRead === null) return null;
+  const prompt = (input ?? 0) + cacheRead + (cacheWrite ?? 0);
+  return prompt > 0 ? cacheRead / prompt : null;
+}
+
 function cacheTokens(events: AgentUsageEvent[], prefix: "cache_read" | "cache_write"): number | null {
   let total = 0;
   let reported = false;

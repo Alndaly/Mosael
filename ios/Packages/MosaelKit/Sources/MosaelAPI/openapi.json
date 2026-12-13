@@ -46336,6 +46336,15 @@
             "type": "boolean",
             "title": "Structured Output"
           },
+          "prompt_cache": {
+            "type": "string",
+            "enum": [
+              "short",
+              "long",
+              "none"
+            ],
+            "title": "Prompt Cache"
+          },
           "known_structured_output": {
             "type": "boolean",
             "title": "Known Structured Output"
@@ -46432,6 +46441,15 @@
           "structured_output": {
             "type": "boolean",
             "title": "Structured Output"
+          },
+          "prompt_cache": {
+            "type": "string",
+            "enum": [
+              "short",
+              "long",
+              "none"
+            ],
+            "title": "Prompt Cache"
           },
           "generation_capability_ref": {
             "type": "string",

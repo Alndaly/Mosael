@@ -574,6 +574,7 @@ export const otherUi = {
   traceEmptyBody: "Send a message and each step — what it did and how long it took — shows up here.",
   traceTurn: "Turn {n}",
   traceTurnCacheRead: "cached {n}",
+  traceTurnCacheHit: "{p}% hit",
   traceTurnStep: "Turn {turn} \u00b7 Step {step}",
   traceTab_summary: "Summary",
   traceTab_payload: "Payload",

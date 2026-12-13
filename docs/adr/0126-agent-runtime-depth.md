@@ -107,7 +107,7 @@ Accepted — 2026-12-13。维护者要求把 ADR 0125 第 7 节「不在这一�
 | 序 | 内容 | 依赖 | 大小 |
 | --- | --- | --- | --- |
 | 1 | 决定 6:大结果落盘 + `read_tool_result` ✅ | 无 | 小 |
-| 2 | 决定 2:提示缓存按连接配置 + 命中率 | 无 | 小 |
+| 2 | 决定 2:提示缓存按连接配置 + 命中率 ✅ | 无 | 小 |
 | 3 | 决定 1:子智能体的模型与思考档 | 无 | 小 |
 | 4 | 决定 3 前半：过程导出 | 无 | 小 |
 | 5 | 决定 4 前半：技能的参数与「只给人点」 | 无 | 小 |
@@ -134,6 +134,20 @@ Accepted — 2026-12-13。维护者要求把 ADR 0125 第 7 节「不在这一�
 - **界面**:工具卡的输出区多一行灰字「结果太长：智能体先看了开头和结尾，完整的 N 字已存下，需要时它会翻看」;下面的完整结果照旧。
 
 和决定的出入：决定里写的「点开能看」不需要另做 —— 界面拿到的 `details.data` 本来就是完整的一份。
+
+## 已交付 · 第 2 步(决定 2:提示缓存)
+
+- **设在模型上，不在连接上**(和决定的出入):`ProviderModel.prompt_cache`(`short` / `long` / `none`,留空 = 自动),
+  和「推理模型」「看图」「developer 角色」那几格同一个约定、同一条路(`RUNTIME_FIELDS` → `runtime_limits` → 发给 sidecar 的 provider)。
+  放进 `ProviderProfile.extra` 要为它单开一条表单和读写路径，而模型行那条路是现成的;同一个网关下的模型缓存行为也可能不同，按模型设更准。
+  取值说明在 `backend/app/domain/providers/prompt_cache.py`;迁移 `_migrate_provider_models_choose_a_prompt_cache`(`DATABASE_SCHEMA_VERSION` 64 → 65)。
+- **sidecar**:`provider.promptCache` → pi 的 `cacheRetention`;`run_turn` 帧新带 `promptCacheKey`(就是会话 id)→ pi 的 `sessionId`,
+  OpenAI 官方端点据此带 `prompt_cache_key`,长档带 `prompt_cache_retention: "24h"`;「关」两样都不带。主对话、轮前压缩、子智能体共用同一个
+  `streamFnFor(models, cache)`;手动压缩和一次性补全只带时长、不带路由键(没有下一轮可复用)。调用方自己给了的不覆盖(`withPromptCache`)。
+- **直连通道不读这一格**:那八个调用点是一次性请求，没有跨轮复用的前缀 —— 记进 `test_runtime_fields_reach_both_channels` 的「只有 sidecar 用得上」表。
+- **命中率**:统计页本来就有(`usage_cache_hit_ratio`);对话轨迹每一轮的开头多一个「命中 N%」,
+  分母是提示词总量 input + 缓存读 + 缓存写(和统计页同一个算法)。设置页「模型设置 → 高级」里多一行「提示缓存」。
+- 预热(pi-ai 的 `cache-warming`)照决定不做。
 
 ## Consequences
 

@@ -131,6 +131,7 @@ def _model_out(db, model, catalog: dict[str, dict], vendor: str = "") -> Provide
         vision=model.vision,
         reasoning_effort=model.reasoning_effort,
         developer_role=model.developer_role,
+        prompt_cache=model.prompt_cache,
         generation_capability_ref=model.generation_capability_ref,
         generation_capability_refs=refs,
         #: 只有这一行真能生成时才谈得上"认不认得出参数" —— 纯对话模型永远是 True,

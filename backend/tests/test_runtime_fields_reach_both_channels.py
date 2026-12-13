@@ -50,6 +50,10 @@ SIDECAR_ONLY: dict[str, str] = {
     "developer_role": "system/developer 角色名:pi 构造消息时用。直连通道的消息由调用方自己拼好,不经这一层。",
     "vision": "能不能看图:决定 sidecar 要不要把截图塞进回合。直连那八个调用点各自决定发不发图,不读这一格。",
     "generation_capability_ref": "生成参数按什么来 —— 这是**生成**(图/视频)那条链的格子,不属于对话通道。见 domain/generation/resolution。",
+    "prompt_cache": (
+        "提示缓存留多久(ADR 0126 决定 2)。缓存省的是**一轮接一轮重发的同一段前缀**(系统提示、工具定义、此前的消息),"
+        "直连那八个调用点都是一次性请求，没有下一轮来复用这段前缀 —— 这件事在那条路上不存在，不是漏接。"
+    ),
     "context_window": (
         "上下文窗口。sidecar 用它算上下文表并决定何时压缩;直连通道不做裁剪(消息由调用方构造完再交进来),"
         "所以这一格在那八条路上确实没有落点。**这不是「接上了」,是「这条路上没有这件事」** —— "
@@ -91,7 +95,8 @@ def test_每一格在两条通道上都有落点() -> None:
 def test_只给sidecar的那张表只减不增() -> None:
     """每一格不接都要一直说得出理由。表变长时,先问问是不是又漏接了一条通道。"""
     # 6 → 5:`reasoning` 已经接上直连通道(查证不到思考行为时用它定输出预算)。
-    assert len(SIDECAR_ONLY) <= 5, "又多了一格只有一条通道读得到的参数 —— 先确认那是真的合理"
+    # 5 → 6:`prompt_cache`(ADR 0126)—— 确认过：直连是一次性请求，没有跨轮复用的前缀，见表里的理由。
+    assert len(SIDECAR_ONLY) <= 6, "又多了一格只有一条通道读得到的参数 —— 先确认那是真的合理"
     for name, reason in SIDECAR_ONLY.items():
         assert name in RUNTIME_FIELDS, f"{name} 已经不是运行时参数了,从表里删掉"
         assert len(reason.strip()) > 20, f"{name} 的理由太短,写清楚为什么只有一条通道需要它"

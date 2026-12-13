@@ -118,6 +118,45 @@ function AdvancedToggle({
   );
 }
 
+type PromptCache = NonNullable<ProviderModel["prompt_cache"]>;
+//: OptionPicker 的值是字符串;「自动」= 没设过(null),不是第四个档位。
+const PROMPT_CACHE_AUTO = "auto";
+
+/**
+ * 提示缓存留多久(ADR 0126 决定 2)。和上面几个开关同一行形状，只是有四个取值，用选择器而不是开关。
+ * 「自动」就是「跟随默认」—— 所以这一行不另给那颗按钮。
+ */
+function PromptCacheChoice({
+  value,
+  onChange,
+}: {
+  value: PromptCache | null | undefined;
+  onChange: (next: PromptCache | null) => void;
+}) {
+  const t = useI18n();
+  const options = [
+    { value: PROMPT_CACHE_AUTO, label: t("modelSettingsPromptCacheAuto") },
+    { value: "short", label: t("modelSettingsPromptCacheShort") },
+    { value: "long", label: t("modelSettingsPromptCacheLong") },
+    { value: "none", label: t("modelSettingsPromptCacheOff") },
+  ];
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-panel px-3 py-2.5">
+      <div className="grid min-w-0 gap-1.5">
+        <span className="text-ui-sm font-medium text-foreground">{t("modelSettingsPromptCache")}</span>
+        <span className="text-ui-xs leading-[1.45] text-muted-foreground">{t("modelSettingsPromptCacheHint")}</span>
+      </div>
+      <OptionPicker
+        className="shrink-0"
+        ariaLabel={t("modelSettingsPromptCache")}
+        value={value ?? PROMPT_CACHE_AUTO}
+        onChange={(next) => onChange(next === PROMPT_CACHE_AUTO ? null : (next as PromptCache))}
+        options={options}
+      />
+    </div>
+  );
+}
+
 /**
  * 「这一行的生成参数按什么来」。
  *
@@ -355,6 +394,7 @@ export function ModelSettingsDialog({
             reasoning_effort: current.reasoning_effort,
             developer_role: current.developer_role,
             structured_output: current.structured_output,
+            prompt_cache: current.prompt_cache ?? null,
             generation_capability_refs: current.generation_capability_refs ?? {},
           });
         }}
@@ -564,6 +604,10 @@ export function ModelSettingsDialog({
                   hint={t("modelSettingsDeveloperRoleHint")}
                   value={current.developer_role}
                   onChange={(next) => setDraft((prev) => (prev ? { ...prev, developer_role: next } : prev))}
+                />
+                <PromptCacheChoice
+                  value={current.prompt_cache}
+                  onChange={(next) => setDraft((prev) => (prev ? { ...prev, prompt_cache: next } : prev))}
                 />
                 <AdvancedToggle
                   label={t("modelSettingsStructuredOutput")}

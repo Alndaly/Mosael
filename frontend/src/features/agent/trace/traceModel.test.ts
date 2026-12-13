@@ -193,7 +193,21 @@ describe("送进模型的那一半", () => {
       [],
       [{ ...usage({ input_tokens: 120, output_tokens: 30 }), agent_message_id: "a1" }],
     );
-    expect(withUsage[0].usage).toEqual({ input: 120, output: 30, cacheRead: null });
+    expect(withUsage[0].usage).toEqual({ input: 120, output: 30, cacheRead: null, cacheHit: null });
+  });
+
+  it("缓存命中率按提示词总量算(input + 缓存读 + 缓存写),不含补全", () => {
+    const turns = buildTurns(
+      [message({ id: "u1", role: "user", content: "a" }), message({ id: "a1", payload: {} })],
+      [],
+      [
+        {
+          ...usage({ input_tokens: 100, output_tokens: 5000, cache_read_tokens: 800, cache_write_tokens: 100 }),
+          agent_message_id: "a1",
+        },
+      ],
+    );
+    expect(turns[0].usage).toMatchObject({ cacheRead: 800, cacheHit: 0.8 });
   });
 });
 
