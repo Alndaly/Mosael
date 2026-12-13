@@ -1,4 +1,4 @@
-"""外部应用的设置接口(ADR 0125 决定 1):列、建、吊销。
+"""外部应用的设置接口(ADR 0125 决定 1):列、建、改、吊销。
 
 **全部只认坐在电脑前的人**(`require_local_login`):手机、服务令牌、应用令牌自己都不能再发令牌 ——
 否则一把被限定在一个工作区、只能跑智能体的钥匙,可以给自己再配一把更大的。
@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Response
 
 from app.api.deps import DbSession, Tx
 from app.api.deps.auth import require_local_login
-from app.api.schemas.agent_apps import AgentAppCreated, AgentAppIn, AgentAppOut
+from app.api.schemas.agent_apps import AgentAppCreated, AgentAppEdit, AgentAppIn, AgentAppOut
 from app.db.models import AgentApp, AuthSession, User
 from app.domain import agent_apps
 
@@ -47,6 +47,13 @@ def create_agent_app(body: AgentAppIn, user: LocalUser, db: Tx) -> dict:
         db, user, name=body.name, workspace_id=body.workspace_id, scopes=body.scopes, approves=body.approves
     )
     return {**_out(created.app, created.credential), "token": token}
+
+
+@router.put("/{app_id}", response_model=AgentAppOut)
+def edit_agent_app(app_id: str, body: AgentAppEdit, user: LocalUser, db: Tx) -> dict:
+    """改名字、作用域、能替他确认的档位。令牌不变,下一次请求就按新的放行。"""
+    edited = agent_apps.update(db, user, app_id, name=body.name, scopes=body.scopes, approves=body.approves)
+    return _out(edited.app, edited.credential)
 
 
 @router.delete("/{app_id}", status_code=204)

@@ -19,6 +19,14 @@ class AgentAppIn(ApiModel):
     approves: list[Permission] = Field(default_factory=list)
 
 
+class AgentAppEdit(ApiModel):
+    """改一个应用:三样整份给。工作区不在里面 —— 令牌就是那个工作区的钥匙,换工作区是吊销重建。"""
+
+    name: str = Field(min_length=1, max_length=80)
+    scopes: list[AppScope] = Field(min_length=1)
+    approves: list[Permission] = Field(default_factory=list)
+
+
 class AgentAppOut(ApiModel):
     id: str
     name: str

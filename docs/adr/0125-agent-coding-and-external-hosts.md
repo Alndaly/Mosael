@@ -127,6 +127,9 @@ hooks 与自定义命令、可写挂载的编码沙箱、大结果落盘回查�
 - **代为确认**:`confirmations.approve_via_host` / `reject_via_host`,批卡路由按 `calling_app` 分入口,最终都落到 `authorize_and_*`。
   留痕 `decision_mode = "host"`、`decided_via = app_id`;时间线上写「由外部应用代为确认」。
 - **设置页**:「智能体 → 外部应用」(`frontend/src/features/settings/AgentAppsSection.tsx`),建好直接弹出令牌,只这一次。
+- **改**(2026-12-13 补,维护者要):`PUT /api/agent-apps/{id}` 改名字、作用域、档位,同样 `require_local_login`;令牌不变,
+  两个鉴权入口每次都现读应用行,所以改动在**下一次请求**生效(收回的作用域当场收回)。工作区不能改 —— 令牌就是那个工作区的钥匙,
+  换工作区是吊销重建。设置页建和改共用一张表(`AppDialog`)。
 
 **和上面原文不同的一处:代批档位是一组勾选，不是一个上限。** 五档里前三档(改内容 / 花渲染 / 花模型调用)一档比一档重，
 但「对外生效」和「永久删除」之间没有谁大谁小 —— 想让脚本能代批删除、却不能代批往外发，一个上限表达不了。

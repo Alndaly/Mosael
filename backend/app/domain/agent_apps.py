@@ -1,4 +1,4 @@
-"""外部应用(ADR 0125 决定 1):建、列、吊销,以及「这一次是哪个应用、它被允许做什么」。
+"""外部应用(ADR 0125 决定 1):建、列、改、吊销,以及「这一次是哪个应用、它被允许做什么」。
 
 一个外部宿主(Claude Code、Codex、一段脚本)要调 Mosael 的智能体,先由**坐在电脑前的人**在设置里建一个应用:
 起个名字、选一个工作区、勾作用域、勾能替他确认哪几档确认卡。建好拿到一个令牌(只显示这一次),之后:
@@ -76,23 +76,30 @@ def create(
     调用方负责「只认坐在电脑前的人」(路由挂 `require_local_login`);这里只管他在那个工作区能不能用智能体。
     """
     ensure_workspace_perm(db, user, workspace_id, "ai")
-    cleaned = name.strip()
-    if not cleaned or len(cleaned) > NAME_LIMIT:
-        raise AgentAppError("agentAppErr_name", limit=NAME_LIMIT)
-    chosen = [scope for scope in APP_SCOPES if scope in scopes]
-    if not chosen:
-        raise AgentAppError("agentAppErr_noScope")
-    tiers = [tier for tier in APPROVABLE if tier in approves]
-    if ("cards:approve" in chosen) != bool(tiers):
-        # 勾了「替我确认」却一档都没勾,或者没勾却带了档位 —— 两种都说明界面和意图对不上,不猜。
-        raise AgentAppError("agentAppErr_approvesNeedScope")
-    app = AgentApp(user_id=user.id, name=cleaned, workspace_id=workspace_id, scopes=chosen, approves=tiers)
+    grant = _checked(name, scopes, approves)
+    app = AgentApp(user_id=user.id, workspace_id=workspace_id, name=grant.name, scopes=grant.scopes, approves=grant.approves)
     db.add(app)
     db.flush()
     token = mint_app_session(db, user.id, app.id)
     db.flush()
     credential = db.scalar(select(AuthSession).where(AuthSession.app_id == app.id))
     return AppWithCredential(app=app, credential=credential), token
+
+
+def update(
+    db: Session, user: User, app_id: str, *, name: str, scopes: list[AppScope], approves: list[Permission]
+) -> AppWithCredential:
+    """改名字、作用域、能替他确认的档位。令牌不变,改动在它的**下一次请求**就生效(两个鉴权入口每次都现读应用行)。
+
+    工作区不能改:令牌就是「这个工作区的钥匙」,换工作区等于换一把钥匙 —— 那是吊销重建,不是编辑。
+    """
+    app = _own_live_app(db, user, app_id)
+    ensure_workspace_perm(db, user, app.workspace_id, "ai")
+    grant = _checked(name, scopes, approves)
+    app.name, app.scopes, app.approves = grant.name, grant.scopes, grant.approves
+    db.flush()
+    credential = db.scalar(select(AuthSession).where(AuthSession.app_id == app.id, AuthSession.expires_at > now()))
+    return AppWithCredential(app=app, credential=credential)
 
 
 def listing(db: Session, user: User, workspace_id: str) -> list[AppWithCredential]:
@@ -112,9 +119,37 @@ def listing(db: Session, user: User, workspace_id: str) -> list[AppWithCredentia
 
 def revoke(db: Session, user: User, app_id: str) -> None:
     """吊销:写上吊销时刻、删掉凭据 —— 下一次请求就是 401。行留着,批过的卡上 `decided_via` 还指着它。"""
-    app = db.get(AgentApp, app_id)
-    if app is None or app.user_id != user.id or app.revoked_at is not None:
-        raise NotVisible("Not found")
+    app = _own_live_app(db, user, app_id)
     app.revoked_at = now()
     db.execute(delete(AuthSession).where(AuthSession.app_id == app.id))
     db.flush()
+
+
+@dataclass(frozen=True)
+class _Grant:
+    name: str
+    scopes: list[AppScope]
+    approves: list[Permission]
+
+
+def _checked(name: str, scopes: list[AppScope], approves: list[Permission]) -> _Grant:
+    """建和改共用的那几条:名字不空不超长、至少一个作用域、「替我确认」和档位同进同出。顺序按声明排,存下来稳定。"""
+    cleaned = name.strip()
+    if not cleaned or len(cleaned) > NAME_LIMIT:
+        raise AgentAppError("agentAppErr_name", limit=NAME_LIMIT)
+    chosen = [scope for scope in APP_SCOPES if scope in scopes]
+    if not chosen:
+        raise AgentAppError("agentAppErr_noScope")
+    tiers = [tier for tier in APPROVABLE if tier in approves]
+    if ("cards:approve" in chosen) != bool(tiers):
+        # 勾了「替我确认」却一档都没勾,或者没勾却带了档位 —— 两种都说明界面和意图对不上,不猜。
+        raise AgentAppError("agentAppErr_approvesNeedScope")
+    return _Grant(name=cleaned, scopes=chosen, approves=tiers)
+
+
+def _own_live_app(db: Session, user: User, app_id: str) -> AgentApp:
+    """他自己建的、还没吊销的那个应用;别人的、吊销了的一律「找不到」。"""
+    app = db.get(AgentApp, app_id)
+    if app is None or app.user_id != user.id or app.revoked_at is not None:
+        raise NotVisible("Not found")
+    return app

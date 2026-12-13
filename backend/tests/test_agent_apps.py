@@ -15,11 +15,12 @@ from datetime import timedelta
 import pytest
 
 from app.core.app_scopes import APP_SCOPES, app_request_allowed
+from app.domain.agent_apps import APPROVABLE
 from app.core.db import SessionLocal
 from app.core.security import APP_TOKEN_PREFIX, find_session, mint_service_session, renew_if_stale
 from app.db.models import AgentApp, AgentSession, AuthSession, ToolConfirmation, now
 from tests.test_agent_queue import _session
-from tests.util import fresh_client, user_id
+from tests.util import fresh_client, second_client, user_id
 
 
 def _bearer(token: str) -> dict[str, str]:
@@ -102,10 +103,57 @@ def test_只有坐在电脑前的人能建能吊销() -> None:
     assert client.post("/api/agent-apps", headers=app_token,
                        json={"name": "x", "workspace_id": ws, "scopes": ["agent:run"]}).status_code == 403
     assert client.delete(f"/api/agent-apps/{created['id']}", headers=app_token).status_code == 403
+    assert client.put(f"/api/agent-apps/{created['id']}", headers=app_token,
+                      json={"name": "x", "scopes": list(APP_SCOPES), "approves": list(APPROVABLE)}).status_code == 403
     # 服务令牌同样不行。
     with SessionLocal() as db:
         service = _bearer(mint_service_session(db, user_id(), agent_session_id=sid))
     assert client.get("/api/agent-apps", params={"workspace_id": ws}, headers=service).status_code == 403
+
+
+def _edit(client, app_id: str, *, name="Claude Code", scopes=("agent:run",), approves=()):
+    return client.put(f"/api/agent-apps/{app_id}", json={"name": name, "scopes": list(scopes), "approves": list(approves)})
+
+
+def test_改了作用域_同一把令牌下一次请求就按新的放行() -> None:
+    client = fresh_client()
+    sid = _session(client)
+    ws = _workspace_of(sid)
+    created = _create(client, ws, scopes=("agent:run",)).json()
+    token = _bearer(created["token"])
+    assert client.get("/api/agent/tools", headers=token).status_code == 403
+
+    edited = _edit(client, created["id"], name="  改过的  ", scopes=("tools:call", "cards:approve"), approves=("ai-cost", "edit"))
+    assert edited.status_code == 200, edited.text
+    assert (edited.json()["name"], edited.json()["scopes"], edited.json()["approves"]) == (
+        "改过的", ["tools:call", "cards:approve"], ["edit", "ai-cost"],
+    ), "名字去空白、作用域与档位按声明排"
+    assert edited.json()["workspace_id"] == ws
+    assert client.get("/api/agent/tools", headers=token).status_code == 200
+    assert client.get(f"/api/agent/sessions/{sid}", headers=token).status_code == 403, "去掉的作用域当场收回"
+    card = _card(sid)
+    assert client.post(f"/api/confirmations/{card}/approve", headers=token).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("scopes", "approves"),
+    [((), ()), (("agent:run",), ("edit",)), (("cards:approve",), ())],
+)
+def test_改成说不通的就不改(scopes, approves) -> None:
+    client = fresh_client()
+    ws = _workspace_of(_session(client))
+    created = _create(client, ws).json()
+    assert _edit(client, created["id"], scopes=scopes, approves=approves).status_code == 422
+    assert client.get("/api/agent-apps", params={"workspace_id": ws}).json()[0]["scopes"] == ["agent:run"]
+
+
+def test_别人的和吊销了的改不了() -> None:
+    client = fresh_client()
+    ws = _workspace_of(_session(client))
+    created = _create(client, ws).json()
+    assert _edit(second_client(), created["id"]).status_code == 404, "别人建的应用对他不存在"
+    assert client.delete(f"/api/agent-apps/{created['id']}").status_code == 204
+    assert _edit(client, created["id"]).status_code == 404
 
 
 # ---------- 作用域与工作区 ----------

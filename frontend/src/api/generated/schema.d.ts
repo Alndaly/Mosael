@@ -11103,7 +11103,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Edit Agent App
+         * @description 改名字、作用域、能替他确认的档位。令牌不变,下一次请求就按新的放行。
+         */
+        put: operations["edit_agent_app_api_agent_apps__app_id__put"];
         post?: never;
         /**
          * Revoke Agent App
@@ -11299,6 +11303,18 @@ export interface components {
             expires_at?: string | null;
             /** Token */
             token: string;
+        };
+        /**
+         * AgentAppEdit
+         * @description 改一个应用:三样整份给。工作区不在里面 —— 令牌就是那个工作区的钥匙,换工作区是吊销重建。
+         */
+        AgentAppEdit: {
+            /** Name */
+            name: string;
+            /** Scopes */
+            scopes: ("agent:run" | "tools:call" | "cards:approve")[];
+            /** Approves */
+            approves?: ("edit" | "destroy" | "render-cost" | "ai-cost" | "external")[];
         };
         /** AgentAppIn */
         AgentAppIn: {
@@ -45835,6 +45851,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentAppCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_agent_app_api_agent_apps__app_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentAppEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAppOut"];
                 };
             };
             /** @description Validation Error */

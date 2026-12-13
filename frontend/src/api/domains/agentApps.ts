@@ -8,6 +8,7 @@ import { api } from "@/api/transport";
 export type AgentApp = components["schemas"]["AgentAppOut"];
 export type AgentAppCreated = components["schemas"]["AgentAppCreated"];
 export type AgentAppInput = components["schemas"]["AgentAppIn"];
+export type AgentAppEdit = components["schemas"]["AgentAppEdit"];
 export type AgentAppScope = AgentAppInput["scopes"][number];
 export type AgentAppTier = NonNullable<AgentAppInput["approves"]>[number];
 
@@ -17,6 +18,11 @@ export function listAgentApps(workspaceId: string): Promise<AgentApp[]> {
 
 export function createAgentApp(body: AgentAppInput): Promise<AgentAppCreated> {
   return api<AgentAppCreated>("/api/agent-apps", { method: "POST", body: JSON.stringify(body) });
+}
+
+/** 改名字、作用域、能替你确认的档位。令牌不变,下一次请求就按新的放行;工作区不能改(那是吊销重建)。 */
+export function editAgentApp(appId: string, body: AgentAppEdit): Promise<AgentApp> {
+  return api<AgentApp>(`/api/agent-apps/${appId}`, { method: "PUT", body: JSON.stringify(body) });
 }
 
 /** 吊销:它的令牌下一次请求就是 401。 */

@@ -56,6 +56,11 @@ describe("AgentAppsSection", () => {
         apps = [app];
         return { ...app, token: "mosael_app_secret" };
       }
+      if (init.method === "PUT") {
+        const body = JSON.parse(String(init.body));
+        apps = apps.map((app) => (url.endsWith(app.id) ? { ...app, ...body } : app));
+        return apps.find((app) => url.endsWith(app.id));
+      }
       if (init.method === "DELETE") {
         apps = apps.filter((app) => !url.endsWith(app.id));
         return undefined;
@@ -102,6 +107,24 @@ describe("AgentAppsSection", () => {
     expect(checked).toHaveLength(3);
     await user.click(screen.getByRole("button", { name: "agentAppsCreate" }));
     expect(bodyOf("POST")).toMatchObject({ scopes: ["agent:run", "cards:approve"], approves: ["edit", "render-cost", "ai-cost"] });
+  });
+
+  it("建好的能改:表里是它现在的样子,存的时候令牌不变、工作区不在请求里", async () => {
+    apps = [{ id: "a1", name: "Claude Code", workspace_id: "ws-1", scopes: ["agent:run"], approves: [],
+              created_at: "2026-12-12T10:00:00", last_used_at: null, expires_at: "2027-03-12T10:00:00" }];
+    const user = userEvent.setup();
+    renderSection();
+    await user.click(await screen.findByRole("button", { name: "agentAppsEdit" }));
+    const dialog = await screen.findByRole("dialog");
+    expect((within(dialog).getByPlaceholderText("agentAppsNamePlaceholder") as HTMLInputElement).value).toBe("Claude Code");
+    expect(within(dialog).getByText("agentAppsEditHint")).toBeTruthy();
+    await user.click(within(dialog).getByText("agentAppsScopeApprove"));
+    await user.click(within(dialog).getByRole("button", { name: "agentAppsSave" }));
+
+    expect(bodyOf("PUT")).toEqual({ name: "Claude Code", scopes: ["agent:run", "cards:approve"], approves: ["edit", "render-cost", "ai-cost"] });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText("agentAppsScopeRun · agentAppsScopeApprove")).toBeTruthy();
+    expect(screen.queryByText("mosael_app_secret")).toBeNull();
   });
 
   it("吊销先问一句,再删", async () => {

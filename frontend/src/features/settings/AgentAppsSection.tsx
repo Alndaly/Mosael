@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import {
   API_BASE,
   createAgentApp,
+  editAgentApp,
   listAgentApps,
   revokeAgentApp,
   type AgentApp,
@@ -41,8 +42,8 @@ const DEFAULT_TIERS: readonly AgentAppTier[] = ["edit", "render-cost", "ai-cost"
 /**
  * 「外部应用」这一页(ADR 0125 决定 1):给 Claude Code、Codex、脚本这类外部宿主发钥匙。页头在声明层(`settingsSections`)。
  *
- * - **一个应用一把钥匙,限定在这个工作区**:能做的事(作用域)和能替你确认的档位建的时候勾,之后不改 —— 要改就吊销重建,
- *   钥匙的权限不会在人不知道的时候变大;
+ * - **一个应用一把钥匙,限定在这个工作区**:名字、能做的事(作用域)、能替你确认的档位随时可改(还是只认坐在电脑前的人),
+ *   令牌不变、它下一次请求就按新的放行;工作区不能改 —— 令牌就是那个工作区的钥匙,换工作区是吊销重建;
  * - 令牌原文只在建好那一刻给一次(后端只存摘要),所以建好之后直接弹出令牌,关掉就再也拿不到;
  * - 「新建应用」只在页头一处:空态只用文字指过去(同一个动作一屏只出现一次)。
  */
@@ -50,6 +51,7 @@ export function AgentAppsSection({ workspace }: { workspace: Workspace }) {
   const t = useI18n();
   const qc = useQueryClient();
   const [creating, setCreating] = React.useState(false);
+  const [editing, setEditing] = React.useState<AgentApp | null>(null);
   const [created, setCreated] = React.useState<AgentAppCreated | null>(null);
   const [revoking, setRevoking] = React.useState<AgentApp | null>(null);
   const apps = useQuery({ queryKey: agentAppKeys.list(workspace.id), queryFn: () => listAgentApps(workspace.id) });
@@ -73,13 +75,23 @@ export function AgentAppsSection({ workspace }: { workspace: Workspace }) {
         </Button>
       }
     >
-      <CreateAppDialog
+      <AppDialog
         open={creating}
         workspaceId={workspace.id}
         onOpenChange={setCreating}
-        onCreated={(next) => {
+        onSaved={(next) => {
           setCreating(false);
-          setCreated(next);
+          if ("token" in next) setCreated(next);
+          void refresh();
+        }}
+      />
+      <AppDialog
+        open={editing !== null}
+        workspaceId={workspace.id}
+        editing={editing}
+        onOpenChange={(next) => !next && setEditing(null)}
+        onSaved={() => {
+          setEditing(null);
           void refresh();
         }}
       />
@@ -110,7 +122,7 @@ export function AgentAppsSection({ workspace }: { workspace: Workspace }) {
       ) : rows.length > 0 ? (
         <SettingsListBlock>
           {rows.map((app) => (
-            <AppRow key={app.id} app={app} onRevoke={() => setRevoking(app)} />
+            <AppRow key={app.id} app={app} onEdit={() => setEditing(app)} onRevoke={() => setRevoking(app)} />
           ))}
         </SettingsListBlock>
       ) : null}
@@ -118,7 +130,7 @@ export function AgentAppsSection({ workspace }: { workspace: Workspace }) {
   );
 }
 
-function AppRow({ app, onRevoke }: { app: AgentApp; onRevoke: () => void }) {
+function AppRow({ app, onEdit, onRevoke }: { app: AgentApp; onEdit: () => void; onRevoke: () => void }) {
   const t = useI18n();
   const { locale } = usePreferences();
   const scopes = SCOPES.filter((one) => app.scopes.includes(one.scope)).map((one) => t(one.label));
@@ -129,7 +141,7 @@ function AppRow({ app, onRevoke }: { app: AgentApp; onRevoke: () => void }) {
       ? t("agentAppsLastUsed").replace("{time}", relativeTime(app.last_used_at, locale))
       : t("agentAppsNeverUsed");
   return (
-    <SettingsListItem data-slot="agent-app-row" className="flex items-start justify-between gap-3">
+    <SettingsListItem data-slot="agent-app-row" className="flex items-center justify-between gap-3">
       <div className="grid min-w-0 gap-1">
         <strong className="text-ui-md font-medium">{app.name}</strong>
         <span className="text-ui-sm text-muted-foreground">{scopes.join(" · ")}</span>
@@ -138,63 +150,79 @@ function AppRow({ app, onRevoke }: { app: AgentApp; onRevoke: () => void }) {
         )}
         <span className="text-ui-xs text-muted-foreground">{usage}</span>
       </div>
-      <Button variant="outline" size="sm" onClick={onRevoke}>
-        {t("agentAppsRevoke")}
-      </Button>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button variant="outline" size="sm" onClick={onEdit}>
+          {t("agentAppsEdit")}
+        </Button>
+        <Button variant="outline" size="sm" onClick={onRevoke}>
+          {t("agentAppsRevoke")}
+        </Button>
+      </div>
     </SettingsListItem>
   );
 }
 
-function CreateAppDialog({
+/**
+ * 建 / 改一个应用,同一张表。`editing` 给了就是改:表里预填它现在的样子,存的时候令牌不变;没给就是建,建好弹令牌。
+ * 打开时按 `editing` 填,关掉清空 —— 两种用法不会互相带着上一次的输入。
+ */
+function AppDialog({
   open,
   workspaceId,
+  editing = null,
   onOpenChange,
-  onCreated,
+  onSaved,
 }: {
   open: boolean;
   workspaceId: string;
+  editing?: AgentApp | null;
   onOpenChange: (open: boolean) => void;
-  onCreated: (app: AgentAppCreated) => void;
+  onSaved: (app: AgentApp | AgentAppCreated) => void;
 }) {
   const t = useI18n();
   const [name, setName] = React.useState("");
   const [scopes, setScopes] = React.useState<AgentAppScope[]>(["agent:run"]);
   const [tiers, setTiers] = React.useState<AgentAppTier[]>([...DEFAULT_TIERS]);
-  const create = useMutation({ mutationFn: createAgentApp, onSuccess: onCreated });
-  const { reset } = create;
+  const save = useMutation({
+    mutationFn: (body: { name: string; scopes: AgentAppScope[]; approves: AgentAppTier[] }) =>
+      editing ? editAgentApp(editing.id, body) : createAgentApp({ ...body, workspace_id: workspaceId }),
+    onSuccess: onSaved,
+  });
+  const { reset } = save;
 
   React.useEffect(() => {
-    if (open) return;
-    setName("");
-    setScopes(["agent:run"]);
-    setTiers([...DEFAULT_TIERS]);
     reset();
-  }, [open, reset]);
+    if (!open) return;
+    setName(editing?.name ?? "");
+    setScopes(editing ? [...editing.scopes] : ["agent:run"]);
+    // 没勾过「替我确认」的应用,档位从缺省三档起 —— 勾上它时和新建一样。
+    setTiers(editing?.approves.length ? [...editing.approves] : [...DEFAULT_TIERS]);
+  }, [open, editing, reset]);
 
   const approving = scopes.includes("cards:approve");
   const ready = name.trim().length > 0 && scopes.length > 0 && (!approving || tiers.length > 0);
-  const submit = () =>
-    ready &&
-    create.mutate({ name: name.trim(), workspace_id: workspaceId, scopes, approves: approving ? tiers : [] });
+  const title = editing ? t("agentAppsEditTitle").replace("{name}", editing.name) : t("agentAppsAddTitle");
+  const submit = () => ready && save.mutate({ name: name.trim(), scopes, approves: approving ? tiers : [] });
 
   return (
     <ModalShell
       open={open}
       onOpenChange={onOpenChange}
-      title={t("agentAppsAddTitle")}
+      title={title}
       onSubmit={submit}
       footer={
         <>
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
             {t("cancel")}
           </Button>
-          <ModalSubmit size="sm" disabled={!ready} loading={create.isPending}>
-            {t("agentAppsCreate")}
+          <ModalSubmit size="sm" disabled={!ready} loading={save.isPending}>
+            {editing ? t("agentAppsSave") : t("agentAppsCreate")}
           </ModalSubmit>
         </>
       }
     >
       <div className="grid gap-3">
+        {editing && <p className="m-0 text-ui-sm leading-[1.5] text-muted-foreground">{t("agentAppsEditHint")}</p>}
         <label className={DIALOG_FIELD}>
           <span>{t("agentAppsName")}</span>
           <Input value={name} maxLength={80} autoFocus placeholder={t("agentAppsNamePlaceholder")} onChange={(e) => setName(e.target.value)} />
@@ -232,8 +260,8 @@ function CreateAppDialog({
             <small className="text-ui-xs leading-[1.5] text-muted-foreground">{t("agentAppsTiersHint")}</small>
           </fieldset>
         )}
-        {create.error && (
-          <FailureCard size="inline" status="failed" title={t("agentAppsAddTitle")} summary={errorText(create.error)} copyText={errorText(create.error)} />
+        {save.error && (
+          <FailureCard size="inline" status="failed" title={title} summary={errorText(save.error)} copyText={errorText(save.error)} />
         )}
       </div>
     </ModalShell>
