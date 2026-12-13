@@ -9739,6 +9739,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/tool-results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Store Tool Result
+         * @description 运行时把一份超长的工具结果交来存盘(ADR 0126 决定 6)。存在哪段对话由**凭据**说了算 ——
+         *     只有对话进程拿到的那份凭据挂着会话;登录令牌、外部应用没有对话，存了也没人读得到。
+         */
+        post: operations["store_tool_result_api_agent_tool_results_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/tools/{name}": {
         parameters: {
             query?: never;
@@ -21473,6 +21494,15 @@ export interface components {
             /** Total Bytes */
             total_bytes: number;
         };
+        /** StoredToolResult */
+        StoredToolResult: {
+            /** Result Id */
+            result_id: string;
+            /** Chars */
+            chars: number;
+            /** Lines */
+            lines: number;
+        };
         /** SubtitleCueInput */
         SubtitleCueInput: {
             /** Text */
@@ -21662,6 +21692,14 @@ export interface components {
              * @default
              */
             tool_call_id: string;
+        };
+        /**
+         * ToolResultUpload
+         * @description 一份太长、要落盘的工具结果全文(见 domain/agent/tool_results)。
+         */
+        ToolResultUpload: {
+            /** Text */
+            text: string;
         };
         /** ToolSpec */
         ToolSpec: {
@@ -43410,6 +43448,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ToolSpec"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    store_tool_result_api_agent_tool_results_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolResultUpload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredToolResult"];
                 };
             };
             /** @description Validation Error */

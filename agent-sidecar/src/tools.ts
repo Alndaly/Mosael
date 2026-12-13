@@ -25,6 +25,7 @@ import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 
 import { log } from "./protocol.js";
 import { CAPABILITY_ENTRY_NAMES, CAPABILITY_SEARCH, RUN_CAPABILITY, RUN_READ_CAPABILITY } from "./capabilityCalls.js";
+import { spillLargeResults, type SpilledResult, type StoreResult } from "./spill.js";
 
 /**
  * 一次调用等后端的时限。
@@ -378,6 +379,7 @@ const TOOL_LABELS: Record<string, string> = {
   // 技能(ADR 0040):两个都只读,子智能体也拿得到(判据仍是 manifest 的 read_only,不是这张表)。
   use_skill: "使用技能",
   read_skill_file: "读技能文件",
+  read_tool_result: "翻看工具结果",
 };
 
 /** 一轮里工具要通知宿主的事。 */
@@ -589,5 +591,8 @@ export async function buildAllTools(
     }) as AgentTool["execute"],
   };
 
-  return [...tools, capabilitySearch, runReadCapability, runCapability];
+  // 超长结果落盘(见 spill.ts):挂在出口，子智能体拿到的只读工具也是这一批。
+  const storeResult: StoreResult = async (text, signal) =>
+    (await apiPost(apiBase, token, "/api/agent/tool-results", { text }, signal)) as SpilledResult;
+  return spillLargeResults([...tools, capabilitySearch, runReadCapability, runCapability], storeResult);
 }

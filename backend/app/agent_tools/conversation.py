@@ -33,7 +33,7 @@ from app.api.schemas import (
 from app.core.db import SessionLocal
 from app.core.i18n import tr
 from app.db.models import Asset
-from app.domain.agent import host, places, receipts, use_cases as agent_use_cases
+from app.domain.agent import host, places, receipts, tool_results, use_cases as agent_use_cases
 from app.domain.job_center import use_cases as job_center_use_cases
 from app.domain.jobs.catalog import FALLBACK_LABEL_KEY, job_kind
 from app.domain.jobs.constants import TERMINAL_STATUSES
@@ -316,6 +316,29 @@ def get_answer(question_id: str) -> dict[str, Any]:
     if row.get("status") == "dismissed":
         return {"status": "dismissed", "skipped": True}
     return {"status": "answered", "answers": row.get("answers") or {}}
+
+
+#: 回查落盘的工具结果(ADR 0126 决定 6)。存在哪段对话就只在哪段对话里读得到，所以只给 Mosael 自己的智能体。
+@tool(effect="reads", audience="in_app")
+def read_tool_result(result_id: str, offset: int = 1, limit: int = tool_results.DEFAULT_LINES, pattern: str = "") -> dict[str, Any]:
+    """Read-only: look inside a tool result that was too long to show in full.
+
+    When a tool result is very long you only see its beginning and end, plus a note with its `result_id`.
+    Use this to read the part you need instead of guessing or re-running the tool:
+    - `offset` / `limit`: read lines from `offset` (1-based); the reply's `next_offset` continues where it stopped;
+    - `pattern`: case-insensitive text to find; returns every matching line numbered, with two lines around each.
+    Each reply carries at most ~8,000 characters.
+    """
+
+    session_id = SESSION_ID.get()
+    if not session_id:
+        raise ToolInputError("agentToolErr_toolResultNeedsSession")
+    try:
+        if pattern.strip():
+            return tool_results.search(session_id, result_id, pattern.strip())
+        return tool_results.read_lines(session_id, result_id, offset=offset, limit=limit)
+    except tool_results.ToolResultMissing as missing:
+        raise ToolInputError("agentToolErr_toolResultMissing", result_id=result_id) from missing
 
 
 @tool(effect="writes", permission="ai-cost", cost="ai", authorized_by=("gate:caller-scope",), audience="in_app")

@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { detectShape, toolResultData } from "./toolResultShapes";
+import { detectShape, spilledChars, toolResultData } from "./toolResultShapes";
 
 describe("toolResultData", () => {
   it("prefers the structured copy pi puts in details", () => {
@@ -156,5 +156,20 @@ describe("common tool and workflow result cards", () => {
     expect(detectShape({ path: "/tmp/out", entries: [{ name: "a.mp4", kind: "file" }] })).toBe("collection");
     expect(detectShape({ folders: ["/tmp/a", "/tmp/b"] })).toBe("collection");
     expect(detectShape({ name: "P", sequences: [{ id: "s1", name: "主线" }] })).toBe("collection");
+  });
+});
+
+describe("spilledChars", () => {
+  it("落盘的结果报出原本多长(模型只看了头尾,卡上要说清)", () => {
+    const result = { content: [{ type: "text", text: "…" }], details: { data: [1, 2], spilled: { result_id: "r1", chars: 30000, lines: 900 } } };
+    expect(spilledChars(result)).toBe(30000);
+    expect(toolResultData(result)).toEqual([1, 2]);
+  });
+
+  it("没落盘的、形状不对的都是 null", () => {
+    expect(spilledChars(null)).toBeNull();
+    expect(spilledChars("text")).toBeNull();
+    expect(spilledChars({ details: { data: 1 } })).toBeNull();
+    expect(spilledChars({ details: { spilled: { chars: "many" } } })).toBeNull();
   });
 });

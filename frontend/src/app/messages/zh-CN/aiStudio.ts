@@ -175,6 +175,7 @@ export const aiStudio = {
   toolFailed: "失败",
   toolOutput: "输出",
   toolRawResult: "原始输出",
+  toolResultSpilled: "结果太长：智能体先看了开头和结尾，完整的 {chars} 字已存下，需要时它会翻看",
   toolRawInput: "原始参数",
   toolInput: "输入",
   agentFailedTitle: "智能体执行失败",

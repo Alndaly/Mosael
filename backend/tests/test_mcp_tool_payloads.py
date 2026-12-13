@@ -109,6 +109,8 @@ ARGS: dict[str, dict[str, Any]] = {
         ]
     },
     "get_answer": {"question_id": "does-not-exist"},
+    # 没有会话上下文(冒烟走登录令牌)时就地回一句 error,不碰文件。
+    "read_tool_result": {"result_id": "does-not-exist"},
     "list_generation_models": {},
     "list_speech_engines": {},
     # 空参 = 全部能力、全部执行面。真正会 422 的是 surface,而它在工具里就地校验了。

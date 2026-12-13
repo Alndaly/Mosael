@@ -593,6 +593,11 @@ OpenRouter 的 id 还带 `厂商/` 前缀),最长前缀赢,数值一律向下取
 `max_tokens` 在部分接口上要和输入一起装进窗口);查不到上限时,普通兼容模型保守回退到 4K,推理模型回退到 32K,
 两者都不超过上下文窗口的四分之一。
 
+**单个工具结果太长就落盘(ADR 0126 决定 6)。** 上面那道闸管的是「整个请求装不装得下」,裁掉的部分模型要不回来;
+在它之前还有一道：一次工具结果的文字超过 24 000 字,sidecar(`agent-sidecar/src/spill.ts`)把全文交给后端存进
+`data_dir/agent-results/<会话>/`,模型只看到开头、结尾和 `result_id`,要看中间那段就调 `read_tool_result` 按行号或关键词翻
+(`backend/app/domain/agent/tool_results.py`)。只读得到自己这段对话存的;删对话时一起删。
+
 **判"是不是推理模型"用的是行为,不是我们的控制能力。** 这两件事此前共用一个数据结构:判据是
 `thinking.profile_for(...)` 里有没有一档发得出去 —— 而那条判据回答的是「我发不发 thinkingLevelMap」。
 qwen 和 GLM 用的不是 `reasoning_effort`(前者 `enable_thinking`、后者 `thinking.type`),我们这条路

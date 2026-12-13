@@ -42,12 +42,12 @@ from app.domain.agent.autopilot import session_for_token
 from app.domain.agent.confirmable.plugin_tools import exposed_tool
 from app.domain.agent.plugin_lookup import PluginLookupError, unknown_inputs
 from app.domain.agent.errors import ConfirmationError
-from app.domain.agent import plan_mode
+from app.domain.agent import plan_mode, tool_results
 from app.domain.agent.proposals import propose
 from app.domain.effects import needs_card
 from app.domain.plugins.errors import PluginDomainError
 from app.domain.plugins.use_cases import invoke_tool
-from app.domain.agent.sessions import session_of_token
+from app.domain.agent.sessions import session_of_token, writable_session
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["agent-tools"])
@@ -195,6 +195,31 @@ def get_agent_capability(name: str, db: DbSession, user: CurrentUser, token: Pre
     if spec is None:
         raise HTTPException(status_code=404, detail=_missing_tool_message(name))
     return spec
+
+
+class ToolResultUpload(BaseModel):
+    """一份太长、要落盘的工具结果全文(见 domain/agent/tool_results)。"""
+
+    text: str = Field(max_length=4 * tool_results.MAX_STORED_CHARS)
+
+
+class StoredToolResult(BaseModel):
+    result_id: str
+    chars: int
+    lines: int
+
+
+@router.post("/agent/tool-results", response_model=StoredToolResult)
+def store_tool_result(body: ToolResultUpload, db: DbSession, user: CurrentUser, token: PresentedToken) -> StoredToolResult:
+    """运行时把一份超长的工具结果交来存盘(ADR 0126 决定 6)。存在哪段对话由**凭据**说了算 ——
+    只有对话进程拿到的那份凭据挂着会话;登录令牌、外部应用没有对话，存了也没人读得到。"""
+    session = session_of_token(db, token)
+    if session is None:
+        raise HTTPException(status_code=403, detail=tr("agentToolErr_toolResultNeedsSession"))
+    #: 和别的写会话的路由同一道闸：看得见 + 工作区 `ai` 权限 + 是主人。
+    writable_session(db, user, session.id)
+    stored = tool_results.store(session.id, body.text)
+    return StoredToolResult(result_id=stored.result_id, chars=stored.chars, lines=stored.lines)
 
 
 @router.post("/agent/tools/{name}")

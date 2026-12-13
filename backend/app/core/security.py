@@ -157,13 +157,14 @@ def mint_app_session(db, user_id: str, app_id: str) -> str:
     return raw
 
 
-#: 服务令牌(交给 sidecar、飞书连接这类进程外的调用方)**只能**用在这几组路由上:取工具清单、调工具、
-#: 等确认卡 / 选择卡的结果、回写供应商凭据 —— sidecar 用到的正好是这些(agent-sidecar/src)。此前它和登录态
+#: 服务令牌(交给 sidecar、飞书连接这类进程外的调用方)**只能**用在这几组路由上：取工具清单、调工具、
+#: 把超长的工具结果交来存盘(ADR 0126)、等确认卡 / 选择卡的结果、回写供应商凭据 —— sidecar 用到的正好是这些(agent-sidecar/src)。此前它和登录态
 #: 一样通行全部接口,半小时内谁拿到它(sidecar 进程、它起的子进程)就能以这个人的身份调任何 REST。
 #: 工具体在后端进程里直接调领域用例,不再回连本 API,所以没有第二种令牌。
 SERVICE_PATH_PREFIXES = (
     "/api/agent/tools",
     "/api/agent/capabilities",
+    "/api/agent/tool-results",
     "/api/confirmations",
     "/api/agent/questions/",
     "/api/agent/provider-credentials",
@@ -174,6 +175,8 @@ SERVICE_PATH_PREFIXES = (
 #: 而那正是确认卡整套机制里最不该给出去的一项(智能体那一路 AGENT-14)。答选择卡同理。
 _SERVICE_WRITES = (
     re.compile(r"^/api/agent/tools(/[^/]+)?$"),
+    #: 存盘只存进这份令牌所属的那段对话(见 routes/agent_tools.store_tool_result),读走 read_tool_result 工具。
+    re.compile(r"^/api/agent/tool-results$"),
     #: 开卡是**提议**,不是拍板:卡挂在哪段对话由这份令牌决定(它铸的时候记着是哪一轮),批不批照样是人。
     re.compile(r"^/api/confirmations$"),
     re.compile(r"^/api/confirmations/[^/]+/expire$"),

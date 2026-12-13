@@ -172,6 +172,7 @@ export const aiStudio = {
   toolFailed: "Failed",
   toolOutput: "Output",
   toolRawResult: "Raw output",
+  toolResultSpilled: "Long result: the agent saw its start and end; all {chars} characters are saved for it to look up",
   toolRawInput: "Raw input",
   toolInput: "Input",
   agentFailedTitle: "Agent run failed",

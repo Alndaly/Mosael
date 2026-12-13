@@ -31,6 +31,20 @@ import { useI18n } from "@/app/preferences";
  */
 
 /** Unwrap what actually reaches the UI, whatever the runtime wrapped it in. */
+/**
+ * 这次结果太长、已经落盘(ADR 0126 决定 6,见 agent-sidecar/src/spill.ts):模型只看了开头和结尾。
+ * 界面拿到的 `details.data` 仍是完整的一份;这里只取「原本多长」,好在卡上说清模型看到的不是全部。
+ */
+export function spilledChars(result: unknown): number | null {
+  if (!result || typeof result !== "object") return null;
+  const details = (result as Record<string, unknown>).details;
+  if (!details || typeof details !== "object") return null;
+  const spilled = (details as Record<string, unknown>).spilled;
+  if (!spilled || typeof spilled !== "object") return null;
+  const chars = (spilled as Record<string, unknown>).chars;
+  return typeof chars === "number" && chars > 0 ? chars : null;
+}
+
 export function toolResultData(result: unknown): unknown {
   if (result == null) return null;
   // pi's AgentToolResult: `details.data` is the structured copy, `content` the model's text.

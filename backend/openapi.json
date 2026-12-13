@@ -28721,6 +28721,48 @@
         }
       }
     },
+    "/api/agent/tool-results": {
+      "post": {
+        "tags": [
+          "agent-tools"
+        ],
+        "summary": "Store Tool Result",
+        "description": "运行时把一份超长的工具结果交来存盘(ADR 0126 决定 6)。存在哪段对话由**凭据**说了算 ——\n只有对话进程拿到的那份凭据挂着会话;登录令牌、外部应用没有对话，存了也没人读得到。",
+        "operationId": "store_tool_result_api_agent_tool_results_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolResultUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredToolResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agent/tools/{name}": {
       "post": {
         "tags": [
@@ -54285,6 +54327,29 @@
         ],
         "title": "StorageOrphansOut"
       },
+      "StoredToolResult": {
+        "properties": {
+          "result_id": {
+            "type": "string",
+            "title": "Result Id"
+          },
+          "chars": {
+            "type": "integer",
+            "title": "Chars"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "result_id",
+          "chars",
+          "lines"
+        ],
+        "title": "StoredToolResult"
+      },
       "SubtitleCueInput": {
         "properties": {
           "text": {
@@ -54713,6 +54778,21 @@
         },
         "type": "object",
         "title": "ToolInvocation"
+      },
+      "ToolResultUpload": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 33554432,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ToolResultUpload",
+        "description": "一份太长、要落盘的工具结果全文(见 domain/agent/tool_results)。"
       },
       "ToolSpec": {
         "properties": {

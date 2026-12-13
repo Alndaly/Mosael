@@ -538,6 +538,14 @@ MESSAGES: dict[str, dict[str, str]] = {
     "modelMeshErr_unreadable": {"zh": "模型文件读不了:{detail}", "en": "Couldn't read the model file: {detail}"},
     # 智能体工具层(app/agent_tools)回给模型的报错。
     "agentToolErr_sessionGone": {"zh": "这次对话已经不存在了", "en": "This conversation no longer exists."},
+    "agentToolErr_toolResultMissing": {
+        "zh": "这段对话里没有存过 result_id={result_id} 的工具结果(拼错了，或者只能在存它的那段对话里读)",
+        "en": "No stored tool result result_id={result_id} in this conversation (mistyped, or it can only be read in the conversation that stored it).",
+    },
+    "agentToolErr_toolResultNeedsSession": {
+        "zh": "存下的工具结果只能在 Mosael 的智能体对话里读",
+        "en": "Stored tool results can only be read inside a Mosael agent conversation.",
+    },
     "agentToolErr_noCaller": {
         "zh": "这次工具调用没有调用方 —— 只能经 /api/agent/tools 调用",
         "en": "This tool call has no caller; tools can only be called through /api/agent/tools.",

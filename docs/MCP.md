@@ -13,7 +13,7 @@
 
 <!-- BEGIN generated: tools -->
 
-共 **166** 个工具,其中 **53** 个走确认卡、**1** 个停下来等用户作答。
+共 **167** 个工具,其中 **53** 个走确认卡、**1** 个停下来等用户作答。
 
 | 工具 | 门控 | 说明 |
 | --- | --- | --- |
@@ -154,6 +154,7 @@
 | `read_document` | 直接执行 | Read-only: read an imported DOCUMENT asset (PDF, Word, PowerPoint, Excel, CSV, Markdown, text, web page, EPUB). |
 | `read_note` | 直接执行 | Read a note with its source references and immutable revision. Cite citation_url after |
 | `read_skill_file` | 直接执行 | Read-only: read one file bundled with a skill (a reference document, template, example…). |
+| `read_tool_result` | 直接执行 | Read-only: look inside a tool result that was too long to show in full. |
 | `remember` | 直接执行 | Runs directly: save a durable fact or convention to cross-session memory. |
 | `render_scene_references` | 直接执行 | Render blockout references of one shot of a 3D scene and save them as assets: |
 | `render_sequence` | 确认卡 | Confirmation required: export an existing VIDEO TIMELINE sequence to mp4. |

@@ -23,7 +23,7 @@ import { useJob } from "@/lib/useJob";
 import { formatElapsedSeconds } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { FailureCard, rawFailureFields } from "@/components/failure/FailureCard";
-import { ToolResultCard, detectShape, toolResultData } from "./toolResultShapes";
+import { ToolResultCard, detectShape, spilledChars, toolResultData } from "./toolResultShapes";
 import { payloadFields } from "@/features/agent/confirmationPayload";
 import { FieldList } from "@/features/agent/StructuredFields";
 import { CitationContext } from "@/components/markdown/CitationLink";
@@ -373,6 +373,7 @@ function ToolCallCard({ tool }: { tool: ToolCall }) {
   //: 输入不是一块 JSON:按确认卡同一套规则摊成可读字段。原始 JSON 留在折叠里兜底。
   const inputFields = React.useMemo(() => payloadFields(cleanArgs), [cleanArgs]);
   const replay = React.useMemo(() => replayOf(data), [data]);
+  const spilled = spilledChars(tool.result);
   //: 这一页认得这次的结果(工作台「助手」的诊断、新标签页):画这一页给的,但仍属于这次工具调用的明细。
   const pageViews = React.useContext(AgentPageViewsContext);
   const pageCard = tool.status === "error" || !pageViews ? null : pageViews.toolResult(tool.name, data);
@@ -558,6 +559,11 @@ function ToolCallCard({ tool }: { tool: ToolCall }) {
               {outputAssetIds.length > 0 && (
                 //: `reveal`:每张卡带一颗「在素材库中打开」—— 做出来的东西的出口要跟着过来。
                 <MediaPreviewGrid assetIds={outputAssetIds} reveal />
+              )}
+              {spilled !== null && (
+                <p className="text-ui-xs text-muted-foreground" data-tool-spilled="">
+                  {t("toolResultSpilled").replace("{chars}", spilled.toLocaleString())}
+                </p>
               )}
               {rawResult && (
                 <RawJsonDetails label={t("toolRawResult")} code={rawResult} defaultOpen={Boolean(resultText)} />
