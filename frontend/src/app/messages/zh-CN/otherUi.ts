@@ -260,6 +260,16 @@ export const otherUi = {
   permModeBypassConfirmBody:
     "这次对话里,智能体将不再就任何操作征求你的同意 —— 包括用你的账号公开发布、向外部服务发请求、在这台机器上运行代码。这些后果不在 Mosael 里,撤不回来。每条记录仍然可查。",
   permModeBypassConfirmCta: "我明白,开启",
+  agentSubagentTitle: "子智能体",
+  agentSubagentDesc: "智能体把一段调查(看几十个素材、读一批文档)派给子智能体时，用哪个模型、思考到哪一档。派出去的多是重复的查看，挑个便宜快的能省不少;智能体派发时不能自己换。它花掉的单独记一笔账。",
+  agentSubagentGroup: "模型与思考档",
+  agentSubagentModel: "模型",
+  agentSubagentModelDesc: "只列对话模型;想用的不在里面，先去「AI 对话」那一页的连接里加上。",
+  agentSubagentFollow: "跟随对话的模型",
+  agentSubagentFollowHint: "派出去的调查用这段对话正在用的那个",
+  agentSubagentThinking: "思考档",
+  agentSubagentThinkingDesc: "选了具体模型就只列它发得出的几档;跟随对话时四档都列，模型发不出的那档就近取。",
+  agentSubagentBroken: "选的模型所在的连接「{name}」现在用不了 —— 修好之前，子智能体跟随对话的模型。",
   agentAppsTitle: "外部应用",
   agentAppsDesc:
     "让 Claude Code、Codex 或你写的脚本调用这个工作区里的智能体。每个应用一把钥匙:只碰这个工作区、只做勾过的事,随时可以吊销。",

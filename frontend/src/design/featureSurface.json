@@ -37,6 +37,7 @@
     "skills/SkillReviewDialog",
     "speechSettings",
     "stickToBottom",
+    "thinkingLevels",
     "trace/TraceView",
     "trace/traceModel",
     "useAgentConversation",

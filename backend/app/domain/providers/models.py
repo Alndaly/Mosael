@@ -35,7 +35,7 @@ from app.domain.providers.presets import (
     normalize_capability_ids,
     served_by_pi,
 )
-from app.domain.providers.defaults import get_row
+from app.domain.providers.defaults import get_row, model_capability_of
 
 #: 模型行上可被用户覆盖的运行时参数。留空表示跟随目录/保守默认 —— 与 False 是两回事。
 RUNTIME_FIELDS = (
@@ -308,7 +308,7 @@ def resolve_default(db: Session, capability: str, user_id: str | None = None) ->
             and model.enabled
             and model.profile is not None
             and model.profile.enabled
-            and capability in effective_capabilities(model)
+            and model_capability_of(capability) in effective_capabilities(model)
         ):
             return model
     return None

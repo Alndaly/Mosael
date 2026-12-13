@@ -18,6 +18,7 @@
   "migrate-google-veo-becomes-gemini-omni": "c9ff6f0c8fdd92f1",
   "migrate-jobs-list-recent-index": "857c1ba2ffe62129",
   "migrate-openai-speech-moves-to-realtime": "3f0227b8d4927775",
+  "migrate-provider-defaults-remember-a-thinking-level": "ec89503b8b80051d",
   "migrate-provider-models-choose-a-prompt-cache": "2d5a53aa05916831",
   "migrate-publish-tasks-get-content-shape": "5fdb6a738dab692f",
   "migrate-relay-gpt-image-2-names-its-profile": "35b8571cd31eefde",

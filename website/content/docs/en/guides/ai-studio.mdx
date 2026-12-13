@@ -196,6 +196,7 @@ conversation receives the answer instead of the rummaging.
 - **Each subagent is a session you can open**, with the same interface as the main conversation —
   from the right-hand panel or the header. You can watch it work, step by step, while it runs.
 - The main conversation's plan and recent tools show only the parent agent's level. A subagent's task cards and tool steps stay in that sub-session instead of appearing twice in parent and child.
+- **You choose its model and thinking level**: set them under **Settings → Agent → Sub-agents**. A delegated investigation is often dozens of repetitive lookups, so a cheaper, faster model saves a lot; left unset, subagents use the conversation's model. The agent cannot switch the model when delegating. What subagents spend is billed separately, so usage statistics tell the conversation and its investigations apart.
 
 Agents in different sessions can also **@-notify each other**. An idle recipient starts immediately;
 a busy one queues the message and picks it up when it is free. Messages that arrive this way carry a
@@ -344,7 +345,7 @@ it belongs to that board, timeline or note. Dubbing the subtitles on a timeline 
 
 ## Feishu (Lark) binding
 
-Settings → Feishu bot connects the agent to Feishu so you can chat from there.
+Settings → Agent → Feishu bot connects the agent to Feishu so you can chat from there.
 
 **Changes that need confirmation arrive as a card in that same Feishu chat — approve or reject
 without leaving Feishu.**
@@ -360,7 +361,7 @@ cross-application data communication"), so the same person is two different ids 
 A binding therefore records **which bot (which Feishu app) × which open_id**, and the same person
 binding a second bot has to bind again.
 
-- **There is only one direction to pair**: pick **that** bot under Settings → Feishu bot, generate a
+- **There is only one direction to pair**: pick **that** bot under Settings → Agent → Feishu bot, generate a
   bind code (good for 10 minutes, single use) and send it to that bot. **The bot will never send you a
   code** — a code means "become that member's Feishu identity", so handing one to someone who is not
   bound yet would be publishing a member's credential. To get it to act for you, you generate the code.

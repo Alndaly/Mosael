@@ -14,6 +14,7 @@ from app.domain.entities.shot_angles import SHOT_ANGLES
 from app.domain.generation.resolution import generation_options
 from app.domain.generation_catalog.descriptors.shared import SOURCE_ROLE_HELP, SOURCE_ROLE_LABELS
 from app.domain.providers import choices
+from app.domain.providers.defaults import DEFAULT_ROLES
 from app.domain.voices import use_cases as voices_use_cases
 
 @tool(effect="confirms")
@@ -143,9 +144,10 @@ def list_provider_models(capability: str = "", surface: str = "") -> dict[str, A
         raise ValueError(f"unknown surface {surface!r}; valid values are {list(_SURFACES)}")
     # 能力清单从 provider-defaults 的回包推导 —— 它每种能力回一行。在这里另抄一份
     # DEFAULTABLE_CAPABILITIES 就成了第二份名单,而后端加一种能力时没有任何东西会提醒它。
+    # 回包里还有「子智能体」那样的**用途格**(ADR 0126 决定 1):它挑的是对话模型,不是一种模型能力,不进这份词汇。
 
     defaults = use_case(choices.defaults_of)
-    known = [row["capability"] for row in defaults]
+    known = [row["capability"] for row in defaults if row["capability"] not in DEFAULT_ROLES]
     if capability and capability not in known:
         raise ValueError(f"unknown capability {capability!r}; this backend has {known}")
     #: 只收他**自己设过**的那一格:没设过就是没设过,不替他推断一个。

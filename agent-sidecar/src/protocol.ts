@@ -51,6 +51,19 @@ export interface GatewayOptions {
   samplingParams?: Record<string, unknown>;
 }
 
+/** 思考档位。不传即 off —— 不向供应商要思考。 */
+export type ThinkingLevel = "off" | "low" | "medium" | "high";
+
+/**
+ * 子智能体用哪个模型、思考到哪一档(ADR 0126 决定 1)。由人在设置里定,模型派发时不能自己挑。
+ * `provider` / `model` 为 null = 跟随这一轮的模型(那条路不必再解析一次供应商)。
+ */
+export interface SubagentFrame {
+  provider: ProviderFrame | null;
+  model: string | null;
+  thinkingLevel: ThinkingLevel;
+}
+
 /** Backend -> sidecar. */
 export interface RunTurnRequest {
   type: "run_turn";
@@ -71,9 +84,11 @@ export interface RunTurnRequest {
   /** 跳过水位判断,本轮开始前先压缩一次(界面上的「立即压缩」)。 */
   forceCompact?: boolean;
   /** 思考档位(off/low/medium/high)。不传即 off —— 不向供应商要思考。 */
-  thinkingLevel?: "off" | "low" | "medium" | "high";
+  thinkingLevel?: ThinkingLevel;
   /** 提示缓存的会话路由键(就是这段对话的 id):同一段对话的请求落到同一台机器上，命中缓存。只管路由、不管授权。 */
   promptCacheKey?: string;
+  /** 子智能体的模型与思考档。不传 = 跟随这一轮的模型、不思考。 */
+  subagent?: SubagentFrame;
 }
 
 /**
@@ -246,6 +261,8 @@ export interface TerminalPayload {
   usage?: Record<string, unknown>;
   context?: TokenContext;
   compaction?: CompactionInfo | null;
+  /** 这一轮全部子智能体花掉的加总(ADR 0126 决定 1)。它们可能用的是另一个模型,后端另记一条账。没派过就不带。 */
+  subagentUsage?: Record<string, unknown>;
 }
 
 /**

@@ -15,6 +15,7 @@ export function terminalPayload(result: PiTurnResult): TerminalPayload {
     usage: result.usage,
     context: result.context,
     compaction: result.compaction ?? null,
+    ...(result.subagentUsage ? { subagentUsage: result.subagentUsage } : {}),
   };
 }
 

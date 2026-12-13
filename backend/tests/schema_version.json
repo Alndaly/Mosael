@@ -1,5 +1,5 @@
 {
-  "version": 65,
+  "version": 66,
   "steps": [
     "migrate-agent-history-drops-dsml-markup",
     "migrate-agent-questions-feishu-message-id",
@@ -20,6 +20,7 @@
     "migrate-google-veo-becomes-gemini-omni",
     "migrate-jobs-list-recent-index",
     "migrate-openai-speech-moves-to-realtime",
+    "migrate-provider-defaults-remember-a-thinking-level",
     "migrate-provider-models-choose-a-prompt-cache",
     "migrate-publish-tasks-get-content-shape",
     "migrate-relay-gpt-image-2-names-its-profile",

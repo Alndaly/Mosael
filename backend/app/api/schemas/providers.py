@@ -7,6 +7,7 @@ from pydantic import Field, field_validator
 from app.api.schemas.base import ApiModel, OrmModel
 from app.api.schemas.plugins import EntryGroupOut
 from app.domain.providers.prompt_cache import PromptCache
+from app.domain.providers.thinking import ThinkingLevel
 
 class ProviderCatalogStatusOut(ApiModel):
     """一条连接的模型目录取没取到。`problem` 为空就是取到了(或这条连接不靠现取目录)。
@@ -287,6 +288,8 @@ class ProviderDefaultOut(ApiModel):
     #: 这是我自己设的,还是部署给的起点(见 db.models.ProviderDefault)。界面据此区分,
     #: 否则"我没设过却有值"看着像 bug。
     is_mine: bool = False
+    #: 用这一格的模型时思考到哪一档;留空 = 关。只有子智能体那格读它(见 db.models.ProviderDefault)。
+    thinking_level: ThinkingLevel | None = None
 
 
 class CapabilityModelOut(ApiModel):
@@ -316,8 +319,11 @@ class CapabilityModelOut(ApiModel):
 
 
 class ProviderDefaultUpdate(ApiModel):
+    """整格覆盖:模型(两样都空 = 清除)和思考档一起写。"""
+
     provider_profile_id: str | None = None
     model: str = Field(default="", max_length=160)
+    thinking_level: ThinkingLevel | None = None
 
 
 class PricingTimeWindow(ApiModel):

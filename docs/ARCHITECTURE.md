@@ -875,6 +875,11 @@ steering 存在「最后一次取队列之后 settle」的竞态,而 sidecar 是
 `details.subagent`——**只进 details 不进 content**,省下父模型的上下文正是派子智能体的意义。
 前端把存档合成为一段"会话"(任务=用户气泡,产出=助手消息),与主对话共用同一个 ChatBubble。
 
+**模型与思考档由人定**([ADR-0126](adr/0126-agent-runtime-depth.md) 决定 1):「设置 → 智能体 → 子智能体」
+(存在默认模型表里 `DEFAULT_ROLES` 的用途格,挑对话模型,另存一个思考档;界面不放在供应商页,那页只管连接与默认模型)。`domain/agent/subagent_model` 每轮解析,随 `run_turn` 帧的
+`subagent` 交给 sidecar;没设模型就跟随这一轮的模型。sidecar 第一次派发时才建它的模型,提示缓存用自己的路由键
+(`<会话>:subagent`)。全部子智能体花掉的加总成终态帧的 `subagentUsage`,后端另记一条 `agent_subagent` 账,记在实际用的那个模型上。
+
 ### 智能体互通
 
 `list_agent_sessions` 列出本工作区的会话(忙/闲);`notify_agent_session` 给另一个会话发

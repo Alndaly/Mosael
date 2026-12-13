@@ -11,6 +11,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TypedDict
 from pathlib import Path
 
 import httpx
@@ -81,6 +82,7 @@ class SidecarError(LocalizedError, RuntimeError):
         context: dict | None = None,
         compaction: dict | None = None,
         code: str = "",
+        subagent_usage: dict | None = None,
         **params: object,
     ) -> None:
         super().__init__(message, **params)
@@ -90,6 +92,8 @@ class SidecarError(LocalizedError, RuntimeError):
         self.context = context
         self.compaction = compaction
         self.code = code
+        #: 失败前子智能体已经花掉的(见 TurnResult.subagent_usage)—— 主轮失败,它们的调用照样是真的。
+        self.subagent_usage = subagent_usage
 
 
 @dataclass(frozen=True)
@@ -105,6 +109,20 @@ class TurnResult:
     compaction: dict | None = None
     #: 这一轮是被用户「停止」的(不是自己跑完的)。宿主据此把这一轮留下的待决确认卡记成「停止时作废」。
     aborted: bool = False
+    #: 这一轮里子智能体花掉的(全部子智能体加总);一个都没派、或供应商没报用量为 None。
+    #: 和 `usage` 分开:子智能体可能用的是另一个模型(ADR 0126 决定 1),账要记在它实际用的那个上。
+    subagent_usage: dict | None = None
+
+
+class SubagentChoice(TypedDict):
+    """子智能体用哪个模型、思考到哪一档(ADR 0126 决定 1,由 domain/agent/subagent_model 解析)。
+
+    `provider` 为 None = 跟随这一轮的模型(那时 `model` 为空)。
+    """
+
+    provider: dict | None
+    model: str
+    thinking_level: str
 
 
 @dataclass(frozen=True)
@@ -150,6 +168,19 @@ def _provider_frame(provider: dict) -> dict:
         "piProvider": provider.get("pi_provider", ""),
         "credential": provider.get("credential"),
         "profileId": provider.get("profile_id", ""),
+    }
+
+
+def _subagent_frame(choice: SubagentChoice) -> dict:
+    """`SubagentChoice` → sidecar 协议里的 `subagent`(见 agent-sidecar/src/protocol.ts 的 SubagentFrame)。
+
+    另一个模型的供应商描述走 `_provider_frame` —— 和主对话同一份,出站检查、思考档位表、提示缓存一样不少。
+    """
+    provider = choice["provider"]
+    return {
+        "provider": _provider_frame(provider) if provider is not None else None,
+        "model": choice["model"] or None,
+        "thinkingLevel": choice["thinking_level"],
     }
 
 
@@ -236,6 +267,7 @@ def run_turn(
     on_steer_applied: "Callable[[str], None] | None" = None,
     thinking_level: str = "off",
     images: list[dict[str, str]] | None = None,
+    subagent: SubagentChoice | None = None,
 ) -> TurnResult:
     if adapter == "pi":
         return _run_pi(
@@ -256,6 +288,7 @@ def run_turn(
             images=images,
             on_awaiting_user=on_awaiting_user,
             on_steer_applied=on_steer_applied,
+            subagent=subagent,
         )
     raise SidecarError(f"Unknown agent adapter: {adapter}")
 
@@ -698,6 +731,7 @@ def _run_pi(
     force_compact: bool = False,
     thinking_level: str = "off",
     images: list[dict[str, str]] | None = None,
+    subagent: SubagentChoice | None = None,
 ) -> TurnResult:
     """Spawn the pi sidecar (Node, embeds pi-agent-core) for one turn and stream
     its JSONL events. The sidecar's tools call back into Mosael's REST with the
@@ -729,6 +763,8 @@ def _run_pi(
         # 图片字节只随本轮送入。sidecar 会再按实际所选模型的 input 能力决定是否使用；
         # 文本模型不接收它们，正文里的 asset_id 仍可让智能体回落 analyze_asset。
         "images": images or [],
+        # 子智能体用哪个模型、思考到哪一档(ADR 0126 决定 1)。不带 = 跟随这一轮的模型、不思考。
+        **({"subagent": _subagent_frame(subagent)} if subagent is not None else {}),
     }
     process = spawn_pi()
     assert process.stdin is not None and process.stdout is not None
@@ -755,6 +791,7 @@ def _run_pi(
     result_usage: dict | None = None
     result_context: dict | None = None
     result_compaction: dict | None = None
+    result_subagent_usage: dict | None = None
     saw_tool = False
     aborted = False
     stderr_tail = ""
@@ -823,6 +860,7 @@ def _run_pi(
                 result_context = context if isinstance(context, dict) else None
                 compaction = event.get("compaction")
                 result_compaction = compaction if isinstance(compaction, dict) else None
+                result_subagent_usage = _dict_or_none(event.get("subagentUsage"))
                 # Stop reading here rather than waiting for the process to exit. stdin now stays
                 # open for the whole turn so steering has somewhere to go, which means the sidecar's
                 # readline loop no longer ends on its own — waiting for EOF left every turn
@@ -846,6 +884,7 @@ def _run_pi(
                     "context": failed_context if isinstance(failed_context, dict) else None,
                     "compaction": failed_compaction if isinstance(failed_compaction, dict) else None,
                     "code": error_code,
+                    "subagent_usage": _dict_or_none(event.get("subagentUsage")),
                 }
                 if error_code in TURN_CUT_SHORT:
                     raise SidecarError(detail, failed_state, human=detail, **error_kwargs)
@@ -875,6 +914,7 @@ def _run_pi(
                 result_context = context if isinstance(context, dict) else None
                 compaction = event.get("compaction")
                 result_compaction = compaction if isinstance(compaction, dict) else None
+                result_subagent_usage = _dict_or_none(event.get("subagentUsage"))
                 watchdog.stop()
                 break
     finally:
@@ -916,7 +956,7 @@ def _run_pi(
         # partial text is real output they watched arrive.
         return TurnResult(
             text=result_text, adapter_state=result_state, usage=result_usage, context=result_context,
-            compaction=result_compaction, aborted=True,
+            compaction=result_compaction, aborted=True, subagent_usage=result_subagent_usage,
         )
     if not result_text.strip() and not saw_tool:
         # A turn that finished with neither text nor tool calls means the model call itself failed
@@ -931,7 +971,14 @@ def _run_pi(
         usage=result_usage,
         context=result_context,
         compaction=result_compaction,
+        subagent_usage=result_subagent_usage,
     )
+
+
+def _dict_or_none(value: object) -> dict | None:
+    return value if isinstance(value, dict) else None
+
+
 #: sidecar 报的「这一轮**跑起来了、但没说完**」(见 agent-sidecar/src/pi.ts 的 stallOf):输出额度用完、
 #: 工具调用在路上丢了、供应商暂停,以及窗口装不下下一次请求(context_full,没有发出去)。它们的那句话就是原因,
 #: 原样进对话 —— 不能落进下面「还没调过工具就失败 = 检查供应商配置」那条分支:base_url、模型名都没有错。

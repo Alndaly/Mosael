@@ -174,6 +174,8 @@ function nestedShape(typeText) {
   if (/^Record</.test(text)) return { open: true };
   if (/^[A-Za-z_$][\w$]*$/.test(text)) {
     if (SCALARS.has(text)) return null;
+    // `export type ThinkingLevel = "off" | "low" | …`:只由字符串字面量组成的别名就是一个标量,不是对象。
+    if (new RegExp(`export type ${text}\\s*=\\s*"[^;{]*;`).test(SOURCE)) return null;
     if (new RegExp(`export interface ${text}\\s*(\\{|extends)`).test(SOURCE)) {
       return { fields: interfaceFields(text) };
     }

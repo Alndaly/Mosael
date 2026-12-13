@@ -130,6 +130,20 @@ def _migrate_provider_models_choose_a_prompt_cache() -> None:
         conn.execute(text("ALTER TABLE provider_models ADD COLUMN prompt_cache VARCHAR(8)"))
 
 
+def _migrate_provider_defaults_remember_a_thinking_level() -> None:
+    """provider_defaults 新增 thinking_level:用这一格的模型时思考到哪一档(ADR 0126 决定 1,子智能体那格读它)。
+
+    老的默认行都没设过,留空 = 关(子智能体此前写死的行为)。必须在 SCHEMA 之前:已有库上的 `create_all` 不会补列。
+    """
+    inspector = inspect(engine)
+    if "provider_defaults" not in set(inspector.get_table_names()):
+        return
+    if "thinking_level" in {c["name"] for c in inspector.get_columns("provider_defaults")}:
+        return
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE provider_defaults ADD COLUMN thinking_level VARCHAR(10)"))
+
+
 def _migrate_agent_questions_feishu_message_id() -> None:
     """agent_questions 新增 feishu_message_id:选择卡发到飞书后的消息 id。
 
@@ -1614,6 +1628,8 @@ def migration_plan() -> MigrationPlan:
             _migrate_agent_sessions_remember_the_mode_before_planning,
             # ADR 0126 决定 2:模型行记下提示缓存留多久。
             _migrate_provider_models_choose_a_prompt_cache,
+            # ADR 0126 决定 1:默认行记下思考档(子智能体那格用)。
+            _migrate_provider_defaults_remember_a_thinking_level,
         ),
         *_recurring(
             MigrationPhase.SCHEMA,

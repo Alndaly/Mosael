@@ -93,6 +93,7 @@ async function handleRunTurn(msg: Extract<Request, { type: "run_turn" }>): Promi
         forceCompact: msg.forceCompact,
         thinkingLevel: msg.thinkingLevel,
         promptCacheKey: msg.promptCacheKey,
+        subagent: msg.subagent,
         wasStopped: () => stopped.has(turnId),
         onAgentReady: (agent) => {
           active.set(turnId, agent);

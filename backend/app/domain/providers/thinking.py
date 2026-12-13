@@ -34,10 +34,13 @@ thinkingFormat),于是 pi 里那些按供应商匹配的分支一条都不命中
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Literal
 
 
 #: 我们对用户说的档位。pi 的 `thinkingLevelMap` 用的也是这套键。
 LEVELS = ("off", "low", "medium", "high")
+#: 同一组档位的类型 —— 接口上收的、库里存的都是这四个词。
+ThinkingLevel = Literal["off", "low", "medium", "high"]
 
 
 @dataclass(frozen=True)

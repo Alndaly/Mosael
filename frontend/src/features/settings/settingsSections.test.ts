@@ -58,6 +58,7 @@ describe("设置页结构", () => {
       "agent-voice": ["agentVoiceEngine", "agentVoiceVoice", "agentVoiceDictationEngine", "agentVoiceSpeakEarly"],
       "agent-memory": [],
       "agent-skills": [],
+      "agent-subagents": ["agentSubagentModel", "agentSubagentThinking"],
       "agent-autopilot": [],
       "agent-apps": [],
       feishu: [],
@@ -97,6 +98,15 @@ describe("设置页结构", () => {
     //: 语音对话是智能体的说话方式,这个工作区的音色库不是云端连接 —— 都不该出现在「AI 供应商」下面。
     expect(groupOf("agent-voice")).toBe("studioSettingsAgent");
     expect(groupOf("dubbing")).not.toBe("studioSettingsProviders");
+  });
+
+  it("智能体怎么做事、从哪儿被叫到,都归「智能体」,不挂在供应商页或「连接与系统」下", () => {
+    //: 子智能体的模型与思考档(ADR 0126 决定 1)一度做成「AI 对话」供应商页默认模型里的一格 —— 它只是和默认模型
+    //: 存在同一张表里,回答的却是「智能体派活时怎么做」。飞书机器人唯一的用处是在飞书里和智能体对话、批确认卡,
+    //: 和「外部应用」同一个问题。
+    expect(groupOf("agent-subagents")).toBe("studioSettingsAgent");
+    expect(groupOf("feishu")).toBe("studioSettingsAgent");
+    expect(ALL_SECTIONS.flatMap((one) => one.capabilities ?? [])).not.toContain("subagent");
   });
 });
 

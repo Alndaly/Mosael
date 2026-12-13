@@ -3,6 +3,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.db.models import ProviderDefault, ProviderModel
+from app.domain.providers.thinking import ThinkingLevel
 
 """每种能力的默认供应商解析(统一到 ProviderProfile)。
 capability: chat / image / video / audio / podcast。"""
@@ -14,6 +15,19 @@ capability: chat / image / video / audio / podcast。"""
 #: **语音合成(tts)不在其中**(ADR 0087 §4):念字的模型是音色选择的一部分(`VoiceRef.model`)—— 百炼的音色按模型给,
 #: 复刻出的音色绑死在建它的模型上,模型另存一格就会和音色对不上。旧的 tts 默认由迁移写进同一个人的朗读偏好后删掉。
 DEFAULTABLE_CAPABILITIES = ("chat", "image", "video", "audio", "podcast")
+
+#: 能设默认、但**不是一种模型能力**的格子:它挑的是某种能力的模型,用在别处(ADR 0126 决定 1)。
+#: 子智能体用的是对话模型;单独一格,是因为派出去的调查(把 40 个素材看一遍)值得一个更便宜的模型,对话本身要好的那个。
+#: 它不进 DEFAULTABLE_CAPABILITIES:那份同时是 `list_provider_models` 的能力词汇,而没有哪个模型的能力叫「子智能体」。
+DEFAULT_ROLES: dict[str, str] = {"subagent": "chat"}
+
+#: 设置页上能设默认的全部格子:能力本身,加上用途。`ProviderDefault.capability` 存的就是这里的一个词。
+DEFAULT_SLOTS: tuple[str, ...] = (*DEFAULTABLE_CAPABILITIES, *DEFAULT_ROLES)
+
+
+def model_capability_of(slot: str) -> str:
+    """这一格要的模型能力:能力格就是它自己,用途格查 `DEFAULT_ROLES`。"""
+    return DEFAULT_ROLES.get(slot, slot)
 
 
 def get_row(db: Session, capability: str, user_id: str | None) -> ProviderDefault | None:
@@ -33,9 +47,14 @@ def get_row(db: Session, capability: str, user_id: str | None) -> ProviderDefaul
 
 
 def set_default(
-    db: Session, capability: str, model: ProviderModel | None, *, owner_user_id: str
+    db: Session,
+    capability: str,
+    model: ProviderModel | None,
+    *,
+    owner_user_id: str,
+    thinking_level: ThinkingLevel | None = None,
 ) -> None:
-    """把**某个人**某项能力的默认指到一行模型上。`None` = 清除。
+    """把**某个人**某一格的默认指到一行模型上。`None` = 清除。`thinking_level` 一并覆盖(见 `ProviderDefault.thinking_level`)。
 
     只写他自己那一条。没有"替所有人写一条"这回事(见 get_row)。
 
@@ -48,3 +67,4 @@ def set_default(
         row = ProviderDefault(capability=capability, owner_user_id=owner_user_id)
         db.add(row)
     row.provider_model_id = model.id if model is not None else None
+    row.thinking_level = thinking_level

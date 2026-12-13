@@ -48,7 +48,8 @@
     "sessionState",
     "usage",
     "context",
-    "compaction"
+    "compaction",
+    "subagentUsage"
   ],
   "frames": {
     "run_turn": {
@@ -67,7 +68,8 @@
         "sessionState",
         "forceCompact",
         "thinkingLevel",
-        "promptCacheKey"
+        "promptCacheKey",
+        "subagent"
       ]
     },
     "gateway_complete": {
@@ -266,7 +268,8 @@
         "sessionState",
         "usage",
         "context",
-        "compaction"
+        "compaction",
+        "subagentUsage"
       ],
       "not_read": {
         "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
@@ -316,7 +319,8 @@
         "sessionState",
         "usage",
         "context",
-        "compaction"
+        "compaction",
+        "subagentUsage"
       ],
       "not_read": {
         "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
@@ -392,7 +396,8 @@
         "sessionState",
         "usage",
         "context",
-        "compaction"
+        "compaction",
+        "subagentUsage"
       ],
       "not_read": {
         "turnId": "关联键是轮次本身(一个进程只跑一轮)与发给它的 requestId,不是事件里的 turnId —— 见 notes。"
@@ -470,6 +475,13 @@
         "piProvider",
         "credential",
         "profileId"
+      ]
+    },
+    "run_turn.subagent": {
+      "fields": [
+        "provider",
+        "model",
+        "thinkingLevel"
       ]
     },
     "gateway_complete.images": {
@@ -563,6 +575,9 @@
         "summary": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。"
       }
     },
+    "turn_done.subagentUsage": {
+      "open": true
+    },
     "aborted.usage": {
       "open": true
     },
@@ -590,6 +605,9 @@
         "summary": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。"
       }
     },
+    "aborted.subagentUsage": {
+      "open": true
+    },
     "error.usage": {
       "open": true
     },
@@ -616,6 +634,9 @@
         "tokensAfter": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。",
         "summary": "压缩结果整块落进消息 payload,由前端展开;后端从没按字段读过它。"
       }
+    },
+    "error.subagentUsage": {
+      "open": true
     },
     "gateway_done.usage": {
       "open": true

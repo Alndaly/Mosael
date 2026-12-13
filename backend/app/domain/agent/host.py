@@ -43,6 +43,7 @@ from app.domain.agent import card_expiry, computer_use, origins, titles, turn_sc
 from app.domain.agent.places import STUDIO_PLACE, Place
 from app.domain.agent.sessions import writable_session
 from app.domain.agent.textclean import decode_byte_fallback
+from app.domain.agent.subagent_model import SubagentModel, choose_subagent_model
 from app.domain.agent.turn_runtime import turn_runtime
 from app.domain.providers import (
     models as provider_models,
@@ -874,6 +875,8 @@ class _TurnRun:
     provider_profile_id: str | None = None
     provider_vendor: str = ""
     provider_model: str = ""
+    #: 子智能体用的模型与思考档(ADR 0126 决定 1)。记账要用它的连接 —— 收尾时会话可能已经没了,先记下。
+    subagent: SubagentModel | None = None
     system_prompt: str = ""
     adapter: str = ""
     turn_kwargs: dict[str, Any] = field(default_factory=dict)
@@ -958,6 +961,7 @@ def _prepare_turn(run: _TurnRun) -> bool:
                     run.provider_profile_id = profile.id
                     run.provider_vendor = profile.vendor
                     run.provider_model = agent_model or ""
+                run.subagent = choose_subagent_model(db, session.owner_user_id or run.actor_id)
             # 先解析模型再拼提示:提示里要告诉模型这一轮看不看得见图(ADR 0123)。
             run.system_prompt = build_system_prompt(db, session, sees_images=sees_images(provider_dict))
             run.turn_kwargs = {
@@ -972,6 +976,7 @@ def _prepare_turn(run: _TurnRun) -> bool:
                 "adapter_state": session.adapter_state,
                 "session_key": session.id,
                 "images": _attached_images(db, session.workspace_id, run.prompt),
+                **({"subagent": run.subagent.choice()} if run.subagent is not None else {}),
             }
             run.adapter = session.adapter
         except Exception as exc:  # noqa: BLE001 —— 见上
@@ -1061,6 +1066,33 @@ def _stream_turn(run: _TurnRun) -> None:
             )
         except Exception as exc:  # noqa: BLE001 —— 落库那一段按类型处理
             run.failure = exc
+
+
+def _bill_subagents(db: Session, run: _TurnRun, session: AgentSession, raw: dict | None) -> None:
+    """这一轮子智能体花掉的另记一条,记在**它实际用的那个模型**上(ADR 0126 决定 1)。
+
+    此前子智能体的用量根本没进账:它有自己的消息数组,sidecar 只汇总主智能体的那份。现在 sidecar 把全部子智能体
+    加总成一份(`subagentUsage`)交回来,这里照它记 —— 跟随对话模型时就记在对话那个模型上,只是另起一条
+    (`agent_subagent`),账单上分得开「对话本身」和「派出去的调查」。
+    """
+    if not raw or run.assistant_message is None:
+        return
+    chosen = run.subagent if run.subagent is not None and run.subagent.provider is not None else None
+    with billable(
+        db,
+        user_id=session.owner_user_id or run.actor_id,
+        capability="chat",
+        operation="agent_subagent",
+        workspace_id=session.workspace_id,
+        provider_profile_id=chosen.profile_id if chosen else run.provider_profile_id,
+        provider=chosen.vendor if chosen else run.provider_vendor,
+        model=chosen.model if chosen else run.provider_model,
+        source_type="agent_message",
+        source_id=run.assistant_message.id,
+        agent_message_id=run.assistant_message.id,
+        idempotency_key=f"agent-message:{run.assistant_message.id}:subagents",
+    ) as call:
+        call.meter(_turn_metering("", "", raw), raw=raw)
 
 
 def _persist_turn(run: _TurnRun) -> None:
@@ -1164,6 +1196,7 @@ def _persist_turn(run: _TurnRun) -> None:
                     idempotency_key=f"agent-message:{run.assistant_message.id}",
                 ) as call:
                     call.meter(usage["metering"], raw=run.result.usage or {})
+                _bill_subagents(db, run, session, run.result.subagent_usage)
                 event = call.event
                 if event is not None:
                     usage["cost"] = {
@@ -1236,6 +1269,8 @@ def _persist_turn(run: _TurnRun) -> None:
                 ) as call:
                     call.meter(usage["metering"], raw=getattr(exc, "usage", None) or {})
                     call.mark_failed()
+                # 主轮失败了,子智能体那几次调用照样是真的、照样花了钱 —— 不标失败。
+                _bill_subagents(db, run, session, getattr(exc, "subagent_usage", None))
         except Exception as exc:  # worker threads must never die silently
             logger.exception("Agent turn crashed")
             usage = _usage_from_started(run.turn_started)

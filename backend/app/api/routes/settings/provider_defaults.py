@@ -8,7 +8,7 @@ from app.core.i18n import tr
 from app.api.deps import CurrentUser, DbSession, Tx
 from app.api.schemas import AgentVoiceOut, AgentVoiceUpdate, CapabilityModelOut, ProviderDefaultOut, ProviderDefaultUpdate, VoiceRefBody
 from app.domain.providers import choices, models as provider_models
-from app.domain.providers.defaults import DEFAULTABLE_CAPABILITIES, set_default
+from app.domain.providers.defaults import DEFAULT_SLOTS, model_capability_of, set_default
 
 from app.domain.permissions import require_own_profile
 from app.domain.voices import agent_voice, use_cases as voice_uc
@@ -39,14 +39,17 @@ def list_capability_models(
 def set_provider_default(
     capability: str, body: ProviderDefaultUpdate, db: DbSession, user: CurrentUser
 ) -> ProviderDefaultOut:
-    """设**我自己**在这项能力下的默认模型。**只有这一档。**
+    """设**我自己**在这一格下的默认模型(和思考档)。**只有这一档。**
+
+    格子是一种能力,或者一种用途(子智能体,用对话模型 —— 见 domain/providers/defaults.DEFAULT_ROLES)。
 
     不要求部署管理员:「我默认用哪个模型」是个人偏好,和钥匙一样(见 db.models.ProviderDefault)。
     曾经有过 `for_deployment` —— 写那一行 `owner_user_id=""` 当作"还没设过的人的起点" ——
     删掉了:替人做的选择必须是他自己做的(见 domain/providers/defaults.get_row)。
     """
-    if capability not in DEFAULTABLE_CAPABILITIES:
+    if capability not in DEFAULT_SLOTS:
         raise HTTPException(status_code=404, detail=tr("routeErr_unknownCapability"))
+    wanted = model_capability_of(capability)
     model = None
     model_id = body.model.strip()
     if body.provider_profile_id and model_id:
@@ -59,20 +62,21 @@ def set_provider_default(
             if model is not None
             else provider_models.evidenced_capabilities(profile.vendor, model_id)
         )
-        if capability not in capabilities:
-            raise HTTPException(status_code=422, detail=tr("routeErr_modelLacksCapability", capability=capability))
+        if wanted not in capabilities:
+            raise HTTPException(status_code=422, detail=tr("routeErr_modelLacksCapability", capability=wanted))
         if model is None:
             # 设默认时顺手把这一行加上 —— 用户知道模型名但还没加过它是个正常流程,
             # 逼他先去列表里加一遍纯属多一步。
             model = provider_models.upsert(db, profile, model_id, source="manual")
     # 指向模型行(旧的两列由 set_default 同步写,生成侧还在读)。
-    set_default(db, capability, model, owner_user_id=user.id)
+    set_default(db, capability, model, owner_user_id=user.id, thinking_level=body.thinking_level)
     db.commit()
     return ProviderDefaultOut(
         capability=capability,
         provider_profile_id=model.provider_profile_id if model is not None else None,
         model=model.model_id if model is not None else "",
         is_mine=True,
+        thinking_level=body.thinking_level,
     )
 
 

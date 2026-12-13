@@ -6,7 +6,6 @@ import {
   listProviderDefaults,
   listProviderProfiles,
   setProviderDefault,
-  type CapabilityModel,
   type ProviderDefault,
   type ProviderProfile,
 } from "@/api/client";
@@ -14,30 +13,9 @@ import { providerKeys, generationKeys } from "@/api/queryKeys";
 import { useI18n } from "@/app/preferences";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { SettingsBlock, SettingsGroup, SettingsRow } from "@/components/settings/settings-layout";
-import { formedGroups, generationPickerEntry } from "@/lib/entryNames";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { gotoSettings } from "@/lib/deepLink";
-import { PROVIDER_FIX_ATTR, providerProblem, providerRowId, type ProviderProblem } from "./providerProblem";
+import { BrokenChoiceNotice, focusConnectionRow, modelChoiceOptions, modelChoiceValue, NO_MODEL, parseModelChoice } from "./defaultModelChoice";
 
-const PROBLEM_TEXT: Record<ProviderProblem, "providerDefaultBroken_disabled" | "providerDefaultBroken_unauthorized" | "providerDefaultBroken_expired" | "providerDefaultBroken_noKey" | "providerDefaultBroken_cloudSignedOut"> = {
-  disabled: "providerDefaultBroken_disabled",
-  unauthorized: "providerDefaultBroken_unauthorized",
-  expired: "providerDefaultBroken_expired",
-  noKey: "providerDefaultBroken_noKey",
-  cloudSignedOut: "providerDefaultBroken_cloudSignedOut",
-};
-
-/** 「去处理」:滚到那条连接、把焦点交给它那颗修它的按钮(授权 / 填密钥);停用的交给那一行本身。 */
-function goFixConnection(profileId: string) {
-  const row = document.getElementById(providerRowId(profileId));
-  if (!row) return;
-  row.scrollIntoView({ behavior: "smooth", block: "center" });
-  (row.querySelector<HTMLElement>(`[${PROVIDER_FIX_ATTR}]`) ?? row).focus({ preventScroll: true });
-}
-
-
-const NONE = "__none__";
 /** 这一页**默认展示**哪几个能力分区 —— 不是"系统里有哪些能力"(那份由后端预设给),
  *  也不是"哪些能力能设默认模型"(后端 DEFAULTABLE_CAPABILITIES)。三者名字曾经长得一模一样,
  *  照着错的那份抄过一次(模型设置弹窗漏了 embedding)。 */
@@ -79,11 +57,7 @@ function DefaultRow({
     staleTime: 30_000,
   });
   const options = candidates.data ?? [];
-  const formed = formedGroups(options);
-  // 值必须同时含连接与模型:同一个模型 id 可能出现在两条连接下(同一端点配了两把 key)。
-  const valueOf = (item: CapabilityModel) => `${item.provider_profile_id}::${item.model}`;
-  const currentValue = providerId && model ? `${providerId}::${model}` : NONE;
-  const problem = connection && currentValue !== NONE ? providerProblem(connection) : null;
+  const currentValue = modelChoiceValue(providerId, model);
 
   const save = useMutation({
     mutationFn: (patch: { provider_profile_id: string | null; model: string }) =>
@@ -111,53 +85,23 @@ function DefaultRow({
         key={currentValue}
         value={currentValue}
         disabled={options.length === 0}
-        onChange={(value) => {
-          if (value === NONE) {
-            save.mutate({ provider_profile_id: null, model: "" });
-            return;
-          }
-          const [nextProvider, ...rest] = value.split("::");
-          save.mutate({ provider_profile_id: nextProvider, model: rest.join("::") });
-        }}
+        onChange={(value) => save.mutate(parseModelChoice(value))}
         options={[
           {
-            value: NONE,
+            value: NO_MODEL,
             /*
-             * **不要用一条横线。** 这一格永远有值(没配就是 NONE),所以 placeholder 从来轮不上,
+             * **不要用一条横线。** 这一格永远有值(没配就是 NO_MODEL),所以 placeholder 从来轮不上,
              * 用户看到的就是那条 `—` —— 它既没说"这里还没配",也没说"选它会怎样",读起来像是
              * 这一行坏了。没有可用模型时更要说清:那不是"未设置",是"还没有东西可选"。
              */
             label: options.length === 0 ? t("providerDefaultsEmpty") : t("providerDefaultsUnset"),
             description: options.length === 0 ? undefined : t("providerDefaultsUnsetHint"),
           },
-          //: 两层名字(ADR 0045):主名是这个模型自己的,第二行说它来自哪条连接;有表单的工作流的几个入口挨着、
-          //: 各自一行(第二行写「完整工作流」/「来自 X」)。和 AI Studio、画板同一种样子;记得住原始 model id 的人仍然搜得到。
-          ...options.map((item) => ({
-            value: valueOf(item),
-            ...generationPickerEntry(
-              { model: item.model, model_label: item.display_name || item.model, profile_name: item.provider_name, group: item.group },
-              formed,
-              t,
-            ),
-          })),
+          ...modelChoiceOptions(options, t),
         ]}
         className="w-full min-w-0"
       />
-      {/* 默认模型所在的连接现在用不了(未授权、没填密钥、停用):此前这一行毫无提示,AI Studio、智能体用默认模型时才报错,
-          回到设置页也看不出默认模型就是坏的那条(体检 UM-23)。 */}
-      {problem && connection && (
-        <p data-default-broken={problem} className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-ui-xs text-destructive">
-          <span>{t(PROBLEM_TEXT[problem]).replace("{name}", connection.name)}</span>
-          <Button
-            variant="outline"
-            size="xs"
-            //: 「Mosael Cloud」没登录:修它是去账户页登录,不是滚到连接那一行。
-            onClick={() => (problem === "cloudSignedOut" ? gotoSettings("account") : goFixConnection(connection.id))}
-          >
-            {t("providerDefaultFix")}
-          </Button>
-        </p>
-      )}
+      {currentValue !== NO_MODEL && <BrokenChoiceNotice connection={connection} fixConnection={focusConnectionRow} />}
       </div>
     </SettingsRow>
   );

@@ -260,6 +260,16 @@ export const otherUi = {
   permModeBypassConfirmBody:
     "In this conversation the agent will stop asking for your consent to anything \u2014 including publishing under your account, calling external services, and running code on this machine. Those consequences are not inside Mosael and cannot be undone. Every action is still recorded.",
   permModeBypassConfirmCta: "I understand, turn it on",
+  agentSubagentTitle: "Sub-agents",
+  agentSubagentDesc: "Which model, and how much thinking, the agent's sub-agents use when it hands off an investigation (going through dozens of assets, reading a batch of documents). Delegated work is mostly repetitive lookups, so a cheaper, faster model saves a lot; the agent cannot switch it when delegating. What sub-agents spend is billed separately.",
+  agentSubagentGroup: "Model and thinking",
+  agentSubagentModel: "Model",
+  agentSubagentModelDesc: "Only chat models are listed. If the one you want is missing, add it to a connection on the AI chat page first.",
+  agentSubagentFollow: "Same as the conversation",
+  agentSubagentFollowHint: "Delegated investigations use the model this conversation is using",
+  agentSubagentThinking: "Thinking",
+  agentSubagentThinkingDesc: "With a specific model, only the levels it can send are listed. Following the conversation lists all four; a level the model cannot send falls back to the nearest one it can.",
+  agentSubagentBroken: "The connection “{name}” behind the chosen model can’t be used right now — until it is fixed, sub-agents follow the conversation’s model.",
   agentAppsTitle: "External apps",
   agentAppsDesc:
     "Let Claude Code, Codex or your own scripts use the agent in this workspace. Each app gets its own key: it only reaches this workspace, only does what you ticked, and can be revoked any time.",

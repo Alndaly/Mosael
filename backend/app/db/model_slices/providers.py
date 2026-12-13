@@ -284,4 +284,8 @@ class ProviderDefault(Base):
     provider_model_id: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("provider_models.id", ondelete="SET NULL"), nullable=True
     )
+    #: 用这一格的模型时思考到哪一档(`off` / `low` / `medium` / `high`,留空 = 关)。**只有子智能体那格读它**
+    #: (ADR 0126 决定 1):对话的思考档跟着会话走(输入框旁那一格),生成类模型不思考。
+    #: 和模型分开存:子智能体可以不指定模型(跟随对话)而照样要思考。
+    thinking_level: Mapped[str | None] = mapped_column(String(10), nullable=True, default=None)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now, onupdate=now, nullable=False)

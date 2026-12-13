@@ -20,7 +20,8 @@ import { Agent, type AgentMessage, type AgentTool } from "@earendil-works/pi-age
 import type { Api, Model } from "@earendil-works/pi-ai";
 
 import { invokedTool } from "./capabilityCalls.js";
-import { log } from "./protocol.js";
+import { log, type ThinkingLevel } from "./protocol.js";
+import { spentIn } from "./usage.js";
 
 /** 子智能体最多跑多少轮工具循环。跑不完就带着已有的发现回来 —— 无声地转下去更糟。 */
 const MAX_STEPS = 24;
@@ -96,6 +97,8 @@ export async function runSubagent(input: {
   tools: AgentTool[];
   model: Model<Api>;
   streamFn: any;
+  /** 人在设置里给子智能体定的思考档(ADR 0126 决定 1);模型发不出这一档时 pi 就近取。 */
+  thinkingLevel: ThinkingLevel;
   signal?: AbortSignal;
   onToolEvent?: (event: SubagentToolEvent) => void;
   /**
@@ -103,14 +106,14 @@ export async function runSubagent(input: {
    * 此前子智能体没有它:一次 list_jobs 回了 893 KB,它在最多 24 步的循环里每一步都整段重发(窗口小的模型直接 400,大窗口的照单付钱)。
    */
   fitContext?: (messages: AgentMessage[]) => AgentMessage[];
-}): Promise<{ report: string; steps: number; trace: SubagentTraceItem[]; error?: string }> {
+}): Promise<SubagentOutcome> {
   const agent = new Agent({
     initialState: {
       systemPrompt: SUBAGENT_PROMPT,
       model: input.model,
       tools: input.tools,
       messages: [],
-      thinkingLevel: "off",
+      thinkingLevel: input.thinkingLevel,
     },
     streamFn: input.streamFn,
     // 步数上限:子智能体没人盯着,转不出来时要能自己停下并交代进展。
@@ -161,7 +164,9 @@ export async function runSubagent(input: {
   //
   // 这个参数**一直都在**:类型里声明了,pi.ts 也老老实实传了 —— 只是函数体里从来没有读过它。
   // 四层俱全、最后一环没接上,而 TypeScript 不会说什么,因为它是可选的。
-  if (input.signal?.aborted) return { report: "", steps, trace, error: "父轮已中止" };
+  if (input.signal?.aborted) return { report: "", steps, trace, usage: {}, error: "父轮已中止" };
+  // 花掉的照实报,成败都一样:失败前那几次调用是真的(账记在它实际用的那个模型上,见后端 host._bill_subagents)。
+  const spent = () => spentIn((agent.state?.messages ?? []) as AgentMessage[]);
   const stop = () => agent.abort();
   input.signal?.addEventListener("abort", stop, { once: true });
   try {
@@ -169,7 +174,7 @@ export async function runSubagent(input: {
   } catch (err) {
     const message = String(err);
     log("subagent failed:", message);
-    return { report: "", steps, trace, error: message };
+    return { report: "", steps, trace, usage: spent(), error: message };
   } finally {
     input.signal?.removeEventListener("abort", stop);
   }
@@ -180,11 +185,18 @@ export async function runSubagent(input: {
     .reverse()
     .map((message) => ((message as { role?: string }).role === "assistant" ? assistantText(message) : ""))
     .find((text) => text.length > 0) ?? "";
-  if (!report) return { report: "", steps, trace, error: "子智能体没有产出结论" };
-  return { report, steps, trace };
+  if (!report) return { report: "", steps, trace, usage: spent(), error: "子智能体没有产出结论" };
+  return { report, steps, trace, usage: spent() };
 }
 
-export type SubagentOutcome = { report: string; steps: number; trace: SubagentTraceItem[]; error?: string };
+export type SubagentOutcome = {
+  report: string;
+  steps: number;
+  trace: SubagentTraceItem[];
+  /** 这个子智能体花掉的(供应商报的真实用量;一次都没调成就是空的)。 */
+  usage: Record<string, number>;
+  error?: string;
+};
 
 type BackgroundRun = {
   id: string;

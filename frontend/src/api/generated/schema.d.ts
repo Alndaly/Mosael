@@ -6547,7 +6547,9 @@ export interface paths {
         get?: never;
         /**
          * Set Provider Default
-         * @description 设**我自己**在这项能力下的默认模型。**只有这一档。**
+         * @description 设**我自己**在这一格下的默认模型(和思考档)。**只有这一档。**
+         *
+         *     格子是一种能力,或者一种用途(子智能体,用对话模型 —— 见 domain/providers/defaults.DEFAULT_ROLES)。
          *
          *     不要求部署管理员:「我默认用哪个模型」是个人偏好,和钥匙一样(见 db.models.ProviderDefault)。
          *     曾经有过 `for_deployment` —— 写那一行 `owner_user_id=""` 当作"还没设过的人的起点" ——
@@ -19220,8 +19222,13 @@ export interface components {
              * @default false
              */
             is_mine: boolean;
+            /** Thinking Level */
+            thinking_level?: ("off" | "low" | "medium" | "high") | null;
         };
-        /** ProviderDefaultUpdate */
+        /**
+         * ProviderDefaultUpdate
+         * @description 整格覆盖:模型(两样都空 = 清除)和思考档一起写。
+         */
         ProviderDefaultUpdate: {
             /** Provider Profile Id */
             provider_profile_id?: string | null;
@@ -19230,6 +19237,8 @@ export interface components {
              * @default
              */
             model: string;
+            /** Thinking Level */
+            thinking_level?: ("off" | "low" | "medium" | "high") | null;
         };
         /**
          * ProviderHealthOut

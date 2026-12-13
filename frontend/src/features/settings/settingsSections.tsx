@@ -1,6 +1,7 @@
 import React from "react";
 import {
   AudioLines,
+  Bot,
   Brain,
   Cloud,
   Link2,
@@ -40,6 +41,7 @@ import { CapabilityProvidersSection } from "@/features/settings/CapabilityProvid
 import { ProviderProfilesSection } from "@/features/settings/ProviderProfilesSection";
 import { SidebarShortcutsSection } from "@/features/settings/SidebarShortcutsSection";
 import { StockSourcesSection } from "@/features/settings/StockSourcesSection";
+import { SubagentModelSection } from "@/features/settings/SubagentModelSection";
 import { TeamSection } from "@/features/settings/TeamSection";
 import { VoiceLibrarySection } from "@/features/settings/VoiceLibrarySection";
 
@@ -276,6 +278,17 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
         icon: <Sparkles size={14} />,
         render: ({ workspace }) => <AgentSkillsSection workspace={workspace} />,
       },
+      // 子智能体(ADR 0126 决定 1):派活时用哪个模型、思考到哪一档 —— 回答的是「智能体怎么做事」,
+      // 所以在这一组,不在「AI 对话」供应商页(那页只管连接与默认模型;这一格只是和默认模型存在同一张表里)。
+      withPageHeader(
+        {
+          id: "agent-subagents",
+          label: "agentSubagentTitle",
+          icon: <Bot size={14} />,
+          render: () => <SubagentModelSection />,
+        },
+        "agentSubagentDesc",
+      ),
       {
         id: "agent-autopilot",
         label: "autopilotTitle",
@@ -292,17 +305,19 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
         },
         "agentAppsDesc",
       ),
-    ],
-  },
-  {
-    title: "studioSettingsSystem",
-    sections: [
+      // **飞书机器人归智能体,不归「连接与系统」。** 它唯一做的事是让人在飞书里和这里的智能体对话、在飞书里批确认卡,
+      // 和「外部应用」同一个问题(智能体从哪儿被叫到、谁能替你点同意);「连接与系统」剩下的都是这台机器 / 这个宿主的事。
       {
         id: "feishu",
         label: "feishuTitle",
         icon: <MessageSquare size={14} />,
         render: ({ workspace }) => <FeishuSection workspace={workspace} />,
       },
+    ],
+  },
+  {
+    title: "studioSettingsSystem",
+    sections: [
       // **自己一页,不挂在某一种模型下面。** 宿主的几项能力(素材外链、文档解析……)各用哪一家,回答的是
       // 「这件事交给哪一家做」—— 按后端的能力表列,多一项能力这里不用改(ADR 0031 §5)。
       // **页头只能是声明层这一组。** 下面的每一组名字都是**后端给的能力名**(今天=「降噪」),而

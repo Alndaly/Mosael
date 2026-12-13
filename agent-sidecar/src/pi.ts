@@ -21,7 +21,8 @@ import {
 
 import { invokedTool } from "./capabilityCalls.js";
 import { BackendCredentialStore } from "./credentials.js";
-import type { RunTurnRequest } from "./protocol.js";
+import type { RunTurnRequest, ThinkingLevel } from "./protocol.js";
+import { collectUsage, mergeUsage } from "./usage.js";
 import { dsmlStream } from "./dsml.js";
 import { keepWhatWasSaid } from "./stopped.js";
 import { dropToolImages, keepRecentToolImages } from "./toolImages.js";
@@ -54,14 +55,47 @@ import {
 
 const PROVIDER_ID = "mosael";
 
+/** 子智能体跑在哪个模型上、思考到哪一档(ADR 0126 决定 1)。 */
+interface SubagentRuntime {
+  model: Model<Api>;
+  streamFn: unknown;
+  thinkingLevel: ThinkingLevel;
+}
+
+/**
+ * 解析子智能体的模型:人在设置里选了另一个模型就照它建,没选就跟随这一轮的模型。
+ *
+ * **路由键另起一个**(`<会话>:subagent`):子智能体的前缀(它自己的系统提示 + 只读工具)和主对话不同,
+ * 混用一个键只会让两边在同一台机器上互相挤掉缓存。
+ */
+async function resolveSubagentRuntime(
+  input: PiTurnInput,
+  main: { models: Models; model: Model<Api> },
+): Promise<SubagentRuntime> {
+  const thinkingLevel = input.subagent?.thinkingLevel ?? "off";
+  const key = input.promptCacheKey ? `${input.promptCacheKey}:subagent` : undefined;
+  const provider = input.subagent?.provider;
+  const modelId = input.subagent?.model;
+  if (!provider || !modelId) {
+    return { model: main.model, streamFn: streamFnFor(main.models, promptCacheOf(input.provider, key)), thinkingLevel };
+  }
+  const { models, model } = await resolveModels(provider, modelId, input.apiBase, input.token);
+  if (!model) throw new Error(`设置里给子智能体选的模型 ${modelId} 在它的连接上建不起来`);
+  return { model, streamFn: streamFnFor(models, promptCacheOf(provider, key)), thinkingLevel };
+}
+
 /** 主智能体手里的 run_subagent。子智能体只拿只读工具(理由见 subagent.ts),
- *  它的每一步都当作父工具卡的进度上报 —— 否则界面上是一段几十秒的静默。 */
+ *  它的每一步都当作父工具卡的进度上报 —— 否则界面上是一段几十秒的静默。
+ *
+ *  `runtime` 第一次派发时才解析(另一个模型要建一次连接;一轮里多半一个都不派),之后复用同一份。
+ *  解析失败是**这次派发的结果**,不是这一轮的失败:主智能体读到原因,自己接着干。
+ *  `onSpent` 收每个子智能体花掉的 —— 一轮收尾时作为 `subagentUsage` 交给后端另记一条账。 */
 function buildSubagentTools(
   allTools: AgentTool[],
-  model: Model<Api>,
-  streamFn: unknown,
+  runtime: () => Promise<SubagentRuntime>,
   handlers: PiTurnHandlers,
   manager: SubagentManager,
+  onSpent: (usage: Record<string, number>) => void,
 ): AgentTool[] {
   const spec = subagentToolSpec();
   const waitSpec = waitSubagentsToolSpec();
@@ -81,23 +115,32 @@ function buildSubagentTools(
       const task = (args.task ?? "").trim();
       if (!task) throw new Error("task 不能为空");
       const prompt = args.expected_output ? `${task}\n\n【期望的输出形式】${args.expected_output}` : task;
-      const running = runSubagent({
-        task: prompt,
-        tools: readOnlyTools(allTools),
-        model,
-        streamFn,
-        signal,
-        // 每一步实时外发,挂在**这次 run_subagent 调用**名下 —— 界面据此把子步
-        // 归到发起它的那张卡,而不是一段几十秒的静默。
-        onToolEvent: (event: SubagentToolEvent) => handlers.onSubtool?.({ parentCallId, ...event }),
-        // 和主智能体同一道闸:超大的工具结果按窗口裁,留不出回答就不发(见 guardRunawayTurn)。
-        fitContext: (messages) =>
-          guardRunawayTurn(
-            messages,
-            Number(model?.contextWindow) || FALLBACK_CONTEXT_WINDOW,
-            Number(model?.maxTokens) || FALLBACK_MAX_TOKENS,
-          ),
-      });
+      const running = runtime()
+        .then(({ model, streamFn, thinkingLevel }) =>
+          runSubagent({
+            task: prompt,
+            tools: readOnlyTools(allTools),
+            model,
+            streamFn,
+            thinkingLevel,
+            signal,
+            // 每一步实时外发,挂在**这次 run_subagent 调用**名下 —— 界面据此把子步
+            // 归到发起它的那张卡,而不是一段几十秒的静默。
+            onToolEvent: (event: SubagentToolEvent) => handlers.onSubtool?.({ parentCallId, ...event }),
+            // 和主智能体同一道闸:超大的工具结果按窗口裁,留不出回答就不发(见 guardRunawayTurn)。
+            fitContext: (messages) =>
+              guardRunawayTurn(
+                messages,
+                Number(model?.contextWindow) || FALLBACK_CONTEXT_WINDOW,
+                Number(model?.maxTokens) || FALLBACK_MAX_TOKENS,
+              ),
+          }),
+        )
+        .catch((err): SubagentOutcome => ({ report: "", steps: 0, trace: [], usage: {}, error: String(err) }))
+        .then((outcome) => {
+          onSpent(outcome.usage);
+          return outcome;
+        });
       if (args.wait === true) {
         // 阻塞路径:等到报告直接返回 —— 模型明说"这一个不等到没法继续"。
         const result = await running;
@@ -748,6 +791,8 @@ export interface PiTurnInput {
   thinkingLevel?: "off" | "low" | "medium" | "high";
   /** 提示缓存的会话路由键(这段对话的 id,见 protocol.RunTurnRequest)。 */
   promptCacheKey?: string;
+  /** 子智能体的模型与思考档(见 protocol.SubagentFrame)。不传 = 跟随这一轮的模型、不思考。 */
+  subagent?: RunTurnRequest["subagent"];
   /**
    * 用户按过「停止」吗(index.ts 收到 abort 帧时记下)。
    *
@@ -776,6 +821,8 @@ export interface PiTurnResult {
   context?: { tokens: number; window: number };
   /** 本轮**开始前**是否发生了压缩;没发生为 null。 */
   compaction?: CompactionResult["info"];
+  /** 这一轮全部子智能体花掉的加总;没派过、或一个都没调成为 undefined。 */
+  subagentUsage?: Record<string, number>;
 }
 
 export interface PiTurnHandlers {
@@ -864,7 +911,6 @@ export async function runPiTurn(input: PiTurnInput, handlers: PiTurnHandlers): P
   const prior = Array.isArray(input.sessionState) ? (input.sessionState as AgentMessage[]) : [];
   const images = model?.input?.includes("image") ? (input.images ?? []) : [];
   let contextFull = false;
-  // 子智能体也用这一个 streamFn:同一段对话的路由键，落到同一台机器上。
   const streamFn = streamFnFor(models, promptCacheOf(input.provider, input.promptCacheKey));
   // 轮前按 token 水位压缩(超过窗口 80% 触发,或调用方显式要求)。
   const { messages: priorMessages, info: compaction, usage: compactionUsage } = await prepareContext(
@@ -873,10 +919,23 @@ export async function runPiTurn(input: PiTurnInput, handlers: PiTurnHandlers): P
     streamFn,
     Boolean(input.forceCompact),
   );
-  // 子智能体挂在这里而不是 buildAllTools 里:它要用的 model/streamFn 到这一步才解析出来,
+  // 子智能体挂在这里而不是 buildAllTools 里:跟随对话时它要用的 models 到这一步才解析出来,
   // 而它跑在同一个进程里(见 subagent.ts —— 另起进程就得把供应商解析整套再传一遍)。
   const subagents = new SubagentManager();
-  const tools = [...input.tools, ...buildSubagentTools(input.tools, model as Model<Api>, streamFn, handlers, subagents)];
+  let subagentRuntime: Promise<SubagentRuntime> | undefined;
+  let subagentSpend: Record<string, number> = {};
+  const tools = [
+    ...input.tools,
+    ...buildSubagentTools(
+      input.tools,
+      () => (subagentRuntime ??= resolveSubagentRuntime(input, { models, model: model as Model<Api> })),
+      handlers,
+      subagents,
+      (usage) => {
+        subagentSpend = mergeUsage(subagentSpend, usage);
+      },
+    ),
+  ];
   const agent = new Agent({
     initialState: {
       systemPrompt:
@@ -1011,52 +1070,7 @@ export async function runPiTurn(input: PiTurnInput, handlers: PiTurnHandlers): P
       window: Number(model?.contextWindow) || 0,
     },
     compaction,
+    subagentUsage: Object.keys(subagentSpend).length > 0 ? subagentSpend : undefined,
   };
 }
 
-/**
- * 把本轮真实的 token 用量汇总出来。
- *
- * 以前这里只回 `{ requests: 1 }`,一个 token 数都没有 —— 于是后端的 `_turn_metering` 走兜底分支,
- * **按字符数估算**并打上 `token_estimate: true`。也就是说用量图表与费用统计一直是估算值,
- * 而 pi 本来就在每条助手消息上带着供应商回报的真实数字。
- *
- * 一轮可能有多条助手消息(工具调用会触发后续 LLM 调用),所以要累加而不是取最后一条。
- * 字段名对齐后端 `_turn_metering` 认的那组(input_tokens / output_tokens / total_tokens),
- * 认到了就不会再估算。cacheRead/cacheWrite 另记:它们计价不同,压平进 input 会让费用偏高。
- */
-function collectUsage(messages: readonly unknown[], startIndex = 0): Record<string, number> {
-  let input = 0, output = 0, cacheRead = 0, cacheWrite = 0, reasoning = 0, requests = 0;
-  for (const message of messages.slice(startIndex)) {
-    const usage = (message as { role?: string; usage?: Record<string, number> }).usage;
-    if (!usage || (message as { role?: string }).role !== "assistant") continue;
-    requests += 1;
-    input += usage.input ?? 0;
-    output += usage.output ?? 0;
-    cacheRead += usage.cacheRead ?? 0;
-    cacheWrite += usage.cacheWrite ?? 0;
-    reasoning += usage.reasoning ?? 0;
-  }
-  // 一条都没读到就别硬报 0:那会让后端以为拿到了真实用量而跳过估算,结果是费用恒为 0
-  // —— 比估算更糟。宁可退回估算。
-  if (requests === 0) return { requests: 1 };
-  const out: Record<string, number> = {
-    requests,
-    input_tokens: input,
-    output_tokens: output,
-    total_tokens: input + output,
-  };
-  if (cacheRead) out.cache_read_tokens = cacheRead;
-  if (cacheWrite) out.cache_write_tokens = cacheWrite;
-  if (reasoning) out.reasoning_tokens = reasoning;
-  return out;
-}
-
-/** 摘要与正式回答都是真实调用；逐字段相加，不能把历史消息的 usage 再扫一遍。 */
-function mergeUsage(...records: readonly Record<string, number>[]): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const record of records) {
-    for (const [key, value] of Object.entries(record)) out[key] = (out[key] ?? 0) + value;
-  }
-  return out;
-}

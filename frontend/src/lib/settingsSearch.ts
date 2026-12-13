@@ -35,6 +35,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   { id: "agent-voice", label: "agentVoiceTitle", keywords: ["agentVoiceSpeakEarly", "agentVoiceEngine", "agentVoiceVoice", "agentVoiceDictationEngine"] },
   { id: "agent-memory", label: "agentMemoryTitle", keywords: [] },
   { id: "agent-skills", label: "agentSkillsTitle", keywords: [] },
+  { id: "agent-subagents", label: "agentSubagentTitle", keywords: ["agentSubagentModel", "agentSubagentThinking"] },
   { id: "agent-autopilot", label: "autopilotTitle", keywords: [] },
   { id: "agent-apps", label: "agentAppsTitle", keywords: [] },
   { id: "feishu", label: "feishuTitle", keywords: [] },

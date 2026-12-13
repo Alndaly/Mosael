@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Hint } from "@/components/ui/tooltip";
 import { Truncate } from "@/components/ui/truncate";
 import { useEffectiveChatModel } from "@/features/agent/effectiveModel";
+import { offeredThinkingLevels, thinkingLevelLabel } from "@/features/agent/thinkingLevels";
 import { useSessionSettings } from "@/features/agent/currentAgentSession";
 import type { AgentPlace } from "@/features/agent/places";
 
@@ -113,24 +114,10 @@ export function ThinkingLevelPicker({ workspaceId, place, session }: { workspace
    * 自己决定 —— 所以这一档叫「模型默认」。这和当初那个 bug 不是一回事:那时的错在于嘴上说
    * 「关闭」而实际什么都没发生;现在说的就是实际发生的事。
    */
-  const offered = levels.includes("off") ? levels : ["off", ...levels];
+  const offered = offeredThinkingLevels(levels);
   //: 草稿上没选过时按新会话的默认值(建表默认 off)显示。
   const value = settings.thinking_level && offered.includes(settings.thinking_level) ? settings.thinking_level : "off";
-  // 只有开/关两档时,「低」这个名字没有意义 —— 它不是三档里的低,它就是"开"。
-  // 判据看**这个清单**有几档:k3 补上「模型默认」之后是三档,那时「低」就是低。
-  const binary = offered.length === 2;
-  const label = (level: string) =>
-    level === "off"
-      ? levels.includes("off")
-        ? t("agentThinkingOff")
-        : t("agentThinkingModelDefault")
-      : binary && level === "low"
-        ? t("agentThinkingOn")
-        : level === "low"
-          ? t("agentThinkingLow")
-          : level === "medium"
-            ? t("agentThinkingMedium")
-            : t("agentThinkingHigh");
+  const label = (level: string) => thinkingLevelLabel(level, levels, t);
   return (
     // key 随 value 重挂,规避 Radix 对初始受控值不刷新触发器文本的问题(与分析方式同一处理)。
     // 外层必须是块级且占满:Radix 的 Root 不产生 DOM,直接把它当 grid 子项时,

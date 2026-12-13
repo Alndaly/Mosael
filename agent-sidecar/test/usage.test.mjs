@@ -8,19 +8,29 @@
  *      比估算更糟;
  *   3. cacheRead/cacheWrite 不能压平进 input:它们计价不同,压平会让费用偏高。
  *
+ * 子智能体的账(ADR 0126 决定 1)用 `spentIn`:没读到就是空的 —— 子智能体没花钱就不该多出一条「估算」的账。
+ *
  * 跑法:node agent-sidecar/test/usage.test.mjs
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
-// 从打包产物里取实现,和真正跑的是同一份代码(源码是 TS,这里不引 ts 运行时)。
-const here = path.dirname(fileURLToPath(import.meta.url));
-const bundle = readFileSync(path.join(here, "..", "dist", "sidecar.cjs"), "utf-8");
-const match = bundle.match(/function collectUsage\(messages, startIndex[^)]*\) \{[\s\S]*?\n\}/);
-assert.ok(match, "打包产物里找不到 collectUsage —— 是不是被改名或内联了?");
-const collectUsage = new Function(`${match[0]}; return collectUsage;`)();
+import { build } from "esbuild";
+
+// 打包 src/usage.ts 再导入:和 sidecar 跑的是同一份源码(此前从 dist 里用正则抠函数体,函数一拆就抠不到了)。
+const outdir = path.join(import.meta.dirname, "..", "dist");
+mkdirSync(outdir, { recursive: true });
+const outfile = path.join(outdir, "usage.test-build.mjs");
+await build({
+  entryPoints: [path.join(import.meta.dirname, "..", "src", "usage.ts")],
+  outfile,
+  format: "esm",
+  bundle: true,
+  platform: "node",
+});
+const { collectUsage, mergeUsage, spentIn } = await import(pathToFileURL(outfile).href);
 
 const assistant = (usage) => ({ role: "assistant", usage });
 
@@ -73,4 +83,14 @@ const assistant = (usage) => ({ role: "assistant", usage });
   assert.equal(out.requests, 1);
 }
 
-console.log("PASS  collectUsage 5 组断言全过");
+// 6) 子智能体那份:没读到用量就是空的,不退回估算;几个子智能体逐字段相加
+{
+  assert.deepEqual(spentIn([{ role: "user" }, { role: "assistant" }]), {}, "没花钱的子智能体不该多出一条估算的账");
+  const total = mergeUsage(
+    spentIn([assistant({ input: 100, output: 10, cacheRead: 50 })]),
+    spentIn([assistant({ input: 7, output: 3 })]),
+  );
+  assert.deepEqual(total, { requests: 2, input_tokens: 107, output_tokens: 13, total_tokens: 120, cache_read_tokens: 50 });
+}
+
+console.log("PASS  collectUsage / spentIn 6 组断言全过");

@@ -15,7 +15,7 @@ from app.db.models import User
 from app.domain.plugins.groups import readable_group
 from app.domain.providers import models as provider_models
 from app.domain.providers import thinking
-from app.domain.providers.defaults import DEFAULTABLE_CAPABILITIES, get_row
+from app.domain.providers.defaults import DEFAULT_SLOTS, DEFAULTABLE_CAPABILITIES, get_row
 
 Surface = Literal["all", "agent", "direct", "gateway", "automation"]
 
@@ -28,9 +28,10 @@ class UnknownCapability(LocalizedError):
 
 
 def defaults_of(db: Session, user: User) -> list[dict[str, Any]]:
-    """**我**在每种能力下的默认连接 + 模型,每种能力一行。我没设过的就是空 —— 没有部署兜底那一档。"""
+    """**我**在每一格下的默认连接 + 模型,每格一行(能力格加上子智能体那样的用途格,见 `DEFAULT_SLOTS`)。
+    我没设过的就是空 —— 没有部署兜底那一档。"""
     out: list[dict[str, Any]] = []
-    for capability in DEFAULTABLE_CAPABILITIES:
+    for capability in DEFAULT_SLOTS:
         row = get_row(db, capability, user.id)
         # 默认只存一处(指向模型行),连接与模型名从那一行推导出来。
         model = provider_models.model_row(db, row.provider_model_id if row else None)
@@ -41,6 +42,7 @@ def defaults_of(db: Session, user: User) -> list[dict[str, Any]]:
                 "model": model.model_id if model else "",
                 # 恒真:能拿到行就说明是我自己设的(get_row 只查我这一条)。它表达的是「这一格我设过没有」。
                 "is_mine": row is not None,
+                "thinking_level": row.thinking_level if row else None,
             }
         )
     return out

@@ -19668,7 +19668,7 @@
           "settings"
         ],
         "summary": "Set Provider Default",
-        "description": "设**我自己**在这项能力下的默认模型。**只有这一档。**\n\n不要求部署管理员:「我默认用哪个模型」是个人偏好,和钥匙一样(见 db.models.ProviderDefault)。\n曾经有过 `for_deployment` —— 写那一行 `owner_user_id=\"\"` 当作\"还没设过的人的起点\" ——\n删掉了:替人做的选择必须是他自己做的(见 domain/providers/defaults.get_row)。",
+        "description": "设**我自己**在这一格下的默认模型(和思考档)。**只有这一档。**\n\n格子是一种能力,或者一种用途(子智能体,用对话模型 —— 见 domain/providers/defaults.DEFAULT_ROLES)。\n\n不要求部署管理员:「我默认用哪个模型」是个人偏好,和钥匙一样(见 db.models.ProviderDefault)。\n曾经有过 `for_deployment` —— 写那一行 `owner_user_id=\"\"` 当作\"还没设过的人的起点\" ——\n删掉了:替人做的选择必须是他自己做的(见 domain/providers/defaults.get_row)。",
         "operationId": "set_provider_default_api_settings_provider_defaults__capability__put",
         "parameters": [
           {
@@ -49154,6 +49154,23 @@
             "type": "boolean",
             "title": "Is Mine",
             "default": false
+          },
+          "thinking_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking Level"
           }
         },
         "type": "object",
@@ -49180,10 +49197,28 @@
             "maxLength": 160,
             "title": "Model",
             "default": ""
+          },
+          "thinking_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking Level"
           }
         },
         "type": "object",
-        "title": "ProviderDefaultUpdate"
+        "title": "ProviderDefaultUpdate",
+        "description": "整格覆盖:模型(两样都空 = 清除)和思考档一起写。"
       },
       "ProviderHealthOut": {
         "properties": {
