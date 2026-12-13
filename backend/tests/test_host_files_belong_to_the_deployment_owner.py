@@ -47,6 +47,8 @@ ENTRY_POINTS = {
     ("app/agent_tools/host.py", "host_list_dir"),
     ("app/agent_tools/host.py", "host_read_file"),
     ("app/agent_tools/host.py", "host_write_file"),
+    ("app/agent_tools/host.py", "host_grep"),
+    ("app/agent_tools/host.py", "host_edit_file"),
 }
 
 

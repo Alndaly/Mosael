@@ -4,7 +4,7 @@ import { Scissors, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { agentKeys } from "@/api/queryKeys";
-import { draftSkillFromSession, removeSessionAllowance } from "@/api/client";
+import { draftSkillFromSession, removeSessionAllowance, revokeCommandAllowance } from "@/api/client";
 import { errorText } from "@/api/errorMessage";
 import type { components } from "@/api/generated/schema";
 import { useI18n } from "@/app/preferences";
@@ -80,6 +80,14 @@ export function SessionSettingsMenu({
     },
     onError: (error) => toast.error(errorText(error)),
   });
+  //: 命令前缀授权(ADR 0125 决定 6)和「始终允许」同理:一直生效到撤掉或会话结束,所以同样摆出来、一条条能撤。
+  const revokeCommand = useMutation({
+    mutationFn: (allowanceId: string) => revokeCommandAllowance(String(session?.id), allowanceId),
+    onSuccess: () => {
+      if (session) void qc.invalidateQueries({ queryKey: agentKeys.session(session.id) });
+    },
+    onError: (error) => toast.error(errorText(error)),
+  });
 
   return (
     <>
@@ -133,6 +141,36 @@ export function SessionSettingsMenu({
                   </IconButton>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+        {session && (session.command_allowances?.length ?? 0) > 0 && (
+          <div className="grid gap-1.5 border-t border-border pt-2.5" data-command-allowances="">
+            <span className="text-ui-xs font-medium text-muted-foreground">{t("permCommandAllowancesTitle")}</span>
+            <p className="m-0 text-ui-2xs leading-snug text-muted-foreground">{t("permCommandAllowancesHint")}</p>
+            <div className="grid max-h-32 gap-1 overflow-y-auto">
+              {(session.command_allowances ?? []).map((entry) => {
+                const command = entry.prefix.join(" ");
+                return (
+                  <div key={entry.id} className="flex min-w-0 items-center gap-1.5">
+                    <div className="grid min-w-0 flex-1">
+                      <Truncate className="font-mono text-ui-xs">{command}</Truncate>
+                      <Truncate className="text-ui-2xs text-muted-foreground">{entry.root}</Truncate>
+                    </div>
+                    <IconButton
+                      variant="ghost"
+                      size="icon-xs"
+                      className="-my-1 shrink-0"
+                      label={t("permCommandAllowancesRemove").replace("{command}", command)}
+                      loading={revokeCommand.isPending}
+                      disabled={revokeCommand.isPending}
+                      onClick={() => revokeCommand.mutate(entry.id)}
+                    >
+                      <X size={12} />
+                    </IconButton>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

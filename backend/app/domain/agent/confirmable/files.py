@@ -1,17 +1,22 @@
-"""本机文件删除:撤不回来,必须过确认卡。
+"""本机文件删除与本机命令:撤不回来,必须过确认卡。
 
 文件工具本身按信任目录放行;删除是唯一一个即使路径在信任目录内也要人点头的动作。
+
+命令(`host_run_command`)每张都开卡;卡上多一个开关「本会话允许 `<前缀>` 在 `<信任目录>` 里运行」(ADR 0125 决定 6)。
+前缀和信任目录在开卡时就算好、写进 payload(`_prefix`、`_root`、`_cwd`),批的人看见的就是将要记下的;开关缺省关、
+开卡时一律拨回关 —— 只有批的人能打开它。人亲手批了一张开着它的卡,批准那一下记一条(domain/agent/command_allowances);
+之后同一对话里被它覆盖的卡由 `grant` 放行(autopilot.decide)。
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from pathlib import Path
-
-from app.domain import host_command, host_files
+from app.domain import host_command, host_command_prefixes, host_files
+from app.domain.agent import command_allowances
 from app.domain.agent.confirmable.registry import CardRequest, ConfirmableTool, Summary, confirmable_tool
 from app.domain.agent.errors import ConfirmationError
 
@@ -68,7 +73,7 @@ def _command_cwd(db: Session, payload: dict[str, Any], actor: str | None) -> Pat
 
 
 def _validate_command(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:
-    _command_cwd(db, payload, actor)
+    cwd = _command_cwd(db, payload, actor)
     try:
         payload["args"] = host_command.validate(
             str(payload.get("command") or ""),
@@ -77,6 +82,24 @@ def _validate_command(db: Session, workspace_id: str, payload: dict[str, Any], a
         )
     except host_command.HostCommandError as exc:
         raise ConfirmationError(exc.key, **exc.params) from exc
+    argv = [str(payload.get("command") or ""), *payload["args"]]
+    payload["_cwd"] = str(cwd)
+    payload["_root"] = _trusted_root(db, cwd, actor)
+    prefix = host_command_prefixes.proposed_prefix(argv)
+    if prefix is not None:  # 给不出前缀的命令(`ls`、`git -C …`)卡上就没有这个开关
+        payload["_prefix"] = prefix
+    payload[command_allowances.CHOICE] = False
+
+
+def _trusted_root(db: Session, cwd: Path, actor: str | None) -> str:
+    """工作目录落在哪个信任目录里(嵌套的取最深那个 —— 授权圈得越小越好)。"""
+    inside = [Path(folder) for folder in host_files.trusted_folders(db, actor=actor)
+              if cwd == Path(folder) or cwd.is_relative_to(Path(folder))]
+    return str(max(inside, key=lambda folder: len(folder.parts))) if inside else ""
+
+
+def _command_grant(db: Session, confirmation: Any, user_id: str) -> dict[str, Any] | None:
+    return command_allowances.covering(db, confirmation, user_id)
 
 
 def _summarize_command(db: Session, payload: dict[str, Any]) -> Summary:
@@ -89,6 +112,8 @@ def _summarize_command(db: Session, payload: dict[str, Any]) -> Summary:
 def _execute_command(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
     payload = confirmation.payload or {}
     cwd = _command_cwd(db, payload, actor)
+    # 批准这一下就是授权本身:先记下前缀(命令跑失败也算数 —— 人批的是「这一类命令」,不是这一次的结果)。
+    command_allowances.record_from_card(db, confirmation)
     try:
         return host_command.run(
             str(payload.get("command") or ""),
@@ -101,7 +126,10 @@ def _execute_command(db: Session, confirmation: Any, actor: str | None) -> dict[
 
 
 class HostRunCommandRequest(CardRequest):
-    """`host_run_command` 这张卡收的参数(和工具那侧拼的一致,见 tests/test_card_requests)。"""
+    """`host_run_command` 这张卡收的参数(和工具那侧拼的一致,见 tests/test_card_requests)。
+
+    `allow_prefix` **不在这里**:开卡的人(模型)不能替人勾它,它只经批准时的 `choices` 进 payload。
+    """
 
     command: str
     args: Any = None
@@ -118,6 +146,8 @@ confirmable_tool(ConfirmableTool(
     validate=_validate_command,
     summarize=_summarize_command,
     execute=_execute_command,
+    grant=_command_grant,
+    choices=(command_allowances.CHOICE,),
 ))
 
 

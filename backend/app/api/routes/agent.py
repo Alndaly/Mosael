@@ -15,6 +15,7 @@ from app.api.responses import event_stream, file_response
 from app.core.i18n import tr
 from app.domain.agent import (
     autopilot,
+    command_allowances,
     host,
     replay as agent_replay,
     stream as agent_stream,
@@ -283,6 +284,18 @@ def remove_agent_session_allowance(
     with autopilot.ALLOWANCE_LOCK:
         autopilot.remove_session_allowance(db, user, session, tool)
         db.commit()
+    db.refresh(session)
+    return _out(db, user, session)
+
+
+@router.delete("/agent/sessions/{session_id}/command-allowances/{allowance_id}", response_model=AgentSessionOut)
+def revoke_agent_session_command_allowance(
+    session_id: str, allowance_id: str, db: DbSession, user: CurrentUser
+) -> AgentSession:
+    """撤掉一条命令前缀授权(ADR 0125 决定 6)。各条是独立的行,不需要锁。"""
+    session = writable_session(db, user, session_id)
+    command_allowances.revoke(db, session, allowance_id)
+    db.commit()
     db.refresh(session)
     return _out(db, user, session)
 

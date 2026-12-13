@@ -9068,6 +9068,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/sessions/{session_id}/command-allowances/{allowance_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Agent Session Command Allowance
+         * @description 撤掉一条命令前缀授权(ADR 0125 决定 6)。各条是独立的行,不需要锁。
+         */
+        delete: operations["revoke_agent_session_command_allowance_api_agent_sessions__session_id__command_allowances__allowance_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/sessions/{session_id}/replay/{replay_id}/{which}": {
         parameters: {
             query?: never;
@@ -11777,6 +11797,11 @@ export interface components {
              * @default []
              */
             auto_allow_tools: components["schemas"]["SessionAllowance"][];
+            /**
+             * Command Allowances
+             * @default []
+             */
+            command_allowances: components["schemas"]["CommandAllowanceOut"][];
             /** Provider Profile Id */
             provider_profile_id?: string | null;
             /** Model */
@@ -13972,6 +13997,20 @@ export interface components {
              * @default false
              */
             has_password: boolean;
+        };
+        /**
+         * CommandAllowanceOut
+         * @description 「本会话允许 `<前缀>` 在 `<信任目录>` 里运行」的一条(ADR 0125 决定 6,见 domain/agent/command_allowances)。
+         */
+        CommandAllowanceOut: {
+            /** Id */
+            id: string;
+            /** Tool */
+            tool: string;
+            /** Prefix */
+            prefix: string[];
+            /** Root */
+            root: string;
         };
         /** CommentAnchorUpdate */
         CommentAnchorUpdate: {
@@ -41954,6 +41993,38 @@ export interface operations {
             path: {
                 session_id: string;
                 tool: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_agent_session_command_allowance_api_agent_sessions__session_id__command_allowances__allowance_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                allowance_id: string;
             };
             cookie?: never;
         };

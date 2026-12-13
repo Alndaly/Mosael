@@ -17,6 +17,7 @@ import { PermissionBadge, permissionTone, type PermissionTone } from "@/features
 import { SKILL_CARD_PREVIEWS } from "@/features/agent/skills/SkillCardPreviews";
 import { CanvasEditPreview } from "@/features/agent/CanvasEditPreview";
 import { ComputerActPreview } from "@/features/agent/ComputerActPreview";
+import { HostCommandPreview } from "@/features/agent/HostCommandPreview";
 import { cn } from "@/lib/utils";
 import { FailureCard } from "@/components/failure/FailureCard";
 
@@ -154,6 +155,8 @@ const TOOL_PREVIEWS: Partial<Record<string, (payload: Record<string, unknown>, i
   comfy_canvas_edit: (payload) => <CanvasEditPreview payload={payload} />,
   //: Computer Use:每一步已经写在那一句里,这里只放「做完之前允许继续操作这个应用」(ADR 0123 P2)
   computer_act: (payload) => <ComputerActPreview payload={payload} />,
+  //: 本机命令:命令和目录已在那一句里,这里只放「本会话允许这个前缀在这个信任目录里运行」(ADR 0125 决定 6)
+  host_run_command: (payload) => <HostCommandPreview payload={payload} />,
   ...SKILL_CARD_PREVIEWS,
 };
 

@@ -98,6 +98,11 @@ export const addSessionAllowance = (sessionId: string, body: components["schemas
 /** 移除一条「本会话始终允许」:同样由后端按库里那份合并,避免用过期列表覆盖别的卡刚加的条目。 */
 export const removeSessionAllowance = (sessionId: string, tool: string) =>
   api<AgentSession>(`/api/agent/sessions/${sessionId}/allowances/${encodeURIComponent(tool)}`, { method: "DELETE" });
+/** 撤掉一条命令前缀授权(ADR 0125 决定 6)。它只能在 `host_run_command` 的卡上勾出来,这里只撤。 */
+export const revokeCommandAllowance = (sessionId: string, allowanceId: string) =>
+  api<AgentSession>(`/api/agent/sessions/${sessionId}/command-allowances/${encodeURIComponent(allowanceId)}`, {
+    method: "DELETE",
+  });
 
 export const listAgentMessages = (sessionId: string) =>
   api<AgentMessage[]>(`/api/agent/sessions/${sessionId}/messages`);

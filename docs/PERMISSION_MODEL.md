@@ -42,13 +42,14 @@
 | 运行的授权(`domain/authority`) | 跑的人过得了闸,**且**被执行的每一版图(含子流程那一版)有一个担保人(作者或认可过它的人)也过得了 | 工作流节点调上面两道闸时,`actor=` 传 `workflows.authority.current_authority(db)`,不是 `current_actor`。见 §3.8 |
 | `host_files.ensure_readable` | 是部署管理员,或路径(realpath 之后)落在管理员共享给成员的本机文件夹里 | **读一个用户给出的本机路径**的那一刻:工作流 `browser_upload` 的 `file_path`、智能体浏览器 upload 动作、按本机路径导入素材。放行得到 `HostFile`,`browser.upload_file` 只收它。`actor` 必填,None 被拒 |
 | `host_files.ensure_whole_machine` | 是部署管理员 | 在这台电脑上**不隔离地跑代码**:`run_host_code`、`blender_execute` 确认卡(批准的人) |
+| 命令前缀授权(`domain/agent/command_allowances`) | 同一对话、同一个批的人、命令以记下的前缀开头、工作目录在记下的信任目录里(此刻仍信任) | `host_run_command` 卡上「本会话允许 `<前缀>` 在 `<信任目录>` 里运行」(ADR 0125 决定 6):`external` 档里唯一能「本会话允许」的口子,只由人在 Mosael 里亲手批出来;规则见 `docs/AGENT_PERMISSION_MODES.md` §4.12 |
 
 工作区只使用 `owner > admin > editor > viewer` 四级角色。`ensure_workspace_perm`
 保留操作名是为了让调用点可读,而不是恢复可逐位覆盖的权限矩阵。
 
 ### 2.1 智能体工具:免卡的写工具凭什么被授权
 
-智能体的 185 个内置工具分三种后果:`reads`(82)、`confirms`(65)、`writes`(38)。前两种在
+智能体的 164 个内置工具分三种后果:`reads`(73)、`confirms`(52)、`writes`(39)(2026-12-13 数)。前两种在
 上一张表里都有位置 —— `confirms` 就是「确认卡」那一行,`reads` 没有后果。`writes` 是**免卡的写**:
 浏览器动作(每次点击弹卡等于让浏览器自动化不可用)、宿主文件、笔记/记忆/计划、素材与项目。
 它免卡是有意的,但「免卡」不等于「没人同意过」:入口卡同意过一整段浏览器会话,宿主文件被用户
@@ -65,7 +66,7 @@
 | `gate:` | 含义 |
 | --- | --- |
 | `gate:caller-scope` | 只写调用者自己工作区 / 这段对话里的数据(可撤回) |
-| `gate:trusted-paths` | 宿主文件只能读写用户配置过的可信目录(`host_files.ensure_trusted_path`) |
+| `gate:trusted-paths` | 宿主文件只能读写用户配置过的可信目录(`host_files.ensure_trusted_path`):写文件、挪文件、局部改(`host_edit_file`)、导入素材 |
 | `gate:workspace-notice` | 通知只发给这个工作区的成员 |
 | `gate:opened-session` | 动作发生在用户已经打开过的那段会话里(浏览器池 / Blender / ComfyUI 画布) |
 

@@ -113,6 +113,11 @@ class AgentSession(Base):
     messages: Mapped[list["AgentMessage"]] = relationship(
         back_populates="session", cascade="all, delete-orphan", order_by="AgentMessage.created_at"
     )
+    #: 命令前缀授权(ADR 0125 决定 6,见本文件末尾的 CommandAllowance)。会话列表也要带上它,所以一次批量取(selectin),
+    #: 不按会话逐个查。
+    command_allowances: Mapped[list["CommandAllowance"]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True, lazy="selectin", order_by="CommandAllowance.granted_at",
+    )
 
 
 class AgentMessage(Base):
@@ -285,3 +290,34 @@ class ToolConfirmation(Base):
     hold_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now, nullable=False)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class CommandAllowance(Base):
+    """命令前缀授权(ADR 0125 决定 6,修订 ADR 0106):一行 = 「本会话允许 `<前缀>` 在 `<信任目录>` 里运行」。
+
+    由人在一张 `host_run_command` 卡上勾选、批准时记下(见 domain/agent/command_allowances)。它是 `external` 档里**唯一**
+    能「本会话允许」的口子，三条同时满足才放行一张后来的卡:命令 + 参数以这个前缀开头、工作目录在这个信任目录下、
+    仍在这次对话里 —— 外加「是批它的那个人在跑」(和模式、始终允许同一条规矩)。
+
+    单独一张表而不是 `agent_sessions` 上的一列 JSON:两张卡几乎同时批时，各自插一行就不会互相盖掉(JSON 列要读出整份、
+    加一条、写回去);撤销一条就是删一行。对话删了，它跟着没。
+    """
+
+    __tablename__ = "agent_command_allowances"
+    __table_args__ = (Index("idx_agent_command_allowances_session", "session_id"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    session_id: Mapped[str] = mapped_column(ForeignKey("agent_sessions.id", ondelete="CASCADE"), nullable=False)
+    #: 这一条放行哪个工具的卡。今天只有 `host_run_command`;写在行上，读的人不必去猜。
+    tool: Mapped[str] = mapped_column(String(64), nullable=False)
+    #: 命令名和它后面至少一段参数，例如 `["pnpm", "test"]`(规则见 domain/host_command_prefixes)。
+    prefix: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    #: 信任目录的真实路径。工作目录必须在它下面;放行那一刻还要它仍是这个人的信任目录。
+    root: Mapped[str] = mapped_column(String(4096), nullable=False)
+    #: 谁批的。别人在同一个对话里跑同一条命令，不沾这一条的光。
+    granted_by: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    #: 在哪张卡上勾的(留痕;卡被清理了就空着)。
+    confirmation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("tool_confirmations.id", ondelete="SET NULL"), nullable=True,
+    )
+    granted_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)

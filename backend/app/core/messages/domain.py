@@ -739,6 +739,72 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "这台电脑上找不到命令 {command}",
         "en": "The command {command} isn't available on this computer.",
     },
+    # 按内容搜(domain/host_grep,ADR 0125 决定 6)。
+    "hostGrepErr_emptyPattern": {
+        "zh": "搜索模式不能为空",
+        "en": "The search pattern can't be empty.",
+    },
+    "hostGrepErr_badPattern": {
+        "zh": "搜索模式不是合法的正则:{detail}",
+        "en": "The search pattern isn't a valid regular expression: {detail}",
+    },
+    "hostGrepErr_contextRange": {
+        "zh": "上下文行数必须在 0–{max} 之间",
+        "en": "Context lines must be between 0 and {max}.",
+    },
+    "hostGrepErr_timeout": {
+        "zh": "搜索超过 {seconds} 秒没有结束,请缩小目录或加上 glob",
+        "en": "The search didn't finish within {seconds} seconds. Narrow the folder or add a glob.",
+    },
+    "hostGrepErr_missing": {
+        "zh": "这个路径不存在",
+        "en": "That path doesn't exist.",
+    },
+    # 局部改(domain/host_edits):任何一条都表示「一个字都没有写」。
+    "hostEditErr_noEdits": {
+        "zh": "没有给出要改的内容(edits 至少一段)",
+        "en": "No edits were given (edits needs at least one entry).",
+    },
+    "hostEditErr_tooMany": {
+        "zh": "一次最多改 {max} 段",
+        "en": "At most {max} edits per call.",
+    },
+    "hostEditErr_shape": {
+        "zh": "第 {index} 段要写成 {{\"old\": \"…\", \"new\": \"…\"}},两个都是字符串",
+        "en": "Edit {index} must be {{\"old\": \"…\", \"new\": \"…\"}} with both as strings.",
+    },
+    "hostEditErr_emptyOld": {
+        "zh": "第 {index} 段的 old 是空的;要在文件末尾加内容,把最后几行写进 old 再在 new 里接上",
+        "en": "Edit {index} has an empty old. To append, put the last lines in old and extend them in new.",
+    },
+    "hostEditErr_noop": {
+        "zh": "第 {index} 段的 old 和 new 一样,什么都不会改",
+        "en": "Edit {index} has the same old and new, so it changes nothing.",
+    },
+    "hostEditErr_notFound": {
+        "zh": "第 {index} 段的 old 在文件里找不到(前面几段改完之后);没有写入任何内容,请重读文件再改",
+        "en": "Edit {index}: old wasn't found (after the earlier edits). Nothing was written; re-read the file and retry.",
+    },
+    "hostEditErr_ambiguous": {
+        "zh": "第 {index} 段的 old 在文件里出现了 {count} 次;没有写入任何内容,请多带几行上下文让它只出现一次",
+        "en": "Edit {index}: old occurs {count} times. Nothing was written; include more surrounding lines so it is unique.",
+    },
+    "hostEditErr_tooLarge": {
+        "zh": "文件超过 {limit} MiB,不能局部改",
+        "en": "The file is larger than {limit} MiB and can't be edited.",
+    },
+    "hostEditErr_binary": {
+        "zh": "这是二进制文件,不能按文字改",
+        "en": "This is a binary file and can't be edited as text.",
+    },
+    "hostEditErr_notUtf8": {
+        "zh": "文件不是 UTF-8 编码的文字,不能局部改",
+        "en": "The file isn't UTF-8 text and can't be edited.",
+    },
+    "hostEditErr_resultTooLarge": {
+        "zh": "改完的文件会超过 {limit} KiB,没有写入",
+        "en": "The edited file would exceed {limit} KiB, so nothing was written.",
+    },
     "hostErr_notTrusted": {
         "zh": "这个路径不在信任目录里。请让管理员把文件夹加到共享目录,或改用信任目录里的文件",
         "en": "That path isn't in a trusted folder. Ask an admin to share the folder, or use a file inside a trusted folder.",

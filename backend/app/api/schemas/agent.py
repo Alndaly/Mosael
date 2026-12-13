@@ -186,6 +186,15 @@ class SessionAllowance(ApiModel):
     permission: str = Field(min_length=1, max_length=40)
 
 
+class CommandAllowanceOut(OrmModel):
+    """「本会话允许 `<前缀>` 在 `<信任目录>` 里运行」的一条(ADR 0125 决定 6,见 domain/agent/command_allowances)。"""
+
+    id: str
+    tool: str
+    prefix: list[str]
+    root: str
+
+
 class AgentSessionUpdate(ApiModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     provider_profile_id: str | None = None
@@ -224,6 +233,8 @@ class AgentSessionOut(OrmModel):
     permission_mode: str = "manual"
     mode_set_by: str | None = None
     auto_allow_tools: list[SessionAllowance] = []
+    #: 命令前缀授权。只能在卡上勾出来、在这里一条条撤 —— 没有「整份替换」的入口(PATCH 不收它)。
+    command_allowances: list[CommandAllowanceOut] = []
     provider_profile_id: str | None = None
     model: str | None = None
     analysis_video_mode: str = "auto"

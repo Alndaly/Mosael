@@ -13,7 +13,7 @@
 
 <!-- BEGIN generated: tools -->
 
-共 **162** 个工具,其中 **52** 个走确认卡、**1** 个停下来等用户作答。
+共 **164** 个工具,其中 **52** 个走确认卡、**1** 个停下来等用户作答。
 
 | 工具 | 门控 | 说明 |
 | --- | --- | --- |
@@ -108,6 +108,8 @@
 | `get_workflow_run` | 直接执行 | Read-only: how far one workflow run has got — status, progress, finished and remaining top-level steps, |
 | `grab_video_frame` | 确认卡 | Confirmation required: save one frame of an EXISTING video asset as a NEW image asset. |
 | `host_delete_file` | 确认卡 | Confirmation required: permanently delete one file inside a trusted folder. |
+| `host_edit_file` | 直接执行 | Edit an existing UTF-8 file inside a trusted folder by exact replacements: [{"old", "new"}, ...]. |
+| `host_grep` | 直接执行 | Read-only: search file CONTENTS under one trusted folder (or in one file) with a regular expression. |
 | `host_import_asset` | 直接执行 | Import one local media file from a trusted folder into the Mosael asset library. |
 | `host_list_dir` | 直接执行 | Read-only: list one local folder inside a trusted folder. |
 | `host_move_file` | 直接执行 | Move or rename one file/directory between trusted folders. |

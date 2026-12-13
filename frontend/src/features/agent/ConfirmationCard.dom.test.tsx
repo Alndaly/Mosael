@@ -239,3 +239,41 @@ describe("Computer Use 的卡(ADR 0123)", () => {
     expect(container.querySelector('[data-slot="computer-card-keep-app"]')).toBeNull();
   });
 });
+
+describe("本机命令的卡(ADR 0125 决定 6)", () => {
+  const command = (payload: Record<string, unknown>, choices: Record<string, boolean> = { allow_prefix: false }) =>
+    card({
+      tool: "host_run_command",
+      headline: "在本机运行命令「pnpm test --filter web」(工作目录:/Users/me/Documents/Mosael/app)",
+      warning: "",
+      choices,
+      payload: {
+        command: "pnpm",
+        args: ["test", "--filter", "web"],
+        cwd: "/Users/me/Documents/Mosael/app",
+        _cwd: "/Users/me/Documents/Mosael/app",
+        _root: "/Users/me/Documents/Mosael",
+        allow_prefix: false,
+        ...payload,
+      },
+    });
+
+  it("写出要放开的前缀和信任目录,开关缺省关", () => {
+    const { container } = renderCard(command({ _prefix: ["pnpm", "test"] }));
+    const allow = container.querySelector('[data-slot="host-command-allow-prefix"]')!;
+    expect(allow.textContent).toBe("hostCommandAllowPrefix");
+    expect(allow.querySelector('[role="checkbox"]')!.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("勾上之后卡持有的值跟着变(批准时一起带走)", () => {
+    const { container } = renderCard(command({ _prefix: ["pnpm", "test"] }));
+    const box = container.querySelector('[data-slot="host-command-allow-prefix"] [role="checkbox"]')!;
+    fireEvent.click(box);
+    expect(box.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("后端给不出前缀的命令,卡上没有这个开关", () => {
+    const { container } = renderCard(command({}));
+    expect(container.querySelector('[data-slot="host-command-allow-prefix"]')).toBeNull();
+  });
+});

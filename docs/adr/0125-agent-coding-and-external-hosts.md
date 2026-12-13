@@ -224,6 +224,41 @@ hooks 与自定义命令、可写挂载的编码沙箱、大结果落盘回查�
 2. **「被停」落在消息上。** 被停的一轮,助手消息的 `payload.stopped = true`(`domain/agent/host.py`)—— 此前只能从正文去猜,退出码分不出「做完」和「被停」。
 3. **多了 `--session`、`--no-input`。** 接着一段对话说是常事(和 `mosael_agent` 的 `session_id` 对应);脚本里跑、明知没人答的,用 `--no-input` 直接不问。
 
+## 已交付 · 第 6 步(决定 6 的前半:两个编码工具、前缀授权、提示词与技能)
+
+- **`host_grep`**(`agent_tools/host.py` → `domain/host_grep.py`):`effect="reads"`、`audience="in_app"`,路径先过
+  `host_files.ensure_trusted_path` 再看存不存在。有 `rg` 用 ripgrep(`--json --sort path --no-follow`,在目标目录里**相对着**搜,
+  这样带 `/` 的 glob 才按相对路径比),没有就走纯 Python;两条引擎跳过同一批东西(隐藏文件、`node_modules`、二进制、符号链接、
+  8 MiB 以上),交出**逐条相等**的结果,截断时留下的也是同一批 —— 测试拿同一棵树逐条比。rg 另外认 `.gitignore`。
+  它是真正的只读,所以子智能体也拿得到。
+- **`host_edit_file`**(→ `domain/host_edits.py`):`writes / external / gate:trusted-paths / in_app`,和 `host_write_file` 同一行声明。
+  几段 `{old, new}` 依次作用,每段 `old` 在那一刻恰好一处;零处、多处、空 `old`、`old == new`、非 UTF-8、二进制都整次不写,
+  话里点名第几段。写盘是同目录临时文件 + `os.replace`,权限位照原文件。
+- **对外清单不变**:两个工具都是 `in_app`,`backend/tests/external_tools.json` 没有 diff。
+- **命令前缀授权**(修订 ADR 0106):
+  - 规则在 `domain/host_command_prefixes.py`(纯函数):提议的前缀 = 命令名 + 第一段参数;第一段是选项就不提议;
+    `python` / `python3` / `node` / `npx` 整行精确匹配;`pnpm exec|dlx`、`npm exec|x` 要连跑的程序一起写上;放行前再判一次规则,
+    规则收紧之后老记录自动失效。
+  - 卡(`confirmable/files.py`):开卡时把 `_cwd`(真实路径)、`_root`(工作目录所在、最深的那个信任目录)、`_prefix` 写进 payload;
+    `choices=("allow_prefix",)`,开卡时一律拨回 `False`,卡的请求模型**不收**这个键 —— 模型替人勾不上。
+  - 记录:表 `agent_command_allowances`(`model_slices/agent.py` 的 `CommandAllowance`;新表由 `create_all` 建,不改已有表,所以没有迁移),
+    一行 `{tool: "host_run_command", prefix, root, granted_by, confirmation_id}`。只在人亲手批(`decision_mode == "manual"`)一张开着
+    开关的卡时,由执行体在跑命令之前记下(`command_allowances.record_from_card`);外部应用代批、自动放行都不记。
+  - 放行:工具的 `grant` → `command_allowances.covering`,`autopilot.decide()` 没有改一行。三条都满足才放:前缀覆盖、`_cwd` 在 `root` 下
+    且 `root` 此刻仍是这个人的信任目录、同一对话 —— 外加 `granted_by` 是正在跑的这个人。留痕 `decision_mode = grant`,
+    `decision_detail` 里有 `allowance` / `prefix` / `root`。
+  - 看得见、撤得掉:`AgentSessionOut.command_allowances`(一次批量取,不按会话逐个查);`DELETE /api/agent/sessions/{id}/command-allowances/{allowance_id}`。
+  - 前端:确认卡上 `HostCommandPreview` 画开关(后端没给 `_prefix` 就不画);会话设置里「已放开的命令」一条两行(前缀、信任目录),
+    每条一个 ×。时间线上 `grant` 的说法从「按你这一轮的授权放行」改成「按你在之前那张卡上给的授权放行」—— 它现在也覆盖整段对话的授权。
+- **提示词**:「不要执行 shell 命令;本机文件只在信任目录内操作;只用 mosael 工具与对话」换成一行「在信任目录里写代码:先读后改,
+  局部改优先(host_edit_file),命令走前缀授权,改完跑测试;先 use_skill("coding")」。模板 4980 → 4993 字(棘轮 5000):
+  为腾地方删了两处重复的半句(记忆那条的「后者不该占着每一轮」、`fetch_url` 后面的「随时可用」)。
+- **内置技能 `coding`**(`builtin_skills/coding/SKILL.md`):工具表、先读后改、局部改的规矩(`old` 唯一、报错怎么办)、
+  结构化命令与白名单、前缀授权怎么用(同一类命令保持同一个写法)、改完跑测试、收尾怎么说。
+
+**和上面原文不同的一处:前缀授权记在自己的表里,不记在卡上。** 已有的 `grant`(Computer Use,ADR 0123 P2)把授权留在被批过的那张卡上、
+「这一轮结束就失效」;前缀授权活过整段对话,得**看得见、能一条条撤**,而且两张卡同时批不能互相盖掉 —— 一行一条最直接。
+
 ## 推进顺序
 
 | 序 | 内容 | 依赖 |
@@ -233,7 +268,7 @@ hooks 与自定义命令、可写挂载的编码沙箱、大结果落盘回查�
 | 3 | 决定 2:`audience` + 对外清单 + 快照 ✅ | 无 |
 | 4 | 决定 3 + 4:MCP 服务端与宿主代批 ✅ | 2、3 |
 | 5 | 决定 5:命令行 ✅ | 4 |
-| 6 | 决定 6:两个编码工具、前缀授权、提示词与技能 | 无 |
+| 6 | 决定 6:两个编码工具、前缀授权、提示词与技能 ✅ | 无 |
 | 7 | 决定 6:`plan` 档、后台命令 | 6 |
 
 ## Consequences

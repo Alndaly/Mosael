@@ -10,7 +10,8 @@ from typing import Any
 from app.agent_tools.registry import confirmation_reply, default_workspace_id, open_card, REQUESTED_BY, tool, use_case
 from app.api.schemas import AssetOut
 from app.core.config import settings
-from app.domain import host_files
+from app.domain import host_edits, host_files
+from app.domain import host_grep as grep_engine
 from app.domain.assets import use_cases as assets_use_cases
 
 # ---------- 本机文件:只在信任目录内自动操作 ----------
@@ -144,6 +145,47 @@ def host_search_files(path: str, pattern: str = "", max_results: int = 100) -> d
             except OSError:
                 continue
         return {"path": str(root.path), "entries": entries, "truncated": truncated}
+
+    return use_case(run)
+
+
+@tool(effect="reads", audience="in_app")
+def host_grep(path: str, pattern: str, glob: str = "", context: int = 0, max_results: int = 100) -> dict[str, Any]:
+    """Read-only: search file CONTENTS under one trusted folder (or in one file) with a regular expression.
+
+    Returns matching lines with `line` numbers and `context` lines before/after (0–5), at most
+    500 matches. `glob` narrows the files: "*.py" matches names at any depth, "src/**/*.ts"
+    matches relative paths. Uses ripgrep when installed (honours .gitignore), otherwise a
+    built-in search; both skip hidden files, binaries and symlinks. Stick to the common regex
+    subset (literals, classes, \\b, \\d, .*, groups, |). Use it to find where to edit before
+    host_read_file / host_edit_file.
+    """
+
+    def run(db, user) -> dict[str, Any]:
+        # 先判信任再看存不存在:信任目录外的路径不该从「有 / 没有」的区别里探出什么(和 host_files 同一条)。
+        root = host_files.ensure_trusted_path(db, path, actor=user.id)
+        if not root.path.exists():
+            raise grep_engine.HostGrepError("hostGrepErr_missing")
+        return grep_engine.search(root.path, pattern, glob=glob, context=context, max_results=max_results)
+
+    return use_case(run)
+
+
+@tool(effect="writes", permission="external", authorized_by=("gate:trusted-paths",), audience="in_app")
+def host_edit_file(path: str, edits: list[dict[str, str]]) -> dict[str, Any]:
+    """Edit an existing UTF-8 file inside a trusted folder by exact replacements: [{"old", "new"}, ...].
+
+    Edits apply in order, each to the text left by the previous one. Every `old` must occur
+    EXACTLY ONCE at that point — include enough surrounding lines to make it unique. If any edit
+    finds zero or several matches, nothing is written and the error says which edit; re-read the
+    file and retry. Prefer this to rewriting the whole file with host_write_file.
+    """
+
+    parsed = host_edits.parse_edits(edits)
+
+    def run(db, user) -> dict[str, Any]:
+        target = host_files.ensure_trusted_path(db, path, actor=user.id, must_exist=True)
+        return host_edits.edit_file(target.path, parsed)
 
     return use_case(run)
 

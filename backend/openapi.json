@@ -26623,6 +26623,58 @@
         }
       }
     },
+    "/api/agent/sessions/{session_id}/command-allowances/{allowance_id}": {
+      "delete": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Revoke Agent Session Command Allowance",
+        "description": "撤掉一条命令前缀授权(ADR 0125 决定 6)。各条是独立的行,不需要锁。",
+        "operationId": "revoke_agent_session_command_allowance_api_agent_sessions__session_id__command_allowances__allowance_id__delete",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "allowance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Allowance Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSessionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agent/sessions/{session_id}/replay/{replay_id}/{which}": {
       "get": {
         "tags": [
@@ -33727,6 +33779,14 @@
             "title": "Auto Allow Tools",
             "default": []
           },
+          "command_allowances": {
+            "items": {
+              "$ref": "#/components/schemas/CommandAllowanceOut"
+            },
+            "type": "array",
+            "title": "Command Allowances",
+            "default": []
+          },
           "provider_profile_id": {
             "anyOf": [
               {
@@ -38421,6 +38481,38 @@
         ],
         "title": "CloudSessionOut",
         "description": "「现在登的是谁」 —— 登录标识(邮箱或 E.164 手机号)。设备令牌**不在**这里。"
+      },
+      "CommandAllowanceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "tool": {
+            "type": "string",
+            "title": "Tool"
+          },
+          "prefix": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Prefix"
+          },
+          "root": {
+            "type": "string",
+            "title": "Root"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tool",
+          "prefix",
+          "root"
+        ],
+        "title": "CommandAllowanceOut",
+        "description": "「本会话允许 `<前缀>` 在 `<信任目录>` 里运行」的一条(ADR 0125 决定 6,见 domain/agent/command_allowances)。"
       },
       "CommentAnchorUpdate": {
         "properties": {

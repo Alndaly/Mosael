@@ -121,6 +121,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "没有需要确认的工具叫「{tool}」,不能加进本会话始终允许",
         "en": "There is no confirmation tool called “{tool}” to always allow.",
     },
+    "agentErr_commandAllowanceMissing": {
+        "zh": "这次对话里没有这条命令授权(可能已经撤掉了)",
+        "en": "This conversation has no such command allowance (it may already be revoked).",
+    },
     "agentErr_sessionAllowTooMany": {
         "zh": "「本会话始终允许」最多记 {max} 条；请先移除一条再添加。",
         "en": "\"Always allow this session\" holds at most {max} tools; remove one before adding another.",

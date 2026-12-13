@@ -1,0 +1,57 @@
+---
+name: coding
+description: "在信任目录里读代码、改代码、跑命令的做法:先 host_grep / host_read_file 读懂,再用 host_edit_file 做局部改,命令走 host_run_command(卡上可以按前缀「本会话允许」),改完跑测试。用户让你写代码、修 bug、改脚本或项目里的文件时,先读它。"
+metadata:
+  mosael-title: "在信任目录里写代码"
+---
+
+# 在信任目录里写代码
+
+只在**信任目录**里动手(`host_trusted_dirs` 列出它们)。目录外的路径工具会拒;不要拿 `run_host_code` 绕过去 ——
+它是整台机器的操作,每次都要单独确认,也不是写代码的工具。
+
+## 工具
+
+| 工具 | 做什么 | 要不要确认 |
+| --- | --- | --- |
+| `host_list_dir` / `host_search_files` | 看目录、按文件名找 | 不要 |
+| `host_grep` | 按内容搜(正则),带行号和前后几行 | 不要 |
+| `host_read_file` | 读文本,一次最多 20000 字,`next_offset` 接着读 | 不要 |
+| `host_edit_file` | 几段精确替换,全成或一个字都不写 | 不要 |
+| `host_write_file` | 新建文件;覆盖要 `overwrite=true` | 不要 |
+| `host_run_command` | 跑一条白名单里的开发命令(不经 shell) | 确认卡 |
+
+## 先读后改
+
+1. 先弄清项目长什么样:`host_list_dir` 看根目录,读 README、`package.json` / `pyproject.toml` 这类说明怎么构建、怎么测试的文件。
+2. 用 `host_grep` 找到要改的地方和**所有**调用它的地方,再用 `host_read_file` 读那一段的上下文。
+   没读过的文件不要改;改之前读的那份就是 `old` 的来源。
+3. 动手前用一两句话告诉用户你打算改哪几处、为什么。改动大、方向不确定时先问。
+
+## 局部改优先
+
+- 改已有文件用 `host_edit_file`,不要用 `host_write_file` 整个重写 —— 整写会悄悄丢掉你没读到的部分。
+- 每段 `old` 必须在文件里**恰好出现一次**:多带两三行上下文,直到它唯一。几段按顺序依次生效,后一段看到的是前一段改完的文字。
+- 报「找不到」:文件和你的印象不一样了 —— 重读那一段再改,不要猜。报「出现了 N 次」:加上下文。
+- 保持原文件的缩进、换行和风格;不顺手改与任务无关的代码。
+- 新文件才用 `host_write_file`。
+
+## 命令走前缀授权
+
+- `host_run_command` 收结构化参数:`command` 是程序名,`args` 是参数列表,`cwd` 是信任目录里的工作目录。
+  没有 shell:不能用管道、重定向、`&&`、通配符展开 —— 一次一条命令。
+- 白名单:git、python / python3、node、pnpm、npm、npx、ffmpeg、ffprobe、rg、ls、pwd、cat、head、tail、wc、mkdir。
+  删除、移动用文件工具(`host_delete_file`、`host_move_file`)。
+- 每张卡上可以勾「本会话允许 `<前缀>` 在 `<信任目录>` 里运行」,勾了之后同一对话里以这个前缀开头的命令不再问。
+  前缀是命令名加第一段参数(`pnpm test`、`git status`);`python` / `node` / `npx` 只能整行一模一样才算。
+  所以**同一类命令保持同样的写法**:每次都用 `pnpm test -- <文件>` 而不是一会儿 `pnpm test`、一会儿 `npx vitest`,
+  用户勾过一次就不用再点。
+- 一条命令最多跑 120 秒;更长的(全套测试、构建)先只跑相关的那一部分。
+
+## 改完跑测试
+
+- 改完一定验证:跑项目自己的测试、类型检查或 lint(看 `package.json` 的 scripts、`pyproject.toml`、`Makefile`、CI 配置怎么跑)。
+  先跑和改动相关的那几个,再按需跑全套。
+- 测试红了:读失败信息,回到「先读后改」,不要为了让测试过而改测试或删断言。
+- 用 `git status` / `git diff` 回看自己改了什么,确认没有误改。不要替用户 commit、push,除非用户明确要你做。
+- 结束时说清楚:改了哪些文件、为什么、跑了什么验证、结果如何,还有什么没做完。
