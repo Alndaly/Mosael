@@ -59,6 +59,7 @@ describe("设置页结构", () => {
       "agent-memory": [],
       "agent-skills": [],
       "agent-subagents": ["agentSubagentModel", "agentSubagentThinking"],
+      "agent-hooks": ["agentHooksActionCommand", "agentHooksActionWorkflow", "agentHooksMomentAfterTool", "agentHooksMomentBeforeTool"],
       "agent-autopilot": [],
       "agent-apps": [],
       feishu: [],
@@ -105,6 +106,7 @@ describe("设置页结构", () => {
     //: 存在同一张表里,回答的却是「智能体派活时怎么做」。飞书机器人唯一的用处是在飞书里和智能体对话、批确认卡,
     //: 和「外部应用」同一个问题。
     expect(groupOf("agent-subagents")).toBe("studioSettingsAgent");
+    expect(groupOf("agent-hooks")).toBe("studioSettingsAgent");
     expect(groupOf("feishu")).toBe("studioSettingsAgent");
     expect(ALL_SECTIONS.flatMap((one) => one.capabilities ?? [])).not.toContain("subagent");
   });

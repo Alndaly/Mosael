@@ -887,6 +887,14 @@ steering 存在「最后一次取队列之后 settle」的竞态,而 sidecar 是
 `confirmation`),`jsonl` 与 `markdown` 两个写法读同一串;格式名 `mosael.agent-session/1`,字段只增不改。不含 `adapter_state`、
 系统提示、凭据;工具结果只留摘要。界面在 AI Studio 对话那一行的右键菜单里。
 
+### Hooks
+
+工作区的规矩([ADR-0126](adr/0126-agent-runtime-depth.md) 决定 4):`agent_hooks` 一行 = 时刻(`turn_start` / `before_tool` /
+`after_tool` / `turn_end`)+ 条件(工具名通配、对话出处)+ 动作(本机命令或工作流)。`domain/agent/hooks/` 分四块:`catalog`(时刻、
+`HookEvent`、谁认这一次)、`actions`(无 shell 跑命令、stdin 进 JSON、退出码 2 = 拦;起工作流运行)、`firing`(挨个跑、时间线留行、
+归纳拦不拦与附加说明)、`use_cases`(设置页增删开关;本机命令要桌面版 + 部署管理员 + 信任目录)。`turn_start` / `turn_end` 由
+`host._run_turn_thread` 叫;工具前后由 sidecar 的 `hooks.ts` 在工具出口经 `POST /api/agent/hooks/fire` 叫。
+
 ### 智能体互通
 
 `list_agent_sessions` 列出本工作区的会话(忙/闲);`notify_agent_session` 给另一个会话发

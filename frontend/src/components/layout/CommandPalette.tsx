@@ -27,7 +27,7 @@ import {
   type ProjectWithStats,
   type Workspace,
 } from "@/api/client";
-import { boardKeys, noteKeys } from "@/api/queryKeys";
+import { boardKeys, noteKeys, workflowKeys } from "@/api/queryKeys";
 import { useIsDeploymentAdmin } from "@/app/auth";
 import { useI18n, usePreferences } from "@/app/preferences";
 import { Highlight } from "@/components/app/Highlight";
@@ -136,7 +136,7 @@ export function CommandPalette({
 
   // 工作流与发布记录都有现成的深链通道(mosael:open-*),接进来就能跳。
   const workflows = useQuery({
-    queryKey: ["workflows", workspace.id],
+    queryKey: workflowKeys.list(workspace.id),
     queryFn: () => listWorkflows(workspace.id),
     enabled: open && query.length > 0,
     staleTime: 30_000,

@@ -1,0 +1,101 @@
+---
+title: Agent hooks
+description: Give the agent a few rules — at a set moment of a turn (when a message arrives, before or after a tool, when the turn ends), run a local command or a workflow automatically. A command that runs before a tool can block the call and tell the agent why.
+seo_title: "Agent hooks: run commands or workflows at set moments"
+keywords: hooks, agent, automation, local command, workflow, Claude Code hooks, block tool calls
+order: 28
+updated: 2026-12-14
+version: 2.17.4
+---
+
+A **hook** is a rule for this workspace: at a set **moment** of a turn, when its **conditions** match, it does one **thing** automatically. For example:
+
+- run `pnpm lint` every time the agent finishes editing a file;
+- don't let it edit `main.py` directly — block the edit and tell it to branch first;
+- add today's convention at the start of every turn ("release freeze today");
+- after every reply, log what the turn did with a workflow.
+
+Manage them under **Settings → Agent → Hooks**. The rules belong to the workspace: conversations started from Feishu or from an external app (see [External apps, MCP and the command line](external-apps)) trigger them too.
+
+## Four moments
+
+| Moment | When | What it can do |
+| --- | --- | --- |
+| When a message arrives | After you send a message, before the model sees it | Its output goes to the model as an extra note (your message itself is unchanged) |
+| Before a tool | When the agent calls a tool, before the tool runs | A local command that exits with code **2** blocks the call; whatever it wrote to stderr goes to the agent |
+| After a tool | After the tool returns | Acts only; never changes the result |
+| When the turn ends | After a normal reply (failed or stopped turns don't count) | Acts only |
+
+There are two **conditions**, both optional:
+
+- **Only for these tools** (the two tool moments only): a tool name, with `*` wildcards — `host_edit_file`, `host_*`, `plugin__*`.
+  A tool called through "run capability" counts by the name of the tool actually called;
+- **Only in conversations started from**: AI Studio, edit projects, notes, boards, workflows, 3D scenes, ComfyUI. None checked means all conversations.
+
+## Action one: a local command
+
+Runs a command in a **trusted folder** (desktop app only; only a deployment admin can create one).
+
+- **No shell**: quotes split as usual, but variables, pipes and `&&` aren't expanded — put those in a script and run `./scripts/check.sh`;
+- **Input** is this moment's JSON on stdin, with the same field names as Claude Code hooks, so most existing scripts work as is:
+
+```json
+{
+  "hook_event_name": "before_tool",
+  "session_id": "…",
+  "workspace_id": "…",
+  "place": "studio",
+  "cwd": "/Users/me/Documents/Mosael/proj",
+  "tool_name": "host_edit_file",
+  "tool_use_id": "…",
+  "tool_input": { "path": "main.py", "…": "…" }
+}
+```
+
+  After a tool it also has `tool_response` (the result text, up to 20,000 characters) and `tool_failed`; when a message arrives, `prompt`; when the turn ends, `last_assistant_message`.
+  The environment has `CLAUDE_PROJECT_DIR` (that folder); Mosael's own variables and anything that looks like a secret are left out.
+- **Exit codes**: `0` is success and stdout is the output; `2` before a tool blocks the call; any other non-zero code is a failure and doesn't block;
+- **30-second timeout**: the command is stopped, a failure is recorded, nothing is blocked.
+
+A script that blocks edits to `main.py`:
+
+```python
+import json, sys
+
+event = json.load(sys.stdin)
+if event["tool_input"].get("path") == "main.py":
+    print("main.py can't be edited directly; create a branch first", file=sys.stderr)
+    sys.exit(2)
+```
+
+### Creating it is approving it
+
+Once saved, a local command **runs on your computer automatically, without asking again**. So after filling in the form there's one more page, "Approve this automatic local command":
+the command and folder are shown word for word, with the "external" tier mark (the same one confirmation cards use), and it only counts when you press **Approve and save**.
+
+- **The command and folder can't be changed after saving** — create a new hook and approve it again; only on / off can be changed;
+- **The folder is checked again before every run**: if you later remove it from your trusted folders, the hook stops running (a failure shows on the timeline);
+- The agent **can't** create hooks for you — only people set the rules.
+
+## Action two: a workflow
+
+Starts a workflow run on behalf of the person who created the hook (with their connections and quota). Whichever of these inputs the start node declares are passed by name:
+
+| Input | Content |
+| --- | --- |
+| `hook_input` | The whole JSON above, as text |
+| `tool_name` | The tool name (the two tool moments) |
+| `prompt` | Your message (when a message arrives) |
+| `last_assistant_message` | The agent's final reply (when the turn ends) |
+
+- **When a message arrives**, the turn waits for the run (up to 30 seconds) and gives the model the value of its "Output" node as an extra note; after 30 seconds the run keeps going in the background and the turn moves on;
+- At the other moments the run is **started and left to finish** on its own;
+- Workflows **don't block** tool calls — only a local command's exit code does; nodes in the workflow that need approval open their cards as usual.
+
+## On the conversation timeline
+
+Every run of every hook leaves a row on the conversation timeline: **hook · name**, the result (done / blocked / failed / timed out / started), how long it took, and its output when you expand it.
+
+- Rows for "before / after a tool" sit **under that tool step**; a blocked one opens by itself and shows why;
+- Rows for "when a message arrives" and "when the turn ends" stand on their own;
+- When you [export a conversation](ai-studio), the Markdown and JSONL include these rows too.

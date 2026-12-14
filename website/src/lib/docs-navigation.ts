@@ -2,7 +2,7 @@
 export const DOC_GROUPS = [
   { id: "start", pages: ["start/intro", "start/download", "start/quickstart", "guides/mobile", "guides/providers", "guides/appearance", "guides/local-app"] },
   { id: "create", pages: ["guides/media", "guides/documents", "guides/assets", "guides/notes", "guides/boards", "guides/scenes"] },
-  { id: "produce", pages: ["guides/editing", "guides/ai-studio", "guides/agent-skills", "guides/digital-humans", "guides/voice"] },
+  { id: "produce", pages: ["guides/editing", "guides/ai-studio", "guides/agent-skills", "guides/agent-hooks", "guides/digital-humans", "guides/voice"] },
   { id: "automate", pages: ["guides/workflows", "guides/scheduler", "guides/browser-pool", "guides/publishing", "guides/community"] },
   { id: "extend", pages: ["guides/browser-extension", "guides/plugins", "guides/comfyui", "guides/writing-plugins", "guides/external-apps", "guides/remote", "guides/admin"] },
   { id: "about", pages: ["about/project", "about/contact"] },

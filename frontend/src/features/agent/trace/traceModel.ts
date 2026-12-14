@@ -10,6 +10,7 @@
  * 没记;工具还在跑时它没有时长。把未知写成 0,界面上就成了「这轮没花 token」「这步是瞬间完成
  * 的」—— 一个看起来精确的假数字,比一个空着的位置糟得多。渲染层据此决定「不显示这一项」。
  */
+import type { HookRun } from "@/features/agent/hookRunsContext";
 import type { AgentTimelineItem, ToolCall } from "@/features/agent/ToolCalls";
 import { parseServerTime } from "@/lib/time";
 import type { AgentUsageEvent } from "@/features/agent/messageUsage";
@@ -17,7 +18,7 @@ import { summarizeMessageUsage } from "@/features/agent/messageUsage";
 import { JOB_RECEIPT_ROLE } from "@/features/agent/JobReceiptNotice";
 
 /** 轨迹里的一步。kind 决定行首那个标签,也决定 Inspector 里能看什么。 */
-export type TraceEventKind = "system" | "context" | "user" | "text" | "thinking" | "tool" | "subtool" | "compaction" | "error";
+export type TraceEventKind = "system" | "context" | "user" | "text" | "thinking" | "tool" | "subtool" | "hook" | "compaction" | "error";
 
 export type TraceEvent = {
   /** 稳定 key:消息 id + 轮内序号。流式那一轮用 "stream" 作消息 id。 */
@@ -38,6 +39,8 @@ export type TraceEvent = {
   startedAt: number | null;
   durationSeconds: number | null;
   status?: "running" | "done" | "error";
+  /** 一条 hook 的一次执行(ADR 0126 决定 4);只有 kind === "hook" 有。 */
+  hook?: HookRun;
 };
 
 export type TraceTurn = {
@@ -255,6 +258,22 @@ export function buildTurns(
           durationSeconds: typeof tool.usage?.duration_seconds === "number" ? tool.usage.duration_seconds : null,
           status: tool.status,
         });
+      } else if (item.type === "hook") {
+        // 规矩在这一轮里做过的事:和工具同一条道(lane),有真开始时间和用时。
+        const hook = item.hook;
+        turn.events.push({
+          key: `${messageId}:${turn.events.length}`,
+          turn: turn.turn,
+          step: turn.events.length + 1,
+          kind: "hook",
+          messageId,
+          name: hook.label,
+          summary: [hook.tool, hook.output].filter(Boolean).map((part) => oneLine(String(part))).join(" → "),
+          hook,
+          startedAt: parseTime(hook.usage?.started_at),
+          durationSeconds: typeof hook.usage?.duration_seconds === "number" ? hook.usage.duration_seconds : null,
+          status: hook.status === "running" ? "running" : hook.status === "ok" || hook.status === "started" ? "done" : "error",
+        });
       } else if (item.type === "thinking") {
         turn.events.push({
           key: `${messageId}:${turn.events.length}`,
@@ -267,7 +286,7 @@ export function buildTurns(
           startedAt: null,
           durationSeconds: null,
         });
-      } else if (item.text) {
+      } else if (item.type === "text" && item.text) {
         turn.events.push({
           key: `${messageId}:${turn.events.length}`,
           turn: turn.turn,

@@ -58,11 +58,13 @@ describe("界面文案", () => {
       .filter((key) => zh[key] === en[key] && /^[A-Za-z][a-z]+( [a-z]+)*$/.test(zh[key]))
       .sort();
     expect(untranslated).toEqual([
+      "agentHooksTitle", // Hooks:术语(和 Claude Code 同一个叫法,用户照着那边的文档写脚本)
       "agentSessionExportMarkdown", // 格式名(导出成 Markdown)
       "homeChartPlatformWebhook", // Webhook:术语
       "languageEn", // 语言名「English」就写它自己
       "modelDownloadSourceCivitai", // 站名
       "revision", // 没找到读它的地方,不是界面上看得到的字
+      "traceKindHook", // Hook:术语,同 agentHooksTitle
       "trigger_webhook", // Webhook:术语
     ]);
   });

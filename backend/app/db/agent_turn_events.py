@@ -114,15 +114,16 @@ def collapse_timeline(items: list[dict]) -> list[dict]:
     for item in items:
         if not isinstance(item, dict):
             continue
-        tool = item.get("tool")
         kind = str(item.get("type") or "")
-        tool_id = str(tool.get("id") or "") if isinstance(tool, dict) else ""
+        #: 工具卡和 hook 那一行都是「同一个 id 的后一份快照盖前一份」。
+        card = item.get("hook") if kind == "hook" else item.get("tool")
+        tool_id = str(card.get("id") or "") if isinstance(card, dict) else ""
         if kind == "text":
             text = str(item.get("text") or "")
             if text.strip():
                 collapsed.append({"type": "text", "text": text})
             continue
-        if kind not in {"tool", "subtool"} or not tool_id:
+        if kind not in {"tool", "subtool", "hook"} or not tool_id:
             continue
         key = (kind, tool_id)
         position = positions.get(key)

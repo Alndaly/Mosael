@@ -18,6 +18,7 @@ from starlette.routing import Route
 #: 导入即把全部智能体工具登记进 domain/agent/tools/catalog(领域里读工具清单的人只认那里)。
 import app.agent_tools  # noqa: F401
 from app.api.routes.agent import router as agent_router
+from app.api.routes.agent_hooks import router as agent_hooks_router
 from app.api.routes.agent_skills import router as agent_skills_router
 from app.api.routes.session_groups import router as session_groups_router
 from app.api.routes.agent_credentials import router as agent_credentials_router
@@ -622,6 +623,7 @@ def create_app() -> FastAPI:
     app.include_router(reference_library_router, prefix="/api", dependencies=protected)
     app.include_router(agent_router, prefix="/api", dependencies=protected)
     app.include_router(agent_skills_router, prefix="/api", dependencies=protected)
+    app.include_router(agent_hooks_router, prefix="/api", dependencies=protected)
     app.include_router(session_groups_router, prefix="/api", dependencies=protected)
     app.include_router(agent_tools_router, prefix="/api", dependencies=protected)
     app.include_router(agent_credentials_router, prefix="/api", dependencies=protected)

@@ -57,6 +57,8 @@ from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.unit_of_work import after_commit, unit_of_work
 from app.core.i18n import LocalizedError, get_current_locale, set_current_locale, tr
+from app.domain.agent.hooks import firing as hook_firing
+from app.domain.agent.hooks.catalog import HookEvent
 from app.core.security import mint_service_session, revoke_session
 from app.db.models import AgentMessage, AgentSession, Job, ToolConfirmation, User, now
 from app.db.agent_turn_events import (
@@ -880,6 +882,9 @@ class _TurnRun:
     provider_model: str = ""
     #: 子智能体用的模型与思考档(ADR 0126 决定 1)。记账要用它的连接 —— 收尾时会话可能已经没了,先记下。
     subagent: SubagentModel | None = None
+    #: hooks 要的两样(ADR 0126 决定 4):哪个工作区的规矩、这段对话的出处。同样先记下。
+    workspace_id: str = ""
+    place: str = ""
     system_prompt: str = ""
     adapter: str = ""
     turn_kwargs: dict[str, Any] = field(default_factory=dict)
@@ -925,13 +930,39 @@ def _run_turn_thread(
     try:
         if not _prepare_turn(run):
             return
+        _turn_start_hooks(run)
         try:
             _stream_turn(run)
         except Exception as exc:  # noqa: BLE001 —— 运行阶段的任何异常都留给下面统一落库
             run.failure = exc
+        _turn_end_hooks(run)
     except Exception as exc:  # noqa: BLE001 —— 准备阶段的数据库/解析异常同理
         run.failure = exc
     _persist_turn(run)
+
+
+def _turn_start_hooks(run: _TurnRun) -> None:
+    """`turn_start` 的 hooks(ADR 0126 决定 4):模型看到这句话之前跑,输出接在这一轮的提示后面。
+
+    接在**交给运行时的那份**提示上,不改存下的那条用户消息 —— 人说的话还是人说的话;hook 说了什么,时间线那一行写着。
+    """
+    if run.failure is not None:
+        return
+    verdict = hook_firing.fire(HookEvent(
+        moment="turn_start", session_id=run.session_id, workspace_id=run.workspace_id, place=run.place, prompt=run.prompt,
+    ))
+    if verdict.notes:
+        run.turn_kwargs["prompt"] = run.turn_kwargs["prompt"] + hook_firing.notes_for_model(verdict.notes)
+
+
+def _turn_end_hooks(run: _TurnRun) -> None:
+    """`turn_end` 的 hooks:这一轮**正常答完**才跑(失败、被人停下的不算),在落库之前 —— 它们那几行要进这一轮的时间线。"""
+    if run.failure is not None or run.result is None or run.result.aborted:
+        return
+    hook_firing.fire(HookEvent(
+        moment="turn_end", session_id=run.session_id, workspace_id=run.workspace_id, place=run.place,
+        last_assistant_message=decode_byte_fallback(run.result.text),
+    ))
 
 
 def _prepare_turn(run: _TurnRun) -> bool:
@@ -947,6 +978,8 @@ def _prepare_turn(run: _TurnRun) -> bool:
             return False
         #: 先记下:收尾时会话可能已被删掉,那时再读它的属性会抛。
         run.origin = session.origin
+        run.workspace_id = session.workspace_id
+        run.place = session.home_kind
         # Everything below is caught: a failure while resolving the provider (or building the
         # prompt) must still write an error message and reset session.status — otherwise the
         # worker dies silently and the session hangs in "running" forever.

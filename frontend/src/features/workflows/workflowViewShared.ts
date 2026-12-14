@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
+import { workflowKeys } from "@/api/queryKeys";
 import { CANVAS_EDGE_OPTIONS } from "@/components/app/canvasEdges";
 import { MarkerPin } from "@/features/markers/MarkerPin";
 import { WORKFLOW_NODE_TYPES } from "@/features/workflows/WorkflowNode";
@@ -31,6 +32,6 @@ export const EMPTY_SCOPE_VARIABLES: string[] = [];
 /** 删了工作流:列表要刷新;绑着它的定时任务也被后端当场停用了(见后端 scheduler.stop_tasks_bound_to_workflow),
  *  定时任务页的开关不刷新就还亮着。 */
 export function refreshAfterWorkflowDelete(qc: QueryClient, workspaceId: string) {
-  void qc.invalidateQueries({ queryKey: ["workflows", workspaceId] });
+  void qc.invalidateQueries({ queryKey: workflowKeys.list(workspaceId) });
   void qc.invalidateQueries({ queryKey: ["scheduled-tasks", workspaceId] });
 }

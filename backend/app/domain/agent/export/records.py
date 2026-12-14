@@ -3,7 +3,7 @@
 记录是**有类型的一行一件事**,顺序就是发生的顺序:
 
 - `session`:第一行,这段对话是什么(标题、家、模型、思考档、权限档、导出格式版本);
-- `message`:一条消息。助手消息带 `steps`(思考、正文、工具调用,原样顺序)、`usage`(耗时与 token)、
+- `message`:一条消息。助手消息带 `steps`(思考、正文、工具调用、hook 的执行,原样顺序)、`usage`(耗时与 token)、
   `billing`(这一轮记的那几笔账:主轮、子智能体、整理上下文,各记在实际用的模型上);
 - `confirmation`:没挂在任何一次工具调用上的确认卡(挂上了的在那一步的 `confirmation` 里,不重复)。
 
@@ -133,7 +133,27 @@ def _steps(timeline: list[Any], cards_by_call: dict[str, ToolConfirmation], atta
             else:
                 steps.append(step)
                 tools[step["id"]] = step
+        elif kind == "hook" and isinstance(item.get("hook"), dict):
+            steps.append(_hook_step(item["hook"]))
     return steps
+
+
+def _hook_step(run: dict[str, Any]) -> Record:
+    """一条 hook 的一次执行(ADR 0126 决定 4):哪条、什么时刻、绑的哪个工具、结局、用时、它说了什么(已截短)。"""
+    usage = run.get("usage") if isinstance(run.get("usage"), dict) else {}
+    step: Record = {
+        "kind": "hook",
+        "label": str(run.get("label") or ""),
+        "moment": str(run.get("moment") or ""),
+        "action": str(run.get("action") or ""),
+        "status": str(run.get("status") or ""),
+    }
+    for key in ("tool", "tool_call_id", "output", "job_id"):
+        if run.get(key):
+            step[key] = run[key]
+    if isinstance(usage.get("duration_seconds"), (int, float)):
+        step["duration_seconds"] = usage["duration_seconds"]
+    return step
 
 
 def _tool_step(tool: dict[str, Any], cards_by_call: dict[str, ToolConfirmation], attached: set[str]) -> Record:

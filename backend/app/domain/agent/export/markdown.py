@@ -22,6 +22,20 @@ ROLE_KEYS = {
     "job_receipt": "agentExport_role_jobReceipt",
 }
 TOOL_STATUS_KEYS = {"done": "agentExport_toolDone", "error": "agentExport_toolError"}
+HOOK_STATUS_KEYS = {
+    "ok": "agentExport_hook_ok",
+    "blocked": "agentExport_hook_blocked",
+    "failed": "agentExport_hook_failed",
+    "timed_out": "agentExport_hook_timedOut",
+    "started": "agentExport_hook_started",
+    "running": "agentExport_hook_running",
+}
+HOOK_MOMENT_KEYS = {
+    "turn_start": "agentExport_hook_turnStart",
+    "before_tool": "agentExport_hook_beforeTool",
+    "after_tool": "agentExport_hook_afterTool",
+    "turn_end": "agentExport_hook_turnEnd",
+}
 CARD_STATUS_KEYS = {
     "pending": "agentExport_card_pending",
     "approved": "agentExport_card_approved",
@@ -117,6 +131,8 @@ def _step_lines(step: Record, *, depth: int) -> list[str]:
         if "duration_seconds" in step:
             title += f" · {step['duration_seconds']}s"
         return _details(title, _fenced(step["text"], ""))
+    if step["kind"] == "hook":
+        return _hook_lines(step)
     # 工具调用:一行说做了什么、结局如何,参数与结果折起来;子智能体的步骤缩进挂在下面。
     prefix = "↳ " * depth
     head = f"{prefix}**`{step['name']}`** · {_label(TOOL_STATUS_KEYS, step['status'])}"
@@ -132,6 +148,19 @@ def _step_lines(step: Record, *, depth: int) -> list[str]:
         lines.append("")
         lines.extend(_step_lines(child, depth=depth + 1))
     return lines
+
+
+def _hook_lines(step: Record) -> list[str]:
+    """hook 的一次执行:一行说哪条、什么时刻(绑的哪个工具)、结局;它说的话折起来。"""
+    moment = _label(HOOK_MOMENT_KEYS, step["moment"])
+    if step.get("tool"):
+        moment += f" `{step['tool']}`"
+    head = f"**hook · {step['label']}** · {moment} · {_label(HOOK_STATUS_KEYS, step['status'])}"
+    if "duration_seconds" in step:
+        head += f" · {step['duration_seconds']}s"
+    if not step.get("output"):
+        return [head]
+    return [head, "", *_details(tr("agentExport_hookOutput"), _fenced(step["output"], ""))]
 
 
 def _result_text(result: Record) -> str:

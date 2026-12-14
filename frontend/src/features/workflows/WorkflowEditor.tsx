@@ -18,6 +18,7 @@ import {
   type WorkflowGraph,
   type WorkflowNodeType,
 } from "@/api/client";
+import { workflowKeys } from "@/api/queryKeys";
 import { useI18n } from "@/app/preferences";
 import { AnnotationModeHint } from "@/features/markers/AnnotationModeHint";
 import { useCanvasInputMode, canvasWheelProps, CANVAS_POINTER_PROPS } from "@/components/app/canvasInputMode";
@@ -382,7 +383,7 @@ export function WorkflowEditor({
     mutationFn: (name: string) => updateWorkflow(workflow.id, { name }),
     onSuccess: () => {
       setRenaming(false);
-      void qc.invalidateQueries({ queryKey: ["workflows", workspaceId] });
+      void qc.invalidateQueries({ queryKey: workflowKeys.list(workspaceId) });
     },
   });
   const remove = useMutation({

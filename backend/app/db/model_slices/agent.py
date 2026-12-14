@@ -323,3 +323,39 @@ class CommandAllowance(Base):
         ForeignKey("tool_confirmations.id", ondelete="SET NULL"), nullable=True,
     )
     granted_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)
+
+
+class AgentHook(Base):
+    """一条 hook(ADR 0126 决定 4):工作区的一条规矩 —— 到了一轮里的某个**时刻**、满足**条件**,就自动做一件**事**。
+
+    - 时刻:`turn_start` / `before_tool` / `after_tool` / `turn_end`(见 domain/agent/hooks/catalog);
+    - 条件:工具名的通配(只对两个工具时刻有意义)和对话的出处(ADR 0044 的地方种类);空 = 不限;
+    - 动作:一条**本机命令**(在某个信任目录里跑,输入是这一时刻的 JSON)或一个**工作流**。
+
+    **动作建好就不改。** 本机命令这一行是人在设置里亲手批过的(那一步就是这张 `external` 档的「卡」),批过之后每次跑
+    不再问 —— 所以命令、目录、工作流一经保存就固定;要改就新建一行、重新批。能改的只有「开 / 关」。
+    """
+
+    __tablename__ = "agent_hooks"
+    __table_args__ = (Index("idx_agent_hooks_workspace_moment", "workspace_id", "moment"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False)
+    #: 给人认的名字,时间线那一行写的就是它。
+    label: Mapped[str] = mapped_column(String(120), nullable=False)
+    moment: Mapped[str] = mapped_column(String(16), nullable=False)
+    #: 工具名的通配(`host_edit_file`、`plugin__*`);空串 = 任何工具。只对 `before_tool` / `after_tool` 存。
+    tool_pattern: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    #: 对话的出处(`studio`、`project`…,见 domain/agent/places);空列表 = 哪里开的对话都算。
+    places: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    #: command | workflow
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    #: 本机命令那一整行(按 shell 的引号规则切成 argv,但**不经 shell**);工作流动作是空串。
+    command: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    #: 命令在哪个目录里跑(批的那一刻的真实路径,必须在信任目录里);工作流动作是空串。
+    cwd: Mapped[str] = mapped_column(String(4096), nullable=False, default="")
+    workflow_id: Mapped[str | None] = mapped_column(ForeignKey("workflows.id", ondelete="CASCADE"), nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    #: 谁批的。命令按他的信任目录跑、工作流用他的连接和额度跑。
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now)

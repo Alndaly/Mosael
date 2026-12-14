@@ -9,6 +9,7 @@ import {
   type Workflow,
   type WorkflowRevision,
 } from "@/api/client";
+import { workflowKeys } from "@/api/queryKeys";
 import { useAuth } from "@/app/auth";
 import { useI18n, usePreferences } from "@/app/preferences";
 import { AttestRevisionButton } from "@/features/workflows/AttestRevisionButton";
@@ -78,7 +79,7 @@ export function WorkflowRevisionHistory({
       onOpenChange(false);
       onRestored(saved);
       void qc.invalidateQueries({ queryKey: ["workflow-revisions", workflow.id] });
-      void qc.invalidateQueries({ queryKey: ["workflows", workflow.workspace_id] });
+      void qc.invalidateQueries({ queryKey: workflowKeys.list(workflow.workspace_id) });
       toast.success(t("wfRevisionRestored").replace("{version}", String(saved.revision)));
     },
     onError: (error: Error) => toast.error(t("wfRevisionRestoreFailed"), { description: error.message }),

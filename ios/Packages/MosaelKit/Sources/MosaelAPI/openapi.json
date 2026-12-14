@@ -27893,6 +27893,281 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/agent-hooks": {
+      "get": {
+        "tags": [
+          "agent-hooks"
+        ],
+        "summary": "List Hooks",
+        "operationId": "list_hooks_api_workspaces__workspace_id__agent_hooks_get",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentHookOut"
+                  },
+                  "title": "Response List Hooks Api Workspaces  Workspace Id  Agent Hooks Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "agent-hooks"
+        ],
+        "summary": "Create Hook",
+        "operationId": "create_hook_api_workspaces__workspace_id__agent_hooks_post",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentHookCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentHookOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/agent-hooks/{hook_id}/enabled": {
+      "put": {
+        "tags": [
+          "agent-hooks"
+        ],
+        "summary": "Set Hook Enabled",
+        "operationId": "set_hook_enabled_api_workspaces__workspace_id__agent_hooks__hook_id__enabled_put",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Hook Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentHookEnable"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentHookOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/agent-hooks/{hook_id}": {
+      "delete": {
+        "tags": [
+          "agent-hooks"
+        ],
+        "summary": "Delete Hook",
+        "operationId": "delete_hook_api_workspaces__workspace_id__agent_hooks__hook_id__delete",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Hook Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/hooks/moments": {
+      "get": {
+        "tags": [
+          "agent-hooks"
+        ],
+        "summary": "Hook Moments",
+        "description": "这段对话有 hook 的时刻。没有凭据所属的对话(登录令牌、外部应用)就是没有。",
+        "operationId": "hook_moments_api_agent_hooks_moments_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookMomentsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/hooks/fire": {
+      "post": {
+        "tags": [
+          "agent-hooks"
+        ],
+        "summary": "Fire Tool Hooks",
+        "description": "一次工具调用前 / 后的 hooks。`before_tool` 拦下时 `blocked`,sidecar 把 `reason` 当这次调用的错误交给模型。",
+        "operationId": "fire_tool_hooks_api_agent_hooks_fire_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HookFire"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookFireOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/session-groups": {
       "get": {
         "tags": [
@@ -32551,6 +32826,165 @@
           "moved"
         ],
         "title": "AgentHomesMoved"
+      },
+      "AgentHookCreate": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Label"
+          },
+          "moment": {
+            "type": "string",
+            "enum": [
+              "turn_start",
+              "before_tool",
+              "after_tool",
+              "turn_end"
+            ],
+            "title": "Moment"
+          },
+          "tool_pattern": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Tool Pattern",
+            "default": ""
+          },
+          "places": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 16,
+            "title": "Places"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "command",
+              "workflow"
+            ],
+            "title": "Action"
+          },
+          "command": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Command",
+            "default": ""
+          },
+          "cwd": {
+            "type": "string",
+            "maxLength": 4096,
+            "title": "Cwd",
+            "default": ""
+          },
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "moment",
+          "action"
+        ],
+        "title": "AgentHookCreate",
+        "description": "新建一条 hook。本机命令那一种,发这个请求就是人批了它(界面先摆出确认,见 domain/agent/hooks/use_cases)。"
+      },
+      "AgentHookEnable": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "AgentHookEnable"
+      },
+      "AgentHookOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "moment": {
+            "type": "string",
+            "enum": [
+              "turn_start",
+              "before_tool",
+              "after_tool",
+              "turn_end"
+            ],
+            "title": "Moment"
+          },
+          "tool_pattern": {
+            "type": "string",
+            "title": "Tool Pattern"
+          },
+          "places": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Places"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "command",
+              "workflow"
+            ],
+            "title": "Action"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command"
+          },
+          "cwd": {
+            "type": "string",
+            "title": "Cwd"
+          },
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "workflow_name": {
+            "type": "string",
+            "title": "Workflow Name"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "moment",
+          "tool_pattern",
+          "places",
+          "action",
+          "command",
+          "cwd",
+          "workflow_name",
+          "enabled",
+          "created_at"
+        ],
+        "title": "AgentHookOut"
       },
       "AgentManifestOut": {
         "properties": {
@@ -40212,6 +40646,88 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HookFire": {
+        "properties": {
+          "moment": {
+            "type": "string",
+            "enum": [
+              "before_tool",
+              "after_tool"
+            ],
+            "title": "Moment"
+          },
+          "tool_name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Tool Name"
+          },
+          "tool_call_id": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Tool Call Id",
+            "default": ""
+          },
+          "tool_input": {
+            "title": "Tool Input"
+          },
+          "tool_response": {
+            "title": "Tool Response"
+          },
+          "tool_failed": {
+            "type": "boolean",
+            "title": "Tool Failed",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "moment",
+          "tool_name"
+        ],
+        "title": "HookFire",
+        "description": "sidecar 在一次工具调用前 / 后触发。`tool_name` 是**真正被调的那个**(经 run_capability 转手的写目标名)。"
+      },
+      "HookFireOut": {
+        "properties": {
+          "blocked": {
+            "type": "boolean",
+            "title": "Blocked"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "blocked"
+        ],
+        "title": "HookFireOut"
+      },
+      "HookMomentsOut": {
+        "properties": {
+          "moments": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "turn_start",
+                "before_tool",
+                "after_tool",
+                "turn_end"
+              ]
+            },
+            "type": "array",
+            "title": "Moments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "moments"
+        ],
+        "title": "HookMomentsOut",
+        "description": "这段对话有 hook 的时刻。sidecar 开轮时问一次。"
       },
       "HookRunOut": {
         "properties": {

@@ -19,6 +19,7 @@ import {
   UserRound,
   Users,
   Video,
+  Webhook,
 } from "lucide-react";
 
 import type { Workspace } from "@/api/client";
@@ -28,6 +29,7 @@ import { AccountSection } from "@/features/settings/AccountSection";
 import { CloudAccountSection } from "@/features/settings/AccountSection.cloud";
 import { RemoteAccessSection } from "@/features/settings/RemoteAccessSection";
 import { AgentAppsSection } from "@/features/settings/AgentAppsSection";
+import { AgentHooksSection } from "@/features/settings/AgentHooksSection";
 import { AgentMemorySection } from "@/features/settings/AgentMemorySection";
 import { AgentSkillsSection } from "@/features/settings/AgentSkillsSection";
 import { AgentVoiceSection } from "@/features/settings/AgentVoiceSection";
@@ -288,6 +290,17 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
           render: () => <SubagentModelSection />,
         },
         "agentSubagentDesc",
+      ),
+      // hooks(ADR 0126 决定 4):到了一轮里的某个时刻自动做一件事。紧跟在「子智能体」后面 —— 回答的同样是「智能体怎么做事」;
+      // 下面「自动放行」「外部应用」回答的是另一件事(谁能替你点同意)。
+      withPageHeader(
+        {
+          id: "agent-hooks",
+          label: "agentHooksTitle",
+          icon: <Webhook size={14} />,
+          render: ({ workspace }) => <AgentHooksSection workspace={workspace} />,
+        },
+        "agentHooksDesc",
       ),
       {
         id: "agent-autopilot",

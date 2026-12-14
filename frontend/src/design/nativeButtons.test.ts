@@ -52,6 +52,8 @@ const NATIVE_STOCK: Record<string, number> = {
   "features/agent/ChatComposer.tsx": 2,
   "features/agent/ComposerChips.tsx": 1,
   "features/agent/ContextMeter.tsx": 2,
+  //: 「能展开的一行」从 ToolCalls 拆出来、hook 行也用它 —— 同一颗按钮挪了个家,不是新增。
+  "features/agent/FoldRow.tsx": 1,
   "features/agent/InlineQuestions.tsx": 1,
   "features/agent/messageUsage.tsx": 1,
   "features/agent/NoteEditPreview.tsx": 1,
@@ -61,7 +63,7 @@ const NATIVE_STOCK: Record<string, number> = {
   "features/agent/stickToBottom.tsx": 1,
   "features/agent/SubagentPanel.tsx": 3,
   "features/agent/StructuredFields.tsx": 1,
-  "features/agent/ToolCalls.tsx": 3,
+  "features/agent/ToolCalls.tsx": 2,
   "features/agent/toolResultShapes.tsx": 2,
   "features/agent/trace/TraceView.tsx": 4,
   //: 4 → 3:「最近工具」那一行改成 InspectorStatusRow 之后,手写 button 少了一颗。

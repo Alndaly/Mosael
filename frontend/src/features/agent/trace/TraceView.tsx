@@ -59,6 +59,7 @@ const KIND_LABEL: Record<TraceEvent["kind"], string> = {
   thinking: "traceKindThinking",
   tool: "traceKindTool",
   subtool: "traceKindSubtool",
+  hook: "traceKindHook",
   compaction: "traceKindCompaction",
   error: "traceKindError",
 };
@@ -74,6 +75,8 @@ const KIND_TONE: Record<TraceEvent["kind"], string> = {
   tool: "border-[color-mix(in_srgb,var(--primary)_40%,var(--border))] text-primary",
   // 子工具:和工具同色系但淡一档 —— 它是工具行的"内层",不该和父级抢同一个视觉重量。
   subtool: "border-[color-mix(in_srgb,var(--primary)_22%,var(--border))] text-[color-mix(in_srgb,var(--primary)_70%,var(--muted-foreground))]",
+  // hook:规矩替人做的事,不是模型的产出 —— 中性色,和送进去的那几类一样淡。
+  hook: "border-border text-muted-foreground",
   compaction: "border-dashed border-border text-muted-foreground",
   error: "border-[color-mix(in_srgb,var(--destructive)_45%,var(--border))] text-destructive",
 };

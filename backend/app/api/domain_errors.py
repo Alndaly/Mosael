@@ -40,6 +40,7 @@ from app.domain.agent.places import PlaceError
 from app.domain.agent.sessions import SessionListError
 from app.domain.agent.questions import QuestionError
 from app.domain.agent.skills.catalog import SkillDomainError
+from app.domain.agent.hooks.use_cases import HookError
 from app.domain.agent.use_cases import NothingToSay, SpeechFailed, UnknownConnection
 from app.domain.remote_access.errors import RemoteAccessError
 from app.domain.analysis.service import AnalysisError
@@ -194,6 +195,7 @@ STATUS_BY_ERROR: dict[type[Exception], int | None] = {
     AssetTooLargeError: OWN_STATUS,
     AssetNotDeletable: OWN_STATUS,
     SkillDomainError: OWN_STATUS,
+    HookError: OWN_STATUS,
     #: 网络素材的错误自己声明状态(缺钥匙 422 / 条目不存在 404 / 平台 502)。
     StockError: OWN_STATUS,
     SceneDomainError: OWN_STATUS,

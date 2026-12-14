@@ -17,6 +17,7 @@ import {
   type WorkflowTemplateId,
   type Workspace,
 } from "@/api/client";
+import { workflowKeys } from "@/api/queryKeys";
 import { usePreferences } from "@/app/preferences";
 import { ActionContextMenuItems, ActionMenu, type MenuAction } from "@/components/app/ActionMenu";
 import { ConfirmDialog, RenameDialog } from "@/components/app/modals";
@@ -86,7 +87,7 @@ export function WorkflowsView({ workspace }: { workspace: Workspace }) {
   });
 
   const workflows = useQuery({
-    queryKey: ["workflows", workspace.id],
+    queryKey: workflowKeys.list(workspace.id),
     queryFn: () => listWorkflows(workspace.id),
     // 智能体经确认卡改图后 updated_at 变化,轮询让画布自动跟进。
     refetchInterval: 5000,
@@ -123,7 +124,7 @@ export function WorkflowsView({ workspace }: { workspace: Workspace }) {
         toast.success(t("wfCommunityAdded").replace("{name}", workflow.name));
       }
       setSelectedId(workflow.id);
-      void qc.invalidateQueries({ queryKey: ["workflows", workspace.id] });
+      void qc.invalidateQueries({ queryKey: workflowKeys.list(workspace.id) });
     },
     onError: (error: Error) => toast.error(t("wfCreateFailed"), { description: error.message }),
   });
@@ -132,7 +133,7 @@ export function WorkflowsView({ workspace }: { workspace: Workspace }) {
     mutationFn: ({ id, name }: { id: string; name: string }) => updateWorkflow(id, { name }),
     onSuccess: () => {
       setMenuRenaming(null);
-      void qc.invalidateQueries({ queryKey: ["workflows", workspace.id] });
+      void qc.invalidateQueries({ queryKey: workflowKeys.list(workspace.id) });
     },
   });
   const menuRemove = useMutation({
@@ -165,7 +166,7 @@ export function WorkflowsView({ workspace }: { workspace: Workspace }) {
     onSuccess: (workflow) => {
       toast.success(t("wfImported").replace("{name}", workflow.name));
       setSelectedId(workflow.id);
-      void qc.invalidateQueries({ queryKey: ["workflows", workspace.id] });
+      void qc.invalidateQueries({ queryKey: workflowKeys.list(workspace.id) });
     },
     onError: (error: Error) => toast.error(t("wfImportFailed"), { description: error.message }),
   });
@@ -323,7 +324,7 @@ export function WorkflowsView({ workspace }: { workspace: Workspace }) {
       onImported={(workflow) => {
         setImportShare(null);
         setSelectedId(workflow.id);
-        void qc.invalidateQueries({ queryKey: ["workflows", workspace.id] });
+        void qc.invalidateQueries({ queryKey: workflowKeys.list(workspace.id) });
       }}
     />
   );

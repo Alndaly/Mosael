@@ -33,6 +33,9 @@ import { PendingConfirmationCard } from "@/features/agent/InlineConfirmations";
 import { DecisionsContext, useToolCallConfirmation } from "@/features/agent/decisionsContext";
 import { MediaPreviewGrid } from "@/components/app/asset-media";
 import { widgetOfTool, type AgentWidget } from "@/features/agent/turnOutputs";
+import { FoldRow } from "@/features/agent/FoldRow";
+import { HookRunRow, ToolHookRuns } from "@/features/agent/HookRuns";
+import { ToolHookRunsContext, type HookRun } from "@/features/agent/hookRunsContext";
 import { AgentWidgetFrame } from "@/features/agent/AgentWidgetFrame";
 import { EXPIRED, expiryLabel } from "@/features/agent/cardExpiry";
 import { agentKeys } from "@/api/queryKeys";
@@ -57,7 +60,9 @@ export type AgentTimelineItem =
   /** 子智能体内部的一步工具调用。父时间线只是实时运输载体；展示时按 parent_id 归入子会话。 */
   | { type: "subtool"; parent_id?: string; tool: ToolCall }
   /** 思考块。`done=false` 表示正在思考(展开并转圈),结束后默认收起。 */
-  | { type: "thinking"; text: string; done?: boolean; duration_seconds?: number };
+  | { type: "thinking"; text: string; done?: boolean; duration_seconds?: number }
+  /** 一条 hook 的一次执行(ADR 0126 决定 4)。绑着工具调用的画在那一行下面(见 HookRuns.ToolHookRunsContext)。 */
+  | { type: "hook"; hook: HookRun };
 
 /** 展开的明细里也把噪音字段拿掉 —— 它们占的行数常常比真正的参数还多。 */
 function withoutNoise(value: unknown): unknown {
@@ -513,6 +518,8 @@ function ToolCallCard({ tool }: { tool: ToolCall }) {
           )}
         </button>
       </Marker>
+      {/* 这次调用前后跑过的 hook(ADR 0126 决定 4):拦下的那句原因就在这一行下面。 */}
+      <ToolHookRuns toolCallId={tool.id} />
       {/* 等人拍板的卡就摆在发起它的这一行下面 —— 不是统一堆在对话末尾。 */}
       {decision?.status === "pending" ? (
         <div className="mt-1.5 min-w-0">
@@ -673,6 +680,8 @@ export function agentTurnParts(
       parts.push({ type: "thinking", text: item.text, done: item.done, duration_seconds: item.duration_seconds });
     } else if (item.type === "subtool") {
       parts.push({ type: "subtool", parent_id: item.parent_id, tool: item.tool });
+    } else if (item.type === "hook") {
+      parts.push({ type: "hook", hook: item.hook });
     } else {
       parts.push({ type: "tool", tool: item.tool });
     }
@@ -692,7 +701,9 @@ type TurnBlock =
   | { type: "thinking"; text: string; done?: boolean; duration_seconds?: number }
   | { type: "text"; text: string }
   /** 被智能体接住的后台任务回执:它不在对话里单独占一条,而是这一轮的第一步(见 receiptWasCaught)。 */
-  | { type: "receipts"; receipts: readonly FoldedReceipt[] };
+  | { type: "receipts"; receipts: readonly FoldedReceipt[] }
+  /** 不绑工具调用的 hook(一轮开始、答完),时间线上单独一行。 */
+  | { type: "hook"; hook: HookRun };
 
 /**
  * 把一轮的时间线切成**渲染块**,并且把**连着的工具调用并成一块**。
@@ -707,7 +718,13 @@ type TurnBlock =
  */
 export function turnBlocks(timeline: AgentTimelineItem[] | undefined): TurnBlock[] {
   const blocks: TurnBlock[] = [];
+  const attached = toolHookRuns(timeline);
   for (const item of agentTurnParts(timeline)) {
+    if (item.type === "hook") {
+      // 绑着这一轮里某次工具调用的,由那一行自己画(见 toolHookRuns);别的单独一行。
+      if (!attached.has(item.hook.tool_call_id ?? "")) blocks.push({ type: "hook", hook: item.hook });
+      continue;
+    }
     if (item.type === "tool" && item.tool) {
       const last = blocks[blocks.length - 1];
       if (last?.type === "tools") last.tools.push(item.tool);
@@ -773,8 +790,29 @@ function ThinkingBlock({ text, done, durationSeconds }: { text: string; done?: b
  */
 export function splitTurn(blocks: TurnBlock[]): { process: TurnBlock[]; result: TurnBlock[] } {
   let cut = blocks.length;
-  while (cut > 0 && blocks[cut - 1].type === "text") cut -= 1;
-  return { process: blocks.slice(0, cut), result: blocks.slice(cut) };
+  //: 答完之后跑的 hook(`turn_end`)在时间线上排在最后那段正文后面,但它是过程,不是结果 ——
+  //: 越过它往前找,它自己归进过程那一侧,最后那段正文照旧是答案。
+  while (cut > 0 && (blocks[cut - 1].type === "text" || isTurnEndHook(blocks[cut - 1]))) cut -= 1;
+  const tail = blocks.slice(cut);
+  return {
+    process: [...blocks.slice(0, cut), ...tail.filter(isTurnEndHook)],
+    result: tail.filter((block) => !isTurnEndHook(block)),
+  };
+}
+
+function isTurnEndHook(block: TurnBlock): boolean {
+  return block.type === "hook" && block.hook.moment === "turn_end";
+}
+
+/** 这一轮里绑着工具调用的 hook,按调用 id 分好。只认时间线里真有那张工具卡的 —— 子智能体那几步的 hook 没有父卡可挂,单独成行。 */
+export function toolHookRuns(timeline: AgentTimelineItem[] | undefined): Map<string, HookRun[]> {
+  const toolIds = new Set((timeline ?? []).flatMap((item) => (item.type === "tool" && item.tool?.id ? [item.tool.id] : [])));
+  const runs = new Map<string, HookRun[]>();
+  for (const item of timeline ?? []) {
+    if (item.type !== "hook" || !item.hook.tool_call_id || !toolIds.has(item.hook.tool_call_id)) continue;
+    runs.set(item.hook.tool_call_id, [...(runs.get(item.hook.tool_call_id) ?? []), item.hook]);
+  }
+  return runs;
 }
 
 export type ResultDocItem =
@@ -900,6 +938,9 @@ function TurnBlockView({ block, index }: { block: TurnBlock; index: number }) {
   if (block.type === "thinking") {
     return <ThinkingBlock text={block.text} done={block.done} durationSeconds={block.duration_seconds} />;
   }
+  if (block.type === "hook") {
+    return <HookRunRow run={block.hook} />;
+  }
   // 补上和标记行同一份上下内缩(见 AGENT_TEXT_BLOCK_CLASS):不然"一个空行"会有三种宽度。
   const text = decodeByteFallback(block.text);
   return text.trim() ? (
@@ -910,37 +951,6 @@ function TurnBlockView({ block, index }: { block: TurnBlock; index: number }) {
 }
 
 const NO_RECEIPTS: readonly FoldedReceipt[] = [];
-
-/**
- * 时间线里**能展开的一行**:「已思考」和「已处理 · N 步」共用。图标栏、字号、靠右的等宽耗时、最右的箭头都在这里定一次 ——
- * 两处各写各的时候,「已处理」一行比旁边大一档、箭头跑到了左边。`onToggle` 为 null = 没有可展开的内容(不画箭头、点不了)。
- */
-function FoldRow({ icon, label, elapsed, open, onToggle }: {
-  icon: React.ReactNode;
-  label: string;
-  elapsed: string | null;
-  open: boolean;
-  onToggle: (() => void) | null;
-}) {
-  return (
-    <Marker
-      asChild
-      className={cn(AGENT_ROW_CLASS, "transition-colors duration-100 enabled:cursor-pointer enabled:hover:bg-muted")}
-    >
-      <button type="button" onClick={onToggle ?? undefined} aria-expanded={onToggle ? open : undefined} disabled={!onToggle}>
-        <MarkerIcon className="inline-flex items-center justify-center">{icon}</MarkerIcon>
-        <MarkerContent className="flex min-w-0 flex-1 items-baseline gap-1.5">
-          <span className="flex-none">{label}</span>
-          <span className="min-w-0 flex-1" aria-hidden />
-          {elapsed && <span className="flex-none pl-1.5 text-ui-xs tabular-nums">{elapsed}</span>}
-        </MarkerContent>
-        {onToggle && (
-          <ChevronRight className={cn("size-3 flex-none transition-transform duration-100", open && "rotate-90")} aria-hidden />
-        )}
-      </button>
-    </Marker>
-  );
-}
 
 /** 一段连续工具最多几张卡一折。33 步不折就是一墙；8 步一折还能看出这一段在做什么。 */
 const STEP_GROUP_SIZE = 8;
@@ -1034,6 +1044,7 @@ export function AgentTurnContent({
   foldedReceipts?: readonly FoldedReceipt[];
 }) {
   const citations = React.useMemo(() => collectCitations(timeline), [timeline]);
+  const hookRuns = React.useMemo(() => toolHookRuns(timeline), [timeline]);
   const ordered = React.useMemo(
     () =>
       foldedReceipts.length > 0
@@ -1071,7 +1082,7 @@ export function AgentTurnContent({
     // —— 一个长 URL 或 32 位 session id 会把这一列撑到内容宽度,冲破外面那层 780px,而**同一个
     // grid 里的其它块(思考、正文)跟着一起变宽**,看起来像"整条消息比别的宽"。子项自己的
     // truncate 救不了:truncate 要父级先有确定宽度,而这里父级宽度正是由它的内容定的。
-    <CitationContext.Provider value={citations}><div className={AGENT_TURN_BLOCKS_CLASS}>
+    <CitationContext.Provider value={citations}><ToolHookRunsContext.Provider value={hookRuns}><div className={AGENT_TURN_BLOCKS_CLASS}>
       {toolGroups.map(({ block, index, groups }) => {
         if (block.type !== "tools") return <TurnBlockView key={`${block.type}-${index}`} block={block} index={index} />;
         const lastBlock = lastToolBlock?.index === index;
@@ -1103,7 +1114,7 @@ export function AgentTurnContent({
           )}
         </div>
       )}
-    </div></CitationContext.Provider>
+    </div></ToolHookRunsContext.Provider></CitationContext.Provider>
   );
 }
 

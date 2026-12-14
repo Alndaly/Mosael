@@ -30,6 +30,7 @@ export * from "@/api/domains/publish";
 export * from "@/api/domains/referenceLibrary";
 export * from "@/api/domains/remoteAccess";
 export * from "@/api/domains/agentApps";
+export * from "@/api/domains/agentHooks";
 export * from "@/api/domains/scenes";
 export * from "@/api/domains/scheduler";
 export * from "@/api/domains/sessions";

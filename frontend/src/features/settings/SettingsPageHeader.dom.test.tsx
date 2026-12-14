@@ -28,6 +28,7 @@ import { afterEach, expect, it, vi } from "vitest";
 vi.mock("@/features/settings/AccountSection", () => ({ AccountSection: () => null }));
 vi.mock("@/features/settings/AccountSection.cloud", () => ({ CloudAccountSection: () => null }));
 vi.mock("@/features/settings/AgentAppsSection", () => ({ AgentAppsSection: () => null }));
+vi.mock("@/features/settings/AgentHooksSection", () => ({ AgentHooksSection: () => null }));
 vi.mock("@/features/settings/AgentMemorySection", () => ({ AgentMemorySection: () => null }));
 vi.mock("@/features/settings/AgentSkillsSection", () => ({ AgentSkillsSection: () => null }));
 vi.mock("@/features/settings/AgentVoiceSection", () => ({ AgentVoiceSection: () => null }));

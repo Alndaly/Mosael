@@ -165,6 +165,7 @@ SERVICE_PATH_PREFIXES = (
     "/api/agent/tools",
     "/api/agent/capabilities",
     "/api/agent/tool-results",
+    "/api/agent/hooks/",
     "/api/confirmations",
     "/api/agent/questions/",
     "/api/agent/provider-credentials",
@@ -177,6 +178,8 @@ _SERVICE_WRITES = (
     re.compile(r"^/api/agent/tools(/[^/]+)?$"),
     #: 存盘只存进这份令牌所属的那段对话(见 routes/agent_tools.store_tool_result),读走 read_tool_result 工具。
     re.compile(r"^/api/agent/tool-results$"),
+    #: 工具前后的 hooks(ADR 0126 决定 4):只触发这份令牌所属那段对话所在工作区的规矩,规矩本身由人在设置里定。
+    re.compile(r"^/api/agent/hooks/fire$"),
     #: 开卡是**提议**,不是拍板:卡挂在哪段对话由这份令牌决定(它铸的时候记着是哪一轮),批不批照样是人。
     re.compile(r"^/api/confirmations$"),
     re.compile(r"^/api/confirmations/[^/]+/expire$"),

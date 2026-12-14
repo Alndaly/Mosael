@@ -609,4 +609,137 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "这个链接探不到可下载的内容:{what}",
         "en": "Found nothing downloadable at this link: {what}",
     },
+    # hooks(ADR 0126 决定 4)
+    "hookBlocked": {
+        "zh": "hook「{label}」拦下了这次工具调用:{reason}",
+        "en": "The hook “{label}” blocked this tool call: {reason}",
+    },
+    "hookOut_timedOut": {
+        "zh": "超过 {seconds} 秒没跑完,已停下(不拦)",
+        "en": "Didn't finish within {seconds} seconds and was stopped (not blocking)",
+    },
+    "hookOut_tooMuchOutput": {
+        "zh": "输出超过 1 MB,已停下",
+        "en": "Output exceeded 1 MB; stopped",
+    },
+    "hookOut_couldNotStart": {
+        "zh": "命令起不来:{detail}",
+        "en": "Couldn't start the command: {detail}",
+    },
+    "hookOut_exitCode": {
+        "zh": "命令以退出码 {code} 结束",
+        "en": "The command exited with code {code}",
+    },
+    "hookOut_runGone": {
+        "zh": "这次运行找不到了",
+        "en": "The run is gone",
+    },
+    "hookOut_runStillGoing": {
+        "zh": "工作流 {seconds} 秒内没交回输出,它在后台接着跑",
+        "en": "The workflow didn't return output within {seconds} seconds; it keeps running in the background",
+    },
+    "hookOut_workflowGone": {
+        "zh": "这条 hook 的工作流已经删了",
+        "en": "This hook's workflow has been deleted",
+    },
+    "hookErr_commandNeedsDesktop": {
+        "zh": "本机命令只在桌面版上能用",
+        "en": "Local commands are only available in the desktop app",
+    },
+    "hookErr_commandNeedsAdmin": {
+        "zh": "只有部署管理员能批准自动跑的本机命令",
+        "en": "Only a deployment admin can approve a local command that runs automatically",
+    },
+    "hookErr_label": {
+        "zh": "名字不能为空,最多 {limit} 字",
+        "en": "The name can't be empty and is at most {limit} characters",
+    },
+    "hookErr_moment": {
+        "zh": "不认识的时刻:{moment}",
+        "en": "Unknown moment: {moment}",
+    },
+    "hookErr_toolPatternNeedsToolMoment": {
+        "zh": "只有「调工具之前 / 之后」能按工具名限定",
+        "en": "Only “before a tool” and “after a tool” can be limited by tool name",
+    },
+    "hookErr_toolPatternTooLong": {
+        "zh": "工具名的通配最多 {limit} 字",
+        "en": "The tool name pattern is at most {limit} characters",
+    },
+    "hookErr_place": {
+        "zh": "不认识的出处:{place}",
+        "en": "Unknown place: {place}",
+    },
+    "hookErr_action": {
+        "zh": "不认识的动作:{action}",
+        "en": "Unknown action: {action}",
+    },
+    "hookErr_command": {
+        "zh": "命令不能为空、只能一行,最多 {limit} 字",
+        "en": "The command can't be empty, must be one line, and is at most {limit} characters",
+    },
+    "hookErr_commandUnparsable": {
+        "zh": "命令切不开(引号没配对?):{detail}",
+        "en": "Couldn't split the command (unbalanced quotes?): {detail}",
+    },
+    "hookErr_cwdRequired": {
+        "zh": "选一个信任目录,命令在那里跑",
+        "en": "Choose a trusted folder for the command to run in",
+    },
+    "hookErr_workflow": {
+        "zh": "选这个工作区里的一个工作流",
+        "en": "Choose a workflow in this workspace",
+    },
+    "hookErr_notFound": {
+        "zh": "这条 hook 不存在",
+        "en": "This hook doesn't exist",
+    },
+    "hookErr_fireNeedsSession": {
+        "zh": "只有对话进程能触发 hooks",
+        "en": "Only a conversation's runtime can fire hooks",
+    },
+    "agentExport_hook_ok": {
+        "zh": "完成",
+        "en": "done",
+    },
+    "agentExport_hook_blocked": {
+        "zh": "已拦下",
+        "en": "blocked",
+    },
+    "agentExport_hook_failed": {
+        "zh": "失败",
+        "en": "failed",
+    },
+    "agentExport_hook_timedOut": {
+        "zh": "超时",
+        "en": "timed out",
+    },
+    "agentExport_hook_started": {
+        "zh": "已开跑",
+        "en": "started",
+    },
+    "agentExport_hook_running": {
+        "zh": "没跑完",
+        "en": "unfinished",
+    },
+    "agentExport_hook_turnStart": {
+        "zh": "收到消息时",
+        "en": "when a message arrives",
+    },
+    "agentExport_hook_beforeTool": {
+        "zh": "调工具之前",
+        "en": "before",
+    },
+    "agentExport_hook_afterTool": {
+        "zh": "调工具之后",
+        "en": "after",
+    },
+    "agentExport_hook_turnEnd": {
+        "zh": "这一轮答完",
+        "en": "when the turn ends",
+    },
+    "agentExport_hookOutput": {
+        "zh": "输出",
+        "en": "Output",
+    },
 }

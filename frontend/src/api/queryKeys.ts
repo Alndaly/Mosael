@@ -537,3 +537,12 @@ export const remoteAccessKeys = {
 export const agentAppKeys = {
   list: (workspaceId: string) => ["agent-apps", workspaceId] as const,
 };
+
+/** 一个工作区的工作流列表:工作流页、定时任务、⌘K、hooks 设置里选工作流都读这一份,存、删、改名后按它失效。 */
+export const workflowKeys = {
+  list: (workspaceId: string) => ["workflows", workspaceId] as const,
+};
+
+export const agentHookKeys = {
+  list: (workspaceId: string) => ["agent-hooks", workspaceId] as const,
+};

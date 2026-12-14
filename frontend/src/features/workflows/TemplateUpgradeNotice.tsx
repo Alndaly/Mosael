@@ -4,6 +4,7 @@ import React from "react";
 import { toast } from "sonner";
 
 import { rebuildWorkflowFromTemplate, type WorkflowGraph } from "@/api/client";
+import { workflowKeys } from "@/api/queryKeys";
 import { useI18n } from "@/app/preferences";
 import { CANVAS_GLASS_SURFACE_CLASS } from "@/components/app/canvasPanelLayout";
 import { Button } from "@/components/ui/button";
@@ -56,7 +57,7 @@ export function TemplateUpgradeNotice({ workflowId, meta }: { workflowId: string
   const rebuild = useMutation({
     mutationFn: () => rebuildWorkflowFromTemplate(workflowId),
     onSuccess: (created) => {
-      void qc.invalidateQueries({ queryKey: ["workflows", created.workspace_id] });
+      void qc.invalidateQueries({ queryKey: workflowKeys.list(created.workspace_id) });
       toast.success(t("wfTemplateRebuilt").replace("{name}", created.name));
       emitOpenEvent("mosael:open-workflow", created.id);
     },

@@ -11,6 +11,7 @@ import {
   type WorkflowGraph,
   type WorkflowNodeType,
 } from "@/api/client";
+import { workflowKeys } from "@/api/queryKeys";
 import type { useI18n } from "@/app/preferences";
 import { graphAtScope } from "@/features/workflows/scope";
 import { syncFromServer } from "@/features/workflows/serverSync";
@@ -111,7 +112,7 @@ export function useWorkflowSave({
       setDirty(false);
       //: 列表缓存(这个编辑器的 props 从那来)当场换成这一份。只等下一次轮询的话,紧接着那一轮
       //: 渲染看到的还是旧 props,同步 effect 会把旧图(连同旧底子)又铺回画布。
-      qc.setQueryData<Workflow[]>(["workflows", workspaceId], (list) =>
+      qc.setQueryData<Workflow[]>(workflowKeys.list(workspaceId), (list) =>
         list?.map((one) => (one.id === saved.id ? saved : one)),
       );
     },
@@ -154,7 +155,7 @@ export function useWorkflowSave({
       //
       // 记的是这一版的摘要,不是「下一版是我们的」:保存回来之前智能体改了图的话,先到的是它那一版。
       selfSaveRef.current = [...selfSaveRef.current, saved.graph_hash];
-      void qc.invalidateQueries({ queryKey: ["workflows", workspaceId] });
+      void qc.invalidateQueries({ queryKey: workflowKeys.list(workspaceId) });
       // 纯布局保存不会成版，也不需要重拉历史；执行语义变化时才同步版本面板。
       if (saved.revision !== workflow.revision) {
         void qc.invalidateQueries({ queryKey: ["workflow-revisions", workflow.id] });

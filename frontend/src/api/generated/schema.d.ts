@@ -9635,6 +9635,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/agent-hooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Hooks */
+        get: operations["list_hooks_api_workspaces__workspace_id__agent_hooks_get"];
+        put?: never;
+        /** Create Hook */
+        post: operations["create_hook_api_workspaces__workspace_id__agent_hooks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/agent-hooks/{hook_id}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Hook Enabled */
+        put: operations["set_hook_enabled_api_workspaces__workspace_id__agent_hooks__hook_id__enabled_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/agent-hooks/{hook_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Hook */
+        delete: operations["delete_hook_api_workspaces__workspace_id__agent_hooks__hook_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/hooks/moments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hook Moments
+         * @description 这段对话有 hook 的时刻。没有凭据所属的对话(登录令牌、外部应用)就是没有。
+         */
+        get: operations["hook_moments_api_agent_hooks_moments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/hooks/fire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fire Tool Hooks
+         * @description 一次工具调用前 / 后的 hooks。`before_tool` 拦下时 `blocked`,sidecar 把 `reason` 当这次调用的错误交给模型。
+         */
+        post: operations["fire_tool_hooks_api_agent_hooks_fire_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/session-groups": {
         parameters: {
             query?: never;
@@ -11546,6 +11638,84 @@ export interface components {
         AgentHomesMoved: {
             /** Moved */
             moved: number;
+        };
+        /**
+         * AgentHookCreate
+         * @description 新建一条 hook。本机命令那一种,发这个请求就是人批了它(界面先摆出确认,见 domain/agent/hooks/use_cases)。
+         */
+        AgentHookCreate: {
+            /** Label */
+            label: string;
+            /**
+             * Moment
+             * @enum {string}
+             */
+            moment: "turn_start" | "before_tool" | "after_tool" | "turn_end";
+            /**
+             * Tool Pattern
+             * @default
+             */
+            tool_pattern: string;
+            /** Places */
+            places?: string[];
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "command" | "workflow";
+            /**
+             * Command
+             * @default
+             */
+            command: string;
+            /**
+             * Cwd
+             * @default
+             */
+            cwd: string;
+            /** Workflow Id */
+            workflow_id?: string | null;
+        };
+        /** AgentHookEnable */
+        AgentHookEnable: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** AgentHookOut */
+        AgentHookOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Moment
+             * @enum {string}
+             */
+            moment: "turn_start" | "before_tool" | "after_tool" | "turn_end";
+            /** Tool Pattern */
+            tool_pattern: string;
+            /** Places */
+            places: string[];
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "command" | "workflow";
+            /** Command */
+            command: string;
+            /** Cwd */
+            cwd: string;
+            /** Workflow Id */
+            workflow_id: string | null;
+            /** Workflow Name */
+            workflow_name: string;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** AgentManifestOut */
         AgentManifestOut: {
@@ -15704,6 +15874,51 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HookFire
+         * @description sidecar 在一次工具调用前 / 后触发。`tool_name` 是**真正被调的那个**(经 run_capability 转手的写目标名)。
+         */
+        HookFire: {
+            /**
+             * Moment
+             * @enum {string}
+             */
+            moment: "before_tool" | "after_tool";
+            /** Tool Name */
+            tool_name: string;
+            /**
+             * Tool Call Id
+             * @default
+             */
+            tool_call_id: string;
+            /** Tool Input */
+            tool_input?: unknown;
+            /** Tool Response */
+            tool_response?: unknown;
+            /**
+             * Tool Failed
+             * @default false
+             */
+            tool_failed: boolean;
+        };
+        /** HookFireOut */
+        HookFireOut: {
+            /** Blocked */
+            blocked: boolean;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /**
+         * HookMomentsOut
+         * @description 这段对话有 hook 的时刻。sidecar 开轮时问一次。
+         */
+        HookMomentsOut: {
+            /** Moments */
+            moments: ("turn_start" | "before_tool" | "after_tool" | "turn_end")[];
         };
         /**
          * HookRunOut
@@ -43306,6 +43521,200 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentSkillDraftOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_hooks_api_workspaces__workspace_id__agent_hooks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentHookOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_hook_api_workspaces__workspace_id__agent_hooks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentHookCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentHookOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_hook_enabled_api_workspaces__workspace_id__agent_hooks__hook_id__enabled_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                hook_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentHookEnable"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentHookOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_hook_api_workspaces__workspace_id__agent_hooks__hook_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                hook_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hook_moments_api_agent_hooks_moments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookMomentsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fire_tool_hooks_api_agent_hooks_fire_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HookFire"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookFireOut"];
                 };
             };
             /** @description Validation Error */

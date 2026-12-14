@@ -261,6 +261,32 @@ def _apply_tool_event(state: dict, event: dict) -> dict | None:
     return None
 
 
+def stream_hook_run(session_id: str, run: dict) -> None:
+    """一条 hook 的一次执行 → 时间线上的一行(ADR 0126 决定 4,见 domain/agent/hooks/firing)。
+
+    开跑时一份「进行中」,跑完同一个 `id` 再来一份结果,后一份盖前一份 —— 和工具卡同一种快照写法,
+    重启收尾时按 `id` 折叠(见 app.db.agent_turn_events.collapse_timeline)。这段对话此刻没在跑一轮(没有流)就不记。
+    """
+    with _streams_lock:
+        state = _streams.get(session_id)
+        if state is None:
+            return
+        timeline: list[dict] = state.setdefault("timeline", [])
+        entry = {"type": "hook", "hook": dict(run)}
+        for index, item in enumerate(timeline):
+            hook = item.get("hook")
+            if item.get("type") == "hook" and isinstance(hook, dict) and hook.get("id") == run.get("id"):
+                timeline[index] = entry
+                break
+        else:
+            _close_open_thinking(state)
+            timeline.append(entry)
+        state["seq"] = int(state.get("seq") or 0) + 1
+        turn_id = str(state.get("turn_id") or "")
+        seq = int(state["seq"])
+    _record_turn_event(session_id=session_id, turn_id=turn_id, seq=seq, kind="hook", payload=entry)
+
+
 def _record_turn_event(*, session_id: str, turn_id: str, seq: int, kind: str, payload: dict) -> None:
     """落一个事件。**写失败不能连累这一轮** —— 过程记录是给人回看的,模型那一轮该跑完还得跑完。"""
     if not turn_id:
@@ -410,6 +436,13 @@ def settled_tool(tool: dict) -> dict:
     return card
 
 
+def settled_hook(run: dict) -> dict:
+    """落库时还写着「进行中」的那一行 hook:这一轮已经收尾,它不会再跑完了 —— 和没跑完的工具卡同一个处理。"""
+    if run.get("status") != "running":
+        return run
+    return {**run, "status": "failed", "output": tr("agentTurn_toolNeverFinished")}
+
+
 def _timeline_for_payload(stream_state: dict, final_text: str) -> list[dict]:
     """Return the persisted, display-ready event order for one assistant turn.
 
@@ -429,6 +462,8 @@ def _timeline_for_payload(stream_state: dict, final_text: str) -> list[dict]:
             # 子智能体的步骤要活过刷新 —— 这里此前只认三种类型,subtool 落库时被静默丢掉,
             # 于是流式期间嵌套卡都在,一刷新全没了。
             timeline.append({"type": "subtool", "parent_id": item.get("parent_id"), "tool": settled_tool(item["tool"])})
+        elif item.get("type") == "hook" and isinstance(item.get("hook"), dict):
+            timeline.append({"type": "hook", "hook": settled_hook(item["hook"])})
         elif item.get("type") == "thinking":
             text = decode_byte_fallback(str(item.get("text", "")))
             if text:

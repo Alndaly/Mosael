@@ -25,6 +25,7 @@ import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 
 import { log } from "./protocol.js";
 import { CAPABILITY_ENTRY_NAMES, CAPABILITY_SEARCH, RUN_CAPABILITY, RUN_READ_CAPABILITY } from "./capabilityCalls.js";
+import { withToolHooks, type FireHook, type HookVerdict, type ToolHookMoment } from "./hooks.js";
 import { spillLargeResults, type SpilledResult, type StoreResult } from "./spill.js";
 
 /**
@@ -591,8 +592,24 @@ export async function buildAllTools(
     }) as AgentTool["execute"],
   };
 
-  // 超长结果落盘(见 spill.ts):挂在出口，子智能体拿到的只读工具也是这一批。
+  // 工具前后的 hooks(见 hooks.ts):这一轮有哪几个时刻的 hook,开轮时问一次。问不到就当没有 —— 规矩在后端,
+  // 这里不该因为它起不了轮。
+  let hookMoments = new Set<ToolHookMoment>();
+  try {
+    const answer = (await apiGet(apiBase, token, "/api/agent/hooks/moments")) as { moments?: string[] };
+    hookMoments = new Set(
+      (answer?.moments ?? []).filter((moment): moment is ToolHookMoment => moment === "before_tool" || moment === "after_tool"),
+    );
+  } catch (err) {
+    log("could not load the hook moments; running this turn without tool hooks:", String(err));
+  }
+  const fireHook: FireHook = async (body, signal) =>
+    (await apiPost(apiBase, token, "/api/agent/hooks/fire", body, signal)) as HookVerdict;
+  const hooked = withToolHooks([...tools, capabilitySearch, runReadCapability, runCapability], hookMoments, fireHook);
+
+  // 超长结果落盘(见 spill.ts):挂在出口，子智能体拿到的只读工具也是这一批。套在 hooks 外面 ——
+  // `after_tool` 报的是工具交回的原样,落盘只改模型看到的那份。
   const storeResult: StoreResult = async (text, signal) =>
     (await apiPost(apiBase, token, "/api/agent/tool-results", { text }, signal)) as SpilledResult;
-  return spillLargeResults([...tools, capabilitySearch, runReadCapability, runCapability], storeResult);
+  return spillLargeResults(hooked, storeResult);
 }

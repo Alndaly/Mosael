@@ -52,6 +52,7 @@ import { localTimeZone, nextRunText, scheduleText, scheduleUsesClock } from "./s
 import { RunParamsForm } from "@/features/workflows/RunParamsForm";
 import { formValuesFrom, missingRequired, runParamsFrom, startParamsOf } from "@/features/workflows/runParams";
 import { errorText } from "@/api/errorMessage";
+import { workflowKeys } from "@/api/queryKeys";
 import { Hint } from "@/components/ui/tooltip";
 import { SettingsRow } from "@/components/settings/settings-layout";
 import { usePersistentSelection } from "@/lib/usePersistentTab";
@@ -87,7 +88,7 @@ function TaskMenuRunItem({ task, blocked, onRun }: { task: ScheduledTask; blocke
 }
 
 function useWorkflows(workspaceId: string) {
-  return useQuery({ queryKey: ["workflows", workspaceId], queryFn: () => listWorkflows(workspaceId) });
+  return useQuery({ queryKey: workflowKeys.list(workspaceId), queryFn: () => listWorkflows(workspaceId) });
 }
 
 function boundWorkflowId(task: ScheduledTask): string {
@@ -463,7 +464,7 @@ function CreateTaskDialog({
   const [attempted, setAttempted] = React.useState(false);
 
   const workflows = useQuery({
-    queryKey: ["workflows", workspace.id],
+    queryKey: workflowKeys.list(workspace.id),
     queryFn: () => listWorkflows(workspace.id),
     enabled: open,
   });

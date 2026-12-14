@@ -59,6 +59,8 @@ NOT_FOR_THE_SCREEN: dict[str, str] = {
     "ConfirmationOut.summary_params": "卡片摘要的参数,和 summary_key 一起给别的运行时",
     # —— 凭据租约:sidecar 持有并原样带回,界面不碰
     "LeaseOut.lease": "sidecar 的租约令牌,原样带回给后端",
+    # —— hooks(ADR 0126 决定 4):sidecar 开轮时问一次这段对话有哪几个工具时刻的 hook
+    "HookMomentsOut.moments": "sidecar 按它决定包不包工具 hooks",
     # —— 后端/插件宿主内部的指路
     "PluginInstanceOut.package_id": "指向磁盘上的包。界面按实例显示,包是后端的事",
     "PluginToolOut.package_id": "指向磁盘上的包。界面按实例显示,包是后端的事",

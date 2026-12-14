@@ -567,6 +567,7 @@ export const otherUi = {
   traceKindThinking: "思考",
   traceKindTool: "工具",
   traceKindSubtool: "子工具",
+  traceKindHook: "Hook",
   traceKindCompaction: "整理",
   traceKindError: "失败",
   traceLaneInput: "输入",

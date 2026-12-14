@@ -137,6 +137,8 @@ TABLE_OWNERS: dict[str, tuple[str, ...]] = {
     "ToolConfirmation": ("app/domain/agent/",),
     #: 命令前缀授权(ADR 0125 决定 6):只在批卡那一下记(command_allowances.record_from_card)、在设置里一条条撤。
     "CommandAllowance": ("app/domain/agent/",),
+    #: hooks(ADR 0126 决定 4):只在设置里由人建、开关、删(domain/agent/hooks/use_cases)。
+    "AgentHook": ("app/domain/agent/hooks/",),
     "FeishuBot": ("app/domain/feishu/",),
     "FeishuBinding": ("app/domain/feishu/",),
     "FeishuBindCode": ("app/domain/feishu/",),
