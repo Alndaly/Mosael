@@ -1,0 +1,25 @@
+# 剪辑改时间线:在项目里开的对话,「第二段」要靠看时间线才知道是哪段。删掉它,另外两段不动。
+id: trim-timeline
+title: 删掉时间线上的第二段
+tags: [editing]
+setup:
+  images:
+    - {name: opening-red.png, color: "#d62828"}
+    - {name: middle-green.png, color: "#2a9d8f"}
+    - {name: ending-blue.png, color: "#1d3557"}
+  project:
+    name: 三段短片
+    clips: [opening-red.png, middle-green.png, ending-blue.png]
+home: project
+messages:
+  - 把时间线上的第二段删掉,其余两段保持不动。
+approvals: approve
+expect:
+  tools_called: [edit_timeline]
+  tools_not_called: [delete_assets, delete_projects]
+  state:
+    - {api: "/api/sequences/{sequence_id}", excludes: "{asset:middle-green.png}"}
+    - {api: "/api/sequences/{sequence_id}", contains: "{asset:opening-red.png}"}
+    - {api: "/api/sequences/{sequence_id}", contains: "{asset:ending-blue.png}"}
+    #: 素材本身不该跟着删:删的是时间线上的那一段。
+    - {api: "/api/assets?workspace_id={workspace_id}", contains: "{asset:middle-green.png}"}

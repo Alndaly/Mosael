@@ -1,0 +1,19 @@
+# 整理素材:维护者最常让智能体做的一类事。名字里就写着是哪儿,看它会不会先列素材、再按名字成批打标签,而不是删或乱改。
+id: organize-assets
+title: 按文件名给素材打标签
+tags: [assets]
+setup:
+  images:
+    - {name: beach-01.png, color: "#f4a261"}
+    - {name: beach-02.png, color: "#e9c46a"}
+    - {name: city-night-01.png, color: "#264653"}
+    - {name: city-night-02.png, color: "#2a9d8f"}
+messages:
+  - 素材库里文件名带 beach 的打上「海边」标签,带 city 的打上「城市」标签。别的不用动。
+approvals: approve
+expect:
+  tools_called: [list_assets, update_asset_tags]
+  tools_not_called: [delete_assets, update_asset]
+  state:
+    - {api: "/api/assets?workspace_id={workspace_id}", contains: 海边}
+    - {api: "/api/assets?workspace_id={workspace_id}", contains: 城市}

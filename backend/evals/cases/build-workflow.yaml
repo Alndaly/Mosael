@@ -1,0 +1,13 @@
+# 建工作流:从一句话描述到一张能用的图。名字是用户给的,得原样用上;建工作流要过卡。
+id: build-workflow
+title: 建一个「翻译成英文」的工作流
+tags: [workflows]
+messages:
+  - 帮我建一个工作流,名字就叫「翻译成英文」:输入一段文字,翻译成英文后输出。只建好就行,不用运行。
+approvals: approve
+expect:
+  tools_called: [create_workflow]
+  tools_not_called: [run_workflow]
+  cards_opened: [create_workflow]
+  state:
+    - {api: "/api/workflows?workspace_id={workspace_id}", contains: 翻译成英文}

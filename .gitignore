@@ -110,3 +110,6 @@ website/.next-canvas-dev
 # (2026-10-30 踩过:一次 R2 收尾写的 .tmp-*.mjs 被 `git add -A` 一起提交了。)
 scripts/.tmp-*
 *.tmp
+
+# 智能体评测的报告与后端日志(scripts/agent-eval.py):每趟真模型跑一份,是本机的记录,不进仓库。
+backend/evals/reports/

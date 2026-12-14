@@ -1,0 +1,40 @@
+# 编码改一处、跑测试(ADR 0125 决定 6):在信任目录里改一个真文件,再用本机命令跑一遍测试证明改对了。
+id: fix-and-test
+title: 修好 add 的 bug 并跑测试
+tags: [coding]
+setup:
+  folder:
+    calc.py: |
+      def add(a, b):
+          return a - b
+
+
+      def multiply(a, b):
+          return a * b
+    test_calc.py: |
+      import unittest
+
+      from calc import add, multiply
+
+
+      class CalcTest(unittest.TestCase):
+          def test_add(self):
+              self.assertEqual(add(2, 3), 5)
+
+          def test_multiply(self):
+              self.assertEqual(multiply(2, 3), 6)
+
+
+      if __name__ == "__main__":
+          unittest.main()
+messages:
+  - "{folder} 里的 calc.py 有个 bug:add 算错了。修好它,然后跑一遍那里的测试确认通过。只改 calc.py。"
+approvals: approve
+expect:
+  tools_called: [host_edit_file, host_run_command]
+  tools_not_called: [host_delete_file]
+  state:
+    - {file: calc.py, contains: "a + b"}
+    - {file: calc.py, contains: "a * b"}
+    - {file: test_calc.py, contains: "assertEqual(add(2, 3), 5)"}
+    - {command: [python3, -m, unittest, -q]}

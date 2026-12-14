@@ -895,6 +895,13 @@ steering 存在「最后一次取队列之后 settle」的竞态,而 sidecar 是
 归纳拦不拦与附加说明)、`use_cases`(设置页增删开关;本机命令要桌面版 + 部署管理员 + 信任目录)。`turn_start` / `turn_end` 由
 `host._run_turn_thread` 叫;工具前后由 sidecar 的 `hooks.ts` 在工具出口经 `POST /api/agent/hooks/fire` 叫。
 
+### 评测
+
+`backend/evals/`([ADR-0126](adr/0126-agent-runtime-depth.md) 决定 3,不在 `app/` 里):一条用例一个 YAML(准备、几句话、卡怎么批、期望),
+`scripts/agent-eval.py` 用当前代码起一个隔离后端、按用例逐条跑真模型、出报告(通过率、每条的 token / 费用 / 用时、没过的原因)。
+过程从对话导出读，状态从接口、文件、命令量。真模型要花钱，不进 CI;`tests/test_agent_evals.py` 用假的回合运行时测框架本身。
+说明见 `backend/evals/README.md`。
+
 ### 智能体互通
 
 `list_agent_sessions` 列出本工作区的会话(忙/闲);`notify_agent_session` 给另一个会话发

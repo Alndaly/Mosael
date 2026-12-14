@@ -30,6 +30,15 @@
   「关于项目」页的正文里，每版往后接一句，九个版本下来成了一大段读者看不懂的流水账。官网那页只留一句
   「截图可能比应用旧」，发版时只改那句里的版本号。
 
+- **智能体评测**(ADR 0126 决定 3):用这一版的源码跑一遍真模型评测,把报告里的通过率与上一版比 ——
+  掉了的那几条先看明白再发。要花钱、不进 CI,所以放在这里:
+
+  ```bash
+  python3 scripts/agent-eval.py --data-dir .claude/kimi-test/data --model "Kimi Code(实测):k3"
+  ```
+
+  报告在 `backend/evals/reports/`(不进仓库),写法与用例约定见 [backend/evals/README.md](../backend/evals/README.md)。
+
 ```bash
 git status --short
 git log -8 --oneline
