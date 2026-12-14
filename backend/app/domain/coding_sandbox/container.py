@@ -88,7 +88,7 @@ class DockerRuntime:
             return False
         try:
             probe = run_logged([self.executable, "info", "--format", "{{.OSType}}"], timeout=20,
-                               env=_docker_env(), what="编码沙箱探测")
+                               env=_docker_env(), what="编码沙箱探测", capture_output=True, text=True)
         except (OSError, subprocess.SubprocessError):
             return False
         return probe.returncode == 0 and probe.stdout.strip() == "linux"
@@ -102,12 +102,12 @@ class DockerRuntime:
     def ensure_image(self, image: str) -> None:
         docker = self._docker()
         inspected = run_logged([docker, "image", "inspect", "--format", "{{.Id}}", image], timeout=20,
-                               env=_docker_env(), what="编码沙箱镜像")
+                               env=_docker_env(), what="编码沙箱镜像", capture_output=True, text=True)
         if inspected.returncode == 0:
             return
         try:
             pulled = run_logged([docker, "pull", "--quiet", image], timeout=PULL_TIMEOUT_SECONDS,
-                                env=_docker_env(), what="编码沙箱拉镜像")
+                                env=_docker_env(), what="编码沙箱拉镜像", capture_output=True, text=True)
         except subprocess.TimeoutExpired as exc:
             raise CodingSandboxError("codingSandboxErr_pullSlow", image=image) from exc
         if pulled.returncode != 0:
@@ -129,7 +129,7 @@ class DockerRuntime:
             *[arg for key in _PROXY_KEYS for spelling in (key, key.lower()) for arg in ("--env", f"{spelling}=")],
             image, "sh", "-c", command,
         ]
-        created = run_logged(argv, timeout=30, env=_docker_env(), what="编码沙箱建容器")
+        created = run_logged(argv, timeout=30, env=_docker_env(), what="编码沙箱建容器", capture_output=True, text=True)
         if created.returncode != 0:
             raise CodingSandboxError("codingSandboxErr_containerFailed",
                                      detail=blame_line(created.stderr or ""), image=image)
@@ -147,7 +147,8 @@ class DockerRuntime:
                     timed_out = True
         finally:
             # Docker 客户端只是运输:停掉它不停容器。按名字删容器才把里面的整棵进程树一起收掉。
-            run_logged([docker, "rm", "--force", name], timeout=30, env=_docker_env(), what="编码沙箱收容器")
+            run_logged([docker, "rm", "--force", name], timeout=30, env=_docker_env(), what="编码沙箱收容器",
+                       capture_output=True, text=True)
             if process is not None and process.poll() is None:
                 process.kill()
                 process.wait()

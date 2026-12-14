@@ -28,7 +28,7 @@ function card(): Confirmation {
   return {
     id: "c1", workspace_id: "w1", session_id: "s1", tool: "sandbox_apply", permission: "edit", writes: [],
     summary: "把沙箱副本里改的 4 个文件写回 /Users/me/proj", headline: "把沙箱副本里改的 4 个文件写回 /Users/me/proj",
-    warning: null, always_asks: false, choices: {},
+    warning: "", always_asks: false, choices: {},
     summary_key: "confirm_sandboxApply", summary_params: {},
     payload: { sandbox_id: "abc", paths: [], _source: "/Users/me/proj", _files: FILES },
     status: "pending", result: {}, error: null, error_summary: null, error_detail: null, error_hint: null,

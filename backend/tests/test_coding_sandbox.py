@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import uuid
 from pathlib import Path
@@ -304,6 +305,54 @@ def test_没有容器运行时_这组工具不进清单(monkeypatch) -> None:
         assert {"host_edit_file", "host_run_command"} <= names, "智能体照旧在信任目录里直接改"
     finally:
         container.forget()
+
+
+_FAKE_DOCKER = """#!/bin/sh
+printf '%s\\n' "$*" >> "{calls}"
+case "$1" in
+  info) echo linux ;;
+  image) exit 1 ;;
+  pull) [ "$3" = "broken:tag" ] && {{ echo "Pulling..." ; echo "Error response from daemon: manifest unknown" >&2 ; exit 1 ; }} ; exit 0 ;;
+  start) echo "hello from /work" ; exit 3 ;;
+esac
+exit 0
+"""
+
+
+@pytest.mark.skipif(not hasattr(os, "getuid"), reason="假的 docker 是一段 sh 脚本")
+def test_真的Docker运行时_按约定的参数调docker_收得到输出和退出码(tmp_path: Path, monkeypatch) -> None:
+    """CI 测的是替身;这一条让 `DockerRuntime` 自己的代码在每台机器上都跑一遍 —— PATH 上放一个假的 `docker`,
+    记下每一次被怎么调。第 8 步第一次推上去,有 Docker 的 CI 上 `docker info` 的输出没被收下(`stdout` 是 None),
+    清单一构建就崩;本机没开 Docker 走不到那一行。"""
+    calls = tmp_path / "calls.txt"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "docker"
+    fake.write_text(_FAKE_DOCKER.format(calls=calls))
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    work = tmp_path / "work"
+    work.mkdir()
+
+    docker = container.DockerRuntime()
+    assert docker.available()
+    docker.ensure_image("python:3.14-slim")
+    with pytest.raises(CodingSandboxError) as failed:
+        docker.ensure_image("broken:tag")
+    assert "manifest unknown" in str(failed.value.params.get("detail")), "报的是说明原因的那一行,不是最后一行"
+    result = docker.run(work=work, log=tmp_path / "run.log", image="python:3.14-slim", command="pytest -q",
+                        network=False, timeout=30)
+
+    assert (result.exit_code, result.output.strip(), result.timed_out) == (3, "hello from /work", False)
+    assert not (tmp_path / "run.log").exists(), "输出读完就删"
+    lines = calls.read_text().splitlines()
+    assert lines[:3] == ["info --format {{.OSType}}", "image inspect --format {{.Id}} python:3.14-slim", "pull --quiet python:3.14-slim"]
+    create = next(line for line in lines if line.startswith("create "))
+    for expected in ("--pull=never", "--network none", "--read-only", f"type=bind,source={work},target=/work",
+                     f"--user {os.getuid()}:{os.getgid()}", "--cap-drop ALL", "no-new-privileges", "python:3.14-slim sh -c pytest -q"):
+        assert expected in create, expected
+    name = create.split("--name ", 1)[1].split()[0]
+    assert lines[-2:] == [f"start --attach {name}", f"rm --force {name}"], "跑完按名字删容器"
 
 
 def test_这组工具的声明() -> None:

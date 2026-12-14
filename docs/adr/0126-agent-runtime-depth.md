@@ -309,7 +309,8 @@ Accepted — 2026-12-13。维护者要求把 ADR 0125 第 7 节「不在这一�
 - **技能 `coding`** 写清楚怎么选:改一两处直接改;大改、装依赖、反复跑测试进沙箱。
 - **测试**:`tests/test_coding_sandbox.py` —— 拷什么(逐层 .gitignore、缺省规则、链接、可执行位、同目录复用、太大的拒)、diff(依赖不进、冲突)、
   落回(冲突不覆盖、开卡后又改的不落、基线更新、符号链接逃逸)、经工具一整趟(容器换成在副本目录里直接跑的替身 —— 验接线,不验隔离)、
-  联网要先批、别的对话够不着、删会话连副本一起删、没有运行时不进清单;`tests/test_coding_sandbox_images_migration.py` 测加列迁移;
+  联网要先批、别的对话够不着、删会话连副本一起删、没有运行时不进清单、`DockerRuntime` 本身(PATH 上放假的 `docker`,
+  验探测、拉镜像、`create` 的隔离参数、输出与退出码、按名字删容器);`tests/test_coding_sandbox_images_migration.py` 测加列迁移;
   前端 `SandboxApplyPreview.dom.test.tsx`。
 - **没验到的**:真 Docker 上的这条路(`DockerRuntime` 的参数、拉镜像、uid 与只读根的组合)没在本机跑过 —— 本机的 Docker 平时不开,CI 测的是替身。
   第一次在装了 Docker 的机器上用时要实测一遍。
