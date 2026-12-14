@@ -27,6 +27,7 @@ export const shell = {
   settingsSearchTermsInstallSource: "mirror pip npm PyTorch GitHub",
   settingsSearchTermsModelSource: "mirror HuggingFace HF model weights download",
   settingsSearchTermsProxy: "proxy network retry",
+  settingsSearchTermsCodingSandbox: "sandbox docker container image coding code",
   studioGridView: "Grid view",
   studioListView: "List view",
   studioChatStart: "What would you like to create?",

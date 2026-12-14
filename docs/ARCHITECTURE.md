@@ -895,6 +895,14 @@ steering 存在「最后一次取队列之后 settle」的竞态,而 sidecar 是
 归纳拦不拦与附加说明)、`use_cases`(设置页增删开关;本机命令要桌面版 + 部署管理员 + 信任目录)。`turn_start` / `turn_end` 由
 `host._run_turn_thread` 叫;工具前后由 sidecar 的 `hooks.ts` 在工具出口经 `POST /api/agent/hooks/fire` 叫。
 
+### 编码沙箱
+
+`backend/app/domain/coding_sandbox/`([ADR-0126](adr/0126-agent-runtime-depth.md) 决定 5):智能体把信任目录里的一个项目拷进
+`data_dir/agent-sandboxes/<会话>/<副本>/work`(按 `.gitignore` 与缺省规则跳过依赖和缓存,记下每个文件的哈希),在只挂这份副本、缺省断网的
+Docker 容器里跑命令,改完一张 `edit` 卡落回 —— 卡上是整份 diff,批准时逐个文件对哈希,真目录里又被改过的不覆盖。副本只属于开它的那段对话:
+文件工具对它免卡(`host_files.ensure_trusted_path(also=...)`),删会话即删。没有 Docker 的机器上这组工具不进清单(`@tool(available=...)`)。
+和 `domain/sandbox`(`run_code`、工作流代码节点:一段 Python、什么都不挂)是两件事。
+
 ### 评测
 
 `backend/evals/`([ADR-0126](adr/0126-agent-runtime-depth.md) 决定 3,不在 `app/` 里):一条用例一个 YAML(准备、几句话、卡怎么批、期望),

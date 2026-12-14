@@ -1,6 +1,6 @@
 ---
 name: coding
-description: "在信任目录里读代码、改代码、跑命令的做法:先 host_grep / host_read_file 读懂,再用 host_edit_file 做局部改,命令走 host_run_command(卡上可以按前缀「本会话允许」),改完跑测试。用户让你写代码、修 bug、改脚本或项目里的文件时,先读它。"
+description: "在信任目录里读代码、改代码、跑命令的做法:先 host_grep / host_read_file 读懂,再用 host_edit_file 做局部改,命令走 host_run_command(卡上可以按前缀「本会话允许」),改完跑测试;大改、要装依赖、要反复跑测试时进编码沙箱(sandbox_*),改完一张卡落回。用户让你写代码、修 bug、改脚本或项目里的文件时,先读它。"
 metadata:
   mosael-title: "在信任目录里写代码"
 ---
@@ -51,6 +51,31 @@ metadata:
   批了立刻回一个 `job_id`;用 `host_command_output(job_id, offset)` 读输出(stdout 和 stderr 合在一起),
   拿回的 `next_offset` 当下一次的 `offset`,`eof` 为真说明跑完且读完了;状态也可以用 `get_job` 看。
   用户能在任务中心停下它。不要为了等它反复空读 —— 先做别的,隔一会儿再读。
+
+## 编码沙箱:大改进副本
+
+有 `sandbox_open` 这组工具时(这台机器上有 Docker),可以把项目拷一份,在副本里放开手脚改,改完让用户在一张卡上看整份改动。
+
+**怎么选**:改一两处、跑一两条命令 —— 直接在信任目录里改(上面那套)。要改很多文件、要装依赖、要反复跑测试、改到一半可能推倒重来 ——
+进沙箱:副本里的命令不开卡,用户只在最后看一次 diff。
+
+| 工具 | 做什么 | 要不要确认 |
+| --- | --- | --- |
+| `sandbox_open(path)` | 把信任目录里的项目拷成副本,回 `sandbox_id` 和 `work`(副本的路径) | 不要 |
+| `host_read_file` / `host_grep` / `host_edit_file` / `host_write_file` | 读改副本里的文件(路径用 `work` 下面的) | 不要 |
+| `sandbox_run(sandbox_id, command)` | 在只挂副本的容器里跑一条命令(`sh -c`,管道和 `&&` 都行),最多 150 秒 | 不要 |
+| `sandbox_allow_network(sandbox_id, reason)` | 让这个副本里的命令能联网(装依赖用),一个副本批一次 | 确认卡 |
+| `sandbox_diff(sandbox_id)` | 副本相对真目录改了什么 | 不要 |
+| `sandbox_apply(sandbox_id, paths)` | 把改动写回真目录,卡上是整份 diff | 确认卡 |
+| `sandbox_close(sandbox_id)` | 删掉副本 | 不要 |
+
+- 依赖装进**副本里**,下一条命令才还在:`python -m venv .venv && .venv/bin/pip install -r requirements.txt`、`npm install`。
+  根目录只读、`HOME` 是 `/tmp`(每条命令之后清空)。缺省断网:装依赖前先 `sandbox_allow_network` 说明为什么,批了再 `sandbox_run(network=true)`。
+- 依赖目录、虚拟环境、缓存和 `.gitignore` 里的东西不拷、也不进 diff —— 落回的只有项目自己的文件。
+- 落回前先跑测试、看一遍 `sandbox_diff`,确认只改了该改的。改动太多一张卡放不下,就按 `paths` 分几次落。
+- 结果里的 `conflicts` 是用户在你拷出来之后自己改过的文件 —— 没覆盖;告诉用户,别自己再去覆盖。`changed_since_card` 是开卡之后你又改过的 ——
+  重新 `sandbox_apply` 一次,让用户看到最新那一版。
+- 做完、落完再 `sandbox_close`;还有没落回的改动它会拒,只有用户明说不要了才传 `discard_changes=true`。
 
 ## 「先计划」档
 

@@ -1095,4 +1095,64 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "{name} 只给 Mosael 自己的智能体用,外部应用不能直接调。可以用「交给智能体办事」把这件事交给 Mosael。",
         "en": "{name} is only available to Mosael's own agent; external apps can't call it directly. Hand the task to Mosael's agent instead.",
     },
+    "codingSandboxErr_missing": {
+        "zh": "这段对话里没有副本「{sandbox_id}」(拼错了,或者已经关了)。用 sandbox_open 开一个。",
+        "en": "There is no sandbox copy “{sandbox_id}” in this conversation (a typo, or it was closed). Open one with sandbox_open.",
+    },
+    "codingSandboxErr_noSession": {
+        "zh": "编码沙箱只在 Mosael 的对话里用得上。",
+        "en": "The coding sandbox only works inside a Mosael conversation.",
+    },
+    "codingSandboxErr_tooLarge": {
+        "zh": "这个目录放不进沙箱(上限 {gib} GB、{files} 个文件;依赖目录和 .gitignore 里的已经跳过)。请选项目里更小的一个子目录。",
+        "en": "This folder is too large for the sandbox (limit {gib} GB and {files} files; dependency folders and .gitignore entries are already skipped). Pick a smaller subfolder of the project.",
+    },
+    "codingSandboxErr_unchangedPaths": {
+        "zh": "这几个文件在副本里没有改动:{paths}",
+        "en": "These files have no changes in the sandbox copy: {paths}",
+    },
+    "codingSandboxErr_escapes": {
+        "zh": "要写的位置 {path} 经符号链接跑到了项目目录外面,不写。",
+        "en": "{path} leads outside the project folder through a symbolic link, so it was not written.",
+    },
+    "codingSandboxErr_noRuntime": {
+        "zh": "这台机器上没有可用的 Docker,编码沙箱用不了。请直接在信任目录里改,或者先装好并启动 Docker。",
+        "en": "Docker isn't available on this machine, so the coding sandbox can't run. Edit in the trusted folder directly, or install and start Docker first.",
+    },
+    "codingSandboxErr_pullSlow": {
+        "zh": "镜像 {image} 还没拉下来,而且拉得太久。请先在终端里跑一次 docker pull {image},再开沙箱。",
+        "en": "The image {image} isn't downloaded yet and pulling it is taking too long. Run docker pull {image} in a terminal once, then open the sandbox.",
+    },
+    "codingSandboxErr_pullFailed": {
+        "zh": "拉镜像 {image} 失败:{detail}",
+        "en": "Pulling the image {image} failed: {detail}",
+    },
+    "codingSandboxErr_containerFailed": {
+        "zh": "容器没建起来(镜像 {image}):{detail}",
+        "en": "The container couldn't be created (image {image}): {detail}",
+    },
+    "codingSandboxErr_unknownImageKind": {
+        "zh": "没有「{kind}」这种镜像,可选:{kinds}",
+        "en": "There is no “{kind}” image; choose one of: {kinds}",
+    },
+    "codingSandboxErr_networkAlready": {
+        "zh": "这个副本已经可以联网了,直接用 sandbox_run(network=true)。",
+        "en": "This sandbox can already use the network; call sandbox_run with network=true.",
+    },
+    "codingSandboxErr_networkNotAllowed": {
+        "zh": "这个副本还不能联网。先调 sandbox_allow_network 说明为什么要联网,等人批准。",
+        "en": "This sandbox can't use the network yet. Call sandbox_allow_network with the reason and wait for approval.",
+    },
+    "codingSandboxErr_nothingToApply": {
+        "zh": "副本里没有要落回的改动。",
+        "en": "There are no changes in the sandbox copy to apply.",
+    },
+    "codingSandboxErr_diffTooLarge": {
+        "zh": "改动太多,一张卡放不下({chars} 字,上限 {limit} 字)。用 paths 分几次落回。",
+        "en": "The changes are too large for one card ({chars} characters, limit {limit}). Apply them in parts with paths.",
+    },
+    "codingSandboxErr_unappliedChanges": {
+        "zh": "副本里还有没落回的改动:{paths}。要留就先 sandbox_apply;确定不要了再 sandbox_close(discard_changes=true)。",
+        "en": "The sandbox copy still has changes that weren't applied: {paths}. Use sandbox_apply to keep them, or sandbox_close with discard_changes=true to drop them.",
+    },
 }

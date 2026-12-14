@@ -57,6 +57,7 @@ dependencies = [
   "aioquic>=1.9",
   # 人像局部美颜(ADR 0117 §6):OpenCV 自带 Haar 正脸级联,不必另下模型;headless 版不带 GUI。
   "opencv-python-headless>=5.1.0.95",
+  "pathspec>=1.1",
 ]
 
 [dependency-groups]

@@ -11,7 +11,7 @@
 
 #: 登记的副作用发生在 import 时,所以这些模块必须被引到(和 workflows 的执行器同一个做法)。
 from app.domain.agent.confirmable import (  # noqa: F401,E402  (registration)
-    automation, blender, computer, deletion, external, files, generation, media,
+    automation, blender, coding_sandbox, computer, deletion, external, files, generation, media,
     notes, plan, plugin_tools, references, skills,
 )
 

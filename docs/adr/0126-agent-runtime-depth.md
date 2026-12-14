@@ -113,7 +113,7 @@ Accepted — 2026-12-13。维护者要求把 ADR 0125 第 7 节「不在这一�
 | 5 | 决定 4 前半：技能的参数与「只给人点」 ✅ | 无 | 小 |
 | 6 | 决定 4 后半:hooks ✅ | 5 | 中 |
 | 7 | 决定 3 后半：评测集与跑法 ✅ | 4 | 中 |
-| 8 | 决定 5:可写挂载的编码沙箱 | 无 | 大 |
+| 8 | 决定 5:可写挂载的编码沙箱 ✅ | 无 | 大 |
 
 1–5 互不相干，可以并行;8 最大，最后做。
 
@@ -271,6 +271,48 @@ Accepted — 2026-12-13。维护者要求把 ADR 0125 第 7 节「不在这一�
   (卡批了就过、卡拒了没过在该没过的那两项上)、到点停下。
 - **首次实跑(2026-12-14,kimi-test 的 k3)**:框架从准备到收拾走通四条，但那条 Kimi Code 连接的授权已过期，四条都在第一句就停下。
   报告因此补了「它最后说的」一行 —— 原因直接写在报告里，不用翻日志。重新授权后再跑出第一份基线。
+
+## 已交付 · 第 8 步(决定 5:可写挂载的编码沙箱)
+
+- **领域** `backend/app/domain/coding_sandbox/`:`copies`(副本与基线)、`changes`(diff 与落回)、`container`(Docker)、`images`(挑镜像)、`errors`。
+  和 `domain/sandbox`(`run_code`、代码节点)分开:那边是一段 Python、什么都不挂、15 秒;这边是一整个项目、可写的 `/work`。
+- **副本**:`data_dir/agent-sandboxes/<会话>/<副本 id>/work`,旁边 `sandbox.json` 记从哪拷的、镜像、联没联网、每个文件的哈希(基线)。
+  拷项目里**不被忽略**的普通文件:每一层 `.gitignore` 加几条缺省(`.git/`、`node_modules/`、虚拟环境、各种缓存;匹配用 `pathspec`);
+  符号链接不拷(容器里指向没挂进去的位置,本机又会把文件工具带出副本);上限 2 GB / 10 万个文件。同一个目录在同一段对话里开第二次交回同一个副本。
+  **和原文不同:不用 `git worktree`** —— worktree 只有提交过的内容(用户没提交的改动落回时会被当成「副本把它改回去了」)、它的 `.git` 是
+  指向真仓库的文件(挂进容器就断)、建它要往用户的真仓库里写登记。按文件拷没有这三件事;diff 由我们按基线自己算,也不需要 git。
+- **容器**:`docker create` + `start --attach`,跑完按名字 `rm --force`(连子进程一起收掉)。`/work` 绑定挂载可写;根只读、`/tmp` 1 GB 内存盘
+  (`HOME` 指过去);和本机用户同一个 uid(Linux 上副本里新建的文件本机删得掉);2 CPU、2 GB、512 个进程;去掉全部 capability、不许提权;
+  代理变量清空;**缺省 `--network none`**。一条命令最多 150 秒(sidecar 的工具调用 180 秒到点,留收尾余量)。输出写盘,交回开头 4 000 字 + 结尾 16 000 字。
+  第一次用某个镜像时在 `sandbox_open` 里拉。
+- **镜像**:有 `package.json` 用 node,其余用 python;缺省 `python:3.14-slim` / `node:24-slim`(slim 而不是 alpine:pip 上带编译扩展的包大多只发
+  glibc 的 wheel)。部署设置 `deployment_config.coding_sandbox_images` 只存改过的那几项(迁移补列),「管理 → 引擎 → 编码沙箱」里改,那一节也写着
+  这台机器上有没有 Docker。
+- **工具**(`app/agent_tools/coding_sandbox.py`,都是 `in_app`):`sandbox_open`(`gate:trusted-paths`)、`sandbox_run` 与 `sandbox_close`
+  (新闸 `gate:sandbox-copy`:只动这段对话自己的副本)、`sandbox_diff`(只读)、`sandbox_apply`(`edit` 卡)、`sandbox_allow_network`(`external` 卡)。
+  **和原文不同:联网是单独一个工具、一张卡**,批过之后这个副本里 `sandbox_run(network=true)` 不再问、不要网的照样断网 —— 塞进 `sandbox_run`
+  的话同一个工具一会儿开卡一会儿不开,`effect` 说不清。
+- **工具清单按机器裁**:`@tool(available=...)`(`ToolDefinition.available`),`container.available` 探 `docker info`,找到了记住、没找到记一分钟
+  (Docker Desktop 比后端晚开是常事,而清单每轮都要算)。没有 Docker 的机器上这六个工具不进清单。
+- **文件工具对副本免卡**:`host_files.ensure_trusted_path(..., also=...)` 多一组这一次额外放行的目录,host 那几个文件工具传
+  `copies.work_roots(SESSION_ID)` —— 会话来自凭据,别的对话的副本路径在这里照样「不在信任目录里」。`host_trusted_dirs` 一并列出开着的副本。
+  删文件、跑本机命令不放行副本(副本里的删和跑走 `sandbox_run`)。
+- **落回**:开卡时算好整份改动放进 payload(`_files`:每个文件的 unified diff、冲突标记、副本里那一份的哈希),卡上逐个文件摊开(前端
+  `SandboxApplyPreview`)。批准那一刻:按批的人再判一次真目录还在信任目录里;逐个文件对哈希 —— 开卡之后副本里又改过的不落(`changed_since_card`)、
+  真目录里拷出来之后又被改过的不覆盖(`conflicts`);写之前按父目录的真实位置再判一次,真目录里指向外面的符号链接目录不能把写入带出去。
+  落了的换基线,下一次 diff 不再列。卡上 diff 超过 40 万字就拒,让模型按 `paths` 分几次。
+  这张卡**不设** `always_asks`:信任目录里直接改本来就不开卡,落回比直接改还严就说不通;「本会话始终允许」、放行准则、bypass
+  照常对它生效 —— 那是用户自己选的不看,冲突照样不覆盖。
+- **副本是谁的**:开卡的校验拿不到会话,所以按 id 找到副本(id 全局唯一)、核对它所在的那段对话归开卡的人;执行时卡上的会话(凭据认出来的)
+  还得就是副本所在的那一段。
+- **跟着会话走**:删会话在提交之后清掉它的副本(和落盘的工具结果同一处)。
+- **技能 `coding`** 写清楚怎么选:改一两处直接改;大改、装依赖、反复跑测试进沙箱。
+- **测试**:`tests/test_coding_sandbox.py` —— 拷什么(逐层 .gitignore、缺省规则、链接、可执行位、同目录复用、太大的拒)、diff(依赖不进、冲突)、
+  落回(冲突不覆盖、开卡后又改的不落、基线更新、符号链接逃逸)、经工具一整趟(容器换成在副本目录里直接跑的替身 —— 验接线,不验隔离)、
+  联网要先批、别的对话够不着、删会话连副本一起删、没有运行时不进清单;`tests/test_coding_sandbox_images_migration.py` 测加列迁移;
+  前端 `SandboxApplyPreview.dom.test.tsx`。
+- **没验到的**:真 Docker 上的这条路(`DockerRuntime` 的参数、拉镜像、uid 与只读根的组合)没在本机跑过 —— 本机的 Docker 平时不开,CI 测的是替身。
+  第一次在装了 Docker 的机器上用时要实测一遍。
 
 ## Consequences
 

@@ -39,6 +39,7 @@ from app.domain.agent import (
     tool_results,
 )
 from app.domain.agent.confirmations import decidable_filter
+from app.domain.coding_sandbox import copies as sandbox_copies
 from app.domain.agent.sessions import (
     SHARE_KIND,
     ensure_reads_for,
@@ -187,7 +188,7 @@ def usage_events(db: Session, user: User, session_id: str) -> list[ProviderUsage
 
 
 def delete_session(db: Session, user: User, session_id: str) -> None:
-    """删掉一段对话(得是能写的那个人)。共享记录一并忘掉;回放与落盘的工具结果在**提交之后**清 ——
+    """删掉一段对话(得是能写的那个人)。共享记录一并忘掉;回放、落盘的工具结果、编码沙箱的副本在**提交之后**清 ——
     回滚了对话还在，文件不能先没了。"""
     session = writable_session(db, user, session_id)
     session_id_value = session.id
@@ -199,6 +200,7 @@ def delete_session(db: Session, user: User, session_id: str) -> None:
 def _clear_session_files(session_id: str) -> None:
     agent_replay.clear_session_files(session_id)
     tool_results.clear_session_files(session_id)
+    sandbox_copies.clear_session_files(session_id)
 
 
 def set_plan(db: Session, user: User, session_id: str, steps: list[Any], *, new_plan: bool = False) -> AgentSession:

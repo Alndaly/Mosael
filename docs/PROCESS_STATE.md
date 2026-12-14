@@ -124,6 +124,9 @@
 - `app/domain/agent/computer_use.py:_frame_labels` — Computer Use 最近 32 帧里每个控件引用叫什么(`e12` → 「保存 (Button)」),
   只为确认卡上那一句写得出元素的名字(ADR 0123)。重启就丢:卡上退回只写引用,执行不受影响(Electron 按路径 + 指纹重新核对元素);
   多进程下各记各的 —— 开卡和拍那一帧不在同一个进程时,卡上同样退回只写引用。
+- `app/domain/coding_sandbox/container.py:_found`、`app/domain/coding_sandbox/container.py:_missing_until` —
+  编码沙箱(ADR 0126 决定 5)找到的容器运行时,以及「没找到」记到什么时候(一分钟)。找到了留到进程结束(探一次要跑 `docker info`),
+  没找到只记一分钟 —— Docker Desktop 比后端晚开是常事,而工具清单每一轮都要问一次。重启就重新探;多进程下各探各的。
 - `app/core/secrets_at_rest.py:_UNDECRYPTABLE` — 报过「这份密文解不开」的那几段密文。纯去重:
   主密钥换掉之后,每读一次配置都会解一次密,同一个错会刷满日志(2026-10-23 那份日志里就是几十行
   一模一样的 ERROR)。重启后重新报一次,不影响任何数据。

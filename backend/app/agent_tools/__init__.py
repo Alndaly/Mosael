@@ -13,6 +13,7 @@ from app.agent_tools import (  # noqa: F401 — 导入即登记
     knowledge,
     skills,
     host,
+    coding_sandbox,
     browser,
     scenes,
     entities,

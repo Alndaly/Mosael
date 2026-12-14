@@ -106,6 +106,10 @@ by a deployment admin" where they would need one (the transcript, the denoise di
   download source** above); which one to use is picked in the engine menu on the editor's Voice tab or the Create page's Speech.
 - **Voice and background separation**: Demucs. A long asset takes many minutes on a CPU.
 - **Noise reduction**: the built-in method needs nothing; DeepFilterNet downloads once here (about 30 MB); RNNoise ships with the app.
+- **Coding sandbox**: the container the agent uses for code (see [the coding sandbox in AI Studio](/docs/guides/ai-studio)). This section
+  shows whether a usable Docker is on this machine (without one the agent doesn't get the sandbox tools; it takes effect within a minute
+  of starting Docker), and which image Python and Node projects use: leave empty for the official default, or use your own image if you
+  need git, a compiler toolchain or an internal package mirror.
 
 ![Admin → Engines: download sources (pip and npm), then the local engines such as transcription models, each with its install button](/media/screens/en/admin-engines.png)
 - **R2 update feed and plugin registry**: use a custom HTTPS R2 domain. In-app updates prefer it and fall back to GitHub on failure. The registry setting takes a full `registry.json` URL, and the plugin ZIP URLs inside it must also be reachable. Leave empty to keep using GitHub Releases. Baidu Netdisk is a manual download fallback only, not an automatic update feed.

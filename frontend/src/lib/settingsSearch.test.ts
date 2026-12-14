@@ -30,7 +30,9 @@ describe("设置搜索", () => {
 
   it("只在管理页的设置搜得到,指到哪个 tab", () => {
     expect(admin("代理")).toEqual([["proxy", "deployment"]]);
-    expect(admin("镜像")).toEqual([["install-source", "engines"], ["model-source", "engines"]]);
+    //: 「镜像」两种意思都对:下载源的镜像站、编码沙箱的容器镜像
+    expect(admin("镜像")).toEqual([["install-source", "engines"], ["model-source", "engines"], ["coding-sandbox", "engines"]]);
+    expect(admin("docker")).toEqual([["coding-sandbox", "engines"]]);
     expect(admin("HuggingFace")).toEqual([["model-source", "engines"]]);
     expect(admin("邀请码")).toEqual([["invites", "members"]]);
     expect(admin("pip")).toEqual([["install-source", "engines"]]);

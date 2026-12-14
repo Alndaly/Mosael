@@ -42,6 +42,15 @@ def set_shared_host_folders(db: Session, folders: list[str]) -> None:
     _row(db).shared_host_folders = list(folders)
 
 
+def coding_sandbox_images(db: Session) -> dict[str, str]:
+    """编码沙箱每种项目用的镜像里**改过的**那几项(没改的不在里面)。缺省与挑法在 domain/coding_sandbox/images。"""
+    return {str(key): str(value) for key, value in (_row(db).coding_sandbox_images or {}).items()}
+
+
+def set_coding_sandbox_images(db: Session, chosen: dict[str, str]) -> None:
+    _row(db).coding_sandbox_images = {key: value.strip() for key, value in chosen.items() if value.strip()}
+
+
 def plugin_registry_url(db: Session) -> str:
     """部署管理员配的插件市场索引地址;没配是空串(用哪一份默认由 plugins.registry 决定)。"""
     return (_row(db).plugin_registry_url or "").strip()

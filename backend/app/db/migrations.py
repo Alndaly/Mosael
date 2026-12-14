@@ -130,6 +130,20 @@ def _migrate_provider_models_choose_a_prompt_cache() -> None:
         conn.execute(text("ALTER TABLE provider_models ADD COLUMN prompt_cache VARCHAR(8)"))
 
 
+def _migrate_deployment_config_chooses_coding_sandbox_images() -> None:
+    """deployment_config 新增 coding_sandbox_images:编码沙箱每种项目用的镜像里改过的那几项(ADR 0126 决定 5)。
+
+    老库没设过,空 = 都用缺省。必须在 SCHEMA 之前:已有库上的 `create_all` 不会补列。
+    """
+    inspector = inspect(engine)
+    if "deployment_config" not in set(inspector.get_table_names()):
+        return
+    if "coding_sandbox_images" in {c["name"] for c in inspector.get_columns("deployment_config")}:
+        return
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE deployment_config ADD COLUMN coding_sandbox_images JSON NOT NULL DEFAULT '{}'"))
+
+
 def _migrate_provider_defaults_remember_a_thinking_level() -> None:
     """provider_defaults 新增 thinking_level:用这一格的模型时思考到哪一档(ADR 0126 决定 1,子智能体那格读它)。
 
@@ -1630,6 +1644,8 @@ def migration_plan() -> MigrationPlan:
             _migrate_provider_models_choose_a_prompt_cache,
             # ADR 0126 决定 1:默认行记下思考档(子智能体那格用)。
             _migrate_provider_defaults_remember_a_thinking_level,
+            # ADR 0126 决定 5:部署设置记下编码沙箱用的镜像。
+            _migrate_deployment_config_chooses_coding_sandbox_images,
         ),
         *_recurring(
             MigrationPhase.SCHEMA,

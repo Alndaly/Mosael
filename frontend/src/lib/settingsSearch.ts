@@ -55,6 +55,7 @@ export const ADMIN_SETTINGS: readonly AdminSetting[] = [
   { id: "voice-clone", label: "voiceCloneTitle", tab: "engines", keywords: [] },
   { id: "separation", label: "separationTitle", tab: "engines", keywords: [] },
   { id: "denoise", label: "denoiseEnginesTitle", tab: "engines", keywords: [] },
+  { id: "coding-sandbox", label: "codingSandboxTitle", tab: "engines", keywords: [], terms: ["settingsSearchTermsCodingSandbox"] },
   { id: "registration", label: "deployRegistrationTitle", tab: "deployment", keywords: [] },
   { id: "shared-folders", label: "deploySharedFoldersTitle", tab: "deployment", keywords: [] },
   { id: "outbound", label: "deployOutboundTitle", tab: "deployment", keywords: [] },

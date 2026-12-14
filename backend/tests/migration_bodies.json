@@ -12,6 +12,7 @@
   "migrate-character-voices-become-voice-refs": "15b741a4ce388b0c",
   "migrate-clip-filter-becomes-look": "4ed2f77c7a31ec56",
   "migrate-cloud-login-keeps-a-device-token": "794dc05880e56d7d",
+  "migrate-deployment-config-chooses-coding-sandbox-images": "f3dad7c217cebb8b",
   "migrate-document-parse-results-name-their-source": "99d02bf22e6c24c4",
   "migrate-dub-lines-use-the-voice-ref-identity": "08bdd2edc76417a8",
   "migrate-entities-carry-a-character-sheet": "8449ba873fffeb5d",

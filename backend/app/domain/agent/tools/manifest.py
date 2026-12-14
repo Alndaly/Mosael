@@ -372,6 +372,7 @@ def builtin_specs(
         if (provided is None or tool.needs in provided)
         and (kits is None or tool.kit in (None, *kits))
         and (audience is None or tool.audience == audience)
+        and tool.usable()
     ]
 
 

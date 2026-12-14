@@ -20783,6 +20783,78 @@
         }
       }
     },
+    "/api/admin/coding-sandbox": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Coding Sandbox",
+        "description": "编码沙箱用哪些镜像、这台机器上有没有 Docker。只给部署管理员看:镜像跑在这台机器的 Docker 上。",
+        "operationId": "get_coding_sandbox_api_admin_coding_sandbox_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodingSandboxSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Set Coding Sandbox",
+        "description": "改编码沙箱的镜像名。空的、和缺省一样的不存。",
+        "operationId": "set_coding_sandbox_api_admin_coding_sandbox_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodingSandboxImages"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodingSandboxSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/outbound-allowlist": {
       "get": {
         "tags": [
@@ -37577,6 +37649,51 @@
         ],
         "title": "CloudSessionOut",
         "description": "「现在登的是谁」 —— 登录标识(邮箱或 E.164 手机号)。设备令牌**不在**这里。"
+      },
+      "CodingSandboxImages": {
+        "properties": {
+          "images": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Images"
+          }
+        },
+        "type": "object",
+        "required": [
+          "images"
+        ],
+        "title": "CodingSandboxImages"
+      },
+      "CodingSandboxSettings": {
+        "properties": {
+          "images": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Images"
+          },
+          "defaults": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Defaults"
+          },
+          "runtime": {
+            "type": "string",
+            "title": "Runtime"
+          }
+        },
+        "type": "object",
+        "required": [
+          "images",
+          "defaults"
+        ],
+        "title": "CodingSandboxSettings",
+        "description": "编码沙箱(ADR 0126 决定 5):每种项目用的镜像。"
       },
       "CommandAllowanceOut": {
         "properties": {

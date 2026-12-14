@@ -29,6 +29,7 @@ export const shell = {
   settingsSearchTermsInstallSource: "镜像 加速 pip npm PyTorch GitHub",
   settingsSearchTermsModelSource: "镜像 HuggingFace HF 模型权重 下载",
   settingsSearchTermsProxy: "代理 网络 proxy 重试",
+  settingsSearchTermsCodingSandbox: "沙箱 docker 容器 镜像 编码 代码",
   studioGridView: "网格视图",
   studioListView: "列表视图",
   studioChatStart: "今天，想做点什么？",

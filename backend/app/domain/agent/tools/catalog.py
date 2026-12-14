@@ -45,6 +45,7 @@ GATES: dict[str, str] = {
     "gate:trusted-paths": "宿主文件只能读写用户配置过的可信目录(domain/host_files.ensure_trusted_path)",
     "gate:workspace-notice": "通知只发给这个工作区的成员",
     "gate:opened-session": "动作发生在用户已经打开过的那段会话里(浏览器池 / Blender / ComfyUI 画布)",
+    "gate:sandbox-copy": "只动这段对话自己的沙箱副本,命令在只挂副本、缺省不联网的容器里跑(domain/coding_sandbox)",
 }
 
 
@@ -94,6 +95,12 @@ class ToolDefinition:
     cost: Cost = "none"
     #: 免卡的写工具凭什么被授权(见 GATES 与 `tool:` 前缀)。
     authorized_by: tuple[str, ...] = ()
+    #: 这台机器上用不用得了(没有就不进清单)。None = 总用得了。为要宿主环境的工具而设:编码沙箱要 Docker
+    #: (ADR 0126 决定 5)—— 没有 Docker 时发给模型一组注定失败的工具,它就会去调、去报错,而不是照旧在信任目录里改。
+    available: Callable[[], bool] | None = None
+
+    def usable(self) -> bool:
+        return self.available is None or self.available()
 
 
 _DEFINITIONS: dict[str, ToolDefinition] = {}

@@ -378,6 +378,11 @@ export const stockKeys = {
   }) => ["stock-search", params] as const,
 };
 
+/** 编码沙箱的部署设置(镜像、有没有 Docker)。 */
+export const codingSandboxKeys = {
+  settings: () => ["coding-sandbox"] as const,
+};
+
 export const QUERY_FAMILIES = [
   "activity",
   "admin",
@@ -416,6 +421,7 @@ export const QUERY_FAMILIES = [
   "cloud-order",
   "cloud-plans",
   "cloud-session",
+  "coding-sandbox",
   "comfy-node-folders",
   "comments",
   "confirmations",

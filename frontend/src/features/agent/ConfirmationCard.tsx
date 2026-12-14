@@ -18,6 +18,7 @@ import { SKILL_CARD_PREVIEWS } from "@/features/agent/skills/SkillCardPreviews";
 import { CanvasEditPreview } from "@/features/agent/CanvasEditPreview";
 import { ComputerActPreview } from "@/features/agent/ComputerActPreview";
 import { HostCommandPreview } from "@/features/agent/HostCommandPreview";
+import { SandboxApplyPreview } from "@/features/agent/SandboxApplyPreview";
 import { cn } from "@/lib/utils";
 import { FailureCard } from "@/components/failure/FailureCard";
 
@@ -160,6 +161,8 @@ const TOOL_PREVIEWS: Partial<Record<string, (payload: Record<string, unknown>, i
   computer_act: (payload) => <ComputerActPreview payload={payload} />,
   //: 本机命令:命令和目录已在那一句里,这里只放「本会话允许这个前缀在这个信任目录里运行」(ADR 0125 决定 6)
   host_run_command: (payload) => <HostCommandPreview payload={payload} />,
+  //: 编码沙箱落回真目录:要批的是整份 diff,逐个文件摊开(ADR 0126 决定 5)
+  sandbox_apply: (payload) => <SandboxApplyPreview payload={payload} />,
   //: 「先计划」档的计划卡:要批的是整份计划,全文摊开(ADR 0125 决定 6)
   propose_plan: (payload) => (
     <React.Suspense fallback={null}>

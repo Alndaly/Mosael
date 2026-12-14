@@ -139,6 +139,7 @@ def tool(
     cost: Cost = "none",
     authorized_by: tuple[str, ...] = (),
     audience: Audience | None = None,
+    available: Callable[[], bool] | None = None,
 ):
     """登记一个工具,连同它做了什么(见上)。`effect` 没有默认值 —— 漏写是 TypeError。
 
@@ -157,6 +158,8 @@ def tool(
 
     `audience`:给谁(ADR 0125 决定 2)。不写就按 `kit` / `awaits_answer` / `authorized_by` 推(catalog.derived_audience);
     推不出来的 —— 操作这台电脑、宿主文件、只在对话里有意义的 —— 显式写 `"in_app"`。对外清单的变化由快照钉住。
+
+    `available`:这台机器上用不用得了(见 catalog.ToolDefinition.available)。用不了的不进清单。
     """
     if effect not in get_args(Effect):
         raise ValueError(f"effect must be one of {get_args(Effect)}, got {effect!r}")
@@ -184,6 +187,7 @@ def tool(
                 permission=permission,
                 cost=cost,
                 authorized_by=authorized_by,
+                available=available,
             )
         )
         return fn

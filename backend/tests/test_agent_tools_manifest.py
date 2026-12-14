@@ -41,7 +41,8 @@ def test_the_manifest_is_the_mcp_registry_exactly() -> None:
     client = fresh_client()
     served = {tool["name"] for tool in _builtin(client)}
     #: 声明了 `needs` 的只发给接了那种插件的人(这个新用户什么都没接;另一半见 test_workbench_agent)
-    registered = {tool.name for tool in catalog.definitions() if not tool.needs}
+    #: 要宿主环境的(编码沙箱要 Docker)只在这台机器上用得了时才发(ADR 0126 决定 5)
+    registered = {tool.name for tool in catalog.definitions() if not tool.needs and tool.usable()}
     assert served == registered
     assert len(served) > 20, "the registry looks truncated"
 
@@ -259,7 +260,7 @@ def test_confirmation_gated_tools_are_marked_in_the_manifest() -> None:
     client = fresh_client()
     marked = {tool["name"] for tool in _builtin(client) if tool.get("confirmation")}
     #: 声明了 `needs` 的(comfy_canvas_edit)只发给接了那种插件的人;这个新用户什么都没接(那一半见 test_workbench_agent)
-    assert marked == {name for name in agent_tools.CONFIRMATION_TOOLS if not catalog.get(name).needs}
+    assert marked == {name for name in agent_tools.CONFIRMATION_TOOLS if not catalog.get(name).needs and catalog.get(name).usable()}
     # 会真实创建确认卡的核心变更工具必须在列
     for name in ("edit_timeline", "render_sequence", "generate_image", "generate_video", "generate_audio", "generate_podcast"):
         assert name in marked

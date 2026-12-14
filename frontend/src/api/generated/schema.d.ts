@@ -7126,6 +7126,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/coding-sandbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Coding Sandbox
+         * @description 编码沙箱用哪些镜像、这台机器上有没有 Docker。只给部署管理员看:镜像跑在这台机器的 Docker 上。
+         */
+        get: operations["get_coding_sandbox_api_admin_coding_sandbox_get"];
+        /**
+         * Set Coding Sandbox
+         * @description 改编码沙箱的镜像名。空的、和缺省一样的不存。
+         */
+        put: operations["set_coding_sandbox_api_admin_coding_sandbox_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/outbound-allowlist": {
         parameters: {
             query?: never;
@@ -14260,6 +14284,29 @@ export interface components {
              * @default false
              */
             has_password: boolean;
+        };
+        /** CodingSandboxImages */
+        CodingSandboxImages: {
+            /** Images */
+            images: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * CodingSandboxSettings
+         * @description 编码沙箱(ADR 0126 决定 5):每种项目用的镜像。
+         */
+        CodingSandboxSettings: {
+            /** Images */
+            images: {
+                [key: string]: string;
+            };
+            /** Defaults */
+            defaults: {
+                [key: string]: string;
+            };
+            /** Runtime */
+            runtime: string | null;
         };
         /**
          * CommandAllowanceOut
@@ -38776,6 +38823,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SharedHostFolders"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_coding_sandbox_api_admin_coding_sandbox_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingSandboxSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_coding_sandbox_api_admin_coding_sandbox_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodingSandboxImages"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingSandboxSettings"];
                 };
             };
             /** @description Validation Error */

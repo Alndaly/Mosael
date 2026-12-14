@@ -139,6 +139,10 @@ ARGS: dict[str, dict[str, Any]] = {
     "listen_to_audio": {"asset_ids": ["no-such-asset"], "expect": "music"},
     # 桌面壳的宿主桥不在这个测试进程里:调用会回一句人话(ComputerUseError),不是载荷形状被拒。
     "computer_apps": {},
+    "sandbox_open": {"path": "/nope/project"},
+    "sandbox_run": {"sandbox_id": "nope", "command": "true"},
+    "sandbox_diff": {"sandbox_id": "nope"},
+    "sandbox_close": {"sandbox_id": "nope"},
     "computer_observe": {"target": "mosael", "include": ["tree"]},
     "read_document": {"asset_id": "no-such-asset", "first": 1, "last": 2},
     "analyze_document_pages": {"asset_id": "no-such-asset", "pages": [1], "question": "版式怎样"},

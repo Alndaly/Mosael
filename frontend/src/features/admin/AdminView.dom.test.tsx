@@ -56,6 +56,9 @@ function fakeApi(path: string, init?: RequestInit): Promise<unknown> {
     return network ? Promise.resolve(network) : Promise.reject(new Error("forbidden"));
   }
   if (path === "/api/settings/ai-runtime") return Promise.resolve({ max_retries: 3 });
+  if (path === "/api/admin/coding-sandbox") {
+    return Promise.resolve({ images: { python: "python:3.14-slim", node: "node:24-slim" }, defaults: { python: "python:3.14-slim", node: "node:24-slim" }, runtime: null });
+  }
   return Promise.resolve([]);
 }
 //: 裸路径和 api/domains/providers 的函数都经 transport 的 api;管理页自己那几个函数在 client 上单独替掉。
@@ -202,6 +205,7 @@ describe("结构", () => {
       "engine-clone",
       "engine-separation",
       "engine-denoise",
+      "coding-sandbox",
     ]);
 
     // 只有部署管理员写得了的设置都在这里,不在设置页(见 AdminView 的说明)。

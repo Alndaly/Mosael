@@ -49,6 +49,18 @@ export function setSharedHostFolders(folders: string[]): Promise<SharedHostFolde
   return api<SharedHostFolders>("/api/admin/shared-host-folders", { method: "PUT", body: JSON.stringify({ folders }) });
 }
 
+/** 编码沙箱(ADR 0126 决定 5):每种项目用的镜像、缺省值,以及这台机器上有没有容器运行时。只给部署管理员。 */
+export type CodingSandboxSettings = components["schemas"]["CodingSandboxSettings"];
+
+export function getCodingSandbox(): Promise<CodingSandboxSettings> {
+  return api<CodingSandboxSettings>("/api/admin/coding-sandbox");
+}
+
+/** 改镜像名。空的、和缺省一样的后端不存(缺省以后换了,没改过的跟着换)。 */
+export function setCodingSandboxImages(images: Record<string, string>): Promise<CodingSandboxSettings> {
+  return api<CodingSandboxSettings>("/api/admin/coding-sandbox", { method: "PUT", body: JSON.stringify({ images }) });
+}
+
 /** 内网访问的允许名单(见后端 core/outbound_guard):用户给的地址可以去的内网地址。只有部署管理员能看能改。 */
 export type OutboundAllowlist = components["schemas"]["OutboundAllowlist"];
 

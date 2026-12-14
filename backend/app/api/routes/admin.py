@@ -19,6 +19,7 @@ from app.api.schemas import (
 )
 from app.domain.permissions import ensure_deployment_admin
 from app.domain import accounts, dashboard, deployment, host_files, members, outbound_allowlist
+from app.domain.coding_sandbox import container as sandbox_container, images as sandbox_images
 from app.domain.storage_cleanup import delete_orphans, find_orphans
 
 router = APIRouter(tags=["admin"])
@@ -173,6 +174,43 @@ def set_shared_host_folders(body: SharedHostFolders, db: DbSession, user: Curren
     folders = host_files.set_shared_folders(db, body.folders)
     db.commit()
     return SharedHostFolders(folders=folders)
+
+
+class CodingSandboxSettings(BaseModel):
+    """编码沙箱(ADR 0126 决定 5):每种项目用的镜像。"""
+
+    #: 现在用的(改过的用改过的,没改的是缺省)。
+    images: dict[str, str]
+    #: 缺省值 —— 输入框的占位,也是「恢复缺省」回到的那个。
+    defaults: dict[str, str]
+    #: 这台机器上能用的容器运行时(`docker`);None = 没有,智能体拿不到这组工具。
+    runtime: str | None
+
+
+class CodingSandboxImages(BaseModel):
+    images: dict[str, str]
+
+
+def _coding_sandbox_settings(db) -> CodingSandboxSettings:
+    found = sandbox_container.runtime()
+    return CodingSandboxSettings(images=dict(sandbox_images.images(db)), defaults=dict(sandbox_images.DEFAULT_IMAGES),
+                                 runtime=found.name if found is not None else None)
+
+
+@router.get("/admin/coding-sandbox", response_model=CodingSandboxSettings)
+def get_coding_sandbox(db: DbSession, user: CurrentUser) -> CodingSandboxSettings:
+    """编码沙箱用哪些镜像、这台机器上有没有 Docker。只给部署管理员看:镜像跑在这台机器的 Docker 上。"""
+    ensure_deployment_admin(db, user)
+    return _coding_sandbox_settings(db)
+
+
+@router.put("/admin/coding-sandbox", response_model=CodingSandboxSettings)
+def set_coding_sandbox(body: CodingSandboxImages, db: DbSession, user: CurrentUser) -> CodingSandboxSettings:
+    """改编码沙箱的镜像名。空的、和缺省一样的不存。"""
+    ensure_deployment_admin(db, user)
+    sandbox_images.set_images(db, body.images)
+    db.commit()
+    return _coding_sandbox_settings(db)
 
 
 class OutboundAllowlist(BaseModel):

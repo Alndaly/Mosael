@@ -222,6 +222,24 @@ bar with **Stop**; **<kbd>⌘⇧Esc</kbd> stops it anytime**, even when Mosael i
 screenshot before and after (**Action replay**): expand that tool row to see it. Replays stay on this computer, aren't team-synced, and are
 deleted with **Clear conversation replay** or when you delete the conversation.
 
+### Coding sandbox: change a copy freely
+
+By default the agent writes code by editing real files in a trusted folder (one change at a time, one card per command). For big
+changes, installing dependencies or running tests over and over, it **copies the project** into a **sandbox**:
+
+- **The copy**: every file the project's `.gitignore` keeps is copied into Mosael's data folder (dependencies, virtual environments,
+  caches and `.git` are skipped, and so are symlinks). The copy belongs to this conversation only, so the agent reads and edits it
+  without asking; deleting the conversation deletes the copy.
+- **The container**: commands run in Docker. The container sees only the copy, its root filesystem is read-only, CPU, memory and time
+  are capped, and it has **no network by default** — so running tests and scripts opens no cards. To install dependencies it first opens
+  a card asking to let the sandbox use the network, with the reason; once per copy.
+- **Applying back**: when it's done it opens one card showing the **whole diff** (what changed in each file). Nothing is written to your
+  real folder until you approve. Files you changed yourself after the copy was made are not overwritten — the card marks them — and
+  files the agent changed after the card opened are not applied either: what lands is exactly what you reviewed.
+
+The sandbox needs Docker on this machine. Without it the agent doesn't get these tools and keeps editing in trusted folders directly.
+Choose the images under **Admin → Engines → Coding sandbox**.
+
 ## Create: image, video, speech, podcast, music
 
 ![AI Studio Create: no generation jobs yet; the right column holds the selected model’s engine settings (the demo’s placeholder connection, which cannot generate)](/media/screens/en/ai-generate.png)

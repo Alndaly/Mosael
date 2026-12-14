@@ -5,20 +5,33 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
-from app.agent_tools.registry import confirmation_reply, default_workspace_id, open_card, REQUESTED_BY, tool, use_case
+from app.agent_tools.registry import (
+    confirmation_reply, default_workspace_id, open_card, REQUESTED_BY, SESSION_ID, tool, use_case,
+)
 from app.api.schemas import AssetOut
 from app.core.config import settings
 from app.domain import host_command, host_edits, host_files
 from app.domain import host_grep as grep_engine
 from app.domain.assets import use_cases as assets_use_cases
+from app.domain.coding_sandbox import copies
 from app.domain.job_center import use_cases as job_center_use_cases
 
 # ---------- 本机文件:只在信任目录内自动操作 ----------
 #
 # 文件工具按**路径**判信任,而不是把 run_host_code 的整机器风险按目录放行。信任目录见
 # domain/host_files:桌面管理员是两个 Mosael 工作目录,成员只有管理员共享的目录。
+
+
+def _own_sandboxes() -> list[Path]:
+    """**这段对话自己的**编码沙箱副本(ADR 0126 决定 5):文件工具对它们和信任目录一样免卡。
+
+    副本在数据目录里、只属于开它的那段对话;会话来自凭据(`SESSION_ID`),拿着别的对话的副本路径照样是「不在信任目录里」。
+    删文件、跑本机命令不放行副本:副本里的删和跑走 sandbox_run。
+    """
+    return copies.work_roots(SESSION_ID.get())
 
 
 # 这一族都只给 Mosael 自己的智能体(audience="in_app",ADR 0125 决定 2):外部宿主本来就在这台机器上、
@@ -34,7 +47,15 @@ def host_trusted_dirs() -> dict[str, Any]:
     own confirmation card.
     """
 
-    return use_case(lambda db, user: {"folders": host_files.trusted_folders(db, actor=user.id)})
+    def run(db, user) -> dict[str, Any]:
+        sandboxes = copies.for_session(SESSION_ID.get()) if SESSION_ID.get() else []
+        return {
+            "folders": host_files.trusted_folders(db, actor=user.id),
+            #: 这段对话开着的编码沙箱副本:文件工具对它们同样免卡(见 agent_tools/coding_sandbox)。
+            "sandboxes": [{"sandbox_id": one.id, "work": str(one.work), "source": one.source} for one in sandboxes],
+        }
+
+    return use_case(run)
 
 
 @tool(effect="reads", audience="in_app")
@@ -46,7 +67,7 @@ def host_list_dir(path: str) -> dict[str, Any]:
     """
 
     def run(db, user) -> dict[str, Any]:
-        root = host_files.ensure_trusted_path(db, path, actor=user.id, must_exist=True, directory=True)
+        root = host_files.ensure_trusted_path(db, path, actor=user.id, also=_own_sandboxes(), must_exist=True, directory=True)
         entries: list[dict[str, Any]] = []
         truncated = False
         for child in sorted(root.path.iterdir(), key=lambda one: (not one.is_dir(), one.name.lower())):
@@ -74,7 +95,7 @@ def host_read_file(path: str, offset: int = 0, length: int = 20000) -> dict[str,
     """
 
     def run(db, user) -> dict[str, Any]:
-        target = host_files.ensure_trusted_path(db, path, actor=user.id, must_exist=True)
+        target = host_files.ensure_trusted_path(db, path, actor=user.id, also=_own_sandboxes(), must_exist=True)
         size = target.path.stat().st_size
         if size > 8 * 1024 * 1024:
             raise ValueError("file is larger than 8 MiB; use a narrower file")
@@ -102,7 +123,7 @@ def host_write_file(path: str, content: str, overwrite: bool = False) -> dict[st
         raise ValueError("content is larger than 1 MiB")
 
     def run(db, user) -> dict[str, Any]:
-        target = host_files.ensure_trusted_path(db, path, actor=user.id)
+        target = host_files.ensure_trusted_path(db, path, actor=user.id, also=_own_sandboxes())
         if target.path.exists() and not overwrite:
             raise ValueError("file exists; pass overwrite=true to replace it")
         target.path.parent.mkdir(parents=True, exist_ok=True)
@@ -121,7 +142,7 @@ def host_search_files(path: str, pattern: str = "", max_results: int = 100) -> d
     """
 
     def run(db, user) -> dict[str, Any]:
-        root = host_files.ensure_trusted_path(db, path, actor=user.id, must_exist=True, directory=True)
+        root = host_files.ensure_trusted_path(db, path, actor=user.id, also=_own_sandboxes(), must_exist=True, directory=True)
         limit = max(1, min(max_results, 500))
         needle = pattern.strip().lower()
         entries: list[dict[str, Any]] = []
@@ -164,7 +185,7 @@ def host_grep(path: str, pattern: str, glob: str = "", context: int = 0, max_res
 
     def run(db, user) -> dict[str, Any]:
         # 先判信任再看存不存在:信任目录外的路径不该从「有 / 没有」的区别里探出什么(和 host_files 同一条)。
-        root = host_files.ensure_trusted_path(db, path, actor=user.id)
+        root = host_files.ensure_trusted_path(db, path, actor=user.id, also=_own_sandboxes())
         if not root.path.exists():
             raise grep_engine.HostGrepError("hostGrepErr_missing")
         return grep_engine.search(root.path, pattern, glob=glob, context=context, max_results=max_results)
@@ -185,7 +206,7 @@ def host_edit_file(path: str, edits: list[dict[str, str]]) -> dict[str, Any]:
     parsed = host_edits.parse_edits(edits)
 
     def run(db, user) -> dict[str, Any]:
-        target = host_files.ensure_trusted_path(db, path, actor=user.id, must_exist=True)
+        target = host_files.ensure_trusted_path(db, path, actor=user.id, also=_own_sandboxes(), must_exist=True)
         return host_edits.edit_file(target.path, parsed)
 
     return use_case(run)
@@ -202,8 +223,8 @@ def host_move_file(source: str, destination: str, overwrite: bool = False) -> di
     import shutil
 
     def run(db, user) -> dict[str, Any]:
-        src = host_files.ensure_trusted_path(db, source, actor=user.id, must_exist=True)
-        dst = host_files.ensure_trusted_path(db, destination, actor=user.id)
+        src = host_files.ensure_trusted_path(db, source, actor=user.id, also=_own_sandboxes(), must_exist=True)
+        dst = host_files.ensure_trusted_path(db, destination, actor=user.id, also=_own_sandboxes())
         if dst.path.exists() and not overwrite:
             raise ValueError("destination exists; pass overwrite=true to replace it")
         dst.path.parent.mkdir(parents=True, exist_ok=True)

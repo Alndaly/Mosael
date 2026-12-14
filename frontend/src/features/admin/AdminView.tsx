@@ -14,6 +14,7 @@ import { AdminOverview } from "./AdminOverview";
 import { AdminMembers } from "./AdminMembers";
 import { AiRuntimeSection } from "./AiRuntimeSection";
 import { AsrModelsSection } from "./AsrModelsSection";
+import { CodingSandboxSection } from "./CodingSandboxSection";
 import { DataDiagnosticsSection } from "./DataDiagnosticsSection";
 import { StorageCleanupSection } from "./StorageCleanupSection";
 import { DenoiseEnginesSection } from "./DenoiseEnginesSection";
@@ -106,6 +107,8 @@ export function AdminView({ workspace }: { workspace: Workspace }) {
             <VoiceCloneSection />
             <SeparationEnginesSection />
             <DenoiseEnginesSection />
+            {/* 智能体改代码的容器:跑在这台机器的 Docker 上,和上面那些本机引擎同一类。 */}
+            <CodingSandboxSection />
           </>
         )}
         {tab === "deployment" && (

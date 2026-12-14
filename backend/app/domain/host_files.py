@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -145,17 +146,20 @@ def ensure_trusted_path(
     actor: Actor,
     must_exist: bool = False,
     directory: bool = False,
+    also: Sequence[Path] = (),
 ) -> HostPath:
     """文件读写工具的统一入口:只放行信任目录内的路径。
 
     写新文件时目标还不存在,按现有父目录展开真实路径;这样软链接和 `..` 不能把目标带到
     信任目录外面。删除/覆盖仍由工具层单独决定是否确认。
+
+    `also`:这一次额外放行的目录(真实路径)—— 这段对话自己的编码沙箱副本(ADR 0126 决定 5),由调用方按凭据里的会话给出。
     """
     raw = os.fspath(path).strip() if isinstance(path, str) else os.fspath(path)
     if not raw or not Path(os.path.expanduser(raw)).is_absolute():
         raise HostFileError("hostErr_notAbsolute")
     real = _real(raw)
-    trusted = [Path(folder) for folder in trusted_folders(db, actor=actor)]
+    trusted = [*(Path(folder) for folder in trusted_folders(db, actor=actor)), *also]
     if not any(real == root or real.is_relative_to(root) for root in trusted):
         raise HostFileNotAllowed("hostErr_notTrusted")
     if must_exist:

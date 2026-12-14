@@ -90,6 +90,9 @@ version: 2.17.4
   的引擎下拉里选。
 - **人声与背景音分离**:Demucs。长素材在 CPU 上要跑十几分钟。
 - **降噪**:内置降噪不用装;DeepFilterNet 在这里下载一次(约 30 MB),RNNoise 随应用带着。
+- **编码沙箱**:智能体改代码时用的容器(见 [AI Studio 里的编码沙箱](/docs/guides/ai-studio))。这一节写着这台机器上有没有能用的 Docker
+  (没有的话智能体拿不到沙箱工具,装好并启动 Docker 后一分钟内生效),以及 Python 项目、Node 项目各用哪个镜像:空着用缺省的官方镜像,
+  要带 git、编译工具链或内网源就换成自己烤的。
 
 ![管理 → 引擎:下载源(pip 与 npm),下面是转写模型等本机引擎和各自的安装按钮](/media/screens/admin-engines.png)
 

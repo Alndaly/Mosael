@@ -1613,4 +1613,12 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "模型不收姿势参考时,选「是」把姿势图当普通参考图发(线稿的画风可能带进成片)",
         "en": "When the model doesn't take pose references, choose Yes to send the pose image as an ordinary reference (its line-art style may carry into the result)",
     },
+    "confirm_sandboxApply": {
+        "zh": "把沙箱副本里改的 {count} 个文件写回 {source}",
+        "en": "Write {count} changed files from the sandbox copy back to {source}",
+    },
+    "confirm_sandboxAllowNetwork": {
+        "zh": "让沙箱里的命令可以联网(副本来自 {source}):{reason}",
+        "en": "Let commands in the sandbox use the network (copy of {source}): {reason}",
+    },
 }
