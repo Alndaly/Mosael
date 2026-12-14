@@ -560,6 +560,8 @@ describe("宿主桥的安全边界", () => {
       permissions: vi.fn(async () => ({ accessibility: false })),
       ocrImage: vi.fn(async () => ({ text: "", lines: [] })),
       perform: vi.fn(async (request: { point: { x: number; y: number } }) => ({ ok: true, point: request.point })),
+      frontState: vi.fn(async () => ({ pid: 500, x: 1, y: 2 })),
+      restore: vi.fn(async () => ({ ok: true })),
     };
     const bridge = await startBridge({ windows: [main], main, desktop });
     try {
@@ -569,7 +571,9 @@ describe("宿主桥的安全边界", () => {
       expect(frame).toMatchObject({ ok: true, result: { width: 400, image: "png" } });
       const frameId = (frame.result as { frame_id: string }).frame_id;
       const acted = await bridge.ask({ token: bridge.bridge.token, channel: "computer:act", payload: { target: { app: "Notes" }, frame_id: frameId, steps: [{ do: "click", x: 60, y: 40 }] } });
-      expect(acted).toMatchObject({ ok: true, result: { completed: true } });
+      //: 像素落点只能接管:前台和指针在这次 act 结束时还回去。
+      expect(acted).toMatchObject({ ok: true, result: { completed: true, takeover: true } });
+      expect(desktop.restore).toHaveBeenCalledWith({ pid: 500, x: 1, y: 2 });
       expect(desktop.perform).toHaveBeenCalledWith(expect.objectContaining({ action: "click", pid: 77, point: { x: 60, y: 40 } }));
       expect(bridge.cursor.showAt).toHaveBeenCalledWith(60, 40);
       expect(main.webContents.capturePage).not.toHaveBeenCalled();

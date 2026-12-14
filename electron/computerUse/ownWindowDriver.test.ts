@@ -61,12 +61,12 @@ describe("OwnWindowDriver:Mosael 自己的窗口", () => {
     expect(shot.elements[0]).toMatchObject({ role: "button", name: "保存", x: 10, y: 20, token: expect.stringMatching(/:0$/) });
   });
 
-  it("长边超过 maxEdge 时缩图，并报出「一个图像素 = 多少 CSS 像素」", async () => {
+  it("放不进帧预算时缩图，并报出「一个图像素 = 多少 CSS 像素」", async () => {
     const win = fakeWindow();
     const resized = { isEmpty: () => false, getSize: () => ({ width: 400, height: 300 }), toPNG: () => Buffer.from("small"), resize: vi.fn() };
     const image = { isEmpty: () => false, getSize: () => ({ width: 800, height: 600 }), toPNG: () => Buffer.from("png"), resize: vi.fn(() => resized) };
     win.webContents.capturePage = vi.fn(async () => image);
-    const shot = await new OwnWindowDriver(() => win).observe({ maxEdge: 400 });
+    const shot = await new OwnWindowDriver(() => win).observe({ budget: { longEdge: 400, shortEdge: 400 } });
     expect(image.resize).toHaveBeenCalledWith({ width: 400, height: 300, quality: "best" });
     expect(shot).toMatchObject({ width: 400, height: 300, cssPerPixel: 2 });
   });

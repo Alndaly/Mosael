@@ -51,7 +51,21 @@ def test_steps_come_back_normalized_with_defaults_and_the_original_names() -> No
     assert steps[0] == {"do": "click", "ref": "e3", "button": "left", "count": 1, "modifiers": []}
     #: `from` 是 Python 关键字,模型里叫 start;交出去的仍是 from —— Electron 认的就是它。
     assert steps[1] == {"do": "drag", "from": {"x": 1, "y": 2}, "to": {"text": "Trash"}, "duration_ms": 300}
-    assert steps[2] == {"do": "type", "text": "hi"}
+    assert steps[2] == {"do": "type", "text": "hi", "via": "auto"}, "输入方式默认交给 Electron 按接收者挑"
+
+
+def test_set_value_and_menu_are_steps_of_their_own() -> None:
+    steps = computer_use.parse_steps([
+        {"do": "set_value", "ref": "e120345", "value": "42"},
+        {"do": "menu", "path": ["文件", "导出…"]},
+        {"do": "type", "text": "粘一段", "via": "paste"},
+    ])
+
+    assert steps == [
+        {"do": "set_value", "ref": "e120345", "value": "42"},
+        {"do": "menu", "path": ["文件", "导出…"]},
+        {"do": "type", "text": "粘一段", "via": "paste"},
+    ]
 
 
 @pytest.mark.parametrize(
@@ -69,6 +83,10 @@ def test_steps_come_back_normalized_with_defaults_and_the_original_names() -> No
         ([{"do": "click", "ref": "button-3"}], "steps 0.ref"),
         ([{"do": "teleport"}], "steps 0"),
         ([{"do": "click", "ref": "e1", "bogus": True}], "steps 0.bogus"),
+        ([{"do": "click", "ref": "e1234567"}], "steps 0.ref"),
+        ([{"do": "set_value", "x": 1, "y": 2, "value": "a"}], "steps 0.ref"),
+        ([{"do": "menu", "path": []}], "steps 0.path"),
+        ([{"do": "type", "text": "a", "via": "teleport"}], "steps 0.via"),
     ],
 )
 def test_a_step_that_makes_no_sense_is_refused_with_where_and_why(steps, says) -> None:

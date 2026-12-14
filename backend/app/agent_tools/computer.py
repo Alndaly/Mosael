@@ -63,7 +63,9 @@ def computer_observe(
     """Read-only: take one frame of a window — a screenshot plus its control tree and OCR text boxes.
 
     Everything in the frame shares ONE coordinate system: the screenshot's pixels. `tree` rows are
-    controls with a `ref` (e1, e2, …), role, name and a box; `ocr` rows are text lines with a box.
+    controls with a `ref` (e1, e2, …), role, name and a box (`settable` = takes set_value); `ocr`
+    rows are text lines with a box. A ref stays the same control in later frames of the same app,
+    even if it moves; it stops working only once that control is gone or renamed.
     Pass the returned `frame_id` to computer_act and aim each step by `ref` (most reliable), by an
     OCR line's exact `text`, or by `x`/`y` pixels in this screenshot. If the tree is empty (canvas,
     game, mirrored phone, or no Accessibility permission — see `notes`) use OCR text or pixels.
@@ -100,12 +102,20 @@ def computer_act(
     Aim a step at `ref` (from the frame's tree), `text` (an exact OCR line; for type/scroll it is
     `at_text`) or `x`/`y` (pixels in that frame's screenshot):
       {"do":"click","ref":"e3"}  {"do":"click","x":120,"y":44,"button":"right","count":2,"modifiers":["shift"]}
-      {"do":"type","text":"hello"} (into the focused field) or {"do":"type","ref":"e5","text":"hello"} (click it first)
+      {"do":"type","text":"hello"} (into the focused field) or {"do":"type","ref":"e5","text":"hello"} (into that field)
+        optional "via": "auto" (default, picked from what receives the text) | "keys" (real keystrokes, for
+        mirrored phones / canvases) | "unicode" | "paste" (through the clipboard, restored afterwards) | "ax"
+      {"do":"set_value","ref":"e7","value":"42"} — replace a field's or slider's whole value (other apps only)
+      {"do":"menu","path":["File","Export as PDF…"]} — pick an item from the app's menu bar (other apps only)
       {"do":"press","key":"Return"}  {"do":"press","key":"s","modifiers":["cmd"]}  {"do":"hover","text":"Share"}
       {"do":"scroll","dy":5}  {"do":"drag","from":{"ref":"e2"},"to":{"x":300,"y":200}}
       {"do":"wait","ms":500}  {"do":"wait","text":"Saved"}  {"do":"verify","text":"Saved"}  {"do":"verify","text":"Error","absent":true}
       {"do":"clipboard_read"}  {"do":"clipboard_write","text":"…"}
       {"do":"open","path_or_url":""} — alone in its call, no frame needed: opens or focuses the target app.
+    In other apps, ref clicks, ref typing, set_value and menu go through Accessibility in the
+    background (`via: "ax"`); everything else takes over the screen briefly — the app comes forward,
+    and when the call ends the user's front app and pointer are put back (`takeover: true`).
+    Prefer refs, set_value and menu: they don't interrupt the user.
     The result lists each step's outcome and a fresh `frame` (frame_id, tree, ocr — no picture; call
     computer_observe to see it). A step that fails stops the run: look at the new frame and adjust,
     don't repeat the same step. Set consequential=true for anything that can't be undone — that card

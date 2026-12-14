@@ -8,6 +8,7 @@
 const crypto = require("node:crypto");
 
 const { captureToCss } = require("../browser/driver/coords.cjs");
+const { shrinkFactor } = require("./frameBudget.cjs");
 
 /**
  * 按名字挑一个窗口。**只挑 Mosael 自己的** —— 桌面、别的 App 在这里根本没有对应项。
@@ -347,11 +348,11 @@ async function verifyMosaelText(text, absent, mainWindow) {
 }
 
 /**
- * 拍下 Mosael 主窗口,回 `{width, height, image, cssPerPixel, elements}`。图先归一到窗口 CSS 尺寸，长边超过
- * `maxEdge` 再缩;`cssPerPixel` 是「图上一个像素 = 多少 CSS 像素」,elements 仍是 CSS 像素。
+ * 拍下 Mosael 主窗口,回 `{width, height, image, cssPerPixel, elements}`。图先归一到窗口 CSS 尺寸，放不进
+ * `budget`(见 frameBudget)再缩;`cssPerPixel` 是「图上一个像素 = 多少 CSS 像素」,elements 仍是 CSS 像素。
  * 没窗口 / 最小化 / 空图，都抛一句人话。
  */
-async function captureMosaelWindow(mainWindow, maxEdge = null) {
+async function captureMosaelWindow(mainWindow, budget = null) {
   const win = computerUseWindow(mainWindow);
   if (!win) {
     throw new Error("There is no Mosael window open to screenshot. Nothing was captured.");
@@ -375,9 +376,8 @@ async function captureMosaelWindow(mainWindow, maxEdge = null) {
   const target = captureToCss(image.getSize(), content || null);
   if (target) shot = image.resize({ width: target.width, height: target.height, quality: "best" });
   const css = shot.getSize();
-  let cssPerPixel = 1;
-  if (maxEdge && Math.max(css.width, css.height) > maxEdge) {
-    cssPerPixel = Math.max(css.width, css.height) / maxEdge;
+  const cssPerPixel = budget ? shrinkFactor(css.width, css.height, budget) : 1;
+  if (cssPerPixel > 1) {
     shot = shot.resize({ width: Math.round(css.width / cssPerPixel), height: Math.round(css.height / cssPerPixel), quality: "best" });
   }
   const { width, height } = shot.getSize();
@@ -427,8 +427,8 @@ class OwnWindowDriver {
   }
 
   /** 观察：主窗口的一张图 + 可见元素清单;元素带 token(`resolveElement` 按它找回同一个元素)。 */
-  async observe({ maxEdge = null } = {}) {
-    const captured = await captureMosaelWindow(this.getWindow(), maxEdge);
+  async observe({ budget = null } = {}) {
+    const captured = await captureMosaelWindow(this.getWindow(), budget);
     const snapshotId = crypto.randomUUID();
     const elements = (captured.elements ?? []).map((row, index) => ({
       ...row,

@@ -809,6 +809,10 @@ MESSAGES: dict[str, dict[str, str]] = {
     "confirmStep_hover": {"zh": "指针移到 {at}", "en": "hover over {at}"},
     "confirmStep_type": {"zh": "输入「{text}」", "en": "type “{text}”"},
     "confirmStep_typeAt": {"zh": "在 {at} 输入「{text}」", "en": "type “{text}” into {at}"},
+    "confirmStep_typePaste": {"zh": "经剪贴板粘贴「{text}」(粘贴完还原剪贴板)", "en": "paste “{text}” through the clipboard (restored afterwards)"},
+    "confirmStep_typePasteAt": {"zh": "在 {at} 经剪贴板粘贴「{text}」(粘贴完还原剪贴板)", "en": "paste “{text}” into {at} through the clipboard (restored afterwards)"},
+    "confirmStep_setValue": {"zh": "把 {at} 的内容换成「{value}」", "en": "replace what {at} holds with “{value}”"},
+    "confirmStep_menu": {"zh": "选菜单 {path}", "en": "choose the menu item {path}"},
     "confirmStep_press": {"zh": "按 {keys}", "en": "press {keys}"},
     "confirmStep_pressHold": {"zh": "按住 {keys} {ms} 毫秒", "en": "hold {keys} for {ms} ms"},
     "confirmStep_scroll": {"zh": "在 {at} 滚动(横 {dx}、纵 {dy} 格)", "en": "scroll at {at} ({dx} across, {dy} down)"},
@@ -824,6 +828,7 @@ MESSAGES: dict[str, dict[str, str]] = {
     "confirmAt_point": {"zh": "({x}, {y})", "en": "({x}, {y})"},
     "confirmAt_middle": {"zh": "窗口中间", "en": "the middle of the window"},
     "confirmErr_computerActFrame": {"zh": "先用 computer_observe 拍一帧,把它的 frame_id 交过来。", "en": "Observe the window first (computer_observe) and pass its frame_id."},
+    "confirmErr_computerActMosaelStep": {"zh": "「{step}」只对别的应用;在 Mosael 自己的窗口里请用点击和输入。", "en": "“{step}” works on other apps; in Mosael's own window use click and type."},
     "confirmErr_computerActOpenTarget": {"zh": "打开应用要按名字指定:{\"app\": \"名字\"}。", "en": "To open an app, name it: {\"app\": \"<name>\"}."},
     "confirmErr_computerProtectedApp": {"zh": "「{app}」受保护(密码管理器、系统设置、终端这类),智能体不能操作它;请你自己来。", "en": "“{app}” is protected (password managers, System Settings, terminals); the agent can't operate it — please do this yourself."},
     "confirm_runPluginTool": {

@@ -122,7 +122,7 @@
   import 时(以后每个站点一个模块),重启就按同一份代码重建;多进程下各有一份同样的表。它不存
   用户数据,也不改变「能不能起第二个进程」的答案。
 - `app/domain/agent/computer_use.py:_frame_labels` — Computer Use 最近 32 帧里每个控件引用叫什么(`e12` → 「保存 (Button)」),
-  只为确认卡上那一句写得出元素的名字(ADR 0123)。重启就丢:卡上退回只写引用,执行不受影响(Electron 按路径 + 指纹重新核对元素);
+  只为确认卡上那一句写得出元素的名字(ADR 0123)。重启就丢:卡上退回只写引用,执行不受影响(Electron 按元素身份在当前控件树里找回它,ADR 0123 P3);
   多进程下各记各的 —— 开卡和拍那一帧不在同一个进程时,卡上同样退回只写引用。
 - `app/domain/coding_sandbox/container.py:_found`、`app/domain/coding_sandbox/container.py:_missing_until` —
   编码沙箱(ADR 0126 决定 5)找到的容器运行时,以及「没找到」记到什么时候(一分钟)。找到了留到进程结束(探一次要跑 `docker info`),

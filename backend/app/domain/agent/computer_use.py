@@ -86,7 +86,8 @@ ComputerTarget = Literal["mosael"] | AppTarget | WindowTarget
 
 Modifier = Literal["cmd", "ctrl", "alt", "shift", "meta"]
 Pixel = Annotated[int, Field(ge=0, le=20000)]
-Ref = Annotated[str, StringConstraints(pattern=r"^e\d{1,4}$")]
+#: 控件引用跨帧稳定、号只增不减(ADR 0123 P3),所以给到 6 位。
+Ref = Annotated[str, StringConstraints(pattern=r"^e\d{1,6}$")]
 ShortText = Annotated[str, StringConstraints(min_length=1, max_length=200)]
 
 
@@ -128,13 +129,38 @@ class HoverStep(_Spot):
     modifiers: list[Modifier] = []
 
 
+#: `type` 把字送进去的方式(ADR 0123 P3)。`auto` 由 Electron 按接收者挑:能 AX 插字就 `ax`(后台),
+#: 原生文字控件 `unicode`,投屏 / 画布这类只认真实按键的 `keys`,敲不出来的字 `paste`(粘完还原剪贴板)。
+TextVia = Literal["auto", "ax", "keys", "unicode", "paste"]
+
+
 class TypeStep(_Spot):
     do: Literal["type"]
     at_text: ShortText | None = None
     text: Annotated[str, StringConstraints(min_length=1, max_length=2000)]
+    via: TextVia = "auto"
 
     _text_key: ClassVar[str] = "at_text"
     _optional: ClassVar[bool] = True
+
+
+class SetValueStep(_Shape):
+    """整格替换一个控件的值(AXValue):输入框、搜索框、滑块。只对别的应用,只按 ref。"""
+
+    do: Literal["set_value"]
+    ref: Ref
+    value: Annotated[str, StringConstraints(max_length=2000)] = ""
+
+
+class MenuStep(_Shape):
+    """按标题逐级选应用菜单栏里的一项:["文件", "导出…"]。只对别的应用。"""
+
+    do: Literal["menu"]
+    path: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=100)]], Field(min_length=1, max_length=6)]
+
+
+#: 只对别的应用的步骤:Mosael 自己的窗口是 webContents 的可信输入,用点击和输入就够了。
+DESKTOP_ONLY_STEPS = frozenset({"set_value", "menu"})
 
 
 class PressStep(_Shape):
@@ -203,8 +229,8 @@ class ClipboardWriteStep(_Shape):
 
 
 ComputerStep = Annotated[
-    ClickStep | HoverStep | TypeStep | PressStep | ScrollStep | DragStep | WaitStep | VerifyStep | OpenStep
-    | ClipboardReadStep | ClipboardWriteStep,
+    ClickStep | HoverStep | TypeStep | SetValueStep | MenuStep | PressStep | ScrollStep | DragStep | WaitStep
+    | VerifyStep | OpenStep | ClipboardReadStep | ClipboardWriteStep,
     Field(discriminator="do"),
 ]
 
@@ -475,6 +501,7 @@ __all__ = [
     "ACT_CHANNEL",
     "APPS_CHANNEL",
     "COMMAND_MODIFIERS",
+    "DESKTOP_ONLY_STEPS",
     "END_CHANNEL",
     "MAX_STEPS",
     "MOSAEL",

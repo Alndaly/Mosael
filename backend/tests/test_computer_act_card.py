@@ -100,6 +100,8 @@ def test_validate_normalizes_and_writes_what_the_card_needs(bridge, monkeypatch)
         ({"target": "mosael", "steps": [{"do": "click", "ref": "e1"}]}, "confirmErr_computerActFrame"),
         ({"target": {"window_id": 9}, "frame_id": "f1", "steps": [{"do": "click", "x": 1, "y": 1}]}, "confirmErr_computerProtectedApp"),
         ({"target": {"window_id": 7}, "steps": [{"do": "open"}]}, "confirmErr_computerActOpenTarget"),
+        ({"target": "mosael", "frame_id": "f1", "steps": [{"do": "menu", "path": ["File"]}]}, "confirmErr_computerActMosaelStep"),
+        ({"target": "mosael", "frame_id": "f1", "steps": [{"do": "set_value", "ref": "e1", "value": "a"}]}, "confirmErr_computerActMosaelStep"),
     ],
 )
 def test_cards_that_cannot_run_are_refused_before_they_open(bridge, payload, key) -> None:
@@ -152,6 +154,21 @@ def test_the_sentence_names_elements_and_lists_every_step(bridge, monkeypatch) -
         assert part in sentence, (part, sentence)
     assert "撤不回" in sentence, "智能体标了 consequential,卡上要说"
     assert "e2" not in sentence
+
+
+def test_the_sentence_says_what_set_value_menu_and_paste_do(bridge, monkeypatch) -> None:
+    monkeypatch.setattr(computer_use, "_frame_labels", {"f1": {"e7": "Search (SearchField)"}})
+    payload = _validated({"target": {"app": "Notes"}, "frame_id": "f1", "steps": [
+        {"do": "set_value", "ref": "e7", "value": "牛奶"},
+        {"do": "menu", "path": ["文件", "导出为 PDF…"]},
+        {"do": "type", "text": "清单", "via": "paste"},
+    ]})
+
+    sentence = _sentence(payload)
+
+    for part in ("把 「Search (SearchField)」 的内容换成「牛奶」", "选菜单 文件 › 导出为 PDF…", "经剪贴板粘贴「清单」"):
+        assert part in sentence, (part, sentence)
+    assert "paste “清单” through the clipboard" in _sentence(payload, "en")
 
 
 # ── 档位与「每次都问」 ───────────────────────────────────────

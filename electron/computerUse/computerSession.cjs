@@ -1,32 +1,45 @@
 /**
- * Computer Use 的模型面(ADR 0123 P1):三个动词 `apps` / `observe` / `act`,压在两个驱动之上。
+ * Computer Use 的模型面(ADR 0123 P1 / P3):三个动词 `apps` / `observe` / `act`,压在两个驱动之上。
  *
  *   apps     有可见窗口的应用(含 Mosael 自己),纯读;
  *   observe  拍「一帧」:截图 + 控件树 + OCR 文字框，三者**同一套坐标**(这一帧的像素),同一个 `frame_id`;
  *   act      在一帧上按顺序做若干步，失败即停，做完再拍一帧。
  *
  * 驱动只管底层(`OwnWindowDriver` 管 Mosael 自己的窗口,`DesktopDriverMac` 管别的应用);
- * 「一帧」怎么合成、一步的落点怎么从帧像素 / 元素引用 / 一行 OCR 文字换算成驱动要的坐标，只在这里。
+ * 「一帧」怎么合成、一步该怎么投递、落点怎么从帧像素 / 元素引用 / 一行 OCR 文字换算成驱动要的坐标，只在这里。
  *
- * 帧只活在本进程内存里(最多 `MAX_FRAMES` 张，过期 `FRAME_TTL_MS`):它是「刚才看到的那样」,
- * 不是可以长期引用的东西。每一步动作之前都会复核帧还作数(窗口没挪、元素没变)。
+ * 别的应用上，一步怎么投递由这里挑(P3):
+ *
+ *   ax        AX 原生动作 —— 按 ref 单击(AXPress)、按 ref 输入(在光标处插字)、set_value、menu。后台做，不抢前台;
+ *   takeover  其余步骤：激活目标、发键鼠事件。一次 act 里第一处接管之前记下前台应用和指针，这一次 act 结束一律还回去。
+ *
+ * AX 动作被应用拒了(`ax_failed`)或接了没反应(`ax_no_effect`)就退到接管，结果里写明;元素没了、控件被禁用这类不退 ——
+ * 换一种方式按下去只会按错。
+ *
+ * 帧只活在本进程内存里(最多 `MAX_FRAMES` 张，过期 `FRAME_TTL_MS`)。控件引用 `e12` 跨帧稳定(见 refRegistry):
+ * 同一个控件在后面的帧里还是同一个 ref,执行时按身份在当前的控件树里找回它。
  */
 const crypto = require("node:crypto");
 
 const { isProtectedOwner } = require("./desktopDriverMac.cjs");
+const { FRAME_BUDGET, REPLAY_BUDGET } = require("./frameBudget.cjs");
+const { RefRegistry, identities } = require("./refRegistry.cjs");
 
-/** 帧的长边上限。模型接口会把更大的图缩小，而缩小之后它给的坐标就不是我们的像素了。 */
-const MAX_FRAME_EDGE = 1568;
 const FRAME_TTL_MS = 120_000;
 const MAX_FRAMES = 8;
 const MAX_STEPS = 12;
 const MAX_WAIT_MS = 15_000;
 const TEXT_POLL_MS = 250;
 const OPEN_WAIT_MS = 5_000;
-/** 回放小图的长边:够看清点在了哪儿，又不至于把会话目录撑大。 */
-const REPLAY_EDGE = 1280;
 
 const MOSAEL_TARGET = "mosael";
+
+/** AX 动作这样失败时退到接管(应用拒了、接了没反应);别的失败(元素没了、被禁用)照实报。 */
+const AX_FALLBACK_CODES = new Set(["ax_failed", "ax_no_effect"]);
+/** 原生文字控件:Unicode 字符串事件进得去。别的接收者(投屏、画布、远程桌面)只认真实按键。 */
+const TEXT_ROLES = new Set(["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]);
+/** 键盘上敲得出来的字(美式布局的可见字符、空格、换行、制表)—— 和 Swift `keyStroke` 是同一个范围。 */
+const TYPEABLE = /^[\x20-\x7e\n\t]*$/;
 
 class ComputerUseError extends Error {
   constructor(code, message) {
@@ -41,6 +54,10 @@ function sleep(ms) {
 
 function centerOf(box) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+function contains(box, point) {
+  return box && point.x >= box.x && point.y >= box.y && point.x < box.x + box.width && point.y < box.y + box.height;
 }
 
 function sameText(a, b) {
@@ -66,6 +83,11 @@ function ocrLineFor(frame, text) {
   throw new ComputerUseError("computer_text_ambiguous", `"${text}" matches ${candidates.length} OCR lines: ${listed}. Use x/y or a ref.`);
 }
 
+/** 交给 Swift 核对「还是不是那个元素」的那几项。 */
+function axTarget(element) {
+  return { path: element.path, expected: { role: element.role || "", title: element.title || "", identifier: element.identifier || "" } };
+}
+
 class ComputerSession {
   /**
    * @param {object} deps
@@ -86,6 +108,7 @@ class ComputerSession {
     this.cursor = cursor;
     this.ownPid = ownPid;
     this.frames = new Map();
+    this.refs = new RefRegistry();
   }
 
   requireDesktop() {
@@ -147,24 +170,19 @@ class ComputerSession {
    */
   async observe(target, include = ["screenshot", "tree", "ocr"]) {
     const surface = await this.resolveTarget(target);
-    const frame = surface.kind === "mosael" ? await this.mosaelFrame() : await this.desktopFrame(surface.window, include);
-    if (include.includes("ocr") && this.desktop) {
-      try {
-        frame.ocr = (await this.desktop.ocrImage(frame.image)).lines;
-        frame.ocrTaken = true;
-      } catch (error) {
-        frame.notes.push(`OCR failed: ${String(error?.message || error).slice(0, 160)}`);
-      }
-    }
+    const frame = surface.kind === "mosael" ? await this.mosaelFrame(include) : await this.desktopFrame(surface.window, include);
     this.remember(frame);
     return this.describe(frame, include);
   }
 
-  async mosaelFrame() {
-    const shot = await this.ownWindow.observe({ maxEdge: MAX_FRAME_EDGE });
+  async mosaelFrame(include) {
+    const shot = await this.ownWindow.observe({ budget: FRAME_BUDGET });
     const factor = shot.cssPerPixel ?? 1;
-    const tree = (shot.elements ?? []).map((element, index) => ({
-      ref: `e${index + 1}`,
+    const elements = shot.elements ?? [];
+    const keys = identities(elements, (element) => element.name);
+    const refs = this.refs.assign(MOSAEL_TARGET, keys);
+    const tree = elements.map((element, index) => ({
+      ref: refs[index],
       role: element.role,
       name: element.name,
       disabled: Boolean(element.disabled),
@@ -174,7 +192,7 @@ class ComputerSession {
       height: Math.round(element.height / factor),
       token: element.token,
     }));
-    return {
+    const frame = {
       id: crypto.randomUUID(),
       at: Date.now(),
       surface: { kind: "mosael", app: "Mosael", title: "Mosael" },
@@ -186,11 +204,20 @@ class ComputerSession {
       ocr: [],
       notes: [],
     };
+    if (include.includes("ocr") && this.desktop) {
+      try {
+        frame.ocr = (await this.desktop.ocrImage(frame.image)).lines;
+        frame.ocrTaken = true;
+      } catch (error) {
+        frame.notes.push(`OCR failed: ${String(error?.message || error).slice(0, 160)}`);
+      }
+    }
+    return frame;
   }
 
   async desktopFrame(window, include) {
     const desktop = this.requireDesktop();
-    const shot = await desktop.captureWindow(window.id, { maxDimension: MAX_FRAME_EDGE });
+    const shot = await desktop.captureWindow(window.id, { budget: FRAME_BUDGET, ocr: include.includes("ocr") });
     const capture = await desktop.captureFor(shot.captureId);
     const frame = {
       id: crypto.randomUUID(),
@@ -204,39 +231,51 @@ class ComputerSession {
       ocr: [],
       notes: [],
     };
+    if (shot.ocr?.error) frame.notes.push(`OCR failed: ${shot.ocr.error}`);
+    else if (shot.ocr) {
+      frame.ocr = shot.ocr.lines;
+      frame.ocrTaken = true;
+    }
     if (include.includes("tree")) {
       const granted = await desktop.permissions().then((status) => Boolean(status.accessibility), () => false);
       if (!granted) {
         frame.notes.push("Accessibility permission is not granted, so there is no control tree; use OCR text or pixels, or ask the user to enable it.");
       } else {
-        frame.tree = this.treeInFrame(await desktop.accessibilityTree(shot.pid), capture);
+        frame.tree = this.treeInFrame(await desktop.accessibilityTree(shot.pid), capture, shot.pid);
       }
     }
     return frame;
   }
 
-  /** AX 元素(屏幕点)→ 帧像素;只留落在这个窗口里、有大小、有点内容的节点。 */
-  treeInFrame(elements, capture) {
-    const rows = [];
-    for (const element of elements) {
+  /**
+   * AX 元素(屏幕点)→ 帧像素;只留落在这个窗口里、有大小、有点内容的节点。身份按**整棵树**算(和执行时
+   * 重读树找回它用的是同一份算法),ref 只发给留下来的这些。
+   */
+  treeInFrame(elements, capture, pid) {
+    const keys = identities(elements);
+    const kept = [];
+    elements.forEach((element, index) => {
       const box = element.frame;
-      if (!box || !(box.width > 0) || !(box.height > 0)) continue;
+      if (!box || !(box.width > 0) || !(box.height > 0)) return;
       const x = Math.round((box.x - capture.x) * capture.scale);
       const y = Math.round((box.y - capture.y) * capture.scale);
       const width = Math.round(box.width * capture.scale);
       const height = Math.round(box.height * capture.scale);
-      if (x + width <= 0 || y + height <= 0 || x >= capture.imageWidth || y >= capture.imageHeight) continue;
-      if (!element.title && !element.value && !/button|field|link|menu|tab|check|radio|popup|combo/i.test(element.role || "")) continue;
-      rows.push({
-        ref: `e${rows.length + 1}`,
-        role: String(element.role || "").replace(/^AX/, ""),
-        name: element.title || "",
-        ...(element.value ? { value: element.value } : {}),
-        x, y, width, height,
-        element,
-      });
-    }
-    return rows;
+      if (x + width <= 0 || y + height <= 0 || x >= capture.imageWidth || y >= capture.imageHeight) return;
+      if (!element.title && !element.value && !/button|field|link|menu|tab|check|radio|popup|combo|text/i.test(element.role || "")) return;
+      kept.push({ element, identity: keys[index], x, y, width, height });
+    });
+    const refs = this.refs.assign(`pid:${pid}`, kept.map((row) => row.identity));
+    return kept.map(({ element, identity, x, y, width, height }, index) => ({
+      ref: refs[index],
+      role: String(element.role || "").replace(/^AX/, ""),
+      name: element.title || "",
+      ...(element.value ? { value: element.value } : {}),
+      ...(element.settable ? { settable: true } : {}),
+      x, y, width, height,
+      element,
+      identity,
+    }));
   }
 
   remember(frame) {
@@ -252,9 +291,9 @@ class ComputerSession {
     return frame;
   }
 
-  /** 交给后端的那一份:不含内部字段(令牌、AX 原始节点、capture_id)。 */
+  /** 交给后端的那一份:不含内部字段(令牌、AX 原始节点、身份、capture_id)。 */
   describe(frame, include) {
-    const strip = ({ token: _token, element: _element, ...row }) => row;
+    const strip = ({ token: _token, element: _element, identity: _identity, ...row }) => row;
     return {
       frame_id: frame.id,
       target: frame.surface,
@@ -272,6 +311,7 @@ class ComputerSession {
   /**
    * 在一帧上做 `steps`(最多 `MAX_STEPS` 步),失败即停;做完之后无论成败都再拍一帧交回去。
    * `open` 只能单独一步、不要帧:要打开的应用这时可能还没有窗口，打开之后拍到的才是第一帧。
+   * 这一次 act 里有步骤接管过前台，结束时(做完、失败、急停)一律还回去;`takeover` 写明抢没抢。
    * `replay` 时另拍动作前后两张小图，给确认卡的回放用。
    */
   async act(target, frameId, steps, { replay = false } = {}) {
@@ -289,21 +329,29 @@ class ComputerSession {
     }
     const before = replay ? await this.replayShot(surface) : null;
     const results = [];
+    const run = { takeover: null };
     let failed = null;
-    for (const [index, step] of steps.entries()) {
-      try {
-        const outcome = await this.guarded(() => this.runStep(surface, frame, step));
-        results.push({ index, do: step.do, ok: true, ...outcome });
-      } catch (error) {
-        failed = { index, do: step.do, ok: false, error: String(error?.message || error), code: error?.code || "" };
-        results.push(failed);
-        break;
+    let restored = null;
+    try {
+      for (const [index, step] of steps.entries()) {
+        try {
+          const outcome = await this.guarded(() => this.runStep(surface, frame, step, run));
+          results.push({ index, do: step.do, ok: true, ...outcome });
+        } catch (error) {
+          failed = { index, do: step.do, ok: false, error: String(error?.message || error), code: error?.code || "" };
+          results.push(failed);
+          break;
+        }
       }
+    } finally {
+      if (run.takeover) restored = await this.release(run.takeover);
     }
     const after = replay ? await this.replayShot(surface) : null;
     return {
       steps: results,
       completed: !failed,
+      takeover: Boolean(run.takeover),
+      ...(restored?.error ? { restore_error: restored.error } : {}),
       frame: await this.observeAfter(target),
       ...(replay ? { replay: { at: new Date().toISOString(), before, after } } : {}),
     };
@@ -318,7 +366,7 @@ class ComputerSession {
     }
   }
 
-  /** 启动或切到目标应用，等它出现一个窗口(最多 `OPEN_WAIT_MS`),再拍第一帧。 */
+  /** 在后台启动目标应用(不抢前台),等它出现一个窗口(最多 `OPEN_WAIT_MS`),再拍第一帧。 */
   async openAndObserve(target, pathOrUrl = "") {
     if (target === MOSAEL_TARGET) {
       throw new ComputerUseError("computer_open_mosael", "Mosael is already open; open applies to other apps.");
@@ -331,7 +379,7 @@ class ComputerSession {
       step = { index: 0, do: "open", ok: true, app };
     } catch (error) {
       step = { index: 0, do: "open", ok: false, error: String(error?.message || error), code: error?.code || "" };
-      return { steps: [step], completed: false, frame: null };
+      return { steps: [step], completed: false, takeover: false, frame: null };
     }
     const started = Date.now();
     while (Date.now() - started < OPEN_WAIT_MS) {
@@ -339,7 +387,7 @@ class ComputerSession {
       if (visible) break;
       await sleep(TEXT_POLL_MS);
     }
-    return { steps: [step], completed: true, frame: await this.observeAfter({ app }) };
+    return { steps: [step], completed: true, takeover: false, frame: await this.observeAfter({ app }) };
   }
 
   sameSurface(frame, surface) {
@@ -351,15 +399,15 @@ class ComputerSession {
   async replayShot(surface) {
     try {
       const shot = surface.kind === "mosael"
-        ? await this.ownWindow.observe({ maxEdge: REPLAY_EDGE })
-        : await this.requireDesktop().captureWindowImage(surface.window.id, REPLAY_EDGE);
+        ? await this.ownWindow.observe({ budget: REPLAY_BUDGET })
+        : await this.requireDesktop().captureWindowImage(surface.window.id, REPLAY_BUDGET);
       return { image: shot.image, width: shot.width, height: shot.height };
     } catch (error) {
       return { error: String(error?.message || error) };
     }
   }
 
-  async runStep(surface, frame, step) {
+  async runStep(surface, frame, step, run) {
     switch (step.do) {
       case "wait":
         return step.text ? this.waitForText(surface, frame, step.text, step.timeout_ms) : this.pause(step.ms);
@@ -371,7 +419,7 @@ class ComputerSession {
         this.clipboard.writeText(String(step.text ?? ""));
         return {};
       default:
-        return surface.kind === "mosael" ? this.actInMosael(frame, step) : this.actOnDesktop(surface, frame, step);
+        return surface.kind === "mosael" ? this.actInMosael(frame, step) : this.actOnDesktop(surface, frame, step, run);
     }
   }
 
@@ -381,7 +429,7 @@ class ComputerSession {
     return { waited_ms: waited };
   }
 
-  // ---- Mosael 自己的窗口
+  // ---- Mosael 自己的窗口(webContents 的可信输入：本来就不抢前台)
 
   /** 帧像素 / 引用 / OCR 行 → 窗口 CSS 像素。 */
   async mosaelPoint(frame, at) {
@@ -401,16 +449,17 @@ class ComputerSession {
   async actInMosael(frame, step) {
     const cursor = this.cursor;
     const at = (where) => this.mosaelPoint(frame, where);
+    const via = "window";
     switch (step.do) {
       case "click": {
         const point = await at(step);
         await this.ownWindow.act({ kind: "click", ...point, button: step.button, clickCount: step.count, modifiers: step.modifiers, cursor });
-        return { point };
+        return { via, point };
       }
       case "hover": {
         const point = await at(step);
         await this.ownWindow.act({ kind: "hover", ...point, modifiers: step.modifiers, cursor });
-        return { point };
+        return { via, point };
       }
       case "type": {
         if (step.x !== undefined || step.ref || step.at_text) {
@@ -418,24 +467,27 @@ class ComputerSession {
           await this.ownWindow.act({ kind: "click", ...point, cursor });
         }
         await this.ownWindow.act({ kind: "type", text: step.text, cursor });
-        return {};
+        return { via };
       }
       case "press":
         await this.ownWindow.act({ kind: "key", key: step.key, modifiers: step.modifiers, holdMs: step.hold_ms, cursor });
-        return {};
+        return { via };
       case "scroll": {
         const point = step.x !== undefined || step.ref || step.at_text
           ? await at({ x: step.x, y: step.y, ref: step.ref, text: step.at_text })
           : { x: Math.round(frame.width * frame.cssPerPixel / 2), y: Math.round(frame.height * frame.cssPerPixel / 2) };
         await this.ownWindow.act({ kind: "scroll", ...point, dx: step.dx, dy: step.dy, cursor });
-        return { point };
+        return { via, point };
       }
       case "drag": {
         const from = await at(step.from);
         const to = await at(step.to);
         await this.ownWindow.act({ kind: "drag", fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, durationMs: step.duration_ms, cursor });
-        return { from, to };
+        return { via, from, to };
       }
+      case "set_value":
+      case "menu":
+        throw new ComputerUseError("computer_step_unsupported", `${step.do} works on other apps; in Mosael use click and type.`);
       default:
         throw new ComputerUseError("computer_step_unknown", `Unknown step: ${step.do}`);
     }
@@ -443,47 +495,128 @@ class ComputerSession {
 
   // ---- 别的应用
 
-  /** 帧像素 / 引用 / OCR 行 → 屏幕点;每一步都复核这一帧(窗口没挪、元素没变)。 */
+  /**
+   * 帧里的一个 ref → 这个控件**现在**的样子:重读控件树，按身份找回它(挪了、滚了照样找得到)。
+   * 找不到就是它消失了或改了名 —— 拒，不猜。
+   */
+  async locate(frame, ref) {
+    const row = frame.tree.find((one) => one.ref === ref);
+    if (!row) throw new ComputerUseError("computer_ref_unknown", `${ref} is not in this frame.`);
+    const elements = await this.requireDesktop().accessibilityTree(frame.surface.pid);
+    const index = identities(elements).indexOf(row.identity);
+    if (index < 0) {
+      const name = [row.name, row.role].filter(Boolean).join(" ");
+      throw new ComputerUseError("computer_stale_element", `${ref}${name ? ` (${name})` : ""} is gone or was renamed; observe again.`);
+    }
+    return elements[index];
+  }
+
+  /** 一个控件的中心(屏幕点)—— 接管时往哪儿点。 */
+  centerOfElement(ref, element) {
+    const box = element.frame;
+    if (!box || !(box.width > 0) || !(box.height > 0)) {
+      throw new ComputerUseError("computer_target_has_no_frame", `${ref} has no on-screen box to click.`);
+    }
+    return centerOf(box);
+  }
+
+  /** 帧像素 / 引用 / OCR 行 → 屏幕点。像素与 OCR 落点要求窗口没挪(按旧图换算的点会落在别处);引用不要求。 */
   async desktopPoint(frame, at) {
+    if (at.ref) return this.centerOfElement(at.ref, await this.locate(frame, at.ref));
     const desktop = this.requireDesktop();
     const capture = await desktop.captureFor(frame.captureId);
-    if (at.ref) {
-      const row = frame.tree.find((one) => one.ref === at.ref);
-      if (!row) throw new ComputerUseError("computer_ref_unknown", `${at.ref} is not in this frame.`);
-      return desktop.currentElement(frame.surface.pid, row.element);
-    }
     const pixel = at.text ? centerOf(ocrLineFor(frame, at.text)) : { x: at.x, y: at.y };
     return desktop.capturePoint(capture, pixel.x, pixel.y, `(${pixel.x}, ${pixel.y}) is outside the ${frame.width}×${frame.height} frame.`);
   }
 
-  async actOnDesktop(surface, frame, step) {
+  /** 试一次 AX 动作。应用拒了 / 没反应 → `{ok: false, reason}`,由调用方退到接管;别的失败照实抛。 */
+  async tryAx(pid, request) {
+    try {
+      return { ok: true, result: await this.requireDesktop().axAct(pid, request) };
+    } catch (error) {
+      if (AX_FALLBACK_CODES.has(error?.code)) return { ok: false, reason: String(error.message || error.code) };
+      throw error;
+    }
+  }
+
+  /** 接管:这一次 act 里第一次要用键鼠事件时，记下当时的前台应用和指针(激活目标在 Swift `perform` 里做)。 */
+  async takeover(run) {
+    if (!run.takeover) run.takeover = await this.requireDesktop().frontState();
+  }
+
+  /** 还回去。做不到不算这一次 act 失败，原因写进结果。 */
+  async release(state) {
+    try {
+      return await this.requireDesktop().restore(state);
+    } catch (error) {
+      return { error: String(error?.message || error) };
+    }
+  }
+
+  /**
+   * `type` 用哪种方式把字送进去(模型给了 `via` 就照办)。按**接收者**挑:
+   * 原生文字控件 → `unicode`;别的(投屏、画布、远程屏幕)只认真实按键 → 敲得出来就 `keys`,敲不出来就 `paste`。
+   * 接收者 = 按 ref 找到的控件 / 落点下最深的那个控件 / 应用当前的焦点。
+   */
+  async inputMode(pid, step, { element = null, point = null } = {}) {
+    if (step.via && step.via !== "auto") return step.via;
+    let receiver = element;
+    if (!receiver) {
+      const elements = await this.requireDesktop().accessibilityTree(pid).catch(() => []);
+      receiver = point
+        ? elements.filter((one) => contains(one.frame, point)).at(-1)
+        : elements.find((one) => one.focused);
+    }
+    if (receiver && TEXT_ROLES.has(receiver.role)) return "unicode";
+    return TYPEABLE.test(step.text) ? "keys" : "paste";
+  }
+
+  async actOnDesktop(surface, frame, step, run) {
     const desktop = this.requireDesktop();
     const pid = surface.window.pid;
     const center = () => this.desktopPoint(frame, { x: Math.floor(frame.width / 2), y: Math.floor(frame.height / 2) });
     const hasTarget = (where) => where && (where.x !== undefined || where.ref || where.text);
-    const perform = async (request) => {
+    const pointer = async (request, extra = {}) => {
+      await this.takeover(run);
       const result = await desktop.perform({ pid, button: "left", clickCount: 1, modifiers: [], text: "", dx: 0, dy: 0, ...request });
       this.showPointer(result.point ?? request.point);
-      return { point: request.point };
+      return { via: "takeover", point: request.point, ...extra };
     };
     switch (step.do) {
-      case "click":
-        return perform({ action: "click", point: await this.desktopPoint(frame, step), button: step.button ?? "left", clickCount: step.count ?? 1, modifiers: step.modifiers ?? [] });
+      case "click": {
+        const plain = (step.button ?? "left") === "left" && (step.count ?? 1) === 1 && !(step.modifiers ?? []).length;
+        if (step.ref && plain) {
+          const element = await this.locate(frame, step.ref);
+          const pressed = element.press ? await this.tryAx(pid, { action: "press", ...axTarget(element) }) : null;
+          if (pressed?.ok) return { via: "ax" };
+          return pointer({ action: "click", point: this.centerOfElement(step.ref, element) }, pressed ? { ax_fallback: pressed.reason } : {});
+        }
+        return pointer({ action: "click", point: await this.desktopPoint(frame, step), button: step.button ?? "left", clickCount: step.count ?? 1, modifiers: step.modifiers ?? [] });
+      }
       case "hover":
-        return perform({ action: "hover", point: await this.desktopPoint(frame, step), modifiers: step.modifiers ?? [] });
-      case "type": {
-        const where = { x: step.x, y: step.y, ref: step.ref, text: step.at_text };
-        const clickTarget = Boolean(hasTarget(where));
-        return perform({ action: "type", point: clickTarget ? await this.desktopPoint(frame, where) : await center(), text: step.text, clickTarget });
+        return pointer({ action: "hover", point: await this.desktopPoint(frame, step), modifiers: step.modifiers ?? [] });
+      case "type":
+        return this.typeOnDesktop(frame, step, pid, pointer, center);
+      case "set_value": {
+        const element = await this.locate(frame, step.ref);
+        if (!element.settable) {
+          throw new ComputerUseError("computer_not_settable", `${step.ref} doesn't take a value; click it and type instead.`);
+        }
+        const result = await desktop.axAct(pid, { action: "set_value", ...axTarget(element), value: step.value });
+        return { via: "ax", value: result.value };
+      }
+      case "menu": {
+        const result = await desktop.axAct(pid, { action: "menu", path: step.path });
+        return { via: "ax", menu: result.menu };
       }
       case "press":
-        return perform({ action: "key", point: await center(), key: step.key, modifiers: step.modifiers ?? [], holdMs: step.hold_ms ?? 0, clickTarget: false });
+        return pointer({ action: "key", point: await center(), key: step.key, modifiers: step.modifiers ?? [], holdMs: step.hold_ms ?? 0, clickTarget: false });
       case "scroll": {
         const where = { x: step.x, y: step.y, ref: step.ref, text: step.at_text };
-        return perform({ action: "scroll", point: hasTarget(where) ? await this.desktopPoint(frame, where) : await center(), dx: step.dx ?? 0, dy: step.dy ?? 0 });
+        return pointer({ action: "scroll", point: hasTarget(where) ? await this.desktopPoint(frame, where) : await center(), dx: step.dx ?? 0, dy: step.dy ?? 0 });
       }
       case "drag":
-        return perform({
+        return pointer({
           action: "drag",
           point: await this.desktopPoint(frame, step.from),
           toPoint: await this.desktopPoint(frame, step.to),
@@ -492,6 +625,31 @@ class ComputerSession {
       default:
         throw new ComputerUseError("computer_step_unknown", `Unknown step: ${step.do}`);
     }
+  }
+
+  /** 输入：按 ref 且控件能插字 → AX(后台);否则点一下落点(若给了)再按挑好的方式送字(接管)。 */
+  async typeOnDesktop(frame, step, pid, pointer, center) {
+    const via = step.via ?? "auto";
+    let element = null;
+    let fallback = null;
+    if (step.ref) {
+      element = await this.locate(frame, step.ref);
+      if ((via === "auto" || via === "ax") && element.insertable) {
+        const inserted = await this.tryAx(pid, { action: "insert_text", ...axTarget(element), text: step.text });
+        if (inserted.ok) return { via: "ax" };
+        fallback = inserted.reason;
+      }
+    }
+    if (via === "ax") {
+      throw new ComputerUseError("computer_ax_unavailable", fallback
+        ? `Typing through accessibility didn't work here (${fallback}); use via "auto".`
+        : `via "ax" needs a ref to a text field that accepts typing; use via "auto".`);
+    }
+    const where = { x: step.x, y: step.y, ref: step.ref, text: step.at_text };
+    const clickTarget = Boolean(step.x !== undefined || step.ref || step.at_text);
+    const point = element ? this.centerOfElement(step.ref, element) : clickTarget ? await this.desktopPoint(frame, where) : await center();
+    const textMode = await this.inputMode(pid, step, { element, point: clickTarget ? point : null });
+    return pointer({ action: "type", point, text: step.text, clickTarget, textMode }, { input: textMode, ...(fallback ? { ax_fallback: fallback } : {}) });
   }
 
   // ---- 等与验(读，不动手)
@@ -503,9 +661,8 @@ class ComputerSession {
     const tree = await desktop.accessibilityTree(surface.window.pid).catch(() => []);
     const inTree = tree.some((element) => [element.title, element.value].some((part) => typeof part === "string" && part.includes(text)));
     if (inTree) return true;
-    const shot = await desktop.captureWindow(surface.window.id, { maxDimension: MAX_FRAME_EDGE });
-    const { lines } = await desktop.ocrImage(shot.image);
-    return lines.some((line) => line.text.includes(text));
+    const shot = await desktop.captureWindow(surface.window.id, { budget: FRAME_BUDGET, ocr: true });
+    return (shot.ocr?.lines ?? []).some((line) => line.text.includes(text));
   }
 
   async verifyText(surface, _frame, text, absent) {
@@ -530,4 +687,4 @@ class ComputerSession {
   }
 }
 
-module.exports = { ComputerSession, ComputerUseError, MOSAEL_TARGET, MAX_FRAME_EDGE, MAX_STEPS, ocrLineFor };
+module.exports = { ComputerSession, ComputerUseError, MOSAEL_TARGET, MAX_STEPS, ocrLineFor };

@@ -2,8 +2,9 @@
  * macOS 的 DesktopDriver(ADR 0081):别的应用的窗口怎么看、怎么动。
  *
  * 只提供底层能力 —— 枚举窗口(CGWindowList)、单窗口截图(`screencapture`)、AX 可访问性树(AXUIElement)、
- * OCR、在一个屏幕点上执行一次输入、启动应用。「一帧」怎么合成、一串步骤怎么按帧解析坐标,
- * 在上一层 `computerSession.cjs`(ADR 0123 P1);受保护应用在这一层的每个入口直接拒绝。
+ * OCR、AX 原生动作(按下、写值、插字、选菜单:后台,不抢前台)、在一个屏幕点上执行一次输入(接管:激活目标发 CGEvent)、
+ * 接管前后的前台与指针、启动应用。「一帧」怎么合成、一步该走哪种投递、落点怎么按帧解析坐标,在上一层
+ * `computerSession.cjs`(ADR 0123 P1 / P3);受保护应用在这一层的每个入口直接拒绝。
  * Swift 工具按源码哈希缓存;缺 Screen Recording / Accessibility 时把真实错误交回去，不静默降级。
  */
 const crypto = require("node:crypto");
@@ -11,6 +12,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
+
+const { fitted } = require("./frameBudget.cjs");
 
 const SOURCE = path.join(__dirname, "macosWindowTools.swift");
 const MAX_OUTPUT = 8 * 1024 * 1024;
@@ -91,13 +94,22 @@ function ocrLine(line) {
   };
 }
 
+/** Swift 工具的回包;它报的错带 `code`(`ax_stale_element` 这类),上层据此决定退不退到接管。 */
 function parse(stdout) {
   const parsed = JSON.parse(stdout);
   if (parsed && typeof parsed === "object" && parsed.error) {
-    throw new Error(parsed.error.message || "macOS window tool failed");
+    const error = new Error(parsed.error.message || "macOS window tool failed");
+    if (parsed.error.code) error.code = parsed.error.code;
+    throw error;
   }
   return parsed;
 }
+
+/** 这个驱动能怎么投递一步、能怎么输入文字(ADR 0123 P3)。上层按能力挑,不按应用名特判。 */
+const CAPABILITIES = Object.freeze({
+  delivery: Object.freeze(["ax", "takeover"]),
+  text: Object.freeze(["ax", "keys", "unicode", "paste"]),
+});
 
 const PERMISSION_KINDS = new Set(["accessibility", "screen"]);
 
@@ -115,18 +127,6 @@ function bindingError(code, message) {
   const error = new Error(message);
   error.code = code;
   return error;
-}
-
-function elementFingerprint(element) {
-  const frame = element?.frame ?? {};
-  return JSON.stringify([
-    element?.role ?? "",
-    element?.title ?? "",
-    Number(frame.x ?? 0),
-    Number(frame.y ?? 0),
-    Number(frame.width ?? 0),
-    Number(frame.height ?? 0),
-  ]);
 }
 
 function isProtectedOwner(owner) {
@@ -164,30 +164,41 @@ class DesktopDriverMac {
     return this.binaryPath ?? ensureBinary(this.cacheDir);
   }
 
-  /** 落盘截一张、按需缩到长边 `maxDimension`、读回尺寸与字节。临时文件一定删掉。 */
-  async screencapture(args, maxDimension = null) {
+  async imageSize(file) {
+    const { stdout } = await this.runner("sips", ["-g", "pixelWidth", "-g", "pixelHeight", file]);
+    const size = Object.fromEntries(stdout.trim().split("\n").filter((line) => line.includes(":")).map((line) => {
+      const [key, value] = line.split(":");
+      return [key.trim(), Number(value.trim())];
+    }));
+    return { width: size.pixelWidth, height: size.pixelHeight };
+  }
+
+  /**
+   * 落盘截一张、放不进 `budget`(见 frameBudget)就缩、读回尺寸与字节。临时文件一定删掉。
+   * `keepFull`:缩之前那张原尺寸的也交回去(`full`)—— OCR 在它上面做,小字才认得出。
+   */
+  async screencapture(args, budget = null, { keepFull = false } = {}) {
     const output = path.join(os.tmpdir(), `mosael-capture-${crypto.randomUUID()}.png`);
     try {
       await this.runner("screencapture", [...args, output]);
-      if (maxDimension) await this.runner("sips", ["-Z", String(maxDimension), output]);
-      const { stdout: dimensions } = await this.runner("sips", ["-g", "pixelWidth", "-g", "pixelHeight", output]);
-      const size = Object.fromEntries(dimensions.trim().split("\n").filter((line) => line.includes(":")).map((line) => {
-        const [key, value] = line.split(":");
-        return [key.trim(), Number(value.trim())];
-      }));
-      return { image: fs.readFileSync(output).toString("base64"), width: size.pixelWidth, height: size.pixelHeight };
+      const original = await this.imageSize(output);
+      const full = keepFull ? { image: fs.readFileSync(output).toString("base64"), ...original } : null;
+      const target = budget ? fitted(original.width, original.height, budget) : { factor: 1 };
+      if (target.factor > 1) await this.runner("sips", ["-z", String(target.height), String(target.width), output]);
+      const size = target.factor > 1 ? await this.imageSize(output) : original;
+      return { image: fs.readFileSync(output).toString("base64"), ...size, ...(full ? { full } : {}) };
     } finally {
       fs.rmSync(output, { force: true });
     }
   }
 
   /** 回放用的一张小图(不登记成可点的帧)。 */
-  async captureWindowImage(windowNumber, maxDimension = null) {
+  async captureWindowImage(windowNumber, budget = null) {
     const window = (await this.windows()).find((one) => one.id === windowNumber && one.onscreen);
     if (!window) throw bindingError("desktop_target_not_visible", "That desktop window is no longer visible.");
     //: 受保护应用连画面都不给读 —— 这道闸此前只挂在动作上,截图与 AX 可以绕过它。
     allowedOwner(window.owner);
-    return this.screencapture(["-l", String(windowNumber)], maxDimension);
+    return this.screencapture(["-l", String(windowNumber)], budget);
   }
 
   /** OCR 一张图：每行 `{text, confidence, x, y, width, height}`,框是这张图的像素(左上为原点)。 */
@@ -229,10 +240,11 @@ class DesktopDriverMac {
   }
 
   /**
-   * 拍一个窗口，登记成可点的截图(`capture_id`)。图按长边 `maxDimension` 缩过，登记的 `scale` 就是缩过之后的
+   * 拍一个窗口，登记成可点的截图(`capture_id`)。图按 `budget` 缩过，登记的 `scale` 就是缩过之后的
    * 「图像素 / 屏幕点」—— 模型看到的像素和点击换算用的像素是同一套。
+   * `ocr`:顺手在**原尺寸**那张上做 OCR,框换算到缩过之后的像素(交回 `ocr`)。
    */
-  async captureWindow(windowNumber, { maxDimension = null } = {}) {
+  async captureWindow(windowNumber, { budget = null, ocr = false } = {}) {
     // 先解析窗口并过受保护应用闸，再申请屏幕权限/截屏。受保护应用不该因为一次观察先弹出授权、拍完再拒绝。
     const window = (await this.windows()).find((one) => one.id === windowNumber);
     if (!window || !window.onscreen || !(window.width > 0) || !(window.height > 0)) {
@@ -242,7 +254,7 @@ class DesktopDriverMac {
     await this.requirePermission("screen");
     // `screencapture`(CGWindowListCreateImage)是当前可靠的窗口截图路径:
     // SCScreenshotManager.captureImage 在本机命令行里会 CGS_REQUIRE_INIT 断言。
-    const shot = await this.screencapture(["-l", String(windowNumber)], maxDimension);
+    const { full, ...shot } = await this.screencapture(["-l", String(windowNumber)], budget, { keepFull: ocr });
     const captureId = crypto.randomUUID();
     keepLatest(this.captures, captureId, {
       windowNumber,
@@ -257,7 +269,20 @@ class DesktopDriverMac {
       scale: shot.width / window.width,
       at: Date.now(),
     });
-    return { ...shot, captureId, owner: window.owner, pid: window.pid, title: window.title ?? "" };
+    //: OCR 失败不拖垮这一帧:截图和控件树照样交回去,原因写在 `ocr.error` 里。
+    const read = ocr ? await this.ocrInFrame(full, shot).catch((error) => ({ error: String(error?.message || error).slice(0, 160) })) : null;
+    return { ...shot, captureId, owner: window.owner, pid: window.pid, title: window.title ?? "", ...(read ? { ocr: read } : {}) };
+  }
+
+  /** 在原尺寸那张上做 OCR,每行的框按比例换算到帧像素。 */
+  async ocrInFrame(full, frame) {
+    const { text, lines } = await this.ocrImage(full.image);
+    const ratio = frame.width / full.width;
+    const scaled = (value) => Math.round(value * ratio);
+    return {
+      text,
+      lines: lines.map((line) => ({ ...line, x: scaled(line.x), y: scaled(line.y), width: scaled(line.width), height: scaled(line.height) })),
+    };
   }
 
   /** 读一个应用的 AX 树。元素的 `frame` 是屏幕点(全局坐标);换算成帧像素是上一层的事。 */
@@ -303,43 +328,56 @@ class DesktopDriverMac {
     return { x: capture.x + x / capture.scale, y: capture.y + y / capture.scale };
   }
 
-  /**
-   * 帧里的一个 AX 元素此刻还是不是它:重读这棵树，按路径找回来、比对指纹。变了就拒 ——
-   * 按一个已经换了内容的位置点下去，比报错更糟。
-   */
-  async currentElement(pid, before) {
-    const elements = await this.accessibilityTree(pid);
-    const after = elements.find((element) => element.path === before.path);
-    if (!after || elementFingerprint(before) !== elementFingerprint(after)) {
-      throw bindingError("desktop_stale_element", "That element changed or disappeared since the frame; observe again.");
-    }
-    const frame = after.frame;
-    if (!frame || !(frame.width > 0) || !(frame.height > 0)) {
-      throw bindingError("desktop_target_has_no_frame", "That element has no clickable frame.");
-    }
-    return { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+  capabilities() {
+    return CAPABILITIES;
   }
 
-  /**
-   * 在一个屏幕点上执行一次输入(Swift `perform`)。`request` 的形状:
-   * `{action, pid, point, button, clickCount, modifiers, text, clickTarget, key, holdMs, toPoint, durationMs, dx, dy}`。
-   * 受保护应用的闸在调用前由 `captureFor` / `accessibilityTree` 过;这里再按 pid 复查一次，不信任调用方。
-   */
-  async perform(request) {
-    const owner = (await this.windows()).find((one) => one.pid === request.pid && one.onscreen)?.owner;
+  /** 动手之前:目标还有可见窗口、不受保护、有辅助功能权限。按 pid 复查，不信任调用方。 */
+  async requireActionable(pid) {
+    const owner = (await this.windows()).find((one) => one.pid === pid && one.onscreen)?.owner;
     if (!owner) throw bindingError("desktop_target_not_visible", "The target app has no visible window right now.");
     allowedOwner(owner);
     await this.requirePermission("accessibility");
+  }
+
+  /**
+   * 接管:在一个屏幕点上执行一次输入(Swift `perform`,先激活目标)。`request` 的形状:
+   * `{action, pid, point, button, clickCount, modifiers, text, textMode, clickTarget, key, holdMs, toPoint, durationMs, dx, dy}`。
+   */
+  async perform(request) {
+    await this.requireActionable(request.pid);
     const binary = await this.binary();
     return parse((await this.runner(binary, ["perform"], 20000, JSON.stringify(request))).stdout);
   }
 
-  /** 启动或切到一个应用(`open -a`),可带一个文件或网址交给它打开。 */
+  /**
+   * AX 原生动作(Swift `ax-act`,后台):`{action: "press" | "set_value" | "insert_text", path, expected, value?, text?}`
+   * 或 `{action: "menu", path: [标题…]}`。元素按路径找回后,Swift 再核对角色、标题、AXIdentifier。
+   */
+  async axAct(pid, request) {
+    await this.requireActionable(pid);
+    const binary = await this.binary();
+    return parse((await this.runner(binary, ["ax-act"], 20000, JSON.stringify({ pid, ...request }))).stdout);
+  }
+
+  /** 接管之前的样子:`{pid, x, y}` —— 哪个应用在前台、指针在哪。 */
+  async frontState() {
+    const binary = await this.binary();
+    return parse((await this.runner(binary, ["front"])).stdout);
+  }
+
+  /** 接管之后还回去:指针放回、原来的前台应用重新激活。 */
+  async restore(state) {
+    const binary = await this.binary();
+    return parse((await this.runner(binary, ["restore"], 20000, JSON.stringify(state))).stdout);
+  }
+
+  /** 在后台启动一个应用(`open -g -a`,不抢前台),可带一个文件或网址交给它打开。 */
   async launch(app, target = "") {
     allowedOwner(app);
-    await this.runner("open", target ? ["-a", app, target] : ["-a", app], 20000);
+    await this.runner("open", target ? ["-g", "-a", app, target] : ["-g", "-a", app], 20000);
     return { app, target };
   }
 }
 
-module.exports = { DesktopDriverMac, PROTECTED_OWNERS, isProtectedOwner, elementFingerprint };
+module.exports = { DesktopDriverMac, PROTECTED_OWNERS, isProtectedOwner, CAPABILITIES };

@@ -222,6 +222,13 @@ bar with **Stop**; **<kbd>⌘⇧Esc</kbd> stops it anytime**, even when Mosael i
 screenshot before and after (**Action replay**): expand that tool row to see it. Replays stay on this computer, aren't team-synced, and are
 deleted with **Clear conversation replay** or when you delete the conversation.
 
+**It tries not to interrupt you**: in other apps, pressing a control, typing into a field, setting a field's value and choosing a menu-bar
+item all go through Accessibility **in the background**: that app isn't brought forward and what you're doing isn't disturbed. Only actions
+that can't be done in the background (clicking a spot in the screenshot, dragging, scrolling, keyboard shortcuts) bring the app forward for a
+moment. When that batch is done, or stopped, the app you had in front and your pointer are put back. Surfaces that only take real keystrokes,
+such as a mirrored iPhone or a canvas, get typing as real keystrokes. Characters the keyboard can't type there (Chinese, emoji) are pasted
+through the clipboard, and what you had on the clipboard is put back afterwards.
+
 ### Coding sandbox: change a copy freely
 
 By default the agent writes code by editing real files in a trusted folder (one change at a time, one card per command). For big

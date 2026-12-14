@@ -25,7 +25,7 @@ from app.db.models import ToolConfirmation
 from app.domain import host_files
 from app.domain.agent import computer_use
 from app.domain.agent import replay as replay_store
-from app.domain.agent.computer_use import COMMAND_MODIFIERS, MOSAEL, ComputerUseError
+from app.domain.agent.computer_use import COMMAND_MODIFIERS, DESKTOP_ONLY_STEPS, MOSAEL, ComputerUseError
 from app.domain.agent.confirmable.registry import CardRequest, ConfirmableTool, Summary, confirmable_tool
 from app.domain.agent.errors import ConfirmationError
 
@@ -66,6 +66,10 @@ def _validate(db: Session, workspace_id: str, payload: dict[str, Any], actor: st
         raise ConfirmationError("confirmErr_computerActFrame")
     if opening and "window_id" in (target if isinstance(target, dict) else {}):
         raise ConfirmationError("confirmErr_computerActOpenTarget")
+    if target == MOSAEL:
+        for step in steps:
+            if step["do"] in DESKTOP_ONLY_STEPS:
+                raise ConfirmationError("confirmErr_computerActMosaelStep", step=step["do"])
     if app["protected"]:
         raise ConfirmationError("confirmErr_computerProtectedApp", app=app["app"])
     if target != MOSAEL:
@@ -130,7 +134,14 @@ def _step_phrase(step: dict[str, Any], label: str) -> Any:
     if kind == "type":
         at = _spot(step, label, "at_text")
         text = str(step["text"])[:120]
+        #: 经剪贴板粘贴会短暂覆盖用户的剪贴板(粘完还原):模型点名要这样做时,卡上写明。
+        if step.get("via") == "paste":
+            return fragment("confirmStep_typePasteAt", at=at, text=text) if at else fragment("confirmStep_typePaste", text=text)
         return fragment("confirmStep_typeAt", at=at, text=text) if at else fragment("confirmStep_type", text=text)
+    if kind == "set_value":
+        return fragment("confirmStep_setValue", at=_spot(step, label), value=str(step.get("value") or "")[:120])
+    if kind == "menu":
+        return fragment("confirmStep_menu", path=" › ".join(str(title)[:60] for title in step["path"]))
     if kind == "press":
         keys = _keys(step.get("modifiers") or [], step["key"])
         hold = int(step.get("hold_ms") or 0)

@@ -632,7 +632,10 @@ function parseCaptureMode(value) {
  * 形状不对、多一个键、越界一律拒;语义(落点在不在帧里、元素还在不在)由 computerSession 复核。
  */
 const COMPUTER_INCLUDE = ["screenshot", "tree", "ocr"];
-const COMPUTER_STEPS = ["click", "hover", "type", "press", "scroll", "drag", "wait", "verify", "open", "clipboard_read", "clipboard_write"];
+const COMPUTER_STEPS = ["click", "hover", "type", "set_value", "menu", "press", "scroll", "drag", "wait", "verify", "open", "clipboard_read", "clipboard_write"];
+/** `type` 把字送进去的方式(ADR 0123 P3);`auto` 由 computerSession 按接收者挑。 */
+const COMPUTER_TEXT_VIA = ["auto", "ax", "keys", "unicode", "paste"];
+const COMPUTER_REF = /^e\d{1,6}$/;
 const COMPUTER_MAX_STEPS = 12;
 
 function parseModifiers(value, channel) {
@@ -687,7 +690,7 @@ function computerSpot(step, textKey, channel, { optional = false } = {}) {
     return { x: boundedInt(step.x, "x", 0, 20000, channel), y: boundedInt(step.y, "y", 0, 20000, channel) };
   }
   if (step.ref !== undefined) {
-    if (typeof step.ref !== "string" || !/^e\d{1,4}$/.test(step.ref)) throw new TypeError(`${channel}: ref must look like e12`);
+    if (typeof step.ref !== "string" || !COMPUTER_REF.test(step.ref)) throw new TypeError(`${channel}: ref must look like e12`);
     return { ref: step.ref };
   }
   return { [textKey]: boundedText(step[textKey], textKey, 200, channel) };
@@ -707,9 +710,22 @@ function computerStep(value, channel) {
     case "hover":
       shape([...spotKeys, "text", "modifiers"]);
       return { do: "hover", ...computerSpot(step, "text", channel), modifiers: parseModifiers(step.modifiers, channel) };
-    case "type":
-      shape([...spotKeys, "at_text", "text"]);
-      return { do: "type", ...computerSpot(step, "at_text", channel, { optional: true }), text: boundedText(step.text, "text", 2000, channel) };
+    case "type": {
+      shape([...spotKeys, "at_text", "text", "via"]);
+      const via = step.via === undefined ? "auto" : oneOf(step, "via", COMPUTER_TEXT_VIA, channel);
+      return { do: "type", ...computerSpot(step, "at_text", channel, { optional: true }), text: boundedText(step.text, "text", 2000, channel), via };
+    }
+    case "set_value":
+      shape(["ref", "value"]);
+      if (typeof step.ref !== "string" || !COMPUTER_REF.test(step.ref)) throw new TypeError(`${channel}: set_value needs a ref like e12`);
+      return { do: "set_value", ref: step.ref, value: boundedText(step.value, "value", 2000, channel, { required: false }) ?? "" };
+    case "menu": {
+      shape(["path"]);
+      if (!Array.isArray(step.path) || !step.path.length || step.path.length > 6) {
+        throw new TypeError(`${channel}: menu path must list 1 to 6 menu titles`);
+      }
+      return { do: "menu", path: step.path.map((title, index) => boundedText(title, `path.${index}`, 100, channel)) };
+    }
     case "press": {
       shape(["key", "modifiers", "hold_ms"]);
       return { do: "press", key: boundedText(step.key, "key", 32, channel), modifiers: parseModifiers(step.modifiers, channel), hold_ms: boundedInt(step.hold_ms, "hold_ms", 0, 10000, channel, 0) };

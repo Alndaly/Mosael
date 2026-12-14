@@ -16,7 +16,10 @@ function harness() {
       return { stdout: "", stderr: "" };
     }
     if (file === "sips") {
-      return { stdout: "pixelWidth: 800\npixelHeight: 600\n", stderr: "" };
+      //: 缩过(-z 高 宽)之后再读尺寸，读到的就是缩过的。
+      const resized = calls.filter(([one, a]) => one === "sips" && a[0] === "-z").at(-1)?.[1];
+      const [height, width] = resized ? [resized[1], resized[2]] : ["600", "800"];
+      return { stdout: `pixelWidth: ${width}\npixelHeight: ${height}\n`, stderr: "" };
     }
     const kind = args[0];
     if (kind === "permissions") {
@@ -29,7 +32,21 @@ function harness() {
       return { stdout: JSON.stringify([{ id: 7, pid: 42, owner: "Finder", title: "Documents", x: 1, y: 2, width: 800, height: 600, layer: 0, alpha: 1, onscreen: true, active: true }]), stderr: "" };
     }
     if (kind === "ax") {
-      return { stdout: JSON.stringify({ snapshot_id: "snap-1", elements: [{ id: "snap-1:0", path: "0.1", role: "AXButton", title: "Save", frame: { x: 10, y: 20, width: 100, height: 40 } }] }), stderr: "" };
+      return { stdout: JSON.stringify({ elements: [{ path: "0.1", role: "AXButton", title: "Save", press: true, frame: { x: 10, y: 20, width: 100, height: 40 } }] }), stderr: "" };
+    }
+    if (kind === "ocr") {
+      return { stdout: JSON.stringify({ text: "Save", lines: [{ text: "Save", confidence: 1, x: 100, y: 50, width: 200, height: 40 }] }), stderr: "" };
+    }
+    if (kind === "ax-act") {
+      const request = JSON.parse(String(input)) as Record<string, unknown>;
+      performInputs.push(request);
+      if (request.action === "insert_text") return { stdout: JSON.stringify({ error: { code: "ax_no_effect", message: "value unchanged" } }), stderr: "" };
+      return { stdout: JSON.stringify({ ok: true, via: "ax", action: request.action }), stderr: "" };
+    }
+    if (kind === "front") return { stdout: JSON.stringify({ pid: 500, x: 3, y: 4 }), stderr: "" };
+    if (kind === "restore") {
+      performInputs.push(JSON.parse(String(input)) as Record<string, unknown>);
+      return { stdout: JSON.stringify({ ok: true }), stderr: "" };
     }
     if (kind === "perform") {
       const request = JSON.parse(String(input)) as Record<string, unknown>;
@@ -60,24 +77,37 @@ describe("DesktopDriverMac(ADR 0081):只给底层能力", () => {
     expect(calls[0]).toEqual(["/fake/tool", ["windows"]]);
   });
 
-  it("captureWindow 拍一张、按长边缩，登记的 scale 是缩过之后的「图像素 / 屏幕点」", async () => {
+  it("captureWindow 拍一张;放得进帧预算就不缩，登记的 scale 是「图像素 / 屏幕点」", async () => {
     const { runner, calls } = harness();
     const driver = new DesktopDriverMac({ binaryPath: "/fake/tool", runner });
-    const shot = await driver.captureWindow(7, { maxDimension: 1568 });
+    const shot = await driver.captureWindow(7, { budget: { longEdge: 1280, shortEdge: 768 } });
     expect(shot).toMatchObject({ width: 800, height: 600, owner: "Finder", pid: 42, title: "Documents", captureId: expect.any(String) });
     expect(shot.image).toBe(Buffer.from("fake-png").toString("base64"));
-    expect(calls.some(([file, args]) => file === "sips" && args[0] === "-Z" && args[1] === "1568")).toBe(true);
+    expect(calls.some(([file, args]) => file === "sips" && args[0] === "-z")).toBe(false);
     const capture = await driver.captureFor(shot.captureId);
     expect(capture).toMatchObject({ windowNumber: 7, x: 1, y: 2, imageWidth: 800, scale: 1 });
     expect(driver.capturePoint(capture, 100, 50)).toEqual({ x: 101, y: 52 });
     expect(() => driver.capturePoint(capture, 800, 10)).toThrow(/outside/);
   });
 
-  it("accessibilityTree 原样交回 AX 元素(frame 是屏幕点)", async () => {
+  it("放不进预算(短边超了)就按比例缩;OCR 在原尺寸上做，框换算到帧像素", async () => {
+    const { runner, calls } = harness();
+    const driver = new DesktopDriverMac({ binaryPath: "/fake/tool", runner });
+    //: 800×600 放进短边 300:缩一半 → 400×300。
+    const shot = await driver.captureWindow(7, { budget: { longEdge: 1280, shortEdge: 300 }, ocr: true });
+    expect(calls.find(([file, args]) => file === "sips" && args[0] === "-z")?.[1].slice(0, 3)).toEqual(["-z", "300", "400"]);
+    expect(shot).toMatchObject({ width: 400, height: 300 });
+    expect(shot.ocr.lines).toEqual([{ text: "Save", confidence: 1, x: 50, y: 25, width: 100, height: 20 }]);
+    expect(shot).not.toHaveProperty("full");
+    const capture = await driver.captureFor(shot.captureId);
+    expect(capture.scale).toBe(0.5);
+  });
+
+  it("accessibilityTree 原样交回 AX 元素(frame 是屏幕点,带能不能按 / 写 / 插字)", async () => {
     const { runner } = harness();
     const driver = new DesktopDriverMac({ binaryPath: "/fake/tool", runner });
     await expect(driver.accessibilityTree(42)).resolves.toEqual([
-      { id: "snap-1:0", path: "0.1", role: "AXButton", title: "Save", frame: { x: 10, y: 20, width: 100, height: 40 } },
+      { path: "0.1", role: "AXButton", title: "Save", press: true, frame: { x: 10, y: 20, width: 100, height: 40 } },
     ]);
   });
 
@@ -92,6 +122,7 @@ describe("DesktopDriverMac(ADR 0081):只给底层能力", () => {
     await expect(driver.captureWindow(7)).rejects.toMatchObject({ code: "desktop_protected_app" });
     await expect(driver.accessibilityTree(42)).rejects.toMatchObject({ code: "desktop_protected_app" });
     await expect(driver.perform({ action: "click", pid: 42, point: { x: 1, y: 1 } })).rejects.toMatchObject({ code: "desktop_protected_app" });
+    await expect(driver.axAct(42, { action: "menu", path: ["File"] })).rejects.toMatchObject({ code: "desktop_protected_app" });
     await expect(driver.launch("1Password")).rejects.toMatchObject({ code: "desktop_protected_app" });
     expect(calls.filter((one) => one !== "windows")).toEqual([]);
   });
@@ -110,13 +141,23 @@ describe("DesktopDriverMac(ADR 0081):只给底层能力", () => {
     await expect(driver.captureFor("nope")).rejects.toMatchObject({ code: "desktop_stale_capture" });
   });
 
-  it("currentElement 按路径重读、比对指纹，没变才给中心点", async () => {
-    const { runner } = harness();
+  it("axAct 把 pid 并进请求交给 Swift;它报的错带 code,上层据此决定退不退到接管", async () => {
+    const { runner, performInputs } = harness();
     const driver = new DesktopDriverMac({ binaryPath: "/fake/tool", runner });
-    const before = { path: "0.1", role: "AXButton", title: "Save", frame: { x: 10, y: 20, width: 100, height: 40 } };
-    await expect(driver.currentElement(42, before)).resolves.toEqual({ x: 60, y: 40 });
-    await expect(driver.currentElement(42, { ...before, title: "Delete" })).rejects.toMatchObject({ code: "desktop_stale_element" });
-    await expect(driver.currentElement(42, { ...before, path: "0.9" })).rejects.toMatchObject({ code: "desktop_stale_element" });
+    const target = { path: "0.1", expected: { role: "AXButton", title: "Save", identifier: "" } };
+    await expect(driver.axAct(42, { action: "press", ...target })).resolves.toMatchObject({ ok: true, via: "ax" });
+    expect(performInputs[0]).toEqual({ pid: 42, action: "press", ...target });
+    await expect(driver.axAct(42, { action: "insert_text", ...target, text: "a" })).rejects.toMatchObject({ code: "ax_no_effect", message: "value unchanged" });
+  });
+
+  it("接管前后:frontState 记下前台与指针,restore 原样交回去", async () => {
+    const { runner, performInputs } = harness();
+    const driver = new DesktopDriverMac({ binaryPath: "/fake/tool", runner });
+    const state = await driver.frontState();
+    expect(state).toEqual({ pid: 500, x: 3, y: 4 });
+    await driver.restore(state);
+    expect(performInputs).toEqual([state]);
+    expect(driver.capabilities()).toEqual({ delivery: ["ax", "takeover"], text: ["ax", "keys", "unicode", "paste"] });
   });
 
   it("perform 把请求原样交给 Swift 工具", async () => {
@@ -127,12 +168,12 @@ describe("DesktopDriverMac(ADR 0081):只给底层能力", () => {
     expect(performInputs).toEqual([request]);
   });
 
-  it("launch 用 open -a,可带一个文件或网址", async () => {
+  it("launch 用 open -g -a 在后台开(不抢前台),可带一个文件或网址", async () => {
     const calls: string[][] = [];
     const driver = new DesktopDriverMac({ binaryPath: "/fake/tool", runner: async (file: string, args: string[]) => { calls.push([file, ...args]); return { stdout: "", stderr: "" }; } });
     await driver.launch("Notes");
     await driver.launch("Safari", "https://example.com");
-    expect(calls).toEqual([["open", "-a", "Notes"], ["open", "-a", "Safari", "https://example.com"]]);
+    expect(calls).toEqual([["open", "-g", "-a", "Notes"], ["open", "-g", "-a", "Safari", "https://example.com"]]);
   });
 
   it("ocrImage 交回每行的文字与它在这张图里的像素框", async () => {

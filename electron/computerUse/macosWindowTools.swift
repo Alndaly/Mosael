@@ -7,6 +7,9 @@ import Vision
 
 // ADR 0081: macOS 只读观察(P1)与受控桌面动作(P2)。
 // 动作必须经 AX 权限;受保护应用与令牌校验在驱动层完成,这里只执行已验证的坐标与动作。
+//
+// ADR 0123 P3:能在后台做的走 AX 原生动作(`ax-act`:按下、写值、插入文字、选菜单),不激活目标、不动指针;
+// 做不到的由上层显式「接管」—— `front` 记下当时的前台与指针,`perform` 激活目标发 CGEvent,`restore` 还回去。
 
 struct WindowJSON {
     static func write(_ value: Any) {
@@ -73,29 +76,54 @@ func frameAttributes(_ element: AXUIElement) -> [String: Double] {
     return frame
 }
 
+func boolAttribute(_ element: AXUIElement, _ name: String) -> Bool? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
+    return (value as? NSNumber)?.boolValue
+}
+
+func isSettable(_ element: AXUIElement, _ name: String) -> Bool {
+    var settable: DarwinBoolean = false
+    return AXUIElementIsAttributeSettable(element, name as CFString, &settable) == .success && settable.boolValue
+}
+
+func actionNames(_ element: AXUIElement) -> [String] {
+    var names: CFArray?
+    guard AXUIElementCopyActionNames(element, &names) == .success, let list = names as? [String] else { return [] }
+    return list
+}
+
+func children(_ element: AXUIElement) -> [AXUIElement] {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success,
+          let list = value as? [AXUIElement] else { return [] }
+    return list
+}
+
+/// 每个节点除了角色、标题、值、框,还报它**能被怎么动**:有没有 AXPress、值能不能写、能不能在光标处插字。
+/// 上层据此挑投递方式(ADR 0123 P3),不按应用名特判。
 func accessibilityTree(_ pid: Int32) -> [String: Any] {
     let application = AXUIElementCreateApplication(pid)
-    let snapshot = UUID().uuidString
-    var index = 0
     var elements: [[String: Any]] = []
     func walk(_ element: AXUIElement, path: [Int], depth: Int) {
         if depth > 10 || elements.count >= 400 { return }
-        let identifier = "\(snapshot):\(index)"
-        index += 1
         var node: [String: Any] = [
-            "id": identifier,
             "path": path.map(String.init).joined(separator: "."),
             "role": stringAttribute(element, kAXRoleAttribute),
             "title": stringAttribute(element, kAXTitleAttribute),
         ]
         let value = stringAttribute(element, kAXValueAttribute)
         if !value.isEmpty { node["value"] = String(value.prefix(500)) }
+        let identifier = stringAttribute(element, kAXIdentifierAttribute)
+        if !identifier.isEmpty { node["identifier"] = String(identifier.prefix(200)) }
         let frame = frameAttributes(element)
         if !frame.isEmpty { node["frame"] = frame }
+        if actionNames(element).contains(kAXPressAction as String) { node["press"] = true }
+        if isSettable(element, kAXValueAttribute) { node["settable"] = true }
+        if isSettable(element, kAXSelectedTextAttribute) { node["insertable"] = true }
+        if boolAttribute(element, kAXFocusedAttribute) == true { node["focused"] = true }
         elements.append(node)
-        var children: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children) == .success,
-              let list = children as? [AXUIElement] else { return }
+        let list = children(element)
         for (childIndex, child) in list.prefix(80).enumerated() {
             walk(child, path: path + [childIndex], depth: depth + 1)
         }
@@ -106,7 +134,152 @@ func accessibilityTree(_ pid: Int32) -> [String: Any] {
         return ["error": ["code": result.rawValue, "message": "AXUIElementCopyAttributeValue failed: \(result)"]]
     }
     walk(application, path: [0], depth: 0)
-    return ["snapshot_id": snapshot, "elements": elements]
+    return ["elements": elements]
+}
+
+// ---------------------------------------------------------------- AX 原生动作(后台,ADR 0123 P3)
+
+struct ToolError: Error {
+    let code: String
+    let message: String
+}
+
+/// 按路径(`0.3.1`:应用 → 第 3 个孩子 → 第 1 个孩子)找回一个元素,再核对它还是不是上层认的那一个
+/// (角色、标题、AXIdentifier)。对不上就拒 —— 按一个已经换了内容的元素按下去,比报错更糟。
+func element(pid: Int32, path: String, expected: [String: Any]) throws -> AXUIElement {
+    let parts = path.split(separator: ".").compactMap { Int($0) }
+    guard parts.first == 0 else { throw ToolError(code: "ax_bad_path", message: "element path must start at 0") }
+    var current = AXUIElementCreateApplication(pid)
+    for index in parts.dropFirst() {
+        let list = children(current)
+        guard index >= 0, index < list.count else {
+            throw ToolError(code: "ax_stale_element", message: "That element disappeared; observe again.")
+        }
+        current = list[index]
+    }
+    for (attribute, key) in [(kAXRoleAttribute, "role"), (kAXTitleAttribute, "title"), (kAXIdentifierAttribute, "identifier")] {
+        let want = expected[key] as? String ?? ""
+        if stringAttribute(current, attribute as String) != want {
+            throw ToolError(code: "ax_stale_element", message: "That element changed since the frame; observe again.")
+        }
+    }
+    return current
+}
+
+func axCheck(_ result: AXError, _ what: String) throws {
+    guard result == .success else {
+        throw ToolError(code: "ax_failed", message: "\(what) was refused by the app (AXError \(result.rawValue)).")
+    }
+}
+
+func pressElement(_ target: AXUIElement) throws {
+    if boolAttribute(target, kAXEnabledAttribute as String) == false {
+        throw ToolError(code: "ax_disabled", message: "That control is disabled.")
+    }
+    try axCheck(AXUIElementPerformAction(target, kAXPressAction as CFString), "Pressing it")
+}
+
+/// 整格替换。原来是数(滑块、步进器)就按数写,否则按字写;写完读回来核对。
+func setValue(_ target: AXUIElement, _ text: String) throws -> String {
+    var current: CFTypeRef?
+    AXUIElementCopyAttributeValue(target, kAXValueAttribute as CFString, &current)
+    let value: CFTypeRef
+    if current is NSNumber {
+        guard let number = Double(text) else {
+            throw ToolError(code: "ax_bad_value", message: "That control holds a number; \"\(text)\" is not one.")
+        }
+        value = NSNumber(value: number)
+    } else {
+        value = text as CFString
+    }
+    try axCheck(AXUIElementSetAttributeValue(target, kAXValueAttribute as CFString, value), "Setting its value")
+    return stringAttribute(target, kAXValueAttribute as String)
+}
+
+/// 在光标处插一段字:先让它成为窗口里的焦点,再写 AXSelectedText(替换选区 = 插在光标处)。
+/// 写前写后比一次 AXValue —— 有的控件接了调用却什么也没做,这时算没成,上层退到接管。
+func insertText(_ target: AXUIElement, _ text: String) throws {
+    AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    let before = stringAttribute(target, kAXValueAttribute as String)
+    try axCheck(AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString, text as CFString), "Inserting text")
+    if stringAttribute(target, kAXValueAttribute as String) == before {
+        throw ToolError(code: "ax_no_effect", message: "The field accepted the text but did not change.")
+    }
+}
+
+func menuTitle(_ text: String) -> String {
+    text.replacingOccurrences(of: "…", with: "...").trimmingCharacters(in: .whitespaces).lowercased()
+}
+
+/// 按标题逐级走应用的菜单栏(菜单不用真的展开,AX 里一直在),最后一项 AXPress。
+func pickMenu(pid: Int32, path: [String]) throws -> [String] {
+    var menuBar: CFTypeRef?
+    try axCheck(AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXMenuBarAttribute as CFString, &menuBar), "Reading the menu bar")
+    var level = children(menuBar as! AXUIElement)
+    var walked: [String] = []
+    for (depth, title) in path.enumerated() {
+        guard let item = level.first(where: { menuTitle(stringAttribute($0, kAXTitleAttribute as String)) == menuTitle(title) }) else {
+            let offered = level.map { stringAttribute($0, kAXTitleAttribute as String) }.filter { !$0.isEmpty }.prefix(30)
+            throw ToolError(code: "ax_menu_not_found", message: "No menu item \"\(title)\" after \(walked); found: \(offered.joined(separator: ", ")).")
+        }
+        walked.append(stringAttribute(item, kAXTitleAttribute as String))
+        if depth == path.count - 1 {
+            try pressElement(item)
+        } else {
+            // 菜单栏项 / 子菜单项的孩子是一个 AXMenu,下一级在它里面。
+            level = children(item).flatMap { children($0) }
+        }
+    }
+    return walked
+}
+
+func axAct(_ request: [String: Any]) throws -> [String: Any] {
+    guard let pid = (request["pid"] as? NSNumber)?.int32Value, let action = request["action"] as? String else {
+        throw ToolError(code: "ax_bad_request", message: "ax-act needs pid and action")
+    }
+    if action == "menu" {
+        let path = request["path"] as? [String] ?? []
+        guard !path.isEmpty else { throw ToolError(code: "ax_bad_request", message: "menu needs a path") }
+        return ["ok": true, "via": "ax", "menu": try pickMenu(pid: pid, path: path)]
+    }
+    let target = try element(pid: pid, path: request["path"] as? String ?? "", expected: request["expected"] as? [String: Any] ?? [:])
+    switch action {
+    case "press":
+        try pressElement(target)
+        return ["ok": true, "via": "ax"]
+    case "set_value":
+        return ["ok": true, "via": "ax", "value": try setValue(target, request["value"] as? String ?? "")]
+    case "insert_text":
+        try insertText(target, request["text"] as? String ?? "")
+        return ["ok": true, "via": "ax"]
+    default:
+        throw ToolError(code: "ax_bad_request", message: "unknown ax action: \(action)")
+    }
+}
+
+// ---------------------------------------------------------------- 接管与还原(ADR 0123 P3)
+
+/// 接管之前的样子:哪个应用在前台、指针在哪。
+func frontState() -> [String: Any] {
+    let location = CGEvent(source: nil)?.location ?? .zero
+    return [
+        "pid": NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0,
+        "x": location.x,
+        "y": location.y,
+    ]
+}
+
+/// 还回去:指针放回原处,原来的前台应用重新激活。哪一样做不到都不算失败(那个应用可能已经退了)。
+func restoreState(_ request: [String: Any]) -> [String: Any] {
+    if let x = (request["x"] as? NSNumber)?.doubleValue, let y = (request["y"] as? NSNumber)?.doubleValue {
+        CGWarpMouseCursorPosition(CGPoint(x: x, y: y))
+        CGAssociateMouseAndMouseCursorPosition(1)
+    }
+    var activated = false
+    if let pid = (request["pid"] as? NSNumber)?.int32Value, pid > 0, let app = NSRunningApplication(processIdentifier: pid) {
+        activated = app.activate()
+    }
+    return ["ok": true, "activated": activated]
 }
 
 /// OCR 一张截图。每行带它在**这张图**里的像素框(左上为原点),所以和截图绑定的点击坐标是同一个坐标系
@@ -336,7 +509,71 @@ func postText(_ text: String) {
     }
 }
 
+/// 键盘上敲得出来的字 → (键码, 要不要 Shift)。按美式布局:投屏(iPhone 镜像)这类界面只收真实按键,
+/// 收不下 Unicode 字符串事件(ADR 0123 P3 的 `keys` 输入方式)。
+let shiftedKeys: [Character: Character] = [
+    "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8", "(": "9", ")": "0",
+    "_": "-", "+": "=", "{": "[", "}": "]", "|": "\\", ":": ";", "\"": "'", "<": ",", ">": ".", "?": "/", "~": "`",
+]
+
+func keyStroke(_ character: Character) -> (code: CGKeyCode, shift: Bool)? {
+    switch character {
+    case " ": return (keyCodes["space"]!, false)
+    case "\n": return (keyCodes["enter"]!, false)
+    case "\t": return (keyCodes["tab"]!, false)
+    default: break
+    }
+    if let base = shiftedKeys[character], let code = keyCodes[String(base)] { return (code, true) }
+    if character.isUppercase, let code = keyCodes[String(character).lowercased()] { return (code, true) }
+    if let code = keyCodes[String(character)] { return (code, false) }
+    return nil
+}
+
+func postTypedKeys(_ text: String) throws {
+    let strokes = text.map { ($0, keyStroke($0)) }
+    if let missing = strokes.first(where: { $0.1 == nil }) {
+        throw ToolError(code: "keys_untypeable", message: "\"\(missing.0)\" can't be typed as a key on this keyboard; use via \"paste\".")
+    }
+    for (_, stroke) in strokes {
+        let flags: CGEventFlags = stroke!.shift ? .maskShift : []
+        for down in [true, false] {
+            if let event = CGEvent(keyboardEventSource: nil, virtualKey: stroke!.code, keyDown: down) {
+                event.flags = flags
+                event.post(tap: .cghidEventTap)
+            }
+        }
+        Thread.sleep(forTimeInterval: 0.01)
+    }
+}
+
+/// 经剪贴板粘贴:存下剪贴板里每一项的每一种类型、写入文字、⌘V、再原样还原 —— 用户刚复制的东西不丢。
+func pasteText(_ text: String) {
+    let board = NSPasteboard.general
+    let saved: [[(NSPasteboard.PasteboardType, Data)]] = (board.pasteboardItems ?? []).map { item in
+        item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+    }
+    board.clearContents()
+    board.setString(text, forType: .string)
+    for down in [true, false] {
+        if let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCodes["v"]!, keyDown: down) {
+            event.flags = .maskCommand
+            event.post(tap: .cghidEventTap)
+        }
+    }
+    // 目标应用处理 ⌘V 时才去读剪贴板;还原得太早它读到的就是旧内容。
+    Thread.sleep(forTimeInterval: 0.4)
+    board.clearContents()
+    let restored: [NSPasteboardItem] = saved.map { entries in
+        let item = NSPasteboardItem()
+        for (type, data) in entries { item.setData(data, forType: type) }
+        return item
+    }
+    if !restored.isEmpty { board.writeObjects(restored) }
+}
+
+/// 接管:激活目标。已经在前台就不再激活(一次 act 里接管过一次,后面的步骤不再抖一下)。
 func activate(_ pid: Int32) throws {
+    if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { return }
     guard let app = NSRunningApplication(processIdentifier: pid) else {
         throw NSError(domain: "MosaelWindowTools", code: 404, userInfo: [NSLocalizedDescriptionKey: "app not found: \(pid)"])
     }
@@ -411,7 +648,11 @@ func performAction(_ request: [String: Any]) throws -> [String: Any] {
             postClick(point, button: .left, count: 1)
             Thread.sleep(forTimeInterval: 0.08)
         }
-        postText(text)
+        switch request["textMode"] as? String ?? "unicode" {
+        case "keys": try postTypedKeys(text)
+        case "paste": pasteText(text)
+        default: postText(text)
+        }
     case "key":
         guard let key = request["key"] as? String, !key.isEmpty else {
             throw NSError(domain: "MosaelWindowTools", code: 400, userInfo: [NSLocalizedDescriptionKey: "key is required"])
@@ -471,14 +712,35 @@ func performFromStdin() -> [String: Any] {
             throw NSError(domain: "MosaelWindowTools", code: 400, userInfo: [NSLocalizedDescriptionKey: "perform needs a JSON object"])
         }
         return try performAction(request)
+    } catch let error as ToolError {
+        return ["error": ["code": error.code, "message": error.message]]
     } catch {
         return ["error": ["message": String(describing: error)]]
     }
 }
 
+func axActFromStdin() -> [String: Any] {
+    do {
+        let data = FileHandle.standardInput.readDataToEndOfFile()
+        guard let request = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw ToolError(code: "ax_bad_request", message: "ax-act needs a JSON object")
+        }
+        return try axAct(request)
+    } catch let error as ToolError {
+        return ["error": ["code": error.code, "message": error.message]]
+    } catch {
+        return ["error": ["message": String(describing: error)]]
+    }
+}
+
+func readStdinObject() -> [String: Any] {
+    let data = FileHandle.standardInput.readDataToEndOfFile()
+    return (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+}
+
 let arguments = CommandLine.arguments
 if arguments.count < 2 {
-    FileHandle.standardError.write(Data("usage: macos-window-tools windows | permissions | request-permission <accessibility|screen> | ax <pid> | perform\n".utf8))
+    FileHandle.standardError.write(Data("usage: macos-window-tools windows | permissions | request-permission <accessibility|screen> | ax <pid> | ocr | perform | ax-act | front | restore\n".utf8))
     exit(2)
 }
 
@@ -509,6 +771,12 @@ case "ax":
     WindowJSON.write(accessibilityTree(pid))
 case "perform":
     WindowJSON.write(performFromStdin())
+case "ax-act":
+    WindowJSON.write(axActFromStdin())
+case "front":
+    WindowJSON.write(frontState())
+case "restore":
+    WindowJSON.write(restoreState(readStdinObject()))
 default:
     FileHandle.standardError.write(Data("unknown subcommand: \(arguments[1])\n".utf8))
     exit(2)

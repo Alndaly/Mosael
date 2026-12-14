@@ -54,8 +54,8 @@ describe("act", () => {
     expect(act([{ do: "click", x: 1, y: 2 }]).steps[0]).toEqual({ do: "click", x: 1, y: 2, button: "left", count: 1, modifiers: [] });
     expect(act([{ do: "click", ref: "e12", button: "right", count: 2 }]).steps[0]).toMatchObject({ ref: "e12", button: "right", count: 2 });
     expect(act([{ do: "hover", text: "保存" }]).steps[0]).toEqual({ do: "hover", text: "保存", modifiers: [] });
-    expect(act([{ do: "type", text: "hi" }]).steps[0]).toEqual({ do: "type", text: "hi" });
-    expect(act([{ do: "type", at_text: "搜索", text: "hi" }]).steps[0]).toEqual({ do: "type", at_text: "搜索", text: "hi" });
+    expect(act([{ do: "type", text: "hi" }]).steps[0]).toEqual({ do: "type", text: "hi", via: "auto" });
+    expect(act([{ do: "type", at_text: "搜索", text: "hi" }]).steps[0]).toEqual({ do: "type", at_text: "搜索", text: "hi", via: "auto" });
     expect(() => act([{ do: "click" }])).toThrow(/exactly one of x\/y, ref or text/);
     expect(() => act([{ do: "click", x: 1, y: 2, ref: "e1" }])).toThrow(/exactly one/);
     expect(() => act([{ do: "click", ref: "snap:0" }])).toThrow(/ref must look like e12/);
@@ -63,6 +63,16 @@ describe("act", () => {
     expect(() => act([{ do: "click", x: 1, y: 1, button: "back" }])).toThrow(/button/);
     expect(() => act([{ do: "click", x: 1, y: 1, count: 4 }])).toThrow(/count/);
     expect(() => act([{ do: "type", text: "x".repeat(2001) }])).toThrow(/2000/);
+  });
+
+  it("P3 的新步骤:set_value 只按 ref、menu 是一串标题;type 的 via 只认那五种;ref 给到 6 位", () => {
+    expect(act([{ do: "set_value", ref: "e123456", value: "3" }]).steps[0]).toEqual({ do: "set_value", ref: "e123456", value: "3" });
+    expect(act([{ do: "menu", path: ["文件", "导出…"] }]).steps[0]).toEqual({ do: "menu", path: ["文件", "导出…"] });
+    expect(act([{ do: "type", text: "a", via: "paste" }]).steps[0]).toMatchObject({ via: "paste" });
+    expect(() => act([{ do: "set_value", x: 1, y: 1, value: "3" }])).toThrow();
+    expect(() => act([{ do: "menu", path: [] }])).toThrow(/1 to 6/);
+    expect(() => act([{ do: "type", text: "a", via: "telepathy" }])).toThrow(/via must be one of/);
+    expect(() => act([{ do: "click", ref: "e1234567" }])).toThrow(/ref must look like/);
   });
 
   it("按键、滚动、拖拽、等待、验证的边界", () => {
