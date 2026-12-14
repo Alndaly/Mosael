@@ -44,7 +44,6 @@ const { createHostBridgeTicketVerifier } = require("./hostBridgeTicket.cjs");
 //: 坐标换算只有一份(见 browser/driver/coords):Retina 截图归一化也走它。
 const { captureToCss } = require("./browser/driver/coords.cjs");
 const { createComputerUseOverlay } = require("./computerUseOverlay.cjs");
-const { createComputerUseCursor } = require("./computerUseCursor.cjs");
 const { pickPath } = require("./path-picker.cjs");
 const { createSaveDesk } = require("./save-file.cjs");
 const { WINDOW_CHROME_HEIGHT, TITLE_BAR_OVERLAY_HEIGHT, TRAFFIC_LIGHT_POSITION } = require("./window-chrome.cjs");
@@ -384,7 +383,9 @@ const computerUseOverlay = createComputerUseOverlay({
   // 胶囊上的「停止」和托盘、全局热键是同一次急停(computerUseGuard 在下面才建好，调用时已经在了)。
   onStop: () => computerUseGuard.stop("overlay"),
 });
-const computerUseCursor = createComputerUseCursor({ BrowserWindow });
+const { createAgentPointer } = require("./computerUse/agentPointer.cjs");
+// 代理指针：智能体动手时屏幕上看得见的那只手(真鼠标只在接管时动)。
+const agentPointer = createAgentPointer({ BrowserWindow, screen, typingLabel: () => t("computerUse_typing") });
 
 const { OwnWindowDriver } = require("./computerUse/ownWindowDriver.cjs");
 const { ComputerSession } = require("./computerUse/computerSession.cjs");
@@ -400,7 +401,7 @@ const computerUseGuard = createComputerUseGuard({
     if (state.active) computerUseOverlay.show();
     else {
       computerUseOverlay.hide();
-      computerUseCursor.hide();
+      agentPointer.hide();
     }
     pushComputerUseState(state);
   },
@@ -413,14 +414,13 @@ function withComputerUse(action) {
 }
 
 // 模型面只有三个动词(ADR 0123 P1):apps / observe / act。帧合成与落点换算都在 computerSession 里,
-// 这里只把两个驱动、剪贴板、守卫和指针提示接上。
+// 这里只把两个驱动、剪贴板、守卫和代理指针接上。
 const computerSession = new ComputerSession({
   ownWindow: computerUseDriver,
   desktop: desktopUseDriver,
   clipboard,
   guarded: withComputerUse,
-  showPointer: (point) => computerUseCursor.showAt(point.x, point.y),
-  cursor: computerUseCursor,
+  pointer: agentPointer,
 });
 
 /** 注册急停热键;一条都注册不上时留一笔日志(不静默)。 */
@@ -1605,7 +1605,7 @@ app.whenReady().then(async () => {
     quitting = true;
     systemHandle?.dispose();
   computerUseOverlay.hide();
-  computerUseCursor.dispose();
+  agentPointer.dispose();
   globalShortcut.unregisterAll();
   computerUseGuard.dispose();
     app.exit(DEV_RESTART_CODE);

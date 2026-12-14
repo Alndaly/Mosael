@@ -58,38 +58,35 @@ function loadActions() {
     String,
     Error,
     Math,
-    //: main.cjs 模块级的那一枚「最近一次动作的位置」,函数会读它;沙箱里给一个同名变量。
-    lastComputerUsePoint: null,
+    setTimeout,
     computerUseWindow: undefined as unknown as (mainWindow?: FakeWindow) => FakeWindow | null,
   };
   vm.runInNewContext(
-    `${sourceOf("spinWait")}\n${sourceOf("computerUseWindow")}\n${sourceOf("electronModifiers")}\n${sourceOf("pointerMosaelWindow")}\n${sourceOf("dragMosaelWindow")}\n${sourceOf("clickMosaelWindow")}\n${sourceOf("scrollMosaelWindow")}\n${sourceOf("typeIntoMosaelWindow")}\n${sourceOf("showComputerUseCursor")}\n` +
+    `${sourceOf("spinWait")}\n${sourceOf("computerUseWindow")}\n${sourceOf("electronModifiers")}\n${sourceOf("pointerMosaelWindow")}\n${sourceOf("dragMosaelWindow")}\n${sourceOf("clickMosaelWindow")}\n${sourceOf("scrollMosaelWindow")}\n${sourceOf("typeIntoMosaelWindow")}\n` +
       "this.computerUseWindow = computerUseWindow;\n" +
       "this.dragMosaelWindow = dragMosaelWindow;\n" +
       "this.clickMosaelWindow = clickMosaelWindow;\n" +
       "this.typeIntoMosaelWindow = typeIntoMosaelWindow;\n" +
-      "this.scrollMosaelWindow = scrollMosaelWindow;\n" +
-      "this.showComputerUseCursor = showComputerUseCursor;",
+      "this.scrollMosaelWindow = scrollMosaelWindow;",
     context,
   );
   return context as unknown as {
-    clickMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow, cursor?: { showAt: (x: number, y: number, kind?: string) => void }) => Record<string, unknown>;
-    dragMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow, cursor?: { showAt: (x: number, y: number, kind?: string) => void }) => Record<string, unknown>;
-    typeIntoMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow, cursor?: { showAt: (x: number, y: number, kind?: string) => void }) => Record<string, unknown>;
-    scrollMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow, cursor?: { showAt: (x: number, y: number, kind?: string) => void }) => Record<string, unknown>;
-    pointerMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow, cursor?: { showAt: (x: number, y: number, kind?: string) => void }) => Record<string, unknown>;
+    clickMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow) => Record<string, unknown>;
+    dragMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow) => Record<string, unknown>;
+    typeIntoMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow) => Promise<Record<string, unknown>>;
+    scrollMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow) => Record<string, unknown>;
+    pointerMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow) => Record<string, unknown>;
   };
 }
 
 describe("拖的是 Mosael 自己的窗口", () => {
   it("从起点按下、沿路径移动、在终点抬起", () => {
     const main = fakeWindow({ size: [1000, 800] });
-    const cursor = { showAt: vi.fn() };
     const { dragMosaelWindow } = loadActions();
 
     const result = dragMosaelWindow({
       fromX: 100, fromY: 120, toX: 400, toY: 300, button: "left", durationMs: 200,
-    }, main, cursor);
+    }, main);
 
     const sent = main.webContents.sendInputEvent.mock.calls.map(([event]) => event);
     expect(sent[0]).toEqual({ type: "mouseMove", x: 100, y: 120 });
@@ -98,7 +95,6 @@ describe("拖的是 Mosael 自己的窗口", () => {
     expect(sent.filter((event) => event.type === "mouseMove").length).toBeGreaterThan(2);
     expect(sent.some((event) => event.type === "mouseMove" && event.x > 100 && event.x < 400)).toBe(true);
     expect(result).toEqual({ fromX: 100, fromY: 120, toX: 400, toY: 300, button: "left", durationMs: 200 });
-    expect(cursor.showAt).toHaveBeenCalledWith(1400, 500, "drag");
   });
 
   it("终点在窗口外:一下都不发", () => {
@@ -151,39 +147,16 @@ describe("点的是 Mosael 自己的窗口", () => {
 });
 
 describe("输入到 Mosael 自己的窗口", () => {
-  it("先聚焦,再用 insertText 交给页面(和用户打字同一条路)", () => {
+  it("先聚焦,再用 insertText 一下一下交给页面(和用户打字同一条路)", async () => {
     const main = fakeWindow();
     const { typeIntoMosaelWindow } = loadActions();
 
-    const result = typeIntoMosaelWindow({ text: "你好" }, main);
+    const result = await typeIntoMosaelWindow({ typing: [{ text: "你", delayMs: 1 }, { text: "好", delayMs: 0 }] }, main);
 
     expect(main.focus).toHaveBeenCalledTimes(1);
     expect(main.webContents.focus).toHaveBeenCalledTimes(1);
-    expect(main.webContents.insertText).toHaveBeenCalledWith("你好");
+    expect(main.webContents.insertText.mock.calls.map(([text]) => text)).toEqual(["你", "好"]);
     expect(result).toEqual({ typed: 2 });
-  });
-
-  it("动作发生时在窗口里那个点上亮一枚指针提示(屏幕坐标 = 窗口内容原点 + CSS 坐标)", () => {
-    const main = fakeWindow({ size: [1000, 800] });
-    const { clickMosaelWindow, scrollMosaelWindow, typeIntoMosaelWindow } = loadActions() as unknown as {
-      clickMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow, cursor?: { showAt: (x: number, y: number, kind?: string) => void }) => Record<string, unknown>;
-    dragMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow, cursor?: { showAt: (x: number, y: number, kind?: string) => void }) => Record<string, unknown>;
-      scrollMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow, cursor?: { showAt: (x: number, y: number, kind?: string) => void }) => Record<string, unknown>;
-    pointerMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow, cursor?: { showAt: (x: number, y: number, kind?: string) => void }) => Record<string, unknown>;
-      typeIntoMosaelWindow: (request: Record<string, unknown>, mainWindow: FakeWindow, cursor?: { showAt: (x: number, y: number, kind?: string) => void }) => Record<string, unknown>;
-    };
-    const cursor = { showAt: vi.fn() };
-
-    clickMosaelWindow({ x: 120, y: 80 }, main, cursor);
-    expect(cursor.showAt).toHaveBeenCalledWith(1120, 280, "click");
-
-    scrollMosaelWindow({ dy: -2, x: 30, y: 40 }, main, cursor);
-    expect(cursor.showAt).toHaveBeenLastCalledWith(1030, 240, "scroll-up");
-
-    // 输入没有坐标:接着上一次动作的位置亮一下。
-    typeIntoMosaelWindow({ text: "hi" }, main, cursor);
-    // 上一次动作是那一滚(1030, 240):输入接着它亮。
-    expect(cursor.showAt).toHaveBeenLastCalledWith(1030, 240, "type");
   });
 
   it("滚动:滚轮事件落在窗口正中(不给位置时),dy 会换算成 Chromium 的 deltaY", () => {
@@ -226,14 +199,13 @@ describe("输入到 Mosael 自己的窗口", () => {
     expect(minimized.webContents.sendInputEvent).not.toHaveBeenCalled();
   });
 
-  it("窗口最小化 / 不在:什么都不输", () => {
+  it("窗口最小化 / 不在:什么都不输", async () => {
     const minimized = fakeWindow({ minimized: true });
     const { typeIntoMosaelWindow } = loadActions();
-    expect(() => typeIntoMosaelWindow({ text: "x" }, minimized)).toThrow(
-      /minimized/,
-    );
+    const typing = [{ text: "x", delayMs: 0 }];
+    await expect(typeIntoMosaelWindow({ typing }, minimized)).rejects.toThrow(/minimized/);
     expect(minimized.webContents.insertText).not.toHaveBeenCalled();
-    expect(() => typeIntoMosaelWindow({ text: "x" }, undefined as unknown as FakeWindow)).toThrow(/no Mosael window/);
+    await expect(typeIntoMosaelWindow({ typing }, undefined as unknown as FakeWindow)).rejects.toThrow(/no Mosael window/);
   });
 });
 

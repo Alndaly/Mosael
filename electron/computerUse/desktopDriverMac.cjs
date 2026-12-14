@@ -357,7 +357,8 @@ class DesktopDriverMac {
 
   /**
    * 接管:在一个屏幕点上执行一次输入(Swift `perform`,先激活目标)。`request` 的形状:
-   * `{action, pid, point, button, clickCount, modifiers, text, textMode, clickTarget, key, holdMs, toPoint, durationMs, dx, dy}`。
+   * `{action, pid, point, button, clickCount, modifiers, typing, textMode, clickTarget, key, holdMs, toPoint, durationMs, dx, dy}`。
+   * `typing` 是打字的节奏(`typingCadence.cjs`):`[{text, delayMs}]`,Swift 一下一下送。
    */
   async perform(request) {
     await this.requireActionable(request.pid);
@@ -366,7 +367,7 @@ class DesktopDriverMac {
   }
 
   /**
-   * AX 原生动作(Swift `ax-act`,后台):`{action: "press" | "set_value" | "insert_text", path, expected, value?, text?}`
+   * AX 原生动作(Swift `ax-act`,后台):`{action: "press" | "set_value" | "insert_text", path, expected, typing?}`
    * 或 `{action: "menu", path: [标题…]}`。元素按路径找回后,Swift 再核对角色、标题、AXIdentifier。
    */
   async axAct(pid, request) {

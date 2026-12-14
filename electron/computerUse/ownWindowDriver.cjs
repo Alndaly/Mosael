@@ -3,7 +3,7 @@
  *
  * `DesktopDriver` 的形状(observe / act / verify / capabilities)是给 L2 / L3 的同一层接口,
  * 这一份只认 Mosael 主窗口:`capturePage` + `sendInputEvent`。
- * 从 `main.cjs` 搬出时逐字未改,行为零变化;守卫 / overlay / cursor 仍由 main.cjs 持有。
+ * 守卫 / overlay 由 main.cjs 持有;代理指针由 computerSession 驱动(它先让指针滑到落点，再调这里动手)。
  */
 const crypto = require("node:crypto");
 
@@ -26,22 +26,7 @@ function computerUseWindow(mainWindow) {
  * 走的是 `webContents.sendInputEvent`(可信输入),不是系统级鼠标注入:只在这个窗口里生效,窗口
  * 不在前台也点得中,同时**碰不到桌面和别的 App**(L1,ADR 0075)。
  */
-/** 把窗口里的 CSS 坐标换成屏幕坐标,交给指针提示亮一下(提示窗口的尖端落在那个点)。 */
-let lastComputerUsePoint = null;
-
-function showComputerUseCursor(win, x, y, kind, cursor) {
-  if (!cursor || typeof win.getContentBounds !== "function") return;
-  try {
-    const bounds = win.getContentBounds();
-    if (!bounds) return;
-    lastComputerUsePoint = { x: bounds.x + x, y: bounds.y + y };
-    cursor.showAt(lastComputerUsePoint.x, lastComputerUsePoint.y, kind);
-  } catch {
-    /* 窗口没了:提示是锦上添花,别因为它影响动作本身 */
-  }
-}
-
-function dragMosaelWindow(request, mainWindow, cursor = null) {
+function dragMosaelWindow(request, mainWindow) {
   const win = computerUseWindow(mainWindow);
   if (!win) {
     throw new Error("There is no Mosael window open to drag in. Nothing was dragged.");
@@ -80,11 +65,10 @@ function dragMosaelWindow(request, mainWindow, cursor = null) {
     spinWait(waitMs);
   }
   contents.sendInputEvent({ type: "mouseUp", x: toX, y: toY, button, clickCount: 1 });
-  showComputerUseCursor(win, toX, toY, "drag", cursor);
   return { fromX, fromY, toX, toY, button, durationMs };
 }
 
-function pointerMosaelWindow(request, mainWindow, cursor = null) {
+function pointerMosaelWindow(request, mainWindow) {
   const win = computerUseWindow(mainWindow);
   if (!win) throw new Error("There is no Mosael window open for the pointer. Nothing was sent.");
   if (typeof win.isMinimized === "function" && win.isMinimized()) {
@@ -106,11 +90,10 @@ function pointerMosaelWindow(request, mainWindow, cursor = null) {
   contents.sendInputEvent({ type: "mouseMove", x, y, modifiers });
   if (request.action === "down") contents.sendInputEvent({ type: "mouseDown", x, y, button, clickCount: 1, modifiers });
   if (request.action === "up") contents.sendInputEvent({ type: "mouseUp", x, y, button, clickCount: 1, modifiers });
-  showComputerUseCursor(win, x, y, request.action === "hover" ? "hover" : request.action, cursor);
   return { action: request.action, x, y, button, modifiers };
 }
 
-function clickMosaelWindow(request, mainWindow, cursor = null) {
+function clickMosaelWindow(request, mainWindow) {
   const win = computerUseWindow(mainWindow);
   if (!win) {
     throw new Error("There is no Mosael window open to click. Nothing was clicked.");
@@ -135,9 +118,6 @@ function clickMosaelWindow(request, mainWindow, cursor = null) {
   contents.sendInputEvent({ type: "mouseMove", x, y, modifiers });
   contents.sendInputEvent({ type: "mouseDown", x, y, button, clickCount, modifiers });
   contents.sendInputEvent({ type: "mouseUp", x, y, button, clickCount, modifiers });
-  //: 在窗口里那个点上亮一枚指针(区别于真光标:它只亮一下,拍图也拍不到)——
-  //: 连续自动放行时,人至少看得见「它刚才点了哪儿」。
-  showComputerUseCursor(win, x, y, "click", cursor);
   return { x, y, button, clickCount, modifiers };
 }
 
@@ -158,7 +138,7 @@ function spinWait(ms) {
   }
 }
 
-function scrollMosaelWindow(request, mainWindow, cursor = null) {
+function scrollMosaelWindow(request, mainWindow) {
   const win = computerUseWindow(mainWindow);
   if (!win) {
     throw new Error("There is no Mosael window open to scroll. Nothing was scrolled.");
@@ -195,7 +175,6 @@ function scrollMosaelWindow(request, mainWindow, cursor = null) {
     if (index < steps - 1) spinWait(16 + Math.round(Math.random() * 24));
   }
   const kind = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "scroll-right" : "scroll-left") : (dy > 0 ? "scroll-down" : "scroll-up");
-  showComputerUseCursor(win, x, y, kind, cursor);
   return { dy, dx, x, y };
 }
 
@@ -223,7 +202,7 @@ function electronModifiers(modifiers) {
 }
 
 /** 在 Mosael 主窗口里按一个键或组合键;焦点在窗口自己的 DOM 里(输入框 / 画布)。 */
-async function pressMosaelWindow(request, mainWindow, cursor = null) {
+async function pressMosaelWindow(request, mainWindow) {
   const win = computerUseWindow(mainWindow);
   if (!win) throw new Error("There is no Mosael window open to press a key in. Nothing was pressed.");
   if (typeof win.isMinimized === "function" && win.isMinimized()) {
@@ -240,11 +219,11 @@ async function pressMosaelWindow(request, mainWindow, cursor = null) {
     await new Promise((resolve) => setTimeout(resolve, request.holdMs));
   }
   contents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
-  if (cursor && lastComputerUsePoint) cursor.showAt(lastComputerUsePoint.x, lastComputerUsePoint.y, "type");
   return { key: request.key, modifiers: request.modifiers || [], keyCode, holdMs: request.holdMs || 0 };
 }
 
-function typeIntoMosaelWindow(request, mainWindow, cursor = null) {
+/** 在 Mosael 主窗口的焦点处打字：按 `typing` 一下一下地送(像人打的),不是一整段凭空出现。 */
+async function typeIntoMosaelWindow(request, mainWindow) {
   const win = computerUseWindow(mainWindow);
   if (!win) {
     throw new Error("There is no Mosael window open to type into. Nothing was typed.");
@@ -255,12 +234,13 @@ function typeIntoMosaelWindow(request, mainWindow, cursor = null) {
   const contents = win.webContents;
   if (typeof win.focus === "function") win.focus();
   if (typeof contents.focus === "function") contents.focus();
-  contents.insertText(String(request.text));
-  //: 输入没有坐标 —— 接着在上一次点/滚的位置亮一下,让人看得出「刚才那一下是在这儿打的字」。
-  if (cursor && lastComputerUsePoint) {
-    cursor.showAt(lastComputerUsePoint.x, lastComputerUsePoint.y, "type");
+  let typed = 0;
+  for (const stroke of request.typing) {
+    contents.insertText(stroke.text);
+    typed += stroke.text.length;
+    if (stroke.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, stroke.delayMs));
   }
-  return { typed: String(request.text).length };
+  return { typed };
 }
 
 const DOM_TOKEN_TTL_MS = 60_000;
@@ -426,6 +406,14 @@ class OwnWindowDriver {
     this.domSnapshots = new Map();
   }
 
+  /** 窗口里的 CSS 坐标 → 屏幕点(窗口内容原点 + CSS 坐标):代理指针要滑到那儿。窗口没了就是 null。 */
+  async screenPoint({ x, y }) {
+    const window = computerUseWindow(this.getWindow());
+    if (!window || typeof window.getContentBounds !== "function") return null;
+    const bounds = window.getContentBounds();
+    return { x: bounds.x + x, y: bounds.y + y };
+  }
+
   /** 观察：主窗口的一张图 + 可见元素清单;元素带 token(`resolveElement` 按它找回同一个元素)。 */
   async observe({ budget = null } = {}) {
     const captured = await captureMosaelWindow(this.getWindow(), budget);
@@ -497,17 +485,17 @@ class OwnWindowDriver {
       case "hover":
       case "down":
       case "up":
-        return pointerMosaelWindow({ ...action, action: action.kind }, window, action.cursor ?? null);
+        return pointerMosaelWindow({ ...action, action: action.kind }, window);
       case "click":
-        return clickMosaelWindow(action, window, action.cursor ?? null);
+        return clickMosaelWindow(action, window);
       case "drag":
-        return dragMosaelWindow(action, window, action.cursor ?? null);
+        return dragMosaelWindow(action, window);
       case "type":
-        return typeIntoMosaelWindow(action, window, action.cursor ?? null);
+        return typeIntoMosaelWindow(action, window);
       case "key":
-        return pressMosaelWindow(action, window, action.cursor ?? null);
+        return pressMosaelWindow(action, window);
       case "scroll":
-        return scrollMosaelWindow(action, window, action.cursor ?? null);
+        return scrollMosaelWindow(action, window);
       default:
         throw new Error(`Unknown computer-use action: ${action.kind}`);
     }

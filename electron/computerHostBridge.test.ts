@@ -268,7 +268,7 @@ type BridgeHarness = {
   dataDir: string;
   logs: string[];
   bridge: HostBridge;
-  cursor: { showAt: (x: number, y: number) => void };
+  pointer: { moveTo: ReturnType<typeof vi.fn> };
   ask: (message: unknown) => Promise<BridgeReply>;
   /** 不走自动签票:专门测「token 对但 ticket 缺失/被改」的那条边界。 */
   askRaw: (message: unknown) => Promise<BridgeReply>;
@@ -346,7 +346,7 @@ async function startBridge(options: {
 }): Promise<BridgeHarness> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mosael-host-bridge-"));
   const logs: string[] = [];
-  const cursor = { showAt: vi.fn() };
+  const pointer = { moveTo: vi.fn(async () => {}), typing: vi.fn(async () => {}), linger: vi.fn() };
   const context = {
     Buffer,
     JSON,
@@ -368,7 +368,7 @@ async function startBridge(options: {
       desktop: options.desktop ?? null,
       clipboard: { readText: () => "", writeText: () => {} },
       guarded: (action: () => unknown) => action(),
-      showPointer: (point: { x: number; y: number }) => cursor.showAt(point.x, point.y),
+      pointer,
     }),
     computerUseGuard: { end: vi.fn(), isActive: () => false, isStopped: () => false },
     //: 归一化判断住在 browser/driver/coords(Retina 上 capturePage 给物理像素):桥的沙箱里也递进去。
@@ -401,7 +401,7 @@ async function startBridge(options: {
     dataDir,
     logs,
     bridge,
-    cursor,
+    pointer,
     ask: (message) => askBridge(bridge.port, signed(message as { channel: string; payload?: unknown })),
     askRaw: (message) => askBridge(bridge.port, message),
     close: () => {
@@ -548,7 +548,7 @@ describe("宿主桥的安全边界", () => {
     }
   });
 
-  it("别的应用:apps / observe / act 都经过令牌与参数契约，落点亮指针提示", async () => {
+  it("别的应用:apps / observe / act 都经过令牌与参数契约，代理指针先滑到落点", async () => {
     const main = fakeWindow("main");
     const notes = { id: 9, pid: 77, owner: "Notes", title: "List", x: 0, y: 0, width: 400, height: 300, layer: 0, onscreen: true };
     const capture = { windowNumber: 9, pid: 77, owner: "Notes", x: 0, y: 0, width: 400, height: 300, imageWidth: 400, imageHeight: 300, scale: 1 };
@@ -575,7 +575,8 @@ describe("宿主桥的安全边界", () => {
       expect(acted).toMatchObject({ ok: true, result: { completed: true, takeover: true } });
       expect(desktop.restore).toHaveBeenCalledWith({ pid: 500, x: 1, y: 2 });
       expect(desktop.perform).toHaveBeenCalledWith(expect.objectContaining({ action: "click", pid: 77, point: { x: 60, y: 40 } }));
-      expect(bridge.cursor.showAt).toHaveBeenCalledWith(60, 40);
+      //: 接管前代理指针先滑到落点。
+      expect(bridge.pointer.moveTo).toHaveBeenCalledWith({ x: 60, y: 40 }, { cue: true });
       expect(main.webContents.capturePage).not.toHaveBeenCalled();
     } finally {
       bridge.close();

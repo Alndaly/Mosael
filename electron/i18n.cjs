@@ -63,6 +63,7 @@ const MESSAGES = {
   computerUse_active: { zh: "Mosael 正在操作这台电脑", en: "Mosael is controlling this computer" },
   computerUse_hint: { zh: "⌘⇧Esc 急停", en: "⌘⇧Esc to stop" },
   computerUse_stopAction: { zh: "停止", en: "Stop" },
+  computerUse_typing: { zh: "正在输入", en: "Typing" },
   desktopPermission_title: { zh: "Computer Use 需要系统权限", en: "Computer Use needs system permission" },
   desktopPermission_accessibilityMessage: {
     zh: "允许 Mosael 读取其他应用的控件，才能使用桌面辅助功能。",

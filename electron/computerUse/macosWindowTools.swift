@@ -189,31 +189,56 @@ func pressElement(_ target: AXUIElement) throws {
     try axCheck(AXUIElementPerformAction(target, kAXPressAction as CFString), "Pressing it")
 }
 
-/// 整格替换。原来是数(滑块、步进器)就按数写,否则按字写;写完读回来核对。
-func setValue(_ target: AXUIElement, _ text: String) throws -> String {
+/// 打字的节奏(上层 `typingCadence.cjs` 算好):依次送出 `text`,送完停 `delayMs`。
+struct Stroke {
+    let text: String
+    let delay: TimeInterval
+}
+
+func strokes(_ request: [String: Any]) throws -> [Stroke] {
+    let list = (request["typing"] as? [[String: Any]] ?? []).compactMap { item -> Stroke? in
+        guard let text = item["text"] as? String, !text.isEmpty else { return nil }
+        return Stroke(text: text, delay: ((item["delayMs"] as? NSNumber)?.doubleValue ?? 0) / 1000)
+    }
+    if list.isEmpty {
+        throw NSError(domain: "MosaelWindowTools", code: 400, userInfo: [NSLocalizedDescriptionKey: "typing is required"])
+    }
+    return list
+}
+
+/// 整格替换。原来是数(滑块、步进器)就按数一次写好;否则像人打字那样一下一下写(每一下写到这里为止的前缀),
+/// 写完读回来核对。
+func setValue(_ target: AXUIElement, _ typed: [Stroke]) throws -> String {
+    let text = typed.map(\.text).joined()
     var current: CFTypeRef?
     AXUIElementCopyAttributeValue(target, kAXValueAttribute as CFString, &current)
-    let value: CFTypeRef
     if current is NSNumber {
         guard let number = Double(text) else {
             throw ToolError(code: "ax_bad_value", message: "That control holds a number; \"\(text)\" is not one.")
         }
-        value = NSNumber(value: number)
-    } else {
-        value = text as CFString
+        try axCheck(AXUIElementSetAttributeValue(target, kAXValueAttribute as CFString, NSNumber(value: number)), "Setting its value")
+        return stringAttribute(target, kAXValueAttribute as String)
     }
-    try axCheck(AXUIElementSetAttributeValue(target, kAXValueAttribute as CFString, value), "Setting its value")
+    var prefix = ""
+    for stroke in typed {
+        prefix += stroke.text
+        try axCheck(AXUIElementSetAttributeValue(target, kAXValueAttribute as CFString, prefix as CFString), "Setting its value")
+        if stroke.delay > 0 { Thread.sleep(forTimeInterval: stroke.delay) }
+    }
     return stringAttribute(target, kAXValueAttribute as String)
 }
 
-/// 在光标处插一段字:先让它成为窗口里的焦点,再写 AXSelectedText(替换选区 = 插在光标处)。
-/// 写前写后比一次 AXValue —— 有的控件接了调用却什么也没做,这时算没成,上层退到接管。
-func insertText(_ target: AXUIElement, _ text: String) throws {
+/// 在光标处一下一下插字:先让它成为窗口里的焦点,再写 AXSelectedText(替换选区 = 插在光标处)。
+/// 第一下写完比一次 AXValue —— 有的控件接了调用却什么也没做,这时算没成(一个字都没进去),上层退到接管。
+func insertText(_ target: AXUIElement, _ typed: [Stroke]) throws {
     AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     let before = stringAttribute(target, kAXValueAttribute as String)
-    try axCheck(AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString, text as CFString), "Inserting text")
-    if stringAttribute(target, kAXValueAttribute as String) == before {
-        throw ToolError(code: "ax_no_effect", message: "The field accepted the text but did not change.")
+    for (index, stroke) in typed.enumerated() {
+        try axCheck(AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString, stroke.text as CFString), "Inserting text")
+        if index == 0 && stringAttribute(target, kAXValueAttribute as String) == before {
+            throw ToolError(code: "ax_no_effect", message: "The field accepted the text but did not change.")
+        }
+        if stroke.delay > 0 { Thread.sleep(forTimeInterval: stroke.delay) }
     }
 }
 
@@ -272,9 +297,9 @@ func axAct(_ request: [String: Any]) throws -> [String: Any] {
         try pressElement(target)
         return ["ok": true, "via": "ax"]
     case "set_value":
-        return ["ok": true, "via": "ax", "value": try setValue(target, request["value"] as? String ?? "")]
+        return ["ok": true, "via": "ax", "value": try setValue(target, try strokes(request))]
     case "insert_text":
-        try insertText(target, request["text"] as? String ?? "")
+        try insertText(target, try strokes(request))
         return ["ok": true, "via": "ax"]
     default:
         throw ToolError(code: "ax_bad_request", message: "unknown ax action: \(action)")
@@ -581,15 +606,20 @@ func keyStroke(_ character: Character) -> (code: CGKeyCode, shift: Bool)? {
     return nil
 }
 
-func postTypedKeys(_ text: String) throws {
-    let strokes = text.map { ($0, keyStroke($0)) }
-    if let missing = strokes.first(where: { $0.1 == nil }) {
-        throw ToolError(code: "keys_untypeable", message: "\"\(missing.0)\" can't be typed as a key on this keyboard; use via \"paste\".")
+func requireTypeable(_ text: String) throws {
+    if let missing = text.first(where: { keyStroke($0) == nil }) {
+        throw ToolError(code: "keys_untypeable", message: "\"\(missing)\" can't be typed as a key on this keyboard; use via \"paste\".")
     }
-    for (_, stroke) in strokes {
-        let flags: CGEventFlags = stroke!.shift ? .maskShift : []
+}
+
+/// 一下里的几个键依次按下抬起(节奏由上层的 `typing` 管;键与键之间只留事件需要的一点间隔)。
+func postTypedKeys(_ text: String) throws {
+    try requireTypeable(text)
+    for character in text {
+        let stroke = keyStroke(character)!
+        let flags: CGEventFlags = stroke.shift ? .maskShift : []
         for down in [true, false] {
-            if let event = CGEvent(keyboardEventSource: nil, virtualKey: stroke!.code, keyDown: down) {
+            if let event = CGEvent(keyboardEventSource: nil, virtualKey: stroke.code, keyDown: down) {
                 event.flags = flags
                 event.post(tap: .cghidEventTap)
             }
@@ -706,17 +736,21 @@ func performAction(_ request: [String: Any]) throws -> [String: Any] {
         let modifiers = request["modifiers"] as? [String] ?? []
         postMouseButton(point, button: mouseButton(buttonName), down: action == "down", modifiers: modifiers)
     case "type":
-        guard let text = request["text"] as? String, !text.isEmpty else {
-            throw NSError(domain: "MosaelWindowTools", code: 400, userInfo: [NSLocalizedDescriptionKey: "text is required"])
-        }
+        let typed = try strokes(request)
+        let mode = request["textMode"] as? String ?? "unicode"
+        //: 敲不出来的字先整段查一遍 —— 别打到一半才发现。
+        if mode == "keys" { try requireTypeable(typed.map(\.text).joined()) }
         if clickTarget {
             postClick(point, button: .left, count: 1)
             Thread.sleep(forTimeInterval: 0.08)
         }
-        switch request["textMode"] as? String ?? "unicode" {
-        case "keys": try postTypedKeys(text)
-        case "paste": pasteText(text)
-        default: postText(text)
+        if mode == "paste" {
+            pasteText(typed.map(\.text).joined())
+        } else {
+            for stroke in typed {
+                if mode == "keys" { try postTypedKeys(stroke.text) } else { postText(stroke.text) }
+                if stroke.delay > 0 { Thread.sleep(forTimeInterval: stroke.delay) }
+            }
         }
     case "key":
         guard let key = request["key"] as? String, !key.isEmpty else {

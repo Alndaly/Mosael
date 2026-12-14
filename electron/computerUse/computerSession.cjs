@@ -27,6 +27,7 @@ const crypto = require("node:crypto");
 const { isAppWindow, isProtectedOwner } = require("./desktopDriverMac.cjs");
 const { FRAME_BUDGET, REPLAY_BUDGET } = require("./frameBudget.cjs");
 const { RefRegistry, identities } = require("./refRegistry.cjs");
+const { typingPlan, atOnce } = require("./typingCadence.cjs");
 
 const FRAME_TTL_MS = 120_000;
 const MAX_FRAMES = 8;
@@ -36,6 +37,8 @@ const TEXT_POLL_MS = 250;
 const OPEN_WAIT_MS = 5_000;
 const SETTLE_MS = 1_500;
 const SETTLE_POLL_MS = 150;
+/** 拖动默认多长(契约里没给 `duration_ms` 时)。 */
+const DRAG_MS = 300;
 
 const MOSAEL_TARGET = "mosael";
 
@@ -106,6 +109,9 @@ function axTarget(element) {
   return { path: element.path, expected: { role: element.role || "", title: element.title || "", identifier: element.identifier || "" } };
 }
 
+/** 没有代理指针时(测试、无界面)的替身:什么都不画。 */
+const NO_POINTER = { moveTo: async () => {}, typing: async () => {}, linger: () => {} };
+
 class ComputerSession {
   /**
    * @param {object} deps
@@ -113,17 +119,15 @@ class ComputerSession {
    * @param {import("./desktopDriverMac.cjs").DesktopDriverMac | null} deps.desktop  只在 macOS 上有
    * @param {{readText(): string, writeText(text: string): void}} deps.clipboard
    * @param {(fn: () => any) => any} deps.guarded  每一步动作都包在它里面(急停挡着就抛错)
-   * @param {(point: {x: number, y: number}) => void} [deps.showPointer]  别的应用上的动作落点(屏幕点)
-   * @param {object} [deps.cursor]  Mosael 窗口里的指针提示
+   * @param {ReturnType<typeof import("./agentPointer.cjs").createAgentPointer>} [deps.pointer]  代理指针(屏幕上看得见的那只手)
    * @param {number} [deps.ownPid]  本应用的 pid:它的窗口不算「别的应用」
    */
-  constructor({ ownWindow, desktop, clipboard, guarded, showPointer = () => {}, cursor = null, ownPid = process.pid }) {
+  constructor({ ownWindow, desktop, clipboard, guarded, pointer = NO_POINTER, ownPid = process.pid }) {
     this.ownWindow = ownWindow;
     this.desktop = desktop;
     this.clipboard = clipboard;
     this.guarded = guarded;
-    this.showPointer = showPointer;
-    this.cursor = cursor;
+    this.pointer = pointer;
     this.ownPid = ownPid;
     this.frames = new Map();
     this.refs = new RefRegistry();
@@ -381,6 +385,7 @@ class ComputerSession {
         }
       }
     } finally {
+      this.pointer.linger();
       if (run.takeover) {
         restored = await this.release(run.takeover);
         if (surface.kind === "desktop") await this.settle(surface.window.id);
@@ -490,43 +495,55 @@ class ComputerSession {
     return { x: Math.round(pixel.x * frame.cssPerPixel), y: Math.round(pixel.y * frame.cssPerPixel) };
   }
 
+  /**
+   * Mosael 自己的窗口：坐标是页面 CSS 像素。每个有落点的动作先让代理指针滑到那儿(屏幕点 = 窗口内容原点 + CSS 坐标),
+   * 到了再动手;打字一个字一个字地送(`typingPlan`)。
+   */
   async actInMosael(frame, step) {
-    const cursor = this.cursor;
     const at = (where) => this.mosaelPoint(frame, where);
+    const reach = async (point) => this.pointer.moveTo(await this.ownWindow.screenPoint(point));
     const via = "window";
     switch (step.do) {
       case "click": {
         const point = await at(step);
-        await this.ownWindow.act({ kind: "click", ...point, button: step.button, clickCount: step.count, modifiers: step.modifiers, cursor });
+        await reach(point);
+        await this.ownWindow.act({ kind: "click", ...point, button: step.button, clickCount: step.count, modifiers: step.modifiers });
         return { via, point };
       }
       case "hover": {
         const point = await at(step);
-        await this.ownWindow.act({ kind: "hover", ...point, modifiers: step.modifiers, cursor });
+        await reach(point);
+        await this.ownWindow.act({ kind: "hover", ...point, modifiers: step.modifiers });
         return { via, point };
       }
       case "type": {
         if (step.x !== undefined || step.ref || step.at_text) {
           const point = await at({ x: step.x, y: step.y, ref: step.ref, text: step.at_text });
-          await this.ownWindow.act({ kind: "click", ...point, cursor });
+          await reach(point);
+          await this.ownWindow.act({ kind: "click", ...point });
         }
-        await this.ownWindow.act({ kind: "type", text: step.text, cursor });
+        await this.typing(() => this.ownWindow.act({ kind: "type", typing: typingPlan(step.text) }));
         return { via };
       }
       case "press":
-        await this.ownWindow.act({ kind: "key", key: step.key, modifiers: step.modifiers, holdMs: step.hold_ms, cursor });
+        await this.ownWindow.act({ kind: "key", key: step.key, modifiers: step.modifiers, holdMs: step.hold_ms });
         return { via };
       case "scroll": {
         const point = step.x !== undefined || step.ref || step.at_text
           ? await at({ x: step.x, y: step.y, ref: step.ref, text: step.at_text })
           : { x: Math.round(frame.width * frame.cssPerPixel / 2), y: Math.round(frame.height * frame.cssPerPixel / 2) };
-        await this.ownWindow.act({ kind: "scroll", ...point, dx: step.dx, dy: step.dy, cursor });
+        await reach(point);
+        await this.ownWindow.act({ kind: "scroll", ...point, dx: step.dx, dy: step.dy });
         return { via, point };
       }
       case "drag": {
         const from = await at(step.from);
         const to = await at(step.to);
-        await this.ownWindow.act({ kind: "drag", fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, durationMs: step.duration_ms, cursor });
+        const durationMs = step.duration_ms ?? DRAG_MS;
+        await reach(from);
+        //: 指针和真拖同时走、同样长 —— 不等它滑完再拖。
+        void this.pointer.moveTo(await this.ownWindow.screenPoint(to), { cue: false, durationMs });
+        await this.ownWindow.act({ kind: "drag", fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, durationMs });
         return { via, from, to };
       }
       case "set_value":
@@ -534,6 +551,16 @@ class ComputerSession {
         throw new ComputerUseError("computer_step_unsupported", `${step.do} works on other apps; in Mosael use click and type.`);
       default:
         throw new ComputerUseError("computer_step_unknown", `Unknown step: ${step.do}`);
+    }
+  }
+
+  /** 打字期间指针旁的胶囊写「正在输入」。 */
+  async typing(send) {
+    await this.pointer.typing(true);
+    try {
+      return await send();
+    } finally {
+      await this.pointer.typing(false);
     }
   }
 
@@ -584,6 +611,19 @@ class ComputerSession {
   }
 
   /** 接管:这一次 act 里第一次要用键鼠事件时，记下当时的前台应用和指针(激活目标在 Swift `perform` 里做)。 */
+  /**
+   * 后台动作(真鼠标不动)前，代理指针滑到那个控件上 —— 人看得见它在动哪儿。
+   * 只在那个点**屏幕上看得见目标窗口**时出来：窗口在别的空间、或那一处被别的窗口挡着，指针会指着别的东西，
+   * 不如不出。窗口清单按前后顺序排(最前的在先),落点所在的第一个普通窗口就是看得见的那个。
+   */
+  async reachInBackground(surface, ref, element) {
+    const point = this.centerOfElement(ref, element);
+    const windows = await this.requireDesktop().windows();
+    const seen = windows.find((one) => one.layer === 0 && one.onscreen && contains(one, point));
+    if (seen?.id !== surface.window.id) return;
+    await this.pointer.moveTo(point);
+  }
+
   async takeover(run) {
     if (!run.takeover) run.takeover = await this.requireDesktop().frontState();
   }
@@ -638,10 +678,17 @@ class ComputerSession {
     const pid = surface.window.pid;
     const center = () => this.desktopPoint(frame, { x: Math.floor(frame.width / 2), y: Math.floor(frame.height / 2) });
     const hasTarget = (where) => where && (where.x !== undefined || where.ref || where.text);
+    //: 接管：指针先滑到落点(拖动时和真拖同时走),到了再真的动手。
     const pointer = async (request, extra = {}) => {
       await this.takeover(run);
-      const result = await desktop.perform({ pid, button: "left", clickCount: 1, modifiers: [], text: "", dx: 0, dy: 0, ...request });
-      this.showPointer(result.point ?? request.point);
+      if (request.action === "drag") {
+        await this.pointer.moveTo(request.point);
+        void this.pointer.moveTo(request.toPoint, { cue: false, durationMs: request.durationMs });
+      } else {
+        await this.pointer.moveTo(request.point, { cue: request.action !== "hover" });
+      }
+      const send = () => desktop.perform({ pid, button: "left", clickCount: 1, modifiers: [], typing: [], dx: 0, dy: 0, ...request });
+      await (request.action === "type" ? this.typing(send) : send());
       return { via: "takeover", point: request.point, ...extra };
     };
     switch (step.do) {
@@ -649,6 +696,7 @@ class ComputerSession {
         const plain = (step.button ?? "left") === "left" && (step.count ?? 1) === 1 && !(step.modifiers ?? []).length;
         if (step.ref && plain) {
           const element = await this.locate(frame, step.ref);
+          if (element.press) await this.reachInBackground(surface, step.ref, element);
           const pressed = element.press ? await this.tryAx(pid, { action: "press", ...axTarget(element) }) : null;
           if (pressed?.ok) return { via: "ax" };
           return pointer({ action: "click", point: this.centerOfElement(step.ref, element) }, pressed ? { ax_fallback: pressed.reason } : {});
@@ -658,13 +706,15 @@ class ComputerSession {
       case "hover":
         return pointer({ action: "hover", point: await this.desktopPoint(frame, step), modifiers: step.modifiers ?? [] });
       case "type":
-        return this.typeOnDesktop(frame, step, pid, pointer, center);
+        return this.typeOnDesktop(surface, frame, step, pointer, center);
       case "set_value": {
         const element = await this.locate(frame, step.ref);
         if (!element.settable) {
           throw new ComputerUseError("computer_not_settable", `${step.ref} doesn't take a value; click it and type instead.`);
         }
-        const result = await desktop.axAct(pid, { action: "set_value", ...axTarget(element), value: step.value });
+        await this.reachInBackground(surface, step.ref, element);
+        //: 整格替换也是一个字一个字写进去的(每一下写入到这里为止的前缀),最后读回核对。
+        const result = await this.typing(() => desktop.axAct(pid, { action: "set_value", ...axTarget(element), typing: typingPlan(step.value) }));
         return { via: "ax", value: result.value };
       }
       case "menu":
@@ -680,7 +730,7 @@ class ComputerSession {
           action: "drag",
           point: await this.desktopPoint(frame, step.from),
           toPoint: await this.desktopPoint(frame, step.to),
-          durationMs: step.duration_ms ?? 300,
+          durationMs: step.duration_ms ?? DRAG_MS,
         });
       default:
         throw new ComputerUseError("computer_step_unknown", `Unknown step: ${step.do}`);
@@ -706,14 +756,16 @@ class ComputerSession {
   }
 
   /** 输入：按 ref 且控件能插字 → AX(后台);否则点一下落点(若给了)再按挑好的方式送字(接管)。 */
-  async typeOnDesktop(frame, step, pid, pointer, center) {
+  async typeOnDesktop(surface, frame, step, pointer, center) {
+    const pid = surface.window.pid;
     const via = step.via ?? "auto";
     let element = null;
     let fallback = null;
     if (step.ref) {
       element = await this.locate(frame, step.ref);
       if ((via === "auto" || via === "ax") && element.insertable) {
-        const inserted = await this.tryAx(pid, { action: "insert_text", ...axTarget(element), text: step.text });
+        await this.reachInBackground(surface, step.ref, element);
+        const inserted = await this.typing(() => this.tryAx(pid, { action: "insert_text", ...axTarget(element), typing: typingPlan(step.text) }));
         if (inserted.ok) return { via: "ax" };
         fallback = inserted.reason;
       }
@@ -727,7 +779,9 @@ class ComputerSession {
     const clickTarget = Boolean(step.x !== undefined || step.ref || step.at_text);
     const point = element ? this.centerOfElement(step.ref, element) : clickTarget ? await this.desktopPoint(frame, where) : await center();
     const textMode = await this.inputMode(pid, step, { element, point: clickTarget ? point : null });
-    return pointer({ action: "type", point, text: step.text, clickTarget, textMode }, { input: textMode, ...(fallback ? { ax_fallback: fallback } : {}) });
+    //: 粘贴本来就是一下;别的方式一个字一个字地送。
+    const typing = textMode === "paste" ? atOnce(step.text) : typingPlan(step.text);
+    return pointer({ action: "type", point, typing, clickTarget, textMode }, { input: textMode, ...(fallback ? { ax_fallback: fallback } : {}) });
   }
 
   // ---- 等与验(读，不动手)

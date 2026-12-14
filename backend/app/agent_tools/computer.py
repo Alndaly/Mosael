@@ -117,7 +117,8 @@ def computer_act(
     In other apps, ref clicks, ref typing, set_value and menu go through Accessibility in the
     background (`via: "ax"`); everything else takes over the screen briefly — the app comes forward,
     and when the call ends the user's front app and pointer are put back (`takeover: true`).
-    Prefer refs, set_value and menu: they don't interrupt the user.
+    Prefer refs, set_value and menu: they don't interrupt the user. The user sees a pointer labelled
+    "Mosael" glide to each spot, and text is typed at a person's pace (about 3 seconds at most per step).
     The result lists each step's outcome and a fresh `frame` (frame_id, tree, ocr — no picture; call
     computer_observe to see it). A step that fails stops the run: look at the new frame and adjust,
     don't repeat the same step. Set consequential=true for anything that can't be undone — that card

@@ -112,8 +112,8 @@ describe("OwnWindowDriver:Mosael 自己的窗口", () => {
     const driver = new OwnWindowDriver(() => win);
     expect(await driver.act({ kind: "click", x: 10, y: 20, button: "left", clickCount: 1 }))
       .toEqual({ x: 10, y: 20, button: "left", clickCount: 1, modifiers: [] });
-    expect(await driver.act({ kind: "type", text: "hi" })).toEqual({ typed: 2 });
-    expect(win.webContents.insertText).toHaveBeenCalledWith("hi");
+    expect(await driver.act({ kind: "type", typing: [{ text: "h", delayMs: 0 }, { text: "i", delayMs: 0 }] })).toEqual({ typed: 2 });
+    expect(win.webContents.insertText).toHaveBeenLastCalledWith("i");
     const scrolled = await driver.act({ kind: "scroll", dy: 0, dx: 2, x: 10, y: 20 });
     expect(scrolled.dx).toBe(2);
     const pressed = await driver.act({ kind: "key", key: "Enter", modifiers: ["cmd"] });
@@ -122,6 +122,12 @@ describe("OwnWindowDriver:Mosael 自己的窗口", () => {
     const dragged = await driver.act({ kind: "drag", fromX: 10, fromY: 20, toX: 100, toY: 200, durationMs: 200 });
     expect(dragged).toMatchObject({ fromX: 10, fromY: 20, toX: 100, toY: 200 });
     expect(win.webContents.sendInputEvent).toHaveBeenLastCalledWith({ type: "mouseUp", x: 100, y: 200, button: "left", clickCount: 1 });
+  });
+
+  it("CSS 坐标换成屏幕点(窗口内容原点 + CSS 坐标),给代理指针用;没有窗口就是 null", async () => {
+    const win = { ...fakeWindow(), getContentBounds: () => ({ x: 1000, y: 200, width: 800, height: 600 }) };
+    expect(await new OwnWindowDriver(() => win).screenPoint({ x: 120, y: 80 })).toEqual({ x: 1120, y: 280 });
+    expect(await new OwnWindowDriver(() => null).screenPoint({ x: 1, y: 1 })).toBeNull();
   });
 
   it("未知动作直接拒", async () => {

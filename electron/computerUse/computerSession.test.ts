@@ -59,6 +59,7 @@ function fakeOwnWindow() {
     resolveElement: vi.fn(async () => ({ x: 240, y: 120 })),
     act: vi.fn(async () => ({})),
     verifyText: vi.fn(async () => ({ ok: true })),
+    screenPoint: vi.fn(async ({ x, y }: { x: number; y: number }) => ({ x: 1000 + x, y: 200 + y })),
   };
 }
 
@@ -67,9 +68,15 @@ function session(options: { desktop?: ReturnType<typeof fakeDesktop> | null } = 
   const ownWindow = fakeOwnWindow();
   const clipboard = { text: "", readText() { return this.text; }, writeText(text: string) { this.text = text; } };
   const guarded = vi.fn((fn: () => unknown) => fn());
-  const showPointer = vi.fn();
-  const computer = new ComputerSession({ ownWindow, desktop, clipboard, guarded, showPointer, ownPid: 4242 });
-  return { computer, desktop: desktop as ReturnType<typeof fakeDesktop>, ownWindow, clipboard, guarded, showPointer };
+  //: 代理指针替身：记下每一次滑动与打字状态，和驱动的调用排在同一条时间线上。
+  const timeline: string[] = [];
+  const pointer = {
+    moveTo: vi.fn(async (point: { x: number; y: number }) => { timeline.push(`move ${point.x},${point.y}`); }),
+    typing: vi.fn(async (active: boolean) => { timeline.push(active ? "typing" : "typed"); }),
+    linger: vi.fn(() => { timeline.push("linger"); }),
+  };
+  const computer = new ComputerSession({ ownWindow, desktop, clipboard, guarded, pointer, ownPid: 4242 });
+  return { computer, desktop: desktop as ReturnType<typeof fakeDesktop>, ownWindow, clipboard, guarded, pointer, timeline };
 }
 
 describe("apps", () => {
@@ -251,7 +258,7 @@ describe("act:别的应用上，能走 AX 的走 AX,其余接管", () => {
   });
 
   it("接管:一次 act 只记一次前台;做完、失败都还回去", async () => {
-    const { computer, desktop, showPointer } = session();
+    const { computer, desktop, pointer } = session();
     const { frame_id } = await computer.observe({ app: "Notes" });
     const result = await computer.act({ app: "Notes" }, frame_id, [
       { do: "click", x: 40, y: 20 },
@@ -263,7 +270,8 @@ describe("act:别的应用上，能走 AX 的走 AX,其余接管", () => {
     expect(desktop.perform.mock.calls.map(([request]) => (request as { point: unknown }).point)).toEqual([{ x: 120, y: 60 }, { x: 210, y: 105 }]);
     expect(desktop.frontState).toHaveBeenCalledTimes(1);
     expect(desktop.restore).toHaveBeenCalledWith({ pid: 500, x: 10, y: 20 });
-    expect(showPointer).toHaveBeenCalledTimes(2);
+    //: 每一下真点击之前，代理指针先滑到那个点。
+    expect(pointer.moveTo.mock.calls.map(([point]) => point)).toEqual([{ x: 120, y: 60 }, { x: 210, y: 105 }]);
   });
 
   it("急停挡下某一步也还回去;还不回去不算动作失败，原因写进结果", async () => {
@@ -278,7 +286,9 @@ describe("act:别的应用上，能走 AX 的走 AX,其余接管", () => {
   it("set_value 与 menu 走 AX;控件不收值就拒", async () => {
     const desktop = fakeDesktop({
       accessibilityTree: vi.fn(async () => [NOTES_TREE[0], { ...NOTES_TREE[1], role: "AXTextField", title: "Qty", settable: true }, { ...NOTES_TREE[1], path: "0.3" }]),
-      axAct: vi.fn(async (_pid: number, request: { action: string; value?: string; path: unknown }) => (request.action === "menu" ? { ok: true, menu: request.path } : { ok: true, value: request.value })),
+      axAct: vi.fn(async (_pid: number, request: { action: string; typing?: { text: string }[]; path: unknown }) => (request.action === "menu"
+        ? { ok: true, menu: request.path }
+        : { ok: true, value: (request.typing ?? []).map((stroke) => stroke.text).join("") })),
     });
     const { computer } = session({ desktop });
     const { frame_id, tree } = await computer.observe({ app: "Notes" });
@@ -293,8 +303,80 @@ describe("act:别的应用上，能走 AX 的走 AX,其余接管", () => {
       expect.objectContaining({ ok: true, via: "ax", menu: ["File", "Export…"] }),
       expect.objectContaining({ ok: false, code: "computer_not_settable" }),
     ]);
-    expect(desktop.axAct).toHaveBeenCalledWith(77, expect.objectContaining({ action: "set_value", path: "0.1", value: "3" }));
+    expect(desktop.axAct).toHaveBeenCalledWith(77, expect.objectContaining({ action: "set_value", path: "0.1", typing: [{ text: "3", delayMs: 0 }] }));
     expect(result.takeover).toBe(false);
+  });
+});
+
+describe("代理指针：先滑过去再动手;后台动作也看得见", () => {
+  it("后台 AX 按下：真鼠标不动，代理指针先滑到控件中心;act 结束停一会儿再收", async () => {
+    const desktop = fakeDesktop({ accessibilityTree: vi.fn(async () => [NOTES_TREE[0], { ...NOTES_TREE[1], press: true }]) });
+    const { computer, timeline } = session({ desktop });
+    const { frame_id } = await computer.observe({ app: "Notes" });
+    desktop.axAct.mockImplementation(async () => { timeline.push("press"); return { ok: true }; });
+    await computer.act({ app: "Notes" }, frame_id, [{ do: "click", ref: "e1" }]);
+    expect(timeline).toEqual(["move 135,70", "press", "linger"]);
+    expect(desktop.perform).not.toHaveBeenCalled();
+  });
+
+  it("落点上看不见目标窗口(在别的空间，或被前面的窗口挡着)时，后台动作不出指针 —— 否则会指着别的东西", async () => {
+    const TREE = [NOTES_TREE[0], { ...NOTES_TREE[1], press: true }];
+    const offSpace = fakeDesktop({ windows: vi.fn(async () => [{ ...NOTES, onscreen: false }]), accessibilityTree: vi.fn(async () => TREE) });
+    //: 清单按前后顺序：Claude 的窗口在最前，盖住了「Save」那一块。
+    const covered = fakeDesktop({
+      windows: vi.fn(async () => [{ ...NOTES, id: 3, pid: 3, owner: "Claude", x: 0, y: 0, width: 300, height: 300 }, NOTES]),
+      accessibilityTree: vi.fn(async () => TREE),
+    });
+    for (const desktop of [offSpace, covered]) {
+      const { computer, pointer } = session({ desktop });
+      const { frame_id } = await computer.observe({ app: "Notes" });
+      const result = await computer.act({ app: "Notes" }, frame_id, [{ do: "click", ref: "e1" }]);
+      expect(result.steps[0]).toMatchObject({ ok: true, via: "ax" });
+      expect(pointer.moveTo).not.toHaveBeenCalled();
+    }
+  });
+
+  it("插字和整格替换：指针到了、胶囊写「正在输入」、一个字一个字送、打完换回", async () => {
+    const FIELD = { ...NOTES_TREE[1], role: "AXTextField", title: "Search", frame: { x: 110, y: 90, width: 120, height: 20 }, insertable: true, settable: true };
+    const desktop = fakeDesktop({ accessibilityTree: vi.fn(async () => [NOTES_TREE[0], FIELD]) });
+    const { computer, timeline } = session({ desktop });
+    const { frame_id } = await computer.observe({ app: "Notes" });
+    desktop.axAct.mockImplementation(async (_pid: number, request: { action: string; typing: { text: string }[] }) => {
+      timeline.push(`${request.action} ${request.typing.map((stroke) => stroke.text).join("|")}`);
+      return { ok: true, value: "" };
+    });
+    await computer.act({ app: "Notes" }, frame_id, [{ do: "type", ref: "e1", text: "牛奶" }, { do: "set_value", ref: "e1", value: "ab" }]);
+    expect(timeline).toEqual([
+      "move 170,100", "typing", "insert_text 牛|奶", "typed",
+      "move 170,100", "typing", "set_value a|b", "typed",
+      "linger",
+    ]);
+  });
+
+  it("接管打字：粘贴是一下，别的方式一个字一个字", async () => {
+    const desktop = fakeDesktop({ accessibilityTree: vi.fn(async () => [NOTES_TREE[0]]) });
+    const { computer } = session({ desktop });
+    const { frame_id } = await computer.observe({ app: "Notes" });
+    await computer.act({ app: "Notes" }, frame_id, [{ do: "type", text: "hi" }, { do: "type", text: "你好" }]);
+    const typed = desktop.perform.mock.calls.map(([request]) => (request as { typing: { text: string }[] }).typing.map((stroke) => stroke.text));
+    expect(typed).toEqual([["h", "i"], ["你好"]]);
+  });
+
+  it("Mosael 自己的窗口：指针滑到屏幕点(窗口原点 + CSS 坐标)再点;拖动时指针和真拖同时走", async () => {
+    const { computer, ownWindow, pointer } = session();
+    const { frame_id } = await computer.observe("mosael");
+    await computer.act("mosael", frame_id, [
+      { do: "click", x: 10, y: 20 },
+      { do: "type", text: "好" },
+      { do: "drag", from: { x: 1, y: 2 }, to: { x: 5, y: 6 }, duration_ms: 400 },
+    ]);
+    expect(pointer.moveTo.mock.calls).toEqual([
+      [{ x: 1020, y: 240 }],
+      [{ x: 1002, y: 204 }],
+      [{ x: 1010, y: 212 }, { cue: false, durationMs: 400 }],
+    ]);
+    expect(ownWindow.act.mock.calls[1][0]).toEqual({ kind: "type", typing: [{ text: "好", delayMs: 0 }] });
+    expect(pointer.typing.mock.calls).toEqual([[true], [false]]);
   });
 });
 
@@ -307,7 +389,7 @@ describe("type:输入方式按接收者挑", () => {
     const { frame_id } = await computer.observe({ app: "Notes" });
     const quiet = await computer.act({ app: "Notes" }, frame_id, [{ do: "type", ref: "e1", text: "牛奶" }]);
     expect(quiet).toMatchObject({ takeover: false, steps: [{ via: "ax" }] });
-    expect(desktop.axAct).toHaveBeenCalledWith(77, expect.objectContaining({ action: "insert_text", text: "牛奶" }));
+    expect(desktop.axAct).toHaveBeenCalledWith(77, expect.objectContaining({ action: "insert_text", typing: [expect.objectContaining({ text: "牛" }), { text: "奶", delayMs: 0 }] }));
 
     desktop.axAct.mockImplementation(async () => { throw Object.assign(new Error("value unchanged"), { code: "ax_no_effect" }); });
     const loud = await computer.act({ app: "Notes" }, quiet.frame.frame_id, [{ do: "type", ref: "e1", text: "牛奶" }]);

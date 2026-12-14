@@ -142,4 +142,4 @@ function createComputerUseOverlay(options = {}) {
   return { show, hide, count: () => windows.length };
 }
 
-module.exports = { createComputerUseOverlay, computerUseBorderHtml, computerUseStatusHtml, STOP_URL };
+module.exports = { createComputerUseOverlay, computerUseBorderHtml, computerUseStatusHtml, STOP_URL, PASSIVE_WINDOW };
