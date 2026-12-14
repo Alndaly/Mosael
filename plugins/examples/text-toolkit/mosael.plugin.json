@@ -7,7 +7,7 @@
     "en": "Small text tools: word counts, subtitle lines, shortening, cleanup, and pulling out hashtags and links, all on this computer."
   },
   "default_locale": "zh",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "author": {
     "name": "Mosael",
     "url": "https://mosael.com"

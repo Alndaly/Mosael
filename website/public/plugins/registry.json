@@ -7,7 +7,7 @@
         "zh": "百度网盘",
         "en": "Baidu Netdisk"
       },
-      "version": "0.7.4",
+      "version": "0.7.5",
       "summary": {
         "zh": "在百度网盘和素材库之间搬文件:从网盘导入,或把素材存到网盘。",
         "en": "Move files between Baidu Netdisk and the asset library: import from the netdisk, or save assets to it."
@@ -87,7 +87,7 @@
         "zh": "Blender MCP",
         "en": "Blender MCP"
       },
-      "version": "0.4.0",
+      "version": "0.4.1",
       "summary": {
         "zh": "让智能体操作本机 Blender:看场景、改模型和材质,和 3D 工作台互传。",
         "en": "Let your agent work in Blender on this computer: inspect scenes, edit models and materials, and trade scenes with the 3D studio."
@@ -576,7 +576,7 @@
     {
       "id": "dev.mosael.text-toolkit",
       "name": "Text Toolkit",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "summary": {
         "zh": "文本小工具:数字数、断字幕行、截短、清理格式、提取话题和链接,全在本机算。",
         "en": "Small text tools: word counts, subtitle lines, shortening, cleanup, and pulling out hashtags and links, all on this computer."

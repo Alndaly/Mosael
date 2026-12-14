@@ -1,5 +1,21 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v3.0.0": {
+    zh: [
+      "**智能体能操作这台电脑。** Computer Use 收成 apps / observe / act 三个工具：能在后台做的走辅助功能、不抢前台；标着「Mosael」的指针先滑到落点再动手，输入像真人一样逐字出现，做完的画面直接附在结果里。",
+      "**外部宿主能把事交给 Mosael。** 新增 MCP 服务端和 `mosael` 命令行；外部应用拿一把限定工作区、按作用域放行的钥匙，确认卡可以在宿主那边当场点。",
+      "**智能体能写代码。** 在信任目录里按内容搜、局部改，命令按前缀授权；也能在只挂项目副本的断网容器里跑，改完看整份 diff 再落回。",
+      "**更长、更省的对话。** 超长工具结果落盘按需回查；提示缓存按模型设并显示命中率；子智能体单独选模型；对话能导出成 Markdown / JSONL。",
+      "**技能与 Hooks。** 技能能收参数、能设成只给人用「/」点名；Hooks 在一轮里的四个时刻自动跑命令或工作流，调工具之前能拦下。",
+    ],
+    en: [
+      "**The agent can operate this computer.** Computer Use is now three tools — apps / observe / act. Work that can happen in the background goes through Accessibility without stealing focus; a pointer labelled “Mosael” glides to each spot first, text is typed at a person's pace, and the window after the actions comes back with the result.",
+      "**Other hosts can hand work to Mosael.** A new MCP server and the `mosael` command line; external apps get a key limited to one workspace and a set of scopes, and confirmation cards can be answered right inside the host.",
+      "**The agent can write code.** Search by content and make targeted edits in trusted folders, with commands allowed by prefix; or run in an offline container that only sees a copy of the project, and review the whole diff before it lands.",
+      "**Longer, cheaper conversations.** Oversized tool results are stored and read back on demand; prompt caching is set per model and shows its hit rate; subagents pick their own model; conversations export to Markdown / JSONL.",
+      "**Skills and hooks.** Skills take arguments and can be reserved for people to invoke with “/”; hooks run commands or workflows at four points in a turn and can stop a tool call before it runs.",
+    ],
+  },
   "v2.17.4": {
     zh: [
       "**未知工具会自己改。** 工具分派层现在会列出本轮可用工具；模型猜错名字时能立刻看到正确选项，不再连续猜 `add_clip` / `set_bgm`。",

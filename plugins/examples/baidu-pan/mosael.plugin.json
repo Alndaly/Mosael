@@ -10,7 +10,7 @@
     "en": "Move files between Baidu Netdisk and the asset library: import from the netdisk, or save assets to it."
   },
   "default_locale": "zh",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "homepage": "https://pan.baidu.com/union/doc/",
   "author": {
     "name": "Mosael",
