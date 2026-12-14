@@ -240,6 +240,22 @@ async function awaitConfirmation(
   throw new Error(CARD_WAIT_TIMED_OUT);
 }
 
+/**
+ * 卡执行完之后，结果里记着的截图(例如 computer_act 做完之后那一帧):作为**视觉输入**交给模型，
+ * 它直接看见做完之后的样子，不必再拍一帧。哪些结果带图、怎么读，约定在后端(domain/agent/result_images)。
+ *
+ * 取不到(图已经被删、请求出错)就是没有图 —— 动作已经做完，结果的文字照常交回，不因为这张图失败。
+ */
+async function cardImages(apiBase: string, token: string, confirmationId: string, signal?: AbortSignal): Promise<ToolImage[]> {
+  try {
+    const answer = (await apiGet(apiBase, token, `/api/confirmations/${confirmationId}/images`, undefined, signal)) as { images?: ToolImage[] };
+    return Array.isArray(answer?.images) ? answer.images : [];
+  } catch (err) {
+    log("could not read the card's result images:", String(err));
+    return [];
+  }
+}
+
 /** 卡等到点:作废了,动作没做。和后端作废卡时写给模型的话同一个意思(系统提示里说「卡已作废 = 没做」)。 */
 export const CARD_WAIT_TIMED_OUT = "等待用户确认超时,这张卡已作废 —— 这个操作没有执行。";
 /** 卡在别处被作废了(这一轮被停止 / 结束时后端结掉的)。 */
@@ -457,7 +473,9 @@ export async function buildAllTools(
     // 确认门控:调用只创建了待确认卡,阻塞等用户在 Mosael 里批准后把执行结果给模型。
     const card = (response?.result ?? {}) as { confirmation_id?: string };
     if (!card.confirmation_id) throw new Error("确认卡创建失败(缺 confirmation_id)");
-    return withWarning(jsonResult(await awaitConfirmation(apiBase, token, card.confirmation_id, signal, hooks)), warning);
+    const outcome = await awaitConfirmation(apiBase, token, card.confirmation_id, signal, hooks);
+    const images = await cardImages(apiBase, token, card.confirmation_id, signal);
+    return withWarning(images.length ? imageResult(outcome, images) : jsonResult(outcome), warning);
   }
 
   const tools: AgentTool[] = specs

@@ -7301,6 +7301,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/confirmations/{confirmation_id}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Confirmation Images
+         * @description 卡的结果里记着的截图，读成模型的视觉输入(见 domain/agent/result_images)。
+         *
+         *     sidecar 等到卡执行完取一次：做完之后的样子直接交给模型，不必再拍一帧。没有图就是空列表。
+         */
+        get: operations["get_confirmation_images_api_confirmations__confirmation_id__images_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/confirmations/{confirmation_id}/approve": {
         parameters: {
             query?: never;
@@ -14443,6 +14465,23 @@ export interface components {
              * @default external-agent
              */
             requested_by: string;
+        };
+        /**
+         * ConfirmationImage
+         * @description 卡的结果里记着的一张截图，读成模型的视觉输入(见 domain/agent/result_images)。
+         */
+        ConfirmationImage: {
+            /** View */
+            view: string;
+            /** Mime Type */
+            mime_type: string;
+            /** Data */
+            data: string;
+        };
+        /** ConfirmationImagesOut */
+        ConfirmationImagesOut: {
+            /** Images */
+            images: components["schemas"]["ConfirmationImage"][];
         };
         /** ConfirmationOut */
         ConfirmationOut: {
@@ -39141,6 +39180,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfirmationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_confirmation_images_api_confirmations__confirmation_id__images_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confirmation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmationImagesOut"];
                 };
             };
             /** @description Validation Error */

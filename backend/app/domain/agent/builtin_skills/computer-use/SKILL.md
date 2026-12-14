@@ -25,8 +25,8 @@ metadata:
 1. `computer_apps` 找到目标(应用名或 `window_id`);没开的应用用 `computer_act` 单独一步 `{"do": "open"}` 打开。
 2. `computer_observe(target)` 拍一帧。
 3. `computer_act(target, frame_id, steps)`:把**看得见的、确定的**几步一次交出去(点输入框 → 输入 → 回车),
-   不要一步一调。结果里每一步成没成都写着,还有一帧新的 `frame`(只有文字:控件树和 OCR)。
-4. 看新帧确认界面真的变了;要看画面就再 `computer_observe` 一次。没变化就换一条路,**不要原样重试**同一步。
+   不要一步一调。结果里每一步成没成都写着,还有一帧新的 `frame`(控件树和 OCR),**做完之后的截图也附在结果里**。
+4. 看新帧确认界面真的变了 —— 截图就在结果里,不用再 `computer_observe` 一次。没变化就换一条路,**不要原样重试**同一步。
 
 ## 每一步怎么定位
 

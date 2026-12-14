@@ -25,6 +25,7 @@ from app.db.models import ToolConfirmation
 from app.domain import host_files
 from app.domain.agent import computer_use
 from app.domain.agent import replay as replay_store
+from app.domain.agent import result_images
 from app.domain.agent.computer_use import COMMAND_MODIFIERS, DESKTOP_ONLY_STEPS, MOSAEL, ComputerUseError
 from app.domain.agent.confirmable.registry import CardRequest, ConfirmableTool, Summary, confirmable_tool
 from app.domain.agent.errors import ConfirmationError
@@ -234,16 +235,23 @@ def _execute(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any
         result = computer_use.act(payload["target"], payload.get("frame_id"), payload["steps"], replay=True)
     except ComputerUseError as error:
         raise ConfirmationError(str(error)) from None
-    return _with_replay(confirmation, _without_pixels(result))
+    return _with_replay(confirmation, _frame_picture_as_asset(confirmation, result))
 
 
-def _without_pixels(result: dict[str, Any]) -> dict[str, Any]:
-    """卡的结果落库、也是模型拿到的那份(sidecar 把它当 JSON 交回):新帧只留文字 —— frame_id、控件树、OCR。
-    要看画面，模型再 computer_observe 一次(纯读，不开卡)。"""
+def _frame_picture_as_asset(confirmation: Any, result: dict[str, Any]) -> dict[str, Any]:
+    """动作之后那一帧的图存成素材，结果里只记它的 id(大图不进卡的结果、不进数据库)。
+
+    交回模型时由 domain/agent/result_images 读出来当视觉输入 —— 模型直接看见做完之后的样子，不必再 observe 一次。
+    入库不成就只少了这张图：文字那部分(frame_id、控件树、OCR)照常在。
+    """
     frame = result.get("frame")
-    if isinstance(frame, dict) and "image" in frame:
-        result = {**result, "frame": {key: value for key, value in frame.items() if key != "image"}}
-    return result
+    if not (isinstance(frame, dict) and "image" in frame):
+        return result
+    frame = dict(frame)
+    image = frame.pop("image")
+    app = str((frame.get("target") or {}).get("app") or "") if isinstance(frame.get("target"), dict) else ""
+    asset_id = result_images.keep_screenshot(str(confirmation.workspace_id), image, name=f"{app} 截图".strip())
+    return {**result, "frame": frame, **({result_images.SCREENSHOT_KEY: asset_id} if asset_id else {})}
 
 
 def _with_replay(confirmation: Any, result: dict[str, Any]) -> dict[str, Any]:

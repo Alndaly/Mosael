@@ -10,8 +10,6 @@
 
 from __future__ import annotations
 
-import base64
-import logging
 from typing import Annotated, Any
 
 from pydantic import Field
@@ -26,11 +24,8 @@ from app.agent_tools.registry import (
     tool,
     with_images,
 )
-from app.core.db import SessionLocal
-from app.domain.agent import computer_use
-from app.domain.assets.importer import import_binary_asset
+from app.domain.agent import computer_use, result_images
 
-logger = logging.getLogger(__name__)
 
 TARGET_HELP = 'Which window: "mosael" (this app), {"app": "<name from computer_apps>"}, or {"window_id": <id>}.'
 
@@ -81,8 +76,8 @@ def computer_observe(
     asset_id = _keep_screenshot(image, name=f"{frame.get('target', {}).get('app', '')} 截图".strip())
     return with_images({
         **frame,
-        **({"screenshot_asset_id": asset_id} if asset_id else {}),
-        "images": [{"view": "computer", "mime_type": "image/png", "data": image}],
+        **({result_images.SCREENSHOT_KEY: asset_id} if asset_id else {}),
+        "images": [{"view": result_images.SCREENSHOT_VIEW, "mime_type": "image/png", "data": image}],
     })
 
 
@@ -119,8 +114,9 @@ def computer_act(
     and when the call ends the user's front app and pointer are put back (`takeover: true`).
     Prefer refs, set_value and menu: they don't interrupt the user. The user sees a pointer labelled
     "Mosael" glide to each spot, and text is typed at a person's pace (about 3 seconds at most per step).
-    The result lists each step's outcome and a fresh `frame` (frame_id, tree, ocr — no picture; call
-    computer_observe to see it). A step that fails stops the run: look at the new frame and adjust,
+    The result lists each step's outcome and a fresh `frame` (frame_id, tree, ocr) with its screenshot
+    attached as an image — you see the window after the steps without observing again. A step that
+    fails stops the run: look at the new frame and adjust,
     don't repeat the same step. Set consequential=true for anything that can't be undone — that card
     always waits for the user. The card offers the user "allow continuing in this app until done".
     """
@@ -142,24 +138,9 @@ def computer_act(
 
 
 def _keep_screenshot(image: str, *, name: str) -> str:
-    """同一张图也存成素材(工具行里能点开、能拿去用);不算这一轮答案的产出。入库失败不影响模型看见它。"""
+    """同一张图也存成这次对话所在工作区的素材(见 domain/agent/result_images);没有对话上下文就不存。"""
     try:
         workspace_id = default_workspace_id()
     except (RuntimeError, ValueError):
         return ""
-    try:
-        with SessionLocal() as db:
-            asset = import_binary_asset(
-                db,
-                workspace_id=workspace_id,
-                project_id=None,
-                data=base64.b64decode(image),
-                original="computer-frame.png",
-                content_type="image/png",
-                source="captured",
-                name=name or "窗口截图",
-            )
-            return asset.id
-    except Exception:  # noqa: BLE001 —— 入库失败不该让模型也看不见这张图
-        logger.warning("computer frame asset import failed", exc_info=True)
-        return ""
+    return result_images.keep_screenshot(workspace_id, image, name=name)

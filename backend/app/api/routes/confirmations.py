@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 from app.api.deps import CallingApp, CurrentUser, DbSession, PresentedToken, Tx
-from app.api.schemas import ConfirmationApproval, ConfirmationCreate, ConfirmationOut
+from app.api.schemas import ConfirmationApproval, ConfirmationCreate, ConfirmationImagesOut, ConfirmationOut
 from app.db.models import ToolConfirmation
-from app.domain.agent import autopilot
+from app.domain.agent import autopilot, result_images
 from app.domain.agent import use_cases as agent_use_cases
 from app.domain.agent.confirmations import approve_via_host, authorize_and_approve, authorize_and_reject, reject_via_host
 from app.domain.agent.errors import ConfirmationError
@@ -70,6 +70,15 @@ def list_confirmations(
 @router.get("/confirmations/{confirmation_id}", response_model=ConfirmationOut)
 def get_confirmation(confirmation_id: str, db: DbSession, user: CurrentUser) -> ToolConfirmation:
     return agent_use_cases.confirmation(db, user, confirmation_id)
+
+
+@router.get("/confirmations/{confirmation_id}/images", response_model=ConfirmationImagesOut)
+def get_confirmation_images(confirmation_id: str, db: DbSession, user: CurrentUser) -> dict:
+    """卡的结果里记着的截图，读成模型的视觉输入(见 domain/agent/result_images)。
+
+    sidecar 等到卡执行完取一次：做完之后的样子直接交给模型，不必再拍一帧。没有图就是空列表。
+    """
+    return {"images": result_images.images_of(agent_use_cases.confirmation(db, user, confirmation_id).result)}
 
 
 # 路由这一层只做两件事:认身份(CurrentUser)、把领域异常翻译成 HTTP 码。

@@ -30,15 +30,12 @@ from app.api.schemas import (
     JobOut,
     NotificationOut,
 )
-from app.core.db import SessionLocal
 from app.core.i18n import tr
-from app.db.models import Asset
-from app.domain.agent import host, places, receipts, tool_results, use_cases as agent_use_cases
+from app.domain.agent import host, places, receipts, result_images, tool_results, use_cases as agent_use_cases
 from app.domain.job_center import use_cases as job_center_use_cases
 from app.domain.jobs.catalog import FALLBACK_LABEL_KEY, job_kind
 from app.domain.jobs.constants import TERMINAL_STATUSES
 from app.domain.notifications import use_cases as notifications
-from app.media.paths import resolve_key
 
 # 计划、卡片、等待、取答案只在 Mosael 的一段对话里有意义(audience="in_app");外部宿主有自己的这几样。
 
@@ -110,9 +107,9 @@ def get_confirmation(confirmation_id: str) -> dict[str, Any] | list[TextContent 
 
     Use only after a confirmation-required tool returns {confirmation_id,
     status:"pending"}. Status becomes executed/rejected/failed after the user
-    decides in Mosael; result/error explain the outcome. If the result points at
-    a screenshot asset (batch actions), the picture is returned as an image block
-    so you see the post-action state without another round trip. Do NOT call this
+    decides in Mosael; result/error explain the outcome. If the result carries a
+    screenshot (computer_act: the window after the actions), the picture is returned
+    as an image block so you see the new state without another round trip. Do NOT call this
     to find projects, assets, workflows, jobs, or arbitrary IDs.
     """
 
@@ -124,30 +121,10 @@ def get_confirmation(confirmation_id: str) -> dict[str, Any] | list[TextContent 
         "result": result,
         "error": confirmation["error"],
     }
-    asset_id = result.get("screenshot_asset_id") if isinstance(result, dict) else None
-    image = _screenshot_asset_image(asset_id)
-    if image is None:
+    images = result_images.images_of(result)
+    if not images:
         return data
-    return with_images({
-        **data,
-        "images": [{"view": "batch", "mime_type": "image/png", "data": image}],
-    })
-
-
-def _screenshot_asset_image(asset_id: object) -> str | None:
-    """一张已入库截图 → base64;卡片结果里只存 id,不把大图塞进数据库。"""
-    if not isinstance(asset_id, str) or not asset_id:
-        return None
-    import base64
-
-    try:
-        with SessionLocal() as db:
-            asset = db.get(Asset, asset_id)
-            if asset is None or not asset.file_key or asset.kind != "image":
-                return None
-            return base64.b64encode(resolve_key(asset.file_key).read_bytes()).decode("ascii")
-    except OSError:
-        return None
+    return with_images({**data, "images": images})
 
 
 # --- 工作流有、智能体也该有的能力 ---------------------------------------

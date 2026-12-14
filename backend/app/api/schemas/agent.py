@@ -384,6 +384,19 @@ class ConfirmationApproval(ApiModel):
     choices: dict[str, StrictBool] = Field(default_factory=dict)
 
 
+class ConfirmationImage(ApiModel):
+    """卡的结果里记着的一张截图，读成模型的视觉输入(见 domain/agent/result_images)。"""
+
+    view: str
+    mime_type: str
+    #: base64 编码的图片。
+    data: str
+
+
+class ConfirmationImagesOut(ApiModel):
+    images: list[ConfirmationImage]
+
+
 class ConfirmationOut(FailureReadout, OrmModel):
     id: str
     workspace_id: str

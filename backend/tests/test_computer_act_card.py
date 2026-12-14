@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import io
 import uuid
 
@@ -17,7 +18,7 @@ import pytest
 
 from app.core.db import SessionLocal
 from app.core.i18n import render_message
-from app.db.models import ToolConfirmation, User
+from app.db.models import Asset, ToolConfirmation, User
 from app.domain import host_files
 from app.domain.agent import autopilot, computer_use
 from app.domain.agent.confirmable.registry import tool_spec
@@ -237,7 +238,7 @@ def _act(client, **arguments) -> str:
     return response.json()["result"]["confirmation_id"]
 
 
-def test_bypass_runs_it_and_the_result_carries_no_pixels(bridge) -> None:
+def test_bypass_runs_it_and_the_result_keeps_the_picture_as_an_asset(bridge) -> None:
     client = fresh_client()
     _workspace, session = _session_client(client, mode="bypass")
 
@@ -246,8 +247,14 @@ def test_bypass_runs_it_and_the_result_carries_no_pixels(bridge) -> None:
     assert card.status == "executed", card.error
     assert card.decision_mode == "bypass"
     assert card.result["completed"] == 1
-    #: 卡的结果就是模型拿到的那份(sidecar 当 JSON 交回):新帧只留文字,要看画面再 observe。
+    #: 大图不进卡的结果(不进数据库):新帧只留文字，画面存成素材、结果里记 id。
     assert "image" not in card.result["frame"] and card.result["frame"]["frame_id"] == "f-after"
+    #: 交回模型时读出来当视觉输入 —— sidecar 取 /images,和动作之后那一帧是同一张图。
+    images = client.get(f"/api/confirmations/{card.id}/images").json()["images"]
+    assert images == [{"view": "computer", "mime_type": "image/png", "data": _png()}]
+    with SessionLocal() as db:
+        asset = db.get(Asset, card.result["screenshot_asset_id"])
+        assert asset is not None and (asset.workspace_id, asset.source, asset.name) == (card.workspace_id, "captured", "Mosael 截图")
     replay = card.result["replay"]
     assert replay["session_id"] == session and replay["replay_id"] == card.id
     acted = [payload for channel, payload in bridge if channel == "computer:act"]
@@ -362,3 +369,22 @@ def test_approving_with_the_switch_off_is_remembered_on_the_card(bridge) -> None
     card = _card(card_id)
     assert card.status == "executed" and card.payload["keep_app"] is False
     assert card.decision_mode == "manual"
+
+
+def test_mcp_polling_gets_the_after_picture_as_an_image_block(bridge, monkeypatch) -> None:
+    """MCP 客户端那一路(轮询 get_confirmation)和 sidecar 读的是同一份约定:结果里记着截图就带一个图片块。"""
+    from app.agent_tools import conversation
+    from app.agent_tools.registry import ImageContent, TextContent
+
+    client = fresh_client()
+    _session_client(client, mode="bypass")
+    card = _card(_act(client, target="mosael", frame_id="f1", steps=[{"do": "click", "x": 3, "y": 4}]))
+    monkeypatch.setattr(conversation, "use_case", lambda *_a, **_k: {
+        "id": card.id, "status": card.status, "result": card.result, "error": card.error,
+    })
+
+    blocks = conversation.get_confirmation(card.id)
+
+    assert isinstance(blocks, list) and isinstance(blocks[0], TextContent) and isinstance(blocks[1], ImageContent)
+    assert json.loads(blocks[0].text)["image_views"] == ["computer"]
+    assert blocks[1].data == _png()

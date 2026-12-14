@@ -21696,6 +21696,49 @@
         }
       }
     },
+    "/api/confirmations/{confirmation_id}/images": {
+      "get": {
+        "tags": [
+          "confirmations"
+        ],
+        "summary": "Get Confirmation Images",
+        "description": "卡的结果里记着的截图，读成模型的视觉输入(见 domain/agent/result_images)。\n\nsidecar 等到卡执行完取一次：做完之后的样子直接交给模型，不必再拍一帧。没有图就是空列表。",
+        "operationId": "get_confirmation_images_api_confirmations__confirmation_id__images_get",
+        "parameters": [
+          {
+            "name": "confirmation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Confirmation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmationImagesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/confirmations/{confirmation_id}/approve": {
       "post": {
         "tags": [
@@ -39560,6 +39603,46 @@
           "tool"
         ],
         "title": "ConfirmationCreate"
+      },
+      "ConfirmationImage": {
+        "properties": {
+          "view": {
+            "type": "string",
+            "title": "View"
+          },
+          "mime_type": {
+            "type": "string",
+            "title": "Mime Type"
+          },
+          "data": {
+            "type": "string",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "view",
+          "mime_type",
+          "data"
+        ],
+        "title": "ConfirmationImage",
+        "description": "卡的结果里记着的一张截图，读成模型的视觉输入(见 domain/agent/result_images)。"
+      },
+      "ConfirmationImagesOut": {
+        "properties": {
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/ConfirmationImage"
+            },
+            "type": "array",
+            "title": "Images"
+          }
+        },
+        "type": "object",
+        "required": [
+          "images"
+        ],
+        "title": "ConfirmationImagesOut"
       },
       "ConfirmationOut": {
         "properties": {

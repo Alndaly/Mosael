@@ -20,7 +20,7 @@ import pytest
 from app import agent_tools
 from app.agent_tools import computer
 from app.agent_tools.registry import ImageContent, TextContent
-from app.domain.agent import computer_use
+from app.domain.agent import computer_use, result_images
 from tests.util import fresh_client
 
 
@@ -112,7 +112,7 @@ def test_a_failing_asset_import_does_not_hide_the_frame(monkeypatch) -> None:
     workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
     monkeypatch.setattr(computer_use, "_host_call", lambda channel, payload: _frame())
     monkeypatch.setattr(computer, "default_workspace_id", lambda: workspace)
-    monkeypatch.setattr(computer, "import_binary_asset", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("素材库拒收")))
+    monkeypatch.setattr(result_images, "import_binary_asset", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("素材库拒收")))
 
     body = client.post("/api/agent/tools/computer_observe", json={"arguments": {"target": "mosael"}}).json()
 
