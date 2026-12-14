@@ -180,6 +180,50 @@ describe("ref 跨帧稳定", () => {
   });
 });
 
+describe("别的空间里的窗口(全屏应用把它挤过去了)", () => {
+  const ELSEWHERE = { ...NOTES, onscreen: false };
+
+  it("列得出来、标 visible: false;按应用名找时当前空间里的优先", async () => {
+    const desktop = fakeDesktop({ windows: vi.fn(async () => [{ ...ELSEWHERE, id: 8, title: "Other" }, NOTES]) });
+    const { computer } = session({ desktop });
+    const { apps } = await computer.apps();
+    expect(apps[1].windows).toEqual([
+      expect.objectContaining({ window_id: 8, visible: false }),
+      expect.objectContaining({ window_id: 9, visible: true }),
+    ]);
+    expect((await computer.observe({ app: "Notes" })).target).toMatchObject({ window_id: 9 });
+  });
+
+  it("拍得到、有 OCR,但树里没有这个窗口 —— 控件树为空，notes 说清楚怎么做", async () => {
+    const desktop = fakeDesktop({
+      windows: vi.fn(async () => [ELSEWHERE]),
+      accessibilityTree: vi.fn(async () => [{ path: "1", role: "AXWindow", title: "Here", frame: { x: 0, y: 0, width: 300, height: 200 } }]),
+    });
+    const { computer } = session({ desktop });
+    const frame = await computer.observe({ app: "Notes" });
+    expect(frame).toMatchObject({ image: "notes-png", tree: [], ocr: [expect.objectContaining({ text: "Milk" })] });
+    expect(frame.notes.join(" ")).toMatch(/another Space/);
+  });
+});
+
+describe("控件树只取目标窗口自己的那一支", () => {
+  it("同一个应用叠在同一处的别的窗口，它的控件不进这一帧，verify 也不算它", async () => {
+    const desktop = fakeDesktop({
+      accessibilityTree: vi.fn(async () => [
+        ...NOTES_TREE,
+        { path: "1", role: "AXWindow", title: "Other", frame: { x: 120, y: 60, width: 300, height: 200 } },
+        { path: "1.0", role: "AXButton", title: "Delete", frame: { x: 130, y: 70, width: 50, height: 20 } },
+      ]),
+      ocrImage: vi.fn(async () => ({ text: "", lines: [] })),
+    });
+    const { computer } = session({ desktop });
+    const frame = await computer.observe({ app: "Notes" });
+    expect(frame.tree.map((row: { name: string }) => row.name)).toEqual(["Save"]);
+    const result = await computer.act({ app: "Notes" }, frame.frame_id, [{ do: "verify", text: "Delete", absent: true }]);
+    expect(result.completed).toBe(true);
+  });
+});
+
 describe("act:别的应用上，能走 AX 的走 AX,其余接管", () => {
   it("按 ref 单击一个能 AXPress 的控件 → 后台按下，不接管", async () => {
     const desktop = fakeDesktop({ accessibilityTree: vi.fn(async () => [NOTES_TREE[0], { ...NOTES_TREE[1], press: true }]) });

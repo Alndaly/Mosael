@@ -63,7 +63,7 @@
 | `comfy_template` | 直接执行 | Read-only: one template adapted to this machine — model status, the `changes` made (another subfolder |
 | `comfy_templates` | 直接执行 | Read-only: find official ComfyUI templates by `task`, `model` or `query`; prefer one over building |
 | `computer_act` | 确认卡 | Confirmation required: do up to 12 steps on one frame of a window, then observe it again. |
-| `computer_apps` | 直接执行 | Read-only: list the apps that have visible windows on this computer, Mosael first. |
+| `computer_apps` | 直接执行 | Read-only: list the apps that have windows on this computer (every Space), Mosael first. |
 | `computer_observe` | 直接执行 | Read-only: take one frame of a window — a screenshot plus its control tree and OCR text boxes. |
 | `continue_workflow_run` | 确认卡 | Confirmation required: continue a failed, interrupted or cancelled workflow run from where it stopped. |
 | `convert_video_to_gif` | 确认卡 | Confirmation required: convert an EXISTING video asset into a NEW GIF asset. |

@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { DesktopDriverMac } from "./desktopDriverMac.cjs";
+import { DesktopDriverMac, isAppWindow } from "./desktopDriverMac.cjs";
 
 function harness() {
   const calls: Array<[string, string[]]> = [];
@@ -12,7 +12,7 @@ function harness() {
   const runner = vi.fn(async (file: string, args: string[], _timeout?: number, input?: string) => {
     calls.push([file, args]);
     if (file === "screencapture") {
-      fs.writeFileSync(args[2], Buffer.from("fake-png"));
+      fs.writeFileSync(args.at(-1) as string, Buffer.from("fake-png"));
       return { stdout: "", stderr: "" };
     }
     if (file === "sips") {
@@ -84,6 +84,8 @@ describe("DesktopDriverMac(ADR 0081):只给底层能力", () => {
     expect(shot).toMatchObject({ width: 800, height: 600, owner: "Finder", pid: 42, title: "Documents", captureId: expect.any(String) });
     expect(shot.image).toBe(Buffer.from("fake-png").toString("base64"));
     expect(calls.some(([file, args]) => file === "sips" && args[0] === "-z")).toBe(false);
+    //: 不放快门声、不带阴影 —— 带阴影的图比窗口大一圈，坐标换算会偏。
+    expect(calls.find(([file]) => file === "screencapture")?.[1].slice(0, 4)).toEqual(["-x", "-o", "-l", "7"]);
     const capture = await driver.captureFor(shot.captureId);
     expect(capture).toMatchObject({ windowNumber: 7, x: 1, y: 2, imageWidth: 800, scale: 1 });
     expect(driver.capturePoint(capture, 100, 50)).toEqual({ x: 101, y: 52 });
@@ -136,8 +138,11 @@ describe("DesktopDriverMac(ADR 0081):只给底层能力", () => {
     await expect(driver.captureFor(captureId)).rejects.toMatchObject({ code: "desktop_stale_capture" });
     current = { ...FINDER, owner: "Notes" };
     await expect(driver.captureFor(captureId)).rejects.toMatchObject({ code: "desktop_stale_capture" });
+    //: 被全屏应用挤到别的空间:框没变，帧照样作数(按位置的步骤接管时会切过去)。
     current = { ...FINDER, onscreen: false };
-    await expect(driver.captureFor(captureId)).rejects.toMatchObject({ code: "desktop_target_not_visible" });
+    await expect(driver.captureFor(captureId)).resolves.toMatchObject({ windowNumber: 7 });
+    const gone = new DesktopDriverMac({ binaryPath: "/fake/tool", runner: windowsRunner(base, () => []) });
+    await expect(gone.captureFor(captureId)).rejects.toMatchObject({ code: "desktop_stale_capture" });
     await expect(driver.captureFor("nope")).rejects.toMatchObject({ code: "desktop_stale_capture" });
   });
 
@@ -158,6 +163,15 @@ describe("DesktopDriverMac(ADR 0081):只给底层能力", () => {
     await driver.restore(state);
     expect(performInputs).toEqual([state]);
     expect(driver.capabilities()).toEqual({ delivery: ["ax", "takeover"], text: ["ax", "keys", "unicode", "paste"] });
+  });
+
+  it("isAppWindow:当前空间里的普通窗口;别的空间里的要有标题(屏外无标题的多是辅助窗口)", () => {
+    expect(isAppWindow(FINDER)).toBe(true);
+    expect(isAppWindow({ ...FINDER, onscreen: false })).toBe(true);
+    expect(isAppWindow({ ...FINDER, onscreen: false, title: "" })).toBe(false);
+    expect(isAppWindow({ ...FINDER, layer: 20 })).toBe(false);
+    expect(isAppWindow({ ...FINDER, width: 30 })).toBe(false);
+    expect(isAppWindow({ ...FINDER, alpha: 0 })).toBe(false);
   });
 
   it("perform 把请求原样交给 Swift 工具", async () => {

@@ -5,7 +5,8 @@
  * 现在每个界面(Mosael 主窗口 / 一个应用的 pid)有一张登记表:**元素的身份 → ref**。同一个元素在后面的帧里还是
  * 同一个 ref;执行时按身份在当前的控件树里找回它、用它现在的位置 —— 挪了、滚了照样点得中,消失了(或改了名)才失效。
  *
- * 身份 = `AXIdentifier`(应用给控件起的名字,有就用);否则「角色 + 标题 + 同角色同标题里的第几个」。
+ * 身份 = `AXIdentifier`(应用给控件起的名字,有就用)或「角色 + 标题」,再加上**同一个基底里的第几个**。
+ * 标识不一定唯一:备忘录给列表里每一格都用同一个(它更像「复用标识」),不带序号就会一帧里好几个控件同一个 ref。
  * 不用树里的路径:旁边多出一行,路径就全变了。
  */
 
@@ -18,8 +19,7 @@ const MAX_REFS_PER_SURFACE = 2000;
 function identities(elements, nameOf = (element) => element.title) {
   const seen = new Map();
   return elements.map((element) => {
-    if (element.identifier) return `#${element.identifier}`;
-    const base = `${element.role || ""}|${nameOf(element) || ""}`;
+    const base = element.identifier ? `#${element.identifier}` : `${element.role || ""}|${nameOf(element) || ""}`;
     const nth = seen.get(base) ?? 0;
     seen.set(base, nth + 1);
     return `${base}|${nth}`;

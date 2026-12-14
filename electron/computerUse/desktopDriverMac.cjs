@@ -105,6 +105,15 @@ function parse(stdout) {
   return parsed;
 }
 
+/**
+ * 一个应用「真的」窗口：普通层、有大小、不透明;在当前空间(`onscreen`),或者在别的空间 / 最小化但有标题 ——
+ * 屏外又没标题的多是应用藏着的辅助窗口。标题要屏幕录制权限才读得到，没权限时屏外窗口一概不算(反正也拍不了)。
+ */
+function isAppWindow(window) {
+  return window.layer === 0 && window.width >= 40 && window.height >= 40 && (window.alpha ?? 1) > 0
+    && (window.onscreen || Boolean(window.title));
+}
+
 /** 这个驱动能怎么投递一步、能怎么输入文字(ADR 0123 P3)。上层按能力挑,不按应用名特判。 */
 const CAPABILITIES = Object.freeze({
   delivery: Object.freeze(["ax", "takeover"]),
@@ -180,7 +189,9 @@ class DesktopDriverMac {
   async screencapture(args, budget = null, { keepFull = false } = {}) {
     const output = path.join(os.tmpdir(), `mosael-capture-${crypto.randomUUID()}.png`);
     try {
-      await this.runner("screencapture", [...args, output]);
+      //: `-x` 不放快门声(每一帧都要拍，声音会响个不停);`-o` 不带窗口阴影 —— 带阴影的图比窗口大一圈，
+      //: 「图像素 / 屏幕点」按窗口宽算就偏了，点下去差出一个阴影的宽度。
+      await this.runner("screencapture", ["-x", "-o", ...args, output]);
       const original = await this.imageSize(output);
       const full = keepFull ? { image: fs.readFileSync(output).toString("base64"), ...original } : null;
       const target = budget ? fitted(original.width, original.height, budget) : { factor: 1 };
@@ -194,8 +205,8 @@ class DesktopDriverMac {
 
   /** 回放用的一张小图(不登记成可点的帧)。 */
   async captureWindowImage(windowNumber, budget = null) {
-    const window = (await this.windows()).find((one) => one.id === windowNumber && one.onscreen);
-    if (!window) throw bindingError("desktop_target_not_visible", "That desktop window is no longer visible.");
+    const window = (await this.windows()).find((one) => one.id === windowNumber && isAppWindow(one));
+    if (!window) throw bindingError("desktop_target_not_visible", "That desktop window is gone.");
     //: 受保护应用连画面都不给读 —— 这道闸此前只挂在动作上,截图与 AX 可以绕过它。
     allowedOwner(window.owner);
     return this.screencapture(["-l", String(windowNumber)], budget);
@@ -246,9 +257,10 @@ class DesktopDriverMac {
    */
   async captureWindow(windowNumber, { budget = null, ocr = false } = {}) {
     // 先解析窗口并过受保护应用闸，再申请屏幕权限/截屏。受保护应用不该因为一次观察先弹出授权、拍完再拒绝。
-    const window = (await this.windows()).find((one) => one.id === windowNumber);
-    if (!window || !window.onscreen || !(window.width > 0) || !(window.height > 0)) {
-      throw bindingError("desktop_target_not_visible", `Desktop window ${windowNumber} is not visible; nothing was captured.`);
+    //: 别的空间里的窗口也拍得到(全屏应用把它挤过去了),不要求在当前空间。
+    const window = (await this.windows()).find((one) => one.id === windowNumber && isAppWindow(one));
+    if (!window) {
+      throw bindingError("desktop_target_not_visible", `Desktop window ${windowNumber} is gone; nothing was captured.`);
     }
     allowedOwner(window.owner);
     await this.requirePermission("screen");
@@ -287,10 +299,8 @@ class DesktopDriverMac {
 
   /** 读一个应用的 AX 树。元素的 `frame` 是屏幕点(全局坐标);换算成帧像素是上一层的事。 */
   async accessibilityTree(pid) {
-    const visible = (await this.windows()).find((one) => one.pid === pid && one.onscreen);
-    if (!visible) throw bindingError("desktop_target_not_visible", "The target app has no visible window right now.");
     //: AX 树里就是标题、正文和输入值 —— 受保护应用必须先在这里被挡住。
-    allowedOwner(visible.owner);
+    allowedOwner(await this.ownerOf(pid));
     await this.requirePermission("accessibility");
     const binary = await this.binary();
     const result = parse((await this.runner(binary, ["ax", String(pid)])).stdout);
@@ -307,8 +317,8 @@ class DesktopDriverMac {
       throw bindingError("desktop_stale_capture", "That frame expired; observe again.");
     }
     const window = (await this.windows()).find((one) => one.id === capture.windowNumber);
-    if (!window || !window.onscreen) {
-      throw bindingError("desktop_target_not_visible", "The captured window is no longer visible.");
+    if (!window) {
+      throw bindingError("desktop_target_not_visible", "The captured window is gone.");
     }
     if (window.owner !== capture.owner || Math.abs(window.x - capture.x) > 0.5
         || Math.abs(window.y - capture.y) > 0.5 || Math.abs(window.width - capture.width) > 0.5
@@ -332,11 +342,16 @@ class DesktopDriverMac {
     return CAPABILITIES;
   }
 
-  /** 动手之前:目标还有可见窗口、不受保护、有辅助功能权限。按 pid 复查，不信任调用方。 */
+  /** 这个 pid 是哪个应用(按它的窗口认);一个窗口都没有就拒。 */
+  async ownerOf(pid) {
+    const owner = (await this.windows()).find((one) => one.pid === pid && one.layer === 0)?.owner;
+    if (!owner) throw bindingError("desktop_target_not_visible", "The target app has no window right now.");
+    return owner;
+  }
+
+  /** 动手之前:目标还在、不受保护、有辅助功能权限。按 pid 复查，不信任调用方。 */
   async requireActionable(pid) {
-    const owner = (await this.windows()).find((one) => one.pid === pid && one.onscreen)?.owner;
-    if (!owner) throw bindingError("desktop_target_not_visible", "The target app has no visible window right now.");
-    allowedOwner(owner);
+    allowedOwner(await this.ownerOf(pid));
     await this.requirePermission("accessibility");
   }
 
@@ -380,4 +395,4 @@ class DesktopDriverMac {
   }
 }
 
-module.exports = { DesktopDriverMac, PROTECTED_OWNERS, isProtectedOwner, CAPABILITIES };
+module.exports = { DesktopDriverMac, PROTECTED_OWNERS, isProtectedOwner, isAppWindow, CAPABILITIES };

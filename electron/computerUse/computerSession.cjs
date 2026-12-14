@@ -16,12 +16,15 @@
  * AX 动作被应用拒了(`ax_failed`)或接了没反应(`ax_no_effect`)就退到接管，结果里写明;元素没了、控件被禁用这类不退 ——
  * 换一种方式按下去只会按错。
  *
+ * 别的空间里的窗口(全屏应用把它挤过去了)也能拍、能做:截图与 OCR 照常,菜单走 AX;但系统不给它的控件树,
+ * 按位置的步骤要接管 —— 切到它的空间、做完切回来。
+ *
  * 帧只活在本进程内存里(最多 `MAX_FRAMES` 张，过期 `FRAME_TTL_MS`)。控件引用 `e12` 跨帧稳定(见 refRegistry):
  * 同一个控件在后面的帧里还是同一个 ref,执行时按身份在当前的控件树里找回它。
  */
 const crypto = require("node:crypto");
 
-const { isProtectedOwner } = require("./desktopDriverMac.cjs");
+const { isAppWindow, isProtectedOwner } = require("./desktopDriverMac.cjs");
 const { FRAME_BUDGET, REPLAY_BUDGET } = require("./frameBudget.cjs");
 const { RefRegistry, identities } = require("./refRegistry.cjs");
 
@@ -31,6 +34,8 @@ const MAX_STEPS = 12;
 const MAX_WAIT_MS = 15_000;
 const TEXT_POLL_MS = 250;
 const OPEN_WAIT_MS = 5_000;
+const SETTLE_MS = 1_500;
+const SETTLE_POLL_MS = 150;
 
 const MOSAEL_TARGET = "mosael";
 
@@ -83,6 +88,19 @@ function ocrLineFor(frame, text) {
   throw new ComputerUseError("computer_text_ambiguous", `"${text}" matches ${candidates.length} OCR lines: ${listed}. Use x/y or a ref.`);
 }
 
+/**
+ * 控件树里属于某个窗口的那一支:按框(屏幕点)对上那个 AXWindow,交回「元素在不在这一支」的判断。
+ * 对不上(窗口在别的空间、最小化)就是 null。同一个应用叠在同一处的别的窗口不会混进来。
+ */
+function windowBranch(elements, box) {
+  const near = (a, b) => Math.abs(a - b) <= 2;
+  const owner = elements.find((element) => element.role === "AXWindow" && element.frame
+    && near(element.frame.x, box.x) && near(element.frame.y, box.y)
+    && near(element.frame.width, box.width) && near(element.frame.height, box.height));
+  if (!owner) return null;
+  return (element) => element.path === owner.path || element.path.startsWith(`${owner.path}.`);
+}
+
 /** 交给 Swift 核对「还是不是那个元素」的那几项。 */
 function axTarget(element) {
   return { path: element.path, expected: { role: element.role || "", title: element.title || "", identifier: element.identifier || "" } };
@@ -118,16 +136,24 @@ class ComputerSession {
 
   // ------------------------------------------------------------------ apps
 
-  /** 有可见窗口的应用。Mosael 自己排第一，用 `target: "mosael"` 指它。 */
+  /**
+   * 有窗口的应用(所有空间)。Mosael 自己排第一，用 `target: "mosael"` 指它。
+   * 窗口的 `visible: false` = 在别的空间或最小化:照样能拍，只是没有控件树。
+   */
   async apps() {
     const apps = [{ app: "Mosael", target: MOSAEL_TARGET, protected: false, windows: [] }];
     if (!this.desktop) return { apps };
     const byPid = new Map();
     for (const window of await this.desktop.windows()) {
-      if (!window.onscreen || !(window.width > 0) || !(window.height > 0) || window.layer !== 0) continue;
-      if (window.pid === this.ownPid) continue;
+      if (!isAppWindow(window) || window.pid === this.ownPid) continue;
       const entry = byPid.get(window.pid) ?? { app: window.owner, pid: window.pid, protected: false, windows: [] };
-      entry.windows.push({ window_id: window.id, title: window.title ?? "", width: Math.round(window.width), height: Math.round(window.height) });
+      entry.windows.push({
+        window_id: window.id,
+        title: window.title ?? "",
+        width: Math.round(window.width),
+        height: Math.round(window.height),
+        visible: Boolean(window.onscreen),
+      });
       byPid.set(window.pid, entry);
     }
     for (const entry of byPid.values()) {
@@ -140,22 +166,23 @@ class ComputerSession {
   // ------------------------------------------------------------------ target
 
   /**
-   * `"mosael"` | `{app}` | `{window_id}` → 一个可拍的表面。按应用名找时取它最前面的那个窗口
-   * (CGWindowList 本来就是从前到后排的)。
+   * `"mosael"` | `{app}` | `{window_id}` → 一个可拍的表面。按应用名找时取它最前面的那个窗口:
+   * 当前空间里的优先(CGWindowList 本来就是从前到后排的),没有再取别的空间里的。
    */
   async resolveTarget(target) {
     if (target === MOSAEL_TARGET) return { kind: "mosael" };
     const desktop = this.requireDesktop();
-    const windows = (await desktop.windows()).filter((one) => one.onscreen && one.layer === 0 && one.width > 0 && one.height > 0);
+    const listed = (await desktop.windows()).filter(isAppWindow);
+    const windows = [...listed.filter((one) => one.onscreen), ...listed.filter((one) => !one.onscreen)];
     if (target && Number.isInteger(target.window_id)) {
       const window = windows.find((one) => one.id === target.window_id);
-      if (!window) throw new ComputerUseError("computer_target_not_visible", `Window ${target.window_id} is not visible.`);
+      if (!window) throw new ComputerUseError("computer_target_not_visible", `Window ${target.window_id} is gone.`);
       return { kind: "desktop", window };
     }
     if (target && typeof target.app === "string") {
       const window = windows.find((one) => sameText(one.owner, target.app));
       if (!window) {
-        throw new ComputerUseError("computer_app_not_visible", `"${target.app}" has no visible window. Open it first (act step "open") or check computer_apps.`);
+        throw new ComputerUseError("computer_app_not_visible", `"${target.app}" has no window. Open it first (act step "open") or check computer_apps.`);
       }
       return { kind: "desktop", window };
     }
@@ -241,20 +268,28 @@ class ComputerSession {
       if (!granted) {
         frame.notes.push("Accessibility permission is not granted, so there is no control tree; use OCR text or pixels, or ask the user to enable it.");
       } else {
-        frame.tree = this.treeInFrame(await desktop.accessibilityTree(shot.pid), capture, shot.pid);
+        const scoped = this.treeInFrame(await desktop.accessibilityTree(shot.pid), capture, shot.pid);
+        frame.tree = scoped.rows;
+        if (!scoped.found && !window.onscreen) {
+          frame.notes.push("This window is in another Space (or minimized), where macOS gives no control tree: use menu steps, OCR text or pixels. Steps by text or pixels bring it forward for a moment and switch back afterwards.");
+        }
       }
     }
     return frame;
   }
 
   /**
-   * AX 元素(屏幕点)→ 帧像素;只留落在这个窗口里、有大小、有点内容的节点。身份按**整棵树**算(和执行时
-   * 重读树找回它用的是同一份算法),ref 只发给留下来的这些。
+   * AX 元素(屏幕点)→ 帧像素。只留**这个窗口自己**的子树(按框对上截图窗口的那个 AXWindow;同一个应用的别的窗口
+   * 叠在同一处也不会混进来),再只留落在窗口里、有大小、有点内容的节点。身份按**整棵树**算(和执行时重读树找回它
+   * 用的是同一份算法),ref 只发给留下来的这些。`found: false` = 树里没有这个窗口(在别的空间、最小化)。
    */
   treeInFrame(elements, capture, pid) {
+    const inWindow = windowBranch(elements, capture);
+    if (!inWindow) return { rows: [], found: false };
     const keys = identities(elements);
     const kept = [];
     elements.forEach((element, index) => {
+      if (!inWindow(element)) return;
       const box = element.frame;
       if (!box || !(box.width > 0) || !(box.height > 0)) return;
       const x = Math.round((box.x - capture.x) * capture.scale);
@@ -266,9 +301,10 @@ class ComputerSession {
       kept.push({ element, identity: keys[index], x, y, width, height });
     });
     const refs = this.refs.assign(`pid:${pid}`, kept.map((row) => row.identity));
-    return kept.map(({ element, identity, x, y, width, height }, index) => ({
+    const rows = kept.map(({ element, identity, x, y, width, height }, index) => ({
       ref: refs[index],
-      role: String(element.role || "").replace(/^AX/, ""),
+      //: 有子角色就报子角色(`SearchField`、`CloseButton` 比 `TextField`、`Button` 说得清);身份仍按主角色算。
+      role: String(element.subrole || element.role || "").replace(/^AX/, ""),
       name: element.title || "",
       ...(element.value ? { value: element.value } : {}),
       ...(element.settable ? { settable: true } : {}),
@@ -276,6 +312,7 @@ class ComputerSession {
       element,
       identity,
     }));
+    return { rows, found: true };
   }
 
   remember(frame) {
@@ -344,7 +381,10 @@ class ComputerSession {
         }
       }
     } finally {
-      if (run.takeover) restored = await this.release(run.takeover);
+      if (run.takeover) {
+        restored = await this.release(run.takeover);
+        if (surface.kind === "desktop") await this.settle(surface.window.id);
+      }
     }
     const after = replay ? await this.replayShot(surface) : null;
     return {
@@ -366,7 +406,7 @@ class ComputerSession {
     }
   }
 
-  /** 在后台启动目标应用(不抢前台),等它出现一个窗口(最多 `OPEN_WAIT_MS`),再拍第一帧。 */
+  /** 在后台启动目标应用(不抢前台),等它出现一个窗口(最多 `OPEN_WAIT_MS`;可能开在别的空间),再拍第一帧。 */
   async openAndObserve(target, pathOrUrl = "") {
     if (target === MOSAEL_TARGET) {
       throw new ComputerUseError("computer_open_mosael", "Mosael is already open; open applies to other apps.");
@@ -383,8 +423,12 @@ class ComputerSession {
     }
     const started = Date.now();
     while (Date.now() - started < OPEN_WAIT_MS) {
-      const visible = (await desktop.windows()).some((one) => one.onscreen && one.layer === 0 && sameText(one.owner, app));
-      if (visible) break;
+      const opened = (await desktop.windows()).find((one) => isAppWindow(one) && sameText(one.owner, app));
+      if (opened) {
+        //: 刚启动的应用窗口还在动画里，拍出来的帧下一步就会被判「窗口挪过」。
+        await this.settle(opened.id);
+        break;
+      }
       await sleep(TEXT_POLL_MS);
     }
     return { steps: [step], completed: true, takeover: false, frame: await this.observeAfter({ app }) };
@@ -544,10 +588,28 @@ class ComputerSession {
     if (!run.takeover) run.takeover = await this.requireDesktop().frontState();
   }
 
-  /** 还回去。做不到不算这一次 act 失败，原因写进结果。 */
+  /**
+   * 等一个窗口停稳(连续两次读到的位置一样,最多 `SETTLE_MS`)。还原时切回原来的空间有一段滑动动画，
+   * 动画里的窗口拍不出图 —— 动作之后那一帧要等它停下来再拍。
+   */
+  async settle(windowId) {
+    const started = Date.now();
+    let last = "";
+    while (Date.now() - started < SETTLE_MS) {
+      const window = (await this.requireDesktop().windows()).find((one) => one.id === windowId);
+      const now = window ? `${window.x},${window.y},${window.width},${window.height},${window.onscreen}` : "gone";
+      if (now === last) return;
+      last = now;
+      await sleep(SETTLE_POLL_MS);
+    }
+  }
+
+  /** 还回去。做不到不算这一次 act 失败，原因写进结果的 restore_error。 */
   async release(state) {
     try {
-      return await this.requireDesktop().restore(state);
+      const restored = await this.requireDesktop().restore(state);
+      if (restored?.activated === false) return { error: "Could not bring the previous app back to the front." };
+      return restored;
     } catch (error) {
       return { error: String(error?.message || error) };
     }
@@ -605,10 +667,8 @@ class ComputerSession {
         const result = await desktop.axAct(pid, { action: "set_value", ...axTarget(element), value: step.value });
         return { via: "ax", value: result.value };
       }
-      case "menu": {
-        const result = await desktop.axAct(pid, { action: "menu", path: step.path });
-        return { via: "ax", menu: result.menu };
-      }
+      case "menu":
+        return this.menuOnDesktop(pid, step, run);
       case "press":
         return pointer({ action: "key", point: await center(), key: step.key, modifiers: step.modifiers ?? [], holdMs: step.hold_ms ?? 0, clickTarget: false });
       case "scroll": {
@@ -624,6 +684,24 @@ class ComputerSession {
         });
       default:
         throw new ComputerUseError("computer_step_unknown", `Unknown step: ${step.do}`);
+    }
+  }
+
+  /**
+   * 选菜单：先在后台按;菜单项灰着(`ax_disabled`)而应用不在前台时，多半只是因为它没有主窗口 ——
+   * 菜单命令作用于应用的主窗口。这时接管：把应用切到前台再按同一项(做完照常还回去);切过去还灰着就照实报。
+   */
+  async menuOnDesktop(pid, step, run) {
+    const desktop = this.requireDesktop();
+    try {
+      return { via: "ax", menu: (await desktop.axAct(pid, { action: "menu", path: step.path })).menu };
+    } catch (error) {
+      if (error?.code !== "ax_disabled") throw error;
+      //: 已经在前台还灰着 —— 真的不可用，照实报。
+      if ((await desktop.frontState()).pid === pid) throw error;
+      await this.takeover(run);
+      const result = await desktop.axAct(pid, { action: "menu", path: step.path, activate: true });
+      return { via: "takeover", menu: result.menu, ax_fallback: "the menu item is disabled while the app is in the background" };
     }
   }
 
@@ -654,12 +732,14 @@ class ComputerSession {
 
   // ---- 等与验(读，不动手)
 
-  /** 这段文字现在在不在:Mosael 读 DOM;别的应用先读控件树，没有就重拍一张做 OCR。 */
+  /** 这段文字现在在不在(只看这个窗口):Mosael 读 DOM;别的应用先读这个窗口的控件树，没有就重拍一张做 OCR。 */
   async textVisible(surface, text) {
     if (surface.kind === "mosael") return (await this.ownWindow.verifyText(text, false)).ok;
     const desktop = this.requireDesktop();
     const tree = await desktop.accessibilityTree(surface.window.pid).catch(() => []);
-    const inTree = tree.some((element) => [element.title, element.value].some((part) => typeof part === "string" && part.includes(text)));
+    const inWindow = windowBranch(tree, surface.window) ?? (() => false);
+    const inTree = tree.some((element) => inWindow(element)
+      && [element.title, element.value].some((part) => typeof part === "string" && part.includes(text)));
     if (inTree) return true;
     const shot = await desktop.captureWindow(surface.window.id, { budget: FRAME_BUDGET, ocr: true });
     return (shot.ocr?.lines ?? []).some((line) => line.text.includes(text));

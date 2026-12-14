@@ -33,7 +33,9 @@ describe("ref 登记表", () => {
       { role: "AXButton", title: "OK" },
       { role: "AXButton", title: "OK" },
       { role: "AXButton", title: "Cancel", identifier: "cancel" },
-    ])).toEqual(["AXButton|OK|0", "AXButton|OK|1", "#cancel"]);
+    ])).toEqual(["AXButton|OK|0", "AXButton|OK|1", "#cancel|0"]);
+    //: 标识不唯一(备忘录列表里每一格同一个)时，靠序号分开 —— 一帧里不会有两个控件同一个 ref。
+    expect(identities([{ identifier: "cell" }, { identifier: "cell" }])).toEqual(["#cell|0", "#cell|1"]);
     expect(identities([{ role: "button", name: "生成" }], (one) => (one as { name: string }).name)).toEqual(["button|生成|0"]);
   });
 

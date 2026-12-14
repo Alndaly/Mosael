@@ -41,9 +41,11 @@ TARGET_HELP = 'Which window: "mosael" (this app), {"app": "<name from computer_a
 
 @tool(effect="reads", audience="in_app")
 def computer_apps() -> dict[str, Any]:
-    """Read-only: list the apps that have visible windows on this computer, Mosael first.
+    """Read-only: list the apps that have windows on this computer (every Space), Mosael first.
 
-    Each row has `app`, `windows` (window_id, title, size) and `protected`. Protected apps (password
+    Each row has `app`, `windows` (window_id, title, size, visible) and `protected`. `visible: false`
+    means the window is in another Space or minimized: it can still be observed (screenshot, OCR) and
+    driven by menu, text or pixels, but it has no control tree there. Protected apps (password
     managers, System Settings, terminals) can be neither observed nor operated. Use an `app` name or a
     `window_id` as the target of computer_observe / computer_act. An app that is not open is opened with
     computer_act and the single step {"do": "open"}.

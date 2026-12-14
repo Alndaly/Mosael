@@ -22,8 +22,10 @@ struct WindowJSON {
     }
 }
 
+/// 所有空间里的窗口(不只是当前空间):全屏的应用把别的窗口挤到另一个空间时，它们照样看得见、拍得到。
+/// `onscreen` 说它在不在当前空间(最小化的也是 false)。
 func listWindows() -> [[String: Any]] {
-    let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+    let options: CGWindowListOption = [.optionAll, .excludeDesktopElements]
     guard let raw = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
         return []
     }
@@ -105,13 +107,22 @@ func children(_ element: AXUIElement) -> [AXUIElement] {
 func accessibilityTree(_ pid: Int32) -> [String: Any] {
     let application = AXUIElementCreateApplication(pid)
     var elements: [[String: Any]] = []
-    func walk(_ element: AXUIElement, path: [Int], depth: Int) {
-        if depth > 10 || elements.count >= 400 { return }
+    //: 广度优先、最多 400 个:先收浅层的结构(工具栏、搜索框、正文区),深处的列表细节排在后面 ——
+    //: 深度优先会先把侧边栏和长列表走到底，备忘录的正文和搜索框就被上限挤掉了。
+    var queue: [(element: AXUIElement, path: [Int])] = [(application, [0])]
+    var next = 0
+    while next < queue.count && elements.count < 400 {
+        let (element, path) = queue[next]
+        next += 1
+        //: 菜单栏不进树:一个应用的菜单动辄几百项;选菜单走 `menu` 步骤。跳过它不影响路径 —— 路径按全部子元素编号。
+        if stringAttribute(element, kAXRoleAttribute) == (kAXMenuBarRole as String) { continue }
         var node: [String: Any] = [
             "path": path.map(String.init).joined(separator: "."),
             "role": stringAttribute(element, kAXRoleAttribute),
             "title": stringAttribute(element, kAXTitleAttribute),
         ]
+        let subrole = stringAttribute(element, kAXSubroleAttribute)
+        if !subrole.isEmpty { node["subrole"] = subrole }
         let value = stringAttribute(element, kAXValueAttribute)
         if !value.isEmpty { node["value"] = String(value.prefix(500)) }
         let identifier = stringAttribute(element, kAXIdentifierAttribute)
@@ -123,9 +134,9 @@ func accessibilityTree(_ pid: Int32) -> [String: Any] {
         if isSettable(element, kAXSelectedTextAttribute) { node["insertable"] = true }
         if boolAttribute(element, kAXFocusedAttribute) == true { node["focused"] = true }
         elements.append(node)
-        let list = children(element)
-        for (childIndex, child) in list.prefix(80).enumerated() {
-            walk(child, path: path + [childIndex], depth: depth + 1)
+        if path.count > 12 { continue }
+        for (childIndex, child) in children(element).prefix(80).enumerated() {
+            queue.append((child, path + [childIndex]))
         }
     }
     var rootChildren: CFTypeRef?
@@ -133,7 +144,6 @@ func accessibilityTree(_ pid: Int32) -> [String: Any] {
     if result != .success {
         return ["error": ["code": result.rawValue, "message": "AXUIElementCopyAttributeValue failed: \(result)"]]
     }
-    walk(application, path: [0], depth: 0)
     return ["elements": elements]
 }
 
@@ -237,10 +247,24 @@ func axAct(_ request: [String: Any]) throws -> [String: Any] {
     guard let pid = (request["pid"] as? NSNumber)?.int32Value, let action = request["action"] as? String else {
         throw ToolError(code: "ax_bad_request", message: "ax-act needs pid and action")
     }
+    //: `activate`:先把应用切到前台再做(接管)。菜单项在应用不在前台时常是灰的 —— 它们作用于应用的主窗口。
+    if (request["activate"] as? Bool) == true {
+        do { try activate(pid) } catch {
+            throw ToolError(code: "activate_failed", message: "Could not bring the app forward: \(error.localizedDescription)")
+        }
+    }
     if action == "menu" {
         let path = request["path"] as? [String] ?? []
         guard !path.isEmpty else { throw ToolError(code: "ax_bad_request", message: "menu needs a path") }
-        return ["ok": true, "via": "ax", "menu": try pickMenu(pid: pid, path: path)]
+        //: 刚切到前台时，应用要处理完激活事件才刷新菜单项的可用状态:灰着就转着 run loop 再试，最多 1 秒。
+        let tries = (request["activate"] as? Bool) == true ? 20 : 1
+        for attempt in 1...tries {
+            do {
+                return ["ok": true, "via": "ax", "menu": try pickMenu(pid: pid, path: path)]
+            } catch let error as ToolError where error.code == "ax_disabled" && attempt < tries {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+        }
     }
     let target = try element(pid: pid, path: request["path"] as? String ?? "", expected: request["expected"] as? [String: Any] ?? [:])
     switch action {
@@ -276,10 +300,38 @@ func restoreState(_ request: [String: Any]) -> [String: Any] {
         CGAssociateMouseAndMouseCursorPosition(1)
     }
     var activated = false
-    if let pid = (request["pid"] as? NSNumber)?.int32Value, pid > 0, let app = NSRunningApplication(processIdentifier: pid) {
-        activated = app.activate()
+    if let pid = (request["pid"] as? NSNumber)?.int32Value, pid > 0 {
+        activated = bringToFront(pid)
     }
     return ["ok": true, "activated": activated]
+}
+
+/// 把一个应用切到前台，并等到它**真的**在前台。以实际结果为准，不信任返回值。
+/// macOS 14 起激活是协商式的：不在前台的进程调 `NSRunningApplication.activate`、设 `AXFrontmost`,
+/// 常被系统忽略(还照样回 true)。所以先试这两条快路，不行再走 LaunchServices(`openApplication`)——
+/// 对已在运行的应用就是「激活」,和用户在程序坞里点它是同一条路，系统会照办。
+func bringToFront(_ pid: Int32) -> Bool {
+    func isFront() -> Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier == pid }
+    //: 等的时候要转 run loop:`frontmostApplication` 靠通知更新，命令行里干睡(Thread.sleep)它永远是旧值。
+    func waitFront(_ seconds: Double) -> Bool {
+        for _ in 0..<Int(seconds / 0.05) {
+            if isFront() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        return isFront()
+    }
+    if isFront() { return true }
+    guard let app = NSRunningApplication(processIdentifier: pid) else { return false }
+    AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    app.activate(options: [.activateAllWindows])
+    if waitFront(0.5) { return true }
+    guard let bundle = app.bundleURL else { return false }
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.activates = true
+    let opened = DispatchSemaphore(value: 0)
+    NSWorkspace.shared.openApplication(at: bundle, configuration: configuration) { _, _ in opened.signal() }
+    _ = opened.wait(timeout: .now() + 3)
+    return waitFront(2)
 }
 
 /// OCR 一张截图。每行带它在**这张图**里的像素框(左上为原点),所以和截图绑定的点击坐标是同一个坐标系
@@ -574,13 +626,26 @@ func pasteText(_ text: String) {
 /// 接管:激活目标。已经在前台就不再激活(一次 act 里接管过一次,后面的步骤不再抖一下)。
 func activate(_ pid: Int32) throws {
     if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { return }
-    guard let app = NSRunningApplication(processIdentifier: pid) else {
+    guard NSRunningApplication(processIdentifier: pid) != nil else {
         throw NSError(domain: "MosaelWindowTools", code: 404, userInfo: [NSLocalizedDescriptionKey: "app not found: \(pid)"])
     }
-    if !app.activate(options: [.activateAllWindows]) {
-        throw NSError(domain: "MosaelWindowTools", code: 503, userInfo: [NSLocalizedDescriptionKey: "could not focus app: \(pid)"])
+    guard bringToFront(pid) else {
+        throw NSError(domain: "MosaelWindowTools", code: 503, userInfo: [NSLocalizedDescriptionKey: "could not bring app \(pid) to the front"])
+    }
+    //: 目标窗口在另一个空间时，切空间有一段动画:等到它有窗口到了当前空间再动手(最多 2 秒)。
+    for _ in 0..<40 {
+        if hasOnscreenWindow(pid) { break }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
     }
     Thread.sleep(forTimeInterval: 0.15)
+}
+
+func hasOnscreenWindow(_ pid: Int32) -> Bool {
+    let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+    guard let raw = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return false }
+    return raw.contains { item in
+        (item[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid && (item[kCGWindowLayer as String] as? NSNumber)?.intValue == 0
+    }
 }
 
 /// 真输入前确认这个点所在的最上层窗口就是目标 App。菜单栏(y ≤ 40)单独放行。
