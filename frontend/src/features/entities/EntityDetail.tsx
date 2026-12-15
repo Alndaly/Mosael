@@ -425,7 +425,7 @@ function VariantsTab({
 /** 「设定」页签里的一组:标题一行,字段在宽的时候两列排(`wide` 的一组单列,比如授权声明那几张说明卡)。 */
 function PanelGroup({ title, wide = false, children }: { title: string; wide?: boolean; children: React.ReactNode }) {
   return (
-    <section className="grid min-w-0 gap-4 border-t border-divider pt-6" aria-label={title} data-panel-group="">
+    <section className="grid min-w-0 gap-4 border-t border-divider pt-6 first:border-t-0 first:pt-0" aria-label={title} data-panel-group="">
       <h3 className="m-0 text-ui-md font-semibold">{title}</h3>
       {/* 两列排;落单的最后一格占满那一行 —— 同一行不留半截空。 */}
       <div className={cn("grid min-w-0 gap-5", !wide && "md:grid-cols-2 md:[&>:last-child:nth-child(odd)]:col-span-2")}>
