@@ -1,5 +1,17 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v3.0.1": {
+    zh: [
+      "**资产设定页签只留一条分割线。** 「设定」页签下首个设定组不再重复画页签栏已有的边框；角色等多组设定仍保留组间分隔。",
+      "**卡片外框包住整张卡。** 资产详情的设定卡与变体、剪辑首页「最近编辑」的大卡、素材选择弹窗，统一用和素材库、画板同一套卡片外框，名字留在框里。",
+      "**ComfyUI 工作流的控件值和新版页面一致。** 读写的同一份按名字保存的控件值，节点包升级后在中间加过控件的工作流不再错位；下拉里存着选项之外的数字时按节点默认值复位。",
+    ],
+    en: [
+      "**A cleaner asset settings tab.** The Settings tab no longer draws a second divider on top of the tab bar; multi-group entities still keep their group separators.",
+      "**Card frames wrap the whole card.** Setting cards and variants in asset details, the Recent edits cards on the editing home and the media picker now share the same card frame as the media library and boards, with the name inside.",
+      "**ComfyUI workflow values match the new page.** The by-name widget values are read and written from one source, so workflows that gained a widget after a node-pack upgrade no longer shift; numeric values outside the choices reset to the node default.",
+    ],
+  },
   "v3.0.0": {
     zh: [
       "**智能体能操作这台电脑。** Computer Use 收成 apps / observe / act 三个工具：能在后台做的走辅助功能、不抢前台；标着「Mosael」的指针先滑到落点再动手，输入像真人一样逐字出现，做完的画面直接附在结果里。",
