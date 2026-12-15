@@ -10,8 +10,8 @@ import { entityKindIcon } from "@/features/entities/entityMeta";
 /**
  * 一张封面卡:封面、名字、参考图和变体的张数、标签。没有封面时是种类的图标。
  *
- * `tile`:和参考图卡片同一种样子(正方形、同样的圆角和边框、下面一行小字)—— 详情页里变体和参考图挨着看,
- * 一个是竖长大卡、一个是方格的话,读起来是两种东西。资产库列表页用默认的大卡。
+ * `tile`:封面裁成正方形的小卡 —— 详情页里变体和参考图挨着看,都是方的才读得出是一类东西。
+ * 外框、信息区和默认的大卡是同一套(`GRID_CARD`),只有封面的比例和名字的字号不同。
  */
 export function EntityCard({
   entity,
@@ -39,18 +39,17 @@ export function EntityCard({
       onClick={onOpen}
       className={cn(
         "w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        tile ? "group grid gap-2 rounded-lg border-0 bg-transparent p-0" : GRID_CARD,
-        !tile && selected && "border-primary shadow-[0_0_0_1px_var(--primary)]",
+        GRID_CARD,
+        "p-0",
+        selected && "border-primary shadow-[0_0_0_1px_var(--primary)]",
       )}
       data-entity-card-style={tile ? "tile" : "card"}
     >
       <div
         className={cn(
-          tile
-            ? "relative grid place-items-center overflow-hidden rounded-lg border border-border bg-panel-inset text-muted-foreground transition-colors group-hover:border-border-strong"
-            : GRID_CARD_MEDIA,
+          GRID_CARD_MEDIA,
+          "grid place-items-center text-muted-foreground",
           tile ? "aspect-square" : "aspect-[4/5]",
-          tile && selected && "border-primary shadow-[0_0_0_1px_var(--primary)] group-hover:border-primary",
         )}
       >
         {entity.cover_asset_id && !broken ? (
@@ -58,7 +57,7 @@ export function EntityCard({
             src={assetThumbnailUrl(entity.cover_asset_id)}
             alt=""
             loading="lazy"
-            className="absolute inset-0 h-full w-full object-cover"
+            className="absolute inset-0 h-full w-full object-cover object-top"
             onError={() => setBroken(true)}
           />
         ) : (
@@ -74,20 +73,12 @@ export function EntityCard({
           </span>
         )}
       </div>
-      {tile ? (
-        //: 和参考图卡片下面那一行同一种字号:名字、再是张数。
-        <Truncate className="px-0.5 text-ui-xs text-muted-foreground" text={[entity.name, ...meta].join(" · ")}>
-          <strong className="font-medium text-foreground">{entity.name}</strong>
-          {` · ${meta.join(" · ")}`}
+      <div className={GRID_CARD_BODY}>
+        <Truncate as="strong" className={cn("font-semibold", tile ? "text-ui-sm" : "text-ui-md")}>
+          {entity.name}
         </Truncate>
-      ) : (
-        <div className={GRID_CARD_BODY}>
-          <Truncate as="strong" className="text-ui-md font-semibold">
-            {entity.name}
-          </Truncate>
-          <Truncate className="text-ui-xs text-muted-foreground">{meta.join(" · ")}</Truncate>
-        </div>
-      )}
+        <Truncate className="text-ui-xs text-muted-foreground">{meta.join(" · ")}</Truncate>
+      </div>
     </button>
   );
 }

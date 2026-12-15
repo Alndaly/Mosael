@@ -12,6 +12,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { segmentedItemClass, segmentedListClass } from "@/components/ui/segmented";
 import { Truncate } from "@/components/ui/truncate";
+import { GRID_CARD, GRID_CARD_BODY, GRID_CARD_MEDIA } from "@/components/ui/grid-card";
 import { assetKindKey, documentFacts, kindIsVisual } from "@/lib/assetKinds";
 import { assetOriginKey } from "@/lib/assetOrigin";
 import { formatTimecode, parseServerTime, relativeTime } from "@/lib/time";
@@ -50,14 +51,12 @@ export type GridAsset = Pick<
   "id" | "kind" | "name" | "original_filename" | "source" | "derived" | "ai_generated" | "created_at"
 > & { media_info: Record<string, unknown> };
 
-/** 一格至少这么宽(含格子自己的内边距),一行能放几格就放几格。 */
-const TILE_MIN_PX = 172;
-/** 格子之间的缝(gap-x-1 / 每行的 pb-1)。格子自己还有 8px 内边距,缩略图之间看着是 20px。 */
-const GRID_GAP_PX = 4;
-/** 格子的内边距(p-2):悬停、高亮的底色比缩略图大一圈。 */
-const TILE_PAD_PX = 8;
-/** 缩略图下面那三行字连同上面的缝大约多高;画出来之后按量到的算,这只是还没画时的估计。 */
-const TILE_TEXT_PX = 66;
+/** 一张卡至少这么宽,一行能放几张就放几张。 */
+const TILE_MIN_PX = 160;
+/** 卡片之间的缝(gap-x-3 / 每行的 pb-3)。 */
+const GRID_GAP_PX = 12;
+/** 缩略图下面的信息区(三行字加内边距)大约多高;画出来之后按量到的算,这只是还没画时的估计。 */
+const TILE_TEXT_PX = 84;
 /** 已经画到倒数第几行时去要下一页:人滚到底之前,下一页已经到了。 */
 const PREFETCH_ROWS = 3;
 
@@ -147,7 +146,7 @@ export function AssetGridPicker<T extends GridAsset>({
   }, [items, columns]);
   const rowKeys = React.useMemo(() => rows.map((row) => `${columns}:${row[0].id}`), [rows, columns]);
   const tileWidth = gridWidth > 0 ? (gridWidth - GRID_GAP_PX * (columns - 1)) / columns : TILE_MIN_PX;
-  const estimate = Math.round(((tileWidth - TILE_PAD_PX * 2) * 3) / 4 + TILE_PAD_PX * 2 + TILE_TEXT_PX + GRID_GAP_PX);
+  const estimate = Math.round((tileWidth * 3) / 4 + TILE_TEXT_PX + GRID_GAP_PX);
   const virtual = useVirtualRows({ keys: rowKeys, scrollRef: scrollerRef, listRef: gridRef, estimate });
 
   //: 画到倒数几行就要下一页。弹窗很高、第一页填不满时,一打开就画到了最后一行,接着要 —— 不用等人滚。
@@ -256,14 +255,14 @@ export function AssetGridPicker<T extends GridAsset>({
         </>
       }
     >
-      {/* 格子自己有 8px 内边距:滚动区左右留 16,缩略图和头里的搜索框左边对齐。 */}
+      {/* 左右和弹窗的头同一道边:卡片的外框和头里的搜索框左边对齐。 */}
       <div
         ref={setScroller}
         data-asset-grid-scroll=""
         data-scrolled={scrolled}
         onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
         className={cn(
-          "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain border-t px-4 pt-1 transition-colors [scrollbar-gutter:stable]",
+          "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain border-t px-6 pt-1 transition-colors [scrollbar-gutter:stable]",
           scrolled ? "border-divider" : "border-transparent",
           footer ? "pb-2" : "pb-5",
         )}
@@ -292,7 +291,7 @@ export function AssetGridPicker<T extends GridAsset>({
                   key={key}
                   ref={virtual.measure(key)}
                   role="none"
-                  className="grid gap-x-1 pb-1"
+                  className="grid gap-x-3 pb-3"
                   style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
                 >
                   {row.map((item, column) => {
@@ -395,19 +394,17 @@ function AssetTile({
         onFocus={onHighlight}
         onMouseMove={onHighlight}
         className={cn(
-          "grid w-full min-w-0 cursor-pointer content-start gap-2 rounded-lg border-0 bg-transparent p-2 text-left transition-colors",
+          //: 和素材库同一张卡:外框包住整张卡,缩略图通栏铺满,文字在框里。一行里高矮不齐时撑到一样高。
+          GRID_CARD,
+          "h-full w-full cursor-pointer content-start p-0 text-left",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          //: 悬停不另画一层:鼠标挪到哪一格,高亮就挪到哪一格(onMouseMove),和键盘走到的是同一种底色,不会同时亮两格。
-          active && "bg-secondary",
+          //: 悬停不另画一层:鼠标挪到哪一格,高亮就挪到哪一格(onMouseMove),和键盘走到的是同一种样子,不会同时亮两格。
+          active && "border-border-strong bg-secondary hover:bg-secondary",
+          isSelected && "border-primary shadow-[0_0_0_1px_var(--primary)] hover:border-primary",
           taken && "cursor-default",
         )}
       >
-        <span
-          className={cn(
-            "relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-md border bg-panel-inset text-muted-foreground transition-[border-color,box-shadow]",
-            isSelected ? "border-primary ring-2 ring-primary" : "border-border",
-          )}
-        >
+        <span className={cn(GRID_CARD_MEDIA, "grid aspect-[4/3] place-items-center text-muted-foreground")}>
           <TileFace asset={asset} dim={Boolean(taken)} />
           {asset.kind === "video" && info.duration ? (
             <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-sm bg-[rgba(10,12,15,0.75)] px-[5px] py-px font-mono text-ui-2xs tabular-nums text-[#e8eaed]">
@@ -427,7 +424,7 @@ function AssetTile({
             </span>
           )}
         </span>
-        <span className="grid min-w-0 gap-0.5 px-0.5">
+        <span className={GRID_CARD_BODY}>
           <Truncate className="text-ui-sm font-medium text-foreground">{name}</Truncate>
           <span id={factsId} className="grid min-w-0 gap-0.5 text-ui-xs text-muted-foreground">
             <Truncate className="tabular-nums">{facts}</Truncate>
@@ -436,7 +433,7 @@ function AssetTile({
         </span>
       </button>
       {/* 按钮不能套按钮:「看大图」和这一格并排放,压在缩略图左上角。 */}
-      {kindIsVisual(asset.kind) && <ViewFullSizeButton name={name} onOpen={onPreview} className="left-3.5 top-3.5" />}
+      {kindIsVisual(asset.kind) && <ViewFullSizeButton name={name} onOpen={onPreview} className="left-2 top-2" />}
     </div>
   );
 }
@@ -510,14 +507,14 @@ function GridSkeleton() {
     <div
       role="status"
       aria-busy="true"
-      className="grid gap-x-1 gap-y-1"
+      className="grid gap-3"
       style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${TILE_MIN_PX}px, 1fr))` }}
     >
       <span className="sr-only">{t("pageLoading")}</span>
       {Array.from({ length: 10 }, (_, index) => (
-        <div key={index} aria-hidden="true" className="grid gap-2 p-2">
-          <Skeleton className="aspect-[4/3] w-full rounded-md" />
-          <div className="grid gap-1.5 px-0.5">
+        <div key={index} aria-hidden="true" className={GRID_CARD}>
+          <Skeleton className={cn(GRID_CARD_MEDIA, "aspect-[4/3] rounded-none")} />
+          <div className={GRID_CARD_BODY}>
             <Skeleton className="h-4 w-3/4" />
             <Skeleton className="h-3 w-1/2" />
             <Skeleton className="h-3 w-2/5" />

@@ -41,6 +41,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { EmptyState, PageLoadError } from "@/components/layout/EmptyState";
 import { LoadingState } from "@/components/layout/LoadingState";
 import { cn } from "@/lib/utils";
+import { GRID_CARD } from "@/components/ui/grid-card";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { SearchInput } from "@/components/ui/search-input";
 import { usePersistentTab } from "@/lib/usePersistentTab";
@@ -381,18 +382,20 @@ function ProjectPresentation({ project, featured = false, className, onOpen, onR
         onClick={activate}
         className={cn(
           "group min-h-0 min-w-0 cursor-pointer",
-          featured ? "flex flex-col gap-3" : "-mx-3 flex items-center gap-4 rounded-lg px-3 py-4 transition-colors hover:bg-panel focus-within:bg-panel",
+          featured ? cn(GRID_CARD, "flex flex-col") : "-mx-3 flex items-center gap-4 rounded-lg px-3 py-4 transition-colors hover:bg-panel focus-within:bg-panel",
           //: 列表行选中:整行一层淡淡的主色底,不给每行各套一圈边框 —— 连着选几行时,一圈圈边框摞在一起很乱。
           marked && !featured && "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] hover:bg-[color-mix(in_srgb,var(--primary)_11%,transparent)]",
+          //: 大卡和别处的卡片同一套外框(整张卡一圈);选中时描的也是这一圈,不在封面上另画。
+          marked && featured && "border-primary shadow-[0_0_0_1px_var(--primary)] hover:border-primary",
           className,
         )}
       >
-        <button type="button" aria-label={`${selecting ? t("mediaSelectMode") : t("homeOpenEditor")}: ${project.name}`} aria-pressed={selecting ? selected : undefined} className={cn("relative flex cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-divider bg-panel-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", featured ? "aspect-video min-h-32 w-full flex-1 lg:aspect-auto" : "h-20 w-32 shrink-0 max-[640px]:w-20", featured && "transition-shadow", marked && featured && "ring-2 ring-primary")}>
+        <button type="button" aria-label={`${selecting ? t("mediaSelectMode") : t("homeOpenEditor")}: ${project.name}`} aria-pressed={selecting ? selected : undefined} className={cn("relative flex cursor-pointer items-center justify-center overflow-hidden bg-panel-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", featured ? "aspect-video min-h-32 w-full flex-1 focus-visible:ring-inset lg:aspect-auto" : "h-20 w-32 shrink-0 rounded-lg border border-divider max-[640px]:w-20")}>
           {cover && !failed ? <img src={assetThumbnailUrl(cover)} alt="" loading="lazy" onError={() => setFailed(true)} className="size-full object-cover transition-transform duration-240 motion-safe:group-hover:scale-[1.025]" /> : <span className="flex flex-col items-center gap-3 text-muted-foreground"><Clapperboard size={featured ? 32 : 24} strokeWidth={1.3} />{featured && <span className="text-ui-xs">{t("homeNoCover")}</span>}</span>}
           {(project.timeline_duration ?? 0) > 0 && <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 font-mono text-xs text-white">{formatTimecode(project.timeline_duration!)}</span>}
           {selecting && <SelectionCheck selected={selected} />}
         </button>
-        <div className={cn("flex min-w-0 items-start gap-2", !featured && "flex-1 items-center")}>
+        <div className={cn("flex min-w-0 gap-2", featured ? "items-start p-3" : "flex-1 items-center")}>
           <div className="min-w-0 flex-1">
             <button type="button" className={cn("block max-w-full cursor-pointer rounded text-left font-semibold hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", featured ? "text-lg" : "text-ui-md")}><Truncate>{project.name}</Truncate></button>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-ui-xs text-muted-foreground">

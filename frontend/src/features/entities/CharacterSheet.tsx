@@ -47,6 +47,7 @@ import { useI18n } from "@/app/preferences";
 import { Button } from "@/components/ui/button";
 import { DraftInput } from "@/components/ui/draft-text";
 import { FallbackImage } from "@/components/ui/fallback-image";
+import { GRID_CARD, GRID_CARD_MEDIA } from "@/components/ui/grid-card";
 import { IconButton } from "@/components/ui/icon-button";
 import { MenuContent, MenuItem } from "@/components/ui/menu";
 import { Popover, PopoverClose, PopoverTrigger } from "@/components/ui/popover";
@@ -439,7 +440,7 @@ function SheetSection({
 
 /**
  * 一格空位:多角度里缺的那个角度(写着「斜侧」),或每组末尾的「添加」。虚线框 = 这里还空着;
- * 里面两颗:上传、从素材库挑 —— 加进来的就落在这一格的角度上。
+ * 里面两颗:上传、从素材库挑 —— 加进来的就落在这一格的角度上。框和有图的卡同样大小、同样圆角(方图 + 名字那一行)。
  */
 function AddTile({
   title,
@@ -458,13 +459,16 @@ function AddTile({
   const t = useI18n();
   return (
     <div
-      className="grid min-w-0 content-start gap-1"
+      className="relative min-w-0 rounded-xl border border-dashed border-border text-muted-foreground transition-colors hover:border-border-strong"
       role="group"
       aria-label={title}
       data-sheet-slot={slot ?? undefined}
       data-sheet-add={slot ? undefined : ""}
     >
-      <div className="grid aspect-square content-center justify-items-center gap-2 rounded-lg border border-dashed border-border px-3 text-center text-muted-foreground transition-colors hover:border-border-strong">
+      {/* 撑出和有图的卡一样的大小;内容在整个框里居中,不是只在图那一块里居中。 */}
+      <div aria-hidden="true" className="aspect-square" />
+      <div aria-hidden="true" className={CAPTION_ROW} />
+      <div className="absolute inset-0 grid content-center justify-items-center gap-2 px-3 text-center">
         <ImagePlus size={20} strokeWidth={1.4} />
         <span className="text-ui-xs font-medium text-foreground">{title}</span>
         <span className="flex flex-wrap justify-center gap-1">
@@ -482,12 +486,14 @@ function AddTile({
           </Hint>
         </span>
       </div>
-      {/* 和有图的格子一样留出名字那一行的高度,一排格子底边对齐。 */}
-      <span aria-hidden="true" className="h-7" />
     </div>
   );
 }
 
+/**
+ * 一张参考图:和素材库、资产库同一套卡片(`GRID_CARD`)—— 外框包住整张卡,图在上面通栏铺满,名字在框里。
+ * 封面、拖动、悬停都落在整张卡上,图自己不再画第二圈框。
+ */
 function SheetTile({
   reference,
   named,
@@ -541,7 +547,12 @@ function SheetTile({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       data-reference={reference.asset_id}
-      className={cn("group m-0 grid min-w-0 content-start gap-1", isDragging && "z-20 opacity-70")}
+      className={cn(
+        GRID_CARD,
+        "m-0 content-start",
+        isCover && "border-primary shadow-[0_0_0_1px_var(--primary)] hover:border-primary",
+        isDragging && "z-20 opacity-70",
+      )}
     >
       <div
         {...attributes}
@@ -553,9 +564,10 @@ function SheetTile({
           if (sortable) listeners?.onKeyDown?.(event);
           if (event.key === "Enter" && !isImeKeystroke(event) && event.target === event.currentTarget) onPreview();
         }}
+        //: 键盘焦点画在图里面一圈:外框裁切(overflow-hidden),画在外面会被剪掉。
         className={cn(
-          "relative grid aspect-square cursor-zoom-in place-items-center overflow-hidden rounded-lg border bg-panel-inset text-muted-foreground transition-colors",
-          isCover ? "border-primary shadow-[0_0_0_1px_var(--primary)]" : "border-border group-hover:border-border-strong",
+          GRID_CARD_MEDIA,
+          "grid aspect-square cursor-zoom-in place-items-center text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         )}
         aria-label={`${reference.asset_name} · ${roleLabel}`}
       >
@@ -564,7 +576,8 @@ function SheetTile({
             src={assetThumbnailUrl(reference.asset_id)}
             alt=""
             loading="lazy"
-            className="absolute inset-0 h-full w-full object-cover"
+            //: 从顶上裁:全身图、半身图居中裁成方的会把头裁掉。
+            className="absolute inset-0 h-full w-full object-cover object-top"
           />
         ) : (
           <Film size={24} strokeWidth={1.4} />
@@ -646,7 +659,7 @@ function SheetTile({
       </div>
       {named ? (
         //: 在组里叫什么(「微笑」「冬装」):看起来是一行字,点进去就能改,离开时存。同名的几张是一套。
-        <figcaption className="min-w-0">
+        <figcaption className={CAPTION_ROW}>
           <DraftInput
             aria-label={`${t("entityRefLabel")}: ${reference.asset_name}`}
             placeholder={t("entityRefLabelPlaceholder")}
@@ -659,13 +672,16 @@ function SheetTile({
           />
         </figcaption>
       ) : (
-        <Truncate as="figcaption" className="flex h-7 items-center px-2 text-ui-xs text-muted-foreground">
-          {reference.asset_name}
-        </Truncate>
+        <figcaption className={CAPTION_ROW}>
+          <Truncate className="block px-2 text-ui-xs leading-7 text-muted-foreground">{reference.asset_name}</Truncate>
+        </figcaption>
       )}
     </figure>
   );
 }
+
+//: 卡片底下名字那一行(空位也留同样高):外边距 4 加上字段自己的 8,字的左边和别处卡片的信息区对齐在 12。
+const CAPTION_ROW = "h-9 min-w-0 p-1";
 
 //: 图下面的名字:平时是一行字(没有框),悬停、聚焦才显出框 —— 和详情顶上名字、描述那几格同一种「点进去能改」。
 const CAPTION_FIELD =

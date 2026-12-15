@@ -91,6 +91,20 @@ const tiles = () => screen.getAllByRole("option");
 const describedText = (tile: HTMLElement) => document.getElementById(tile.getAttribute("aria-describedby") ?? "")?.textContent ?? "";
 
 describe("一格一份", () => {
+  it("外框包住整张卡,缩略图自己不再画框;选中时描的是整张卡", () => {
+    mount({
+      items: [asset("a"), asset("b")],
+      selection: { multiple: true, isSelected: (one) => one.id === "a" },
+    });
+    const [picked, plain] = tiles();
+    for (const tile of [picked, plain]) {
+      expect(tile.classList).toContain("border");
+      expect((tile.firstElementChild as HTMLElement).className).not.toMatch(/(^| )(border|rounded|ring)/);
+    }
+    expect(picked.classList).toContain("border-primary");
+    expect(plain.classList).not.toContain("border-primary");
+  });
+
   it("同名的几份分得开:格子下面写着种类、尺寸、来源和多久以前", () => {
     mount({
       mixedKinds: true,

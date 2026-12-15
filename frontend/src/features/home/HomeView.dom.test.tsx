@@ -214,3 +214,10 @@ it("只读成员:新建项目、⋯ 里的重命名和删除、批量删除都�
   render(provider(<HomeView workspace={viewer} projects={[]} load={loaded} onOpenProject={vi.fn()} onCreateProject={vi.fn()} />));
   expect(screen.getByRole("button", { name: "createProject" })).toBeDisabled();
 });
+
+it("wraps the whole featured card in one frame, the cover draws none of its own", () => {
+  const view = render(provider(<HomeView workspace={workspace} projects={projects} load={loaded} onOpenProject={vi.fn()} onCreateProject={vi.fn()} />));
+  const card = view.container.querySelector('[data-project-id="newer"]') as HTMLElement;
+  expect(card.classList).toContain("border");
+  expect(within(card).getByRole("button", { name: "homeOpenEditor: Newer film" }).className).not.toMatch(/(^| )(border|rounded)/);
+});

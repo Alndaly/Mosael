@@ -470,6 +470,16 @@ describe("设定卡", () => {
     expect(wall.querySelector('[data-reference="a-side"] [data-reference-role="side"]')?.textContent).toBe("侧面");
   });
 
+  it("外框包住整张卡:名字在框里,图自己不再画第二圈框;封面描的也是这一圈", async () => {
+    const wall = await openDetail();
+    const front = wall.querySelector('[data-reference="a-front"]') as HTMLElement;
+    const face = front.querySelector("img")?.parentElement as HTMLElement;
+    expect(front.classList).toContain("border");
+    expect(front.classList).toContain("border-primary");
+    expect(front.querySelector("figcaption")).not.toBeNull();
+    expect(face.className).not.toMatch(/(^| )(border|rounded)/);
+  });
+
   it("点图上的角度就能换,图下面不再另摆一个下拉", async () => {
     api.updateEntityReference.mockResolvedValue(entity());
     const wall = await openDetail();
