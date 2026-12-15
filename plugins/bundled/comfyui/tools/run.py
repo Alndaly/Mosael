@@ -896,10 +896,10 @@ def _generate(request: dict[str, Any], comfy: Comfy, locale: str, emit: Emit) ->
 
 
 def resets_note(api: dict[str, Any], locale: str) -> str:
-    """这张图里哪几格下拉存的是**节点包上一版的值**、已经按节点定义缺省复位(`#节点 类型 · 输入名`)。
+    """这张图里哪几格下拉存的是**不在选项里的值**(多半是节点包上一版留下的)、已经按节点定义缺省复位(`#节点 类型 · 输入名`)。
 
-    新版下拉(`["COMBO", {...}]`)在 ComfyUI 自己的页面上也是这么办的(真机实测,见 convert._restore_stale_combo)——
-    但「跑出来的参数和文件里存的不是同一个」这件事得看得见:这句话会作为这次生成的说明落进记录里。
+    为什么复位、哪些下拉才复位见 convert._restore_stale_combo。
+    「跑出来的参数和文件里存的不是同一个」这件事得看得见:这句话会作为这次生成的说明落进记录里。
     痕迹由转换那一步写进节点的 `_meta`(见 convert.RESET_COMBOS)。
     """
     fields: list[str] = []
@@ -911,8 +911,8 @@ def resets_note(api: dict[str, Any], locale: str) -> str:
         return ""
     return say(
         locale,
-        f"这张工作流里有 {len(fields)} 格下拉存的还是上一版节点包的值,已按节点默认值复位:{_named(fields, '、')}。",
-        f"{len(fields)} dropdown value(s) in this workflow came from an older node pack and were reset to the "
+        f"这张工作流里有 {len(fields)} 格下拉存的值不在选项里(多半是上一版节点包留下的),已按节点默认值复位:{_named(fields, '、')}。",
+        f"{len(fields)} dropdown value(s) in this workflow are not among the options (usually left by an older node pack) and were reset to the "
         f"node default: {_named(fields, ', ')}.",
     )
 

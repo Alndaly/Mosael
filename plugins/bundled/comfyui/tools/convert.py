@@ -547,33 +547,40 @@ class _Converter:
         return any(options.get(flag) for flag in _UPLOAD_BUTTON_OPTIONS) or bool(options.get(_AUDIO_UPLOAD))
 
     @staticmethod
-    def _v2_combo_options(definition: Any) -> list[str] | None:
+    def _v2_combo_options(definition: Any) -> list[Any] | None:
         """**新版下拉**的选项(`["COMBO", {"options": [...]}]`)。老式的(`[["a.safetensors", ...]]`)返回 None ——
-        两者在 ComfyUI 前端里行为不同,不能一样对待(见 _restore_stale_combo)。"""
+        两者不能一样对待(见 _restore_stale_combo)。"""
         if not isinstance(definition, list) or len(definition) < 2 or definition[0] != "COMBO":
             return None
         if not isinstance(definition[1], dict):
             return None
         options = definition[1].get("options")
-        return [str(one) for one in options] if isinstance(options, list) else None
+        return options if isinstance(options, list) else None
 
     def _restore_stale_combo(self, definition: Any, value: Any) -> tuple[Any, bool]:
-        """**新版下拉**里存的值已经不在选项里了:按节点定义里的缺省值复位 —— 和 ComfyUI 自己的页面一样。
+        """**新版下拉**里存的值已经不在选项里了:按节点定义里的缺省值复位。
 
-        实测(2026-10-11,真机 8120):这种下拉在页面上渲染后会把不认识的值换回定义里的默认值(工作流文件里
-        存着上一版节点包的占位符,工作台照样跑得通就是这个原因);而**老式列表下拉**(模型文件那种)前端
-        原样提交、后端回 `Value not in list` —— 那种我们自己会在提交前说清缺什么(见 run.preflight),
-        不能在这里悄悄换一个模型。
+        这种值原样交出去,ComfyUI 必回 `Value not in list`、整张图一步都不跑。它多半是节点包换代留下的:
+        上一版的占位符(真机 2026-10-11),或者**连类型都不对**的值 —— 「MOSS + Krea2 动漫串联」里 `TextGenerateV2`
+        的 `mtp` 存着数字 `0`,选项却是 `"auto"` / `"off"` / `"2"` …(真机 2026-12-15)。所以字符串、数字、布尔一视同仁。
+
+        只差类型的(存着 `2`、选项是 `"2"`)说的就是那一项,换成选项自己的写法,不算复位。
+        多选下拉的值是一张表,不归这里管。**老式列表下拉**(模型文件那种)也不动:换一个模型就是另一件事了,
+        缺哪个文件由 run.preflight 在提交前说清。
+
+        页面自己的做法随前端版本变过:2026-10-11 的真机会在渲染后换回缺省值,1.59.6 则原样提交、照样报错。
+        我们不跟着它摇摆 —— 复位过哪几格记进 `_meta`(RESET_COMBOS),由 run.resets_note 说给用户。
 
         返回 (值, 是否复位过)。
         """
         options = self._v2_combo_options(definition)
-        if options is None or not isinstance(value, str) or value in options:
+        if not options or not isinstance(value, (str, int, float)) or value in options:
             return value, False
+        same_text = next((one for one in options if str(one) == str(value)), None)
+        if same_text is not None:
+            return same_text, False
         default = self._options(definition).get("default")
-        if isinstance(default, str) and default in options:
-            return default, True
-        return (options[0] if options else value), True
+        return (default if default in options else options[0]), True
 
     def _extra_slots(self, name: str, definition: Any) -> int:
         """「生成后怎样」那一格:显式写了就照它,INT 的 seed / noise_seed 没写也有(老规矩)。"""

@@ -231,7 +231,7 @@ def test_新版的动态下拉_API里是值的也排回widget(plugin, comfy) -> 
     assert back["2"]["inputs"] == api["2"]["inputs"]
 
 
-def test_新版下拉存着上一版节点包的值_按定义缺省复位_和页面一样(plugin, comfy) -> None:
+def test_新版下拉存着上一版节点包的值_按定义缺省复位(plugin, comfy) -> None:
     """真机(2026-10-11,常用/krea2-text-2-image):「easy prompt」的 prefix 存着节点包上一版的占位符
     `Select the prefix to add to the text`,而这台 ComfyUI 的选项已经变成 `Select the prefix add to the text`。
 
@@ -251,6 +251,58 @@ def test_新版下拉存着上一版节点包的值_按定义缺省复位_和页
     node = convert.to_api(ui, comfy.state.object_info)["30"]
     assert node["inputs"]["prefix"] == "Select the prefix add to the text", "按定义缺省复位"
     assert node["_meta"][convert.RESET_COMBOS] == ["prefix"], "复位过哪几格留个痕迹"
+
+
+def _text_generate_v2(comfy, mtp: object) -> dict:
+    """「MOSS + Krea2 动漫串联」里 #53 的真形状:动态下拉带七个子输入,`mtp` 排在最后一格。"""
+    comfy.state.object_info["TextGenerateV2"] = {"input": {
+        "required": {
+            "prompt": ["STRING", {"default": "", "multiline": True}],
+            "max_length": ["INT", {"default": 512, "min": 1, "max": 32768}],
+            "sampling_mode": ["COMFY_DYNAMICCOMBO_V3", {"options": [
+                {"key": "on", "inputs": {"required": {
+                    "temperature": ["FLOAT", {"default": 0.7}], "top_k": ["INT", {"default": 64}],
+                    "top_p": ["FLOAT", {"default": 0.95}], "min_p": ["FLOAT", {"default": 0.05}],
+                    "repetition_penalty": ["FLOAT", {"default": 1.05}], "presence_penalty": ["FLOAT", {"default": 0.0}],
+                    "seed": ["INT", {"default": 0}]}}},
+                {"key": "off", "inputs": {"required": {}}}]}]},
+        "optional": {
+            "thinking": ["BOOLEAN", {"default": False}],
+            "use_default_template": ["BOOLEAN", {"default": True}],
+            "mtp": ["COMBO", {"default": "auto", "multiselect": False, "options": ["auto", "off", "2", "3", "4", "5"]}]}},
+        "output": ["STRING"], "output_node": True}
+    names = ["prompt", "max_length", "sampling_mode", *(f"sampling_mode.{one}" for one in (
+        "temperature", "top_k", "top_p", "min_p", "repetition_penalty", "presence_penalty", "seed")),
+        "thinking", "use_default_template", "mtp"]
+    return {"nodes": [{"id": 53, "type": "TextGenerateV2", "pos": [150, -750], "size": [400, 516], "flags": {}, "order": 14,
+                       "mode": 0, "outputs": [], "inputs": [{"name": name, "type": "*", "widget": {"name": name}} for name in names],
+                       "widgets_values": ["", 4096, "on", 0.6, 64, 0.95, 0.05, 1, 0, 7, False, True, mtp]}], "links": []}
+
+
+def test_新版下拉存着数字_不在选项里一样按缺省复位(plugin, comfy) -> None:
+    """真机(2026-12-15,5090 上的「MOSS + Krea2 动漫串联」):文件里 `mtp` 存的是数字 `0`,ComfyUI 拒掉整张图
+    (`Value not in list: mtp: 0`)。复位此前只认字符串,数字漏了过去。"""
+    _module, _Comfy, convert = plugin
+    node = convert.to_api(_text_generate_v2(comfy, 0), comfy.state.object_info)["53"]
+    assert node["inputs"]["mtp"] == "auto"
+    assert node["_meta"][convert.RESET_COMBOS] == ["mtp"], "复位过哪几格要说得出来"
+    assert (node["inputs"]["sampling_mode.temperature"], node["inputs"]["sampling_mode.seed"],
+            node["inputs"]["use_default_template"]) == (0.6, 7, True), "别的格子不动、也没错位"
+
+
+def test_新版下拉只差类型的值_换成选项自己的写法_不算复位(plugin, comfy) -> None:
+    _module, _Comfy, convert = plugin
+    node = convert.to_api(_text_generate_v2(comfy, 2), comfy.state.object_info)["53"]
+    assert node["inputs"]["mtp"] == "2", "存着 2 说的就是「2」这一项,不该换成 auto"
+    assert convert.RESET_COMBOS not in (node.get("_meta") or {})
+
+
+def test_多选下拉的值是一张表_不当成旧值复位(plugin, comfy) -> None:
+    _module, _Comfy, convert = plugin
+    ui = _text_generate_v2(comfy, ["2", "3"])
+    comfy.state.object_info["TextGenerateV2"]["input"]["optional"]["mtp"][1]["multiselect"] = True
+    node = convert.to_api(ui, comfy.state.object_info)["53"]
+    assert convert.RESET_COMBOS not in (node.get("_meta") or {})
 
 
 def test_老式列表下拉存着没有的文件_照样原样交出去_由提交前检查说话(plugin, comfy) -> None:
