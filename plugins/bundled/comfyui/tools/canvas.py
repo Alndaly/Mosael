@@ -20,7 +20,7 @@ import node_catalog
 import stored_widgets
 from comfy_http import Comfy
 from lines import ComfyError, say
-from subgraphs import MAX_DEPTH, definitions, instance_paths, locate_ref, nodes_of
+from subgraphs import MAX_DEPTH, definitions, instance_paths, locate_ref, nodes_of, promoted_names
 from workflow_library import VIRTUAL_NODES, live_graph
 
 #: 摘要里最多列多少个节点(各层加起来)。见过的最大的工作流两百来个。
@@ -110,11 +110,8 @@ def _outputs_named(node: dict[str, Any], slot: int) -> str:
 
 
 def _promoted(node: dict[str, Any], definition: dict[str, Any]) -> dict[str, Any]:
-    """子图节点上提升出来的控件的值:按子图定义里是 widget 的那几格排(和 convert._from_subgraph_input 同一套认法)。"""
-    declared = [one for one in definition.get("inputs") or [] if isinstance(one, dict)]
-    entries = {one.get("name"): one for one in node.get("inputs") or [] if isinstance(one, dict) and one.get("name")}
-    names = [one.get("name") for one in declared if entries.get(one.get("name")) is None or "widget" in entries[one.get("name")]]
-    values = {str(name): stored_widgets.read(node, str(name), index)[1] for index, name in enumerate(names)}
+    """子图节点上提升出来的控件的值。"""
+    values = {name: stored_widgets.read(node, name, index)[1] for index, name in enumerate(promoted_names(node, definition))}
     return {name: _text(value, MAX_TEXT) for name, value in values.items() if value is not None}
 
 

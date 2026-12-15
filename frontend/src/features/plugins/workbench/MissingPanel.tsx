@@ -23,17 +23,16 @@ import { invalidatePluginDependents } from "@/features/plugins/pluginCaches";
 import { ModelDownload } from "@/features/plugins/workbench/ModelDownload";
 import {
   missingByPack,
-  nodesOfType,
-  nodesUsingModel,
   packPage,
-  type CanvasSpot,
 } from "@/features/plugins/workbench/workbenchLogic";
 import { InlineConfirm, PANEL_ROOT, PanelEmpty, PanelLoading, PanelNote, useJobWatch, useOnJobDone } from "@/features/plugins/workbench/workbenchParts";
 import { WorkbenchCallError, exportCanvas, workbenchCall, type WorkbenchTarget } from "@/features/plugins/workbench/workbenchSession";
 import { cn } from "@/lib/utils";
 
-type Missing = Pick<WorkflowImport, "missing_nodes" | "missing_models"> & { workflow: Record<string, unknown> };
+type Missing = Pick<WorkflowImport, "missing_nodes" | "missing_models">;
 type MissingNode = NonNullable<WorkflowImport["missing_nodes"]>[number];
+/** 画布上的一处(插件按它判「缺」的同一套规则给的,这里不再自己扫图)。 */
+type CanvasSpot = NonNullable<MissingNode["spots"]>[number];
 
 /** 图改了之后等多久再重新检查(最后一下改动之后):连着拖、连着改值时不一下一问。 */
 export const RECHECK_DELAY_MS = 800;
@@ -72,7 +71,7 @@ export function MissingPanel({
     mutationFn: async (): Promise<Missing> => {
       const exported = await exportCanvas();
       const found = await inspectWorkflowImport(target.instanceId, { text: JSON.stringify(exported.workflow) });
-      return { missing_nodes: found.missing_nodes, missing_models: found.missing_models, workflow: exported.workflow };
+      return { missing_nodes: found.missing_nodes, missing_models: found.missing_models };
     },
   });
   const mutate = check.mutate;
@@ -132,7 +131,6 @@ export function MissingPanel({
   const nodes = missing?.missing_nodes ?? [];
   const models = missing?.missing_models ?? [];
   const groups = missingByPack(nodes);
-  const workflow = missing?.workflow;
   const describe = (error: unknown) =>
     error instanceof WorkbenchCallError ? t("workbenchCallFailed").replace("{why}", error.message) : errorText(error);
   //: 一次都没查成(连不上 ComfyUI、桥不在):整块居中说清楚,「检查」只在这里一颗。
@@ -192,7 +190,7 @@ export function MissingPanel({
                 )}
                 <ul aria-label={t("workbenchMissingTypes")} className="m-0 grid list-none gap-1 p-0">
                   {group.nodes.map((node) => (
-                    <NodeTypeRow key={node.type} node={node} spots={workflow ? nodesOfType(workflow, node.type) : []}
+                    <NodeTypeRow key={node.type} node={node} spots={node.spots ?? []}
                                  canLocate={canLocate} />
                   ))}
                 </ul>
@@ -231,7 +229,7 @@ export function MissingPanel({
             {models.map((model) => (
               <ModelRow key={`${model.folder}/${model.name}`} target={target} folder={model.folder} name={model.name}
                         url={model.url ?? ""} hash={model.hash ?? ""} hashType={model.hash_type ?? ""}
-                        spots={workflow ? nodesUsingModel(workflow, model.name) : []} canLocate={canLocate}
+                        spots={model.spots ?? []} canLocate={canLocate}
                         canRefresh={capabilities?.refreshCombos !== false} onDone={run} />
             ))}
           </ul>
@@ -255,9 +253,9 @@ function useLocate(spots: readonly CanvasSpot[]) {
     const spot = spots[next];
     setAt(next);
     setNote("");
-    const result = await workbenchCall({ op: "locate", node: spot.node, subgraph: spot.subgraph });
+    const result = await workbenchCall({ op: "locate", node: spot.node, subgraph: spot.subgraph ?? null });
     if (result.ok) return;
-    setNote(result.error === "inSubgraph" ? t("workbenchLocateInSubgraph").replace("{name}", spot.subgraphName)
+    setNote(result.error === "inSubgraph" ? t("workbenchLocateInSubgraph").replace("{name}", spot.subgraph_name ?? "")
       : result.error === "noNode" ? t("workbenchLocateGone")
       : t("workbenchCallFailed").replace("{why}", "message" in result && result.message ? result.message : result.error));
   };

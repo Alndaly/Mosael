@@ -298,7 +298,25 @@ def _missing_nodes(value: Any) -> list[dict[str, Any]]:
         ][:10]
         out.append({"type": reply_fields.text(one.get("type"), 200), "count": int(reply_fields.number(one.get("count")) or 1),
                     #: 缺的是核心节点(图上写着 comfy-core):这台 ComfyUI 太老,不是装节点包。
-                    "core": one.get("core") is True, "packs": packs})
+                    "core": one.get("core") is True, "packs": packs, "spots": _spots(one.get("spots"))})
+    return out[:_MAX_LIST]
+
+
+def _spots(value: Any) -> list[dict[str, Any]]:
+    """画布上的哪几处(插件 subgraphs.placed_nodes 给的);根图上的 `subgraph` 是 None。"""
+    return [{**one, "subgraph": one["subgraph"] or None}
+            for one in _items(value, {"node": 40, "subgraph": 200, "subgraph_name": 200}) if one["node"]]
+
+
+def _missing_models(value: Any) -> list[dict[str, Any]]:
+    """`hash` / `hash_type`:工作流自己声明的哈希(schema 允许、很少写)。界面拿它交给「找下载地址」,对上的候选才算
+    `confirmed`(见 model_library.search_sources)。没写目录的声明也留着(folder 空串,界面据此说「不知道放哪个目录」):
+    不能因为不知道目录就把一条声明丢了。"""
+    out: list[dict[str, Any]] = []
+    for one in value if isinstance(value, list) else []:
+        for item in _items([one], {"folder": 200, "name": 1000, "url": 4000, "hash": 200, "hash_type": 40}):
+            if item["name"]:
+                out.append({**item, "spots": _spots(one.get("spots"))})
     return out[:_MAX_LIST]
 
 
@@ -332,14 +350,7 @@ def _workflow(raw: Any) -> dict[str, Any] | None:
             if item["folder"] and item["name"]
         ][:_MAX_LIST],
         "missing_nodes": _missing_nodes(raw.get("missing_nodes")),
-        "missing_models": [
-            #: `hash` / `hash_type`:工作流自己声明的哈希(schema 允许、很少写)。界面拿它交给「找下载地址」,
-            #: 对上的候选才算 `confirmed`(见 model_library.search_sources)。
-            one for one in _items(raw.get("missing_models"),
-                                  {"folder": 200, "name": 1000, "url": 4000, "hash": 200, "hash_type": 40})
-            #: 没写目录的声明也留着(folder 空串,界面据此说「不知道放哪个目录」):不能因为不知道目录就把一条声明丢了。
-            if one["name"]
-        ],
+        "missing_models": _missing_models(raw.get("missing_models")),
         "app": _app_summary(raw.get("app")),
     }
 

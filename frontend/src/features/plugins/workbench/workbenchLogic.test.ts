@@ -11,8 +11,6 @@ import {
   missingByPack,
   modelSlots,
   nodeLabels,
-  nodesOfType,
-  nodesUsingModel,
   onlyResult,
   outputGroups,
   packPage,
@@ -182,21 +180,6 @@ describe("工作台面板背后的纯函数", () => {
     expect(others.map((one) => [one.key, one.runs.map((r) => r.jobId)])).toEqual([
       ["workflows/b.json", ["j4", "j1"]], ["workflows/Unsaved Workflow (2).json", ["j2"]],
     ]);
-  });
-
-  it("定位:根图和子图里的节点都找得到;按类型找缺的节点,按 widget 里填的文件找缺的模型(路径写法不同也认)", () => {
-    const workflow = {
-      nodes: [{ id: 4, type: "CheckpointLoaderSimple", widgets_values: ["wan\\i2v.safetensors"] }, { id: 7, type: "CR Prompt Text" },
-              { id: 9, type: "VHS_LoadVideo", widgets_values: { video: "i2v.safetensors", force_rate: 0 } }, "bad"],
-      definitions: { subgraphs: [{ id: "sg-1", name: "细节", nodes: [{ id: 5, type: "CR Prompt Text" },
-                                                                    { id: 6, type: "UNETLoader", widgets_values: ["wan/i2v.safetensors"] }] }] },
-    };
-    expect(nodesOfType(workflow, "CR Prompt Text")).toEqual([
-      { node: "7", subgraph: null, subgraphName: "" }, { node: "5", subgraph: "sg-1", subgraphName: "细节" },
-    ]);
-    expect(nodesUsingModel(workflow, "wan/i2v.safetensors").map((one) => one.node)).toEqual(["4", "9", "6"]);
-    expect(nodesUsingModel(workflow, "other.safetensors")).toEqual([]);
-    expect(nodesOfType(null, "x")).toEqual([]);
   });
 
   it("缺的节点按节点包分组:同一个包的几种一起装,认不出包的各自一组、排在后面;包的主页", () => {

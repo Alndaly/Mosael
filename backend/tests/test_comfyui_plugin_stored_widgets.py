@@ -157,3 +157,25 @@ def test_存着的值只经_stored_widgets_读(tools) -> None:
     reads = re.compile(r"""(\.get\(\s*["']widgets_values|=\s*\w+\[["']widgets_values["']\]|in \w+\[["']widgets_values["']\])""")
     found = [one.name for one in sorted(TOOLS.glob("*.py")) if one.name != "stored_widgets.py" and reads.search(one.read_text(encoding="utf-8"))]
     assert not found, f"这些文件绕过了 stored_widgets:{found}"
+
+
+def test_新建节点的值只有一套排法(tools) -> None:
+    """智能体加节点和导入 API 格式的图,排的是同一份:只差「生成后怎样」缺省写什么。"""
+    layout = [("seed", OBJECT_INFO["KSampler"]["input"]["required"]["seed"], 1), ("audioUI", None, 0), ("upload", None, 0),
+              ("steps", ["INT", {"default": 20}], 0)]
+    assert tools.convert.fresh_widget_values(layout, control="randomize") == [0, "randomize", "", "image", 20]
+    assert tools.convert.fresh_widget_values(layout, control="fixed", given={"seed": 9}, controls={"seed": "increment"}) \
+        == [9, "increment", "", "image", 20]
+
+
+def test_提升出来的控件_转换_摘要_改图认的是同一批(tools) -> None:
+    """标着 widget 的和节点上没列的都算,插口不算;三处都问 subgraphs.promoted_names。"""
+    definition = {"id": "sg-1", "name": "组", "inputs": [{"name": "image", "type": "IMAGE"}, {"name": "steps", "type": "INT"},
+                                                        {"name": "cfg", "type": "FLOAT"}], "outputs": [], "nodes": [], "links": []}
+    node = _node("sg-1", [12, 2.0], inputs=[{"name": "image", "type": "IMAGE", "link": None},
+                                            {"name": "cfg", "type": "FLOAT", "widget": {"name": "cfg"}, "link": None}])
+    graph = {"nodes": [node], "links": [], "definitions": {"subgraphs": [definition]}}
+    assert tools.canvas._promoted(node, definition) == {"steps": 12, "cfg": 2.0}
+    planner = tools.canvas_edit._Planner(graph, OBJECT_INFO)
+    assert planner.promoted_names(node) == ["steps", "cfg"]
+    assert {name for name, (_kind, widget) in planner.inputs_of(node).items() if widget} == {"steps", "cfg"}

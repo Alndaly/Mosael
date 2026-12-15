@@ -77,4 +77,19 @@ def locate_ref(graph: dict[str, Any], ref: str) -> tuple[dict[str, Any] | None, 
     return None, None
 
 
-__all__ = ["MAX_DEPTH", "definitions", "instance_paths", "locate_ref", "nodes_of"]
+def promoted_names(node: dict[str, Any], definition: dict[str, Any]) -> list[str]:
+    """子图节点 `node` 上提升出来的控件,按它们存值的先后:子图定义的输入里**是 widget 的那几格** —— 子图节点上标着 widget
+    的,或者节点上没列的(前端存的时候去掉的只会是没连线的 widget)。"""
+    entries = {one["name"]: one for one in node.get("inputs") or [] if isinstance(one, dict) and one.get("name")}
+    names = [one["name"] for one in definition.get("inputs") or [] if isinstance(one, dict) and one.get("name")]
+    return [str(name) for name in names if name not in entries or "widget" in entries[name]]
+
+
+def placed_nodes(graph: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """图里的每个节点和它在画布上的位置:根图上的 `subgraph` 是 None,子图里的是那份定义的 id 和名字(桥的「定位」吃这个)。"""
+    layers = [(None, "", graph), *((key, str(one.get("name") or key), one) for key, one in definitions(graph).items())]
+    return [(node, {"node": str(node["id"]), "subgraph": layer, "subgraph_name": name})
+            for layer, name, scope in layers for node in nodes_of(scope)]
+
+
+__all__ = ["MAX_DEPTH", "definitions", "instance_paths", "locate_ref", "nodes_of", "placed_nodes", "promoted_names"]

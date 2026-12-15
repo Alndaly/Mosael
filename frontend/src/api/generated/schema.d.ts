@@ -23832,6 +23832,8 @@ export interface components {
              * @default
              */
             hash_type: string;
+            /** Spots */
+            spots?: components["schemas"]["WorkflowNodeSpotOut"][];
         };
         /** WorkflowMissingNodeOut */
         WorkflowMissingNodeOut: {
@@ -23849,6 +23851,8 @@ export interface components {
             core: boolean;
             /** Packs */
             packs?: components["schemas"]["WorkflowNodePackOut"][];
+            /** Spots */
+            spots?: components["schemas"]["WorkflowNodeSpotOut"][];
         };
         /**
          * WorkflowModelRefOut
@@ -23923,6 +23927,21 @@ export interface components {
              * @default
              */
             state: string;
+        };
+        /**
+         * WorkflowNodeSpotOut
+         * @description 画布上的一个节点:根图上的(`subgraph` 是空的),或某张子图里的。
+         */
+        WorkflowNodeSpotOut: {
+            /** Node */
+            node: string;
+            /** Subgraph */
+            subgraph?: string | null;
+            /**
+             * Subgraph Name
+             * @default
+             */
+            subgraph_name: string;
         };
         /** WorkflowNodeTypeOut */
         WorkflowNodeTypeOut: {

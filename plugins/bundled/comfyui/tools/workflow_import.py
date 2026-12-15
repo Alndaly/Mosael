@@ -42,9 +42,11 @@ from urllib import parse
 
 import convert
 import sources
+import subgraphs
 from comfy_http import Comfy, HTTPStatusError
 from install import MANAGER_CLIENT, MANAGER_LOST_SECONDS, MANAGER_POLL_SECONDS, _cancelled, _log_cursor, _log_reason, \
     manager_needed, manager_version
+from library import strings_on
 from lines import ComfyError, say
 from run import Emit
 from service import local_service
@@ -350,21 +352,6 @@ def _unwrap(value: Any) -> Any:
     return value["__value__"] if isinstance(value, dict) and set(value) == {"__value__"} else value
 
 
-def _declared(spec: dict[str, Any]) -> list[tuple[str, Any]]:
-    """节点定义里的输入,按前端建它们的顺序(有 `input_order` 就按它;和 convert._widget_specs 同一套)。"""
-    declared = spec.get("input") if isinstance(spec.get("input"), dict) else {}
-    order = spec.get("input_order") if isinstance(spec.get("input_order"), dict) else {}
-    out: list[tuple[str, Any]] = []
-    for section in ("required", "optional"):
-        defs = declared.get(section) or {}
-        if not isinstance(defs, dict):
-            continue
-        names = [one for one in (order.get(section) or []) if one in defs] or list(defs)
-        names += [one for one in defs if one not in names]
-        out += [(name, defs[name]) for name in names]
-    return out
-
-
 def _numbered(keys: list[str]) -> dict[str, int]:
     """API 图的节点 id → 界面图的节点 id(数字)。本来就是数字的照旧,别的(子图展开的 `5:3` 这类)往后编。"""
     out: dict[str, int] = {}
@@ -412,7 +399,8 @@ def api_to_ui(api: dict[str, Any], object_info: dict[str, Any], locale: str) -> 
         spec = object_info.get(class_type) if isinstance(object_info.get(class_type), dict) else None
         entries: list[dict[str, Any]] = []
         known: set[str] = set()
-        for name, definition in _declared(spec) if spec else []:
+        declared = [one for section in ("required", "optional") for one in convert.declared_inputs(spec or {}, section)]
+        for name, definition in declared:
             known.add(name)
             value = inputs.get(name)
             if converter._is_widget(definition):  # noqa: SLF001
@@ -437,21 +425,9 @@ def api_to_ui(api: dict[str, Any], object_info: dict[str, Any], locale: str) -> 
         widgets = converter._widget_specs(convert._Node(scope, {"type": class_type, "inputs": entries}))  # noqa: SLF001
         meta = node.get("_meta") if isinstance(node.get("_meta"), dict) else {}
         controls = meta.get(convert.CONTROLS) if isinstance(meta.get(convert.CONTROLS), dict) else {}
-        values: list[Any] = []
-        for name, definition, extra in widgets:
-            if name == "upload":
-                values.append("image")
-                continue
-            if name == "audioUI":
-                values.append("")
-                continue
-            raw = inputs.get(name)
-            if raw is None or _is_link(raw, api):
-                present, raw = converter._default(definition)  # noqa: SLF001
-                raw = raw if present else None
-            values.append(_unwrap(raw))
-            if extra:
-                values.append(str(controls.get(name) or "fixed"))
+        values = convert.fresh_widget_values(
+            widgets, control="fixed", given={name: _unwrap(value) for name, value in inputs.items() if not _is_link(value, api)},
+            controls={name: str(value) for name, value in controls.items() if value})
         types = spec.get("output") if spec and isinstance(spec.get("output"), list) else []
         names = spec.get("output_name") if spec and isinstance(spec.get("output_name"), list) else []
         outputs = [{"name": str(names[index]) if index < len(names) else convert.type_of([kind]), "type": convert.type_of([kind]),
@@ -507,6 +483,16 @@ def _suggested(name: str, comfy: Comfy, locale: str) -> str:
     return wanted if wanted not in taken else _free_name(wanted, taken)
 
 
+def _place_missing(described: dict[str, Any], workflow: dict[str, Any]) -> None:
+    """给缺的每一种节点、每一个模型写上它在画布上的哪几处(`spots`)—— 工作台的「定位」用它。只有看单独一张图时才写:
+    工作流库那一整份列表用不着,白白撑大回答。"""
+    placed = subgraphs.placed_nodes(workflow)
+    for row in described.get("missing_nodes") or []:
+        row["spots"] = [spot for node, spot in placed if node.get("type") == row["type"]]
+    for row in described.get("missing_models") or []:
+        row["spots"] = [spot for node, spot in placed if row["name"] in strings_on(node)]
+
+
 def inspect_import(payload: dict[str, Any], comfy: Comfy, locale: str) -> dict[str, Any]:
     found = _found(payload, comfy, locale)
     object_info = comfy.object_info()
@@ -523,6 +509,7 @@ def inspect_import(payload: dict[str, Any], comfy: Comfy, locale: str) -> dict[s
     path = _suggested(found.name, comfy, locale)
     row: dict[str, Any] = {"path": path, "problem": ""}
     described = describe(row, workflow, object_info, model_options(object_info), comfy, locale)
+    _place_missing(described, workflow)
     return {"format": found.format, "source": found.source, "workflow": workflow, "suggested_path": path,
             "notes": notes, **{key: value for key, value in described.items() if key != "path"}}
 

@@ -51,6 +51,7 @@ import convert
 import diagnose
 import node_catalog
 import stored_widgets
+import subgraphs
 from comfy_http import Comfy
 from lines import ComfyError, say
 from workflow_library import _choices, live_graph
@@ -301,11 +302,10 @@ class _Planner:
         kind = str(raw.get("type") or "")
         found: dict[str, tuple[str, bool]] = {}
         if kind in self.defs:
-            entries = {one.get("name"): one for one in raw.get("inputs") or [] if isinstance(one, dict)}
+            promoted = self.promoted_names(raw)
             for one in self.defs[kind].get("inputs") or []:
                 if isinstance(one, dict) and one.get("name"):
-                    entry = entries.get(one["name"])
-                    found[str(one["name"])] = (str(one.get("type") or "*"), entry is None or "widget" in entry)
+                    found[str(one["name"])] = (str(one.get("type") or "*"), str(one["name"]) in promoted)
         elif isinstance(self.info.get(kind), dict):
             required, optional = diagnose._definitions(self.info[kind])  # noqa: SLF001 — 同一个插件
             for name, definition in {**optional, **required}.items():
@@ -411,11 +411,8 @@ class _Planner:
         return definition
 
     def promoted_names(self, raw: dict[str, Any]) -> list[str]:
-        """子图节点上提升出来的那几格(和 canvas._promoted / convert._from_subgraph_input 同一套认法)。"""
-        definition = self.defs[str(raw.get("type"))]
-        entries = {one.get("name"): one for one in raw.get("inputs") or [] if isinstance(one, dict) and one.get("name")}
-        return [str(one.get("name")) for one in definition.get("inputs") or [] if isinstance(one, dict) and one.get("name")
-                and (entries.get(one["name"]) is None or "widget" in entries[one["name"]])]
+        """子图节点上提升出来的那几格。"""
+        return subgraphs.promoted_names(raw, self.defs[str(raw.get("type"))])
 
     def inner_definition(self, layer: str, name: str, depth: int = 0) -> Any:
         """子图输入口 `name` 接到里面哪一格控件:那一格的定义(再套一层子图就往里找)。找不到回 None(值就不按类型查)。"""
@@ -592,12 +589,7 @@ class _Planner:
                         entry["shape"] = 7
                     raw["inputs"].append(entry)
         raw["outputs"] = [{"name": name, "type": kind_, "links": []} for name, kind_ in self.outputs_of(raw)]
-        values: list[Any] = []
-        for name, definition, extra in convert.widget_layout(raw, self.info):
-            present, default = convert.widget_default(definition)
-            values.append(default if present else ("image" if name == "upload" else None))
-            values += ["randomize"] * extra
-        raw["widgets_values"] = values
+        raw["widgets_values"] = convert.fresh_widget_values(convert.widget_layout(raw, self.info), control="randomize")
         return raw
 
     def op_remove_node(self, op: dict[str, Any]) -> None:

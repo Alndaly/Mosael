@@ -121,7 +121,8 @@ def is_template(definition: Any) -> bool:
     return isinstance(definition, list) and bool(definition) and definition[0] in _TEMPLATE_INPUTS
 
 
-_FRONTEND_WIDGETS = frozenset({"upload", "audioUI"})
+#: 只在前端的控件(上传按钮、播放器)和它们存进文件的值:占位置,不进 API 图。
+_FRONTEND_WIDGETS = {"upload": "image", "audioUI": ""}
 
 #: 声明成 widget 却**没给缺省值**时,那一格该带什么(`socketless` 的那几种,见 `_Converter._default`)。
 #: ComfyUI 的前端是照 widget 自己的实现给的初值(`useStringWidget` 的 `default ?? ''`、`useColorWidget` 的
@@ -201,9 +202,30 @@ def widget_layout(node: dict[str, Any], object_info: dict[str, Any]) -> list[tup
     return _Converter({"nodes": [node]}, object_info, "zh")._widget_specs(_Node(scope, node))
 
 
-def widget_default(definition: Any) -> tuple[bool, Any]:
-    """一格 widget 的缺省值(前端建节点时给的):(有没有, 值)。"""
-    return _Converter._default(definition)
+def declared_inputs(spec: dict[str, Any], section: str) -> list[tuple[str, Any]]:
+    """节点定义里 `section`(required / optional)这一段的输入,按前端建它们的顺序(有 `input_order` 就按它):(名字, 定义)。"""
+    declared = spec.get("input") if isinstance(spec.get("input"), dict) else {}
+    order = spec.get("input_order") if isinstance(spec.get("input_order"), dict) else {}
+    defs = declared.get(section) if isinstance(declared.get(section), dict) else {}
+    names = [one for one in order.get(section) or [] if one in defs]
+    return [(name, defs[name]) for name in [*names, *(one for one in defs if one not in names)]]
+
+
+def fresh_widget_values(layout: list[tuple[str, Any, int]], *, control: str, given: dict[str, Any] | None = None,
+                        controls: dict[str, str] | None = None) -> list[Any]:
+    """给一个**新建的**节点排一份 `widgets_values`(`layout` 见 widget_layout):`given` 里有的用它,没有的用定义的缺省值;
+    「生成后怎样」那一格用 `controls` 里这一格的,没有就是 `control`。"""
+    values: list[Any] = []
+    for name, definition, extra in layout:
+        if name in _FRONTEND_WIDGETS:
+            values.append(_FRONTEND_WIDGETS[name])
+            continue
+        value = (given or {}).get(name)
+        if value is None:
+            _present, value = _Converter._default(definition)
+        values.append(value)
+        values += [(controls or {}).get(name) or control] * extra
+    return values
 
 
 # ---------------------------------------------------------------------------
@@ -424,8 +446,6 @@ class _Converter:
             # 这台 ComfyUI 上没有这个节点(自定义节点没装):只能信存下来的 widget 标记,提交时 ComfyUI 会说它缺什么
             types = {str(entry.get("name")): entry.get("type") for entry in node.inputs}
             return [(name, None, 1 if types.get(name) == "INT" and name in _LEGACY_SEEDS else 0) for name in marked]
-        declared = spec.get("input") or {}
-        order = spec.get("input_order") if isinstance(spec.get("input_order"), dict) else {}
         found: list[tuple[str, Any, int]] = []
         seen: set[str] = set()
 
@@ -434,13 +454,8 @@ class _Converter:
             seen.add(name)
 
         for section in ("required", "optional"):
-            defs = declared.get(section) or {}
-            if not isinstance(defs, dict):
-                continue
-            names = [one for one in (order.get(section) or []) if one in defs] or list(defs)
-            names += [one for one in defs if one not in names]
-            for name in names:
-                definition = defs[name]
+            inputs = declared_inputs(spec, section)
+            for name, definition in inputs:
                 dynamic = isinstance(definition, list) and bool(definition) and definition[0] == _V3_DYNAMIC
                 if name in marked or dynamic or self._is_widget(definition):
                     add(name, definition)
@@ -456,7 +471,7 @@ class _Converter:
             if section == "required":
                 if node.type in _AUDIO_UI_CLASSES:
                     add("audioUI", None)
-                if any(self._uploads(definition) for definition in defs.values()):
+                if any(self._uploads(definition) for _name, definition in inputs):
                     add("upload", None)
         # 定义里没有、存下来却标着 widget 的(动态加出来的输入):按文件顺序排在最后
         for name in marked:
@@ -724,9 +739,8 @@ class _Converter:
             return self._resolve_input(instance, entry, visited)
         if entry is not None and "widget" not in entry:
             return None  # 是插口,外面没连
-        promoted = [one.get("name") for one in declared
-                    if entries.get(one.get("name")) is None or "widget" in entries[one.get("name")]]
-        _present, value = stored_widgets.read(instance.raw, name, promoted.index(name))
+        promoted = subgraphs.promoted_names(instance.raw, definition)
+        _present, value = stored_widgets.read(instance.raw, name, promoted.index(name) if name in promoted else -1)
         return None if value is None else ("value", value)  # 没存值:用子图里那个节点自己的 widget 值
 
     def _resolve_output(self, node: _Node, slot: int, wanted: Any, visited: set) -> tuple | None:

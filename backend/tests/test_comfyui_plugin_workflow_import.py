@@ -180,9 +180,11 @@ def test_界面格式的JSON_认出来_预览带缺的节点和节点包_缺的�
          "page": "https://github.com/someone/ComfyUI-Only-On-Git",
          "repository": "https://github.com/someone/ComfyUI-Only-On-Git",
          "wanted_version": "", "wanted_is_commit": False, "installed": False, "enabled": False,
-         "installed_version": "", "state": "not_installed"}]}]
+         "installed_version": "", "state": "not_installed"}],
+        "spots": [{"node": "2", "subgraph": None, "subgraph_name": ""}]}]
     assert out["missing_models"] == [{"folder": "loras", "name": "detail_v2.safetensors",
-                                      "url": "https://huggingface.co/x/y/resolve/main/detail_v2.safetensors"}]
+                                      "url": "https://huggingface.co/x/y/resolve/main/detail_v2.safetensors",
+                                      "spots": [{"node": "3", "subgraph": None, "subgraph_name": ""}]}]
     assert out["notes"] == []
 
 
@@ -229,6 +231,25 @@ def test_新版的动态下拉_API里是值的也排回widget(plugin, comfy) -> 
     _module, _Comfy, convert = plugin
     back = convert.to_api(out["workflow"], comfy.state.object_info)
     assert back["2"]["inputs"] == api["2"]["inputs"]
+
+
+def test_缺的节点和模型各在画布上哪几处_由插件说(plugin, comfy) -> None:
+    """工作台的「定位」只用这份,前端不再自己扫图:判「缺」和判「在哪」是同一套规则(按名字存的值、路径写法都认)。"""
+    sub = {"id": "sg-1", "name": "细节", "inputs": [], "outputs": [], "links": [],
+           "nodes": [{"id": 5, "type": "CR Prompt Text", "mode": 0, "inputs": [], "outputs": []},
+                     {"id": 6, "type": "CheckpointLoaderSimple", "mode": 0, "inputs": [], "outputs": [],
+                      "widgets_values": ["旧的.safetensors"], "widgets_values_named": {"ckpt_name": "wan\\gone.safetensors"}}]}
+    flow = {"nodes": [{"id": 4, "type": "CheckpointLoaderSimple", "mode": 0, "inputs": [], "outputs": [], "widgets_values": ["wan/gone.safetensors"]},
+                      {"id": 7, "type": "CR Prompt Text", "mode": 0, "inputs": [], "outputs": []},
+                      {"id": 12, "type": "sg-1", "mode": 0, "inputs": [], "outputs": []}],
+            "links": [], "definitions": {"subgraphs": [sub]}, "version": 0.4}
+    out = _inspect(plugin, comfy, text=json.dumps(flow))
+    inner = {"subgraph": "sg-1", "subgraph_name": "细节"}
+    outer = {"subgraph": None, "subgraph_name": ""}
+    nodes = {one["type"]: one["spots"] for one in out["missing_nodes"]}
+    models = {one["name"]: one["spots"] for one in out["missing_models"]}
+    assert nodes == {"CR Prompt Text": [{"node": "7", **outer}, {"node": "5", **inner}]}
+    assert models["wan/gone.safetensors"] == [{"node": "4", **outer}, {"node": "6", **inner}]
 
 
 def test_新版下拉存着上一版节点包的值_按定义缺省复位(plugin, comfy) -> None:

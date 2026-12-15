@@ -231,60 +231,7 @@ export function runsByWorkflow(
   return { current: mine, others: [...others.values()] };
 }
 
-// ---- 缺失项:定位到画布上的节点、按节点包分组 ---------------------------------------------------------
-
-/** 画布上的一个节点:在根图上(`subgraph` 是 null),或在某张子图里(子图的 id 和名字)。 */
-export interface CanvasSpot {
-  node: string;
-  subgraph: string | null;
-  subgraphName: string;
-}
-
-type RawNode = { id?: unknown; type?: unknown; widgets_values?: unknown };
-
-/** 导出的那张图(界面格式)里的每个节点:根图上的,和 `definitions.subgraphs` 里每张子图的。 */
-function canvasNodes(workflow: Record<string, unknown> | null | undefined): { raw: RawNode; spot: CanvasSpot }[] {
-  const out: { raw: RawNode; spot: CanvasSpot }[] = [];
-  const add = (nodes: unknown, subgraph: string | null, subgraphName: string) => {
-    for (const raw of Array.isArray(nodes) ? nodes : []) {
-      if (!raw || typeof raw !== "object") continue;
-      const node = raw as RawNode;
-      if (node.id === undefined || node.id === null) continue;
-      out.push({ raw: node, spot: { node: String(node.id), subgraph, subgraphName } });
-    }
-  };
-  add(workflow?.nodes, null, "");
-  const subgraphs = (workflow?.definitions as { subgraphs?: unknown } | undefined)?.subgraphs;
-  for (const raw of Array.isArray(subgraphs) ? subgraphs : []) {
-    const sub = raw as { id?: unknown; name?: unknown; nodes?: unknown };
-    if (typeof sub?.id !== "string") continue;
-    add(sub.nodes, sub.id, typeof sub.name === "string" && sub.name ? sub.name : sub.id);
-  }
-  return out;
-}
-
-/** 这种节点类型在画布上的每一处(缺的节点「定位」用)。 */
-export function nodesOfType(workflow: Record<string, unknown> | null | undefined, type: string): CanvasSpot[] {
-  return canvasNodes(workflow).filter(({ raw }) => raw.type === type).map(({ spot }) => spot);
-}
-
-/** 哪几个节点的 widget 里填着这个模型文件(名字按路径统一比较;只写了文件名的也认)。缺的模型「定位」用。 */
-export function nodesUsingModel(workflow: Record<string, unknown> | null | undefined, name: string): CanvasSpot[] {
-  const wanted = norm(name);
-  const base = wanted.split("/").pop() ?? wanted;
-  const matches = (value: unknown) => {
-    if (typeof value !== "string" || !value) return false;
-    const one = norm(value);
-    return one === wanted || (one.split("/").pop() ?? one) === base;
-  };
-  return canvasNodes(workflow)
-    .filter(({ raw }) => {
-      const values = raw.widgets_values;
-      const list = Array.isArray(values) ? values : values && typeof values === "object" ? Object.values(values) : [];
-      return list.some(matches);
-    })
-    .map(({ spot }) => spot);
-}
+// ---- 缺失项:按节点包分组 ---------------------------------------------------------
 
 /** 缺的节点按出自的节点包分:同一个包的几种节点一起装;认不出包的各自一组(`packs` 是空的)。 */
 export function missingByPack<T extends { type: string; count?: number; packs?: WorkflowNodePack[] }>(

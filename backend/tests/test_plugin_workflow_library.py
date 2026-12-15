@@ -80,10 +80,13 @@ elif op == "workflows":
                                            "enabled": False, "installed_version": "1.2.0", "wanted_version": "1.3.0",
                                            "wanted_is_commit": False, "source": "registry",
                                            "page": "https://registry.comfy.org/nodes/ComfyUI_Comfyroll_CustomNodes",
-                                           "repository": "", "state": "installed"}]},
+                                           "repository": "", "state": "installed"}],
+                                "spots": [{"node": "7", "subgraph": None, "subgraph_name": ""},
+                                          {"node": "5", "subgraph": "sg-1", "subgraph_name": "细节"}, {"node": ""}, "坏的"]},
                                {"type": "LoadAudioMP3", "count": 1, "core": True, "packs": []}],
              "missing_models": [{"folder": "vae", "name": "ae.safetensors",
-                                 "url": "https://huggingface.co/x/y/resolve/main/ae.safetensors"},
+                                 "url": "https://huggingface.co/x/y/resolve/main/ae.safetensors",
+                                 "spots": [{"node": "4", "subgraph": None, "subgraph_name": ""}]},
                                 {"folder": "", "name": "mystery.safetensors",
                                  "url": "https://huggingface.co/a/b/resolve/main/mystery.safetensors"}],
              "app": {"status": "ok", "upgradable": False, "invalid": 1, "stray": 2, "forms": [
@@ -312,12 +315,15 @@ def test_列出插件报的工作流_宿主规整字段_补上它在Mosael里是
             "id": "ComfyUI_Comfyroll_CustomNodes", "title": "Comfyroll", "installed": True, "enabled": False,
             "installed_version": "1.2.0", "wanted_version": "1.3.0", "wanted_is_commit": False, "source": "registry",
             "page": "https://registry.comfy.org/nodes/ComfyUI_Comfyroll_CustomNodes", "repository": "",
-            "state": "installed"}]},
-        {"type": "LoadAudioMP3", "count": 1, "core": True, "packs": []}], \
+            "state": "installed"}],
+         "spots": [{"node": "7", "subgraph": None, "subgraph_name": ""},
+                   {"node": "5", "subgraph": "sg-1", "subgraph_name": "细节"}]},
+        {"type": "LoadAudioMP3", "count": 1, "core": True, "packs": [], "spots": []}], \
         "图上写的出处 / 版本 / 装没装 / 启没启用 / 核心节点:宿主这一跳一项都不许丢"
     assert [one["url"] for one in portrait["missing_models"]] == [
         "https://huggingface.co/x/y/resolve/main/ae.safetensors",
         "https://huggingface.co/a/b/resolve/main/mystery.safetensors"]
+    assert [one["spots"] for one in portrait["missing_models"]] == [[{"node": "4", "subgraph": None, "subgraph_name": ""}], []]
     assert portrait["missing_models"][1]["folder"] == "", \
         "没写目录的声明也留着(folder 空着):界面据此说「不知道放哪个目录」"
     assert portrait["generation"]["model"] == "portrait.json" and portrait["generation"]["kind"] == "image"

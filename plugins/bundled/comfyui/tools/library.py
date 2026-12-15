@@ -293,6 +293,11 @@ def _declaration(spec: dict[str, Any]) -> dict[str, str]:
     }
 
 
+def strings_on(node: dict[str, Any]) -> set[str]:
+    """一个节点(界面格式或 API 格式)自己写着的全部字符串,路径写法统一过 —— 「它填着哪些文件」照这个判。"""
+    return _strings(stored_widgets.in_order(node)) | _strings(node.get("inputs") if "class_type" in node else None)
+
+
 def scan_workflow(ui_graph: dict[str, Any], api: dict[str, Any] | None = None) -> tuple[list[str], list[dict[str, str]]]:
     """一张图:(节点输入里写着的全部字符串, 真在用的那些下载声明)。
 
@@ -311,7 +316,7 @@ def scan_workflow(ui_graph: dict[str, Any], api: dict[str, Any] | None = None) -
         if isinstance(ui_graph.get("nodes"), list) else []
     top_ids = {id(one) for one in top}
     for node in _nodes(ui_graph):
-        values = _strings(stored_widgets.in_order(node)) | _strings(node.get("inputs") if "class_type" in node else None)
+        values = strings_on(node)
         used |= values
         # 只有「widget 那一格接了线」的节点,它自己存着的值才不算数(值从线那头来:子图的输入口、Primitive……);别的节点
         # 照存着的判 —— 没装的节点转出来没有 widget 的值,不能拿 API 图里的空着当「没在用」

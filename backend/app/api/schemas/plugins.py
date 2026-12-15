@@ -884,6 +884,14 @@ class WorkflowNodePackOut(ApiModel):
     state: str = ""
 
 
+class WorkflowNodeSpotOut(ApiModel):
+    """画布上的一个节点:根图上的(`subgraph` 是空的),或某张子图里的。"""
+
+    node: str
+    subgraph: str | None = None
+    subgraph_name: str = ""
+
+
 class WorkflowMissingNodeOut(ApiModel):
     type: str
     #: 图里有几个这种节点
@@ -891,6 +899,8 @@ class WorkflowMissingNodeOut(ApiModel):
     #: 图上写着 `comfy-core`:这是 ComfyUI 的核心节点,缺它 = 这台 ComfyUI 太老,不是要装的节点包。
     core: bool = False
     packs: list[WorkflowNodePackOut] = Field(default_factory=list)
+    #: 在画布上的哪几处(「定位」用)。只在看单独一张图(inspect)时有,工作流库的列表里是空的
+    spots: list[WorkflowNodeSpotOut] = Field(default_factory=list)
 
 
 class WorkflowMissingModelOut(ApiModel):
@@ -903,6 +913,8 @@ class WorkflowMissingModelOut(ApiModel):
     url: str = ""
     hash: str = ""
     hash_type: str = ""
+    #: 画布上哪几个节点填着它,同 WorkflowMissingNodeOut.spots
+    spots: list[WorkflowNodeSpotOut] = Field(default_factory=list)
 
 
 class WorkflowGenerationRefOut(ApiModel):

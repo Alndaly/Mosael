@@ -54574,6 +54574,13 @@
             "type": "string",
             "title": "Hash Type",
             "default": ""
+          },
+          "spots": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowNodeSpotOut"
+            },
+            "type": "array",
+            "title": "Spots"
           }
         },
         "type": "object",
@@ -54606,6 +54613,13 @@
             },
             "type": "array",
             "title": "Packs"
+          },
+          "spots": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowNodeSpotOut"
+            },
+            "type": "array",
+            "title": "Spots"
           }
         },
         "type": "object",
@@ -54701,6 +54715,29 @@
         ],
         "title": "WorkflowNodePackOut",
         "description": "一个节点类型可能出自的节点包:图上自己写着的那条出处(`cnr_id` / `aux_id` / `ver`)优先,Manager 的映射\n只补图上没写的那种。`state` 是 `installed` / `not_installed` / `unknown`(没有 Manager,不知道装没装)。"
+      },
+      "WorkflowNodeSpotOut": {
+        "properties": {
+          "node": {
+            "type": "string",
+            "title": "Node"
+          },
+          "subgraph": {
+            "type": "string",
+            "title": "Subgraph"
+          },
+          "subgraph_name": {
+            "type": "string",
+            "title": "Subgraph Name",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "node"
+        ],
+        "title": "WorkflowNodeSpotOut",
+        "description": "画布上的一个节点:根图上的(`subgraph` 是空的),或某张子图里的。"
       },
       "WorkflowNodeTypeOut": {
         "properties": {

@@ -1293,27 +1293,20 @@ describe("画布上换了一张工作流:右边那一列跟着换", () => {
 
 describe("缺失项:定位到节点;按节点包装;找下载地址", () => {
   const SUB = "8f1c0e2a-9b7d-4c51";
-  const WITH_SUBGRAPH = {
-    ...EXPORTED,
-    workflow: {
-      nodes: [{ id: 4, type: "CheckpointLoaderSimple", widgets_values: ["wan/i2v-high.safetensors"] },
-              { id: 7, type: "CR Prompt Text" }, { id: 8, type: "CR Prompt Text" }, { id: 11, type: "CR Image Size" },
-              { id: 12, type: SUB }],
-      definitions: { subgraphs: [{ id: SUB, name: "细节", nodes: [{ id: 5, type: "CheckpointLoaderSimple", widgets_values: ["i2v-high.safetensors"] }] }] },
-    },
-  };
+  const at = (node: string) => ({ node, subgraph: null, subgraph_name: "" });
   const missing = {
     missing_nodes: [
-      { type: "CR Prompt Text", count: 2, packs: [{ id: "comfyroll", title: "Comfyroll", installed: false }] },
-      { type: "CR Image Size", count: 1, packs: [{ id: "comfyroll", title: "Comfyroll", installed: false }] },
+      { type: "CR Prompt Text", count: 2, packs: [{ id: "comfyroll", title: "Comfyroll", installed: false }], spots: [at("7"), at("8")] },
+      { type: "CR Image Size", count: 1, packs: [{ id: "comfyroll", title: "Comfyroll", installed: false }], spots: [at("11")] },
     ],
-    missing_models: [{ folder: "checkpoints", name: "wan/i2v-high.safetensors", url: "" }],
+    missing_models: [{ folder: "checkpoints", name: "wan/i2v-high.safetensors", url: "",
+                       spots: [at("4"), { node: "5", subgraph: SUB, subgraph_name: "细节" }] }],
   };
 
   async function missingTab() {
     const bridge = await mount();
     bridge.comfyWorkbench.mockImplementation(async ({ call }: { call: ComfyWorkbenchCall }) => {
-      if (call.op === "export") return { ok: true, export: WITH_SUBGRAPH };
+      if (call.op === "export") return { ok: true, export: EXPORTED };
       if (call.op === "locate" && call.subgraph) return { ok: false, error: "inSubgraph" };
       return { ok: true };
     });
@@ -1450,7 +1443,7 @@ describe("缺失项:定位到节点;按节点包装;找下载地址", () => {
                                                hash: { state: "none", note: "对不上" } });
     const bridge = await mount();
     bridge.comfyWorkbench.mockImplementation(async ({ call }: { call: ComfyWorkbenchCall }) =>
-      call.op === "export" ? { ok: true, export: WITH_SUBGRAPH } : { ok: true });
+      call.op === "export" ? { ok: true, export: EXPORTED } : { ok: true });
     tab("workbenchTabMissing");
     const card = (await within(column()).findByText("x.safetensors")).closest("li")!;
     fireEvent.click(within(card).getByRole("button", { name: "workbenchSearchSourcesLabel" }));
