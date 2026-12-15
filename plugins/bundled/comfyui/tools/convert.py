@@ -10,7 +10,8 @@
 - 一个 widget 在 `widgets_values` 里可能多占几格:INT 的 seed / noise_seed(或声明了
   `control_after_generate` 的输入)后面跟着「生成后怎样」那一格;读素材的节点在必填输入之后多一个上传按钮
   (`upload`),音频节点再多一个播放器(`audioUI`);
-- `widgets_values` 也可能是按名字存的对象(VHS 的节点就是这样存的);
+- 值也可能是按名字存的(新版前端的 `widgets_values_named`,VHS 的节点把 `widgets_values` 自己存成对象)——
+  认哪一份见 stored_widgets;
 - 值是数组的 widget 要包成 `{"__value__": [...]}` —— 数组在 API 图里表示连线;
 - **muted(mode 2)的节点**不进图,连到它的输入去掉(是 widget 的就留着 widget 自己的值);
 - **bypassed(mode 4)的节点**不进图,但它是透明的:下游从它那儿要的输出,改接到它身上类型对得上的那个
@@ -32,6 +33,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+import stored_widgets
 import subgraphs
 from lines import ComfyError, say
 
@@ -63,6 +65,8 @@ WIDGET_TYPES = frozenset({
 })
 #: 老规矩:名字叫这两个的 INT 没写 control_after_generate 也带「生成后怎样」那一格(useIntWidget)。
 _LEGACY_SEEDS = ("seed", "noise_seed")
+#: 「生成后怎样」那一格在前端的名字(按名字存时用它找)。
+_CONTROL_WIDGET = "control_after_generate"
 #: 这几种选项说明一个下拉读的是 input 目录里的文件:前端在必填输入之后给它加一个**上传按钮**。
 #: **少了 `audio_upload` 是有意的**(见下面的 `_AUDIO_UPLOAD`):音频那一格前端加的是一个播放器 widget,
 #: 排在必填输入之后的另一件事。四处标记的**全集**在 `graph.UPLOAD_MEDIA_FLAGS`(`graph` import 着这个模块,
@@ -462,12 +466,8 @@ class _Converter:
 
     def _dynamic_children(self, node: _Node, base: str, definition: Any, found: list[tuple[str, Any, int]]) -> list[str]:
         """动态下拉 `base` 这次选中的那一项展开出来的子输入(`base.子名`,按选项里声明的先后)。选中的是哪一项,
-        看 `widgets_values` 里排在它这一格的值(前面已经排好的格子各占 1 + 多占的格数);读不到就当没有子输入。"""
-        stored = node.raw.get("widgets_values")
-        if not isinstance(stored, list):
-            return []
-        index = sum(1 + extra for _name, _definition, extra in found) - 1
-        chosen = stored[index] if 0 <= index < len(stored) else None
+        看它这一格存着的值(按位置存时,前面已经排好的格子各占 1 + 多占的格数);读不到就当没有子输入。"""
+        _present, chosen = stored_widgets.read(node.raw, base, sum(1 + extra for _name, _definition, extra in found) - 1)
         for option in self._options(definition).get("options") or []:
             if isinstance(option, dict) and option.get("key") == chosen:
                 inputs = option.get("inputs") or {}
@@ -652,20 +652,17 @@ class _Converter:
     def _widget_values(self, node: _Node, controls: dict[str, str],
                        resets: list[str] | None = None) -> dict[str, Any]:
         """widget 的值;顺手把「生成后怎样」那一格(randomize / fixed / …)记进 `controls`。"""
-        stored = node.raw.get("widgets_values")
         values: dict[str, Any] = {}
         index = 0
         specs = self._widget_specs(node)
         in_file = {str(entry.get("name")) for entry in node.inputs if "widget" in entry}
         for name, definition, extra in specs:
-            if isinstance(stored, dict):
-                present, value = name in stored, stored.get(name)
-            else:
-                present = isinstance(stored, list) and index < len(stored)
-                value = stored[index] if present else None
-                if extra and isinstance(stored, list) and index + 1 < len(stored) and isinstance(stored[index + 1], str):
-                    controls[name] = stored[index + 1]
-                index += 1 + extra
+            present, value = stored_widgets.read(node.raw, name, index)
+            if extra:
+                _present, control = stored_widgets.read(node.raw, _CONTROL_WIDGET, index + 1)
+                if isinstance(control, str):
+                    controls[name] = control
+            index += 1 + extra
             if name in _FRONTEND_WIDGETS:
                 continue
             if not present or value is None:
@@ -727,15 +724,10 @@ class _Converter:
             return self._resolve_input(instance, entry, visited)
         if entry is not None and "widget" not in entry:
             return None  # 是插口,外面没连
-        stored = instance.raw.get("widgets_values")
-        if isinstance(stored, dict):
-            return ("value", stored[name]) if stored.get(name) is not None else None
         promoted = [one.get("name") for one in declared
                     if entries.get(one.get("name")) is None or "widget" in entries[one.get("name")]]
-        index = promoted.index(name)
-        if isinstance(stored, list) and index < len(stored) and stored[index] is not None:
-            return ("value", stored[index])
-        return None  # 没存值:用子图里那个节点自己的 widget 值
+        _present, value = stored_widgets.read(instance.raw, name, promoted.index(name))
+        return None if value is None else ("value", value)  # 没存值:用子图里那个节点自己的 widget 值
 
     def _resolve_output(self, node: _Node, slot: int, wanted: Any, visited: set) -> tuple | None:
         key = (node.id, "out", slot)
@@ -767,8 +759,8 @@ class _Converter:
     def _through_frontend_node(self, node: _Node, slot: int, wanted: Any, visited: set) -> tuple | None:
         if node.type == _PRIMITIVE:
             # PrimitiveNode 在提交前把自己的值写进下游那一格(applyToGraph);第二格是它的「生成后怎样」
-            stored = node.raw.get("widgets_values")
-            if not isinstance(stored, list) or not stored or stored[0] is None:
+            stored = stored_widgets.in_order(node.raw)
+            if not stored or stored[0] is None:
                 return None
             control = stored[1] if len(stored) > 1 and isinstance(stored[1], str) else ""
             return ("value", stored[0], control)
@@ -785,13 +777,11 @@ class _Converter:
     @staticmethod
     def _set_node(node: _Node) -> _Node | None:
         """KJNodes 的 GetNode:同一层里标着同一个名字的 SetNode。"""
-        stored = node.raw.get("widgets_values")
-        name = stored[0] if isinstance(stored, list) and stored else None
+        name = next(iter(stored_widgets.in_order(node.raw)), None)
         if not name:
             return None
         for raw in node.scope.nodes.values():
-            values = raw.get("widgets_values")
-            if raw.get("type") == _SET and isinstance(values, list) and values and values[0] == name:
+            if raw.get("type") == _SET and next(iter(stored_widgets.in_order(raw)), None) == name:
                 return _Node(node.scope, raw)
         return None
 

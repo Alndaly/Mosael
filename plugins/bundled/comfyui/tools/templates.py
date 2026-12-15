@@ -35,6 +35,7 @@ import convert
 import labels
 import node_catalog
 import sources
+import stored_widgets
 from comfy_http import Comfy
 from lines import ComfyError, say
 from model_files import data_file, load_json, names_in, norm, save_json
@@ -367,17 +368,7 @@ def _replace(content: dict[str, Any], old: str, new: str, *, forget_download: bo
 
     for scope in [content, *canvas.definitions(content).values()]:
         for node in canvas.nodes_of(scope):
-            values = node.get("widgets_values")
-            if isinstance(values, list):
-                for index, value in enumerate(values):
-                    if same(value):
-                        values[index] = new
-                        count += 1
-            elif isinstance(values, dict):
-                for key, value in list(values.items()):
-                    if same(value):
-                        values[key] = new
-                        count += 1
+            count += stored_widgets.replace(node, same, new)
             declared = (node.get("properties") or {}).get("models")
             if forget_download and isinstance(declared, list):
                 kept = [one for one in declared if not (isinstance(one, dict) and isinstance(one.get("name"), str)

@@ -42,6 +42,7 @@ import models
 import nsfw
 import previews
 import provenance
+import stored_widgets
 import weights
 from families import family_applies, family_of, refined_by_civitai
 from comfy_http import Comfy
@@ -310,7 +311,7 @@ def scan_workflow(ui_graph: dict[str, Any], api: dict[str, Any] | None = None) -
         if isinstance(ui_graph.get("nodes"), list) else []
     top_ids = {id(one) for one in top}
     for node in _nodes(ui_graph):
-        values = _strings(node.get("widgets_values")) | _strings(node.get("inputs") if "class_type" in node else None)
+        values = _strings(stored_widgets.in_order(node)) | _strings(node.get("inputs") if "class_type" in node else None)
         used |= values
         # 只有「widget 那一格接了线」的节点,它自己存着的值才不算数(值从线那头来:子图的输入口、Primitive……);别的节点
         # 照存着的判 —— 没装的节点转出来没有 widget 的值,不能拿 API 图里的空着当「没在用」

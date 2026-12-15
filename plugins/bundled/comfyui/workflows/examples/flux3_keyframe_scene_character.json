@@ -177,7 +177,7 @@
         "<ref_image_0> is a character turnaround sheet (front, side and back of ONE person); <ref_image_1> is the location. Draw that person exactly once inside the location, as the user describes."
       ],
       "widgets_values_named": {
-        "text": ""
+        "text": "<ref_image_0> is a character turnaround sheet (front, side and back of ONE person); <ref_image_1> is the location. Draw that person exactly once inside the location, as the user describes."
       }
     },
     {
@@ -239,7 +239,7 @@
         1
       ],
       "widgets_values_named": {
-        "seed": 563228241303057,
+        "seed": 1,
         "control_after_generate": "randomize",
         "steps": 16,
         "cfg": 1,
@@ -325,7 +325,7 @@
         "mosael/keyframe"
       ],
       "widgets_values_named": {
-        "filename_prefix": "image_flux3_klein_distilled_image_edit"
+        "filename_prefix": "mosael/keyframe"
       },
       "title": "保存关键帧 / Save keyframe"
     },
@@ -368,7 +368,7 @@
         "image"
       ],
       "widgets_values_named": {
-        "image": "woman_gold_earring_teal_top_portrait.png",
+        "image": "character.png",
         "upload": "image"
       },
       "title": "人物三视图 / Character turnaround"

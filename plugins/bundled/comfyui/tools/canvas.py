@@ -17,6 +17,7 @@ from typing import Any
 
 import convert
 import node_catalog
+import stored_widgets
 from comfy_http import Comfy
 from lines import ComfyError, say
 from subgraphs import MAX_DEPTH, definitions, instance_paths, locate_ref, nodes_of
@@ -113,12 +114,8 @@ def _promoted(node: dict[str, Any], definition: dict[str, Any]) -> dict[str, Any
     declared = [one for one in definition.get("inputs") or [] if isinstance(one, dict)]
     entries = {one.get("name"): one for one in node.get("inputs") or [] if isinstance(one, dict) and one.get("name")}
     names = [one.get("name") for one in declared if entries.get(one.get("name")) is None or "widget" in entries[one.get("name")]]
-    stored = node.get("widgets_values")
-    if isinstance(stored, dict):
-        return {str(name): _text(stored.get(name), MAX_TEXT) for name in names if stored.get(name) is not None}
-    if not isinstance(stored, list):
-        return {}
-    return {str(name): _text(value, MAX_TEXT) for name, value in zip(names, stored) if value is not None}
+    values = {str(name): stored_widgets.read(node, str(name), index)[1] for index, name in enumerate(names)}
+    return {name: _text(value, MAX_TEXT) for name, value in values.items() if value is not None}
 
 
 def _node(node: dict[str, Any], scope: dict[str, Any], links: dict[str, Any], defs: dict[str, dict[str, Any]],
@@ -140,12 +137,12 @@ def _node(node: dict[str, Any], scope: dict[str, Any], links: dict[str, Any], de
         out.update(type="subgraph", subgraph=str(defs[kind].get("name") or kind)[:200], subgraph_id=kind)
         widgets = _promoted(node, defs[kind])
     elif kind in NOTE_TYPES:
-        stored = node.get("widgets_values")
-        widgets = {"text": _text(stored[0], MAX_NOTE)} if isinstance(stored, list) and stored else {}
+        stored = stored_widgets.in_order(node)
+        widgets = {"text": _text(stored[0], MAX_NOTE)} if stored else {}
     else:
         values = convert.widget_values(node, object_info) if kind in object_info else {}
-        if not values and isinstance(node.get("widgets_values"), list):
-            values = {str(index): value for index, value in enumerate(node["widgets_values"])}
+        if not values:
+            values = stored_widgets.by_name(node) or {str(index): value for index, value in enumerate(stored_widgets.by_position(node))}
         widgets = {name: _text(value, MAX_TEXT) for name, value in values.items()}
     linked: dict[str, str] = {}
     for entry in node.get("inputs") or []:

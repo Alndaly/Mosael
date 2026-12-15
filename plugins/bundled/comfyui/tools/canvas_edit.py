@@ -50,6 +50,7 @@ import canvas
 import convert
 import diagnose
 import node_catalog
+import stored_widgets
 from comfy_http import Comfy
 from lines import ComfyError, say
 from workflow_library import _choices, live_graph
@@ -487,38 +488,24 @@ class _Planner:
 
     def current(self, raw: dict[str, Any], name: str) -> Any:
         kind = str(raw.get("type") or "")
-        stored = raw.get("widgets_values")
         if kind in _NOTES:
-            return stored[0] if isinstance(stored, list) and stored else ""
+            return next(iter(stored_widgets.in_order(raw)), "")
         if kind in self.defs:
             promoted = self.promoted_names(raw)
-            if isinstance(stored, dict):
-                return stored.get(name)
-            index = promoted.index(name) if name in promoted else -1
-            return stored[index] if isinstance(stored, list) and 0 <= index < len(stored) else None
+            return stored_widgets.read(raw, name, promoted.index(name) if name in promoted else -1)[1]
         return convert.widget_values(raw, self.info).get(name)
 
     def write(self, raw: dict[str, Any], name: str, value: Any) -> None:
         kind = str(raw.get("type") or "")
-        stored = raw.get("widgets_values")
-        if isinstance(stored, dict):
-            stored[name] = value
-            return
-        if kind in _NOTES:
-            raw["widgets_values"] = [value]
-            return
+        index = 0
         if kind in self.defs:
             index = self.promoted_names(raw).index(name)
-        else:
-            index = 0
+        elif kind not in _NOTES:
             for one, _, extra in convert.widget_layout(raw, self.info):
                 if one == name:
                     break
                 index += 1 + extra
-        values = list(stored) if isinstance(stored, list) else []
-        values += [None] * (index + 1 - len(values))
-        values[index] = value
-        raw["widgets_values"] = values
+        stored_widgets.write(raw, name, index, value)
 
     def linked(self, raw: dict[str, Any], name: str) -> bool:
         return any(isinstance(one, dict) and one.get("name") == name and one.get("link") is not None for one in raw.get("inputs") or [])
@@ -967,11 +954,7 @@ class _Planner:
             position = next((i for i, one in enumerate(entries) if isinstance(one, dict) and one.get("name") == name), -1)
             if inward:
                 promoted = self.promoted_names(raw)
-                stored = raw.get("widgets_values")
-                if name in promoted and isinstance(stored, list) and promoted.index(name) < len(stored):
-                    stored.pop(promoted.index(name))
-                elif isinstance(stored, dict):
-                    stored.pop(name, None)
+                stored_widgets.remove(raw, str(name), promoted.index(name) if name in promoted else -1)
             if position < 0:
                 continue
             links = [entries[position]["link"]] if inward and entries[position].get("link") is not None else \
@@ -1029,15 +1012,7 @@ class _Planner:
         current = self.current(raw, name)
         self.add_io(layer, "inputs", unique, kind, widget=True)
         for _, instance in self._instances(layer):
-            stored = instance.get("widgets_values")
-            if isinstance(stored, dict):
-                stored[unique] = current
-            else:
-                values = list(stored) if isinstance(stored, list) else []
-                at = self.promoted_names(instance).index(unique)
-                values += [None] * (at - len(values))
-                values.insert(at, current)
-                instance["widgets_values"] = values
+            stored_widgets.insert(instance, unique, self.promoted_names(instance).index(unique), current)
         definition_layer = self.defs[layer]
         slot = len(definition_layer["inputs"]) - 1
         entries = raw.setdefault("inputs", [])

@@ -215,7 +215,7 @@
         "Image 1 is a grey 3D blockout of this exact shot: copy its camera angle, lens, framing and where each figure stands, but render everything as the real finished scene, never as grey shapes or mannequins. The next images, when given, are a character turnaround sheet (front, side and back of ONE person: draw them once) and the location concept art (keep its architecture, props and lighting). Output one single finished picture, never a collage of the references."
       ],
       "widgets_values_named": {
-        "text": ""
+        "text": "Image 1 is a grey 3D blockout of this exact shot: copy its camera angle, lens, framing and where each figure stands, but render everything as the real finished scene, never as grey shapes or mannequins. The next images, when given, are a character turnaround sheet (front, side and back of ONE person: draw them once) and the location concept art (keep its architecture, props and lighting). Output one single finished picture, never a collage of the references."
       }
     },
     {
@@ -277,7 +277,7 @@
         1
       ],
       "widgets_values_named": {
-        "seed": 563228241303057,
+        "seed": 1,
         "control_after_generate": "randomize",
         "steps": 16,
         "cfg": 1,
@@ -363,7 +363,7 @@
         "mosael/keyframe"
       ],
       "widgets_values_named": {
-        "filename_prefix": "image_flux3_klein_distilled_image_edit"
+        "filename_prefix": "mosael/keyframe"
       },
       "title": "保存关键帧 / Save keyframe"
     },

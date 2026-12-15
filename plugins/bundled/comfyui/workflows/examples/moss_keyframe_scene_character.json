@@ -42,7 +42,7 @@
         "image"
       ],
       "widgets_values_named": {
-        "image": "two_women_berets_floral_jackets.png",
+        "image": "character.png",
         "upload": "image"
       },
       "color": "#322",
@@ -84,7 +84,7 @@
         "mosael/keyframe"
       ],
       "widgets_values_named": {
-        "filename_prefix": "image_moss_image_edit"
+        "filename_prefix": "mosael/keyframe"
       },
       "title": "保存关键帧 / Save keyframe"
     },
@@ -484,7 +484,7 @@
         1
       ],
       "widgets_values_named": {
-        "prompt": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact",
+        "prompt": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, duplicate person",
         "edit_format": "Moss-Image-Edit",
         "image_strength": 1
       },
@@ -550,8 +550,8 @@
         1
       ],
       "widgets_values_named": {
-        "seed": 42,
-        "control_after_generate": "fixed",
+        "seed": 1,
+        "control_after_generate": "randomize",
         "steps": 30,
         "cfg": 4,
         "sampler_name": "euler",
@@ -656,7 +656,7 @@
         1
       ],
       "widgets_values_named": {
-        "prompt": "Change only the pink floral blazer to a plain black wool coat. Keep both women, their faces, glasses, berets, poses, the embroidered cardigan and the concrete wall background unchanged.",
+        "prompt": "Image 1 is a character turnaround sheet (front, side and back of ONE person); image 2 is the location. Draw that person exactly once inside the location, as the user describes.",
         "edit_format": "Moss-Image-Edit",
         "image_strength": 1
       },
