@@ -295,7 +295,12 @@ class ClearLookArgs(OpArgs):
 
 
 class SetClipTransformArgs(OpArgs):
-    note = "scale/x/y/rotation/opacity"
+    note = (
+        "scale/x/y/rotation/opacity; optional keyframes:[{t,scale,x,y,rotation,opacity,ease}] "
+        "t=0..1 linear; ease on a point shapes the segment leaving it: in|out|in-out|smooth "
+        "(linear if omitted), baked as intermediate points; x/y half-frame (-1 left/top, 1 right/bottom); "
+        "zoom to point (px,py): x≈-px*(scale-1), y≈-py*(scale-1)"
+    )
     clip_id: str
     transform: dict[str, Any]
 

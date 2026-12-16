@@ -39,6 +39,7 @@ from app.domain.sequences import use_cases as sequences
 from app.domain.sequences.op_args import LINKED_MARK
 from app.domain.sequences.operations import edit_operation_usage
 from app.domain.sequences.overview import describe_sequence
+from app.domain.fonts import use_cases as fonts_use_cases
 from app.domain.translate import translate_for_member
 from app.domain.voices import use_cases as voice_use_cases
 from app.domain.voices.subtitle_dub import DEFAULT_MATCH_DURATION
@@ -230,7 +231,9 @@ def render_sequence(sequence_id: str, workspace_id: str = "") -> dict[str, Any]:
 
     Use after inspect_sequence/edit_timeline when the user wants a rendered video
     file from a sequence_id. Requires the user's approval because rendering
-    may spend time/resources; the render job starts only if they approve. Do NOT use for running visual workflows — use run_workflow.
+    may spend time/resources; the render job starts only if they approve.
+    When the job succeeds, verify with probe_media(asset_id=...) and preview_frames(asset_id=...).
+    Do NOT use for running visual workflows — use run_workflow.
     """
     confirmation = open_card(
         {
@@ -249,8 +252,9 @@ def render_proxy(sequence_id: str, workspace_id: str = "") -> dict[str, Any]:
 
     Use when you need a quick visual check of the assembled timeline or want a small file to pass to
     analyze_asset; it uses the same export renderer, so cuts, overlays and sound are included. Rendering
-    still spends local compute, so it needs approval and starts a job. Use render_sequence for the final
-    full-quality export. Do NOT use for running visual workflows — use run_workflow.
+    still spends local compute, so it needs approval and starts a job. When it succeeds, inspect the
+    new asset with preview_frames(asset_id=...) and probe_media(asset_id=...). Use render_sequence
+    for the final full-quality export. Do NOT use for running visual workflows — use run_workflow.
     """
     confirmation = open_card(
         {
@@ -701,12 +705,30 @@ def probe_media(asset_id: str, loudness: bool = False) -> dict[str, Any]:
 
 
 @tool(effect="reads")
+def list_fonts(workspace_id: str = "") -> dict[str, Any]:
+    """Read-only: list the fonts uploaded to this workspace (no AI cost, no card).
+
+    Use a returned id as style.font_id in insert_title / set_text_style / set_subtitle_style.
+    When the list is empty, omit font_id and use the built-in default font stack.
+    """
+    def load(db, user):
+        found = fonts_use_cases.list_fonts(db, user, workspace_id or default_workspace_id())
+        return {
+            "fonts": [{"id": one.id, "family": one.family, "filename": one.original_filename} for one in found],
+            "default": "system default (PingFang SC / Noto Sans CJK)",
+        }
+
+    return use_case(load)
+
+
+@tool(effect="reads")
 def preview_frames(
     asset_id: str = "",
     sequence_id: str = "",
     times: list[float] | None = None,
     count: int = 6,
     width: int = 480,
+    grid: bool = False,
 ) -> list[TextContent | ImageContent]:
     """Read-only: SEE an existing image/video asset or a VIDEO TIMELINE — local, free, no card.
 
@@ -714,6 +736,8 @@ def preview_frames(
     Pass asset_id for a video/image asset, or sequence_id to render the timeline's composed
     frames at each time (same renderer as export, audio ignored). Omit times to sample `count`
     frames evenly (1–12, default 6); pass exact times in seconds to inspect specific cuts.
+    grid=true overlays normalized x/y coordinates (-1..1, half-frame units) for focus/zoom
+    targeting and layout safe-zones.
     Use after generate/import/edit_timeline and before render_sequence to catch wrong clips,
     black frames or bad cuts. For audio use listen_to_audio; for semantic questions use
     analyze_asset (costs AI). Do NOT use for documents.
@@ -727,6 +751,7 @@ def preview_frames(
         times=times,
         count=count,
         width=width,
+        grid=grid,
     )
     return with_images(data)
 

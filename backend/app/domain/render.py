@@ -619,7 +619,15 @@ def _run_export_body(job_id: str, plan: RenderPlan) -> None:
                 status="succeeded",
                 progress=1.0,
                 message="jobMsg_renderDone",
-                result={"asset_id": asset.id, "check": check, **({"credits": credits} if credits else {})},
+                result={
+                    "asset_id": asset.id,
+                    "check": check,
+                    "review": {
+                        "preview_frames": {"asset_id": asset.id},
+                        "probe_media": {"asset_id": asset.id},
+                    },
+                    **({"credits": credits} if credits else {}),
+                },
             ):
                 emit_job_event(db, job.id, "job.succeeded", {"asset_id": asset.id})
                 size_mb = (asset.media_info or {}).get("size", 0) / 1_048_576

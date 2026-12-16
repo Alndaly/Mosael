@@ -53,6 +53,7 @@
   "list_board_producers": "reads",
   "list_boards": "reads",
   "list_entities": "reads",
+  "list_fonts": "reads",
   "list_generation_models": "reads",
   "list_jobs": "reads",
   "list_projects": "reads",

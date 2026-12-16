@@ -443,15 +443,67 @@ def patch_clip_effects(db: Session, sequence_id: str, op: PatchClipEffects) -> S
     return sequence
 
 
-def _clean_keyframes(raw: Any) -> list[dict[str, float]]:
+EASE_NAMES = {
+    "linear": "linear",
+    "in": "in",
+    "ease-in": "in",
+    "out": "out",
+    "ease-out": "out",
+    "in-out": "in-out",
+    "ease-in-out": "in-out",
+    "smooth": "smooth",
+}
+EASE_STEPS = 8
+
+
+def _ease_value(name: str, f: float) -> float:
+    if name == "in":
+        return f * f
+    if name == "out":
+        return 1.0 - (1.0 - f) * (1.0 - f)
+    if name == "in-out":
+        return 2.0 * f * f if f < 0.5 else 1.0 - 2.0 * (1.0 - f) * (1.0 - f)
+    if name == "smooth":
+        return f * f * (3.0 - 2.0 * f)
+    return f
+
+
+def _bake_easing(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """把每个关键帧点上的 ease 烘进中间线性关键帧。
+
+    渲染内核和预览只认线性关键帧;在写入侧采样缓动曲线,前后端和导出现在自动同步,
+    不必再复制一份 easing 解释器。未写 ease 的点保持原样。"""
+    if not any(point.get("ease") not in (None, "linear") for point in points):
+        return [{k: v for k, v in point.items() if k != "ease"} for point in points]
+    by_time: dict[float, dict[str, float]] = {}
+    for prop in TRANSFORM_BOUNDS:
+        track = [(point["t"], float(point[prop]), str(point.get("ease") or "linear"))
+                 for point in points if prop in point]
+        track.sort(key=lambda item: item[0])
+        for index, (t0, v0, ease) in enumerate(track):
+            slot = by_time.setdefault(round(t0, 6), {})
+            slot[prop] = v0
+            if index + 1 >= len(track):
+                continue
+            t1, v1, _next_ease = track[index + 1]
+            if ease == "linear" or t1 - t0 <= 1e-4:
+                continue
+            for step in range(1, EASE_STEPS):
+                f = step / EASE_STEPS
+                at = round(t0 + (t1 - t0) * f, 6)
+                by_time.setdefault(at, {})[prop] = v0 + (v1 - v0) * _ease_value(ease, f)
+    return [{"t": t, **props} for t, props in sorted(by_time.items())]
+
+
+def _clean_keyframes(raw: Any) -> list[dict[str, Any]]:
     """清洗关键帧轨:每点 t 钳到 [0,1],各属性按 transform 范围钳制,丢弃空点,按 t 升序。
 
     每个属性独立成轨——一个点只携带它打了的属性,缺的属性从静态基值取。非 dict 的点、t 缺失
-    或非数字的点直接剔除;某属性值非数字则跳过该属性。存下来的形态与 render_plan 侧的读取语义
-    一致,保证「打了就能导出、导出即所见」。"""
+    或非数字的点直接剔除;某属性值非数字则跳过该属性。ease 是这一点的出段缓动名,写入侧会把它
+    烘成线性中间点;存下来的形态与 render_plan 侧的读取语义一致。"""
     if not isinstance(raw, list):
         return []
-    cleaned: list[dict[str, float]] = []
+    cleaned: list[dict[str, Any]] = []
     for item in raw:
         if not isinstance(item, dict):
             continue
@@ -461,7 +513,7 @@ def _clean_keyframes(raw: Any) -> list[dict[str, float]]:
             continue
         if not math.isfinite(t):
             raise SequenceDomainError("seqErr_notFiniteNumber", name="transform.keyframes.t")
-        point: dict[str, float] = {"t": max(0.0, min(1.0, t))}
+        point: dict[str, Any] = {"t": max(0.0, min(1.0, t))}
         for key, (lo, hi) in TRANSFORM_BOUNDS.items():
             if key not in item:
                 continue
@@ -472,10 +524,16 @@ def _clean_keyframes(raw: Any) -> list[dict[str, float]]:
             if not math.isfinite(value):
                 raise SequenceDomainError("seqErr_notFiniteNumber", name=f"transform.keyframes.{key}")
             point[key] = max(lo, min(hi, value))
-        if len(point) > 1:  # 除 t 外至少携带一个属性,才是有效关键帧
-            cleaned.append(point)
+        if not any(key in point for key in TRANSFORM_BOUNDS):
+            continue
+        ease = item.get("ease")
+        if isinstance(ease, str):
+            normalized = EASE_NAMES.get(ease.strip().lower())
+            if normalized and normalized != "linear":
+                point["ease"] = normalized
+        cleaned.append(point)
     cleaned.sort(key=lambda p: p["t"])
-    return cleaned
+    return _bake_easing(cleaned)
 
 
 def clean_transform(raw: dict[str, Any]) -> dict[str, Any]:

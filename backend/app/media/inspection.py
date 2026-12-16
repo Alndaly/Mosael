@@ -126,7 +126,7 @@ def extract_preview_frames(source: Path, times: list[float], *, width: int) -> l
     return [item for item in made if item is not None]
 
 
-def make_contact_sheet(frames: list[tuple[float, bytes]], *, width: int) -> bytes:
+def make_contact_sheet(frames: list[tuple[float, bytes]], *, width: int, grid: bool = False) -> bytes:
     """Compose labeled frames into one JPEG for the model to see in a single image."""
     if not frames:
         raise MediaInspectError("mediaFeedbackErr_noFrames", name="video")
@@ -138,12 +138,15 @@ def make_contact_sheet(frames: list[tuple[float, bytes]], *, width: int) -> byte
     sheet = Image.new("RGB", (columns * width, rows * tile_height), (24, 24, 24))
     draw = ImageDraw.Draw(sheet)
     font = _font(max(14, width // 24))
+    grid_font = _font(max(11, width // 36))
     for index, (seconds, data) in enumerate(frames):
         x, y = (index % columns) * width, (index // columns) * tile_height
         with Image.open(io.BytesIO(data)) as opened:
             tile = opened.convert("RGB")
             tile.thumbnail((width, tile_height))
             sheet.paste(tile, (x + (width - tile.width) // 2, y + (tile_height - tile.height) // 2))
+        if grid:
+            _draw_grid(draw, x, y, width, tile_height, grid_font)
         label = timecode(seconds)
         box = draw.textbbox((0, 0), label, font=font)
         draw.rectangle((x, y, x + box[2] - box[0] + 12, y + box[3] - box[1] + 10), fill=(0, 0, 0))
@@ -152,6 +155,22 @@ def make_contact_sheet(frames: list[tuple[float, bytes]], *, width: int) -> byte
     out = io.BytesIO()
     sheet.save(out, format="JPEG", quality=85)
     return out.getvalue()
+
+
+def _draw_grid(draw: ImageDraw.ImageDraw, x: int, y: int, width: int, height: int, font: ImageFont.ImageFont) -> None:
+    """Draw normalized transform coordinates: x/y -1..1 (half-frame units, same as clip.transform)."""
+    for index in range(5):
+        value = -1 + index * 0.5
+        gx = x + round(width * index / 4)
+        gy = y + round(height * index / 4)
+        draw.line((gx, y, gx, y + height), fill=(190, 224, 255), width=1)
+        draw.line((x, gy, x + width, gy), fill=(190, 224, 255), width=1)
+        label = f"{value:g}"
+        box = draw.textbbox((0, 0), label, font=font)
+        draw.rectangle((gx + 2, y + 2, gx + box[2] - box[0] + 8, y + box[3] - box[1] + 7), fill=(0, 0, 0))
+        draw.text((gx + 5 - box[0], y + 4 - box[1]), label, fill=(190, 224, 255), font=font)
+        draw.rectangle((x + 2, gy + 2, x + box[2] - box[0] + 8, gy + box[3] - box[1] + 7), fill=(0, 0, 0))
+        draw.text((x + 5 - box[0], gy + 4 - box[1]), label, fill=(190, 224, 255), font=font)
 
 
 def image_preview_bytes(path: Path) -> tuple[bytes, str]:

@@ -55,6 +55,22 @@ def test_clean_transform_keeps_and_sanitises_keyframes() -> None:
     assert out["keyframes"] == [{"t": 0.0, "opacity": 0.3}, {"t": 1.0, "scale": 4.0}]
 
 
+def test_clean_transform_bakes_easing_into_linear_keyframes() -> None:
+    out = clean_transform({
+        "keyframes": [
+            {"t": 0.0, "scale": 1.0, "ease": "in"},
+            {"t": 1.0, "scale": 2.0},
+        ],
+    })
+    points = out["keyframes"]
+    assert points[0] == {"t": 0.0, "scale": 1.0}
+    assert points[-1] == {"t": 1.0, "scale": 2.0}
+    assert len(points) == 9
+    assert all("ease" not in point for point in points)
+    middle = next(point for point in points if abs(point["t"] - 0.5) < 1e-6)
+    assert middle["scale"] == 1.25  # quadratic ease-in at half way: 1 + 0.25
+
+
 def test_clean_transform_omits_empty_keyframes() -> None:
     assert "keyframes" not in clean_transform({"scale": 1.2})
 

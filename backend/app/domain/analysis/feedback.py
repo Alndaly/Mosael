@@ -56,16 +56,17 @@ def preview_frames(
     times: list[float] | None = None,
     count: int = DEFAULT_PREVIEW_FRAMES,
     width: int = DEFAULT_PREVIEW_WIDTH,
+    grid: bool = False,
 ) -> dict[str, Any]:
     if bool(asset_id) == bool(sequence_id):
         raise ValueError("Pass exactly one of asset_id or sequence_id")
     if asset_id:
-        return _preview_asset(db, user, asset_id, times=times, count=count, width=width)
-    return _preview_sequence(db, user, sequence_id, times=times, count=count, width=width)
+        return _preview_asset(db, user, asset_id, times=times, count=count, width=width, grid=grid)
+    return _preview_sequence(db, user, sequence_id, times=times, count=count, width=width, grid=grid)
 
 
 def _preview_asset(
-    db: Session, user: User, asset_id: str, *, times: list[float] | None, count: int, width: int
+    db: Session, user: User, asset_id: str, *, times: list[float] | None, count: int, width: int, grid: bool
 ) -> dict[str, Any]:
     asset = require_asset(db, user, asset_id)
     if asset.kind not in ("image", "video"):
@@ -73,6 +74,9 @@ def _preview_asset(
     source = _asset_source(asset)
     if asset.kind == "image":
         data, mime = image_preview_bytes(source)
+        if grid:
+            data = make_contact_sheet([(0.0, data)], width=_clamped_width(width), grid=True)
+            mime = "image/jpeg"
         return {
             "asset_id": asset.id,
             "name": asset.name,
@@ -80,7 +84,7 @@ def _preview_asset(
             "times": [],
             "count": 1,
             "images": [{
-                "view": asset.name,
+                "view": asset.name + (" · grid" if grid else ""),
                 "mime_type": mime,
                 "data": base64.b64encode(data).decode(),
             }],
@@ -98,12 +102,12 @@ def _preview_asset(
     if not frames:
         raise MediaInspectError("mediaFeedbackErr_noFrames", name=asset.name)
     return _preview_result(
-        asset.id, asset.name, "video", duration, frames, width=_clamped_width(width)
+        asset.id, asset.name, "video", duration, frames, width=_clamped_width(width), grid=grid
     )
 
 
 def _preview_sequence(
-    db: Session, user: User, sequence_id: str, *, times: list[float] | None, count: int, width: int
+    db: Session, user: User, sequence_id: str, *, times: list[float] | None, count: int, width: int, grid: bool
 ) -> dict[str, Any]:
     sequence = require_sequence_access(db, user, sequence_id)
     plan = render.build_plan_for_sequence(db, sequence_id, {"ai_label": False})
@@ -124,15 +128,15 @@ def _preview_sequence(
     if not frames:
         raise MediaInspectError("mediaFeedbackErr_noFrames", name=sequence.name)
     return _preview_result(
-        sequence.id, sequence.name, "sequence", duration, frames, width=_clamped_width(width)
+        sequence.id, sequence.name, "sequence", duration, frames, width=_clamped_width(width), grid=grid
     )
 
 
 def _preview_result(
     object_id: str, name: str, kind: str, duration: float,
-    frames: list[tuple[float, bytes]], *, width: int,
+    frames: list[tuple[float, bytes]], *, width: int, grid: bool,
 ) -> dict[str, Any]:
-    sheet = make_contact_sheet(frames, width=width)
+    sheet = make_contact_sheet(frames, width=width, grid=grid)
     shown_times = [round(seconds, 3) for seconds, _data in frames]
     span = f"{timecode(frames[0][0])}–{timecode(frames[-1][0])}"
     return {

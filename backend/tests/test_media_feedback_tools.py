@@ -202,3 +202,41 @@ def test_render_proxy_confirmation_starts_a_compact_480p_export(monkeypatch) -> 
     assert captured["sequence_id"] == sequence["id"]
     assert captured["export_params"] == {"resolution": "480p", "quality": "compact"}
     assert captured["created_by"] == client.get("/api/auth/me").json()["id"]
+
+
+def test_preview_frames_grid_overlays_coordinates(tmp_path: Path) -> None:
+    client = fresh_client()
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    media = settings.media_dir / "test-feedback" / uuid4().hex[:8]
+    media.mkdir(parents=True, exist_ok=True)
+    video = media / "clip.mp4"
+    _make_video(video)
+    asset_id = _asset(client, workspace, video)
+
+    plain = client.post(
+        "/api/agent/tools/preview_frames",
+        json={"arguments": {"asset_id": asset_id, "times": [0.5], "width": 320}},
+    )
+    grid = client.post(
+        "/api/agent/tools/preview_frames",
+        json={"arguments": {"asset_id": asset_id, "times": [0.5], "width": 320, "grid": True}},
+    )
+    assert plain.status_code == 200 and grid.status_code == 200
+    plain_image = base64.b64decode(plain.json()["images"][0]["data"])
+    grid_image = base64.b64decode(grid.json()["images"][0]["data"])
+    assert grid_image[:2] == b"\xff\xd8"
+    assert grid_image != plain_image
+
+
+def test_list_fonts_reports_workspace_fonts_and_default() -> None:
+    client = fresh_client()
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    response = client.post(
+        "/api/agent/tools/list_fonts",
+        json={"arguments": {"workspace_id": workspace}},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert "error" not in payload, payload
+    assert payload["result"]["fonts"] == []
+    assert "default" in payload["result"]

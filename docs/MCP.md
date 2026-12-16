@@ -13,7 +13,7 @@
 
 <!-- BEGIN generated: tools -->
 
-共 **179** 个工具,其中 **59** 个走确认卡、**1** 个停下来等用户作答。
+共 **180** 个工具,其中 **59** 个走确认卡、**1** 个停下来等用户作答。
 
 | 工具 | 门控 | 说明 |
 | --- | --- | --- |
@@ -132,6 +132,7 @@
 | `list_board_producers` | 直接执行 | Read-only: list what content items on a creative board can DO — abilities and slot generators. |
 | `list_boards` | 直接执行 | Read-only: list CREATIVE BOARDS (infinite canvases) in a workspace. |
 | `list_entities` | 直接执行 | Read-only: list the asset library — the named CHARACTERS, LOCATIONS and PROPS of this workspace, |
+| `list_fonts` | 直接执行 | Read-only: list the fonts uploaded to this workspace (no AI cost, no card). |
 | `list_generation_models` | 直接执行 | List the AI generation engines available to generate_image / generate_video / generate_sound. |
 | `list_jobs` | 直接执行 | Read-only: list recent background jobs (renders, transcriptions, generations, imports). |
 | `list_memories` | 直接执行 | Read-only: list what you already remember in this workspace. |
@@ -342,7 +343,7 @@ plain-text notice that says which switches to flip — it does not fail silently
 - `set_clip_effects(clip_id, effects)`
 - `apply_look(clip_ids, look, intensity?) — filter library; look ids — basic: vivid, warm, cool, fade, clear; portrait: portrait-soft, portrait-fair, portrait-rosy; landscape: landscape-vivid, landscape-sky, landscape-golden; food: food-fresh, food-warm; film: film-kodak, film-fuji, film-portra; retro: retro-70s, retro-sepia, retro-hk; cinematic: cinematic, cine-teal-orange, cine-dark, cine-bleach; japanese: jp-airy, jp-mint, jp-forest; moody: moody-blue, moody-matte, moody-night; mono: bw, bw-high, bw-soft`
 - `clear_look(clip_ids) — removes the filter-library look; the clip's own grade stays`
-- `set_clip_transform(clip_id, transform) — scale/x/y/rotation/opacity`
+- `set_clip_transform(clip_id, transform) — scale/x/y/rotation/opacity; optional keyframes:[{t,scale,x,y,rotation,opacity,ease}] t=0..1 linear; ease on a point shapes the segment leaving it: in|out|in-out|smooth (linear if omitted), baked as intermediate points; x/y half-frame (-1 left/top, 1 right/bottom); zoom to point (px,py): x≈-px*(scale-1), y≈-py*(scale-1)`
 - `set_clip_speed*(clip_id, speed, ripple?) — 0.25–4; ripple: later clips follow`
 - `set_clip_gain(clip_id, gain?, muted?) — omitted = unchanged`
 - `set_sequence_reframe(width, height, fill_mode?:cover|contain|blur)`
