@@ -12,6 +12,35 @@ MESSAGES: dict[str, dict[str, str]] = {
     "listenErr_noAudio": {"zh": "这一段里没有声音:文件没有音轨,或者窗口超出了它的长度。", "en": "There is no sound in this window: the file has no audio track, or the window is past its end."},
     "listenErr_notAudible": {"zh": "「{name}」不是音频或视频,没有声音可听。", "en": "“{name}” is not audio or video — there is nothing to listen to."},
     "listenErr_tooMany": {"zh": "一次最多听 {max} 段。", "en": "At most {max} clips per call."},
+    # 本地媒体反馈(domain/analysis/feedback、media/inspection)
+    "mediaFeedbackErr_notMedia": {
+        "zh": "「{name}」不是可探测的媒体文件(图片、音频或视频)。",
+        "en": "“{name}” is not a media file that can be probed (image, audio, or video).",
+    },
+    "mediaFeedbackErr_notVisual": {
+        "zh": "「{name}」不是图片或视频,不能抽帧预览;音频请用 listen_to_audio。",
+        "en": "“{name}” is not an image or video, so there are no frames to preview; use listen_to_audio for audio.",
+    },
+    "mediaFeedbackErr_missingFile": {
+        "zh": "「{name}」的文件不在磁盘上,无法探测或抽帧。",
+        "en": "The file for “{name}” is missing from disk, so it cannot be probed or previewed.",
+    },
+    "mediaFeedbackErr_probeFailed": {
+        "zh": "读不出「{name}」的媒体信息。",
+        "en": "Couldn't read media information for “{name}”.",
+    },
+    "mediaFeedbackErr_noFrames": {
+        "zh": "没能从「{name}」中取出任何预览帧。",
+        "en": "Couldn't extract any preview frames from “{name}”.",
+    },
+    "mediaFeedbackErr_badTimes": {
+        "zh": "times 需要是 1–{max} 个有效的秒数,且不能超过片段时长。",
+        "en": "times must be 1–{max} valid seconds, all within the clip duration.",
+    },
+    "mediaFeedbackErr_badCount": {
+        "zh": "count 必须在 1–{max} 之间。",
+        "en": "count must be between 1 and {max}.",
+    },
     "listenFinding_silent": {"zh": "整段几乎没有声音。", "en": "The whole clip is essentially silent."},
     "listenFinding_clipping": {"zh": "削波 {count} 处:波形被削平,听起来是破音、沙沙的失真。", "en": "Clipping at {count} spots: the waveform is flattened — audible as crackly distortion."},
     "listenFinding_truePeakHot": {"zh": "真峰值 {value} dBTP,高于 −1:平台转码后容易破音,压低 1–2 dB 再用。", "en": "True peak is {value} dBTP, above −1: it will likely distort after platform transcoding. Lower it by 1–2 dB."},

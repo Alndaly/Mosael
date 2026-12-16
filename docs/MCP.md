@@ -13,7 +13,7 @@
 
 <!-- BEGIN generated: tools -->
 
-共 **175** 个工具,其中 **57** 个走确认卡、**1** 个停下来等用户作答。
+共 **178** 个工具,其中 **58** 个走确认卡、**1** 个停下来等用户作答。
 
 | 工具 | 门控 | 说明 |
 | --- | --- | --- |
@@ -151,6 +151,8 @@
 | `listen_to_audio` | 直接执行 | Read-only: LISTEN to 1–4 audio or video assets (a video's soundtrack) — free, local, a few seconds. |
 | `notify_agent_session` | 直接执行 | Runs directly: send a message to ANOTHER agent session (@-mention style). |
 | `notify_workspace` | 直接执行 | Runs directly: push an in-app notification to the workspace members. |
+| `preview_frames` | 直接执行 | Read-only: SEE an existing image/video asset or a VIDEO TIMELINE — local, free, no card. |
+| `probe_media` | 直接执行 | Read-only: probe an existing image/audio/video asset locally (no AI cost, no card). |
 | `propose_plan` | 确认卡 | Confirmation required: in PLAN mode, hand the user your plan before changing anything. |
 | `publish_asset` | 确认卡 | Confirmation required: publish an asset to a platform with a logged-in account. |
 | `read_document` | 直接执行 | Read-only: read an imported DOCUMENT asset (PDF, Word, PowerPoint, Excel, CSV, Markdown, text, web page, EPUB). |
@@ -158,6 +160,7 @@
 | `read_skill_file` | 直接执行 | Read-only: read one file bundled with a skill (a reference document, template, example…). |
 | `read_tool_result` | 直接执行 | Read-only: look inside a tool result that was too long to show in full. |
 | `remember` | 直接执行 | Runs directly: save a durable fact or convention to cross-session memory. |
+| `render_proxy` | 确认卡 | Confirmation required: render a FAST low-resolution (480p, compact) preview of a VIDEO TIMELINE into a new asset. |
 | `render_scene_references` | 直接执行 | Render blockout references of one shot of a 3D scene and save them as assets: |
 | `render_sequence` | 确认卡 | Confirmation required: export an existing VIDEO TIMELINE sequence to mp4. |
 | `reparse_document` | 确认卡 | Confirmation required: parse a DOCUMENT asset again with a named parser — "本地解析" (local) or a |

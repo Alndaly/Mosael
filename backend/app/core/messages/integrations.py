@@ -565,6 +565,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "{count} timeline operations: {kinds}",
     },
     "confirm_renderSequence": {"zh": "导出时间线为 mp4", "en": "Export the timeline as mp4"},
+    "confirm_renderProxy": {"zh": "导出 480p 快速预览(新素材)", "en": "Export a fast 480p preview (new asset)"},
     "confirm_dubSubtitles": {
         "zh": "给{scope}配音{fit}(配到一条单独的配音轨;{original})",
         "en": "Dub {scope}{fit} (onto its own dub track; {original})",

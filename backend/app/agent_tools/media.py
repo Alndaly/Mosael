@@ -26,6 +26,7 @@ from app.agent_tools.workflows import looks_like_workflow_graph_ops
 from app.api.schemas import AssetOut, JobOut, ProjectCreate, ProjectOut, RenameRequest, SequenceCreate, TranscriptOut, UrlImportRequest
 from app.core.i18n import get_current_locale, t
 from app.domain.agent.analysis_target import agent_session_target
+from app.domain.analysis import feedback as media_feedback
 from app.domain.analysis import use_cases as analysis_use_cases
 from app.domain.analysis.listening import listen_to_assets
 from app.domain.assets import use_cases as assets_use_cases
@@ -234,6 +235,26 @@ def render_sequence(sequence_id: str, workspace_id: str = "") -> dict[str, Any]:
         {
             "workspace_id": workspace_id or default_workspace_id(),
             "tool": "render_sequence",
+            "requested_by": REQUESTED_BY.get(),
+            "payload": {"sequence_id": sequence_id},
+        },
+    )
+    return confirmation_reply(confirmation)
+
+
+@tool(effect="confirms")
+def render_proxy(sequence_id: str, workspace_id: str = "") -> dict[str, Any]:
+    """Confirmation required: render a FAST low-resolution (480p, compact) preview of a VIDEO TIMELINE into a new asset.
+
+    Use when you need a quick visual check of the assembled timeline or want a small file to pass to
+    analyze_asset; it uses the same export renderer, so cuts, overlays and sound are included. Rendering
+    still spends local compute, so it needs approval and starts a job. Use render_sequence for the final
+    full-quality export. Do NOT use for running visual workflows — use run_workflow.
+    """
+    confirmation = open_card(
+        {
+            "workspace_id": workspace_id or default_workspace_id(),
+            "tool": "render_proxy",
             "requested_by": REQUESTED_BY.get(),
             "payload": {"sequence_id": sequence_id},
         },
@@ -625,6 +646,50 @@ def listen_to_audio(
 
     mode = expect if expect in ("music", "speech", "any") else "any"
     data = use_case(listen_to_assets, asset_ids, start=max(0.0, start), end=end if end > 0 else None, expect=mode)
+    return with_images(data)
+
+
+@tool(effect="reads")
+def probe_media(asset_id: str, loudness: bool = False) -> dict[str, Any]:
+    """Read-only: probe an existing image/audio/video asset locally (no AI cost, no card).
+
+    Use after import/generation/export to verify technical facts: container, duration, size,
+    bitrate, video streams (codec, width, height, fps, pixel format) and audio streams
+    (codec, sample rate, channels). loudness=true also measures EBU R128 integrated LUFS,
+    loudness range and true peak — slower on long clips; use listen_to_audio for rhythm and
+    audible problems. Do NOT use for content description (analyze_asset) or non-media files.
+    """
+    return use_case(media_feedback.probe_asset, asset_id, loudness=bool(loudness))
+
+
+@tool(effect="reads")
+def preview_frames(
+    asset_id: str = "",
+    sequence_id: str = "",
+    times: list[float] | None = None,
+    count: int = 6,
+    width: int = 480,
+) -> list[TextContent | ImageContent]:
+    """Read-only: SEE an existing image/video asset or a VIDEO TIMELINE — local, free, no card.
+
+    Returns a labeled JPEG contact sheet (or the image as-is) plus the sampled timestamps.
+    Pass asset_id for a video/image asset, or sequence_id to render the timeline's composed
+    frames at each time (same renderer as export, audio ignored). Omit times to sample `count`
+    frames evenly (1–12, default 6); pass exact times in seconds to inspect specific cuts.
+    Use after generate/import/edit_timeline and before render_sequence to catch wrong clips,
+    black frames or bad cuts. For audio use listen_to_audio; for semantic questions use
+    analyze_asset (costs AI). Do NOT use for documents.
+    """
+    if bool(asset_id) == bool(sequence_id):
+        raise ToolInputError("Pass exactly one of asset_id or sequence_id")
+    data = use_case(
+        media_feedback.preview_frames,
+        asset_id=asset_id,
+        sequence_id=sequence_id,
+        times=times,
+        count=count,
+        width=width,
+    )
     return with_images(data)
 
 

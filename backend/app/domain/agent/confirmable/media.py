@@ -175,6 +175,24 @@ def _execute_render_sequence(db: Session, confirmation: Any, actor: str | None) 
     return {"job_id": job.id}
 
 
+def _validate_render_proxy(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:
+    _sequence_in(db, workspace_id, payload)
+
+
+def _summarize_render_proxy(db: Session, payload: dict[str, Any]) -> Summary:
+    return "confirm_renderProxy", {}
+
+
+def _execute_render_proxy(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
+    job = render.start_export(
+        db,
+        str(confirmation.payload["sequence_id"]),
+        {"resolution": "480p", "quality": "compact"},
+        created_by=actor,
+    )
+    return {"job_id": job.id}
+
+
 def _validate_dub_subtitles(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:
     _sequence_in(db, workspace_id, payload)
 
@@ -765,6 +783,24 @@ confirmable_tool(ConfirmableTool(
     summarize=_summarize_render_sequence,
     execute=_execute_render_sequence,
     validate=_validate_render_sequence,
+))
+
+
+class RenderProxyRequest(CardRequest):
+    """`render_proxy` 这张卡收的参数(和工具那侧拼的一致,见 tests/test_card_requests)。"""
+
+    sequence_id: str
+
+
+confirmable_tool(ConfirmableTool(
+    name="render_proxy",
+    request=RenderProxyRequest,
+    permission="render-cost",
+    cost="render",
+    writes=(),
+    summarize=_summarize_render_proxy,
+    execute=_execute_render_proxy,
+    validate=_validate_render_proxy,
 ))
 
 
