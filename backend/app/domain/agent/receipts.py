@@ -107,6 +107,57 @@ def _fallback_subject(job: Job) -> str:
     return tr("jobSubject_fromAssets", count=count, kind=label) if count else label
 
 
+def semantic_qa_summary(job: Job) -> dict[str, Any] | None:
+    """导出语义视觉质检的稳定摘要（给模型回执和任务详情卡共用）。
+
+    结果本身是尽力而为的：只有渲染/导出任务会带 `result.semantic_qa`；没有就返回 None，
+    其他任务种类的回执保持原样。
+    """
+    result = job.result or {}
+    qa = result.get("semantic_qa")
+    if not isinstance(qa, dict):
+        return None
+    out: dict[str, Any] = {"status": str(qa.get("status") or "")}
+    for key in ("verdict", "summary", "reason", "error"):
+        value = qa.get(key)
+        if isinstance(value, str) and value.strip():
+            out[key] = value.strip()[:500]
+    raw_issues = qa.get("issues")
+    if isinstance(raw_issues, list):
+        issues: list[dict[str, Any]] = []
+        for item in raw_issues[:12]:
+            if not isinstance(item, dict):
+                continue
+            row: dict[str, Any] = {}
+            for key in ("severity", "code", "note"):
+                value = item.get(key)
+                if isinstance(value, str) and value.strip():
+                    row[key] = value.strip()[:500]
+            at = item.get("at_seconds")
+            if isinstance(at, (int, float)) and not isinstance(at, bool):
+                row["at_seconds"] = round(float(at), 2)
+            if row:
+                issues.append(row)
+        if issues:
+            out["issues"] = issues
+    return out
+
+
+def _semantic_qa_sentence(job: Job) -> str:
+    """把质检结果压成一句给模型读的回执；pass 也要说一声，warn/fail 要指向 get_job。"""
+    qa = semantic_qa_summary(job)
+    if not qa or qa.get("status") != "ok":
+        return ""
+    verdict = str(qa.get("verdict") or "").strip()
+    if verdict == "pass":
+        return "语义质检通过。"
+    summary = str(qa.get("summary") or "").strip()
+    issues = qa.get("issues")
+    count = f",{len(issues)} 条问题" if isinstance(issues, list) and issues else ""
+    lead = f"语义质检 {verdict or '未判定'}{count}:{summary}" if summary else f"语义质检 {verdict or '未判定'}{count}"
+    return f"{lead};请用 get_job 查看 issues 并决定是否修改。"
+
+
 def _reason(job: Job) -> str:
     """失败原因。**带 key 的按缺省语言渲染给模型读**,不把渲染结果写进回执 payload ——
     界面在出口用 error_key/error_params 按请求方的语言重翻(见 api/schemas/agent.AgentMessageOut)。
@@ -134,7 +185,8 @@ def _summarize(job: Job) -> str:
         # 素材 id 是模型下一步真正要用的东西(插进时间线、当下一次生成的首帧)。
         # 只说「完成了」的话,它还得再查一次任务才拿得到。
         tail = f",素材 id:{'、'.join(ids)}" if ids else ""
-        return f"{what}已完成{tail}。"
+        qa = _semantic_qa_sentence(job)
+        return f"{what}已完成{tail}。{qa}" if qa else f"{what}已完成{tail}。"
     if job.status == CANCELLED:
         # 被停下的不是失败(ADR 0049):说成「失败了」,智能体会当成一次该重试的失败。它会不会有结果了 —— 不会,所以照样说一声。
         return f"{what}已取消。"
@@ -167,6 +219,9 @@ def receipt_payload(db: Session, job: Job, *, subject: str, asset_ids: list[str]
         "workspace_id": job.workspace_id,
         "undelivered": False,
     }
+    qa = semantic_qa_summary(job)
+    if qa is not None:
+        payload["semantic_qa"] = qa
     if job.kind in RECORD_JOB_KINDS:
         generation = db.scalar(select(GenerationJob).where(GenerationJob.job_id == job.id))
         if generation is not None:

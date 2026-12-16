@@ -33,3 +33,15 @@ def test_发布文案带平台约束与事实边界() -> None:
     assert "不编造" in COPY_SYSTEM
     assert "平台" in COPY_SYSTEM and "标题上限" in COPY_SYSTEM
     assert "标签 3–8 个" in COPY_SYSTEM
+
+
+def test_主提示与按需浏览器工具面和视频分析口径一致() -> None:
+    assert "mosael MCP" not in SYSTEM_PROMPT_TEMPLATE
+    assert "capability_search" in SYSTEM_PROMPT_TEMPLATE
+    assert "capability_search(name=" in SYSTEM_PROMPT_TEMPLATE
+    assert "run_capability" in SYSTEM_PROMPT_TEMPLATE
+    assert 'use_skill("' not in SYSTEM_PROMPT_TEMPLATE
+    assert "它由服务端使用当前会话模型" not in SYSTEM_PROMPT_TEMPLATE
+    from app.agent_tools import media
+    analysis = media.analyze_asset.__doc__ or ""
+    assert '"auto" (default)' in analysis and "sampled" in analysis and "native" in analysis

@@ -42,6 +42,19 @@ def test_在第二个工作区里对话_不带工作区的工具作用到第二�
         assert card.workspace_id == other, "卡开在对话所在的工作区"
 
 
+def test_智能体列素材直接带标签_合并标签不用猜() -> None:
+    client = fresh_client()
+    workspace_id = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    asset_id = insert_asset(workspace_id, kind="video", name="clip", tags=["旧标签"])
+    listed = client.post(
+        "/api/agent/tools/list_assets", json={"arguments": {"workspace_id": workspace_id}}
+    ).json()["result"]
+    assert listed["assets"] == [
+        {"id": asset_id, "name": "clip", "kind": "video", "source": "imported",
+         "duration_seconds": None, "tags": ["旧标签"]}
+    ]
+
+
 def test_不在对话里_照旧用第一个工作区() -> None:
     """登录令牌直连没有对话可依,第一个工作区(界面上默认选中的那个)是唯一说得通的答案。"""
     client, first, _other, assets, _turn = _setup()

@@ -42,19 +42,15 @@ from app.domain.notifications import use_cases as notifications
 
 @tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",), audience="in_app")
 def update_plan(steps: list[Any], new_plan: bool = False) -> dict[str, Any]:
-    """Runs directly: publish/refresh your task plan for the current conversation.
+    """Runs directly: publish or refresh the task plan for this conversation.
 
-    Use for any task that takes more than a couple of steps: write the plan out
-    first, then call this again after EACH step to move it forward. The user sees
-    the list live, so it is how they know what you are about to do and where you
-    are — an accurate plan matters more than a detailed one.
+    Use for multi-step tasks: write the plan first, then update it after each step. The user
+    sees the list live; accurate beats detailed.
 
-    Each step is {"step": "...", "status": "pending"|"in_progress"|"done"}; a bare
-    string is treated as pending. Exactly one step should be in_progress at a
-    time. Max 20 steps. Pass an empty list to clear the plan once everything is
-    finished. Pass new_plan=true when starting a DIFFERENT task; otherwise
-    rewording/updating the same plan keeps its id and replaces it in history.
-    Do NOT use for single-step requests — a one-item plan is noise.
+    Each step is {"step": "...", "status": "pending"|"in_progress"|"done"}; a bare string is
+    pending. Keep exactly one step in_progress; max 20 steps. Pass an empty list to clear
+    when finished. Pass new_plan=true when starting a different task; otherwise updates keep
+    the same plan id. Skip single-step requests — a one-item plan is noise.
     """
     session_id = SESSION_ID.get()
     if not session_id:

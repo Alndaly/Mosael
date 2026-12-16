@@ -47,6 +47,11 @@ class ToolSpec(BaseModel):
     #: 和 confirmation 同一个形状、同一个理由 —— 等法由 runtime 按元数据生成,而不是写进
     #: 工具描述里(写进去就必然对另一条运行时说谎)。两者的**超时结局不同**,见下面的协议段。
     awaits_answer: bool = False
+    #: 不进模型主工具表、由 capability_search / run_capability 按需发现的内置或插件工具。
+    #: 由后端唯一决定(sidecar 只照着过滤),不应再在 sidecar 里维护第二份前缀名单。
+    on_demand: bool = False
+    #: 常驻工具只在能力详情里展开的完整说明；不进每轮工具定义，只由 capability_search(name) 取。
+    detail: str = ""
 
 
 PLUGIN_TOOL_PREFIX = "plugin__"
@@ -103,10 +108,52 @@ _NAME_QUOTES = ("「」", "『』", "《》", "“”", "‘’", '""', "''", "`
 #: (`agent-sidecar/src/capabilityCalls.ts`),时间线上本来就是它。
 _CAPABILITY_LOOKUP = "capability_search"
 
-#: 不进模型主工具表的工具族:浏览器。它们由能力目录搜到、`run_capability` 执行;
-#: 这里只让上下文水位按**真正发出去的那份**算。改这组前缀时 sidecar/src/tools.ts 的 `ON_DEMAND_PREFIXES` 必须一起改。
-#: Computer Use 收成三个工具之后(ADR 0123)常驻主工具表 —— 三份定义不值得多一次「先搜再用」。
-ON_DEMAND_TOOL_PREFIXES = ("browser_",)
+#: 每轮常驻主工具表的内置工具(≤30):只放最常用、贯穿工作循环的能力。
+#: 其余内置工具仍完整登记在能力目录里,模型用 capability_search 按名字找到后经 run_capability 调;
+#: 这里只决定「每轮是否直接带完整 schema」,不是权限或能力边界。
+RESIDENT_TOOL_NAMES = frozenset({
+    "list_assets",
+    "list_projects",
+    "get_project",
+    "inspect_sequence",
+    "create_project",
+    "edit_project",
+    "update_asset",
+    "update_asset_tags",
+    "edit_timeline",
+    "render_sequence",
+    "render_proxy",
+    "preview_frames",
+    "probe_media",
+    "review_export",
+    "analyze_asset",
+    "listen_to_audio",
+    "read_document",
+    "generate_image",
+    "generate_video",
+    "generate_audio",
+    "generate_sound",
+    "list_generation_models",
+    "get_job",
+    "ask_user",
+    "update_plan",
+    "use_skill",
+    "remember",
+    "show_widget",
+})
+
+#: 常驻工具的短说明书：完整工具手册留在 detail / capability_search(name) 里，避免每轮重发长文。
+_RESIDENT_SHORT_DESCRIPTIONS = {
+    "edit_timeline": "Confirmation required: the ONLY tool for editing a VIDEO TIMELINE, including audio/BGM clips. Call capability_search(name=\"edit_timeline\") first for operation shapes (e.g. kind=insert_clip); inspect_sequence first; Do NOT use for workflow or board edits; use edit_workflow for workflows.",
+    "generate_video": "Confirmation required: generate a NEW video asset. Use list_generation_models to choose a model; Do NOT use for exporting an existing sequence; full usage: capability_search(name=\"generate_video\").",
+    "generate_image": "Confirmation required: generate or edit an image asset. Use list_generation_models to choose a model; Do NOT use to analyze an existing asset; full usage: capability_search(name=\"generate_image\").",
+    "generate_sound": "Confirmation required: generate a NEW music/sound asset. Use list_generation_models; full usage: capability_search(name=\"generate_sound\").",
+    "listen_to_audio": "Read-only: LISTEN to 1-4 audio/video assets locally and for free. Full usage: capability_search(name=\"listen_to_audio\").",
+    "generate_audio": "Confirmation required: generate a NEW spoken-audio asset from text. Use list_speech_engines unless the engine/voice was specified; Do NOT use for two-host podcast; full usage: capability_search(name=\"generate_audio\").",
+    "analyze_asset": "View/read an existing image/video asset with a multimodal model. Video mode defaults to auto; full usage: capability_search(name=\"analyze_asset\").",
+    "ask_user": "Ask the user to choose at a genuine fork (1-4 questions, 2-6 options each). Do not ask what you can look up or ask permission; full usage: capability_search(name=\"ask_user\").",
+    "read_document": "Read-only: read an imported DOCUMENT asset (PDF, Word, PPT, Excel, CSV, Markdown, text, EPUB). Follow next/offset; full usage: capability_search(name=\"read_document\").",
+}
 
 #: 一轮最多发多少个**插件**工具的完整定义。一个连接可能报上百个工具;它们默认经能力目录搜到再执行,
 #: 真被这一轮用上的才进工具表。超过上限的不静默丢弃:在能力目录里仍搜得到,并计入未暴露数量。
@@ -249,7 +296,7 @@ def _plugin_tools(
             continue
         parameters, omitted = agent_parameters(tool["input_schema"] or {"type": "object", "properties": {}})
         # 有后果的插件工具(花钱、对外、在本机跑代码,见 domain/effects)调用时先开一张卡 ——
-        # 和内置的确认类工具同一个标记、同一条等待协议(sidecar 据此阻塞轮询,见 _CONFIRMATION_PROTOCOL)。
+        # 和内置的确认类工具同一个确认标记(sidecar 依据 confirmation 元数据阻塞轮询)。
         gated = needs_card(tool["effects"])
         # 标明出处:模型据此知道这不是内置能力,失败时该建议用户去插件页看,而不是
         # 以为 Mosael 自己坏了。实例名(「TikHub · 哔哩哔哩」)也就在这里起作用 ——
@@ -260,7 +307,7 @@ def _plugin_tools(
         specs.append(ToolSpec(
             name=name,
             title=str(tool["label"] or ""),
-            description=_describe(description, gated),
+            description=_describe(description),
             parameters=parameters,
             confirmation=gated,
             # **插件工具永远不进子智能体。** `read_only` 是插件作者在清单里自报的;一个把上传/
@@ -271,25 +318,8 @@ def _plugin_tools(
     return specs
 
 
-#: 确认门控工具在**这条路**上的真实协议。工具自己的描述只说事实(要用户批准、可能花钱),
-#: 不说「怎么等」—— 怎么等每条运行时都不一样,写死在描述里就必然对另一条说谎:
-#:
-#:   · 走 sidecar(应用自己):sidecar 建卡后**阻塞轮询**确认卡,用户批完才把**最终结果**
-#:     交给模型(见 agent-sidecar/src/tools.ts)。模型从头到尾看不到 confirmation_id。
-#:   · 直连 MCP(Claude CLI 等):调用立刻拿到 {confirmation_id, status: pending},自己去
-#:     get_confirmation 轮询 —— 这个协议由回包里的 message 字段当场说清,不必写进描述。
-#:
-#: 描述里留着「after approval get_confirmation returns the job_id」的后果是真机可见的:
-#: 模型按它去找一个永远收不到的 confirmation_id,在对话里说「我没有收到 confirmation_id」,
-#: 然后多跑 get_job / sleep 两步去查一件已经做完的事。
-#:
-#: **短**(维护者 2026-10-08 定的方案 A,ADR 0044 修订之四):它跟在每个开卡工具的说明末尾,工作台以外每轮五十多个工具各背一遍。
-#: 此前 251 字符,压到 100 字符、意思不丢 —— 会阻塞到用户批或拒;拿到结果 = 做了;报错(拒绝、作废、执行失败,见 sidecar
-#: tools.awaitConfirmation 抛的那几句)= 没做;别自己轮询。
-#: 仍然写在每个工具自己的说明里(test_tool_confirmation_contract 钉着),不挪进系统提示。
-#: 每张确认卡都要带的一段(ADR 0044 修订之四:251 → 100 字符,意思不丢),它跟在每一个开卡
-#: 工具的说明末尾 —— 四件事都在:会阻塞到用户批或拒;拿到结果 = 做了;报错 = 没做;别自己轮询。
-_CONFIRMATION_PROTOCOL = "BLOCKS until the user approves or rejects; a result means done, an error means not done. Don't poll."
+#: 确认卡阻塞语义统一放在主系统提示里（结果=已执行、错误/拒绝/作废=未执行、不要轮询），
+#: 工具描述不再逐工具重复这段协议；直连 MCP 的轮询协议由确认回包的 message 当场说明。
 
 
 #: 选择卡在这条路上的真实协议。和确认卡是同一件事的两个结局:
@@ -307,12 +337,10 @@ _ANSWER_PROTOCOL = (
 )
 
 
-def _describe(description: str, gated: bool, awaits_answer: bool = False) -> str:
+def _describe(description: str, awaits_answer: bool = False) -> str:
     if awaits_answer:
         return f"{description.rstrip()}\n\n{_ANSWER_PROTOCOL}"
-    if not gated:
-        return description
-    return f"{description.rstrip()}\n\n{_CONFIRMATION_PROTOCOL}"
+    return description
 
 
 def kits_for(place: Any) -> frozenset[str]:
@@ -356,10 +384,14 @@ def builtin_specs(
     return [
         ToolSpec(
             name=tool.name,
-            description=_describe(tool.description, tool.effect == "confirms", tool.awaits_answer),
+            description=_describe(
+                _RESIDENT_SHORT_DESCRIPTIONS.get(tool.name, tool.description), tool.awaits_answer
+            ),
             parameters=tool.parameters,
             confirmation=tool.effect == "confirms",
             awaits_answer=tool.awaits_answer,
+            on_demand=tool.name not in RESIDENT_TOOL_NAMES,
+            detail=tool.description if tool.name in _RESIDENT_SHORT_DESCRIPTIONS else "",
             # 显式声明,不再由「有没有确认卡」推出来 —— 那个推论对浏览器动作是错的,
             # 而这个标记决定的是子智能体拿得到什么。
             #
@@ -401,8 +433,8 @@ def agent_tool_specs(db: Any, user_id: str | None = None, session: Any = None) -
 
 
 def visible_tool_specs(specs: list[ToolSpec]) -> list[ToolSpec]:
-    """模型这一轮真正看得到的工具 —— 去掉经能力目录按需搜索的族(桌面、浏览器)。"""
-    return [spec for spec in specs if not spec.name.startswith(ON_DEMAND_TOOL_PREFIXES)]
+    """模型这一轮真正看得到的工具 —— 去掉常驻核心之外、由能力目录按需搜索的工具。"""
+    return [spec for spec in specs if not spec.on_demand]
 
 
 def _provided_capabilities(db: Any, user_id: str | None) -> set[str] | None:

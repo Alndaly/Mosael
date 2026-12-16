@@ -184,8 +184,12 @@ def get_agent_capability_inputs(
     input: str = "",
     query: str = "",
 ) -> dict[str, Any]:
-    """插件工具的完整说明、全部入参、或某一格下拉的可选值。"""
-    return capability_inputs(db, user, session_of_token(db, token), name, input_name=input, query=query)
+    """能力的完整说明、全部入参、或某一格下拉的可选值。"""
+    try:
+        return capability_inputs(db, user, session_of_token(db, token), name, input_name=input, query=query)
+    except PluginLookupError as exc:
+        status = 422 if exc.key == "pluginToolErr_noInput" else 404
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
 
 
 @router.get("/agent/capabilities/{name}", response_model=ToolSpec)

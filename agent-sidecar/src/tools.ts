@@ -41,8 +41,7 @@ import { spillLargeResults, type SpilledResult, type StoreResult } from "./spill
  */
 const TOOL_CALL_TIMEOUT_MS = 180_000;
 
-/** 这些工具不进主工具表;由 capability_search 找到、run_capability 执行(Computer Use 的三个工具常驻主表,ADR 0123)。 */
-const ON_DEMAND_PREFIXES = ["browser_"];
+/** 这些工具不进主工具表;由 capability_search 找到、run_capability 执行。名单由后端 ToolSpec.on_demand 唯一决定。 */
 
 /**
  * 一张卡最多等多久(人走开了,这一轮不能无限期挂着)。
@@ -364,6 +363,7 @@ interface ToolSpec {
   confirmation?: boolean;
   awaits_answer?: boolean;
   read_only?: boolean;
+  on_demand?: boolean;
 }
 
 /** 展示用中文标签(纯 UI;没有条目的工具直接显示 name)。 */
@@ -431,8 +431,7 @@ export async function buildAllTools(
   );
 
   //: 模型不直接背这些工具的完整定义;它们由 capability_search 找到、run_capability 执行。
-  //: 这样桌面控制 / 浏览器那 60 多个定义不必每轮占着上下文,而需要时又够得着。
-  const onDemand = (name: string) => ON_DEMAND_PREFIXES.some((prefix) => name.startsWith(prefix));
+  //: 是否需要按需求的标记由后端 manifest 决定,这里不再维护第二份前缀名单。
 
   async function executeSpec(
     spec: ToolSpec,
@@ -479,7 +478,7 @@ export async function buildAllTools(
   }
 
   const tools: AgentTool[] = specs
-    .filter((spec) => Boolean(spec?.name) && !onDemand(spec.name))
+    .filter((spec) => Boolean(spec?.name) && !spec.on_demand)
     .map((spec) => ({
       name: spec.name,
       label: TOOL_LABELS[spec.name] ?? spec.name,
@@ -518,13 +517,13 @@ export async function buildAllTools(
     description:
       "Read-only: search the full capability catalog when the tool you need is not in your current list. " +
       "Returns exact names, one-line summaries and whether the capability is already exposed. " +
-      "Pass `name` to get that capability's full argument schema before run_capability; add `input` to inspect one input's options.",
+      "Pass `name` to get that capability's full argument schema before run_capability; add `input` (the argument name, not a value) to inspect one input's options.",
     parameters: {
       type: "object",
       properties: {
         query: { type: "string", description: "What you want to do, e.g. 配音, screenshot, OpenAPI, 抖音." },
         name: { type: "string", description: "Exact capability name to get its full argument schema." },
-        input: { type: "string", description: "With name: inspect this input's full description / options." },
+        input: { type: "string", description: "With name: argument name to inspect (not a value)." },
         connection: { type: "string", description: "Optional: only this connection / plugin instance." },
       },
     } as never,

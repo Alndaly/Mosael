@@ -417,5 +417,5 @@ def test_工具说明里讲清时间线格() -> None:
     assert "sequence" in workflows.edit_board.__doc__ and "TIMELINE ITEM" in workflows.edit_board.__doc__
     assert "sequence_export" in workflows.get_board.__doc__
     assert "sequence_export" in workflows.list_board_producers.__doc__
-    assert 'use_skill("creative-board")' in SYSTEM_PROMPT
+    assert "use_skill" in SYSTEM_PROMPT and "【技能】" in SYSTEM_PROMPT
     assert "时间线格" in (BUILTIN_ROOT / "creative-board" / "SKILL.md").read_text(encoding="utf-8")

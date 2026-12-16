@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 import pytest
 
 from app.domain.agent import memory as agent_memory
@@ -54,16 +56,23 @@ def test_同一条不重复记() -> None:
         assert len(agent_memory.list_memories(db, ws)) == 1
 
 
-def test_注入总量封顶() -> None:
-    """记忆是每轮都付的固定开销,而用户看不到这笔账。宁可漏掉最旧的几条。"""
+def test_注入总量封顶且保留最新记忆() -> None:
+    """记忆是每轮都付的固定开销,而用户看不到这笔账。宁可漏掉最旧的几条,不能把刚记的丢在外面。"""
     client = fresh_client()
     ws = _workspace(client)
     with SessionLocal() as db:
-        for i in range(60):
-            agent_memory.remember(db, ws, f"第 {i} 条约定" + "x" * 400)
+        for i in range(10):
+            row = agent_memory.remember(db, ws, f"第 {i} 条约定" + "x" * 400)
+            row.created_at = datetime(2026, 1, 1) + timedelta(minutes=i)
+        row = agent_memory.remember(db, ws, "用户写的约定" + "u" * 400, source="user")
+        row.created_at = datetime(2025, 12, 31)
         db.commit()
         prompt = agent_memory.memory_prompt(db, ws)
     assert len(prompt) < agent_memory.MAX_PROMPT_CHARS + 500
+    assert "用户写的约定" in prompt
+    assert "第 9 条约定" in prompt
+    assert "第 0 条约定" not in prompt
+    assert "另有 2 条更早的记忆" in prompt
 
 
 def test_项目级记忆只在该项目里注入() -> None:

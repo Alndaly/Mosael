@@ -167,10 +167,8 @@ class Test等作答这件事要写在清单上:
 
     def test_确认卡那份协议没被串到这里(self) -> None:
         """两段协议的结局不同(超时 = 没发生 / 超时 = 还没答),串了就会说反。"""
-        from app.domain.agent.tools import manifest as tool_manifest
-
         spec = next(one for one in _specs() if one.name == "ask_user")
-        assert tool_manifest._CONFIRMATION_PROTOCOL not in spec.description
+        assert "BLOCKS until the user approves" not in spec.description
 
     def test_别的工具没被顺手标上(self) -> None:
         marked = {one.name for one in _specs() if one.awaits_answer}

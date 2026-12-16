@@ -51,7 +51,9 @@ def test_system_prompt_separates_workflow_edits_from_timeline_edits() -> None:
     assert "edit_workflow" in prompt
     assert "remove_node" in prompt
     assert "edit_timeline 只用于视频时间线" in prompt
-    assert "start/开始节点也可以删除" in prompt
+    from app.domain.agent.skills.catalog import BUILTIN_ROOT
+    workflow_skill = (BUILTIN_ROOT / "workflow-canvas" / "SKILL.md").read_text(encoding="utf-8")
+    assert "start" in workflow_skill and "开始节点" in workflow_skill
     # 确认卡的三种结局要说清(拿到结果就是做了、拒绝 / 作废就是没做),而且不教它去轮询 —— 这条路上它拿不到
     # confirmation_id(见 test_tool_confirmation_contract.test_系统提示也不教模型去轮询确认卡)。
     assert "拿到结果就是已经做了" in prompt

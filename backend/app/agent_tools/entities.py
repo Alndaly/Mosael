@@ -41,11 +41,12 @@ def list_entities(kind: str = "", query: str = "", tag: str = "", workspace_id: 
 
 @tool(effect="reads")
 def get_entity(entity_id: str) -> dict[str, Any]:
-    """Read-only: one asset from the asset library — its description, prompt descriptor, reference
-    images (each with its angle: front / side / back / turnaround / closeup / full_body / expression /
-    three_quarter / high_angle / low_angle / concept / detail), cover, per-kind attributes (a character's
-    voice_id, blockout color, whether it is a real person and the consent declared; a location's 3D scene
-    and time of day; a prop's 3D model; a pose's posture and number of people) and its variants."""
+    """Read-only: one entity-library entry (character, location, prop, pose, or costume), NOT a media
+    asset — its description, prompt descriptor, reference images (each with its angle: front / side /
+    back / turnaround / closeup / full_body / expression / three_quarter / high_angle / low_angle /
+    concept / detail), cover, per-kind attributes (a character's voice_id, blockout color, whether it
+    is a real person and the consent declared; a location's 3D scene and time of day; a prop's 3D
+    model; a pose's posture and number of people) and its variants. For media files use list_assets."""
 
     return use_case(lambda db, user: projections.detail(db, entities_use_cases.entity(db, user, entity_id)), out=EntityOut)
 

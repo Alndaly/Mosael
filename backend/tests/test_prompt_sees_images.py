@@ -53,4 +53,4 @@ def test_操作电脑的路由写在提示里_不许拿脚本代替() -> None:
         prompt = build_system_prompt(db, db.get(AgentSession, session_id))
     assert "操作这台电脑" in prompt
     assert "绝不" in prompt and "run_host_code" in prompt
-    assert 'use_skill("computer-use")' in prompt
+    assert "use_skill" in prompt and "computer-use" in prompt

@@ -27,6 +27,71 @@ export type JobOutput =
   | { type: "json"; value: unknown }
   | { type: "note"; note_id: string; revision?: number; title?: string };
 
+type SemanticQaIssue = {
+  severity?: string;
+  code?: string;
+  at_seconds?: number | null;
+  note?: string;
+};
+
+type SemanticQa = {
+  status?: string;
+  verdict?: string;
+  summary?: string;
+  error?: string;
+  issues?: SemanticQaIssue[];
+};
+
+function semanticQaOf(result: Record<string, unknown> | null | undefined): SemanticQa | null {
+  const raw = result?.semantic_qa;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const qa = raw as SemanticQa;
+  //: `skipped` 是没有配视觉连接的常规情况，不把"没跑质检"当成导出结果的一部分。
+  return qa.status === "skipped" ? null : qa;
+}
+
+/** 渲染完成后的自动语义质检：结论和问题直接摆在任务详情里，不只藏在 job.result 里。 */
+function SemanticQaNotice({ qa }: { qa: SemanticQa }) {
+  const t = useI18n();
+  const verdict = qa.status === "ok" ? qa.verdict ?? "" : "";
+  const label =
+    qa.status === "error"
+      ? t("jobDetailSemanticQaError")
+      : verdict === "pass"
+        ? t("jobDetailSemanticQaPassed")
+        : verdict === "warn"
+          ? t("jobDetailSemanticQaWarn")
+          : verdict === "fail"
+            ? t("jobDetailSemanticQaFail")
+            : t("jobDetailSemanticQaError");
+  const rawDetail = qa.status === "error" ? qa.error : qa.summary;
+  const detail = typeof rawDetail === "string" ? rawDetail.trim() : "";
+  const issues = Array.isArray(qa.issues)
+    ? qa.issues.filter((issue) => Boolean(issue?.note?.trim() || issue?.code?.trim()))
+    : [];
+  return (
+    <div className="grid min-w-0 gap-1 text-ui-xs text-muted-foreground" data-job-semantic-qa={verdict || qa.status || ""}>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className="font-medium text-foreground">{t("jobDetailSemanticQa")}</span>
+        <span className={qa.status === "error" || verdict === "fail" ? "text-destructive" : verdict === "warn" ? "text-warning" : undefined}>
+          {label}
+        </span>
+        {detail ? <span className="min-w-0 [overflow-wrap:anywhere]">{detail}</span> : null}
+      </div>
+      {issues.length > 0 && (
+        <ul className="m-0 grid list-disc gap-0.5 pl-4 text-ui-2xs">
+          {issues.map((issue, index) => (
+            <li key={`${issue.at_seconds ?? "na"}-${issue.code ?? "issue"}-${index}`} className="min-w-0 [overflow-wrap:anywhere]">
+              {typeof issue.at_seconds === "number" && <span className="timecode mr-1.5">{issue.at_seconds}s</span>}
+              {issue.note?.trim() || issue.code}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function jobOutputs(job: Pick<Job, "status" | "result">): JobOutput[] {
   if (job.status !== "succeeded") return [];
   const result = job.result as Record<string, unknown> | null | undefined;
@@ -60,6 +125,7 @@ export function JobResult({ job }: { job: Job }) {
   const check = result?.check && typeof result.check === "object" ? result.check as {
     decode_ok?: boolean; black_spans?: unknown[]; error?: string;
   } : null;
+  const semanticQa = semanticQaOf(result);
   const credits = readStockCredits(result);
   const assetIds = outputs.flatMap((one) => (one.type === "asset" ? [one.asset_id] : []));
   //: 只取这次任务交出来的那几份(按 id 走详情缓存),不为了认出三张图把整个素材库拉回来。
@@ -96,6 +162,7 @@ export function JobResult({ job }: { job: Job }) {
           </span>
         </div>
       ))}
+      {semanticQa && <SemanticQaNotice qa={semanticQa} />}
       {credits.length > 0 && (
         <div className="grid gap-1 rounded-md bg-secondary/40 px-2.5 py-2 text-ui-xs" data-job-credits="">
           <div className="flex items-center justify-between gap-2">

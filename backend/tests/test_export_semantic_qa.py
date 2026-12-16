@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.core.db import SessionLocal
 from app.db.models import Asset
 from app.domain import render
+from app.domain.agent import receipts
 from app.domain.analysis import export_qa
 from app.domain.analysis.service import AnalysisError
 from tests.util import fresh_client, insert_asset
@@ -75,3 +76,40 @@ def test_render_review_hook_isolates_errors(monkeypatch) -> None:
     monkeypatch.setattr(render, "_export_review_hooks", [boom])
     result = render._run_export_review(None, SimpleNamespace(id="a1"), None)  # noqa: SLF001
     assert seen == ["a1"] and result["status"] == "error"
+
+
+def _render_job(qa: dict) -> SimpleNamespace:
+    return SimpleNamespace(
+        id="job-1",
+        workspace_id="w1",
+        kind="render",
+        status="succeeded",
+        payload={"subject": "成片"},
+        result={"asset_id": "a1", "semantic_qa": qa},
+        error=None,
+        error_key="",
+        error_params={},
+        message="",
+    )
+
+
+def test_语义质检结论进入任务回执和结构化载荷() -> None:
+    job = _render_job({
+        "status": "ok",
+        "verdict": "warn",
+        "summary": "字幕挡住了主体",
+        "issues": [{"severity": "high", "code": "subtitle_occluded", "at_seconds": 1.2, "note": "底部字幕遮住人脸"}],
+    })
+    text = receipts._summarize(job)  # noqa: SLF001
+    assert "「成片」已完成,素材 id:a1。" in text
+    assert "语义质检 warn" in text and "字幕挡住了主体" in text and "get_job" in text
+
+    payload = receipts.receipt_payload(None, job, subject="成片", asset_ids=["a1"])  # type: ignore[arg-type]
+    assert payload["semantic_qa"]["verdict"] == "warn"
+    assert payload["semantic_qa"]["issues"][0]["at_seconds"] == 1.2
+
+
+def test_语义质检通过时也交代一声() -> None:
+    job = _render_job({"status": "ok", "verdict": "pass", "summary": "没问题", "issues": []})
+    text = receipts._summarize(job)  # noqa: SLF001
+    assert text == "「成片」已完成,素材 id:a1。语义质检通过。"

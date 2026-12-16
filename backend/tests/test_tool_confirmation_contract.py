@@ -16,7 +16,7 @@ from app.domain.agent.tools.manifest import agent_tool_specs
 from tests.util import fresh_client
 
 
-def test_确认门控工具的描述讲明了它是阻塞的_并且不叫模型去轮询() -> None:
+def test_确认门控工具靠元数据标阻塞_协议只由系统提示说明一次() -> None:
     fresh_client()  # 建库
     from app.core.db import SessionLocal
 
@@ -27,13 +27,13 @@ def test_确认门控工具的描述讲明了它是阻塞的_并且不叫模型�
     assert gated, "一个确认门控工具都没进清单?"
 
     for name in gated:
-        description = specs[name].description
-        assert "BLOCKS until the user approves" in description, f"{name}:没说清它会阻塞到用户批准"
-        # 反过来:别再教模型去轮询确认卡 —— 这条路上它拿不到 confirmation_id。
-        assert "get_confirmation returns" not in description, f"{name}:还在教模型轮询 get_confirmation"
+        assert specs[name].confirmation is True, f"{name}:确认门控标记丢了"
+        # 描述不再逐工具重复阻塞协议,也不能留旧 MCP 轮询文案。
+        assert "BLOCKS until the user approves" not in specs[name].description, f"{name}:描述仍在重复确认协议"
+        assert "get_confirmation returns" not in specs[name].description, f"{name}:还在教模型轮询 get_confirmation"
 
-    # 非门控工具不该被塞这段协议:它们根本不建卡,多这一段只是噪音(还占每轮的上下文)。
     for name in ("list_assets", "get_current_time"):
+        assert specs[name].confirmation is False, f"{name}:不该标确认门控"
         assert "BLOCKS until the user approves" not in specs[name].description, f"{name}:不该带确认协议"
 
 
@@ -46,3 +46,5 @@ def test_系统提示也不教模型去轮询确认卡() -> None:
     for stale in ("get_confirmation", "confirmation_id", "等待确认"):
         assert stale not in SYSTEM_PROMPT_TEMPLATE, f"系统提示里还有「{stale}」"
     assert "卡已作废" in SYSTEM_PROMPT_TEMPLATE, "批 / 拒 / 作废三种结局,模型都要知道各自意味着什么"
+    assert "拿到结果就是已经做了" in SYSTEM_PROMPT_TEMPLATE, "阻塞语义必须由系统提示统一承担"
+    assert "不要轮询" in SYSTEM_PROMPT_TEMPLATE, "模型不能去轮询确认卡"

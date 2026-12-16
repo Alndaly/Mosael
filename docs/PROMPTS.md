@@ -15,7 +15,7 @@ Prompt 不是一段随手写的角色介绍。凡是要模型产出一个动作�
 
 | 入口 | 位置 | 备注 |
 |---|---|---|
-| 主智能体 system prompt | `backend/app/domain/agent/prompt.py` | 有 5,000 字符棘轮；新增长期规则优先放进技能目录或场景模块 |
+| 主智能体 system prompt | `backend/app/domain/agent/prompt.py` | 有 1,200 字符棘轮；新增长期规则优先放进技能目录或场景模块 |
 | 技能目录 | `backend/app/domain/agent/skills/runtime.py` | 列出精确 ref；插件 ref 格式在这里再次声明 |
 | 素材分析 | `backend/app/domain/analysis/service.py` | 系统提示区分观察 / 推断，禁止补画面外细节 |
 | 发布文案 | `backend/app/domain/publish/copy.py` | 平台、标题上限、事实边界、标签规则；前端把平台与上限带进 brief |

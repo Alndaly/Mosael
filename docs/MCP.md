@@ -102,7 +102,7 @@
 | `get_board` | 直接执行 | Read-only: inspect one CREATIVE BOARD canvas in full. |
 | `get_confirmation` | 直接执行 | Read-only: poll one confirmation card by confirmation_id. |
 | `get_current_time` | 直接执行 | Read-only: what time is it right now, on the machine running this studio. |
-| `get_entity` | 直接执行 | Read-only: one asset from the asset library — its description, prompt descriptor, reference |
+| `get_entity` | 直接执行 | Read-only: one entity-library entry (character, location, prop, pose, or costume), NOT a media |
 | `get_job` | 直接执行 | Read-only: poll one background job (transcription, render, generation) by id. |
 | `get_project` | 直接执行 | Read-only: a video project plus ALL its timelines (id, name, active, size, fps, revision). |
 | `get_scene` | 直接执行 | Read the current editable 3D scene, objects, materials, camera shots and revision. |
@@ -195,11 +195,11 @@
 | `translate_text` | 直接执行 | Runs directly: translate text into a target language. |
 | `update_asset` | 直接执行 | Runs directly: rename an asset and/or move it into a project. |
 | `update_asset_tags` | 直接执行 | Runs directly: replace an EXISTING media asset's tag list. |
-| `update_plan` | 直接执行 | Runs directly: publish/refresh your task plan for the current conversation. |
+| `update_plan` | 直接执行 | Runs directly: publish or refresh the task plan for this conversation. |
 | `update_skill` | 确认卡 | Confirmation required, every time: change one of this workspace's own skills; the card shows before → after. |
 | `update_workflow` | 确认卡 | Confirmation required: rename a workflow or replace its ENTIRE graph. |
 | `use_reference` | 确认卡 | Confirmation required: take ONE entry from a reference library into this workspace, |
-| `use_skill` | 直接执行 | Read-only: load a skill — a written procedure for one kind of task — before doing that task. |
+| `use_skill` | 直接执行 | Read-only: load a skill — a written procedure for one kind of task — before doing it. |
 | `view_scene` | 直接执行 | Read-only: LOOK at a 3D scene — returns rendered images you can see. Free, local, ~1 s per view. |
 | `web_search` | 直接执行 | Read-only: search the public web for up-to-date external information. |
 

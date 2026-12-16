@@ -218,7 +218,7 @@ def test_接了_ComfyUI_的本机模型_每一处的工具定义加系统提示_
 def test_量到的是真东西(everywhere, kind: str) -> None:
     """假阴性比红更危险:哪天工具清单或系统提示量出来是 0,上面那条会真空通过。"""
     parts = _context(everywhere["client"], everywhere["sessions"][kind])
-    assert parts["tools"] > 10_000, "工具定义量出来这么小?注册表里有上百个工具"
+    assert parts["tools"] > 3_000, "工具定义量出来这么小?注册表里有上百个工具"
     assert parts["system"] > 500, "系统提示量出来这么小?"
     from app.domain.agent.memory import MAX_PROMPT_CHARS
 
@@ -232,6 +232,44 @@ def _turn_card_names(client, session_id: str) -> set[str]:
     listed = client.get("/api/agent/capabilities", headers={"Authorization": f"Bearer {token}"})
     assert listed.status_code == 200, listed.text
     return {one["name"] for one in listed.json()}
+
+
+def test_常驻工具不超过三十个_定义体积不超过二万五千字符且隐藏工具可按中文搜到(everywhere) -> None:
+    client, session = everywhere["client"], everywhere["sessions"]["studio"]
+    with SessionLocal() as db:
+        token = mint_service_session(db, user_id(), agent_session_id=session)
+        db.commit()
+    headers = {"Authorization": f"Bearer {token}"}
+    specs = client.get("/api/agent/tools", headers=headers).json()
+    visible = [one for one in specs if not one.get("on_demand")]
+    builtins = [one for one in visible if not one["name"].startswith(PLUGIN_TOOL_PREFIX)]
+    assert len(builtins) <= 30
+    assert "edit_workflow" not in {one["name"] for one in visible}, "长尾工具不应常驻主工具表"
+    payload = json.dumps([
+        {"name": one["name"], "description": one["description"], "parameters": one["parameters"]}
+        for one in visible
+    ], ensure_ascii=False)
+    assert len(payload) <= 25_000, f"常驻工具定义 {len(payload)} 字符,超过 25,000 上限"
+    too_long = {one["name"]: len(one["description"]) for one in builtins if len(one["description"]) > 800}
+    assert not too_long, f"常驻内置工具说明超过 800 字符契约上限:{too_long}"
+    builtin_inputs = client.get("/api/agent/capabilities/list_assets/inputs", headers=headers)
+    assert builtin_inputs.status_code == 200 and "kind" in builtin_inputs.json()["inputs"]
+    builtin_input = client.get(
+        "/api/agent/capabilities/list_assets/inputs", params={"input": "kind"}, headers=headers
+    )
+    assert builtin_input.status_code == 200 and builtin_input.json()["tool"] == "list_assets"
+    missing_input = client.get(
+        "/api/agent/capabilities/list_assets/inputs", params={"input": "not_an_input"}, headers=headers
+    )
+    assert missing_input.status_code == 422, "内置工具不存在的入参应回 422,不能 500"
+    for query, expected in (
+        ("视频转GIF", "convert_video_to_gif"),
+        ("工作流 编辑", "edit_workflow"),
+        ("读取文件", "host_"),
+    ):
+        cards = client.get("/api/agent/capabilities", params={"query": query}, headers=headers).json()
+        found = {one["name"] for one in cards}
+        assert any(name == expected or name.startswith(expected) for name in found), f"{query!r} 搜不到 {expected}: {sorted(found)}"
 
 
 def test_能力目录里没进工具表的插件工具仍然搜得到_也拿得到完整定义(everywhere) -> None:

@@ -122,11 +122,12 @@ def test_目录封顶_每条说明截断_放不下的只列名字() -> None:
 
 
 def test_系统提示瘦身_搬走的做法在内置技能里() -> None:
-    """ADR 0040 §5:只在做某件事时才用得上的长段落搬进技能,系统提示里只留「先读哪个技能」。"""
+    """ADR 0040 §5:长做法搬进技能;技能名由启用的技能目录决定,不写死进系统提示。"""
     template = agent_prompt.SYSTEM_PROMPT_TEMPLATE
-    assert len(template) < 5000
+    assert len(template) <= 1200
+    assert "use_skill" in template
     for name in BUILTINS:
-        assert f'use_skill("{name}")' in template
+        assert f'use_skill("{name}")' not in template, "禁用某个技能后,系统提示不应仍点名它"
     board = (catalog.BUILTIN_ROOT / "creative-board" / "SKILL.md").read_text(encoding="utf-8")
     assert "list_board_producers" in board and "时间线格" in board and "空槽" in board
     assert "list_board_producers" not in template

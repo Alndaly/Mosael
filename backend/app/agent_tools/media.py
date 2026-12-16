@@ -59,18 +59,14 @@ def list_assets(
 ) -> dict[str, Any]:
     """Read-only: list media assets in a workspace, newest first, one page at a time.
 
-    Returns {assets: [{id, name, kind, source, duration_seconds}], count, total, next_cursor}.
-    Use when you need asset_id values for timeline clips, visual analysis, tagging,
-    or choosing generated/imported media. Filter with kind ("video"/"image"/"audio"/
-    "document") and/or name_contains (matches name, original file name or a tag) to
-    batch-select. kind "document" is an uploaded file — PDF, Word, PowerPoint, Excel, CSV,
-    Markdown, text, web page, EPUB; it has no picture or sound, so it never goes on a
-    timeline or into generation as a reference. limit is 1–200 (default 50); when
-    next_cursor is not null there are more — call again with cursor=next_cursor and the
-    same filters. Per-line pieces a process made on its way to its result (each line of a
-    subtitle dub, each chunk of a lip-sync) are left out; pass intermediate="dub_line" or
-    "lipsync_chunk" to list those. Do NOT use for knowledge-base notes or workflow nodes
-    (read_note / list_workflows). Leave workspace_id empty to use this conversation's workspace.
+    Returns {assets: [{id, name, kind, source, duration_seconds, tags}], count, total, next_cursor}.
+    Use for asset_id values; filter kind (video/image/audio/document) and/or name_contains
+    (name, original filename, or tag). kind "document" is an uploaded file — no picture or
+    sound, so it never goes on a timeline or into generation as a reference. limit is 1–200
+    (default 50); when next_cursor is not null, call again with cursor=next_cursor and the
+    same filters. Per-line process pieces are omitted unless intermediate="dub_line" or
+    "lipsync_chunk". Do NOT use for knowledge-base notes or workflows (read_note /
+    list_workflows). Empty workspace_id uses this conversation's workspace.
     """
     workspace_id = workspace_id or default_workspace_id()
 
@@ -88,6 +84,7 @@ def list_assets(
                 "kind": asset.kind,
                 "source": asset.source,
                 "duration_seconds": (asset.media_info or {}).get("duration"),
+                "tags": list(asset.tags or []),
             }
             for asset in found.items
         ]
@@ -849,10 +846,10 @@ def _queue_shot_breakdown(db, user, asset_id: str):
 def update_asset_tags(asset_id: str, tags: list[str]) -> dict[str, Any]:
     """Runs directly: replace an EXISTING media asset's tag list.
 
-    Use for metadata organisation of assets returned by list_assets. This
-    replaces the entire tag array; read current tags first if you want to merge
-    instead of overwrite. Do NOT use for workflow node labels or project names —
-    use the workflow/project-specific tools instead.
+    Use for metadata organisation of assets returned by list_assets (each item carries tags).
+    This replaces the entire tag array; read current tags first if you want to merge instead
+    of overwrite. Do NOT use for workflow node labels or project names — use the
+    workflow/project-specific tools instead. Not get_entity (that is for entity-library cards).
     """
 
     asset = use_case(assets_use_cases.update_asset, asset_id, tags=tags, out=AssetOut)
@@ -988,7 +985,8 @@ def update_asset(asset_id: str, name: str = "", project_id: str = "") -> dict[st
     """Runs directly: rename an asset and/or move it into a project.
 
     Leave a field empty to keep it. project_id="-" moves the asset OUT of its project.
-    Do NOT use for tags — that is update_asset_tags.
+    Do NOT use for tags — that is update_asset_tags. For media assets, not entity-library
+    entries (get_entity is for characters/locations/props).
     """
 
     if not name and not project_id:
