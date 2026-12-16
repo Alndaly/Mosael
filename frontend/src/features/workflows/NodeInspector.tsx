@@ -147,6 +147,15 @@ export function NodeInspector({
   const nodeVisual = workflowNodeVisual(node.type);
   const config = (node.config ?? {}) as Record<string, unknown>;
   const allSpecs = (meta?.config ?? {}) as Record<string, ConfigSpec>;
+  //: 通用 plugin_tool 节点保存的是「包 + 工具名」,不是 `plugin.<包>.<工具>` 节点类型;
+  //: 工具不在下拉里时,把同样的事实拼成插件节点类型去问后端,拿到「没勾选 / 连接停用 / 已移除」
+  //: 这类可操作的原因,而不是让模板节点只说「重新挑一个」。
+  const pluginToolType =
+    node.type === "plugin_tool" && String(config.plugin_id ?? "").trim() && String(config.tool_name ?? "").trim()
+      ? `plugin.${String(config.plugin_id).trim()}.${String(config.tool_name).trim()}`
+      : "";
+  const pluginToolReasons = useUnusableNodeReasons(pluginToolType ? [pluginToolType] : []);
+  const pluginToolMissingReason = pluginToolType ? (pluginToolReasons.get(pluginToolType)?.reason ?? null) : null;
   // 每字段的输入方式:手动填写 vs 连接上游输出(ComfyUI 式)。默认从值推断(纯引用=连接)。
   const variables = React.useMemo(
     () => Array.from(new Set([...scopeVariables, ...upstreamVariables(graph, node.id, registry)])),
@@ -392,9 +401,19 @@ export function NodeInspector({
     if (node.type === "ai_generate") out.source_assets = gen.genGridRoles;
     return out;
   }, [node.type, gen.genGridRoles]);
-  const fieldOptions = useNodeFieldOptions({
+  const baseFieldOptions = useNodeFieldOptions({
     specs: allSpecs, config, workspaceId, nodeType: node.type, workflowId, boundValues,
   });
+  const fieldOptions = React.useMemo(
+    () =>
+      pluginToolType
+        ? {
+            ...baseFieldOptions,
+            missingText: (key: string) => (key === "tool_name" ? pluginToolMissingReason : null),
+          }
+        : baseFieldOptions,
+    [baseFieldOptions, pluginToolType, pluginToolMissingReason],
+  );
 
   // 面板真正要渲染的字段:llm / ai_generate 的那几项由各自的专区管,不走通用列表。
   // 顺序就是后端声明的顺序;基础 / 高级的分档规则在表单那一层(nodeConfigTiers)。

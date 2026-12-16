@@ -82,6 +82,23 @@ def edit_scene(scene_id: str, base_revision: int, objects: list[dict[str, Any]] 
     )
 
 
+@tool(effect="confirms")
+def delete_scenes(scene_ids: list[str], workspace_id: str = "") -> dict[str, Any]:
+    """Confirmation required: PERMANENTLY delete 3D scenes and their previews. Cannot be undone.
+
+    Boards or location assets using a scene block deletion; imported 3D models stay in the workspace.
+    Pass every scene in ONE call (max 20); call list_scenes first if any id is ambiguous."""
+    confirmation = open_card(
+        {
+            "workspace_id": workspace_id or default_workspace_id(),
+            "tool": "delete_scenes",
+            "requested_by": REQUESTED_BY.get(),
+            "payload": {"scene_ids": scene_ids},
+        },
+    )
+    return confirmation_reply(confirmation)
+
+
 @tool(effect="reads", kit="canvas")
 def list_scene_models(workspace_id: str = "") -> list[dict[str, Any]]:
     """Read-only: the imported 3D models available in this workspace, with id, name, format and size.

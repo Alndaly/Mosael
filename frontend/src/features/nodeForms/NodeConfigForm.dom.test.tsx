@@ -492,3 +492,32 @@ describe("收件人那一格:哪台机器人跟着一起写", () => {
     expect(onPatchConfig).not.toHaveBeenCalled();
   });
 });
+
+describe("清单里已经没有这个值时,给出这一格的具体原因", () => {
+  it("plugin_tools 存着的工具不在清单里:显示宿主给的插件原因,不只是「重新挑一个」", () => {
+    const specs = {
+      tool_name: { type: "string", required: true, label: "工具", options_from: "plugin_tools" },
+    } as unknown as Record<string, ConfigSpec>;
+    render(
+      <TooltipProvider>
+        <NodeConfigForm
+          fields={Object.entries(specs)}
+          config={{ tool_name: "douyin_web_fetch_one_video" }}
+          workspaceId="w1"
+          variables={[]}
+          references
+          fieldOptions={{
+            dynamicOptions: () => [{ value: "other_tool", label: "其它工具" }],
+            whyEmpty: () => ({ kind: "none" }),
+            missingText: (key) => (key === "tool_name" ? "连接没有勾选这个工具:在插件页勾上它" : null),
+            assets: [],
+          }}
+          onSetConfig={vi.fn()}
+          onTypeConfig={vi.fn()}
+          onPatchConfig={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.getByRole("note").textContent).toBe("连接没有勾选这个工具:在插件页勾上它");
+  });
+});

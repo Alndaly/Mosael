@@ -154,6 +154,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "这个工作区里找不到这些项目:{ids}",
         "en": "These projects aren't in this workspace: {ids}",
     },
+    "confirmErr_missingEntities": {
+        "zh": "这个工作区里找不到这些资产库条目:{ids}",
+        "en": "These asset-library entries aren't in this workspace: {ids}",
+    },
+    "confirmErr_missingScenes": {
+        "zh": "这个工作区里找不到这些 3D 场景:{ids}",
+        "en": "These 3D scenes aren't in this workspace: {ids}",
+    },
     "confirmErr_publishAccountNotFound": {
         "zh": "发布账号不存在",
         "en": "Publishing account not found.",

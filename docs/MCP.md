@@ -13,7 +13,7 @@
 
 <!-- BEGIN generated: tools -->
 
-共 **173** 个工具,其中 **55** 个走确认卡、**1** 个停下来等用户作答。
+共 **175** 个工具,其中 **57** 个走确认卡、**1** 个停下来等用户作答。
 
 | 工具 | 门控 | 说明 |
 | --- | --- | --- |
@@ -77,7 +77,9 @@
 | `create_workflow` | 确认卡 | Confirmation required: create a NEW visual workflow. |
 | `crop_image` | 确认卡 | Confirmation required: crop a region of an EXISTING image into a NEW image; the source is never changed. |
 | `delete_assets` | 确认卡 | Confirmation required: PERMANENTLY delete media assets. This cannot be undone. |
+| `delete_entities` | 确认卡 | Confirmation required: PERMANENTLY delete asset-library entries (characters, locations, props, poses, costumes). Cannot be undone. |
 | `delete_projects` | 确认卡 | Confirmation required: PERMANENTLY delete projects and their timelines. |
+| `delete_scenes` | 确认卡 | Confirmation required: PERMANENTLY delete 3D scenes and their previews. Cannot be undone. |
 | `delete_skill` | 确认卡 | Confirmation required, every time: permanently delete one of this workspace's own skills. |
 | `denoise_audio` | 确认卡 | Confirmation required: reduce background noise in an audio or video asset, producing a |
 | `dub_subtitles` | 确认卡 | Confirmation required: speak subtitle cues aloud onto a new dub track. |
@@ -242,11 +244,12 @@ HTTP 这一侧同一次改的形状:`GET /api/tts/engines` 每项多 `clones_voi
 
 ### The `destroy` tier
 
-`delete_assets` and `delete_projects` are the only tools on this tier. Their consequences are
-*inside* this application — so `external` is the wrong word — but they are not undoable: the
-asset's file is removed from disk, a deleted project takes its timelines with it. `edit` is
-defined as "recoverable at worst", so putting a delete there would be a lie told on the one line
-the user reads before clicking approve.
+`delete_assets`, `delete_projects`, `delete_entities` and `delete_scenes` are the tools on this
+tier. Their consequences are *inside* this application — so `external` is the wrong word — but
+they are not undoable: the asset's file is removed from disk, a deleted project takes its
+timelines with it, a deleted asset-library entry may take its variants, and a deleted 3D scene
+takes its previews. `edit` is defined as "recoverable at worst", so putting a delete there would
+be a lie told on the one line the user reads before clicking approve.
 
 In autopilot, `destroy` falls through to the same branch as `external`: there is no enumerable
 criterion that makes a deletion safe, so it always goes back to a human. Deleting assets that a

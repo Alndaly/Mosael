@@ -352,6 +352,18 @@ def boards_using_scene(db: Session, workspace_id: str, scene_id: str) -> list[st
     ))
 
 
+def ensure_deletable(db: Session, workspace_id: str, scene_id: str) -> Scene3D:
+    """校验这个 3D 场景能不能删(画板 / 资产引用)，返回场景行但不删除。"""
+    scene = get_scene(db, workspace_id, scene_id)
+    using = boards_using_scene(db, workspace_id, scene_id)
+    if using:
+        raise SceneDomainError("sceneErr_usedByBoards", names=tr("punct_listSep").join(using[:5]))
+    linked = entities_using_scene(db, workspace_id, scene_id)
+    if linked:
+        raise SceneDomainError("sceneErr_usedByEntities", names=tr("punct_listSep").join(linked[:5]))
+    return scene
+
+
 def delete_scene(db: Session, workspace_id: str, scene_id: str) -> None:
     """删一个 3D 场景。**还有画板摆着它就不让删**,并说出是哪几个 —— 和 `delete_model` 同构。
 
@@ -375,13 +387,7 @@ def delete_scene(db: Session, workspace_id: str, scene_id: str) -> None:
     没有任何线索说明它本来是什么」)—— 那段推理对场景一字不差地成立,只是没人把它搬过去,
     **因为场景的删除不在领域层**。三种答案不是三次权衡的结果,是两次权衡加一次空缺。
     """
-    scene = get_scene(db, workspace_id, scene_id)
-    using = boards_using_scene(db, workspace_id, scene_id)
-    if using:
-        raise SceneDomainError("sceneErr_usedByBoards", names=tr("punct_listSep").join(using[:5]))
-    linked = entities_using_scene(db, workspace_id, scene_id)
-    if linked:
-        raise SceneDomainError("sceneErr_usedByEntities", names=tr("punct_listSep").join(linked[:5]))
+    scene = ensure_deletable(db, workspace_id, scene_id)
     db.delete(scene)
     # 预览图是文件:行真的删掉(提交)之后再清,回滚了就留着。
     after_commit(db, lambda: _drop_previews(workspace_id, scene_id))

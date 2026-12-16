@@ -186,6 +186,11 @@ export interface NodeFieldOptions {
   dynamicOptions: (key: string, spec?: ConfigSpec) => DynamicOption[] | null;
   /** 现查的清单是空的时候,为什么。 */
   whyEmpty: (key: string) => EmptyOptions;
+  /**
+   * 存着的值不在清单里时,给这一格一句**更具体的原因**(比如插件工具没在插件页勾选、
+   * 连接停用)。不给就退回通用的「记着的那一项不在清单里了」。
+   */
+  missingText?: (key: string) => string | null;
   /** 素材库里的素材(有素材字段、或宿主说它要时才拉,见 hostNeeds)。 */
   assets: AssetCard[];
 }
@@ -664,7 +669,11 @@ export function NodeConfigForm({
                         literal={allowsCustomValue(spec)}
                         //: 清单是值的唯一来源时,存下来的值不在清单里要说得出来(见 RefCombobox 的 missingText)
                         //: —— 但不能在清单还没到的时候说:加载中 / 素材库还在翻页都还不知道有没有它。
-                        missingText={fieldOptions.whyEmpty(key).kind === "pending" ? null : t("wfValueNotInList")}
+                        missingText={
+                          fieldOptions.whyEmpty(key).kind === "pending"
+                            ? null
+                            : (fieldOptions.missingText?.(key) ?? t("wfValueNotInList"))
+                        }
                         placeholder={placeholder}
                         size={size}
                         onValueChange={(next) => {

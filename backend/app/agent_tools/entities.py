@@ -137,6 +137,24 @@ def attach_entity_reference(
     )
 
 
+@tool(effect="confirms")
+def delete_entities(entity_ids: list[str], with_variants: bool = False, workspace_id: str = "") -> dict[str, Any]:
+    """Confirmation required: PERMANENTLY delete asset-library entries (characters, locations, props, poses, costumes). Cannot be undone.
+
+    Reference media stay in the media library; boards or workflows still using an entry block deletion.
+    with_variants=True also deletes each parent's variants. Pass every entry in ONE call (max 20);
+    call list_entities first if any id is ambiguous."""
+    confirmation = open_card(
+        {
+            "workspace_id": workspace_id or default_workspace_id(),
+            "tool": "delete_entities",
+            "requested_by": REQUESTED_BY.get(),
+            "payload": {"entity_ids": entity_ids, "with_variants": bool(with_variants)},
+        },
+    )
+    return confirmation_reply(confirmation)
+
+
 @tool(effect="reads", needs="reference_library")
 def search_references(
     query: Annotated[str, Field(description="Keywords; Chinese, English and Japanese names, ids and tags all match.")] = "",

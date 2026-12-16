@@ -46,6 +46,12 @@ describe("宽度规则", () => {
     expect(read("../app/combobox.tsx")).toContain("SEARCHABLE_CONTENT_WIDTH");
     expect(SEARCHABLE_CONTENT_WIDTH).toContain("--radix-popover-trigger-width");
   });
+
+  it("Combobox 浮层自己不滚,只留内层列表一条滚动条", () => {
+    const source = read("../app/combobox.tsx");
+    expect(source).toContain('"p-0 overflow-hidden"');
+    expect(source).toContain("--radix-popover-content-available-height");
+  });
 });
 
 describe("Select 的选项", () => {

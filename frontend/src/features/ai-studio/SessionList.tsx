@@ -41,6 +41,7 @@ import { Hint } from "@/components/ui/tooltip";
 import { Truncate } from "@/components/ui/truncate";
 import { SessionExportMenuItem } from "@/features/ai-studio/SessionExportMenuItem";
 import { SessionShareMenuItem } from "@/features/ai-studio/SessionShareMenuItem";
+import { runBatch } from "@/lib/batchAction";
 import { useMultiSelect } from "@/lib/useMultiSelect";
 import { cn } from "@/lib/utils";
 import { useDndAccessibility } from "@/components/app/dndAccessibility";
@@ -293,6 +294,7 @@ export function SessionList<S extends ListedSession>({
   const [deletingGroup, setDeletingGroup] = React.useState<SessionGroup | null>(null);
   const [creatingGroup, setCreatingGroup] = React.useState(false);
   const [batchDeleting, setBatchDeleting] = React.useState(false);
+  const [batchTargets, setBatchTargets] = React.useState<readonly string[]>([]);
   const [query, setQuery] = React.useState("");
   // 折叠状态只活在这次会话里:它是"我现在不想看这一摞",不是设置。
   const [collapsed, setCollapsed] = React.useState<Set<string>>(new Set());
@@ -309,7 +311,7 @@ export function SessionList<S extends ListedSession>({
   };
 
   const manageableSessions = React.useMemo(() => sessions.filter(manageable), [sessions]);
-  const { selectMode, enter: enterSelectMode, selectedIds, toggle, selectAll, allSelected, exit } = useMultiSelect(
+  const { selectMode, enter: enterSelectMode, selectedIds, toggle, selectAll, allSelected, exit, keepOnly } = useMultiSelect(
     manageableSessions,
     (session) => session.id,
   );
@@ -330,27 +332,32 @@ export function SessionList<S extends ListedSession>({
     },
   });
   const batchRemove = useMutation({
-    mutationFn: async () => {
-      // 没有批量接口:逐条删,失败的报出去(和素材页/工作流页同一种做法)。
-      const ids = [...selectedIds];
-      const removed: string[] = [];
-      const failures: string[] = [];
-      for (const id of ids) {
-        try {
-          await spec.remove(id);
-          removed.push(id);
-        } catch (error) {
-          failures.push(String((error as Error).message));
-        }
-      }
-      return { removed, failures };
+    mutationFn: (ids: readonly string[]) => runBatch(ids, (id) => spec.remove(id)),
+    onMutate: (ids) => {
+      // 先把要删的行从当前列表拿掉:请求回来前用户就能看到结果,不再等整批删完再刷新。
+      const gone = new Set(ids);
+      qc.setQueriesData<ListedSession[]>({ queryKey: [spec.sessionsQueryKey, workspaceId] }, (old) =>
+        old?.filter((session) => !gone.has(session.id)),
+      );
     },
-    onSuccess: ({ removed, failures }) => {
+    onSuccess: (outcome) => {
       setBatchDeleting(false);
-      exit();
-      onDeleted(removed);
+      setBatchTargets([]);
+      onDeleted(outcome.done);
+      if (outcome.failed.length > 0) {
+        keepOnly(outcome.failed.map((one) => one.id));
+        toast.error(
+          t("bulkPartialFailed").replace("{ok}", String(outcome.done.length)).replace("{failed}", String(outcome.failed.length)),
+        );
+      } else {
+        exit();
+      }
       refresh();
-      if (failures.length > 0) toast.error(failures[0]);
+    },
+    onError: () => {
+      setBatchDeleting(false);
+      setBatchTargets([]);
+      refresh();
     },
   });
   const addGroup = useMutation({
@@ -502,7 +509,10 @@ export function SessionList<S extends ListedSession>({
                 className="hover:text-destructive"
                 label={t("delete")}
                 disabled={selectedIds.size === 0}
-                onClick={() => setBatchDeleting(true)}
+                onClick={() => {
+                  setBatchTargets([...selectedIds]);
+                  setBatchDeleting(true);
+                }}
               >
                 <Trash2 size={14} />
               </IconButton>
@@ -718,10 +728,13 @@ export function SessionList<S extends ListedSession>({
       <ConfirmDialog
         open={batchDeleting}
         title={t("deleteConfirmTitle")}
-        body={t(spec.deleteManyBody).replace("{n}", String(selectedIds.size))}
-        onCancel={() => setBatchDeleting(false)}
+        body={t(spec.deleteManyBody).replace("{n}", String(batchTargets.length))}
+        onCancel={() => {
+          setBatchDeleting(false);
+          setBatchTargets([]);
+        }}
         pending={batchRemove.isPending}
-        onConfirm={() => batchRemove.mutate()}
+        onConfirm={() => batchRemove.mutate(batchTargets)}
       />
     </>
   );

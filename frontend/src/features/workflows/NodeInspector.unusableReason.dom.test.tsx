@@ -75,3 +75,63 @@ it("修法是升级的:说「用不了 · 需要升级」,给「去工作流库�
   const button = await screen.findByRole("button", { name: "genModelMissingUpgrade" });
   expect(button.closest("[data-node-upgrade]")).toBeTruthy();
 });
+
+it("通用 plugin_tool 存着的工具不在清单里时,字段下方说插件给的真实原因", async () => {
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://x");
+    let body: unknown = [];
+    if (url.pathname.endsWith("/workflows/field-options")) {
+      const source = url.searchParams.get("source");
+      body = source === "plugin_tools" ? [{ value: "other_tool", label: "其它工具" }]
+        : source === "plugin_packages" ? [{ value: "dev.mosael.tikhub", label: "TikHub" }]
+        : [];
+    } else if (url.pathname.endsWith("/workflows/node-types/unusable")) {
+      body = [{
+        type: "plugin.dev.mosael.tikhub.douyin_web_fetch_one_video",
+        reason: "连接「TikHub · 抖音」没有勾选这个工具:在插件页的工具列表里勾上它",
+        upgrade: false,
+        instance_id: "",
+      }];
+    }
+    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+  });
+  const meta = {
+    type: "plugin_tool",
+    label: "通用插件工具",
+    description: "",
+    category: "",
+    config: {
+      plugin_id: { type: "string", required: true, options_from: "plugin_packages", label: "插件" },
+      tool_name: { type: "string", required: true, depends_on: "plugin_id", options_from: "plugin_tools", label: "工具" },
+      input: { type: "object", label: "入参" },
+    },
+    outputs: ["output"],
+    output_types: {},
+    output_labels: {},
+    plugin_name: "",
+    tool_name: "",
+  };
+  const node = {
+    id: "tk_video",
+    type: "plugin_tool",
+    config: { plugin_id: "dev.mosael.tikhub", tool_name: "douyin_web_fetch_one_video", input: {} },
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TooltipProvider>
+        <ReactFlowProvider>
+          <NodeInspector
+            node={node as never}
+            meta={meta as never}
+            graph={{ nodes: [node], edges: [] } as WorkflowGraph}
+            registry={new Map([["plugin_tool", meta]]) as never}
+            workspaceId="w1"
+            onChange={vi.fn()}
+            onApplyGraph={vi.fn()}
+          />
+        </ReactFlowProvider>
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("连接「TikHub · 抖音」没有勾选这个工具:在插件页的工具列表里勾上它")).toBeTruthy();
+});

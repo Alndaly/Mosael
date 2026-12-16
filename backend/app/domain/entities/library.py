@@ -444,6 +444,15 @@ def _delete_references(db: Session, entity: Entity, variants: list[Entity]) -> N
         raise EntityConflict("entityErr_usedByReferences", names="、".join(dict.fromkeys(names)))
 
 
+def check_deletable(db: Session, entity: Entity, *, with_variants: bool = False) -> list[Entity]:
+    """校验这个资产能不能删，返回会跟着删掉的变体(不删任何行)。"""
+    variants = variants_of(db, entity.id)
+    if variants and not with_variants:
+        raise EntityConflict("entityErr_hasVariants", count=len(variants))
+    _delete_references(db, entity, variants if with_variants else [])
+    return variants if with_variants else []
+
+
 def delete_entity(db: Session, entity: Entity, *, with_variants: bool = False) -> int:
     """删掉一个资产。**不删任何素材** —— 参考图还在素材库里。
 
@@ -451,10 +460,7 @@ def delete_entity(db: Session, entity: Entity, *, with_variants: bool = False) -
     一个「删除」顺手带走五个变体,而用户只看见了母体那一张卡。画板 / 工作流还指着它时也拒,
     不让删除留下一个打不开的引用。返回一共删了几个资产。
     """
-    variants = variants_of(db, entity.id)
-    if variants and not with_variants:
-        raise EntityConflict("entityErr_hasVariants", count=len(variants))
-    _delete_references(db, entity, variants if with_variants else [])
+    variants = check_deletable(db, entity, with_variants=with_variants)
     for variant in variants:
         db.delete(variant)
     # 先把变体删掉再删母体:同一批 DELETE 里母体的外键级联会抢先带走变体,ORM 就对不上行数。

@@ -153,10 +153,12 @@ export function Combobox({
     >
       {hint ? <Hint label={hint}>{trigger}</Hint> : trigger}
       {/* 宽度规则在 floating.ts(SEARCHABLE_CONTENT_WIDTH):此前死等于触发器宽,窄格子下面挂一条只剩几个字的列表。 */}
-      <PopoverContent className={cn(SEARCHABLE_CONTENT_WIDTH, "p-0", contentClassName)} align="start">
+      {/* 浮层自己只做一个边框:滚的只能是下面的列表 —— 否则外层 PopoverContent 的
+          overflow-y-auto 和 CommandList 各画一条滚动条,列表还会被外层再裁一次。 */}
+      <PopoverContent className={cn(SEARCHABLE_CONTENT_WIDTH, "p-0 overflow-hidden", contentClassName)} align="start">
         <Command shouldFilter={!onSearch}>
           <CommandInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder ?? placeholder} />
-          <CommandList>
+          <CommandList className="max-h-[min(480px,calc(var(--radix-popover-content-available-height,100vh)-3.5rem))]">
             {extras.map((option) => (
               // 现算的项要躲过 cmdk 按字过滤:value 带上这次敲的字。
               <CommandItem key={`extra-${option.value}`} value={`${trimmedQuery} ${option.value}`} onSelect={() => choose(option.value)}>

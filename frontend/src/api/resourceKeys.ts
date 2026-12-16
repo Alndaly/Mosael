@@ -52,6 +52,8 @@ export const RESOURCE_QUERY_KEYS: Record<Resource, readonly QueryFamily[]> = {
   models: ["model-library", "model-library-detail"],
   //: 智能体对话本身(档位):计划卡批了,对话回到原来的档位 —— 会话设置里的档位和列表上的标记要跟着变。
   agent_sessions: ["agent-session", "agent-sessions"],
+  //: 3D 场景列表 / 详情(智能体删场景的确认卡批完要刷)。
+  scenes: ["scenes"],
 };
 
 /** 这几种数据对应的缓存键(第一段),去重。认不出的词跳过 —— 新前端遇上更老的后端时不该炸。 */

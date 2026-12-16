@@ -1006,6 +1006,18 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": ";里面的 {assets} 个素材不会被删,会回到工作区",
         "en": "; the {assets} assets inside are not deleted and return to the workspace",
     },
+    "confirm_deleteEntities": {
+        "zh": "永久删除 {count} 个资产库条目({names}){tail};参考图素材留在素材库 —— 撤不回来",
+        "en": "Permanently delete {count} asset-library entries ({names}){tail}; reference media stay in the media library — this cannot be undone",
+    },
+    "confirm_deleteEntitiesVariants": {
+        "zh": ",连同 {variants} 个变体",
+        "en": ", along with {variants} variants",
+    },
+    "confirm_deleteScenes": {
+        "zh": "永久删除 {count} 个 3D 场景({names}),连同它们的预览图;导入的 3D 模型留在工作区 —— 撤不回来",
+        "en": "Permanently delete {count} 3D scenes ({names}) and their previews; imported 3D models stay in the workspace — this cannot be undone",
+    },
     "confirm_publishAsset": {"zh": "⚠️ 用你的账号**公开发布**{what}", "en": "⚠️ **Publish publicly** with your account: {what}"},
     "confirm_publishTitled": {"zh": "「{title}」", "en": "\u300c{title}\u300d"},
     "confirm_publishUntitled": {"zh": "一条内容", "en": "one item"},

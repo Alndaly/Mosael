@@ -15,11 +15,15 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Asset, Clip, Project
+from app.db.models import Asset, Clip, Entity, Project, Scene3D
 from app.core.i18n import fragment
 from app.domain.agent.confirmable.registry import CardRequest, ConfirmableTool, Summary, confirmable_tool
 from app.domain.agent.errors import ConfirmationError
 from app.domain.assets.deletion import AssetNotDeletable, delete_asset, ensure_deletable
+from app.domain.entities import library as entities_library
+from app.domain.entities.library import EntityConflict
+from app.domain.scenes import operations as scene_ops
+from app.domain.scenes.operations import SceneDomainError
 
 #: 一张卡最多删多少个。不是性能上限,是**读得完**的上限:卡上列不下的东西,用户点批准时
 #: 并不知道自己批了什么,而这一档撤不回来。要删更多就分几次,每次都看得见。
@@ -182,4 +186,122 @@ confirmable_tool(ConfirmableTool(
     summarize=_summarize_delete_projects,
     execute=_execute_delete_projects,
     validate=_validate_delete_projects,
+))
+
+
+# ---------- 资产库条目 ----------
+
+
+def _validate_delete_entities(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:
+    rows = _rows(db, Entity, workspace_id, _ids(payload, "entity_ids"), "confirmErr_missingEntities")
+    with_variants = bool(payload.get("with_variants"))
+    variants: set[str] = set()
+    for row in rows:
+        try:
+            variants.update(one.id for one in entities_library.check_deletable(db, row, with_variants=with_variants))
+        except EntityConflict as exc:
+            raise ConfirmationError.relay(exc) from exc
+    payload["_names"] = _names(rows)
+    payload["_count"] = len(rows)
+    payload["_variants"] = len(variants - {row.id for row in rows})
+
+
+def _summarize_delete_entities(db: Session, payload: dict[str, Any]) -> Summary:
+    variants = int(payload.get("_variants") or 0)
+    return "confirm_deleteEntities", {
+        "count": int(payload.get("_count") or 0),
+        "names": payload.get("_names") or "",
+        "tail": fragment("confirm_deleteEntitiesVariants", variants=variants) if variants else "",
+    }
+
+
+def _execute_delete_entities(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
+    payload = confirmation.payload or {}
+    with_variants = bool(payload.get("with_variants"))
+    deleted: list[dict[str, Any]] = []
+    variants = 0
+    for entity_id in _ids(payload, "entity_ids"):
+        entity = db.get(Entity, entity_id)
+        if entity is None or entity.workspace_id != confirmation.workspace_id:
+            continue
+        count = entities_library.delete_entity(db, entity, with_variants=with_variants)
+        deleted.append({"entity_id": entity.id, "name": entity.name})
+        variants += max(0, count - 1)
+        db.flush()
+    return {"deleted": deleted, "deleted_variants": variants}
+
+
+class DeleteEntitiesRequest(CardRequest):
+    """`delete_entities` 这张卡收的参数(和工具那侧拼的一致,见 tests/test_card_requests)。"""
+
+    entity_ids: list[str]
+    with_variants: bool = False
+
+
+confirmable_tool(ConfirmableTool(
+    name="delete_entities",
+    request=DeleteEntitiesRequest,
+    permission="destroy",
+    cost="none",
+    #: 资产库条目连变体一起删;参考图素材不删
+    writes=("entities",),
+    summarize=_summarize_delete_entities,
+    execute=_execute_delete_entities,
+    validate=_validate_delete_entities,
+))
+
+
+# ---------- 3D 场景 ----------
+
+
+def _validate_delete_scenes(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:
+    rows = _rows(db, Scene3D, workspace_id, _ids(payload, "scene_ids"), "confirmErr_missingScenes")
+    for row in rows:
+        try:
+            scene_ops.ensure_deletable(db, workspace_id, row.id)
+        except SceneDomainError as exc:
+            raise ConfirmationError.relay(exc) from exc
+    payload["_names"] = _names(rows)
+    payload["_count"] = len(rows)
+
+
+def _summarize_delete_scenes(db: Session, payload: dict[str, Any]) -> Summary:
+    return "confirm_deleteScenes", {
+        "count": int(payload.get("_count") or 0),
+        "names": payload.get("_names") or "",
+    }
+
+
+def _execute_delete_scenes(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
+    payload = confirmation.payload or {}
+    deleted: list[dict[str, Any]] = []
+    for scene_id in _ids(payload, "scene_ids"):
+        scene = db.get(Scene3D, scene_id)
+        if scene is None or scene.workspace_id != confirmation.workspace_id:
+            continue
+        try:
+            scene_ops.delete_scene(db, confirmation.workspace_id, scene.id)
+        except SceneDomainError as exc:
+            raise ConfirmationError.relay(exc) from exc
+        deleted.append({"scene_id": scene.id, "name": scene.name})
+    db.flush()
+    return {"deleted": deleted}
+
+
+class DeleteScenesRequest(CardRequest):
+    """`delete_scenes` 这张卡收的参数(和工具那侧拼的一致,见 tests/test_card_requests)。"""
+
+    scene_ids: list[str]
+
+
+confirmable_tool(ConfirmableTool(
+    name="delete_scenes",
+    request=DeleteScenesRequest,
+    permission="destroy",
+    cost="none",
+    #: 场景预览图跟着清掉;导入的模型留在工作区
+    writes=("scenes",),
+    summarize=_summarize_delete_scenes,
+    execute=_execute_delete_scenes,
+    validate=_validate_delete_scenes,
 ))

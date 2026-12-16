@@ -106,7 +106,7 @@
 | `run_workflow` | `ai-cost` | 扫 graph:含外部节点 → **`external`**,否则 `ai-cost` |
 | `edit_workflow` | `edit` | 扫 **ops 应用后**的图(复用已有的 `_graph_to_persist`) |
 | `create/update_workflow` | `edit` | 扫 `payload["graph"]` |
-| `delete_assets` / `delete_projects` | `destroy` | 不必派生;这一档没有"某些参数更安全"的说法 |
+| `delete_assets` / `delete_projects` / `delete_entities` / `delete_scenes` | `destroy` | 不必派生;这一档没有"某些参数更安全"的说法 |
 | `run_board_item` | `edit` | 按那一项能力(或生成器)的 `effects`:`paid` → `ai-cost`,`external` / `local-code` → `external`,`none` 不问人(§4.11) |
 | 插件工具 `plugin__<连接>__<工具>` | `edit` | 同上,按插件清单里这个工具的 `effects`(§4.13) |
 | 其余 | —— | 不变 |

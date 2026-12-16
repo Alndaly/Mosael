@@ -9,7 +9,7 @@ metadata:
 
 ## 场景:读、改、看
 
-工具是 `list_scenes` / `get_scene` / `create_scene` / `edit_scene` / `view_scene`。
+工具是 `list_scenes` / `get_scene` / `create_scene` / `edit_scene` / `view_scene` / `delete_scenes`。删除场景会开确认卡；还有画板或资产库场景条目引用它时会被拒。
 
 1. 先读取最新 revision,再修改对象、材质、灯光或镜头。
 2. 改完用 `view_scene` **看一眼**再继续:`shot` 看构图,`overview` / `top` 看布局,`front` / `side` 看高度。
