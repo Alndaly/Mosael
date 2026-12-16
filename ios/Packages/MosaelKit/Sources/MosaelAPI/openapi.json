@@ -28574,7 +28574,7 @@
           "agent-tools"
         ],
         "summary": "Get Agent Capability Inputs",
-        "description": "插件工具的完整说明、全部入参、或某一格下拉的可选值。",
+        "description": "能力的完整说明、全部入参、或某一格下拉的可选值。",
         "operationId": "get_agent_capability_inputs_api_agent_capabilities__name__inputs_get",
         "parameters": [
           {
@@ -51689,6 +51689,16 @@
             "type": "boolean",
             "title": "Awaits Answer",
             "default": false
+          },
+          "on_demand": {
+            "type": "boolean",
+            "title": "On Demand",
+            "default": false
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
           }
         },
         "type": "object",
