@@ -748,6 +748,18 @@ function TextStylePanel({
         />
         <span className="timecode text-right text-ui-xs text-muted-foreground">{Math.round(style.font_size)}</span>
       </div>
+      <div className="grid grid-cols-[40px_1fr_34px] items-center gap-2">
+        <span className="text-ui-xs text-muted-foreground">{t("textLetterSpacing")}</span>
+        <Slider
+          key={`ls-${clip.id}-${Math.round(style.letter_spacing * 100)}`}
+          min={-10}
+          max={50}
+          step={1}
+          defaultValue={[Math.round(style.letter_spacing * 100)]}
+          onValueCommit={([value]) => set({ letter_spacing: value / 100 })}
+        />
+        <span className="timecode text-right text-ui-xs text-muted-foreground">{Math.round(style.letter_spacing * 100)}%</span>
+      </div>
       <div className="grid grid-cols-2 gap-2">
         <label className="flex items-center justify-between gap-1.5 text-ui-xs text-muted-foreground">
           {t("textColor")}

@@ -240,3 +240,29 @@ def test_list_fonts_reports_workspace_fonts_and_default() -> None:
     assert "error" not in payload, payload
     assert payload["result"]["fonts"] == []
     assert "default" in payload["result"]
+
+
+def test_review_export_returns_checks_findings_and_grid_sheet(tmp_path: Path) -> None:
+    client = fresh_client()
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    media = settings.media_dir / "test-feedback" / uuid4().hex[:8]
+    media.mkdir(parents=True, exist_ok=True)
+    video = media / "clip.mp4"
+    _make_video(video)
+    asset_id = _asset(client, workspace, video)
+
+    response = client.post(
+        "/api/agent/tools/review_export",
+        json={"arguments": {"asset_id": asset_id, "count": 3, "width": 320}},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert "error" not in payload, payload
+    result = payload["result"]
+    assert result["technical"]["decode_ok"] is True
+    assert result["visual"]["mean_luma"] > 0
+    assert isinstance(result["findings"], list)
+    assert isinstance(result["summary"], str)
+    assert len(payload["images"]) == 1
+    assert base64.b64decode(payload["images"][0]["data"])[:2] == b"\xff\xd8"
+    assert result["times"] == [pytest.approx(1 / 3, abs=0.01), pytest.approx(1.0, abs=0.01), pytest.approx(5 / 3, abs=0.01)]

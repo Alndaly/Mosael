@@ -22,6 +22,7 @@ from typing import Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.domain.sequences.clip_properties import (
+    ApplyMotionPreset,
     DetachClipAudio,
     PatchClipEffects,
     SetClipEffects,
@@ -32,6 +33,7 @@ from app.domain.sequences.clip_properties import (
 )
 from app.domain.sequences.cutting import ClipRangeCuts, CutClipRange, CutClipRangesBatch, SplitClip
 from app.domain.sequences.errors import SequenceDomainError
+from app.domain.sequences.group_animation import AnimateGroup
 from app.domain.sequences.history import HistoryStep
 from app.domain.sequences.media_swap import ReplaceClipMedia
 from app.domain.sequences.placement import (
@@ -54,7 +56,7 @@ from app.domain.sequences.text import (
     SubtitlesToTitles,
 )
 from app.domain.sequences.tracks import AddTrack, RemoveTrack, SetTrackState
-from app.media import text_looks
+from app.media import motion_presets, text_looks
 from app.media.looks import catalog
 
 
@@ -306,6 +308,52 @@ class SetClipTransformArgs(OpArgs):
 
     def to_request(self, actor_id: str | None) -> SetClipTransform:
         return SetClipTransform(actor_id=actor_id, **self.model_dump())
+
+
+class ApplyMotionPresetArgs(OpArgs):
+    @classmethod
+    def note_text(cls) -> str:
+        return (
+            motion_presets.catalog_note()
+            + "; focus_x/focus_y: subject point in half-frame (-1..1); strength 0..2; "
+            "composes over existing clip transform, one undo step"
+        )
+
+    clip_ids: list[str] = Field(min_length=1, max_length=200)
+    preset: str
+    focus_x: float = Field(default=0.0, ge=-1.0, le=1.0)
+    focus_y: float = Field(default=0.0, ge=-1.0, le=1.0)
+    strength: float = Field(default=1.0, ge=0.0, le=2.0)
+
+    def to_request(self, actor_id: str | None) -> ApplyMotionPreset:
+        return ApplyMotionPreset(
+            clip_ids=tuple(self.clip_ids),
+            preset=self.preset,
+            focus_x=self.focus_x,
+            focus_y=self.focus_y,
+            strength=self.strength,
+            actor_id=actor_id,
+        )
+
+
+class AnimateGroupArgs(OpArgs):
+    note = (
+        "group transform applied to all clip_ids as one unit: scale/x/y/rotation/opacity + optional "
+        "keyframes:[{t,scale,x,y,rotation,opacity,ease}] over the group timeline span (t=0..1); "
+        "pivot=[x,y] half-frame (omitted = average current clip center); group scale moves clip centers "
+        "around pivot; baked into each clip, one undo step"
+    )
+    clip_ids: list[str] = Field(min_length=1, max_length=200)
+    transform: dict[str, Any]
+    pivot: tuple[float, float] | None = Field(default=None)
+
+    def to_request(self, actor_id: str | None) -> AnimateGroup:
+        return AnimateGroup(
+            clip_ids=tuple(self.clip_ids),
+            transform=self.transform,
+            pivot=self.pivot,
+            actor_id=actor_id,
+        )
 
 
 class SetClipSpeedArgs(_Linked):

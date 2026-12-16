@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -234,19 +235,45 @@ def bake(base: dict[str, float], keyframes: list[dict[str, float]], plan: Animat
     return baked
 
 
-def reveal_steps(text: str, entry_duration: float, duration: float) -> list[tuple[float, float, int]]:
-    """打字机:`[(开始秒, 结束秒, 显示前几个字)]`,最后一步一直到片段结束。字数多于 MAX_REVEAL_STEPS 时几个字一组。"""
+_WORD_TOKEN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]|[^\s\u3400-\u4dbf\u4e00-\u9fff]+|\s+")
+
+
+def reveal_unit(animation_id: str) -> str:
+    """逐词显示:id 以 -word-reveal 结尾(含 word-reveal 本身)。"""
+    return "word" if animation_id == "word-reveal" or animation_id.endswith("-word-reveal") else "char"
+
+
+def _word_prefixes(text: str) -> list[int]:
+    """词级显示的字符前缀长度:空白分词;中文按单字;最后一个词包含尾部空白。"""
+    out = [match.end() for match in _WORD_TOKEN.finditer(text) if match.group().strip()]
+    if out:
+        out[-1] = len(text)
+    return out
+
+
+def reveal_steps(text: str, entry_duration: float, duration: float, unit: str = "char") -> list[tuple[float, float, int]]:
+    """逐字 / 逐词显示:`[(开始秒, 结束秒, 显示前几个字符)]`,最后一步一直到片段结束。超过 MAX_REVEAL_STEPS 时合并。"""
     chars = len(text)
     if chars == 0 or duration <= 0:
         return []
-    steps = min(chars, MAX_REVEAL_STEPS)
+    if unit == "word":
+        prefixes = _word_prefixes(text)
+        if not prefixes:
+            return []
+        if len(prefixes) > MAX_REVEAL_STEPS:
+            size = (len(prefixes) + MAX_REVEAL_STEPS - 1) // MAX_REVEAL_STEPS
+            prefixes = [value for index, value in enumerate(prefixes) if (index + 1) % size == 0 or index == len(prefixes) - 1]
+        shown_steps = prefixes
+    else:
+        spaces = min(chars, MAX_REVEAL_STEPS)
+        shown_steps = [int(chars * (index + 1) / spaces + 0.5) for index in range(spaces)]
+    steps = len(shown_steps)
     window = min(entry_duration, duration)
     out: list[tuple[float, float, int]] = []
     for index in range(steps):
         start = round(window * index / steps, 6)
         end = round(window * (index + 1) / steps, 6) if index < steps - 1 else round(duration, 6)
-        shown = int(chars * (index + 1) / steps + 0.5)  # 四舍五入(不用 round 的银行家舍入,和前端 Math.round 一致)
-        out.append((start, end, shown))
+        out.append((start, end, shown_steps[index]))
     return out
 
 

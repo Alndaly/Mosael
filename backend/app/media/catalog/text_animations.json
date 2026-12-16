@@ -19,6 +19,7 @@
     {"id": "spin-in", "kind": "in", "name": {"zh": "旋转进入", "en": "Spin In"}, "duration": 0.55,
      "keys": [{"t": 0, "rotation": -90, "scale": 0.5, "opacity": 0}, {"t": 0.7, "rotation": 6, "scale": 1.04, "opacity": 1}, {"t": 1, "rotation": 0, "scale": 1, "opacity": 1}]},
     {"id": "typewriter", "kind": "in", "name": {"zh": "打字机", "en": "Typewriter"}, "duration": 1.0, "reveal": true, "keys": []},
+    {"id": "word-reveal", "kind": "in", "name": {"zh": "逐词显示", "en": "Word Reveal"}, "duration": 1.2, "reveal": true, "keys": []},
 
     {"id": "fade-out", "kind": "out", "name": {"zh": "渐隐", "en": "Fade Out"}, "duration": 0.5,
      "keys": [{"t": 0, "opacity": 1}, {"t": 1, "opacity": 0}]},

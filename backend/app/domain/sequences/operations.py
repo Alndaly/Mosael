@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.domain.sequences.clip_properties import (
+    apply_motion_preset,
     detach_clip_audio,
     patch_clip_effects,
     set_clip_effects,
@@ -20,6 +21,7 @@ from app.domain.sequences.clip_properties import (
     set_sequence_reframe,
 )
 from app.domain.sequences.cutting import cut_clip_range, cut_clip_ranges_batch, split_clip
+from app.domain.sequences.group_animation import animate_group
 from app.domain.sequences.errors import SequenceDomainError
 from app.domain.sequences.media_swap import replace_clip_media
 from app.domain.sequences.placement import (
@@ -93,6 +95,8 @@ _EDIT_OPS: dict[str, tuple[type[op_args.OpArgs], Any]] = {
     "apply_look": (op_args.ApplyLookArgs, patch_clip_effects),
     "clear_look": (op_args.ClearLookArgs, patch_clip_effects),
     "set_clip_transform": (op_args.SetClipTransformArgs, set_clip_transform),
+    "apply_motion_preset": (op_args.ApplyMotionPresetArgs, apply_motion_preset),
+    "animate_group": (op_args.AnimateGroupArgs, animate_group),
     "set_clip_speed": (op_args.SetClipSpeedArgs, set_clip_speed),
     "set_clip_gain": (op_args.SetClipGainArgs, set_clip_gain),
     "set_sequence_reframe": (op_args.SetSequenceReframeArgs, set_sequence_reframe),

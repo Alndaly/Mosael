@@ -4,7 +4,8 @@
 
 Accepted — 2026-12-16。Phase 3 同步落地：`media_script` 工具、`external` 确认卡、
 Docker 运行时（`domain/media_script/container.py`）与输入快照/输出登记（`domain/media_script/sandbox.py`）。
-镜像通过部署环境变量 `MOSAEL_MEDIA_SCRIPT_IMAGE` 指定；未配置或没有 Docker 时工具不出现。
+默认使用内置 `mosael-media-script:py3.14-ffmpeg` 镜像（首次运行由内置 Dockerfile 自动构建）；
+可通过部署环境变量 `MOSAEL_MEDIA_SCRIPT_IMAGE` 覆盖。没有 Docker 时工具不出现。
 
 本 ADR 是 Phase 3「可组合执行」的设计边界；同日已落地的本地反馈工具是 `probe_media`、
 `preview_frames`、`render_proxy`（见 `docs/design/2026-12-16-agent-harness-optimization.md`）。
@@ -45,9 +46,8 @@ Docker 运行时（`domain/media_script/container.py`）与输入快照/输出�
 
 ### 3. 隔离运行时
 
-- 镜像：部署设置 `media_script_image` 指定，必须是带 `ffmpeg`、`ffprobe`、`python` 的固定镜像；
-  镜像名与内容摘要记录在设置里。未配置或镜像不可用时工具不出现在工具表（`available()`），不假装可用。
-  默认镜像由发布流程固定并校验，不在调用时临时拉取未知 tag。
+- 镜像：默认是 `mosael-media-script:py3.14-ffmpeg`（`python:3.14-slim` + `ffmpeg`/`ffprobe`，首次运行时由内置 Dockerfile 构建并缓存）；
+  可用部署设置 `media_script_image` 替换为自定义镜像。没有可用 Docker 运行时工具不出现在工具表，不假装可用。
 - 容器参数：`--network=none`、只读根文件系统、非 root（尽量沿用宿主 uid/gid）、
   CPU/内存/进程数上限、`--cap-drop ALL`、`no-new-privileges`、清空代理变量；
 - 只读挂载 `/media` 与 `/input`，只写 `/out`（隔离的临时目录）；输出限制文件数、单文件大小和总大小；

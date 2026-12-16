@@ -825,7 +825,8 @@ def _subtitle_items(frame: Any, style: SubtitleStyleSpec) -> list[SubtitleItem]:
     plan = text_looks.read_animation(style.animation_raw(), duration)
     visible = emphasis_visible_text(frame.text)
     if plan.reveals:
-        steps = text_looks.reveal_steps(visible, plan.entry_duration, duration)
+        unit = text_looks.reveal_unit(plan.entry.id if plan.entry else "")
+        steps = text_looks.reveal_steps(visible, plan.entry_duration, duration, unit)
         moving = replace(plan, entry=None, entry_duration=0.0)
         return [
             SubtitleItem(start=round(frame.start + begin, 6), duration=round(end - begin, 6), text=frame.text,
@@ -858,13 +859,14 @@ def _text_overlay_items(clip: dict, text: str, clip_duration: float, pixel_scale
     if not plan.reveals:
         return [TextOverlayItem(start=start, duration=round(clip_duration, 6), text=text, style=style, transform=transform)]
     visible = emphasis_visible_text(text)
+    unit = text_looks.reveal_unit(plan.entry.id if plan.entry else "")
     return [
         TextOverlayItem(
             start=round(start + begin, 6), duration=round(end - begin, 6), text=text, style=style,
             transform=_slice_transform(transform, begin / clip_duration, end / clip_duration),
             shown=shown if shown < len(visible) else None,
         )
-        for begin, end, shown in text_looks.reveal_steps(visible, plan.entry_duration, clip_duration)
+        for begin, end, shown in text_looks.reveal_steps(visible, plan.entry_duration, clip_duration, unit)
         if end - begin > GAP_EPSILON
     ]
 

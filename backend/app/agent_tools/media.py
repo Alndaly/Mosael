@@ -756,6 +756,22 @@ def preview_frames(
     return with_images(data)
 
 
+@tool(effect="reads")
+def review_export(
+    asset_id: str, count: int = 6, width: int = 480
+) -> list[TextContent | ImageContent]:
+    """Read-only: local technical + visual QA of an exported image/video/audio asset — free, no card.
+
+    Runs decode/black-span/loudness checks, returns a grid overlay contact sheet (normalized
+    x/y coordinates) and concrete findings (decode failure, black spans, too quiet/loud,
+    too dark/bright or flat frames). Use this after render_sequence/render_proxy succeeds,
+    before telling the user an export is ready. For semantic "what happens" questions use
+    analyze_asset (costs AI); for raw stream metadata use probe_media.
+    """
+    data = use_case(media_feedback.review_asset, asset_id, count=count, width=width)
+    return with_images(data)
+
+
 def _queue_shot_breakdown(db, user, asset_id: str):
     """工具那一路的「拆镜头」:按**这次对话**的连接和模型排任务,和素材详情页那个按钮同一条路
     (`analysis.use_cases.start_shots` → `analysis.shots_task`,任务种类 `shot_breakdown`)。

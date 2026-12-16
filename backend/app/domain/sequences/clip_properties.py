@@ -24,7 +24,7 @@ from app.domain.sequences.errors import SequenceDomainError, SequenceNotFound
 from app.domain.sequences.journal import Journal
 from app.domain.sequences.links import new_link_group, with_links
 from app.domain.sequences.tracks import next_track_name
-from app.media import looks, text_looks
+from app.media import looks, motion_presets, text_looks
 from app.media.looks import GRADE_FIELDS
 from app.media.render_plan import TRANSFORM_BOUNDS, TRANSFORM_DEFAULTS
 
@@ -572,6 +572,48 @@ def set_clip_transform(db: Session, sequence_id: str, op: SetClipTransform) -> S
         kind="set_clip_transform",
         payload={"clip_id": clip.id, "transform": clip.transform, "previous": previous},
         summary={"operation": "set_clip_transform", "clip_id": clip.id},
+        actor_id=op.actor_id,
+    )
+    return sequence
+
+
+@dataclass(frozen=True)
+class ApplyMotionPreset:
+    clip_ids: tuple[str, ...]
+    preset: str
+    focus_x: float = 0.0
+    focus_y: float = 0.0
+    strength: float = 1.0
+    actor_id: str | None = None
+
+
+def apply_motion_preset(db: Session, sequence_id: str, op: ApplyMotionPreset) -> Sequence:
+    """Compose a named reusable motion preset over each clip's own transform keyframes."""
+    sequence = _require_sequence(db, sequence_id)
+    if not op.clip_ids:
+        raise SequenceDomainError("seqErr_opsEmpty")
+    found = motion_presets.preset(op.preset)
+    if found is None:
+        available = ", ".join(one.id for one in motion_presets.presets())
+        raise SequenceDomainError("seqErr_unknownMotionPreset", preset=op.preset, available=available)
+    focus_x = max(-1.0, min(1.0, finite_number("focus_x", op.focus_x)))
+    focus_y = max(-1.0, min(1.0, finite_number("focus_y", op.focus_y)))
+    strength = max(0.0, min(2.0, finite_number("strength", op.strength)))
+    entries: list[dict[str, Any]] = []
+    for clip_id in dict.fromkeys(op.clip_ids):
+        clip = _require_clip(db, sequence_id, clip_id)
+        previous = dict(clip.transform or {})
+        expanded = motion_presets.apply_preset(
+            previous, op.preset, focus_x=focus_x, focus_y=focus_y, strength=strength
+        )
+        clip.transform = clean_transform(expanded)
+        entries.append({"clip_id": clip.id, "previous": previous, "transform": clip.transform})
+    _record_operation(
+        db,
+        sequence,
+        kind="apply_motion_preset",
+        payload={"entries": entries, "preset": op.preset, "focus_x": focus_x, "focus_y": focus_y, "strength": strength},
+        summary={"operation": "apply_motion_preset", "preset": op.preset, "count": len(entries)},
         actor_id=op.actor_id,
     )
     return sequence

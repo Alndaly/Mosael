@@ -11,14 +11,17 @@ from __future__ import annotations
 import base64
 import math
 import tempfile
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+from PIL import Image, ImageStat
 from sqlalchemy.orm import Session
 
 from app.db.models import Asset, User
 from app.domain import render
 from app.domain.permissions import require_asset, require_sequence_access
+from app.media.export_checks import check_export
 from app.media.inspection import (
     MediaInspectError,
     extract_preview_frames,
@@ -155,6 +158,64 @@ def _preview_result(
     }
 
 
+def review_asset(
+    db: Session, user: User, asset_id: str, *, count: int = DEFAULT_PREVIEW_FRAMES, width: int = DEFAULT_PREVIEW_WIDTH
+) -> dict[str, Any]:
+    """Technical self-check plus a visual contact sheet for an exported asset (local, no AI cost)."""
+    asset = require_asset(db, user, asset_id)
+    source = _asset_source(asset)
+    check = check_export(source, audio_only=asset.kind == "audio")
+    technical = check.as_result()
+    findings: list[dict[str, Any]] = []
+    if not technical["decode_ok"]:
+        findings.append({"kind": "decode_failed", "severity": "error", "message": technical.get("error") or "解码失败"})
+    for span in technical.get("black_spans") or []:
+        findings.append({
+            "kind": "black_span", "severity": "warning",
+            "start": span["start"], "end": span["end"],
+            "message": f"黑场 {timecode(span['start'])}–{timecode(span['end'])}",
+        })
+    loudness = technical.get("loudness")
+    if loudness and isinstance(loudness.get("integrated_lufs"), (int, float)):
+        integrated = float(loudness["integrated_lufs"])
+        if integrated < -24:
+            findings.append({"kind": "too_quiet", "severity": "warning", "message": f"整体响度偏低({integrated:.1f} LUFS)"})
+        if integrated > -10:
+            findings.append({"kind": "too_loud", "severity": "warning", "message": f"整体响度偏高({integrated:.1f} LUFS)"})
+    visual: dict[str, Any] = {}
+    result: dict[str, Any] = {
+        "asset_id": asset.id,
+        "name": asset.name,
+        "kind": asset.kind,
+        "technical": technical,
+        "findings": findings,
+        "images": [],
+    }
+    if asset.kind in ("video", "image") and source.is_file():
+        preview = _preview_asset(db, user, asset_id, times=None, count=count, width=width, grid=True)
+        result["images"] = preview["images"]
+        result["times"] = preview["times"]
+        raw = base64.b64decode(preview["images"][0]["data"])
+        with Image.open(BytesIO(raw)).convert("L") as gray:
+            stat = ImageStat.Stat(gray)
+            visual = {"mean_luma": round(stat.mean[0], 1), "luma_std": round(stat.stddev[0], 1)}
+        result["visual"] = visual
+        if visual["mean_luma"] < 18:
+            findings.append({"kind": "too_dark", "severity": "warning", "message": f"画面整体偏暗(平均亮度 {visual['mean_luma']})"})
+        elif visual["mean_luma"] > 238:
+            findings.append({"kind": "too_bright", "severity": "warning", "message": f"画面整体偏亮(平均亮度 {visual['mean_luma']})"})
+        if visual["luma_std"] < 6:
+            findings.append({"kind": "low_contrast", "severity": "info", "message": "画面细节/对比度很低,接近纯色"})
+    result["summary"] = _review_summary(technical, findings)
+    return result
+
+
+def _review_summary(technical: dict[str, Any], findings: list[dict[str, Any]]) -> str:
+    if findings:
+        return "；".join(str(item.get("message") or item.get("kind")) for item in findings[:6])
+    return str(technical.get("summary") or ("检查通过" if technical.get("decode_ok") else "检查失败"))
+
+
 def _preview_times(duration: float, times: list[float] | None, count: int, width: int) -> list[float]:
     _clamped_width(width)
     if times is not None:
@@ -201,4 +262,4 @@ def _number(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
-__all__ = ["probe_asset", "preview_frames"]
+__all__ = ["probe_asset", "preview_frames", "review_asset"]

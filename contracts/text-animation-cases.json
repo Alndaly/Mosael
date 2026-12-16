@@ -1065,6 +1065,20 @@
    ]
   },
   {
+   "text": "Hi 你好",
+   "unit": "word",
+   "entry_duration": 1.0,
+   "duration": 3.0,
+   "expect": [[0.0, 0.333333, 2], [0.333333, 0.666667, 4], [0.666667, 3.0, 5]]
+  },
+  {
+   "text": "One two",
+   "unit": "word",
+   "entry_duration": 0.6,
+   "duration": 2.0,
+   "expect": [[0.0, 0.3, 3], [0.3, 2.0, 7]]
+  },
+  {
    "text": "Hi",
    "entry_duration": 0.5,
    "duration": 0.4,

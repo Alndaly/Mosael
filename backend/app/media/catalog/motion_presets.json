@@ -1,0 +1,92 @@
+{
+  "presets": [
+    {
+      "id": "focus-punch",
+      "name": {"zh": "重点聚焦推近", "en": "Focus punch-in"},
+      "kind": "focus",
+      "description": "Quick zoom toward the subject, hold, then settle back.",
+      "keyframes": [
+        {"t": 0, "scale": 1.0, "ease": "in-out"},
+        {"t": 0.18, "scale": 1.12},
+        {"t": 0.72, "scale": 1.12, "ease": "in-out"},
+        {"t": 1.0, "scale": 1.0}
+      ]
+    },
+    {
+      "id": "slow-push",
+      "name": {"zh": "缓慢推近", "en": "Slow push-in"},
+      "kind": "focus",
+      "description": "Gentle continuous push toward the subject.",
+      "keyframes": [
+        {"t": 0, "scale": 1.0},
+        {"t": 1.0, "scale": 1.08}
+      ]
+    },
+    {
+      "id": "pop",
+      "name": {"zh": "弹出强调", "en": "Pop emphasis"},
+      "kind": "offset",
+      "description": "Scale and fade in with a small overshoot.",
+      "keyframes": [
+        {"t": 0, "scale": 0.82, "opacity": 0.0, "ease": "out"},
+        {"t": 0.38, "scale": 1.04, "opacity": 1.0},
+        {"t": 1.0, "scale": 1.0, "opacity": 1.0}
+      ]
+    },
+    {
+      "id": "fade-up",
+      "name": {"zh": "上浮淡入", "en": "Fade up"},
+      "kind": "offset",
+      "description": "Fade in while rising a little into place.",
+      "keyframes": [
+        {"t": 0, "opacity": 0.0, "y": 0.06},
+        {"t": 0.3, "opacity": 1.0, "y": 0.0},
+        {"t": 1.0, "opacity": 1.0, "y": 0.0}
+      ]
+    },
+    {
+      "id": "slide-left",
+      "name": {"zh": "左侧滑入", "en": "Slide in from left"},
+      "kind": "offset",
+      "description": "Slide in from the left with a fade.",
+      "keyframes": [
+        {"t": 0, "opacity": 0.0, "x": -0.12},
+        {"t": 0.3, "opacity": 1.0, "x": 0.0},
+        {"t": 1.0, "opacity": 1.0, "x": 0.0}
+      ]
+    },
+    {
+      "id": "slide-right",
+      "name": {"zh": "右侧滑入", "en": "Slide in from right"},
+      "kind": "offset",
+      "description": "Slide in from the right with a fade.",
+      "keyframes": [
+        {"t": 0, "opacity": 0.0, "x": 0.12},
+        {"t": 0.3, "opacity": 1.0, "x": 0.0},
+        {"t": 1.0, "opacity": 1.0, "x": 0.0}
+      ]
+    },
+    {
+      "id": "pulse",
+      "name": {"zh": "呼吸脉冲", "en": "Pulse"},
+      "kind": "offset",
+      "description": "A soft repeating scale pulse.",
+      "keyframes": [
+        {"t": 0, "scale": 1.0},
+        {"t": 0.5, "scale": 1.04},
+        {"t": 1.0, "scale": 1.0}
+      ]
+    },
+    {
+      "id": "float",
+      "name": {"zh": "轻微漂浮", "en": "Float"},
+      "kind": "offset",
+      "description": "A subtle up-and-down float.",
+      "keyframes": [
+        {"t": 0, "y": 0.0},
+        {"t": 0.5, "y": -0.015},
+        {"t": 1.0, "y": 0.0}
+      ]
+    }
+  ]
+}

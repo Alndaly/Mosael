@@ -108,7 +108,7 @@ class Settings(BaseSettings):
     #: (见下面的 FFMPEG_FIELDS_FROM_ENVIRONMENT)。Homebrew 的 core `ffmpeg` 是精简版(没有 libass),烧字幕要完整版。
     ffmpeg: str = "ffmpeg"
     ffprobe: str = "ffprobe"
-    #: 媒体脚本沙箱镜像(必须带 python、ffmpeg、ffprobe);留空则 media_script 工具不出现。
+    #: 媒体脚本沙箱镜像(必须带 python、ffmpeg、ffprobe);留空使用内置自动构建镜像。
     media_script_image: str = ""
 
     # Preview proxies: on video import, transcode a 720p H.264 short-GOP proxy the

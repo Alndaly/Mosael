@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.security import mint_service_session
 from app.db.models import User
-from app.domain.media_script import container
+from app.domain.media_script import container, sandbox
 from tests.util import fresh_client, insert_asset
 
 PNG = base64.b64decode(
@@ -71,10 +71,39 @@ def _asset(client, workspace_id: str) -> str:
     )
 
 
-def test_media_script_is_hidden_without_a_configured_image() -> None:
-    client = fresh_client()
-    names = {tool["name"] for tool in client.get("/api/agent/tools").json()}
-    assert "media_script" not in names
+def test_media_script_is_hidden_without_a_container_runtime(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "media_script_image", "")
+    monkeypatch.setattr(container, "_RUNTIMES", ())
+    container.forget()
+    try:
+        client = fresh_client()
+        names = {tool["name"] for tool in client.get("/api/agent/tools").json()}
+        assert "media_script" not in names
+    finally:
+        container.forget()
+
+
+def test_media_script_defaults_to_the_bundled_image(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "media_script_image", "")
+    fake = _FakeRuntime()
+    monkeypatch.setattr(container, "_RUNTIMES", (fake,))
+    container.forget()
+    try:
+        assert sandbox.image() == container.BUNDLED_IMAGE
+        client = fresh_client()
+        client.post("/api/workspaces", json={"name": "W"})
+        assert "media_script" in {tool["name"] for tool in client.get("/api/agent/tools").json()}
+        response = client.post(
+            "/api/agent/tools/media_script",
+            json={"arguments": {"script": "print(1)", "output_names": ["output.png"]}},
+        )
+        assert response.status_code == 200, response.text
+        card = response.json()["result"]
+        approved = client.post(f"/api/confirmations/{card['confirmation_id']}/approve", json={})
+        assert approved.status_code == 200, approved.text
+        assert fake.runs[-1]["image"] == container.BUNDLED_IMAGE
+    finally:
+        container.forget()
 
 
 def test_media_script_stages_inputs_runs_in_sandbox_and_registers_outputs(media_script_env: _FakeRuntime) -> None:
@@ -162,3 +191,21 @@ def test_media_script_rejects_unsafe_output_paths_and_bad_timeout(media_script_e
         response = client.post("/api/agent/tools/media_script", json={"arguments": arguments})
         assert response.status_code == 200, response.text
         assert "error" in response.json(), response.json()
+
+
+def test_bundled_image_is_built_locally_when_missing(monkeypatch) -> None:
+    import subprocess
+
+    runtime = container.DockerRuntime()
+    runtime.executable = "docker"
+    calls: list[list[str]] = []
+
+    def fake_run(args, **kwargs):
+        calls.append(list(args))
+        return subprocess.CompletedProcess(args, 1 if len(calls) == 1 else 0, stdout="", stderr="")
+
+    monkeypatch.setattr(container, "run_logged", fake_run)
+    runtime.ensure_image(container.BUNDLED_IMAGE)
+    assert calls[0][:4] == ["docker", "image", "inspect", "--format"]
+    assert calls[1][0:3] == ["docker", "build", "--tag"]
+    assert calls[1][3] == container.BUNDLED_IMAGE

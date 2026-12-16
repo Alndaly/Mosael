@@ -42,9 +42,9 @@ def test_bake_matches_the_shared_cases(case: dict) -> None:
     assert text_looks.bake(case["base"], case["keyframes"], plan, case["duration"]) == case["expect"]
 
 
-@pytest.mark.parametrize("case", ANIMATION_CASES["reveal"], ids=lambda case: f"{len(case['text'])}chars")
+@pytest.mark.parametrize("case", ANIMATION_CASES["reveal"], ids=lambda case: f"{case.get('unit', 'char')}:{len(case['text'])}chars")
 def test_reveal_steps_match_the_shared_cases(case: dict) -> None:
-    got = text_looks.reveal_steps(case["text"], case["entry_duration"], case["duration"])
+    got = text_looks.reveal_steps(case["text"], case["entry_duration"], case["duration"], case.get("unit", "char"))
     assert [list(step) for step in got] == case["expect"]
 
 
@@ -77,6 +77,13 @@ def test_animation_is_baked_into_the_title_transform_and_still_props_stay_static
 def test_without_animation_the_transform_is_untouched() -> None:
     item, = _plan({}, transform={"x": 0.3}).text_overlays
     assert item.transform.x == 0.3 and item.transform.keyframes == ()
+
+
+def test_word_reveal_expands_at_word_boundaries() -> None:
+    items = _plan({"text_animation": {"in": {"id": "word-reveal", "duration": 1.0}}}, text="Hi 你好").text_overlays
+    assert [item.shown for item in items] == [2, 4, None]
+    assert [round(item.start, 6) for item in items] == [1.0, 1.333333, 1.666667]
+    assert round(items[-1].start + items[-1].duration, 6) == 5.0
 
 
 def test_typewriter_expands_into_adjacent_reveal_steps() -> None:
@@ -187,6 +194,34 @@ def test_the_catalog_endpoint_serves_presets_and_animations(timeline) -> None:
     assert [one["id"] for one in body["presets"]] == [one.id for one in text_looks.presets()]
     pop = next(one for one in body["animations"] if one["id"] == "pop")
     assert pop["kind"] == "in" and pop["keys"][0]["scale"] == 0.4
+
+
+def test_animate_group_moves_two_titles_around_their_shared_center(timeline) -> None:
+    client, seq, track = timeline
+    other = next(t["id"] for t in client.post(f"/api/sequences/{seq}/tracks", json={"kind": "video"}).json()["tracks"]
+                 if t["id"] not in {track, next(x["id"] for x in client.get(f"/api/sequences/{seq}").json()["tracks"] if x["name"] == "V1")})
+    with SessionLocal() as db:
+        apply_edit_operations(db, seq, [
+            {"kind": "insert_title", "track_id": track, "text": "A", "timeline_start": 0, "duration": 2, "x": -0.4, "y": 0},
+            {"kind": "insert_title", "track_id": other, "text": "B", "timeline_start": 0, "duration": 2, "x": 0.4, "y": 0},
+        ])
+        db.commit()
+        ids = [clip.id for clip in _titles(seq)]
+        apply_edit_operations(db, seq, [{
+            "kind": "animate_group", "clip_ids": ids,
+            "transform": {"scale": 1, "keyframes": [{"t": 0, "scale": 1}, {"t": 0.5, "scale": 1.2}, {"t": 1, "scale": 1}]},
+        }])
+        db.commit()
+        clips = sorted(_titles(seq), key=lambda clip: clip.transform["x"])
+        assert clips[0].transform["x"] == -0.4 and clips[1].transform["x"] == 0.4
+        mid = max(clips[0].transform["keyframes"], key=lambda point: point.get("scale", 0))
+        assert mid["scale"] == 1.2 and mid["x"] == -0.48
+        mid = max(clips[1].transform["keyframes"], key=lambda point: point.get("scale", 0))
+        assert mid["scale"] == 1.2 and mid["x"] == 0.48
+    client.post(f"/api/sequences/{seq}/undo")
+    with SessionLocal() as db:
+        clips = sorted(_titles(seq), key=lambda clip: clip.transform["x"])
+        assert all("keyframes" not in clip.transform for clip in clips)
 
 
 def test_opacity_is_applied_before_an_animated_scale() -> None:

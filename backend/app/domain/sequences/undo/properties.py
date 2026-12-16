@@ -49,6 +49,28 @@ class SetClipGain:
         clip.muted = payload["muted"]
 
 
+@undoable("apply_motion_preset")
+class ApplyMotionPreset:
+    def inverse(db: Session, sequence: Sequence, payload: dict[str, Any]) -> None:
+        for entry in payload["entries"]:
+            require_clip_row(db, entry["clip_id"]).transform = entry["previous"]
+
+    def forward(db: Session, sequence: Sequence, payload: dict[str, Any]) -> None:
+        for entry in payload["entries"]:
+            require_clip_row(db, entry["clip_id"]).transform = entry["transform"]
+
+
+@undoable("animate_group")
+class AnimateGroup:
+    def inverse(db: Session, sequence: Sequence, payload: dict[str, Any]) -> None:
+        for entry in payload["entries"]:
+            require_clip_row(db, entry["clip_id"]).transform = entry["previous"]
+
+    def forward(db: Session, sequence: Sequence, payload: dict[str, Any]) -> None:
+        for entry in payload["entries"]:
+            require_clip_row(db, entry["clip_id"]).transform = entry["transform"]
+
+
 @undoable("set_clip_transform")
 class SetClipTransform:
     def inverse(db: Session, sequence: Sequence, payload: dict[str, Any]) -> None:

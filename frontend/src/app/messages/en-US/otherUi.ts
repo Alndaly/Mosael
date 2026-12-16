@@ -704,6 +704,7 @@ export const otherUi = {
   textAnimDuration: "Length",
   textFont: "Font",
   textSize: "Size",
+  textLetterSpacing: "Letter spacing",
   textColor: "Fill",
   textStrokeColor: "Stroke color",
   textStroke: "Stroke",

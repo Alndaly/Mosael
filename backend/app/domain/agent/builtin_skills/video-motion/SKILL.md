@@ -17,7 +17,8 @@ metadata:
 3. 用 `edit_timeline` 一次提交一组连贯操作。
 4. 改完再 `preview_frames` 看同一批时间点;确认没有裁掉主体、字幕没有压住脸或超出安全区。
 5. 想要整段运动效果时先 `render_proxy`(480p 快速预览),最终成片再 `render_sequence`。
-   渲染完成后用 `probe_media(asset_id=...)` 看技术检查、用 `preview_frames(asset_id=...)` 抽帧验收。
+   渲染完成后先 `review_export(asset_id=...)` 做本地技术 + 视觉质检(解码/黑场/响度 + 网格联系表),
+   必要时再用 `analyze_asset` 做语义检查。
 
 ## 重点聚焦 / 局部放大
 
@@ -48,14 +49,20 @@ metadata:
 
 不要用 1.0→1.4 的两个点直接拉满;会显得突兀,也容易切掉头或手。
 
+常用动效可以直接用 `edit_timeline` 的 `apply_motion_preset`(一次作用于一个或多个 `clip_ids`,一步撤销):
+`focus-punch`(重点聚焦推近)、`slow-push`、`pop`、`fade-up`、`slide-left`、`slide-right`、`pulse`、`float`。
+`focus_x` / `focus_y` 传主体所在的半画幅坐标(从网格读),聚焦类预设会自动计算推近时的位移;
+`strength` 控制幅度(默认 1,范围 0–2)。需要自定义节奏时再用 `set_clip_transform` 写关键帧。
+
 ## 文字渐进显示与花字
 
 工具:`insert_title`(新建花字/艺术字)、`set_text_animation`(改已有花字)、`set_text_style`(改外观)、
 `set_subtitle_style`(整条字幕轨的位置/外观/出入场)、`subtitles_to_titles`(把字幕升级成花字)。
 
-- 渐进出现:在 `insert_title` / `set_text_animation` 里传 `enter: "typewriter"`,并用 `enter_duration` 控制字数展开速度(默认 1.0s;短句 0.4~0.8s)。
+- 逐字出现:在 `insert_title` / `set_text_animation` 里传 `enter: "typewriter"`,并用 `enter_duration` 控制字数展开速度(默认 1.0s;短句 0.4~0.8s)。
+- 逐词出现:传 `enter: "word-reveal"`;英文按空格分词,中文按单字推进。需要逐词错峰节奏时再拆成多个短花字并错开 `timeline_start`。
+- 多元素整体动效(标题 + 副标题 + 装饰一起缩放 / 位移 / 淡入):用 `animate_group`,传同一组 `clip_ids` 和组 `transform`;`pivot` 省略时绕组中心,一步撤销。
 - 不想逐字时用 `fade-in`、`slide-up`、`zoom-in`、`pop`;出场用 `fade-out` / `slide-up-out` 等。
-- 想要逐词错峰又没有现成动效时,把一行拆成 2~3 个短花字,同一位置,`timeline_start` 依次错开 0.08~0.12s。
 - 花字模板 id 见 `edit_timeline` 说明里的 presets;常用:`plain` / `outline` / `label-yellow` / `label-dark` / `variety` / `cinema`。
   自定义外观用 `style`: `font_size`、`color`、`stroke_width`、`shadow`、`gradient`、`box`、`letter_spacing`。
 - 字体先用 `list_fonts` 查工作区里真实可用的 `font_id`,别编造;没有上传字体就用默认字体。
@@ -71,6 +78,6 @@ metadata:
 
 ## 任意脚本动效
 
-如果系统有 `media_script` 工具且已配置媒体沙箱,可以写 Python + ffmpeg/ffprobe 脚本做预置算子覆盖不了的
+`media_script` 可用时(默认镜像首次会自动构建),可以写 Python + ffmpeg/ffprobe 脚本做预置算子覆盖不了的
 复杂动效(逐帧缓动、遮罩、粒子、复杂排版)。注意它的输出是**新素材**,不会写回时间线;需要可编辑的
 时间线结果时仍用 `edit_timeline`。不要一开始就上脚本;预置 op 能表达时优先用 op,方便用户撤销和调整。

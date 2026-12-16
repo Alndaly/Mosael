@@ -623,6 +623,7 @@ def _run_export_body(job_id: str, plan: RenderPlan) -> None:
                     "asset_id": asset.id,
                     "check": check,
                     "review": {
+                        "review_export": {"asset_id": asset.id},
                         "preview_frames": {"asset_id": asset.id},
                         "probe_media": {"asset_id": asset.id},
                     },

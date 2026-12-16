@@ -34,10 +34,11 @@ describe("动效烘焙", () => {
   }
 });
 
-describe("打字机", () => {
+describe("打字机与逐词显示", () => {
   for (const testCase of contract.reveal) {
-    it(`${[...testCase.text].length} 个字`, () => {
-      expect(revealSteps(testCase.text, testCase.entry_duration, testCase.duration)).toEqual(testCase.expect);
+    it(`${"unit" in testCase ? testCase.unit : "char"}:${[...testCase.text].length} 个字`, () => {
+      const unit = "unit" in testCase && testCase.unit === "word" ? "word" : "char";
+      expect(revealSteps(testCase.text, testCase.entry_duration, testCase.duration, unit)).toEqual(testCase.expect);
     });
   }
 
@@ -47,5 +48,9 @@ describe("打字机", () => {
     expect(revealedCount("你好世界", plan, 0.6, 3)).toBe(3);
     expect(revealedCount("你好世界", plan, 2.9, 3)).toBe(4);
     expect(revealedCount("你好世界", readAnimation({ in: { id: "pop" } }, 3, animations), 0, 3)).toBe(4);
+    const words = readAnimation({ in: { id: "word-reveal", duration: 1 } }, 3, animations);
+    expect(revealedCount("Hi 你好", words, 0.2, 3)).toBe(2);
+    expect(revealedCount("Hi 你好", words, 0.5, 3)).toBe(4);
+    expect(revealedCount("Hi 你好", words, 2.9, 3)).toBe(5);
   });
 });

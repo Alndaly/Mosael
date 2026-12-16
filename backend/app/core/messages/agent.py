@@ -451,6 +451,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Subtitle-track text follows the sequence's subtitle style; to style or place text freely, put it on a video track as a title.",
     },
     "seqErr_unknownTextPreset": {"zh": "花字模板里没有「{preset}」;可用的有:{available}", "en": "No text preset named “{preset}”; available: {available}"},
+    "seqErr_unknownMotionPreset": {"zh": "动效预设库里没有「{preset}」;可用的有:{available}", "en": "No motion preset named “{preset}”; available: {available}"},
     "seqErr_trimNoRoom": {
         "zh": "这里没有地方放下这一段:修剪会让它短到没有,或者两边都贴着别的片段",
         "en": "There's no room for this clip here: the trim would leave nothing, or it is boxed in by its neighbours.",

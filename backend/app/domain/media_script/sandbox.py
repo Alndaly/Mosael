@@ -49,11 +49,11 @@ class Prepared:
 
 
 def image() -> str:
-    return settings.media_script_image.strip()
+    return settings.media_script_image.strip() or container.BUNDLED_IMAGE
 
 
 def available() -> bool:
-    return bool(image()) and container.runtime() is not None
+    return container.runtime() is not None
 
 
 def validate_request(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:

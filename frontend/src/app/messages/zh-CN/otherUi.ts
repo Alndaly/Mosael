@@ -702,6 +702,7 @@ export const otherUi = {
   textAnimDuration: "时长",
   textFont: "字体",
   textSize: "字号",
+  textLetterSpacing: "字距",
   textColor: "文字",
   textStrokeColor: "描边色",
   textStroke: "描边",

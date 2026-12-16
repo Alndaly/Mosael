@@ -29,7 +29,16 @@ TMPFS = "/tmp:size=512m,mode=1777,exec,nosuid,nodev"
 HEAD_CHARS = 4_000
 TAIL_CHARS = 16_000
 PULL_TIMEOUT_SECONDS = 150
+BUILD_TIMEOUT_SECONDS = 600
 NEGATIVE_CACHE_SECONDS = 60
+#: Default image used when `MOSAEL_MEDIA_SCRIPT_IMAGE` is unset. It is built locally on first run
+#: from the bundled Dockerfile so the tool works out of the box without a manual registry setup.
+BUNDLED_IMAGE = "mosael-media-script:py3.14-ffmpeg"
+_BUNDLED_DOCKERFILE = """FROM python:3.14-slim
+RUN apt-get update \\
+ && apt-get install -y --no-install-recommends ffmpeg \\
+ && rm -rf /var/lib/apt/lists/*
+"""
 
 
 @dataclass(frozen=True)
@@ -104,6 +113,9 @@ class DockerRuntime:
         )
         if inspected.returncode == 0:
             return
+        if image == BUNDLED_IMAGE:
+            self._build_bundled(docker)
+            return
         try:
             pulled = run_logged(
                 [docker, "pull", "--quiet", image], timeout=PULL_TIMEOUT_SECONDS,
@@ -115,6 +127,24 @@ class DockerRuntime:
             raise MediaScriptError(
                 "mediaScriptErr_imageFailed", image=image,
                 detail=blame_line(pulled.stderr or pulled.stdout or "") or "拉取失败",
+            )
+
+    def _build_bundled(self, docker: str) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix="mosael-media-script-image-") as context:
+            (Path(context) / "Dockerfile").write_text(_BUNDLED_DOCKERFILE, encoding="utf-8")
+            try:
+                built = run_logged(
+                    [docker, "build", "--tag", BUNDLED_IMAGE, context], timeout=BUILD_TIMEOUT_SECONDS,
+                    env=_docker_env(), what="媒体脚本构建内置镜像", capture_output=True, text=True,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise MediaScriptError("mediaScriptErr_imageFailed", image=BUNDLED_IMAGE, detail="构建超时") from exc
+        if built.returncode != 0:
+            raise MediaScriptError(
+                "mediaScriptErr_imageFailed", image=BUNDLED_IMAGE,
+                detail=blame_line(built.stderr or built.stdout or "") or "构建失败",
             )
 
     def run(

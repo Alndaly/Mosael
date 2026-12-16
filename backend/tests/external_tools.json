@@ -79,6 +79,7 @@
   "render_proxy": "confirms:render-cost",
   "render_sequence": "confirms:render-cost",
   "reparse_document": "confirms:edit",
+  "review_export": "reads",
   "run_board_item": "confirms:edit",
   "run_code": "confirms:external",
   "run_workflow": "confirms:ai-cost",

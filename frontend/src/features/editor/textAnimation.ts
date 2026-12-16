@@ -145,16 +145,62 @@ export function bakeAnimation(base: TransformBase, keyframes: Keyframe[], plan: 
   });
 }
 
-/** 打字机:`[开始秒, 结束秒, 显示前几个字]`,最后一步一直到片段结束。字多于 60 个时几个字一组。 */
-export function revealSteps(text: string, entryDuration: number, duration: number): Array<[number, number, number]> {
+/** 逐词显示:动画 id 以 -word-reveal 结尾(含 word-reveal 本身)。 */
+export function revealUnit(animationId: string): "char" | "word" {
+  return animationId === "word-reveal" || animationId.endsWith("-word-reveal") ? "word" : "char";
+}
+
+const CJK = /[\u3400-\u4dbf\u4e00-\u9fff]/;
+
+function wordPrefixes(text: string): number[] {
+  const chars = [...text];
+  const out: number[] = [];
+  let index = 0;
+  while (index < chars.length) {
+    const ch = chars[index];
+    if (/\s/.test(ch)) {
+      index += 1;
+      continue;
+    }
+    let next = index + 1;
+    if (!CJK.test(ch)) {
+      while (next < chars.length && !/\s/.test(chars[next]) && !CJK.test(chars[next])) next += 1;
+    }
+    out.push(next);
+    index = next;
+  }
+  if (out.length > 0) out[out.length - 1] = chars.length;
+  return out;
+}
+
+/** 逐字 / 逐词显示:`[开始秒, 结束秒, 显示前几个字符]`,最后一步一直到片段结束。超过 60 步时合并。 */
+export function revealSteps(
+  text: string,
+  entryDuration: number,
+  duration: number,
+  unit: "char" | "word" = "char",
+): Array<[number, number, number]> {
   const chars = [...text].length;
   if (chars === 0 || duration <= 0) return [];
-  const steps = Math.min(chars, MAX_REVEAL_STEPS);
+  let shownSteps: number[];
+  if (unit === "word") {
+    let prefixes = wordPrefixes(text);
+    if (prefixes.length === 0) return [];
+    if (prefixes.length > MAX_REVEAL_STEPS) {
+      const size = Math.ceil(prefixes.length / MAX_REVEAL_STEPS);
+      prefixes = prefixes.filter((_, index) => (index + 1) % size === 0 || index === prefixes.length - 1);
+    }
+    shownSteps = prefixes;
+  } else {
+    const steps = Math.min(chars, MAX_REVEAL_STEPS);
+    shownSteps = Array.from({ length: steps }, (_, index) => Math.round((chars * (index + 1)) / steps));
+  }
+  const steps = shownSteps.length;
   const window = Math.min(entryDuration, duration);
-  return Array.from({ length: steps }, (_, index) => [
+  return shownSteps.map((shown, index) => [
     round6((window * index) / steps),
     index < steps - 1 ? round6((window * (index + 1)) / steps) : round6(duration),
-    Math.round((chars * (index + 1)) / steps),
+    shown,
   ]);
 }
 
@@ -162,7 +208,7 @@ export function revealSteps(text: string, entryDuration: number, duration: numbe
 export function revealedCount(text: string, plan: AnimationPlan, elapsed: number, duration: number): number {
   const total = [...text].length;
   if (!plan.entry?.reveal) return total;
-  const steps = revealSteps(text, plan.entryDuration, duration);
+  const steps = revealSteps(text, plan.entryDuration, duration, revealUnit(plan.entry.id));
   const current = steps.find(([start, end]) => elapsed >= start && elapsed < end) ?? steps[steps.length - 1];
   return elapsed < 0 ? 0 : (current?.[2] ?? total);
 }
