@@ -1,4 +1,4 @@
-import { assetKeys, generationJobKeys, jobKeys } from "@/api/queryKeys";
+import { assetKeys, generationJobKeys, jobKeys, sessionListKeys } from "@/api/queryKeys";
 import React from "react";
 import { StudioIndex } from "@/components/layout/StudioIndex";
 import { useWriteBlocked } from "@/components/layout/useWriteBlocked";
@@ -386,7 +386,7 @@ export function GenerateWorkspace({
 
   const sessions = useQuery({
     //: 键以 ["generation-sessions", 工作区] 开头:会话列表、共享菜单按这个前缀失效,两页一起刷。
-    queryKey: ["generation-sessions", workspace.id, filter],
+    queryKey: sessionListKeys.generation(workspace.id, filter),
     //: 在服务端筛,不在界面上筛:列表有条数上限,界面筛的话一种会话能把另一种挤出去。
     queryFn: () => listGenerationSessions(workspace.id, filter === "all" ? undefined : filter),
   });
@@ -909,7 +909,7 @@ export function GenerateWorkspace({
       setEntityFocus({});
       setPoseMentionsAsReference(false);
       setPoseAngle(null);
-      void qc.invalidateQueries({ queryKey: ["generation-sessions", workspace.id] });
+      void qc.invalidateQueries({ queryKey: sessionListKeys.generation(workspace.id) });
       void qc.invalidateQueries({ queryKey: generationJobKeys.session(workspace.id, targetSessionId) });
     },
   });
@@ -951,7 +951,7 @@ export function GenerateWorkspace({
         setSessionId(targetSessionId);
         window.localStorage.setItem(sessionKey, targetSessionId);
       }
-      void qc.invalidateQueries({ queryKey: ["generation-sessions", workspace.id] });
+      void qc.invalidateQueries({ queryKey: sessionListKeys.generation(workspace.id) });
       void qc.invalidateQueries({ queryKey: generationJobKeys.session(workspace.id, targetSessionId ?? undefined) });
       void qc.invalidateQueries({ queryKey: jobKeys.of(workspace.id, "creation") });
     },
@@ -1005,7 +1005,7 @@ export function GenerateWorkspace({
     }) =>
       updateGenerationSession(id, { provider_profile_id, model, kind }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["generation-sessions", workspace.id] });
+      void qc.invalidateQueries({ queryKey: sessionListKeys.generation(workspace.id) });
     },
   });
 
@@ -1039,7 +1039,7 @@ export function GenerateWorkspace({
       stick.scrollToBottom();
       void qc.invalidateQueries({ queryKey: jobKeys.of(workspace.id) });
       void qc.invalidateQueries({ queryKey: generationJobKeys.session(workspace.id, activeSession?.id) });
-      void qc.invalidateQueries({ queryKey: ["generation-sessions", workspace.id] });
+      void qc.invalidateQueries({ queryKey: sessionListKeys.generation(workspace.id) });
     },
     onError: (error) => toast.error(t("genRepeatFailed"), { description: errorText(error) }),
   });
@@ -1053,7 +1053,7 @@ export function GenerateWorkspace({
     if (settled) {
       void qc.invalidateQueries({ queryKey: assetKeys.everywhere() });
       void qc.invalidateQueries({ queryKey: generationJobKeys.session(workspace.id, activeSession?.id) });
-      void qc.invalidateQueries({ queryKey: ["generation-sessions", workspace.id] });
+      void qc.invalidateQueries({ queryKey: sessionListKeys.generation(workspace.id) });
     }
   }, [settled, qc, workspace.id, activeSession?.id]);
 

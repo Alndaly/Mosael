@@ -314,7 +314,10 @@ export const agentKeys = {
 /** 创作会话 / 智能体会话列表共用的缓存键。 */
 export const sessionListKeys = {
   agent: (workspaceId: string) => ["agent-sessions", workspaceId] as const,
-  generation: (workspaceId: string) => ["generation-sessions", workspaceId] as const,
+  generation: (workspaceId: string, filter?: string) =>
+    filter === undefined
+      ? (["generation-sessions", workspaceId] as const)
+      : (["generation-sessions", workspaceId, filter] as const),
   groups: (kind: string, workspaceId: string) => ["session-groups", kind, workspaceId] as const,
 };
 
