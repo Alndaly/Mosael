@@ -1,6 +1,7 @@
 import type React from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-import { emphasisSegments, textLookCss, type EmphasisSegment, type TextLayout, type TextStyle } from "@/features/editor/textStyle";
+import { emphasisSegments, fitFontSize, textLookCss, type EmphasisSegment, type TextLayout, type TextStyle } from "@/features/editor/textStyle";
 
 /**
  * 一条花字 / 一框字幕的外观(ADR 0117 §2、§3)。**监视器和导出用的是这同一个组件**:导出时无头 Chromium 打开 `text-raster.html`
@@ -23,7 +24,21 @@ export type TextLookProps = {
   };
 
 export function TextLook({ style, frameWidth, text, shown = null, layout, containerStyle, ...rest }: TextLookProps) {
-  const css = textLookCss(style, frameWidth, layout);
+  const [fontPx, setFontPx] = useState(() => fitFontSize(style, frameWidth, text, layout));
+  useEffect(() => {
+    let alive = true;
+    const apply = () => {
+      if (alive) setFontPx(fitFontSize(style, frameWidth, text, layout));
+    };
+    apply();
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    if (fonts?.ready) void fonts.ready.then(apply);
+    return () => {
+      alive = false;
+    };
+  }, [style, frameWidth, text, layout]);
+  const effective = fontPx === style.font_size ? style : { ...style, font_size: fontPx };
+  const css = textLookCss(effective, frameWidth, layout);
   const segments = emphasisSegments(text);
   //: 渐变填充是 `background-clip: text` + 透明字色,子段的 color 盖不过它;重点词要把填充色一起改掉。
   const fillEmphasis: React.CSSProperties = style.gradient
@@ -48,10 +63,10 @@ export function TextLook({ style, frameWidth, text, shown = null, layout, contai
  * 分段画字。`shown` 按**可见**字(去掉 `**`)计数:重点词那段也只画已经到的那几个,
  * 其余照样占位,底框一开始就是整句那么宽。
  */
-function glyphNodes(segments: EmphasisSegment[], shown: number | null, emphasisStyle: React.CSSProperties): React.ReactNode {
+function glyphNodes(segments: EmphasisSegment[], shown: number | null, emphasisStyle: React.CSSProperties): ReactNode {
   let remaining = shown;
   return segments.map((segment, index) => {
-    let body: React.ReactNode = segment.text;
+    let body: ReactNode = segment.text;
     if (remaining != null) {
       const chars = [...segment.text];
       if (remaining <= 0) {

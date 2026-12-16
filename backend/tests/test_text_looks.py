@@ -97,6 +97,15 @@ def test_typewriter_expands_into_adjacent_reveal_steps() -> None:
     assert opacity[0] == (0.0, 1.0) and opacity[-1] == (1.0, 0.0)
 
 
+def test_text_style_typography_fields_are_read_and_optional_in_view() -> None:
+    raw = {"line_height": 1.6, "max_width": 0.72, "auto_shrink": True}
+    style = _read_text_style(raw)
+    assert style.line_height == 1.6 and style.max_width == 0.72 and style.auto_shrink
+    view = style.view()
+    assert view["line_height"] == 1.6 and view["max_width"] == 0.72 and view["auto_shrink"] is True
+    assert "line_height" not in _read_text_style({}).view()
+
+
 def test_text_style_new_fields_reach_the_plan() -> None:
     item, = _plan({"text_style": {"gradient": {"from": "#ff7a59", "to": "#ffd166"}, "box": {"color": "#000000"}}}).text_overlays
     assert item.style.gradient == ("#ff7a59", "#ffd166", 90.0)

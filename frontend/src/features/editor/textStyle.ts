@@ -25,6 +25,12 @@ export type TextStyle = {
   italic: boolean;
   align: "left" | "center" | "right";
   letter_spacing: number; // em
+  /** 行高倍数;未写时沿用 1.2(cwq 盒子的默认值)。 */
+  line_height?: number;
+  /** 最大宽度占画幅比例(0 = 不限制);>0 时自动折行。 */
+  max_width?: number;
+  /** 超出 max_width 时自动缩小字号(导出与预览同一个测量函数)。 */
+  auto_shrink?: boolean;
   gradient: TextGradient | null; // 有渐变时填充用它,color 只是兜底
   box: TextBox | null; // 底框(标签 / 气泡);有底框时阴影投在框上
   font_family: string; // CSS 字体栈;上传字体时为 uploadedFontStack(family)
@@ -142,7 +148,7 @@ export function readTextStyle(raw: unknown, defaults: TextStyle = DEFAULT_TEXT_S
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const d = defaults;
   const align = String(r.align ?? d.align);
-  return {
+  const style: TextStyle = {
     font_size: clampNumber(r.font_size, 4, 800, d.font_size),
     color: hexOr(r.color, d.color),
     emphasis_color: hexOr(r.emphasis_color, d.emphasis_color),
@@ -160,6 +166,10 @@ export function readTextStyle(raw: unknown, defaults: TextStyle = DEFAULT_TEXT_S
     font_family: String(r.font_family ?? d.font_family).slice(0, 200),
     font_id: String(r.font_id ?? d.font_id).slice(0, 64),
   };
+  if ("line_height" in r) style.line_height = clampNumber(r.line_height, 0.8, 3.0, d.line_height ?? 1.2);
+  if ("max_width" in r) style.max_width = clampNumber(r.max_width, 0, 1, d.max_width ?? 0);
+  if ("auto_shrink" in r) style.auto_shrink = r.auto_shrink == null ? (d.auto_shrink ?? false) : Boolean(r.auto_shrink);
+  return style;
 }
 
 /**
@@ -167,8 +177,12 @@ export function readTextStyle(raw: unknown, defaults: TextStyle = DEFAULT_TEXT_S
  * 模板没写到的外观字段回到默认(否则上一个模板的底框、字间距会残留下来)。后端 `text_looks.apply_preset` 同义。
  */
 export function applyTextPreset(style: TextStyle, preset: Record<string, unknown>): TextStyle {
-  const { font_size, font_family, font_id, align, italic } = style;
-  return readTextStyle({ ...preset, font_size, font_family, font_id, align, italic });
+  const { font_size, font_family, font_id, align, italic, line_height, max_width, auto_shrink } = style;
+  const layout: Record<string, unknown> = {};
+  if (line_height !== undefined) layout.line_height = line_height;
+  if (max_width !== undefined) layout.max_width = max_width;
+  if (auto_shrink !== undefined) layout.auto_shrink = auto_shrink;
+  return readTextStyle({ ...preset, ...layout, font_size, font_family, font_id, align, italic });
 }
 
 /**
@@ -245,6 +259,9 @@ export type TextLayout = { maxWidth: number; lineHeight: number };
 
 export function textLookCss(style: TextStyle, frameWidth: number, layout?: TextLayout): TextLookCss {
   const px = (value: number) => cqw(value, frameWidth);
+  const maxWidth = layout?.maxWidth ?? (style.max_width && style.max_width > 0 ? frameWidth * style.max_width : 0);
+  const wraps = maxWidth > 0;
+  const lineHeight = layout?.lineHeight ?? style.line_height ?? 1.2;
   const shadowCss = (target: "text" | "box") =>
     target === "box"
       ? `0 ${px(style.shadow)} ${px(style.shadow * 1.5)} ${rgba(style.shadow_color, SHADOW_ALPHA)}`
@@ -252,9 +269,9 @@ export function textLookCss(style: TextStyle, frameWidth: number, layout?: TextL
   const outer = outerStrokePx(style);
   const box: React.CSSProperties = {
     fontSize: px(style.font_size),
-    lineHeight: layout?.lineHeight ?? 1.2,
+    lineHeight,
     // 按内容定宽、到最宽处折行(绝对定位的元素默认只拿到包含块剩下的宽度,长句会提前折行)。
-    ...(layout && { width: "max-content", maxWidth: px(layout.maxWidth) }),
+    ...(wraps && { width: "max-content", maxWidth: px(maxWidth) }),
     ...(style.box && {
       background: rgba(style.box.color, style.box.opacity),
       borderRadius: `${style.box.radius}em`,
@@ -268,7 +285,7 @@ export function textLookCss(style: TextStyle, frameWidth: number, layout?: TextL
     fontStyle: style.italic ? "italic" : "normal",
     fontFamily: style.font_family || undefined,
     textAlign: style.align,
-    whiteSpace: layout ? "pre-wrap" : "pre",
+    whiteSpace: wraps ? "pre-wrap" : "pre",
     letterSpacing: style.letter_spacing ? `${style.letter_spacing}em` : undefined,
   };
   const fill: React.CSSProperties = style.gradient
@@ -305,4 +322,57 @@ export function textLookCss(style: TextStyle, frameWidth: number, layout?: TextL
  */
 export function rasterPadding(style: TextStyle): number {
   return Math.max(Math.round(style.shadow * 3), Math.round(outerStrokePx(style) * 2), 6);
+}
+
+type MeasureWidth = (text: string, fontSize: number) => number | null;
+
+function canvasMeasure(style: TextStyle, visible: string, fontSize: number): number | null {
+  if (typeof document === "undefined") return null;
+  try {
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const family = style.font_family || "system-ui, sans-serif";
+    ctx.font = `${style.italic ? "italic " : ""}${style.bold ? "700 " : "400 "}${fontSize}px ${family}`;
+    const width = ctx.measureText(visible).width;
+    return width + Math.max(0, [...visible].length - 1) * style.letter_spacing * fontSize;
+  } catch {
+    return null;
+  }
+}
+
+/** 超出 max_width 时按最长一行二分缩小字号;没有 max_width、没有 auto_shrink 或无法测量时原样返回。 */
+export function fitFontSize(
+  style: TextStyle,
+  frameWidth: number,
+  text: string,
+  layout?: TextLayout,
+  measure?: MeasureWidth,
+): number {
+  const maxWidth = layout?.maxWidth ?? (style.max_width && style.max_width > 0 ? frameWidth * style.max_width : 0);
+  if (!style.auto_shrink || maxWidth <= 0) return style.font_size;
+  const visible = emphasisVisibleText(text);
+  const lines = visible.split("\n");
+  const widthAt = (size: number): number | null => {
+    let widest: number | null = 0;
+    for (const line of lines) {
+      const width = measure ? measure(line, size) : canvasMeasure(style, line, size);
+      if (width == null) return null;
+      widest = Math.max(widest ?? 0, width);
+    }
+    return widest;
+  };
+  const fits = (size: number) => {
+    const width = widthAt(size);
+    return width == null ? true : width <= maxWidth;
+  };
+  if (fits(style.font_size)) return style.font_size;
+  let lo = 4;
+  let hi = style.font_size;
+  for (let step = 0; step < 14; step += 1) {
+    const mid = (lo + hi) / 2;
+    if (fits(mid)) lo = mid;
+    else hi = mid;
+  }
+  return Math.max(4, Math.floor(lo * 10) / 10);
 }

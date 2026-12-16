@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import time
 from pathlib import Path
+from typing import Any, Callable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -51,6 +52,26 @@ from app.domain.assets import lineage
 
 
 logger = logging.getLogger(__name__)
+
+#: 渲染完成后、写成功结果前的扩展钩子(分析域登记语义视觉质检;render 不认识分析域,避免包循环)。
+_export_review_hooks: list[Callable[[Session, Asset, str | None], dict[str, Any] | None]] = []
+
+
+def add_export_review(hook: Callable[[Session, Asset, str | None], dict[str, Any] | None]) -> None:
+    if hook not in _export_review_hooks:
+        _export_review_hooks.append(hook)
+
+
+def _run_export_review(db: Session, asset: Asset, actor: str | None) -> dict[str, Any] | None:
+    for hook in list(_export_review_hooks):
+        try:
+            result = hook(db, asset, actor)
+        except Exception as exc:  # noqa: BLE001 质检失败不能把已导出的成片判失败
+            logger.warning("export visual review failed for %s: %s", asset.id, exc)
+            result = {"status": "error", "error": str(exc)[:300]}
+        if result is not None:
+            return result
+    return None
 
 
 def _asset_kinds(db: Session, sequence: Sequence) -> dict[str, dict[str, str]]:
@@ -613,6 +634,7 @@ def _run_export_body(job_id: str, plan: RenderPlan) -> None:
                 #: 用户选的就是 mov:别再像导入录屏那样原样换成 mp4,不然下载回来的又是 mp4。
                 repackage=False,
             )
+            semantic_qa = _run_export_review(db, asset, job.created_by)
             if finish_job(
                 db,
                 job,
@@ -622,6 +644,7 @@ def _run_export_body(job_id: str, plan: RenderPlan) -> None:
                 result={
                     "asset_id": asset.id,
                     "check": check,
+                    **({"semantic_qa": semantic_qa} if semantic_qa is not None else {}),
                     "review": {
                         "review_export": {"asset_id": asset.id},
                         "preview_frames": {"asset_id": asset.id},

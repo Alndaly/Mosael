@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyTextPreset, DEFAULT_TEXT_STYLE, emphasisSegments, emphasisVisibleText, outerStrokePx, readTextStyle, strokeSliderMax, textLookCss, textPlacementCss } from "@/features/editor/textStyle";
+import { applyTextPreset, DEFAULT_TEXT_STYLE, emphasisSegments, emphasisVisibleText, fitFontSize, outerStrokePx, readTextStyle, strokeSliderMax, textLookCss, textPlacementCss } from "@/features/editor/textStyle";
 import type { Transform } from "@/features/editor/TransformOverlay";
 
 const tf = (over: Partial<Transform> = {}): Transform => ({ scale: 1, x: 0, y: 0, rotation: 0, opacity: 1, ...over });
@@ -38,6 +38,12 @@ describe("readTextStyle", () => {
   it("keeps font_id for uploaded fonts", () => {
     expect(readTextStyle({ font_id: "f123" }).font_id).toBe("f123");
     expect(readTextStyle({}).font_id).toBe("");
+  });
+
+  it("reads typography layout fields only when present", () => {
+    const st = readTextStyle({ line_height: 1.6, max_width: 0.75, auto_shrink: true });
+    expect(st).toMatchObject({ line_height: 1.6, max_width: 0.75, auto_shrink: true });
+    expect(readTextStyle({})).not.toHaveProperty("line_height");
   });
 });
 
@@ -82,10 +88,31 @@ describe("textLookCss", () => {
     expect(textLookCss({ ...DEFAULT_TEXT_STYLE, font_size: 96 }, 1920).box.fontSize).toBe("5cqw"); // 96/1920*100
   });
 
+  it("applies line height and max width wrapping for titles", () => {
+    const css = textLookCss({ ...DEFAULT_TEXT_STYLE, line_height: 1.7, max_width: 0.5 }, 1000);
+    expect(css.box.lineHeight).toBe(1.7);
+    expect(css.box.maxWidth).toBe("50cqw");
+    expect(css.fill.whiteSpace).toBe("pre-wrap");
+  });
+
   it("emits the stroke layer only when there is a stroke or a text shadow", () => {
     expect(textLookCss(DEFAULT_TEXT_STYLE, 1920).under).toBeNull();
     expect(textLookCss({ ...DEFAULT_TEXT_STYLE, stroke_width: 4 }, 1920).under?.WebkitTextStrokeColor).toBe("#000000");
     expect(textLookCss({ ...DEFAULT_TEXT_STYLE, shadow: 4, shadow_color: "#00d9ff" }, 1920).under?.filter).toContain("rgba(0,217,255,0.65)");
+  });
+});
+
+describe("自动缩字号", () => {
+  it("fits the longest line into max_width with the injected measurer", () => {
+    const style = { ...DEFAULT_TEXT_STYLE, font_size: 100, max_width: 0.5, auto_shrink: true };
+    const size = fitFontSize(style, 1000, "十一个字的一句话", undefined, (text, px) => [...text].length * px);
+    expect(size * 8).toBeLessThanOrEqual(500);
+    expect(size).toBeGreaterThan(60);
+  });
+
+  it("does nothing without auto_shrink or max_width", () => {
+    expect(fitFontSize({ ...DEFAULT_TEXT_STYLE, font_size: 80, max_width: 0.2 }, 1000, "很长很长的一句话")).toBe(80);
+    expect(fitFontSize({ ...DEFAULT_TEXT_STYLE, font_size: 80, auto_shrink: true }, 1000, "很长很长的一句话")).toBe(80);
   });
 });
 

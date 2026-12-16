@@ -45,6 +45,8 @@ async function settle(): Promise<void> {
   void frame.offsetWidth;
   await document.fonts.ready;
   await new Promise((resolve) => requestAnimationFrame(resolve));
+  // auto_shrink 在字体就绪后重算一次字号;再等一帧让 React 提交新的尺寸再截图。
+  await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 
 window.mosaelText = {

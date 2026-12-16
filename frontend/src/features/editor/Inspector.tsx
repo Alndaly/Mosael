@@ -7,6 +7,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Hint } from "@/components/ui/tooltip";
 import { Truncate } from "@/components/ui/truncate";
@@ -760,6 +761,40 @@ function TextStylePanel({
         />
         <span className="timecode text-right text-ui-xs text-muted-foreground">{Math.round(style.letter_spacing * 100)}%</span>
       </div>
+      <div className="grid grid-cols-[40px_1fr_34px] items-center gap-2">
+        <span className="text-ui-xs text-muted-foreground">{t("textLineHeight")}</span>
+        <Slider
+          key={`lh-${clip.id}-${Math.round((style.line_height ?? 1.2) * 100)}`}
+          min={80}
+          max={300}
+          step={5}
+          defaultValue={[Math.round((style.line_height ?? 1.2) * 100)]}
+          onValueCommit={([value]) => set({ line_height: value / 100 })}
+        />
+        <span className="timecode text-right text-ui-xs text-muted-foreground">{(style.line_height ?? 1.2).toFixed(2)}×</span>
+      </div>
+      <div className="grid grid-cols-[40px_1fr_34px] items-center gap-2">
+        <span className="text-ui-xs text-muted-foreground">{t("textMaxWidth")}</span>
+        <Slider
+          key={`mw-${clip.id}-${Math.round((style.max_width ?? 0) * 100)}`}
+          min={0}
+          max={100}
+          step={1}
+          defaultValue={[Math.round((style.max_width ?? 0) * 100)]}
+          onValueCommit={([value]) => set({ max_width: value / 100, ...(value === 0 ? { auto_shrink: false } : {}) })}
+        />
+        <span className="timecode text-right text-ui-xs text-muted-foreground">
+          {style.max_width && style.max_width > 0 ? `${Math.round(style.max_width * 100)}%` : t("textMaxWidthUnlimited")}
+        </span>
+      </div>
+      <label className="flex items-center justify-between gap-2 text-ui-xs text-muted-foreground">
+        {t("textAutoShrink")}
+        <Switch
+          checked={Boolean(style.auto_shrink)}
+          disabled={!(style.max_width && style.max_width > 0)}
+          onCheckedChange={(checked) => set({ auto_shrink: checked })}
+        />
+      </label>
       <div className="grid grid-cols-2 gap-2">
         <label className="flex items-center justify-between gap-1.5 text-ui-xs text-muted-foreground">
           {t("textColor")}

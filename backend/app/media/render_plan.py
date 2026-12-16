@@ -317,6 +317,10 @@ class TextStyleSpec:
     #: ADR 0117 §2 的艺术字字段。PNG 路径由前端 TextLook 原样画出;libass 回落只用得上纯色那几项。
     shadow_color: str = "#000000"
     letter_spacing: float = 0.0  # em
+    #: 行高倍数、最大宽度占画幅比例(0 = 不限制)、超出最大宽度时自动缩小字号。
+    line_height: float = 1.2
+    max_width: float = 0.0
+    auto_shrink: bool = False
     gradient: tuple[str, str, float] | None = None  # (from, to, angle°)
     box: tuple[str, float, float, float, float] | None = None  # (color, opacity, radius, padding_x, padding_y) —— 后三个是 em
 
@@ -327,7 +331,7 @@ class TextStyleSpec:
 
     def view(self) -> dict:
         """交给前端 TextLook 的那份(和 clip.effects.text_style 同一个形状;导出缩放过的字号 / 描边 / 阴影已经乘进去)。"""
-        return {
+        view = {
             "font_size": self.font_size, "color": self.color, "stroke_color": self.stroke_color,
             "emphasis_color": self.emphasis_color,
             "stroke_width": self.stroke_width, "shadow": self.shadow, "shadow_color": self.shadow_color,
@@ -337,6 +341,14 @@ class TextStyleSpec:
                      "padding_y": self.box[4]} if self.box else None),
             "font_family": self.font_family, "font_id": self.font_id,
         }
+        # 新字段只有非默认才下发,旧的 text-style 契约与已有工程输出保持不变。
+        if self.line_height != 1.2:
+            view["line_height"] = self.line_height
+        if self.max_width > 0:
+            view["max_width"] = self.max_width
+        if self.auto_shrink:
+            view["auto_shrink"] = True
+        return view
 
     @property
     def outer_stroke_px(self) -> float:
@@ -1034,6 +1046,9 @@ def _read_text_style(raw: dict | None, defaults: TextStyleSpec = DEFAULT_TEXT_ST
         font_dir=str(raw.get("font_dir", d.font_dir) or "")[:500],
         shadow_color=color("shadow_color", d.shadow_color),
         letter_spacing=num("letter_spacing", d.letter_spacing, -0.1, 0.5),
+        line_height=num("line_height", d.line_height, 0.8, 3.0),
+        max_width=num("max_width", d.max_width, 0.0, 1.0),
+        auto_shrink=bool(raw["auto_shrink"]) if raw.get("auto_shrink") is not None else d.auto_shrink,
         gradient=gradient(),
         box=box(),
     )
