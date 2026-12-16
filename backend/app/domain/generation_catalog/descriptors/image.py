@@ -54,6 +54,56 @@ OPENAI_IMAGE_26_CAPABILITIES = {
     "default_complexity": "high",
 }
 
+#: 147ai 的 OpenAI 兼容图像通道命名:模型名带 `-client` 后缀(147API 文档
+#: `图片生成(gpt-image-2.6-client)`,2026-12-16 查)。请求格式同官方 gpt-image-2.6,但
+#: n 只能为 1、quality 多出 xhigh/max、complexity 三档、size 可为 auto 或 16 倍数像素尺寸。
+QILU_GPT_IMAGE_26_CAPABILITIES = {
+    **OPENAI_IMAGE_26_CAPABILITIES,
+    "max_prompt_chars": 32000,
+    "parameter_keys": [
+        "size", "num_images", "reference_image", "quality", "background", "output_format", "moderation", "complexity",
+    ],
+    "parameter_choices": {
+        "quality": ["auto", "low", "medium", "high", "xhigh", "max"],
+        "background": ["auto", "opaque", "transparent"],
+        "output_format": ["png", "jpeg", "webp"],
+        "moderation": ["auto", "low"],
+        "complexity": ["low", "medium", "high"],
+    },
+    "default_quality": "auto",
+    "default_background": "auto",
+    "default_output_format": "png",
+    "default_moderation": "auto",
+    "default_complexity": "high",
+    "sizes": ["auto", "1024x1024", "1536x1024", "1024x1536", "1280x720", "720x1280",
+              "1920x1088", "2560x1440", "3840x2160"],
+    "default_size": "auto",
+    "min_size_pixels": 655360,
+    "max_size_pixels": 8294400,
+    "max_num_images": 1,
+}
+
+#: Gemini Nano Banana 3(147ai / OpenAI 兼容图像通道)。147ai 文档当前把它放在 Google 原生
+#: `/v1beta/models/{model}:generateContent`,而兼容图像网关也按 OpenAI Images 暴露同一模型:
+#: 1K/2K/4K/8K、比例、背景、PNG/JPEG、最多 1 张参考图。没有 n(只出一张)。
+NANO_BANANA_3_IMAGE_CAPABILITIES = {
+    "modes": ["text-to-image", "image-to-image"],
+    "max_prompt_chars": 32000,
+    "parameter_keys": ["aspect_ratio", "resolution", "num_images", "reference_image", "background", "output_format"],
+    "aspect_ratios": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"],
+    "default_aspect_ratio": "1:1",
+    "resolutions": ["1K", "2K", "4K", "8K"],
+    "default_resolution": "1K",
+    "parameter_choices": {
+        "background": ["opaque", "transparent"],
+        "output_format": ["png", "jpeg"],
+    },
+    "default_background": "opaque",
+    "default_output_format": "png",
+    "source_limits": {"reference_image": 1},
+    "max_num_images": 1,
+}
+
 #: 真机核过(2026-08-27)。接口原话把两种模式一起说清楚了:
 #: `Model 'qwen-image-2.0-2in1' supports 0~3 image content items.
 #:  (0 images = T2I mode, 1~3 images = I2I mode)`

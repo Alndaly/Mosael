@@ -12,6 +12,8 @@ from app.domain.generation_catalog.descriptors.image import (
     EVOLINK_MINIMAX_H3_IMAGE_CAPABILITIES,
     OPENAI_IMAGE_CAPABILITIES,
     OPENAI_IMAGE_26_CAPABILITIES,
+    QILU_GPT_IMAGE_26_CAPABILITIES,
+    NANO_BANANA_3_IMAGE_CAPABILITIES,
     QWEN_PRO_IMAGE_CAPABILITIES,
     SEEDREAM_5_IMAGE_CAPABILITIES,
     EVOLINK_IMAGE_CAPABILITIES,
@@ -161,6 +163,8 @@ def outputs_per_run(capabilities: dict[str, Any] | None, parameters: dict[str, A
 CAPABILITY_PROFILES: dict[str, dict[str, Any]] = {
     "openai-image": OPENAI_IMAGE_CAPABILITIES,
     "openai-image-26": OPENAI_IMAGE_26_CAPABILITIES,
+    "147ai-image-26": QILU_GPT_IMAGE_26_CAPABILITIES,
+    "nano-banana-3": NANO_BANANA_3_IMAGE_CAPABILITIES,
     "qwen-pro-image": QWEN_PRO_IMAGE_CAPABILITIES,
     "seedream-5-image": SEEDREAM_5_IMAGE_CAPABILITIES,
     "wan-video": WAN_VIDEO_CAPABILITIES,
@@ -254,9 +258,21 @@ _PROFILE_ID_BY_IDENTITY: dict[int, str] = {id(caps): name for name, caps in CAPA
 #: 我们不替它声称有哪些模型;但端点列出了 `gpt-image-2.6-flare`,参数就照 OpenAI 那一行。
 SAME_NAMES_AS: dict[str, str] = {"openai-compatible": "openai"}
 
+#: 中转网关的别名模型。`-client` 是 147ai 给 OpenAI 图像模型起的名字(同端点同模型,多了后缀);
+#: `gemini-nano-banana-3` 经 147ai / 兼容图像通道按 OpenAI Images 暴露。只在 `openai-compatible`
+#: 认,其他 vendor 同名模型不套用(它们可能有自己的协议与参数面)。
+RELAY_MODEL_PROFILES: dict[tuple[str, str, str], str] = {
+    ("openai-compatible", "gpt-image-2.6-flare-client", "image"): "147ai-image-26",
+    ("openai-compatible", "gpt-image-2.6-sunburst-client", "image"): "147ai-image-26",
+    ("openai-compatible", "gemini-nano-banana-3", "image"): "nano-banana-3",
+}
+
 
 def profile_id_for(vendor: str, model: str, kind: str) -> str | None:
     """这条内置记录用的是哪份档案。查不到这个模型时回 None。"""
+    alias = RELAY_MODEL_PROFILES.get((vendor, model, kind))
+    if alias is not None:
+        return alias
     for owner in (vendor, SAME_NAMES_AS.get(vendor)):
         for item in BUILTIN_MODELS:
             if item["provider"] == owner and item["model"] == model and item["kind"] == kind:
@@ -412,6 +428,9 @@ def known_capabilities_for(vendor: str, model: str, kind: str) -> dict[str, Any]
     这个模型」(用户自建的、中转上的别名),拿那份窄名单去拦,会挡住本来能用的参数。
     两种需求共用一个返回值时,分不出「它只支持这些」和「我们不知道它支持什么」。
     """
+    alias = RELAY_MODEL_PROFILES.get((vendor, model, kind))
+    if alias is not None:
+        return dict(CAPABILITY_PROFILES[alias])
     for owner in (vendor, SAME_NAMES_AS.get(vendor)):
         for item in BUILTIN_MODELS:
             if item["provider"] == owner and item["model"] == model and item["kind"] == kind:

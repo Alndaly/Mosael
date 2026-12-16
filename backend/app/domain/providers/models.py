@@ -66,10 +66,11 @@ _CAPABILITY_HINTS: dict[str, tuple[tuple[tuple[str, ...], str], ...]] = {
         (("realtime",), "tts"),
         (("gpt-image", "dall-e"), "image"),
     ),
-    #: 中转上的 OpenAI 图像模型叫同一个名字,走同一个 `/images/generations`。只写这一族 ——
-    #: 中转上别的名字(gemini-*-image、nano-banana …)各家接法不一,由用户在模型行上标。
+    #: 中转上的 OpenAI 图像模型叫同一个名字,走同一个 `/images/generations`;`nano-banana` 是
+    #: 147ai / 兼容图像通道上的 Gemini 图像模型,同走 Images API。别的名字(gemini-*-image …)
+    #: 各家接法不一,仍由用户在模型行上标。
     "openai-compatible": (
-        (("gpt-image", "dall-e"), "image"),
+        (("gpt-image", "dall-e", "nano-banana"), "image"),
     ),
 }
 

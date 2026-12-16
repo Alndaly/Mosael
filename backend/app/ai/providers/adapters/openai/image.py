@@ -77,19 +77,32 @@ def image_usage(content: dict[str, Any]) -> ReportedUsage:
 _PASSTHROUGH_KEYS = ("quality", "background", "output_format", "moderation", "complexity")
 
 
+def _common_image_fields(parameters: dict[str, Any]) -> dict[str, Any]:
+    """OpenAI Images 的通用字段。`resolution` 是宿主词表,兼容网关(Nano Banana 3)叫 `image_size`。"""
+    fields: dict[str, Any] = {}
+    size = parameters.get("size")
+    if size:
+        fields["size"] = str(size).replace("*", "x")
+    aspect_ratio = parameters.get("aspect_ratio")
+    if aspect_ratio:
+        fields["aspect_ratio"] = str(aspect_ratio)
+    resolution = parameters.get("resolution")
+    if resolution:
+        fields["image_size"] = str(resolution)
+    for key in _PASSTHROUGH_KEYS:
+        value = parameters.get(key)
+        if value:
+            fields[key] = value
+    return fields
+
+
 def build_submit_payload(request: GenerationRequest) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": request.model,
         "prompt": request.prompt,
         "n": int(request.parameters.get("num_images", 1)),
+        **_common_image_fields(request.parameters),
     }
-    size = request.parameters.get("size")
-    if size:
-        payload["size"] = str(size).replace("*", "x")
-    for key in _PASSTHROUGH_KEYS:
-        value = request.parameters.get(key)
-        if value:
-            payload[key] = value
     return payload
 
 
@@ -99,13 +112,8 @@ def build_edit_fields(request: GenerationRequest) -> dict[str, str]:
         "prompt": request.prompt,
         "n": str(int(request.parameters.get("num_images", 1))),
     }
-    size = request.parameters.get("size")
-    if size:
-        fields["size"] = str(size).replace("*", "x")
-    for key in _PASSTHROUGH_KEYS:
-        value = request.parameters.get(key)
-        if value:
-            fields[key] = str(value)
+    for key, value in _common_image_fields(request.parameters).items():
+        fields[key] = str(value)
     return fields
 
 
