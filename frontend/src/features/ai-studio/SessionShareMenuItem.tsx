@@ -25,13 +25,13 @@ export function SessionShareMenuItem({
   session: SharableSession;
   kind: "agent_session" | "generation_session";
   workspaceId: string;
-  queryKey: string;
+  queryKey: (workspaceId: string) => readonly string[];
 }) {
   const t = useI18n();
   const qc = useQueryClient();
   const share = useMutation({
     mutationFn: (shared: boolean) => setResourceShared(kind, session.id, workspaceId, shared),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: [queryKey, workspaceId] }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKey(workspaceId) }),
   });
 
   if (!session.is_mine) return null; // 别人的对话:能看,但共享与否是他的事

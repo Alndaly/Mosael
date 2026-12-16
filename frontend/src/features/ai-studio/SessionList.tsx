@@ -4,6 +4,7 @@ import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, us
 import { CornerUpLeft, Eye, FolderInput, FolderPlus, ListChecks, MessageSquarePlus, Pencil, Plus, Search, SearchX, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { sessionListKeys } from "@/api/queryKeys";
 import {
   createSessionGroup,
   deleteAgentSession,
@@ -84,7 +85,7 @@ export interface ListedSession {
  * 该改的地方只有这张表;写成分支的话,得把整个组件重读一遍找齐所有分叉。
  */
 interface SessionKindSpec {
-  sessionsQueryKey: string;
+  sessionsQueryKey: (workspaceId: string) => readonly string[];
   update: (id: string, body: Record<string, unknown>) => Promise<unknown>;
   remove: (id: string) => Promise<unknown>;
   shareKind: "agent_session" | "generation_session";
@@ -114,7 +115,7 @@ interface SessionKindSpec {
 
 const SESSION_KINDS: Record<SessionGroupKind, SessionKindSpec> = {
   agent: {
-    sessionsQueryKey: "agent-sessions",
+    sessionsQueryKey: sessionListKeys.agent,
     update: updateAgentSession,
     remove: deleteAgentSession,
     shareKind: "agent_session" as const,
@@ -132,7 +133,7 @@ const SESSION_KINDS: Record<SessionGroupKind, SessionKindSpec> = {
     exportable: true,
   },
   generation: {
-    sessionsQueryKey: "generation-sessions",
+    sessionsQueryKey: sessionListKeys.generation,
     update: updateGenerationSession,
     remove: deleteGenerationSession,
     shareKind: "generation_session" as const,
@@ -302,12 +303,12 @@ export function SessionList<S extends ListedSession>({
   const [asideOpen, setAsideOpen] = React.useState(false);
 
   const groups = useQuery({
-    queryKey: ["session-groups", kind, workspaceId],
+    queryKey: sessionListKeys.groups(kind, workspaceId),
     queryFn: () => listSessionGroups(workspaceId, kind),
   });
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: [spec.sessionsQueryKey, workspaceId] });
-    void qc.invalidateQueries({ queryKey: ["session-groups", kind, workspaceId] });
+    void qc.invalidateQueries({ queryKey: spec.sessionsQueryKey(workspaceId) });
+    void qc.invalidateQueries({ queryKey: sessionListKeys.groups(kind, workspaceId) });
   };
 
   const manageableSessions = React.useMemo(() => sessions.filter(manageable), [sessions]);
@@ -336,7 +337,7 @@ export function SessionList<S extends ListedSession>({
     onMutate: (ids) => {
       // 先把要删的行从当前列表拿掉:请求回来前用户就能看到结果,不再等整批删完再刷新。
       const gone = new Set(ids);
-      qc.setQueriesData<ListedSession[]>({ queryKey: [spec.sessionsQueryKey, workspaceId] }, (old) =>
+      qc.setQueriesData<ListedSession[]>({ queryKey: spec.sessionsQueryKey(workspaceId) }, (old) =>
         old?.filter((session) => !gone.has(session.id)),
       );
     },
@@ -457,7 +458,7 @@ export function SessionList<S extends ListedSession>({
     const groupId = to === UNGROUPED ? null : to;
     // 先把界面摆好再落库:等一个来回的话,松手那一刻会看到它弹回原位。按前缀改 —— 生成会话的列表键
     // 后面还跟着是哪一页(见 GenerateWorkspace),精确的键对不上。
-    qc.setQueriesData<ListedSession[]>({ queryKey: [spec.sessionsQueryKey, workspaceId] }, (old) =>
+    qc.setQueriesData<ListedSession[]>({ queryKey: spec.sessionsQueryKey(workspaceId) }, (old) =>
       old?.map((session) => (session.id === activeId ? { ...session, group_id: groupId } : session)),
     );
     moveSession.mutate({ id: activeId, groupId });

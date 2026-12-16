@@ -311,6 +311,13 @@ export const agentKeys = {
   voice: () => ["agent-voice"] as const,
 };
 
+/** 创作会话 / 智能体会话列表共用的缓存键。 */
+export const sessionListKeys = {
+  agent: (workspaceId: string) => ["agent-sessions", workspaceId] as const,
+  generation: (workspaceId: string) => ["generation-sessions", workspaceId] as const,
+  groups: (kind: string, workspaceId: string) => ["session-groups", kind, workspaceId] as const,
+};
+
 /**
  * 任务中心 / 任务列表:根是 `jobs`。
  *

@@ -24,8 +24,6 @@
  "features/agent/JobReceiptNotice.tsx": 2,
  "features/agent/currentAgentSession.ts": 1,
  "features/ai-studio/GenerateWorkspace.tsx": 6,
- "features/ai-studio/SessionList.tsx": 4,
- "features/ai-studio/SessionShareMenuItem.tsx": 1,
  "features/ai-studio/voicedCreation.tsx": 1,
  "features/auth/LoginView.tsx": 2,
  "features/boards/AbilityComposer.tsx": 1,
