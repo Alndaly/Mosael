@@ -16,6 +16,8 @@ from app.domain.sequences import operations as seq_ops
 from app.domain.sequences.errors import SequenceDomainError
 from app.ai.providers.contracts.denoise import DenoiseError, checked_strength
 from app.domain import render
+from app.domain.media_script import sandbox as media_script_sandbox
+from app.domain.media_script.errors import MediaScriptError
 from app.domain.assets import denoise, video_gif, beautify
 from app.domain.assets.denoise import DENOISABLE_KINDS
 from app.domain.assets.frames import AssetFrameError, last_frame_time, save_frame_as_asset
@@ -801,6 +803,49 @@ confirmable_tool(ConfirmableTool(
     summarize=_summarize_render_proxy,
     execute=_execute_render_proxy,
     validate=_validate_render_proxy,
+))
+
+
+def _validate_media_script(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:
+    try:
+        media_script_sandbox.validate_request(db, workspace_id, payload, actor)
+    except MediaScriptError as exc:
+        raise ConfirmationError.relay(exc) from exc
+
+
+def _summarize_media_script(db: Session, payload: dict[str, Any]) -> Summary:
+    return media_script_sandbox.summarize(payload)
+
+
+def _execute_media_script(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
+    try:
+        return media_script_sandbox.execute(db, confirmation, actor)
+    except MediaScriptError as exc:
+        raise ConfirmationError.relay(exc) from exc
+
+
+class MediaScriptRequest(CardRequest):
+    """`media_script` 这张卡收的参数(和工具那侧拼的一致,见 tests/test_card_requests)。"""
+
+    script: str
+    asset_ids: list[str] = []
+    sequence_id: str = ""
+    output_names: list[str] = []
+    timeout_seconds: int = 120
+    name: str = ""
+
+
+confirmable_tool(ConfirmableTool(
+    name="media_script",
+    request=MediaScriptRequest,
+    permission="external",
+    cost="none",
+    writes=(),
+    gate="media_script",
+    gate_label="沙箱执行媒体脚本",
+    summarize=_summarize_media_script,
+    execute=_execute_media_script,
+    validate=_validate_media_script,
 ))
 
 

@@ -40,6 +40,7 @@ from app.domain.agent import (
 )
 from app.domain.agent.confirmations import decidable_filter
 from app.domain.coding_sandbox import copies as sandbox_copies
+from app.domain.media_script import sandbox as media_script_sandbox
 from app.domain.agent.sessions import (
     SHARE_KIND,
     ensure_reads_for,
@@ -201,6 +202,7 @@ def _clear_session_files(session_id: str) -> None:
     agent_replay.clear_session_files(session_id)
     tool_results.clear_session_files(session_id)
     sandbox_copies.clear_session_files(session_id)
+    media_script_sandbox.clear_session_files(session_id)
 
 
 def set_plan(db: Session, user: User, session_id: str, steps: list[Any], *, new_plan: bool = False) -> AgentSession:

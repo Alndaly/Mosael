@@ -68,6 +68,7 @@
   "list_workflows": "reads",
   "list_workspaces": "reads",
   "listen_to_audio": "reads",
+  "media_script": "confirms:external",
   "notify_workspace": "writes:edit",
   "preview_frames": "reads",
   "probe_media": "reads",

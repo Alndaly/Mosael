@@ -1029,6 +1029,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "在隔离沙箱里运行一段 Python({chars} 字符,无网络、看不到你的文件){head}",
         "en": "Run Python in an isolated sandbox ({chars} chars, no network, cannot see your files){head}",
     },
+    "confirm_mediaScript": {
+        "zh": "在隔离媒体沙箱里运行脚本({chars} 字符,读取 {assets} 个素材,超时 {timeout} 秒;输出会登记为新素材)",
+        "en": "Run a media script in an isolated sandbox ({chars} chars, reads {assets} assets, timeout {timeout}s; outputs become new assets)",
+    },
     "confirm_runHostCode": {
         "zh": "⚠️ **不隔离**,直接在你的电脑上运行一段 Python({chars} 字符),可读写你的文件{head}",
         "en": "⚠️ **Not isolated** — run Python directly on your computer ({chars} chars); it can read and write your files{head}",

@@ -27,6 +27,7 @@ from app.api.schemas import AssetOut, JobOut, ProjectCreate, ProjectOut, RenameR
 from app.core.i18n import get_current_locale, t
 from app.domain.agent.analysis_target import agent_session_target
 from app.domain.analysis import feedback as media_feedback
+from app.domain.media_script import sandbox as media_script_domain
 from app.domain.analysis import use_cases as analysis_use_cases
 from app.domain.analysis.listening import listen_to_assets
 from app.domain.assets import use_cases as assets_use_cases
@@ -257,6 +258,43 @@ def render_proxy(sequence_id: str, workspace_id: str = "") -> dict[str, Any]:
             "tool": "render_proxy",
             "requested_by": REQUESTED_BY.get(),
             "payload": {"sequence_id": sequence_id},
+        },
+    )
+    return confirmation_reply(confirmation)
+
+
+@tool(effect="confirms", available=media_script_domain.available)
+def media_script(
+    script: str,
+    asset_ids: list[str] | None = None,
+    sequence_id: str = "",
+    output_names: list[str] | None = None,
+    timeout_seconds: int = 120,
+    name: str = "",
+) -> dict[str, Any]:
+    """Confirmation required: run a Python media script in an isolated sandbox (no network, no host files).
+
+    Use for long-tail media work the fixed tools cannot express (batch ffmpeg/ffprobe pipelines,
+    audio/image processing, timeline data checks). The container sees only /input (read-only):
+    /input/script.py, /input/inputs.json (asset metadata plus the timeline JSON when sequence_id is
+    given) and media files at /input/media/; write outputs to /out. Regular files in /out (or the
+    paths named in output_names) become new assets. There is no host filesystem, no network and no
+    timeline mutation — use edit_timeline separately for timeline changes. Requires a configured
+    media-script sandbox image; capped at 20 assets and 300 seconds.
+    """
+    confirmation = open_card(
+        {
+            "workspace_id": default_workspace_id(),
+            "tool": "media_script",
+            "requested_by": REQUESTED_BY.get(),
+            "payload": {
+                "script": script,
+                "asset_ids": list(asset_ids or []),
+                "sequence_id": sequence_id,
+                "output_names": list(output_names or []),
+                "timeout_seconds": timeout_seconds,
+                "name": name,
+            },
         },
     )
     return confirmation_reply(confirmation)

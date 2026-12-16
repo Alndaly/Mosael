@@ -41,6 +41,58 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "count 必须在 1–{max} 之间。",
         "en": "count must be between 1 and {max}.",
     },
+    "mediaScriptErr_unavailable": {
+        "zh": "这台机器还没有配置可用的媒体脚本沙箱镜像(MOSAEL_MEDIA_SCRIPT_IMAGE),因此不能运行媒体脚本。",
+        "en": "No media-script sandbox image is configured on this machine (MOSAEL_MEDIA_SCRIPT_IMAGE), so media scripts cannot run.",
+    },
+    "mediaScriptErr_badScript": {
+        "zh": "媒体脚本不能为空,且不能超过 {limit} 字符。",
+        "en": "A media script must be non-empty and at most {limit} characters.",
+    },
+    "mediaScriptErr_badTimeout": {
+        "zh": "timeout_seconds 必须在 1–{max} 秒之间。",
+        "en": "timeout_seconds must be between 1 and {max} seconds.",
+    },
+    "mediaScriptErr_tooManyAssets": {
+        "zh": "一次最多读取 {max} 个素材。",
+        "en": "At most {max} assets may be read at once.",
+    },
+    "mediaScriptErr_assetMissing": {
+        "zh": "素材「{id}」不在当前工作区,或文件已被删除。",
+        "en": "Asset “{id}” is not in this workspace or its file is missing.",
+    },
+    "mediaScriptErr_sequenceMissing": {
+        "zh": "时间线「{id}」不在当前工作区。",
+        "en": "Timeline “{id}” is not in this workspace.",
+    },
+    "mediaScriptErr_inputsTooLarge": {
+        "zh": "输入素材总大小超过上限({limit} GB)。",
+        "en": "Input assets exceed the {limit} GB limit.",
+    },
+    "mediaScriptErr_badOutputNames": {
+        "zh": "输出文件名不合法:{name}。只能用相对路径,不能包含 .. 或绝对路径。",
+        "en": "Invalid output name: {name}. Use a relative path without .. or a leading slash.",
+    },
+    "mediaScriptErr_outputTooMany": {
+        "zh": "输出文件超过上限({max} 个)。",
+        "en": "Too many output files (limit {max}).",
+    },
+    "mediaScriptErr_outputTooLarge": {
+        "zh": "输出文件总大小超过上限({limit} GB)。",
+        "en": "Output files exceed the {limit} GB limit.",
+    },
+    "mediaScriptErr_imageFailed": {
+        "zh": "媒体脚本镜像不可用:{image}({detail})。",
+        "en": "Media-script image unavailable: {image} ({detail}).",
+    },
+    "mediaScriptErr_runtimeUnavailable": {
+        "zh": "这台机器上没有可用的容器运行时(Docker),媒体脚本不会执行。",
+        "en": "No container runtime (Docker) is available on this machine; the media script will not run.",
+    },
+    "mediaScriptErr_containerFailed": {
+        "zh": "媒体脚本容器创建失败:{detail}。",
+        "en": "Could not create the media-script container: {detail}.",
+    },
     "listenFinding_silent": {"zh": "整段几乎没有声音。", "en": "The whole clip is essentially silent."},
     "listenFinding_clipping": {"zh": "削波 {count} 处:波形被削平,听起来是破音、沙沙的失真。", "en": "Clipping at {count} spots: the waveform is flattened — audible as crackly distortion."},
     "listenFinding_truePeakHot": {"zh": "真峰值 {value} dBTP,高于 −1:平台转码后容易破音,压低 1–2 dB 再用。", "en": "True peak is {value} dBTP, above −1: it will likely distort after platform transcoding. Lower it by 1–2 dB."},
