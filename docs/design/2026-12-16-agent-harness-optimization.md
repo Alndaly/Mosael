@@ -1,7 +1,7 @@
 # 智能体 Prompt 与工具面优化安排
 
 日期：2026-12-16
-状态：Phase 1–2 已执行（2026-12-17，验证见 `docs/validation/2026-12-17-agent-harness.md`）；Phase 3 能力已随 3.0.2 提供；Phase 4 发布验收待发布时执行。
+状态：Phase 1–2 已执行（2026-12-17，验证见 `docs/validation/2026-12-17-agent-harness.md`）；Phase 3 能力已随 3.0.2 提供；Phase 4 随 3.1.0 发布验收。
 
 ## 1. 背景与问题
 

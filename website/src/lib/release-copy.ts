@@ -1,5 +1,17 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v3.1.0": {
+    zh: [
+      "**智能体提示更聚焦、工具更轻。** 系统提示压缩为策略核心，每轮只常驻常用核心工具；浏览器、插件与长尾能力由能力目录按中文/英文需求查找，完整工具手册不再每轮重发。",
+      "**工具契约修正。** 确认卡语义统一在系统提示说明；内置工具入参详情不再报 500；`list_assets` 直接返回标签，并明确区分媒体资产与实体库。",
+      "**评测基线补齐。** Kimi 与 DeepSeek 的 15 条创作评测均为 15/15；Kimi 总耗时 -16.6%、确认卡 -23.5%，DeepSeek 总耗时 -16.9%、确认卡 -13.3%。",
+    ],
+    en: [
+      "**A sharper agent prompt and a lighter tool list.** The system prompt is now a compact policy core, and each turn keeps only the common core tools; browser, plugin and long-tail capabilities are found through the catalog by Chinese or English intent instead of resending every manual.",
+      "**Tool contract fixes.** Confirmation semantics live in one place in the system prompt; built-in capability input details no longer return 500; `list_assets` returns tags and clearly separates media assets from entity-library cards.",
+      "**Evaluation baseline completed.** Both Kimi and DeepSeek pass 15 of 15 creative tasks; Kimi wall time is down 16.6% with 23.5% fewer confirmation cards, and DeepSeek wall time is down 16.9% with 13.3% fewer cards.",
+    ],
+  },
   "v3.0.2": {
     zh: [
       "**智能体的视频制作闭环更完整。** 新增媒体探针、抽帧联系表、快速预览导出与受控媒体脚本沙箱；关键帧支持缓动，文字支持逐词显示与分组动画，字体排版补齐行高、最大宽度、自动换行与自动缩字号。",
