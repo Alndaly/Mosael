@@ -313,8 +313,7 @@ def test_素材选区和预览进入系统提示() -> None:
         assert "当前选中素材 IDs=a1,a2" in prompt
         assert "当前预览素材 ID=a2" in prompt
         assert "查看画面内容用 analyze_asset" in prompt
-        assert "不要猜工具名" in prompt
-        assert "listen_to_audio" in prompt
+        assert "不要直接调用未列出的工具名" in prompt
 
 
 def test_笔记选区进入系统提示() -> None:
