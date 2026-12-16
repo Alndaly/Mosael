@@ -9869,7 +9869,7 @@ export interface paths {
         };
         /**
          * Get Agent Capability Inputs
-         * @description 插件工具的完整说明、全部入参、或某一格下拉的可选值。
+         * @description 能力的完整说明、全部入参、或某一格下拉的可选值。
          */
         get: operations["get_agent_capability_inputs_api_agent_capabilities__name__inputs_get"];
         put?: never;
@@ -22110,6 +22110,16 @@ export interface components {
              * @default false
              */
             awaits_answer: boolean;
+            /**
+             * On Demand
+             * @default false
+             */
+            on_demand: boolean;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
         };
         /** TrackOut */
         TrackOut: {
