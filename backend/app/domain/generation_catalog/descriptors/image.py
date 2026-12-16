@@ -46,7 +46,7 @@ OPENAI_IMAGE_CAPABILITIES = {
 #: gif / svg 输出要预览权限和额外字段，这一版不开放;任意尺寸和 xhigh 画质文档只写了 2.5 系列，不跟。
 OPENAI_IMAGE_26_CAPABILITIES = {
     **OPENAI_IMAGE_CAPABILITIES,
-    "parameter_keys": [*OPENAI_IMAGE_CAPABILITIES["parameter_keys"], "complexity"],
+    "parameter_keys": [*OPENAI_IMAGE_CAPABILITIES["parameter_keys"], "complexity", "aspect_ratio", "resolution"],
     "parameter_choices": {
         **OPENAI_IMAGE_CAPABILITIES["parameter_choices"],
         "complexity": ["low", "medium", "high"],

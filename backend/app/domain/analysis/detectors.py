@@ -22,6 +22,7 @@ from app.domain.plugins import tools as plugins_tools
 from app.domain.plugins.errors import PluginDomainError
 from app.domain.plugins.runtime import PluginRuntimeError
 from app.domain.plugins.tools import quiet_hooks
+from app.media import subjects as local_subjects
 from mosael_formats.plugin_manifest import MODEL_LIBRARY, SUBJECT_DETECT
 
 LOCAL_DETECTOR = "builtin:local"
@@ -126,8 +127,6 @@ def detect(
     db: Session, user: User, asset: Asset, source: Any, *, kind: str, times: list[float] | None,
     count: int, method: str, provider_id: str = "",
 ) -> dict[str, Any]:
-    from app.media import subjects as local_subjects
-
     named = None if provider_id.strip() in ("", "local", LOCAL_DETECTOR) else provider_id.strip()
     provider = capabilities.pick(db, user.id, CAPABILITY, named, subject=asset.name)
     if provider.builtin:

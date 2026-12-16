@@ -718,7 +718,7 @@ def list_subject_detectors() -> dict[str, Any]:
 @tool(effect="reads")
 def list_subject_detector_models(provider_id: str) -> dict[str, Any]:
     """Read-only: list model files on a detector plugin connection that provides model_library; use the
-    returned folder/name/size before asking for subject_detector_model_download."""
+    returned folder/name/size before asking for download_subject_detector_model."""
     return use_case(lambda db, user: detector_model_library.list_models(db, user, provider_id))
 
 
@@ -732,7 +732,7 @@ def download_subject_detector_model(provider_id: str, url: str, folder: str, fil
     confirmation = open_card(
         {
             "workspace_id": workspace_id or default_workspace_id(),
-            "tool": "subject_detector_model_download",
+            "tool": "download_subject_detector_model",
             "requested_by": REQUESTED_BY.get(),
             "payload": {
                 "provider_id": provider_id, "url": url, "folder": folder,

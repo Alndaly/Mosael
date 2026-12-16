@@ -814,7 +814,11 @@ def _validate_media_script(db: Session, workspace_id: str, payload: dict[str, An
 
 
 def _summarize_media_script(db: Session, payload: dict[str, Any]) -> Summary:
-    return media_script_sandbox.summarize(payload)
+    return "confirm_mediaScript", {
+        "chars": len(str(payload.get("script") or "")),
+        "assets": int(payload.get("_asset_count") or 0),
+        "timeout": int(payload.get("_timeout_seconds") or media_script_sandbox.DEFAULT_TIMEOUT_SECONDS),
+    }
 
 
 def _execute_media_script(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:

@@ -75,13 +75,6 @@ def validate_request(db: Session, workspace_id: str, payload: dict[str, Any], ac
     payload["_timeout_seconds"] = timeout
 
 
-def summarize(payload: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-    return "confirm_mediaScript", {
-        "chars": len(str(payload.get("script") or "")),
-        "assets": int(payload.get("_asset_count") or 0),
-        "timeout": int(payload.get("_timeout_seconds") or DEFAULT_TIMEOUT_SECONDS),
-    }
-
 
 def execute(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
     payload = confirmation.payload or {}
@@ -360,5 +353,5 @@ def _compact(values: dict[str, Any]) -> dict[str, Any]:
 
 
 __all__ = [
-    "available", "clear_session_files", "execute", "image", "summarize", "validate_request",
+    "available", "clear_session_files", "execute", "image", "validate_request",
 ]

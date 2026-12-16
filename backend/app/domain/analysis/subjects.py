@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from app.db.models import Asset
 from app.domain.analysis import detectors as detector_capability
-from app.domain.analysis.feedback import MediaInspectError
 from app.domain.permissions import require_asset
 from app.media import subjects as subject_media
+from app.media.inspection import MediaInspectError
 from app.media.paths import resolve_key
 
 

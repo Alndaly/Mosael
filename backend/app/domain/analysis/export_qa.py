@@ -15,13 +15,12 @@ from sqlalchemy.orm import Session
 from app.db.models import Asset
 from app.domain.analysis.service import (
     AnalysisError,
-    billable,
     build_messages,
     call_vision_model,
     extract_video_frames,
-    once,
     select_analysis_connection,
 )
+from app.domain.billing.usage import billable, once
 from app.media.image_preview import browser_compatible_image
 from app.media.paths import resolve_key
 

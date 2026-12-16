@@ -91,6 +91,9 @@ from app.api.domain_errors import install_domain_error_handlers
 from app.domain.voices.remote import RemoteConsentRequired
 from app.domain.jobs import register_external_kind
 from app.domain.restart import settle_previous_run
+from app.domain import render as render_domain
+from app.domain.analysis import detectors as subject_detectors
+from app.domain.analysis import export_qa as export_qa_domain
 from app.workers.scheduler import start_scheduler_loop, stop_scheduler_loop
 from app.domain.remote_access.runtime import runtime as remote_access
 
@@ -361,7 +364,6 @@ def _wire_seams() -> None:
     # 宿主能力的契约(ADR 0031 §5):各项能力的宿主侧把自己登记进能力表,设置页照表列出每一项。
     from app.domain import capabilities
     from app.domain import documents
-    from app.domain.analysis import detectors as subject_detectors
     from mosael_formats import plugin_manifest
     from app.domain.generation import public_links
     from app.domain import audio_capabilities
@@ -409,8 +411,6 @@ def _wire_seams() -> None:
     service_gate.use(local_services.GATE)
     # 调用类能力的收尾(ADR 0033 §3):智能体、工作流直接调了认领文档解析的工具,结果存成那份文档的一次解析。
     from app.domain.documents import extraction as document_extraction
-    from app.domain.analysis import export_qa as export_qa_domain
-    from app.domain import render as render_domain
 
     render_domain.add_export_review(export_qa_domain.review_export)
 

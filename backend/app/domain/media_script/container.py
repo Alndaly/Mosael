@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Protocol
 
 from app.core.child_process import popen_text, run_logged
+from app.core.i18n import tr
 from app.core.text import blame_line
 from app.domain.media_script.errors import MediaScriptError
 
@@ -122,11 +123,11 @@ class DockerRuntime:
                 env=_docker_env(), what="媒体脚本拉镜像", capture_output=True, text=True,
             )
         except subprocess.TimeoutExpired as exc:
-            raise MediaScriptError("mediaScriptErr_imageFailed", image=image, detail="拉取超时") from exc
+            raise MediaScriptError("mediaScriptErr_imageFailed", image=image, detail=tr("mediaScriptErr_pullTimeout")) from exc
         if pulled.returncode != 0:
             raise MediaScriptError(
                 "mediaScriptErr_imageFailed", image=image,
-                detail=blame_line(pulled.stderr or pulled.stdout or "") or "拉取失败",
+                detail=blame_line(pulled.stderr or pulled.stdout or "") or tr("mediaScriptErr_pullFailed"),
             )
 
     def _build_bundled(self, docker: str) -> None:
@@ -140,11 +141,11 @@ class DockerRuntime:
                     env=_docker_env(), what="媒体脚本构建内置镜像", capture_output=True, text=True,
                 )
             except subprocess.TimeoutExpired as exc:
-                raise MediaScriptError("mediaScriptErr_imageFailed", image=BUNDLED_IMAGE, detail="构建超时") from exc
+                raise MediaScriptError("mediaScriptErr_imageFailed", image=BUNDLED_IMAGE, detail=tr("mediaScriptErr_buildTimeout")) from exc
         if built.returncode != 0:
             raise MediaScriptError(
                 "mediaScriptErr_imageFailed", image=BUNDLED_IMAGE,
-                detail=blame_line(built.stderr or built.stdout or "") or "构建失败",
+                detail=blame_line(built.stderr or built.stdout or "") or tr("mediaScriptErr_buildFailed"),
             )
 
     def run(

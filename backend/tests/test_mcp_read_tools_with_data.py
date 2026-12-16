@@ -30,6 +30,7 @@ from tests.util import fresh_client, insert_asset
 #: 列表类只读工具里**不在这里跑**的 → 理由。只减不增。
 UNSEEDED: dict[str, str] = {
     "search_stock_media": "会打真实外网(Openverse 等),不在这里造数据。",
+    "list_subject_detector_models": "需要带 model_library 的 subject_detect 插件连接;由 test_subject_detector_plugin 覆盖。",
 }
 
 
@@ -116,6 +117,8 @@ READS: dict[str, tuple[Callable[[dict[str, str]], dict[str, Any]], int]] = {
     "list_generation_models": (lambda ids: {}, 0),
     "list_speech_engines": (lambda ids: {}, 0),
     "list_provider_models": (lambda ids: {}, 0),
+    "list_fonts": (lambda ids: {}, 1),
+    "list_subject_detectors": (lambda ids: {}, 1),
     # 详情:同一类错配的另一面(拿摘要 schema 校验详情会丢字段,拿详情 schema 校验摘要会炸)。
     "get_board": (lambda ids: {"board_id": ids["board"]}, 0),
     "get_workflow": (lambda ids: {"workflow_id": ids["workflow"]}, 0),

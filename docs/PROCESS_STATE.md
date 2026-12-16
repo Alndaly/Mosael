@@ -189,6 +189,7 @@
   (人的决定与重启 resumer 在毫秒级窗口里撞上,而那时库里还没有任何可写的状态)。重启后是空的:进程没了,那几条恢复线程也一起没了,
   下一次唤醒(下一道门上的决定、或者又一次重启)照常派得出去。多进程下各记各的,同一次等待可能被两个进程各派一遍 ——
   而"谁来跑这个任务"本来就是进程内的事(见第五节的 `_RESUMERS`),真要起第二个后端进程时这一条要跟着一起想。
+- `app/domain/media_script/container.py:_found`、`app/domain/media_script/container.py:_missing_until` — 本机容器运行时探测结果与否定缓存(60 秒);重启或 `forget()` 后重探,多进程各探各的。
 - `app/integrations/feishu/client.py:_token_cache`(租户令牌)、
   `app/integrations/feishu/inbound.py:_seen`(消息去重)、
   `app/integrations/feishu/onboarding.py:_onboard_state`(引导流程)、`app/domain/poem.py:_token`。
@@ -230,6 +231,8 @@
 - `app/domain/assets/importer.py:_imported_listeners` —— 有字节的素材入库之后接着做的事(文档的本地解析)。组装根登记,运行时只读。
 - `app/domain/plugins/instances.py:_tools_pullers` —— 连接启用 / 换服务器 / 换出站路线之后重拉 MCP 工具清单的实现
   (`plugins.tools.pull_tools_quietly`)。组装根登记,运行时只读;实例那一层不认识工具调用。
+- `app/domain/render.py:_export_review_hooks` — 渲染成功后的自动语义视觉质检钩子;分析域在组装根登记
+  `review_export`,运行时只读。
 - `app/domain/feishu/gateway.py:_TRANSPORT` — 「怎么发飞书」的实现(发文字 / 发卡片 / 取附件 / 加表情 / 列群)。
   组装根在导入期登记(集成层填进来),运行时只读 —— 和上面那条同一个道理:领域层不认识集成层,而两族节点
   (「等人确认」和 4 个飞书能力节点)要的是**同一份**发送原语(见 ADR 0066)。

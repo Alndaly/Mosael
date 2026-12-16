@@ -89,6 +89,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "媒体脚本镜像不可用:{image}({detail})。",
         "en": "Media-script image unavailable: {image} ({detail}).",
     },
+    "mediaScriptErr_pullTimeout": {"zh": "拉取超时", "en": "pull timed out"},
+    "mediaScriptErr_pullFailed": {"zh": "拉取失败", "en": "pull failed"},
+    "mediaScriptErr_buildTimeout": {"zh": "构建超时", "en": "build timed out"},
+    "mediaScriptErr_buildFailed": {"zh": "构建失败", "en": "build failed"},
     "mediaScriptErr_runtimeUnavailable": {
         "zh": "这台机器上没有可用的容器运行时(Docker),媒体脚本不会执行。",
         "en": "No container runtime (Docker) is available on this machine; the media script will not run.",

@@ -67,7 +67,7 @@ def _execute(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any
 
 
 confirmable_tool(ConfirmableTool(
-    name="subject_detector_model_download",
+    name="download_subject_detector_model",
     request=DetectorModelDownloadRequest,
     permission="external",
     cost="none",

@@ -19,7 +19,7 @@
   "delete_projects": "confirms:destroy",
   "delete_scenes": "confirms:destroy",
   "denoise_audio": "confirms:render-cost",
-  "download_subject_detector_model": "confirms:?",
+  "download_subject_detector_model": "confirms:external",
   "dub_subtitles": "confirms:ai-cost",
   "edit_board": "confirms:edit",
   "edit_note": "confirms:edit",

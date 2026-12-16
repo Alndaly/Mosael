@@ -167,6 +167,13 @@ ARGS: dict[str, dict[str, Any]] = {
     "browser_upload": {"session_id": "no-such-session", "selector": "#f", "asset_id": "no-such-asset"},
     "browser_evaluate": {"session_id": "no-such-session", "expression": "1"},
     "browser_close": {"session_id": "no-such-session"},
+    "probe_media": {"asset_id": "no-such-asset"},
+    "preview_frames": {"asset_id": "no-such-asset"},
+    "review_export": {"asset_id": "no-such-asset"},
+    "locate_subjects": {"asset_id": "no-such-asset"},
+    "list_subject_detectors": {},
+    "list_subject_detector_models": {"provider_id": "no-such-provider"},
+    "list_fonts": {},
 }
 
 #: 不冒烟的工具 → 理由。只减不增。
