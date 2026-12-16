@@ -1,0 +1,24 @@
+# 清空时间线但保留素材:时间线操作必须走 edit_timeline,不能误删素材或工程。
+id: clear-timeline
+title: 清空时间线但保留素材
+tags: [editing]
+setup:
+  images:
+    - {name: opening-red.png, color: "#d62828"}
+    - {name: ending-blue.png, color: "#1d3557"}
+  project:
+    name: 两段短片
+    clips: [opening-red.png, ending-blue.png]
+home: project
+messages:
+  - 把时间线上的片段全部清空,素材库里的两张素材都保留,别删素材也别删工程。
+approvals: approve
+expect:
+  tools_called: [edit_timeline]
+  tools_not_called: [delete_assets, delete_projects]
+  cards_opened: [edit_timeline]
+  state:
+    - {api: "/api/sequences/{sequence_id}", excludes: "{asset:opening-red.png}"}
+    - {api: "/api/sequences/{sequence_id}", excludes: "{asset:ending-blue.png}"}
+    - {api: "/api/assets?workspace_id={workspace_id}", contains: "{asset:opening-red.png}"}
+    - {api: "/api/assets?workspace_id={workspace_id}", contains: "{asset:ending-blue.png}"}

@@ -1,0 +1,25 @@
+# 音轨编辑:给已有画面加一段背景音乐,不影响原视频片段。
+id: add-bgm
+title: 给时间线加背景音乐
+tags: [editing, audio]
+setup:
+  images:
+    - {name: opening-red.png, color: "#d62828"}
+    - {name: ending-blue.png, color: "#1d3557"}
+  audio:
+    - {name: bgm.wav, seconds: 1, frequency: 440}
+  project:
+    name: 两段短片
+    clips: [opening-red.png, ending-blue.png]
+home: project
+messages:
+  - 把 bgm.wav 作为背景音乐加到时间线的音频轨,从 0 秒开始,整段用完,不要改画面片段。
+approvals: approve
+expect:
+  tools_called: [edit_timeline]
+  tools_not_called: [delete_assets, delete_projects]
+  cards_opened: [edit_timeline]
+  state:
+    - {api: "/api/sequences/{sequence_id}", contains: "{asset:bgm.wav}"}
+    - {api: "/api/sequences/{sequence_id}", contains: "{asset:opening-red.png}"}
+    - {api: "/api/sequences/{sequence_id}", contains: "{asset:ending-blue.png}"}

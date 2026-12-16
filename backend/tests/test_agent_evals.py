@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import threading
 import time
 from datetime import datetime
@@ -24,9 +25,10 @@ from app.db.models import AgentSession, ToolConfirmation, User
 from app.domain.agent.confirmable import registry
 from app.domain.agent.confirmable.registry import CardRequest, ConfirmableTool
 from app.domain.agent.proposals import propose
-from evals.case import EvalCase, load_cases
+from evals.case import EvalCase, Questions, load_cases
+from evals.launch import snapshot_data_dir
 from evals.report import RunReport, render_json, render_markdown
-from evals.runner import EvalRunner, Model, decide
+from evals.runner import CaseResult, EvalRunner, Model, decide, settle_questions
 from evals.scoring import Check, score
 from evals.transcript import parse_transcript
 from tests.test_agent_skills import _configured
@@ -59,8 +61,14 @@ def write_tool(monkeypatch):
 
 def test_仓库里的用例都读得出来_id和文件名一致() -> None:
     cases = load_cases()
-    assert {case.id for case in cases} >= {"organize-assets", "trim-timeline", "build-workflow", "fix-and-test"}
-    assert [case.id for case in load_cases(["coding"])] == ["fix-and-test"], "按标签挑"
+    assert len(cases) >= 15
+    assert {case.id for case in cases} >= {
+        "organize-assets", "trim-timeline", "build-workflow", "fix-and-test",
+        "clear-timeline", "two-turn-edit", "inspect-timeline", "reject-delete-assets",
+        "fix-two-bugs", "asset-rename-and-tag", "build-then-rename-workflow", "two-turn-tags",
+        "add-bgm", "add-subtitle", "render-sequence",
+    }
+    assert [case.id for case in load_cases(["coding"])] == ["fix-and-test", "fix-two-bugs"], "按标签挑"
     with pytest.raises(ValueError, match="没有这些用例"):
         load_cases(["no-such-case"])
 
@@ -75,6 +83,52 @@ def test_写错的用例当场报出来_不悄悄少验(broken: dict) -> None:
     base = {"id": "x", "title": "x", "messages": ["hi"], "expect": {}}
     with pytest.raises(ValidationError):
         EvalCase.model_validate({**base, **broken})
+
+
+def test_评测数据目录快照复制数据库与密钥并在退出后清理(tmp_path: Path) -> None:
+    source = tmp_path / "live"
+    source.mkdir()
+    database = sqlite3.connect(source / "mosael.db")
+    database.execute("create table t (v text)")
+    database.execute("insert into t values ('ok')")
+    database.commit()
+    database.close()
+    (source / "secret.key").write_text("k" * 44, encoding="utf-8")
+    with snapshot_data_dir(source) as data:
+        assert data != source
+        assert (data / "mosael.db").is_file()
+        assert (data / "secret.key").read_text(encoding="utf-8") == "k" * 44
+        assert (data / "secret.key").stat().st_mode & 0o777 == 0o600
+        copied = sqlite3.connect(data / "mosael.db")
+        try:
+            assert copied.execute("select v from t").fetchone() == ("ok",)
+        finally:
+            copied.close()
+        saved = data
+    assert not saved.exists()
+
+
+def test_评测按策略处理询问卡_默认跳过_也可指定选项() -> None:
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    sid = client.post("/api/agent/sessions", json={"home": {"kind": "studio"}, "workspace_id": ws}).json()["id"]
+    question = {"header": "颜色", "question": "选哪个颜色?", "options": [
+        {"label": "红", "description": ""}, {"label": "蓝", "description": ""},
+    ]}
+
+    skipped = client.post("/api/agent/questions", json={"workspace_id": ws, "session_id": sid, "questions": [question]}).json()
+    assert settle_questions(client, sid, Questions()) is True
+    assert client.get(f"/api/agent/questions/{skipped['id']}").json()["status"] == "dismissed"
+
+    first = client.post("/api/agent/questions", json={"workspace_id": ws, "session_id": sid, "questions": [question]}).json()
+    settle_questions(client, sid, Questions(default="first"))
+    answered = client.get(f"/api/agent/questions/{first['id']}").json()
+    assert answered["status"] == "answered" and answered["answers"] == {"选哪个颜色?": ["红"]}
+
+    matched = client.post("/api/agent/questions", json={"workspace_id": ws, "session_id": sid, "questions": [question]}).json()
+    settle_questions(client, sid, Questions(default="first", answers={"颜色": "蓝"}))
+    answered = client.get(f"/api/agent/questions/{matched['id']}").json()
+    assert answered["answers"] == {"选哪个颜色?": ["蓝"]}
 
 
 def test_卡怎么批_按工具通配先写先算_都不中按缺省() -> None:
@@ -117,8 +171,47 @@ def test_导出读成过程_回答只是末尾那段_子智能体的步骤也算
     assert [call.name for call in transcript.tool_calls] == ["list_assets", "run_subagent", "analyze_asset", "update_asset_tags"]
     assert [(card.tool, card.status) for card in transcript.cards] == [("update_asset_tags", "executed"), ("delete_assets", "rejected")]
     assert transcript.answer == "打好了「海边」标签。", "中途那句「我先查一下」是旁白,不是回答"
+    assert transcript.turns == 1 and transcript.tool_errors == 0 and transcript.tool_rejections == 0
     assert (transcript.input_tokens, transcript.output_tokens, transcript.model_seconds) == (1200, 300, 12.5)
     assert transcript.cost == {"CNY": 0.0125} and transcript.unpriced_calls == 1
+
+
+def test_导出统计轮次与失败工具() -> None:
+    lines = [
+        {"type": "message", "role": "user", "content": "改一下"},
+        {"type": "message", "role": "assistant", "content": "先试", "steps": [
+            {"kind": "tool", "id": "t1", "name": "host_edit_file", "status": "error"},
+            {"kind": "tool", "id": "t2", "name": "run_subagent", "status": "done", "steps": [
+                {"kind": "tool", "id": "s1", "name": "analyze_asset", "status": "error"},
+            ]},
+            {"kind": "tool", "id": "t3", "name": "delete_assets", "status": "error",
+             "confirmation": {"id": "c1", "status": "rejected"}},
+        ]},
+        {"type": "message", "role": "assistant", "content": "修好了", "steps": [
+            {"kind": "text", "text": "修好了"},
+        ]},
+    ]
+    transcript = parse_transcript("\n".join(json.dumps(record, ensure_ascii=False) for record in lines))
+    assert transcript.turns == 2
+    assert transcript.tool_errors == 2
+    assert transcript.tool_rejections == 1, "用户拒绝单独计数，不能污染工具失败率"
+
+
+def test_报告把订阅连接的费用标成目录参考价() -> None:
+    case = EvalCase.model_validate({"id": "x", "title": "x", "messages": ["hi"], "expect": {}})
+    transcript = parse_transcript("")
+    transcript.cost = {"USD": 0.0125}
+    result = CaseResult(case=case, transcript=transcript, wall_seconds=1.0)
+    report = RunReport(
+        model="Kimi:k3", commit="abc123", started_at=datetime(2026, 12, 16, 9, 0),
+        results=[result], auth_type="oauth",
+    )
+    markdown = render_markdown(report)
+    assert "订阅计划 · 目录参考价 0.0125 USD（非实际扣费）" in markdown
+    assert "| 参考价 |" in markdown
+    data = json.loads(render_json(report))
+    assert data["auth_type"] == "oauth"
+    assert data["cost_basis"] == "subscription_reference"
 
 
 def test_打分逐项判_没过的写清实际是什么() -> None:
@@ -179,7 +272,7 @@ def _scripted_turn():
 def _case(case_id: str, approvals: str) -> EvalCase:
     return EvalCase.model_validate({
         "id": case_id, "title": f"假的一轮({approvals})",
-        "setup": {"images": [{"name": "a.png"}], "folder": {"note.txt": "旧内容"}},
+        "setup": {"images": [{"name": "a.png"}], "audio": [{"name": "tone.wav"}], "folder": {"note.txt": "旧内容"}},
         "messages": ["改一下 note.txt,目录:{folder}"],
         "approvals": approvals,
         "expect": {
@@ -189,6 +282,7 @@ def _case(case_id: str, approvals: str) -> EvalCase:
             "state": [
                 {"file": "note.txt", "contains": "新内容"},
                 {"api": "/api/assets?workspace_id={workspace_id}", "contains": "{asset:a.png}"},
+                {"api": "/api/assets?workspace_id={workspace_id}", "contains": "{asset:tone.wav}"},
             ],
         },
     })
@@ -222,7 +316,13 @@ def test_runner用假的回合跑两条_批了就过_拒了没过在该没过的
     assert "通过:**1 / 2**(50%)" in markdown
     assert "- ❌ 文件 note.txt 有「新内容」:没有「新内容」" in markdown
     assert "- 它最后说的:没改成。" in markdown, "没过的那条摆出它最后说了什么 —— 一轮没跑起来时原因就在这句里"
-    assert json.loads(render_json(report))["cases"][1]["tools"] == ["list_assets", WRITE]
+    rendered = json.loads(render_json(report))
+    assert rendered["cases"][1]["tools"] == ["list_assets", WRITE]
+    assert rendered["cases"][1]["tool_calls"] == 2
+    assert rendered["cases"][1]["tool_errors"] == 0
+    assert rendered["cases"][1]["tool_rejections"] == 1
+    assert rendered["cases"][1]["cards"] == [{"tool": WRITE, "status": "rejected"}]
+    assert rendered["cases"][1]["tool_steps"][1]["card_status"] == "rejected"
 
 
 def test_一直等不到答完_到点停下记成没跑完_检查照样做(write_tool, monkeypatch) -> None:

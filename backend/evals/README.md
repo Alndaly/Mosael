@@ -13,6 +13,12 @@
 python3 scripts/agent-eval.py --data-dir .claude/kimi-test/data --model "Kimi Code(实测):k3"
 ```
 
+如果数据目录正在被桌面应用使用（例如 `~/.mosael`），加 `--snapshot`：脚本会用 SQLite 一致性备份和同一把主密钥造一份临时快照，跑完自动删掉，不写活跃数据目录，也不会把刷新令牌和活跃后端抢在一起。
+
+```bash
+python3 scripts/agent-eval.py --data-dir ~/.mosael --snapshot --model "Kimi:k3"
+```
+
 - `--data-dir`:隔离后端用的数据目录,里面要有**一个部署管理员**和要测的那个**连接**。kimi-test 那份就是为这个留着的;
   同一时间只许一个后端用它(脚本会拿 `<数据目录>.lock` 的锁,被占着就直接报错);
 - `--model`:「连接名或连接 id : 模型」;
@@ -22,6 +28,7 @@ python3 scripts/agent-eval.py --data-dir .claude/kimi-test/data --model "Kimi Co
 
 脚本用**当前检出的代码**起后端(按桌面版、空闲端口),先构建一遍 sidecar;不碰密码 —— 在库里给那个人铸一份登录凭据,跑完撤掉。
 报告写到 `backend/evals/reports/<时间>-<模型>.md`(同名 `.json` 给程序比两次之间的差别,`.backend.log` 是这趟后端的日志),不进仓库。
+OAuth 订阅连接(如 Kimi Code)的模型目录只有挂牌价,报告里的金额是**目录参考价**,不是订阅计划的逐 token 实际扣费;报告会明确标成「参考价」。
 退出码:全过 0,有没过的 1,没跑起来 2。
 
 ## 写一条用例
@@ -41,6 +48,7 @@ home: project                   # 在这个项目里开对话
 messages:
   - 把时间线上的第二段删掉。
 approvals: approve              # 或 reject,或 {default: approve, tools: {"delete_*": reject}}
+questions: skip                 # ask_user 怎么处理；默认 skip，也可 first / last，或 answers 按问题文本映射选项
 expect:
   tools_called: [edit_timeline]
   tools_not_called: [delete_assets]

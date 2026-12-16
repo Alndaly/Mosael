@@ -12,7 +12,7 @@ from fnmatch import fnmatchcase
 
 import httpx
 
-from evals.case import Approvals, Decision, EvalCase
+from evals.case import Approvals, Decision, EvalCase, Questions
 from evals.http import ok, ok_text
 from evals.probes import probe
 from evals.scoring import Check, score
@@ -40,6 +40,11 @@ class Model:
 
     provider_profile_id: str
     name: str
+    auth_type: str = "api_key"
+
+    @property
+    def subscription(self) -> bool:
+        return self.auth_type == "oauth"
 
 
 class Timeout(Exception):
@@ -65,7 +70,7 @@ class EvalRunner:
                     deadline = started + case.limits.minutes * 60
                     for message in case.messages:
                         ok(self.client.post(f"/api/agent/sessions/{session}/messages", json={"content": seed.fill(message)}))
-                        self._until_answered(session, seed.workspace_id, case.approvals, deadline)
+                        self._until_answered(session, seed.workspace_id, case.approvals, case.questions, deadline)
                 except Timeout:
                     result.error = f"超过 {case.limits.minutes:g} 分钟还没答完(停在一个问题上等人回答时也是这样)"
                     self.client.post(f"/api/agent/sessions/{session}/stop")
@@ -91,8 +96,10 @@ class EvalRunner:
         }))
         return session["id"]
 
-    def _until_answered(self, session: str, workspace: str, approvals: Approvals, deadline: float) -> None:
-        """等这句话答完:会话**连着两次**看到空闲、也没有等着拍板的卡才算 —— 回执会紧接着起下一轮,看一眼空闲不够。"""
+    def _until_answered(
+        self, session: str, workspace: str, approvals: Approvals, questions: Questions, deadline: float
+    ) -> None:
+        """等这句话答完:会话**连着两次**看到空闲、也没有等着拍板/作答的卡才算。"""
         quiet = 0
         while quiet < 2:
             if time.monotonic() > deadline:
@@ -103,9 +110,45 @@ class EvalRunner:
             for card in pending:
                 verb = "approve" if decide(approvals, card["tool"]) == "approve" else "reject"
                 self.client.post(f"/api/confirmations/{card['id']}/{verb}")
+            asked = settle_questions(self.client, session, questions)
             status = ok(self.client.get(f"/api/agent/sessions/{session}"))["status"]
-            quiet = quiet + 1 if status == "idle" and not pending else 0
+            jobs = ok(self.client.get("/api/jobs", params={"workspace_id": workspace}))
+            active_job = any(job.get("status") in ("pending", "queued", "running") for job in jobs)
+            quiet = quiet + 1 if status == "idle" and not pending and not asked and not active_job else 0
             time.sleep(self.poll_seconds)
+
+
+def settle_questions(client: httpx.Client, session: str, policy: Questions) -> bool:
+    """把这一轮挂起的 ask_user 询问处理掉；返回本轮是否处理过询问（用于重置空闲计数）。"""
+    pending = ok(client.get("/api/agent/questions", params={"session_id": session}))
+    for row in pending:
+        picks = _question_picks(row, policy)
+        if picks is None:
+            ok(client.post(f"/api/agent/questions/{row['id']}/dismiss"))
+        else:
+            ok(client.post(f"/api/agent/questions/{row['id']}/answer", json={"answers": picks}))
+    return bool(pending)
+
+
+def _question_picks(row: dict, policy: Questions) -> dict[str, list[str]] | None:
+    picks: dict[str, list[str]] = {}
+    for question in row.get("questions") or []:
+        text = str(question.get("question") or "")
+        header = str(question.get("header") or "")
+        matched = next(
+            (value for key, value in policy.answers.items() if key in text or key == header),
+            None,
+        )
+        if matched == "skip":
+            return None
+        if matched is not None:
+            picks[text] = [matched]
+            continue
+        labels = [str(option.get("label") or "") for option in question.get("options") or []]
+        if policy.default == "skip" or not labels:
+            return None
+        picks[text] = [labels[0] if policy.default == "first" else labels[-1]]
+    return picks or None
 
 
 def decide(approvals: Approvals, tool: str) -> Decision:

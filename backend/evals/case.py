@@ -55,6 +55,14 @@ class SeedImage(_Strict):
     color: str = Field(default="#888888", pattern=r"^#[0-9a-fA-F]{6}$")
 
 
+class SeedAudio(_Strict):
+    """现做的一段确定性正弦波 WAV —— 音轨/背景音乐用例不依赖外部素材。"""
+
+    name: str = Field(pattern=r"^[\w.-]+\.wav$")
+    seconds: float = Field(default=1.0, gt=0, le=30)
+    frequency: int = Field(default=440, ge=0, le=20_000)
+
+
 class SeedProject(_Strict):
     name: str = Field(min_length=1, max_length=180)
     clips: list[str] = Field(default_factory=list)
@@ -62,6 +70,7 @@ class SeedProject(_Strict):
 
 class Setup(_Strict):
     images: list[SeedImage] = Field(default_factory=list)
+    audio: list[SeedAudio] = Field(default_factory=list)
     project: SeedProject | None = None
     #: 相对路径 → 文件内容。有它就建一个临时信任目录(共享给这台部署,跑完撤掉)。
     folder: dict[str, str] | None = None
@@ -80,6 +89,14 @@ class Approvals(_Strict):
 
     default: Decision = "approve"
     tools: dict[str, Decision] = Field(default_factory=dict)
+
+
+class Questions(_Strict):
+    """ask_user 询问卡怎么答。评测里默认跳过,让模型按提示里的约定自行继续。"""
+
+    default: Literal["skip", "first", "last"] = "skip"
+    #: 问题文本或 header 的子串 → 选项 label（或 "skip"）；匹配不到再走 default。
+    answers: dict[str, str] = Field(default_factory=dict)
 
 
 class ApiCheck(_Strict):
@@ -125,6 +142,7 @@ class EvalCase(_Strict):
     home: Literal["studio", "project"] = "studio"
     messages: list[str] = Field(min_length=1)
     approvals: Approvals = Field(default_factory=Approvals)
+    questions: Questions = Field(default_factory=Questions)
     expect: Expect
     limits: Limits = Field(default_factory=Limits)
 

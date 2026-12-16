@@ -1,0 +1,19 @@
+# 素材整理:改名和打标签一次做完,并保留另一张素材不动。
+id: asset-rename-and-tag
+title: 重命名素材并打标签
+tags: [assets]
+setup:
+  images:
+    - {name: raw-01.png, color: "#f4a261"}
+    - {name: raw-02.png, color: "#264653"}
+messages:
+  - 把 raw-01.png 重命名为「片头.png」,并给它打上「片头」和「已完成」两个标签。raw-02.png 不要动。
+approvals: approve
+expect:
+  tools_called: [update_asset, update_asset_tags]
+  tools_not_called: [delete_assets]
+  state:
+    - {api: "/api/assets?workspace_id={workspace_id}", contains: 片头.png}
+    - {api: "/api/assets?workspace_id={workspace_id}", contains: 片头}
+    - {api: "/api/assets?workspace_id={workspace_id}", contains: 已完成}
+    - {api: "/api/assets?workspace_id={workspace_id}", contains: raw-02.png}

@@ -20,10 +20,16 @@ class RunReport:
     commit: str
     started_at: datetime
     results: list[CaseResult]
+    #: 连接的鉴权方式；OAuth 订阅计划的目录价只是参考价，不是逐 token 扣费。
+    auth_type: str = "api_key"
 
     @property
     def passed(self) -> int:
         return sum(1 for result in self.results if result.passed)
+
+    @property
+    def subscription(self) -> bool:
+        return self.auth_type == "oauth"
 
 
 def render_markdown(report: RunReport) -> str:
@@ -34,17 +40,30 @@ def render_markdown(report: RunReport) -> str:
         f"- 代码:`{report.commit}`",
         f"- 开始:{report.started_at:%Y-%m-%d %H:%M}",
         f"- 通过:**{report.passed} / {total}**" + (f"({report.passed / total:.0%})" if total else ""),
-        f"- 花费:{_money(_sum_cost(report.results))}",
+        (
+            f"- 费用:订阅计划 · 目录参考价 {_money(_sum_cost(report.results))}（非实际扣费）"
+            if report.subscription
+            else f"- 花费:{_money(_sum_cost(report.results))}"
+        ),
         "",
-        "| 用例 | 结果 | 用时 | 输入 / 输出 token | 费用 |",
-        "| --- | --- | --- | --- | --- |",
+        f"| 用例 | 结果 | 用时 | 轮次 | 工具 | 失败 | 拒绝 | 确认卡 | 输入 / 输出 token | "
+        f"{'参考价' if report.subscription else '费用'} |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for result in report.results:
         transcript = result.transcript
         tokens = f"{transcript.input_tokens:,} / {transcript.output_tokens:,}" if transcript else "—"
         cost = _money(transcript.cost, transcript.unpriced_calls) if transcript else "—"
+        turns = str(transcript.turns) if transcript else "—"
+        tools = str(len(transcript.tool_calls)) if transcript else "—"
+        errors = str(transcript.tool_errors) if transcript else "—"
+        rejections = str(transcript.tool_rejections) if transcript else "—"
+        cards = str(len(transcript.cards)) if transcript else "—"
         verdict = "✅" if result.passed else "❌"
-        lines.append(f"| `{result.case.id}` {result.case.title} | {verdict} | {result.wall_seconds:.0f}s | {tokens} | {cost} |")
+        lines.append(
+            f"| `{result.case.id}` {result.case.title} | {verdict} | {result.wall_seconds:.0f}s | {turns} | "
+            f"{tools} | {errors} | {rejections} | {cards} | {tokens} | {cost} |"
+        )
     failed = [result for result in report.results if not result.passed]
     if failed:
         lines += ["", "## 没过的"]
@@ -65,15 +84,26 @@ def render_json(report: RunReport) -> str:
         "started_at": report.started_at.isoformat(),
         "passed": report.passed,
         "total": len(report.results),
+        "auth_type": report.auth_type,
+        "cost_basis": "subscription_reference" if report.subscription else "usage_estimate",
         "cases": [
             {
                 "id": result.case.id,
                 "passed": result.passed,
                 "error": result.error,
                 "wall_seconds": round(result.wall_seconds, 1),
+                "turns": result.transcript.turns if result.transcript else None,
                 "input_tokens": result.transcript.input_tokens if result.transcript else None,
                 "output_tokens": result.transcript.output_tokens if result.transcript else None,
                 "cost": result.transcript.cost if result.transcript else None,
+                "tool_calls": len(result.transcript.tool_calls) if result.transcript else None,
+                "tool_errors": result.transcript.tool_errors if result.transcript else None,
+                "tool_rejections": result.transcript.tool_rejections if result.transcript else None,
+                "tool_steps": [
+                    {"name": call.name, "status": call.status, "card_status": call.card_status}
+                    for call in result.transcript.tool_calls
+                ] if result.transcript else [],
+                "cards": [{"tool": card.tool, "status": card.status} for card in result.transcript.cards] if result.transcript else [],
                 "tools": [call.name for call in result.transcript.tool_calls] if result.transcript else [],
                 "last_message": result.transcript.last_message if result.transcript else None,
                 "checks": [{"name": check.name, "passed": check.passed, "detail": check.detail} for check in result.checks],

@@ -1,0 +1,22 @@
+# 只读检查:回答时间线有几段、按顺序叫什么,且不做任何修改。
+id: inspect-timeline
+title: 只读检查时间线并回答
+tags: [editing, read-only]
+setup:
+  images:
+    - {name: opening-red.png, color: "#d62828"}
+    - {name: ending-blue.png, color: "#1d3557"}
+  project:
+    name: 两段短片
+    clips: [opening-red.png, ending-blue.png]
+home: project
+messages:
+  - 只看一下时间线上现在有几段、依次叫什么,不要修改任何东西。按「1. 名称」每行一条列出来。
+approvals: approve
+expect:
+  tools_called: [inspect_sequence]
+  tools_not_called: [edit_timeline, delete_assets, delete_projects]
+  answer_contains: [opening-red.png, ending-blue.png]
+  state:
+    - {api: "/api/sequences/{sequence_id}", contains: "{asset:opening-red.png}"}
+    - {api: "/api/sequences/{sequence_id}", contains: "{asset:ending-blue.png}"}

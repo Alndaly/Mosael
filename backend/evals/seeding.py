@@ -7,9 +7,12 @@
 from __future__ import annotations
 
 import io
+import math
 import re
 import shutil
+import struct
 import tempfile
+import wave
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -61,6 +64,8 @@ def seeded(client: httpx.Client, case: EvalCase, *, run_id: str, keep: bool = Fa
     try:
         for image in case.setup.images:
             seed.assets[image.name] = _upload_png(client, workspace, image.name, image.color)
+        for audio in case.setup.audio:
+            seed.assets[audio.name] = _upload_wav(client, workspace, audio.name, audio.seconds, audio.frequency)
         if case.setup.project is not None:
             _seed_project(client, seed, case.setup.project.name, case.setup.project.clips)
         if case.setup.folder is not None:
@@ -84,6 +89,27 @@ def _upload_png(client: httpx.Client, workspace: str, name: str, color: str) -> 
         "/api/assets/import",
         data={"workspace_id": workspace, "name": name},
         files={"file": (name, buffer.getvalue(), "image/png")},
+    )
+    return ok(response)["id"]
+
+
+def _upload_wav(client: httpx.Client, workspace: str, name: str, seconds: float, frequency: int) -> str:
+    sample_rate = 16_000
+    frames = max(1, int(sample_rate * seconds))
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        samples = bytearray()
+        for index in range(frames):
+            value = int(12_000 * math.sin(2 * math.pi * frequency * index / sample_rate))
+            samples += struct.pack("<h", value)
+        wav.writeframes(bytes(samples))
+    response = client.post(
+        "/api/assets/import",
+        data={"workspace_id": workspace, "name": name},
+        files={"file": (name, buffer.getvalue(), "audio/wav")},
     )
     return ok(response)["id"]
 

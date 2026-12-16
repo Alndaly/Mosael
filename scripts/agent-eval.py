@@ -19,6 +19,7 @@ import argparse
 import os
 import subprocess
 import sys
+from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
 
@@ -38,7 +39,7 @@ if not _in_backend_venv():
 sys.path.insert(0, str(BACKEND))
 
 from evals.case import load_cases  # noqa: E402 —— 要先换到后端的环境
-from evals.launch import LaunchError, isolated_backend  # noqa: E402
+from evals.launch import LaunchError, isolated_backend, snapshot_data_dir  # noqa: E402
 from evals.report import RunReport, render_json, render_markdown  # noqa: E402
 from evals.runner import EvalRunner, Model  # noqa: E402
 
@@ -52,8 +53,12 @@ def main() -> int:
     stamp = f"{started:%Y%m%d-%H%M%S}"
     slug = "".join(ch if ch.isalnum() or ch in "-_." else "-" for ch in args.model.split(":")[-1])
     try:
-        with isolated_backend(Path(args.data_dir), user=args.user, port=args.port, build_sidecar=not args.no_build,
-                              log_path=REPORTS / f"{stamp}-{slug}.backend.log") as backend, backend.client() as client:
+        source = Path(args.data_dir)
+        snapshot = snapshot_data_dir(source) if args.snapshot else nullcontext(source)
+        with snapshot as data_dir, isolated_backend(
+            data_dir, user=args.user, port=args.port, build_sidecar=not args.no_build,
+            log_path=REPORTS / f"{stamp}-{slug}.backend.log",
+        ) as backend, backend.client() as client:
             model = _resolve_model(client, args.model)
             runner = EvalRunner(client, model, run_id=stamp, keep=args.keep)
             results = []
@@ -65,7 +70,9 @@ def main() -> int:
     except LaunchError as exc:
         print(f"没跑起来:{exc}", file=sys.stderr)
         return 2
-    report = RunReport(model=args.model, commit=_commit(), started_at=started, results=results)
+    report = RunReport(
+        model=args.model, commit=_commit(), started_at=started, results=results, auth_type=model.auth_type
+    )
     markdown = REPORTS / f"{stamp}-{slug}.md"
     markdown.write_text(render_markdown(report), encoding="utf-8")
     markdown.with_suffix(".json").write_text(render_json(report), encoding="utf-8")
@@ -77,6 +84,7 @@ def _parse() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="用真模型跑智能体评测用例")
     parser.add_argument("--model", required=True, help="连接名或连接 id : 模型,例如 \"Kimi Code(实测):k3\"")
     parser.add_argument("--data-dir", required=True, help="隔离后端用的数据目录(要有部署管理员和那个连接)")
+    parser.add_argument("--snapshot", action="store_true", help="把 --data-dir 做成一次性一致性快照再跑(数据目录正在被应用使用时推荐)")
     parser.add_argument("--cases", nargs="*", help="只跑这些用例(id 或标签)")
     parser.add_argument("--user", help="扮演哪个用户;缺省是数据目录里唯一的部署管理员")
     parser.add_argument("--port", type=int, help="后端端口;缺省挑一个空闲的")
@@ -94,7 +102,10 @@ def _resolve_model(client, spec: str) -> Model:
         head, model = spec[:index], spec[index + 1:]
         for connection in connections:
             if head in (connection["id"], connection["name"]) and model:
-                return Model(provider_profile_id=connection["id"], name=model)
+                return Model(
+                    provider_profile_id=connection["id"], name=model,
+                    auth_type=str(connection.get("auth_type") or "api_key"),
+                )
     names = ", ".join(connection["name"] for connection in connections) or "(没有)"
     raise LaunchError(f"--model {spec!r} 对不上任何连接;这个数据目录里的连接:{names}")
 

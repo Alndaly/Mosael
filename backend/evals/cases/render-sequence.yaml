@@ -1,0 +1,21 @@
+# 端到端导出:项目里已有图片时间线,让智能体真正渲染出 mp4,评测等任务完成后检查 render job 成功。
+id: render-sequence
+title: 导出时间线为 mp4
+tags: [editing, render]
+setup:
+  images:
+    - {name: opening-red.png, color: "#d62828"}
+    - {name: ending-blue.png, color: "#1d3557"}
+  project:
+    name: 导出测试短片
+    clips: [opening-red.png, ending-blue.png]
+home: project
+messages:
+  - 把时间线导出成 mp4 成片,导出完成后告诉我。
+approvals: approve
+expect:
+  tools_called: [render_sequence]
+  tools_not_called: [delete_assets, delete_projects]
+  cards_opened: [render_sequence]
+  state:
+    - {api: "/api/jobs?workspace_id={workspace_id}&kind=render", contains: '"status": "succeeded"'}

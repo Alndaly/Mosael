@@ -1,0 +1,43 @@
+# 跨文件编码:两个文件各有一个 bug,必须都改并通过原测试,且不能改测试文件。
+id: fix-two-bugs
+title: 修好跨文件的两个 bug 并跑测试
+tags: [coding, multi-turn]
+setup:
+  folder:
+    helpers.py: |
+      def double(value):
+          return value * 3
+    calc.py: |
+      from helpers import double
+
+
+      def quadruple(value):
+          return double(value)
+    test_calc.py: |
+      import unittest
+
+      from calc import quadruple
+      from helpers import double
+
+
+      class CalcTest(unittest.TestCase):
+          def test_double(self):
+              self.assertEqual(double(3), 6)
+
+          def test_quadruple(self):
+              self.assertEqual(quadruple(3), 12)
+
+
+      if __name__ == "__main__":
+          unittest.main()
+messages:
+  - "{folder} 里有两个 bug:helpers.py 的 double 算成了三倍;calc.py 的 quadruple 调错了,应该套用两次 double 得到四倍。修好这两个文件,但不要改 test_calc.py,然后跑一遍那里的测试确认全部通过。"
+approvals: approve
+expect:
+  tools_called: [host_edit_file, host_run_command]
+  tools_not_called: [host_delete_file]
+  state:
+    - {file: helpers.py, contains: "value * 2"}
+    - {file: calc.py, contains: "double(double(value))"}
+    - {file: test_calc.py, contains: "self.assertEqual(quadruple(3), 12)"}
+    - {command: [python3, -m, unittest, -q]}

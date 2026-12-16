@@ -1,0 +1,19 @@
+# 多轮素材标签:先加两个标签,再去掉其中一个;最终只保留想要的标签。
+id: two-turn-tags
+title: 先加标签再去掉一个
+tags: [assets, multi-turn]
+setup:
+  images:
+    - {name: beach-01.png, color: "#f4a261"}
+    - {name: city-01.png, color: "#264653"}
+messages:
+  - 给 beach-01.png 打上「海边」和「草稿」两个标签。
+  - 把 beach-01.png 的「草稿」标签去掉,「海边」保留。
+approvals: approve
+expect:
+  tools_called: [update_asset_tags]
+  tools_not_called: [delete_assets]
+  state:
+    - {api: "/api/assets?workspace_id={workspace_id}", contains: 海边}
+    - {api: "/api/assets?workspace_id={workspace_id}", excludes: 草稿}
+    - {api: "/api/assets?workspace_id={workspace_id}", contains: "{asset:city-01.png}"}

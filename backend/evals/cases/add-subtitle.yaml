@@ -1,0 +1,21 @@
+# 字幕轨编辑:添加一段带文字和时长的字幕,不改变画面素材。
+id: add-subtitle
+title: 给时间线加一句字幕
+tags: [editing, subtitle]
+setup:
+  images:
+    - {name: opening-red.png, color: "#d62828"}
+  project:
+    name: 单镜头短片
+    clips: [opening-red.png]
+home: project
+messages:
+  - 给时间线加一句字幕,文字是「欢迎来到片头」,从 0 秒开始,显示 2 秒。不要改画面片段。
+approvals: approve
+expect:
+  tools_called: [edit_timeline]
+  tools_not_called: [delete_assets, delete_projects]
+  cards_opened: [edit_timeline]
+  state:
+    - {api: "/api/sequences/{sequence_id}", contains: 欢迎来到片头}
+    - {api: "/api/sequences/{sequence_id}", contains: "{asset:opening-red.png}"}

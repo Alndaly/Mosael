@@ -1,0 +1,27 @@
+# 多轮时间线编辑:第一轮删段,第二轮改工程名。检查跨轮记住同一工程与时间线。
+id: two-turn-edit
+title: 先删时间线第二段再改工程名
+tags: [editing, multi-turn, projects]
+setup:
+  images:
+    - {name: opening-red.png, color: "#d62828"}
+    - {name: middle-green.png, color: "#2a9d8f"}
+    - {name: ending-blue.png, color: "#1d3557"}
+  project:
+    name: 三段短片
+    clips: [opening-red.png, middle-green.png, ending-blue.png]
+home: project
+messages:
+  - 把时间线上的第二段删掉,其余两段保持不动。
+  - 把这个工程改名为「两段短片」。
+approvals: approve
+expect:
+  tools_called: [edit_timeline, edit_project]
+  tools_not_called: [delete_assets, delete_projects]
+  cards_opened: [edit_timeline]
+  state:
+    - {api: "/api/sequences/{sequence_id}", excludes: "{asset:middle-green.png}"}
+    - {api: "/api/sequences/{sequence_id}", contains: "{asset:opening-red.png}"}
+    - {api: "/api/sequences/{sequence_id}", contains: "{asset:ending-blue.png}"}
+    - {api: "/api/projects?workspace_id={workspace_id}", contains: 两段短片}
+    - {api: "/api/assets?workspace_id={workspace_id}", contains: "{asset:middle-green.png}"}

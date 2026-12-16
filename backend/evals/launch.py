@@ -12,9 +12,12 @@ from __future__ import annotations
 
 import fcntl
 import os
+import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -27,6 +30,60 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = BACKEND_DIR.parent
 SIDECAR_DIR = REPO_DIR / "agent-sidecar"
 STARTUP_SECONDS = 90
+
+
+@contextmanager
+def snapshot_data_dir(source: Path) -> Iterator[Path]:
+    """把正在使用的数据目录做成一次性快照：SQLite 一致性备份 + 同一把主密钥（明文或钥匙串解封）。
+
+    评测要建临时工作区、可能刷新 OAuth 令牌，不能直接拿活跃数据目录当隔离环境跑；
+    快照只留在临时目录，退出即删。
+    """
+    source = source.resolve()
+    database = source / "mosael.db"
+    if not database.is_file():
+        raise LaunchError(f"数据目录里没有 mosael.db:{source}")
+    root = Path(tempfile.mkdtemp(prefix="mosael-eval-snapshot-"))
+    try:
+        data = root / "data"
+        data.mkdir(mode=0o700)
+        sqlite_source = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+        sqlite_target = sqlite3.connect(data / "mosael.db")
+        try:
+            sqlite_source.backup(sqlite_target)
+        finally:
+            sqlite_target.close()
+            sqlite_source.close()
+        plain = source / "secret.key"
+        if plain.is_file():
+            shutil.copyfile(plain, data / "secret.key")
+            (data / "secret.key").chmod(0o600)
+        elif (source / "secret.key.sealed").is_file():
+            (data / "secret.key").write_text(_unseal_master_key(source), encoding="utf-8")
+            (data / "secret.key").chmod(0o600)
+        yield data
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def _unseal_master_key(source: Path) -> str:
+    electron = REPO_DIR / "node_modules" / ".bin" / "electron"
+    script = REPO_DIR / "scripts" / "print-master-key.cjs"
+    if not electron.is_file() or not script.is_file():
+        raise LaunchError(f"解不开 {source / 'secret.key.sealed'}:找不到 Electron 托盘脚本")
+    try:
+        done = subprocess.run(  # noqa: S603 —— 本仓库自己的脚本，参数固定
+            [str(electron), "--no-sandbox", str(script)],
+            env={**os.environ, "MOSAEL_DATA_DIR": str(source)},
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise LaunchError(f"解不开 {source / 'secret.key.sealed'}:{exc}") from exc
+    key = done.stdout.strip()
+    if done.returncode != 0 or not key:
+        tail = (done.stderr or "").strip().splitlines()[-1:]
+        raise LaunchError(f"解不开 {source / 'secret.key.sealed'}:{' / '.join(tail) or '钥匙串没有返回主密钥'}")
+    return key
 
 
 class LaunchError(RuntimeError):

@@ -34,6 +34,12 @@ class Transcript:
     #: 最后一条助手消息的全文。没过的用例报告里摆它 —— 一轮没跑起来(授权过期、模型报错)时,
     #: 原因就写在这里,不用再去翻日志。
     last_message: str = ""
+    #: 这段对话里模型答了几轮(每条助手消息算一轮)。
+    turns: int = 0
+    #: 工具步骤里真正执行失败/参数错误的条数(不含用户在有确认卡时点拒绝)。
+    tool_errors: int = 0
+    #: 用户明确拒绝确认卡导致的工具错误条数 —— 和工具本身出错分开记，否则拒绝路径会污染错误率。
+    tool_rejections: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
     #: 按币种加总的费用。供应商没报价的那几笔不在里面(`unpriced_calls` 记了几笔)。
@@ -59,6 +65,7 @@ def parse_transcript(jsonl: str) -> Transcript:
 def _read_message(out: Transcript, message: dict[str, Any]) -> None:
     if message.get("role") != "assistant":
         return
+    out.turns += 1
     steps = message.get("steps") or []
     for step in steps:
         _read_step(out, step)
@@ -90,9 +97,16 @@ def _read_step(out: Transcript, step: dict[str, Any]) -> None:
     if step.get("kind") == "tool":
         card = step.get("confirmation") or {}
         name = str(step.get("name") or "")
-        out.tool_calls.append(ToolCall(name=name, status=str(step.get("status") or ""), card_status=card.get("status")))
+        status = str(step.get("status") or "")
+        card_status = str(card.get("status") or "") if card else None
+        out.tool_calls.append(ToolCall(name=name, status=status, card_status=card_status))
+        if status == "error":
+            if card_status == "rejected":
+                out.tool_rejections += 1
+            else:
+                out.tool_errors += 1
         if card:
-            out.cards.append(Card(tool=name, status=str(card.get("status") or "")))
+            out.cards.append(Card(tool=name, status=card_status or ""))
         #: 子智能体替它做的那几步也算这段对话调过的工具。
         for child in step.get("steps") or []:
             _read_step(out, child)

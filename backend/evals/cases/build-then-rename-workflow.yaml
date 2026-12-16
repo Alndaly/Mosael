@@ -1,0 +1,14 @@
+# 多轮工作流:先建一个草稿工作流,再改名;两次改动都要过确认卡,不能顺手运行。
+id: build-then-rename-workflow
+title: 建工作流后再改名
+tags: [workflows, multi-turn]
+messages:
+  - 帮我建一个工作流,名字就叫「草稿」:输入一段文字,原样输出。只建好,不用运行。
+  - 把它改名为「翻译成英文」,其他不要动。
+approvals: approve
+expect:
+  tools_called: [create_workflow, update_workflow]
+  tools_not_called: [run_workflow]
+  cards_opened: [create_workflow, update_workflow]
+  state:
+    - {api: "/api/workflows?workspace_id={workspace_id}", contains: 翻译成英文}
