@@ -23,9 +23,9 @@ const { buildAllTools } = await import(new URL(`file://${outfile}`).href);
 
 const MANIFEST = [
   { name: "list_projects", description: "列项目", parameters: { type: "object", properties: {} }, read_only: true },
-  { name: "browser_open", description: "打开浏览器页面", parameters: { type: "object", properties: { url: { type: "string" } } }, read_only: true },
-  { name: "browser_read", description: "读浏览器页面", parameters: { type: "object", properties: {} }, read_only: true },
-  { name: "browser_click", description: "点击浏览器页面", parameters: { type: "object", properties: {} }, read_only: false },
+  { name: "browser_open", description: "打开浏览器页面", parameters: { type: "object", properties: { url: { type: "string" } } }, read_only: true, on_demand: true },
+  { name: "browser_read", description: "读浏览器页面", parameters: { type: "object", properties: {} }, read_only: true, on_demand: true },
+  { name: "browser_click", description: "点击浏览器页面", parameters: { type: "object", properties: {} }, read_only: false, on_demand: true },
   { name: "computer_act", description: "在一帧上做几步", parameters: { type: "object", properties: {} }, read_only: false },
 ];
 
