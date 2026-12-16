@@ -354,7 +354,7 @@
     },
     "text-animation-cases": {
       "file": "text-animation-cases.json",
-      "units": { "bake": 6, "reveal": 3 },
+      "units": { "bake": 6, "reveal": 5 },
       "sides": [
         {
           "runtime": "frontend",
