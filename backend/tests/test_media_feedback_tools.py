@@ -10,7 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from app.core.config import settings
 from tests.util import fresh_client, insert_asset
@@ -226,6 +226,30 @@ def test_preview_frames_grid_overlays_coordinates(tmp_path: Path) -> None:
     grid_image = base64.b64decode(grid.json()["images"][0]["data"])
     assert grid_image[:2] == b"\xff\xd8"
     assert grid_image != plain_image
+
+
+def test_locate_subjects_tool_returns_focus_for_a_visual_asset(tmp_path: Path) -> None:
+    client = fresh_client()
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    media = settings.media_dir / "test-feedback" / uuid4().hex[:8]
+    media.mkdir(parents=True, exist_ok=True)
+    source = media / "subject.png"
+    image = Image.new("RGB", (320, 180), (8, 8, 12))
+    ImageDraw.Draw(image).rectangle((200, 40, 285, 140), fill=(255, 225, 40))
+    image.save(source)
+    asset_id = insert_asset(
+        workspace, kind="image", name="主体图",
+        file_key=source.relative_to(settings.data_dir).as_posix(),
+    )
+    response = client.post(
+        "/api/agent/tools/locate_subjects",
+        json={"arguments": {"asset_id": asset_id, "method": "saliency"}},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert "error" not in payload, payload
+    assert payload["result"]["focus"]["x"] > 0.2
+    assert payload["result"]["asset_id"] == asset_id
 
 
 def test_list_fonts_reports_workspace_fonts_and_default() -> None:

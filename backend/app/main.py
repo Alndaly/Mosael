@@ -361,6 +361,7 @@ def _wire_seams() -> None:
     # 宿主能力的契约(ADR 0031 §5):各项能力的宿主侧把自己登记进能力表,设置页照表列出每一项。
     from app.domain import capabilities
     from app.domain import documents
+    from app.domain.analysis import detectors as subject_detectors
     from mosael_formats import plugin_manifest
     from app.domain.generation import public_links
     from app.domain import audio_capabilities
@@ -370,6 +371,7 @@ def _wire_seams() -> None:
 
     capabilities.register(public_links.CAPABILITY)
     capabilities.register(documents.CAPABILITY)
+    capabilities.register(subject_detectors.CAPABILITY)
     capabilities.register(audio_capabilities.DENOISE)
     capabilities.register(audio_capabilities.SEPARATION)
     capabilities.register(transcription.CAPABILITY)
@@ -428,6 +430,7 @@ def _wire_seams() -> None:
     workflow_deletion.on_deleting(stop_triggers_bound_to_workflow)
     # 「用在哪」(ADR 0032 §4):宿主界面入口各自登记;工作流节点、智能体工具现扫各自的注册表。
     documents.register_uses()
+    subject_detectors.register_uses()
     public_links.register_uses()
     audio_capabilities.register_uses()
     transcription.register_uses()

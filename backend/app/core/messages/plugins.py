@@ -943,6 +943,18 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "要给一个文件名(工作流里缺的那个模型叫什么),我才能去模型站上找",
         "en": "Give the file name of the missing model so I can look for it on the model sites",
     },
+    "detectorModelErr_noProvider": {
+        "zh": "找不到这个检测器插件连接,或者它属于别的用户:{provider}",
+        "en": "No detector plugin connection with that id owned by this user: {provider}",
+    },
+    "detectorModelErr_noModelLibrary": {
+        "zh": "检测器「{name}」没有提供模型库:把模型交给它自己的插件工具下载,或者在插件页里管理它的模型。",
+        "en": "Detector “{name}” does not provide a model library: use the plugin's own tools or manage its models on the Plugins page.",
+    },
+    "detectorModelErr_modelUrl": {
+        "zh": "要给一个下载链接:先用 list_subject_detector_models 找到要下载的模型文件。",
+        "en": "Give a download URL: use list_subject_detector_models to find the model file first.",
+    },
     "workbenchErr_modelUrl": {
         "zh": "要给一个下载链接:先用 comfy_model_search 找,或者用工作流里写着的那个地址",
         "en": "Give a download URL: find one with comfy_model_search first, or use the one the workflow declares",

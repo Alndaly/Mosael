@@ -1107,7 +1107,7 @@ return {"summary": "已导入 3 个文件" if locale.startswith("zh") else "Impo
 | `instance.config` | 明文配置:`key` `label` `type` `options` `required` `help` `default`;`type` 见「配置项的类型」(`json` / `code` 给代码编辑器,`code` 另写 `language`);`multiline: true` 给多行框 |
 | `instance.credentials` | 密钥,字段同上;`secret` 默认 true |
 | `permissions` | 自由字符串,逐项授权 |
-| `provides` | 这个插件能替宿主做成哪几件事:完整的能力名见下面「声明『我能替宿主做成什么』」一节的表(`public_url` / `generation` / `tools` / `document_parse` / `audio_denoise` / `audio_separation` / `transcription` / `translation` / `speech` / `model_library` / `workflow_library` / `reference_library`) |
+| `provides` | 这个插件能替宿主做成哪几件事:完整的能力名见下面「声明『我能替宿主做成什么』」一节的表(`public_url` / `generation` / `tools` / `document_parse` / `subject_detect` / `audio_denoise` / `audio_separation` / `transcription` / `translation` / `speech` / `model_library` / `workflow_library` / `reference_library`) |
 | `toolsets` | 给别的智能体看的高层描述;第一条的 `description` 是市场里的长介绍(版本 7 之前叫 `skills`) |
 | `services` | 清单版本 8:这个插件能让宿主在本机起停的常驻服务,每条 `{key, title, tool}`(见「本机服务」) |
 | 包里的 `skills/` 目录 | 不是清单字段:插件带的技能(SKILL.md 文件夹),装包时校验,见「带技能」 |
@@ -1220,6 +1220,7 @@ Amazon S3 / S3 兼容服务是**一个插件的五个选项**(枚举配置 `STOR
 | --- | --- | --- | --- |
 | `public_url` | 没有 | 只有一家配好就用它;几家都配好就当场问 | —— |
 | `document_parse` | 本地解析 | 用本地解析 —— 文档是原件,交给云端必须是用户自己定过的 | 调用类 |
+| `subject_detect` | 内置 YuNet 人脸 / 运动 / 显著区域 | 用内置本地检测 —— 素材交给插件检测器必须由用户点名 | 调用类 |
 | `audio_denoise` | ffmpeg 频谱降噪、DeepFilterNet、RNNoise | 第一个不会去掉配乐、跑得起来的本机引擎 | 调用类 |
 | `audio_separation` | BS-RoFormer、Demucs | 第一个本机引擎(BS-RoFormer) | 调用类 |
 | `transcription` | Qwen3-ASR、FunASR、sherpa-onnx、WhisperX | 第一个装好了运行环境的本机引擎(按这个顺序)—— 声音交给云端必须是用户自己定过的 | 调用类 |
@@ -1261,6 +1262,18 @@ Amazon S3 / S3 兼容服务是**一个插件的五个选项**(枚举配置 `STOR
 - **页面图不归你管**:宿主照原件自己渲(PDF 总有,Office 文档本机有 LibreOffice 才有),哪一家解析的都一样。
 
 交出去的文件路径必须落在输出目录里,否则整次解析判失败。
+
+#### `subject_detect` —— 在图片或视频里定位主体
+
+认领的工具收一份素材,返回归一化半画幅坐标(和时间线 `transform` 的 x/y 相同,-1 左/上,0 中心,1 右/下):
+
+- 入:`"file": {"type": "string", "format": "asset", "x-media": ["image", "video"]}`(必须),可选 `filename`、
+  `kind`(`image` / `video`)、`times`(要看的秒数)、`count`、`method`;
+- 出:`{"frames": [{"seconds": 0.0, "subjects": [{"cx": 0.0, "cy": 0.0, "x1": -0.2, "y1": -0.2,
+  "x2": 0.2, "y2": 0.2, "width": 0.4, "height": 0.4, "score": 0.9, "label": ""}]}],
+  "focus": {"x": 0.0, "y": 0.0, "score": 0.9}, "duration_seconds": 3.0}`;
+- 宿主走 `locate_subjects` 调它;智能体先用 `list_subject_detectors` 看候选。若插件同时认领 `model_library`,
+  智能体用 `list_subject_detector_models` / `download_subject_detector_model` 走确认卡和后台下载任务管理模型文件。
 
 #### `audio_denoise` / `audio_separation` —— 处理一段音频
 

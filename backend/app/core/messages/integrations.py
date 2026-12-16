@@ -718,6 +718,11 @@ MESSAGES: dict[str, dict[str, str]] = {
     "separationErr_pluginBadOutput": {"zh": "分离插件交回的结果找不到:{detail}", "en": "The separation plugin's result is missing: {detail}"},
     "capUse_settingsDefault": {"zh": "设置 → 能力提供方:设成默认", "en": "Settings → Capability providers: make it the default"},
     "capUse_documentReparse": {"zh": "素材库的文档详情:「重新解析」时点名", "en": "Document details in the media library: pick it when re-parsing"},
+    "capUse_subjectLocate": {"zh": "智能体工具 locate_subjects(主体定位与聚焦坐标)", "en": "Agent tool locate_subjects (subject localization and focus coordinates)"},
+    "confirm_detectorModelDownload": {
+        "zh": "下载检测器模型「{name}」到插件「{instance}」的 {folder} 目录:{size}{source} —— 下完检测器就能用了",
+        "en": "Download the detector model “{name}” into “{instance}”'s {folder} folder: {size}{source} — once it finishes the detector is ready",
+    },
     "capUse_workflowField": {"zh": "工作流节点「{node}」的「{field}」", "en": "Workflow node “{node}”: {field}"},
     "capUse_agentTool": {"zh": "智能体工具 {tool}", "en": "Agent tool {tool}"},
     "confirm_reparseDocument": {

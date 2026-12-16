@@ -12,7 +12,11 @@ MESSAGES: dict[str, dict[str, str]] = {
     "listenErr_noAudio": {"zh": "这一段里没有声音:文件没有音轨,或者窗口超出了它的长度。", "en": "There is no sound in this window: the file has no audio track, or the window is past its end."},
     "listenErr_notAudible": {"zh": "「{name}」不是音频或视频,没有声音可听。", "en": "“{name}” is not audio or video — there is nothing to listen to."},
     "listenErr_tooMany": {"zh": "一次最多听 {max} 段。", "en": "At most {max} clips per call."},
-    # 本地媒体反馈(domain/analysis/feedback、media/inspection)
+    # 本地媒体反馈(domain/analysis/feedback、media/inspection、media/subjects)
+    "subjectErr_badMethod": {
+        "zh": "主体定位方法不合法:{method};可选 auto / face / motion / saliency。",
+        "en": "Unknown subject localization method: {method}; use auto, face, motion, or saliency.",
+    },
     "mediaFeedbackErr_notMedia": {
         "zh": "「{name}」不是可探测的媒体文件(图片、音频或视频)。",
         "en": "“{name}” is not a media file that can be probed (image, audio, or video).",

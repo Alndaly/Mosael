@@ -26,7 +26,10 @@ from app.agent_tools.workflows import looks_like_workflow_graph_ops
 from app.api.schemas import AssetOut, JobOut, ProjectCreate, ProjectOut, RenameRequest, SequenceCreate, TranscriptOut, UrlImportRequest
 from app.core.i18n import get_current_locale, t
 from app.domain.agent.analysis_target import agent_session_target
+from app.domain.analysis import detector_models as detector_model_library
+from app.domain.analysis import detectors as detector_capability
 from app.domain.analysis import feedback as media_feedback
+from app.domain.analysis import subjects as analysis_subjects
 from app.domain.media_script import sandbox as media_script_domain
 from app.domain.analysis import use_cases as analysis_use_cases
 from app.domain.analysis.listening import listen_to_assets
@@ -702,6 +705,61 @@ def probe_media(asset_id: str, loudness: bool = False) -> dict[str, Any]:
     audible problems. Do NOT use for content description (analyze_asset) or non-media files.
     """
     return use_case(media_feedback.probe_asset, asset_id, loudness=bool(loudness))
+
+
+@tool(effect="reads")
+def list_subject_detectors() -> dict[str, Any]:
+    """Read-only: list available subject detectors (built-in local plus installed subject_detect plugin
+    connections), with id, missing setup, tool, and whether the plugin provides a model library for
+    controlled model downloads. Pick a provider id for locate_subjects(provider=...)."""
+    return use_case(lambda db, user: {"detectors": detector_capability.list_providers(db, user)})
+
+
+@tool(effect="reads")
+def list_subject_detector_models(provider_id: str) -> dict[str, Any]:
+    """Read-only: list model files on a detector plugin connection that provides model_library; use the
+    returned folder/name/size before asking for subject_detector_model_download."""
+    return use_case(lambda db, user: detector_model_library.list_models(db, user, provider_id))
+
+
+@tool(effect="confirms")
+def download_subject_detector_model(provider_id: str, url: str, folder: str, filename: str, sha256: str = "",
+                                    workspace_id: str = "") -> dict[str, Any]:
+    """Confirmation required: download one detector model file onto the detector plugin connection's disk
+    through the model library (resolved filename/size, optional SHA-256, resumable background job). The
+    card result carries a job_id to poll with get_job. Only plugins that provide subject_detect and
+    model_library are accepted; use list_subject_detector_models first."""
+    confirmation = open_card(
+        {
+            "workspace_id": workspace_id or default_workspace_id(),
+            "tool": "subject_detector_model_download",
+            "requested_by": REQUESTED_BY.get(),
+            "payload": {
+                "provider_id": provider_id, "url": url, "folder": folder,
+                "filename": filename, "sha256": sha256,
+            },
+        },
+    )
+    return confirmation_reply(confirmation)
+
+
+@tool(effect="reads")
+def locate_subjects(asset_id: str, times: list[float] | None = None, count: int = 4, method: str = "auto",
+                    provider: str = "") -> dict[str, Any]:
+    """Read-only and FREE local subject localization for an image/video asset (no AI cost, no card).
+
+    Returns normalized half-frame boxes and centers (-1 left/top, 0 center, 1 right/bottom), plus a
+    recommended focus {x, y}. method='auto' tries bundled YuNet faces, then video motion, then
+    saliency; choose method='face'|'motion'|'saliency' to override. Use focus values directly as
+    focus_x / focus_y in apply_motion_preset or set_clip_transform. For complex segmentation use
+    media_script; for semantic description use analyze_asset. provider selects a plugin detector
+    from list_subject_detectors; omit for auto/built-in.
+    """
+    return use_case(
+        lambda db, user: analysis_subjects.locate_subjects(
+            db, user, asset_id, times=times, count=count, method=method, provider=provider
+        )
+    )
 
 
 @tool(effect="reads")

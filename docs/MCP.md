@@ -13,7 +13,7 @@
 
 <!-- BEGIN generated: tools -->
 
-共 **181** 个工具,其中 **59** 个走确认卡、**1** 个停下来等用户作答。
+共 **185** 个工具,其中 **60** 个走确认卡、**1** 个停下来等用户作答。
 
 | 工具 | 门控 | 说明 |
 | --- | --- | --- |
@@ -82,6 +82,7 @@
 | `delete_scenes` | 确认卡 | Confirmation required: PERMANENTLY delete 3D scenes and their previews. Cannot be undone. |
 | `delete_skill` | 确认卡 | Confirmation required, every time: permanently delete one of this workspace's own skills. |
 | `denoise_audio` | 确认卡 | Confirmation required: reduce background noise in an audio or video asset, producing a |
+| `download_subject_detector_model` | 确认卡 | Confirmation required: download one detector model file onto the detector plugin connection's disk |
 | `dub_subtitles` | 确认卡 | Confirmation required: speak subtitle cues aloud onto a new dub track. |
 | `edit_board` | 确认卡 | Confirmation required: edit an EXISTING CREATIVE BOARD with granular canvas ops. |
 | `edit_note` | 确认卡 | Confirmation required: change passages of an existing note in place. |
@@ -145,11 +146,14 @@
 | `list_sequences` | 直接执行 | Read-only: list a project's VIDEO TIMELINES, most recently edited first. |
 | `list_skills` | 直接执行 | Read-only: every skill in this workspace, disabled ones too — name, title, description, source, enabled, editable. |
 | `list_speech_engines` | 直接执行 | Read-only: the speech engines generate_audio / dub_subtitles can speak with, and their voices. |
+| `list_subject_detector_models` | 直接执行 | Read-only: list model files on a detector plugin connection that provides model_library; use the |
+| `list_subject_detectors` | 直接执行 | Read-only: list available subject detectors (built-in local plus installed subject_detect plugin |
 | `list_workflow_node_types` | 直接执行 | Read-only: list allowed workflow node types, or inspect one type in full. |
 | `list_workflow_templates` | 直接执行 | Read-only: the official workflow templates — id (pass to create_workflow template_id), name, what it does, |
 | `list_workflows` | 直接执行 | Read-only: list VISUAL WORKFLOWS in a workspace. |
 | `list_workspaces` | 直接执行 | Read-only: list the workspaces this user has, newest first. |
 | `listen_to_audio` | 直接执行 | Read-only: LISTEN to 1–4 audio or video assets (a video's soundtrack) — free, local, a few seconds. |
+| `locate_subjects` | 直接执行 | Read-only and FREE local subject localization for an image/video asset (no AI cost, no card). |
 | `media_script` | 确认卡 | Confirmation required: run a Python media script in an isolated sandbox (no network, no host files). |
 | `notify_agent_session` | 直接执行 | Runs directly: send a message to ANOTHER agent session (@-mention style). |
 | `notify_workspace` | 直接执行 | Runs directly: push an in-app notification to the workspace members. |

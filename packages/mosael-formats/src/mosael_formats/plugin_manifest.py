@@ -63,6 +63,9 @@ TOOLS = "tools"
 #: `document_parse`:**把一份文档解析成 Markdown**(ADR 0031)。认领它的工具由宿主在解析任务里调(收一份文件、
 #: 边跑边报进度、交回 Markdown 和图片),智能体读文档走宿主的 read_document,不直接调它 —— 和生成同一个理由。
 DOCUMENT_PARSE = "document_parse"
+#: `subject_detect`:在一份图片 / 视频素材里定位主体(框、中心、置信度)。认领的工具收一份素材、交回归一化半画幅坐标;
+#: 宿主走 `locate_subjects` 调它,模型文件由模型库或插件自己的工具管理。
+SUBJECT_DETECT = "subject_detect"
 #: `audio_denoise` / `audio_separation`:给一段音频降噪 / 拆成人声和背景音(ADR 0032 第二步)。认领的工具收一份音频文件、
 #: 交回处理好的文件,宿主负责抽音轨、放回视频、登记成新素材 —— 工作流节点、画板、智能体都能点名这一家,但经宿主调。
 AUDIO_DENOISE = "audio_denoise"
@@ -93,7 +96,7 @@ REFERENCE_LIBRARY = "reference_library"
 CATALOG_CAPABILITIES = frozenset({GENERATION, TOOLS, MODEL_LIBRARY, WORKFLOW_LIBRARY, REFERENCE_LIBRARY})
 #: **调用类能力**:认领它们的工具是一个普通工具,智能体、工作流、画板照样点得到;能力只是加在它上面的一份契约
 #: (`CALL_CONTRACTS`),宿主自己的入口(文档「重新解析」、降噪按钮……)调的也是它。
-CALL_CAPABILITIES = frozenset({DOCUMENT_PARSE, AUDIO_DENOISE, AUDIO_SEPARATION, TRANSCRIPTION, TRANSLATION, SPEECH})
+CALL_CAPABILITIES = frozenset({DOCUMENT_PARSE, SUBJECT_DETECT, AUDIO_DENOISE, AUDIO_SEPARATION, TRANSCRIPTION, TRANSLATION, SPEECH})
 #: 由某一个工具认领的能力(两类合起来):只能是进程插件、恰好一个工具认领。
 CLAIMED_CAPABILITIES = CATALOG_CAPABILITIES | CALL_CAPABILITIES
 
@@ -121,6 +124,7 @@ AUDIO_PREPARES = frozenset({"original", "speech"})
 #: 有 `x-audio` 的要写成这一种。其余入参随插件,出参见 docs/PLUGIN_MANIFEST.md 的「能力」一节。
 CALL_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
     DOCUMENT_PARSE: {"file": {"asset": ("document",)}},
+    SUBJECT_DETECT: {"file": {"asset": ("image", "video")}},
     AUDIO_DENOISE: {"file": {"asset": ("audio", "video"), "audio": "original"}},
     AUDIO_SEPARATION: {"file": {"asset": ("audio", "video"), "audio": "original"}},
     TRANSCRIPTION: {"file": {"asset": ("audio", "video"), "audio": "speech"}},
@@ -927,6 +931,7 @@ __all__ = [
     "AUDIO_DENOISE",
     "AUDIO_SEPARATION",
     "DOCUMENT_PARSE",
+    "SUBJECT_DETECT",
     "GENERATION",
     "ASSET_FORMAT",
     "AUDIO_PREPARES",

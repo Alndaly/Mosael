@@ -14,9 +14,15 @@ metadata:
 1. `inspect_sequence` 拿到 clip / track id 和时长。
 2. 动手前用 `preview_frames(sequence_id=..., grid=true, times=[...])` 看现状:
    `grid=true` 会在画面上画归一化坐标网格,x / y 用半画幅单位:左/上边缘是 -1,中心是 0,右/下边缘是 1。
-3. 用 `edit_timeline` 一次提交一组连贯操作。
-4. 改完再 `preview_frames` 看同一批时间点;确认没有裁掉主体、字幕没有压住脸或超出安全区。
-5. 想要整段运动效果时先 `render_proxy`(480p 快速预览),最终成片再 `render_sequence`。
+3. 需要聚焦主体时先调 `locate_subjects(asset_id=...)`:本地零成本,默认先内置 YuNet 人脸,再视频运动区域、静态显著区域;
+   可按素材自己选 `method=face|motion|saliency`。返回的 `focus.x / focus.y` 直接传给 `apply_motion_preset` 的 `focus_x/focus_y`;
+   置信度低或不适用时再用网格人工读坐标。
+   需要 SAM 类检测器时先用 `list_subject_detectors` 看是否已有插件检测器;有模型库的插件先用
+   `list_subject_detector_models`,需要下载时用 `download_subject_detector_model` 开确认卡,下载完再
+   `locate_subjects(provider=<插件 id>)`;复杂自定义分割可以自行判断用 `media_script`。
+4. 用 `edit_timeline` 一次提交一组连贯操作。
+5. 改完再 `preview_frames` 看同一批时间点;确认没有裁掉主体、字幕没有压住脸或超出安全区。
+6. 想要整段运动效果时先 `render_proxy`(480p 快速预览),最终成片再 `render_sequence`。
    渲染完成后先 `review_export(asset_id=...)` 做本地技术 + 视觉质检(解码/黑场/响度 + 网格联系表),
    必要时再用 `analyze_asset` 做语义检查。
 
