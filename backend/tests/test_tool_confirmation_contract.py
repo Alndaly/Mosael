@@ -11,6 +11,9 @@ get_confirmation 轮询」那套(那是**直连 MCP** 才成立的协议),模型
 
 from __future__ import annotations
 
+# 这条测试是一道**棘轮**:确认协议只保留一处、不能重新复制到每个工具描述。
+RATCHET = True
+
 from app import agent_tools
 from app.domain.agent.tools.manifest import agent_tool_specs
 from tests.util import fresh_client

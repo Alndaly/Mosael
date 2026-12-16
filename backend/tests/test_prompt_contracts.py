@@ -6,6 +6,9 @@
 
 from __future__ import annotations
 
+# 这条测试是一道**棘轮**:提示长度与硬编码约束防回归。
+RATCHET = True
+
 from app.domain.agent.prompt import SYSTEM_PROMPT_TEMPLATE
 from app.domain.agent.skills import runtime as skills_runtime
 from app.domain.analysis.service import ANALYSIS_SYSTEM
@@ -33,6 +36,10 @@ def test_发布文案带平台约束与事实边界() -> None:
     assert "不编造" in COPY_SYSTEM
     assert "平台" in COPY_SYSTEM and "标题上限" in COPY_SYSTEM
     assert "标签 3–8 个" in COPY_SYSTEM
+
+
+def test_系统提示长度不超过预算() -> None:
+    assert len(SYSTEM_PROMPT_TEMPLATE) <= 1200, f"系统提示 {len(SYSTEM_PROMPT_TEMPLATE)} 字符,超过 1,200 上限"
 
 
 def test_主提示与按需浏览器工具面和视频分析口径一致() -> None:

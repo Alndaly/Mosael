@@ -12,7 +12,7 @@ version: 3.0.2
 
 ## Chat: the agent operates your project
 
-The agent uses Mosael's MCP tools to **see your project and propose changes**: searching media, arranging the timeline, kicking off generation, even publishing.
+The agent uses Mosael's built-in tools to **see your project and propose changes**: searching media, arranging the timeline, kicking off generation, even publishing.
 
 ![AI Studio chat, before any conversation: the composer at the bottom](/media/screens/en/ai-chat.png)
 
@@ -45,7 +45,7 @@ The agent uses Mosael's MCP tools to **see your project and propose changes**: s
 Its tools reach across media, documents, assets, notes, boards, 3D scenes, editing, workflows and publishing: creating projects and
 timelines, duplicating clips, replacing media, adding a track at a given row, listing boards, checking which voice engines exist
 (`list_speech_engines`), importing media from a link, reading documents, creating assets… When it names something wrong it gets a
-real error back (a mistyped voice engine lists the ones that exist) instead of making something up. It edits notes passage by passage
+real error back (a mistyped voice engine lists the ones that exist) instead of making something up. Each turn keeps only the common core tools in context; browser, plugin and other long-tail capabilities are found on demand through the capability catalog instead of sending every full manual. It edits notes passage by passage
 (`edit_note`) instead of only rewriting the whole note or appending at the end. Its browser tools reach elements inside same-origin
 frames (iframes), save a screenshot of the current page to the media library (`browser_screenshot`), and list, switch and close the
 pages open in a session (`browser_page`).
