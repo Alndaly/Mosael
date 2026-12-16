@@ -1,5 +1,17 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v3.0.2": {
+    zh: [
+      "**智能体的视频制作闭环更完整。** 新增媒体探针、抽帧联系表、快速预览导出与受控媒体脚本沙箱；关键帧支持缓动，文字支持逐词显示与分组动画，字体排版补齐行高、最大宽度、自动换行与自动缩字号。",
+      "**主体定位与检测器扩展。** 新增人脸、运动与显著区域主体定位，检测器可由插件提供，并能查询、受控下载模型。",
+      "**导出自动质检与模型参数。** 渲染成片后自动做语义视觉质检；147ai 图像模型可配置尺寸、质量、背景、输出格式与审核强度。",
+    ],
+    en: [
+      "**A fuller video-production loop for the agent.** Media probing, frame contact sheets, quick preview renders and a sandboxed media script runner are now built in; keyframes support easing, text supports word-by-word reveal and group animation, and typography adds line height, max width, auto wrap and auto-fit font size.",
+      "**Subject location and pluggable detectors.** Find faces, motion and saliency regions as subjects; detectors can come from plugins, with model discovery and controlled downloads.",
+      "**Automatic export review and model parameters.** Rendered videos get an automatic semantic visual review; 147ai image models expose size, quality, background, output format and moderation strength.",
+    ],
+  },
   "v3.0.1": {
     zh: [
       "**资产设定页签只留一条分割线。** 「设定」页签下首个设定组不再重复画页签栏已有的边框；角色等多组设定仍保留组间分隔。",
