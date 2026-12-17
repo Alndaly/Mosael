@@ -16,6 +16,9 @@ import type { CanvasFrame } from "./canvasSizing";
 export class OriginalVideoSource {
   private readonly element: HTMLVideoElement;
   private failed = false;
+  private metadataReady = false;
+  private pendingTarget: number | null = null;
+  private lastSeekTarget: number | null = null;
 
   constructor(url: string, onFrame: () => void) {
     const video = document.createElement("video");
@@ -27,6 +30,10 @@ export class OriginalVideoSource {
     // No crossOrigin: Electron's file:// origin is rejected by strict CORS on
     // some shells, and preview readback is not required. A tainted canvas is
     // still valid for display; exports render on the backend.
+    video.addEventListener("loadedmetadata", () => {
+      this.metadataReady = true;
+      if (this.pendingTarget !== null) this.seek(this.pendingTarget);
+    });
     video.addEventListener("loadeddata", onFrame);
     video.addEventListener("seeked", onFrame);
     video.addEventListener("error", () => {
@@ -37,6 +44,19 @@ export class OriginalVideoSource {
     this.element = video;
   }
 
+  /**
+   * 只在目标真的变了时改 `currentTime`。以前每次 `frameAt` 在素材还没 ready 时都写一遍
+   * `currentTime = 0`:对 `preload="metadata"` 的视频,这会让浏览器每帧重新起一次同位置 seek,
+   * 首帧反而迟迟出不来,监视器先黑一大段(打开剪辑页每次都能看到)。
+   */
+  private seek(target: number): void {
+    const video = this.element;
+    if (this.failed || video.seeking) return;
+    if (this.lastSeekTarget !== null && Math.abs(this.lastSeekTarget - target) < 1 / 120) return;
+    this.lastSeekTarget = target;
+    video.currentTime = target;
+  }
+
   /** A decoded frame at `at`, or null while the seek is still in flight. */
   frameAt(at: number): { source: CanvasImageSource; w: number; h: number } | null {
     if (this.failed) return null;
@@ -44,10 +64,10 @@ export class OriginalVideoSource {
     const target = Math.max(0, at);
     const frame = originalFrame(video, target);
     if (frame) return { source: video, w: frame.width, h: frame.height };
-    // A seek is asynchronous and can land on a nearby frame. Keep showing the
-    // proxy until the element reports a time at the requested instant; one
-    // video frame of tolerance prevents an endless re-seek loop at 29.97fps.
-    if (!video.seeking) video.currentTime = target;
+    // Metadata 之后才允许改 currentTime:在此之前写进去只会被浏览器忽略或触发无意义的 seek。
+    // 同一个目标只 seek 一次;一帧以内的落点容差留给 originalFrame,避免 29.97fps 下来回抖。
+    this.pendingTarget = target;
+    if (this.metadataReady) this.seek(target);
     return null;
   }
 

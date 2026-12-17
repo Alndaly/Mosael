@@ -43,6 +43,7 @@ export function CanvasCompositor({
   className,
   style,
   onSourceFailed,
+  onFramePainted,
 }: {
   layers: CompositorLayer[];
   /** Clips the playhead is about to reach (video only). Their decoders are kept alive and their
@@ -58,6 +59,8 @@ export function CanvasCompositor({
   /** A proxy that cannot be decoded here. The caller should drop back to element playback —
       otherwise the layer simply never paints and the viewer sees an unexplained black frame. */
   onSourceFailed?: (assetId: string) => void;
+  /** 第一帧真的画到画布上后通知一次(按底图素材去重),让 UI 可以收掉首帧占位图。 */
+  onFramePainted?: (pictureKey: string) => void;
 }) {
   const playing = useEditorStore((state) => state.playing);
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
@@ -71,6 +74,9 @@ export function CanvasCompositor({
   if (!poolRef.current) poolRef.current = new VideoSourcePool(IDLE_SOURCE_BYTE_BUDGET);
   const onSourceFailedRef = React.useRef(onSourceFailed);
   onSourceFailedRef.current = onSourceFailed;
+  const onFramePaintedRef = React.useRef(onFramePainted);
+  onFramePaintedRef.current = onFramePainted;
+  const paintedKeyRef = React.useRef("");
   const reportedFailures = React.useRef<Set<string>>(new Set());
   // Set whenever anything that affects the picture changes; the draw loop clears it once the
   // frame it produced has settled.
@@ -316,6 +322,13 @@ export function CanvasCompositor({
         });
       }
       paintScene(ctx, paintLayers, { width, height, fillMode: fillModeRef.current });
+      const pictureKey = currentLayers.find((layer) => layer.isBase)?.asset.id ?? currentLayers[0]?.asset.id ?? "";
+      if (pictureKey && paintLayers.length > 0 && paintedKeyRef.current !== pictureKey) {
+        paintedKeyRef.current = pictureKey;
+        onFramePaintedRef.current?.(pictureKey);
+      } else if (!pictureKey && paintedKeyRef.current) {
+        paintedKeyRef.current = "";
+      }
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);

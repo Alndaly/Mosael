@@ -226,6 +226,10 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
       //: three r186 把 PCFSoftShadowMap 删了(写它只换来每次渲染一句警告,实际按 PCFShadowMap 画)。PCF 认
       //: shadow.radius,「影子软硬」那个旋钮靠的就是它(见下面的 applyLighting)。
       renderer.shadowMap.type = THREE.PCFShadowMap;
+      // 编辑视口大多数帧只是相机在动(旋转/缩放/聚焦),灯和几何都没变。Three 默认每帧重烘所有
+      // 阴影贴图(2048² + 最多 5 盏灯),缩放时一卡一卡就是它;只在场景/时间/拖动真的变了时重画。
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = true;
       element.append(renderer.domElement);
       const scene = new THREE.Scene(),
         root = new THREE.Group();
@@ -278,6 +282,7 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
         box.near = 0.1;
         box.far = radius * 6;
         box.updateProjectionMatrix();
+        renderer.shadowMap.needsUpdate = true;
       };
       /** 把主光调到当前场景数据说的样子。 */
       const applyLighting = (lighting: SceneLighting) => {
@@ -674,6 +679,14 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
         if (observerOrbit.enabled && observerOrbit.update()) needsRender = true;
         //: 操纵器拖动期间每帧都在改画面,而写回 content 要等松手(或 change 事件)。
         if (transform.dragging || jointTransform.dragging) needsRender = true;
+        // 影子只跟物体/灯光/时间走:相机旋转、缩放、聚焦时不动阴影贴图,这是缩放卡顿的主因。
+        const shadowsChanged =
+          p.time !== lastTime ||
+          p.content !== lastContent ||
+          p.posing !== lastPosing ||
+          p.shot.id !== lastShotId ||
+          transform.dragging ||
+          jointTransform.dragging;
         const changed =
           needsRender ||
           p.time !== lastTime ||
@@ -689,6 +702,7 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
           p.shot.duration !== lastShotDuration ||
           p.shot.easing !== lastShotEasing;
         if (!changed) return;
+        if (shadowsChanged) renderer.shadowMap.needsUpdate = true;
         needsRender = false;
         lastTime = p.time;
         lastContent = p.content;
