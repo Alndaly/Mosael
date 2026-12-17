@@ -220,6 +220,7 @@ base 归属由 [`contracts/scene-cases.json`](../contracts/scene-cases.json) 双
 2026-12-14 随 v3.0.0 推进到 v2.16.1(v2.16.1 与 v2.16.0 schema 相同，只改了迁移计划的注释,`schema_baseline.json` 不变);
 2026-12-15 随 v3.0.1 推进到 v2.16.2(v2.16.2 与 v2.16.1 schema 相同,`schema_baseline.json` 不变);
 2026-12-16 随 v3.0.2 推进到 v2.16.3(v2.16.3 与 v2.16.2 schema 相同,`schema_baseline.json` 不变);
+2026-12-17 随 v3.1.1 推进到 v2.17.1(v2.17.1 与 v2.17.0 schema 相同,`schema_baseline.json` 不变);
 2026-12-17 随 v3.1.0 推进到 v2.17.0(v2.17.0 与 v2.16.3 schema 相同,`schema_baseline.json` 不变);
 2026-12-10 随 v2.17.3 推进到 v2.15.0(两版 schema 相同,`schema_baseline.json` 不变);
 2026-12-09 随 v2.17.1 推进到 v2.13.0,`schema_baseline.json` 按真实 v2.13.0 重建为 108 张表(补远程访问与网络素材凭据)。

@@ -1,5 +1,17 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v3.1.1": {
+    zh: [
+      "**智能体回复表格不再截断。** Markdown 表格按全高显示并跟随外层滚动；聊天内嵌 widget 高度上限提升到 800px，长图文卡片无需立刻展开全屏。",
+      "**界面层级与对比度修正。** 笔记文档三栏 header 统一为 48px；引用条、标签/徽标与提示块在浅色、深色和选中背景上更易区分；输入框文本预览弹层的引用块改用左边条分组。",
+      "**定时质量检查恢复。** 修复乱序测试里的两处竞态，以及平台冒烟在 Electron 下的入口识别与空参数问题。",
+    ],
+    en: [
+      "**Agent replies no longer clip tables.** Markdown tables render at full height and scroll with the surrounding message; embedded chat widgets now allow up to 800px, so long visual cards do not need the full-screen view immediately.",
+      "**Clearer interface hierarchy and contrast.** Note document column headers are aligned at 48px; quote bars, badges and notice blocks stand out on light, dark and selected surfaces; the composer text preview uses a left rule instead of a nested fill box.",
+      "**Scheduled quality checks restored.** Fixed two race conditions in the shuffled tests and the platform smoke entry/empty-argument handling under Electron.",
+    ],
+  },
   "v3.1.0": {
     zh: [
       "**智能体提示更聚焦、工具更轻。** 系统提示压缩为策略核心，每轮只常驻常用核心工具；浏览器、插件与长尾能力由能力目录按中文/英文需求查找，完整工具手册不再每轮重发。",
