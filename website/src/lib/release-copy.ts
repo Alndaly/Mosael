@@ -4,10 +4,12 @@ export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
     zh: [
       "**剪辑页加载镜头不再闪错帧。** 新镜头底图解出前保留上一帧，首帧只在元数据到达时 seek 一次，开场不再等待或闪出别的帧。",
       "**3D 场景缩放更顺。** 轨道相机缩放、平移和旋转都会触发按需重绘；纯相机操作不再每帧重烘阴影贴图。",
+      "**启动加载页品牌图标去掉外层白边。** 外围白底改为透明圆角，保留内部底色，加载时不再出现方形白框。",
     ],
     en: [
       "**Editor shots no longer flash a different frame.** The previous frame stays visible until the next shot's base image is ready, and the paused original seeks once after metadata instead of resetting playback every frame.",
       "**Smoother 3D scene zoom.** Orbit, pan and zoom now trigger on-demand redraws through OrbitControls changes, and camera-only movement no longer rebuilds the shadow map every frame.",
+      "**The startup loading mark no longer has an outer white frame.** Its outside margin is transparent with rounded corners while the tile interior stays intact, so loading no longer shows a square white border.",
     ],
   },
   "v3.1.1": {
