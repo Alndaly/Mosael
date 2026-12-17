@@ -111,6 +111,19 @@ it("handles WebKit scale increments once and suppresses duplicate wheel pinches"
   gesture("gestureend");
   expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(distance / 1.5);
 });
+it("pinch zoom updates the camera synchronously and emits change for on-demand rendering", () => {
+  const { camera, orbit, wheel } = setup();
+  let changes = 0;
+  orbit.addEventListener("change", () => {
+    changes += 1;
+  });
+  const distance = camera.position.distanceTo(orbit.target);
+  wheel({ deltaY: -20, ctrlKey: true });
+  expect(camera.position.distanceTo(orbit.target)).toBeLessThan(distance);
+  expect(changes).toBeGreaterThan(0);
+  //: OrbitControls 已经自己在 dollyIn/out 里 update 过;渲染循环再 update 只会得到 false。
+  expect(orbit.update()).toBe(false);
+});
 it("preserves mouse wheel zoom and removes its own listeners on teardown", () => {
   const { camera, orbit, state, wheel, remove } = setup();
   state.mode = "mouse";

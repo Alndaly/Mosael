@@ -1129,9 +1129,15 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
             : undefined,
         }),
       );
-      const scheduleSave = () => saver.schedule();
-      orbit.addEventListener("change", scheduleSave);
-      observerOrbit.addEventListener("change", scheduleSave);
+      /** OrbitControls 自己的 dollyIn/out、wheel、pan、rotate 都会**当场**调 `update()` 把位置改完,
+          于是下一帧我们再调 `update()` 只会返回 false ——只看返回值会让缩放/平移永远不点亮重绘帧,
+          滚轮像卡住一样一格一格跳。`change` 既覆盖这些同步更新,也覆盖阻尼滑行。 */
+      const onOrbitChange = () => {
+        needsRender = true;
+        saver.schedule();
+      };
+      orbit.addEventListener("change", onOrbitChange);
+      observerOrbit.addEventListener("change", onOrbitChange);
       addEventListener("pagehide", saver.flush);
       runtime.current = { sync, selected: select, handle };
       sync();
@@ -1139,8 +1145,8 @@ export const SceneViewport = React.forwardRef<ViewportHandle, Props>(
       return () => {
         saver.flush();
         removeEventListener("pagehide", saver.flush);
-        orbit.removeEventListener("change", scheduleSave);
-        observerOrbit.removeEventListener("change", scheduleSave);
+        orbit.removeEventListener("change", onOrbitChange);
+        observerOrbit.removeEventListener("change", onOrbitChange);
         alive = false;
         abort.abort();
         cancelAnimationFrame(frameId);

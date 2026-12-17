@@ -13,22 +13,14 @@ type SeenLayer = { clip: { id: string }; isBase?: boolean; transformOverride?: u
 const seen = vi.hoisted(() => ({
   layers: [] as SeenLayer[],
   overlay: null as null | { onChange: (tf: unknown) => void; onCommit: (tf: unknown) => void },
-  framePainted: null as null | ((pictureKey: string) => void),
 }));
 
 import { WithQueryClient } from "@/test/queryClient";
 
 vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key }));
 vi.mock("@/features/editor/playback/CanvasCompositor", () => ({
-  CanvasCompositor: ({
-    layers,
-    onFramePainted,
-  }: {
-    layers: SeenLayer[];
-    onFramePainted?: (pictureKey: string) => void;
-  }) => {
+  CanvasCompositor: ({ layers }: { layers: SeenLayer[] }) => {
     seen.layers = layers;
-    seen.framePainted = onFramePainted ?? null;
     return <canvas data-testid="compositor" />;
   },
 }));
@@ -72,22 +64,7 @@ beforeEach(() => {
   });
   seen.layers = [];
   seen.overlay = null;
-  seen.framePainted = null;
   useEditorStore.setState({ playhead: 0, playing: false, selectedClipIds: [] });
-});
-
-describe("首帧占位", () => {
-  it("合成器画出第一帧前铺底素材缩略图,画出后收掉", () => {
-    const videoAssets = [
-      { id: "vid", kind: "video", name: "clip", media_info: { has_thumbnail: true } },
-    ] as unknown as Asset[];
-    renderMonitor([track("V1", 0, [clip("c1", "V1", 0, 10, { asset_id: "vid", asset_kind: "video" })])], 30, {
-      assets: videoAssets,
-    });
-    expect(document.querySelector('img[src*="/api/assets/vid/thumbnail"]')).not.toBeNull();
-    act(() => seen.framePainted?.("vid"));
-    expect(document.querySelector('img[src*="/api/assets/vid/thumbnail"]')).toBeNull();
-  });
 });
 
 /** 监视器交给合成器的图层,写成契约语料的形状:哪段、是不是底图。 */

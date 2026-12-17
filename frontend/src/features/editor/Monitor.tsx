@@ -2,7 +2,6 @@ import React from "react";
 import { Maximize2, Minimize2, Pause, Play, Repeat, SkipBack, SkipForward, StepBack, StepForward, Volume2, VolumeX } from "lucide-react";
 
 import { type Asset, type Clip, type Sequence } from "@/api/client";
-import { assetPreviewUrl, assetThumbnailUrl } from "@/api/domains/assets";
 import { useI18n } from "@/app/preferences";
 import { IconButton } from "@/components/ui/icon-button";
 import { Slider } from "@/components/ui/slider";
@@ -75,7 +74,6 @@ export function Monitor({
   const t = useI18n();
   const selectedClipIds = useEditorStore((state) => state.selectedClipIds);
   const playing = useEditorStore((state) => state.playing);
-  const [paintedPicture, setPaintedPicture] = React.useState("");
   const loop = useEditorStore((state) => state.loop);
   const playbackRate = useEditorStore((state) => state.playbackRate);
   const volume = useEditorStore((state) => state.volume);
@@ -176,16 +174,6 @@ export function Monitor({
     [presentKey, sequence.tracks, assetById],
   );
   const activeClip = sceneLayers.find((layer) => layer.isBase)?.clip ?? null;
-  // 首帧占位:代理 decode 到第一帧之前,先铺底层素材的缩略图,不再让监视器先黑一段。
-  // 真帧画出来后由 CanvasCompositor.onFramePainted 按底图素材去重收掉;播放中不显示占位。
-  const baseAsset = (sceneLayers.find((layer) => layer.isBase) ?? sceneLayers[0])?.asset ?? null;
-  const pictureKey = baseAsset?.id ?? "";
-  const posterSrc = React.useMemo(() => {
-    if (playing || !baseAsset || paintedPicture === pictureKey) return "";
-    if (baseAsset.kind === "image") return assetPreviewUrl(baseAsset.id);
-    const hasThumbnail = Boolean((baseAsset.media_info as { has_thumbnail?: boolean } | undefined)?.has_thumbnail);
-    return hasThumbnail ? assetThumbnailUrl(baseAsset.id) : "";
-  }, [playing, baseAsset, paintedPicture, pictureKey]);
   //: 播放头下有脱机片段(素材被删了)。合成器拿不到源,画出来的是一片黑 —— 而"一片黑"
   //: 和"这里本来就没内容"长得一模一样。达芬奇在这里画一块写着 MEDIA OFFLINE 的红屏,
   //: 就是为了让它不可能被当成正常画面。
@@ -533,30 +521,16 @@ export function Monitor({
       <WebAudioMixer sources={audioSources} totalDuration={totalDuration} />
       <div className="grid min-h-0 place-items-center p-3 [container-type:size]">
         <div className="relative aspect-video max-h-full max-w-full overflow-hidden rounded-sm bg-black [container-type:inline-size] w-[min(100cqw,calc(100cqh*var(--frame-ar,1.7778)))] [:fullscreen_&]:rounded-none" ref={stageRef} onClick={onFrameClick} style={frameStyle}>
-          {posterSrc && (
-            <img
-              src={posterSrc}
-              alt=""
-              aria-hidden="true"
-              draggable={false}
-              className="pointer-events-none absolute inset-0 z-0 h-full w-full"
-              style={fitStyle}
-              onError={(event) => {
-                event.currentTarget.style.display = "none";
-              }}
-            />
-          )}
           {/* fillMode=blur 的模糊背景由 paintScene 直接画在同一张 canvas 上(见 scenePaint),
               这里不再另铺一层 DOM 视频——那是元素路的做法,两者会叠出双重背景。 */}
           <CanvasCompositor
             onSourceFailed={markUndecodable}
-            onFramePainted={setPaintedPicture}
             layers={compositorLayers}
             prewarmLayers={prewarmLayers}
             width={sequence.width}
             height={sequence.height}
             fillMode={fillMode}
-            className="absolute inset-0 z-[1] h-full w-full object-contain"
+            className="absolute inset-0 z-[1] h-full w-full bg-black object-contain"
             style={fitStyle}
           />
           {/* 画不出来时它必须在**最上层**:变换手柄是 z-[4]、文字片段的拖动层是 z-[3] 且排在更后面,
