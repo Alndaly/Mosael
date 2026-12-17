@@ -180,7 +180,7 @@ function ParsedBody({ assetId, extraction, failed }: { assetId: string; extracti
                 {section.title && <Truncate className="text-foreground">{section.title}</Truncate>}
               </h3>
               <div className="min-w-0 text-ui-sm [overflow-wrap:anywhere]">
-                <AgentMarkdown fullTables>{withFileUrls(section.markdown ?? "", assetId, extraction.id)}</AgentMarkdown>
+                <AgentMarkdown>{withFileUrls(section.markdown ?? "", assetId, extraction.id)}</AgentMarkdown>
               </div>
             </section>
           ))}

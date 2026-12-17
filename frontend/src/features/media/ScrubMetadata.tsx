@@ -515,7 +515,7 @@ function ScrubReportDialog({
             {t("scrubRunning")}
           </p>
         ) : markdown ? (
-          <AgentMarkdown fullTables>{markdown}</AgentMarkdown>
+          <AgentMarkdown>{markdown}</AgentMarkdown>
         ) : (
           //: 没清过是 200 + `status: "none"`(不是 404):这里说人话,不报错、也不留一块空白。
           <p className="m-0 text-ui-xs text-muted-foreground">{t("scrubReportNone")}</p>

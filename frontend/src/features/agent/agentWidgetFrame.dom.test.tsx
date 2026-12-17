@@ -60,6 +60,12 @@ describe("AgentWidgetFrame", () => {
     expect(frames()[0].style.height).toBe("400px");
   });
 
+  it("内容超过上限时停在 800px,不把对话撑出一整屏", async () => {
+    render(<AgentWidgetFrame widget={widget} />);
+    reportHeight(frames()[0], 1200);
+    await waitFor(() => expect(frames()[0].style.height).toBe("800px"));
+  });
+
   it("单次上报缩到六成以下按回环拒收 —— 内容跟着框高走的一圈比一圈矮不是「变矮」", async () => {
     render(<AgentWidgetFrame widget={widget} />);
     reportHeight(frames()[0], 500);

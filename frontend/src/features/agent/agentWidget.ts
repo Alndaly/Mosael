@@ -56,9 +56,9 @@ export const WIDGET_SANDBOX = "allow-scripts";
 
 export const HEIGHT_MESSAGE = "mosael-widget-height";
 
-/** 内嵌时的高度上下限。再高就该点「展开」看全屏,而不是在对话里撑出一整屏。 */
+/** 内嵌时的高度上下限。放宽到 800px,长图文卡片不用一点开就展开;再高仍点「展开」看全屏,不在对话里撑出一整屏。 */
 export const WIDGET_MIN_HEIGHT = 48;
-export const WIDGET_MAX_HEIGHT = 560;
+export const WIDGET_MAX_HEIGHT = 800;
 /** 第一条高度消息到之前先占的高度(一张小地图的样子),免得从 0 跳起来。 */
 export const WIDGET_INITIAL_HEIGHT = 240;
 
