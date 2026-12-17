@@ -1,5 +1,15 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v3.1.2": {
+    zh: [
+      "**剪辑页加载镜头不再闪错帧。** 新镜头底图解出前保留上一帧，首帧只在元数据到达时 seek 一次，开场不再等待或闪出别的帧。",
+      "**3D 场景缩放更顺。** 轨道相机缩放、平移和旋转都会触发按需重绘；纯相机操作不再每帧重烘阴影贴图。",
+    ],
+    en: [
+      "**Editor shots no longer flash a different frame.** The previous frame stays visible until the next shot's base image is ready, and the paused original seeks once after metadata instead of resetting playback every frame.",
+      "**Smoother 3D scene zoom.** Orbit, pan and zoom now trigger on-demand redraws through OrbitControls changes, and camera-only movement no longer rebuilds the shadow map every frame.",
+    ],
+  },
   "v3.1.1": {
     zh: [
       "**智能体回复表格不再截断。** Markdown 表格按全高显示并跟随外层滚动；聊天内嵌 widget 高度上限提升到 800px，长图文卡片无需立刻展开全屏。",
