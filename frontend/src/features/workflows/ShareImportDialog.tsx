@@ -193,7 +193,7 @@ export function ShareImportDialog({
         ) : null}
 
         {detail && !shareCanImport(detail.kind) ? (
-          <p className="m-0 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-ui-sm leading-relaxed text-muted-foreground">
+          <p className="m-0 rounded-lg border border-border bg-badge px-3 py-2 text-ui-sm leading-relaxed text-secondary-foreground">
             {t("shareImportBoardUnsupported")}
           </p>
         ) : null}

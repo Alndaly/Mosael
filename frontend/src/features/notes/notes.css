@@ -12,12 +12,13 @@
 /* 正文栏的宽度是一个量:标题、正文和顶上那两条提示带都对着它排,不然提示读起来像掉在页面外面。 */
 .notes-layout { --note-column:740px; position:relative; display:flex; height:100%; min-height:0; min-width:0; background:transparent; }
 /* 列表宽度由拖边决定(lib/useResizableSidebar,内联 flex-basis);窄屏改成上下排,拖柄收起。 */
-.notes-index { flex:0 0 var(--notes-index-width,260px); min-width:0; display:flex; flex-direction:column; background:var(--workspace-subtle); padding:18px 14px; gap:16px; }
+.notes-index { flex:0 0 var(--notes-index-width,260px); min-width:0; display:flex; flex-direction:column; background:var(--workspace-subtle); }
+.notes-index-body { display:flex; flex:1; min-height:0; flex-direction:column; gap:16px; padding:14px 14px 18px; }
 .notes-resize { z-index:30; }
 /* 遮罩自己接住拖拽:不接的话事件穿到下面的正文,编辑器以为要往里插东西,画出一条放置横线。 */
 .notes-drop { position:absolute; inset:0; z-index:50; display:grid; place-items:center; background:color-mix(in oklab,var(--primary) 10%,var(--background)); }
 .notes-drop span { display:grid; justify-items:center; gap:8px; padding:16px 24px; border:2px dashed var(--primary); border-radius:10px; color:var(--primary); font-size:var(--text-ui-md); font-weight:600; }
-.notes-index header { display:flex; align-items:center; justify-content:space-between; padding:0 6px; }
+.notes-index header { display:flex; flex-shrink:0; height:48px; align-items:center; justify-content:space-between; padding:0 14px; border-bottom:1px solid var(--divider); }
 .notes-index h1 { font-size:17px; font-weight:650; }
 .notes-filter { display:flex; flex-wrap:wrap; gap:4px; }
 .notes-filter button { padding:5px 8px; border-radius:6px; color:var(--muted-foreground); }
@@ -75,7 +76,7 @@
 .note-prose h1,.note-prose h2,.note-prose h3,.note-prose h4,.note-prose h5,.note-prose h6 { font-weight:650; line-height:1.4; margin:1.3em 0 .6em; }
 .note-prose h1 { font-size:26px; }.note-prose h2 { font-size:21px; }.note-prose h3 { font-size:var(--text-ui-lg); }
 .note-prose ul,.note-prose ol { padding-left:1.5em; margin-bottom:1em; }.note-prose ul { list-style:disc; }.note-prose ol { list-style:decimal; }
-.note-prose blockquote { border-left:2px solid color-mix(in srgb,var(--border) 70%,transparent); padding-left:16px; color:var(--muted-foreground); }
+.note-prose blockquote { border-left:2px solid var(--border-strong); padding-left:16px; color:var(--muted-foreground); }
 .note-prose pre { padding:16px; border-radius:8px; background:var(--secondary); overflow:auto; white-space:pre-wrap; }
 .note-prose a { color:var(--primary); text-decoration:underline; text-underline-offset:3px; }
 .note-prose .is-editor-empty:first-child:before { content:attr(data-placeholder); float:left; height:0; color:var(--muted-foreground); pointer-events:none; }
@@ -85,7 +86,7 @@
 .note-source { padding:12px 0; overflow-wrap:anywhere; }.note-source blockquote { color:var(--muted-foreground); margin:8px 0; line-height:1.6; }
 .notes-layout button { transition:color var(--motion-base),background-color var(--motion-base); cursor:pointer; }.notes-layout button:disabled { opacity:.5; cursor:default; }
 @media(max-width:1000px) { .note-properties { width:220px; } }
-@media(max-width:740px) { .notes-layout { flex-direction:column; }.notes-index { flex-basis:auto; max-height:230px; }.note-properties { width:100%; max-height:250px; }.note-body { padding:0 20px 40px; scroll-padding-top:110px; }.note-document-header { padding:8px 12px; }.note-format { gap:6px; margin-bottom:24px; }.note-format-group + .note-format-group { padding-left:6px; }.notes-resize { display:none; } }
+@media(max-width:740px) { .notes-layout { flex-direction:column; }.notes-index { flex-basis:auto; max-height:230px; }.note-properties { width:100%; max-height:250px; }.note-body { padding:0 20px 40px; scroll-padding-top:110px; }.note-document-header { padding:0 12px; }.note-format { gap:6px; margin-bottom:24px; }.note-format-group + .note-format-group { padding-left:6px; }.notes-resize { display:none; } }
 @media(prefers-reduced-motion:reduce) { .notes-layout button,.note-format::before { transition:none; } }
 @media(max-width:740px) {
   .notes-show-list > .notes-index { flex:1; max-height:none; }
@@ -106,8 +107,7 @@
 .note-paper { padding-top:20px; }
 
 .notes-layout { --field-border:color-mix(in srgb,var(--border) 65%,transparent); --field:color-mix(in srgb,var(--foreground) 2%,transparent); }
-.notes-index > header { padding:0 2px; }
-.notes-index > input { height:36px; font-size:var(--text-ui-xs); }
+.notes-index-body > input { height:36px; font-size:var(--text-ui-xs); }
 .notes-layout { --note-column:760px; }
 .note-paper { padding-top:28px; }
 .note-title { margin-bottom:30px; }
@@ -123,7 +123,7 @@
    按钮一律 30×30、图标 16;组内 2px,组与组之间(侧栏开关后面那一道也算)都是 6px + 一条分隔线 + 6px;右侧各项之间 6px。
    窄了格式那一栏按优先级收组进「更多格式」(见 NoteFormatToolbar),不换行、不横向滚;万一估宽差了,也是被裁掉而不是压到右边那组上。
    Markdown 源码里编辑器不挂载,格式那一栏是空的(收起),分隔线跟着不画。 */
-.note-document-header { min-height:56px; padding:10px 16px; display:flex; flex-wrap:nowrap; align-items:center; gap:6px; border-bottom:1px solid var(--divider); color:var(--muted-foreground); font-size:var(--text-ui-xs); }
+.note-document-header { height:48px; flex-shrink:0; padding:0 16px; display:flex; flex-wrap:nowrap; align-items:center; gap:6px; border-bottom:1px solid var(--divider); color:var(--muted-foreground); font-size:var(--text-ui-xs); }
 .note-header-format { flex:1; min-width:0; overflow:clip; overflow-clip-margin:4px; }
 .note-header-format:not(:empty) { padding-left:6px; border-left:1px solid var(--divider); }
 .note-header-format .note-format { position:static; flex-wrap:nowrap; width:max-content; margin:0; padding:0; gap:0; }

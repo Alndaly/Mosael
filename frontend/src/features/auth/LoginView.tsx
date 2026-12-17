@@ -272,7 +272,7 @@ export function LoginView() {
             )}
           </div>
           {mode === "login" && forgotOpen && (
-            <p data-login-forgot="" className="-mt-4 m-0 rounded-md bg-secondary px-3 py-2.5 text-ui-xs leading-[1.6] text-muted-foreground">
+            <p data-login-forgot="" className="-mt-4 m-0 rounded-md bg-badge px-3 py-2.5 text-ui-xs leading-[1.6] text-secondary-foreground">
               {t("loginForgotBody")}{" "}
               <a className="text-primary underline underline-offset-2" href={docsUrl("guides/admin", locale)} target="_blank" rel="noreferrer noopener">
                 {t("loginForgotDocs")}
@@ -332,10 +332,10 @@ function InviteNotice({
     <div
       role="status"
       data-login-invite={usable ? "open" : "unusable"}
-      className="-mt-2 grid gap-1.5 rounded-md border border-border bg-secondary px-3.5 py-3 text-ui-sm leading-[1.6]"
+      className="-mt-2 grid gap-1.5 rounded-md border border-border bg-badge px-3.5 py-3 text-ui-sm leading-[1.6]"
     >
       <span className="font-[550] text-foreground">{body}</span>
-      {next && <span className="text-ui-xs text-muted-foreground">{next}</span>}
+      {next && <span className="text-ui-xs text-secondary-foreground">{next}</span>}
       {!usable && (
         <Button variant="inline" className="justify-self-start" onClick={onDismiss}>
           {t("loginInviteDismiss")}

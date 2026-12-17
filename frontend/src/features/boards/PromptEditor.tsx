@@ -193,7 +193,7 @@ function AssetChipView({ node }: { node: { attrs: Record<string, unknown> } }) {
           }
         : {})}
       className={cn(
-        "inline-flex max-w-[180px] items-center gap-1 rounded-md bg-secondary px-1 py-0.5 align-baseline text-ui-2xs text-foreground",
+        "inline-flex max-w-[180px] items-center gap-1 rounded-md bg-badge px-1 py-0.5 align-baseline text-ui-2xs text-secondary-foreground",
         open && "cursor-pointer",
       )}
     >

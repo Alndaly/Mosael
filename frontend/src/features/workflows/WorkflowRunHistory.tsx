@@ -339,7 +339,7 @@ export function WorkflowRunHistory({
                         as="span"
                         data-run-partial=""
                         text={partialRunTarget(run)}
-                        className="min-w-0 rounded-full border border-border bg-muted px-1.5 py-px text-muted-foreground"
+                        className="min-w-0 rounded-full border border-border bg-badge px-1.5 py-px text-secondary-foreground"
                       >
                         {t("wfHistoryPartialRun").replace("{node}", partialRunTarget(run)!)}
                       </Truncate>

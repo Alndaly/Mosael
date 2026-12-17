@@ -454,7 +454,7 @@ function HookApproval({ draft }: { draft: Draft }) {
         <PermissionBadge permission="external" />
         <span className="text-ui-sm text-muted-foreground">{hookCondition(t, body)}</span>
       </div>
-      <div className="grid gap-1 border-l-2 border-border pl-3">
+      <div className="grid gap-1 border-l-2 border-border-strong pl-3">
         <code className="whitespace-pre-wrap break-all font-mono text-ui-sm">{body.command}</code>
         <span className="break-all text-ui-xs text-muted-foreground">{t("agentHooksRunsIn").replace("{cwd}", body.cwd ?? "")}</span>
       </div>

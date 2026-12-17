@@ -572,7 +572,7 @@ function RailUserMenu({ compact }: { compact: boolean }) {
       <Hint label={compact ? displayName : undefined} side="right">
         <PopoverTrigger asChild>
           <button type="button" className={cn("flex h-11 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left hover:bg-secondary", compact && "justify-center px-0")} aria-label={displayName}>
-            <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-sm font-semibold">
+            <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-badge text-sm font-semibold text-secondary-foreground">
               {avatarSrc ? <img src={avatarSrc} className="h-full w-full object-cover" alt="" onError={onAvatarError} /> : initial}
             </span>
             {!compact && <><Truncate className="flex-1 text-ui-sm font-medium">{displayName}</Truncate><ChevronsUpDown size={14} className="shrink-0 text-muted-foreground" /></>}

@@ -936,7 +936,7 @@ function RunRow({ run, job }: { run: ScheduledTaskRun; job: JobSummary | null })
       {durationText && <span className="timecode shrink-0 text-ui-xs text-muted-foreground">{durationText}</span>}
       <em
         className={cn(
-          "shrink-0 rounded-full bg-secondary px-2 text-ui-2xs not-italic leading-[18px] text-muted-foreground",
+          "shrink-0 rounded-full bg-badge px-2 text-ui-2xs not-italic leading-[18px] text-secondary-foreground",
           running && "bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-primary",
           !running && run.status === "succeeded" && "bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-success",
           !running && run.status === "failed" && "bg-[color-mix(in_srgb,var(--destructive)_12%,transparent)] text-destructive",

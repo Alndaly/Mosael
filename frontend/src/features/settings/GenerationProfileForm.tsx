@@ -67,7 +67,7 @@ function Chips({
        内容多到换行时再往下长 —— 所以是 min-h 不是 h。 */
     <div className="flex min-h-10 flex-wrap items-center gap-1 rounded-md border border-field-border bg-panel px-2 py-1.5">
       {values.map((value) => (
-        <span key={String(value)} className="flex items-center gap-0.5 rounded bg-secondary px-1.5 py-px text-ui-xs text-foreground">
+        <span key={String(value)} className="flex items-center gap-0.5 rounded bg-badge px-1.5 py-px text-ui-xs text-secondary-foreground">
           {String(value)}
           <IconButton
             unstyled

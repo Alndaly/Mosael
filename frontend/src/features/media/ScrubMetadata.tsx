@@ -433,7 +433,7 @@ function GatesList({ gates, gatesOk }: { gates: ScrubGate[]; gatesOk: boolean })
                 {gate.ok ? t("scrubGateOk") : t("scrubGateFailed")}
               </span>
               {HARD_GATES.has(gate.id) && (
-                <span className="ml-1 rounded-sm bg-secondary px-1 text-ui-2xs">{t("scrubGateHard")}</span>
+                <span className="ml-1 rounded-sm bg-badge px-1 text-ui-2xs">{t("scrubGateHard")}</span>
               )}
               {gate.detail ? <span className="block text-muted-foreground">{gate.detail}</span> : null}
             </span>

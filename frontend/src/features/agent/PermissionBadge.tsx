@@ -39,7 +39,7 @@ const TONE_CLASS: Record<PermissionTone, string> = {
     "border-[color-mix(in_srgb,var(--destructive)_35%,var(--border))] bg-[color-mix(in_srgb,var(--destructive)_10%,transparent)] text-destructive",
   caution:
     "border-[color-mix(in_srgb,var(--warning)_45%,var(--border))] bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] text-foreground",
-  neutral: "border-border bg-secondary text-secondary-foreground",
+  neutral: "border-border bg-badge text-secondary-foreground",
 };
 
 export function PermissionBadge({ permission }: { permission: string }) {

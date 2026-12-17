@@ -83,7 +83,7 @@ export function CollaborationSheet({
             {t("boardCollaboration")}
             {/* 条数跟在标题后面,不另起一行:它是标题的一部分,不是一条独立的信息。 */}
             {items.length > 0 && (
-              <span className="rounded-full bg-secondary px-1.5 text-ui-2xs font-semibold tabular-nums text-muted-foreground">
+              <span className="rounded-full bg-badge px-1.5 text-ui-2xs font-semibold tabular-nums text-secondary-foreground">
                 {items.length}
               </span>
             )}

@@ -49,6 +49,7 @@
   --color-action-foreground: var(--action-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+  --color-badge: var(--badge);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
@@ -246,6 +247,9 @@
   --primary-foreground: #ffffff;
   --secondary: #edf1f7;
   --secondary-foreground: #34415a;
+  /* 贴在任意表面上的小标签底:前景色叠 10%,不跟某一档灰绑死。固定在白色卡片、蓝色选中行或
+     不同类型的面板上都能和底色拉开(约 1.2:1),不会像固定 `--secondary` 那样和选中行融成一片。 */
+  --badge: color-mix(in srgb, var(--foreground) 10%, transparent);
   --muted: #f0f3f8;
   --muted-foreground: #626e83;
   /* 选中态。必须和 --secondary(悬停)看得出是两档:此前是 #edf2fa,和悬停的 #edf1f7 差一个色阶,

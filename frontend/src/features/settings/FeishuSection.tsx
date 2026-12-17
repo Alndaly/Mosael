@@ -506,7 +506,7 @@ function StatusBadge({ status }: { status: string }) {
         ? "bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-primary"
         : status === "error"
           ? "bg-[color-mix(in_srgb,var(--destructive)_12%,transparent)] text-destructive"
-          : "bg-secondary text-muted-foreground";
+          : "bg-badge text-secondary-foreground";
   return (
     <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-px text-ui-2xs font-semibold ${tone}`}>
       {/*: 连接中让那一点**呼吸**起来:光换个颜色,人分不清"正在连"和"停在这个状态" ——

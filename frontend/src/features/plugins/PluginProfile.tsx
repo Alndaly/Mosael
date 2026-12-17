@@ -567,7 +567,7 @@ export function PermissionGroups({ permissions }: { permissions: string[] }) {
               {group.items.map((item) => (
                 <li key={item.code} data-permission={item.code} className="min-w-0 max-w-full">
                   <Truncate
-                    className="rounded-md bg-secondary px-2 py-0.5 text-ui-xs leading-5 text-foreground"
+                    className="rounded-md bg-badge px-2 py-0.5 text-ui-xs leading-5 text-secondary-foreground"
                     hint={item.label === item.code ? undefined : item.code}
                   >
                     {item.label}

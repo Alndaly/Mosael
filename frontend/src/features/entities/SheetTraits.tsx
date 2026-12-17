@@ -103,7 +103,7 @@ function KeywordsEditor({ value, disabled, onChange }: { value: string[]; disabl
           {value.map((word) => (
             <li
               key={word}
-              className="inline-flex h-7 max-w-full items-center gap-1 rounded-full border border-border bg-secondary pl-2.5 pr-1.5 text-ui-xs text-foreground"
+              className="inline-flex h-7 max-w-full items-center gap-1 rounded-full border border-border bg-badge pl-2.5 pr-1.5 text-ui-xs text-secondary-foreground"
             >
               <Truncate>{word}</Truncate>
               {!disabled && <IconButton

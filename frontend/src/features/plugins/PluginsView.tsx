@@ -1619,14 +1619,14 @@ export const ToolRow = React.memo(function ToolRow({
           </small>
         ))}
         {tool.read_only && (
-          <small className="whitespace-nowrap rounded-full bg-secondary px-1.5 py-px text-ui-2xs text-muted-foreground">
+          <small className="whitespace-nowrap rounded-full bg-badge px-1.5 py-px text-ui-2xs text-secondary-foreground">
             {t("pluginToolReadOnly")}
           </small>
         )}
         {/* 插件说它不进智能体的工具表(有表单的工作流,给智能体的是表单那一项,ADR 0045 §5):开着也只在工作流、画板里用 */}
         {tool.agent === false && (
           <Hint label={t("pluginToolNotForAgentHint")}>
-            <small data-tool-not-for-agent="" className="whitespace-nowrap rounded-full bg-secondary px-1.5 py-px text-ui-2xs text-muted-foreground">
+            <small data-tool-not-for-agent="" className="whitespace-nowrap rounded-full bg-badge px-1.5 py-px text-ui-2xs text-secondary-foreground">
               {t("pluginToolNotForAgent")}
             </small>
           </Hint>

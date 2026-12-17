@@ -573,7 +573,7 @@ function InstallConfirm({
             {/* 一个工具一枚:此前是一串用 · 连起来的等宽字,长了只能硬折行,分不清哪到哪是一个。 */}
             <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
               {profile.tools.map((tool) => (
-                <li key={tool.name} className="timecode rounded-md bg-secondary px-2 py-0.5 text-ui-2xs text-muted-foreground">
+                <li key={tool.name} className="timecode rounded-md bg-badge px-2 py-0.5 text-ui-2xs text-secondary-foreground">
                   {tool.name}
                 </li>
               ))}

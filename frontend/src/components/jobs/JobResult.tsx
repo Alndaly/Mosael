@@ -164,7 +164,7 @@ export function JobResult({ job }: { job: Job }) {
       ))}
       {semanticQa && <SemanticQaNotice qa={semanticQa} />}
       {credits.length > 0 && (
-        <div className="grid gap-1 rounded-md bg-secondary/40 px-2.5 py-2 text-ui-xs" data-job-credits="">
+        <div className="grid gap-1 rounded-md bg-badge px-2.5 py-2 text-ui-xs" data-job-credits="">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium text-foreground">{t("jobDetailCredits")}</span>
             {/* 单独一份文件:发布时贴进视频简介(ADR 0117 §6)。 */}
@@ -232,14 +232,14 @@ export function JobResult({ job }: { job: Job }) {
         one.type === "text" ? (
           <div
             key={`text-${index}`}
-            className="max-h-56 overflow-auto whitespace-pre-wrap rounded-md bg-secondary/40 px-2.5 py-2 text-ui-xs leading-relaxed text-foreground [overflow-wrap:anywhere]"
+            className="max-h-56 overflow-auto whitespace-pre-wrap rounded-md bg-badge px-2.5 py-2 text-ui-xs leading-relaxed text-foreground [overflow-wrap:anywhere]"
           >
             {one.text}
           </div>
         ) : one.type === "json" ? (
           <pre
             key={`json-${index}`}
-            className="m-0 max-h-56 overflow-auto rounded-md bg-secondary/40 px-2.5 py-2 font-mono text-ui-2xs leading-snug text-foreground"
+            className="m-0 max-h-56 overflow-auto rounded-md bg-badge px-2.5 py-2 font-mono text-ui-2xs leading-snug text-foreground"
           >
             {JSON.stringify(one.value, null, 2)}
           </pre>

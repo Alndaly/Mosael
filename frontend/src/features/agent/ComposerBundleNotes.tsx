@@ -33,7 +33,7 @@ const SKIP_REASON: Record<AgentBundleSkipped["reason"], MessageKey> = {
   too_many: "composerSkipTooMany",
 };
 
-const NOTE = "flex items-start gap-2 rounded-md border border-border bg-secondary px-2.5 py-1.5 text-ui-xs text-foreground";
+const NOTE = "flex items-start gap-2 rounded-md border border-border bg-badge px-2.5 py-1.5 text-ui-xs text-foreground";
 
 export function ComposerBundleNotes({
   workspaceId,

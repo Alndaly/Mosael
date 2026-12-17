@@ -364,7 +364,7 @@ export function generateNodeSection({
       {/* 自定义端点上的模型目录里没有 —— 这时才需要看见执行器那三个字段。
           已配置但对不上目录时自动展开,否则用户会看到一个空选择器却不知道值存在哪。 */}
       {(genCustom || (!genModel && !genMissingEngine && Boolean(config.provider || config.model))) && (
-        <div className="grid min-w-0 gap-2 border-l-2 border-border pl-2">
+        <div className="grid min-w-0 gap-2 border-l-2 border-border-strong pl-2">
           <div className={FIELD_BOX}>
             <span>{t("wffProvider")}</span>
             <Input

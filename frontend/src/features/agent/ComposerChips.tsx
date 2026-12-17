@@ -49,7 +49,7 @@ export function ComposerChips({
             <span
               key={chip.id}
               data-composer-chip=""
-              className="inline-flex max-w-52 items-center rounded-md border border-border bg-secondary pr-1 text-ui-xs text-foreground"
+              className="inline-flex max-w-52 items-center rounded-md border border-border bg-badge pr-1 text-ui-xs text-foreground"
             >
               <button
                 type="button"
@@ -98,8 +98,9 @@ export function ComposerChips({
             <DialogTitle className="truncate">{reading?.title}</DialogTitle>
           </DialogHeader>
           {/* 原样显示,不渲染 markdown:这里要看的是"我到底带上去了什么",而渲染过的版本
-              和真正发出去的那段字不是一一对应的。 */}
-          <pre className="m-0 max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-ui-xs leading-relaxed text-foreground">
+              和真正发出去的那段字不是一一对应的。弹窗自己就是一层表面,里面不再套底色框;
+              同色系底框只会看起来像多出一层内边距,用一条左边条分组。 */}
+          <pre className="m-0 max-h-[60vh] overflow-auto whitespace-pre-wrap break-words border-l-2 border-border-strong pl-3 font-sans text-ui-sm leading-relaxed text-foreground">
             {reading?.body}
           </pre>
         </DialogContent>

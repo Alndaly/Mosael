@@ -197,7 +197,7 @@ const TranscriptRow = React.memo(function TranscriptRow({
             <button
               type="button"
               className={cn(
-                "inline-flex cursor-pointer items-center gap-1 justify-self-start rounded-full border border-dashed border-border-strong bg-secondary px-[9px] py-px text-ui-xs text-muted-foreground hover:border-destructive hover:text-destructive",
+                "inline-flex cursor-pointer items-center gap-1 justify-self-start rounded-full border border-dashed border-border-strong bg-badge px-[9px] py-px text-ui-xs text-secondary-foreground hover:border-destructive hover:text-destructive",
                 selected.has(gapKey) && "border-destructive bg-[color-mix(in_oklab,var(--destructive)_8%,transparent)] text-destructive line-through",
               )}
               onClick={() => actions.toggleToken(gapKey, gap.clipId, gap.srcStart, gap.srcEnd)}

@@ -95,7 +95,7 @@ export function EntityPreviewDialog({
           )}
 
           <div className="flex flex-wrap items-center gap-2 text-ui-xs text-muted-foreground">
-            <span className="rounded-full bg-secondary px-2 py-0.5 text-foreground">{labels.kind(shown?.kind ?? entity.kind)}</span>
+            <span className="rounded-full bg-badge px-2 py-0.5 text-secondary-foreground">{labels.kind(shown?.kind ?? entity.kind)}</span>
             <span>{t("entityRefCount").replace("{n}", String(referenceCount))}</span>
             {detail.data && detail.data.variants.length > 0 && (
               <span>{t("entityVariantCount").replace("{n}", String(detail.data.variants.length))}</span>
@@ -127,7 +127,7 @@ export function EntityPreviewDialog({
               )}
               {detail.data?.tags?.length ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {detail.data.tags.map((tag) => <span key={tag} className="rounded-sm bg-secondary px-1.5 py-0.5 text-ui-2xs text-muted-foreground">{tag}</span>)}
+                  {detail.data.tags.map((tag) => <span key={tag} className="rounded-sm bg-badge px-1.5 py-0.5 text-ui-2xs text-secondary-foreground">{tag}</span>)}
                 </div>
               ) : null}
               {references.length > 0 && (

@@ -218,7 +218,7 @@ function PageList({
           </ul>
 
           {notice && (
-            <p role="status" data-page-list-notice className="m-1.5 rounded-md bg-secondary p-2 text-ui-xs text-foreground">
+            <p role="status" data-page-list-notice className="m-1.5 rounded-md bg-badge p-2 text-ui-xs text-foreground">
               {notice}
             </p>
           )}

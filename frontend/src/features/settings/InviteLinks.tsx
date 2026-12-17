@@ -94,7 +94,7 @@ export function InviteLinkDialog({
       {issued && link ? (
         <div className="grid gap-3">
           <InviteLinkReveal code={issued.code} webUrl={issued.web_url} />
-          <div data-invite-link-signup="" className="grid gap-2 rounded-md bg-secondary px-3 py-2.5 text-ui-xs leading-[1.6] text-muted-foreground">
+          <div data-invite-link-signup="" className="grid gap-2 rounded-md bg-badge px-3 py-2.5 text-ui-xs leading-[1.6] text-secondary-foreground">
             <span>
               {link.allows_signup
                 ? t("inviteLinkSignupYes")

@@ -54,7 +54,7 @@ export function AdminSection({
               {title}
             </h2>
             {count !== undefined && (
-              <span className="rounded-md bg-secondary px-1.5 py-0.5 text-ui-xs tabular-nums text-muted-foreground">{count}</span>
+              <span className="rounded-md bg-badge px-1.5 py-0.5 text-ui-xs tabular-nums text-secondary-foreground">{count}</span>
             )}
           </div>
           {/* 动作按钮用 default(40px),和节下面的搜索框、筛选、列表同高(棘轮:design/adminSectionActions.test.ts)。 */}
@@ -215,7 +215,7 @@ export function AdminRowState({
 }
 
 const TAG_TONE = {
-  neutral: "bg-secondary text-muted-foreground",
+  neutral: "bg-badge text-secondary-foreground",
   warning: "bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-warning",
   /** 正向 / 已选中:和 warning 同形状、同浓度,只是换成 `--success` —— 「选中了」不是「有代价」。 */
   positive: "bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-success",

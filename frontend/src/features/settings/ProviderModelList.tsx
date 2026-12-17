@@ -37,8 +37,8 @@ import { GENERATION_KINDS } from "@/lib/generationCapabilities";
 function CapabilityChips({ ids, auto }: { ids: string[]; auto: boolean }) {
   const t = useI18n();
   const chip = cn(
-    "inline-flex items-center gap-0.5 rounded border px-1 py-px text-ui-2xs text-muted-foreground",
-    auto ? "border-dashed border-border" : "border-transparent bg-secondary",
+    "inline-flex items-center gap-0.5 rounded border px-1 py-px text-ui-2xs text-secondary-foreground",
+    auto ? "border-dashed border-border" : "border-transparent bg-badge",
   );
   if (ids.length === 0) return <span className={cn(chip, "border-dashed border-border bg-transparent")}>{t("modelCapabilitiesNone")}</span>;
   return (

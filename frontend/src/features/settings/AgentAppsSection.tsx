@@ -248,7 +248,7 @@ function AppDialog({
           ))}
         </fieldset>
         {approving && (
-          <fieldset className="m-0 grid gap-2 border-0 border-l-2 border-border py-0 pl-3 pr-0" data-slot="agent-app-tiers">
+          <fieldset className="m-0 grid gap-2 border-0 border-l-2 border-border-strong py-0 pl-3 pr-0" data-slot="agent-app-tiers">
             <legend className="mb-2 text-ui-sm font-medium">{t("agentAppsTiers")}</legend>
             <div className="flex flex-wrap gap-x-3 gap-y-2">
               {TIERS.map((tier) => (

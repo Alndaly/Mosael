@@ -279,7 +279,7 @@ function MemoryRow({
               // 智能体记的那几条才是要人过目的(记岔了的就在它们里面),所以它们着主色;人自己写的走中性色。
               fromAgent
                 ? "bg-[color-mix(in_oklab,var(--primary)_14%,transparent)] text-primary"
-                : "bg-secondary text-secondary-foreground",
+                : "bg-badge text-secondary-foreground",
             )}
           >
             {fromAgent ? <Bot aria-hidden /> : <UserRound aria-hidden />}

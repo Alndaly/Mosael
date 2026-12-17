@@ -103,7 +103,7 @@ function QuestionCard({ row, readOnly, onDone }: { row: Question; readOnly: bool
             <div className="flex flex-wrap items-center gap-1.5">
               <HelpCircle size={13} className="shrink-0 text-muted-foreground" />
               {item.header && (
-                <span className="shrink-0 rounded-sm bg-secondary px-1.5 py-0.5 text-ui-2xs font-semibold text-muted-foreground">
+                <span className="shrink-0 rounded-sm bg-badge px-1.5 py-0.5 text-ui-2xs font-semibold text-secondary-foreground">
                   {item.header}
                 </span>
               )}

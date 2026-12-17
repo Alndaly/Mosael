@@ -123,7 +123,7 @@ function AccountsSection() {
                   <tr key={row.id} data-account={row.username}>
                     <td className={CELL}>
                       <div className="flex min-w-0 items-center gap-3">
-                        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-secondary text-ui-xs font-semibold uppercase text-muted-foreground">
+                        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-badge text-ui-xs font-semibold uppercase text-secondary-foreground">
                           {Array.from(name)[0]}
                         </span>
                         <div className="grid min-w-0 gap-0.5">

@@ -348,7 +348,7 @@ export function SettingsItemState({
 }
 
 const TAG_TONE = {
-  neutral: "bg-secondary text-muted-foreground",
+  neutral: "bg-badge text-secondary-foreground",
   warning: "bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-warning",
 } as const;
 

@@ -373,7 +373,7 @@ function VoicePlaces({ copies }: { copies: RemoteCopy[] }) {
   if (copies.length === 0) return null;
   return (
     <div data-voice-places="" className="flex flex-wrap items-center gap-1 pt-0.5">
-      <span className="rounded-sm bg-secondary px-1.5 py-px text-ui-2xs text-muted-foreground">{t("voicePlaceLocal")}</span>
+      <span className="rounded-sm bg-badge px-1.5 py-px text-ui-2xs text-secondary-foreground">{t("voicePlaceLocal")}</span>
       {copies.map((one) => {
         const suffix = COPY_STATUS[one.status];
         const broken = one.status === "failed" || one.status === "missing";
@@ -383,8 +383,8 @@ function VoicePlaces({ copies }: { copies: RemoteCopy[] }) {
             <span
               data-voice-copy-status={one.status}
               className={cn(
-                "rounded-sm bg-secondary px-1.5 py-px text-ui-2xs",
-                broken ? "text-warning" : "text-muted-foreground",
+                "rounded-sm bg-badge px-1.5 py-px text-ui-2xs",
+                broken ? "text-warning" : "text-secondary-foreground",
               )}
             >
               {t("voicePlaceBailian").replace("{model}", one.target_model)}

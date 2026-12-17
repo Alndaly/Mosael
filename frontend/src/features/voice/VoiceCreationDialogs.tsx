@@ -197,7 +197,7 @@ export function UploadVoiceDialog({
             )}
           </div>
           {file && !referenceRecorder.recording && (
-            <div className="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-secondary px-2 py-1.5">
+            <div className="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-badge px-2 py-1.5">
               <AudioLines size={12} className="shrink-0 text-muted-foreground" />
               <Truncate className="flex-1 text-ui-xs">{file.name}</Truncate>
               <span className="shrink-0 text-ui-2xs tabular-nums text-muted-foreground">{formatBytes(file.size)}</span>

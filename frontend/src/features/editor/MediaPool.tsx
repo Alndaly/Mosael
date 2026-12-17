@@ -415,7 +415,7 @@ function StockPool({ workspaceId, projectId, writeBlocked }: { workspaceId: stri
           </SelectContent>
         </Select>
         {selected && !selected.configured && (
-          <div className="grid gap-1 rounded-md bg-secondary px-2.5 py-2 text-ui-xs leading-relaxed text-muted-foreground">
+          <div className="grid gap-1 rounded-md bg-badge px-2.5 py-2 text-ui-xs leading-relaxed text-secondary-foreground">
             <span>{t("stockProviderNeedsKey").replace("{provider}", selected.label)}</span>
             <Button variant="link" size="text-row" className="w-fit justify-start" onClick={() => gotoSettings("stock-media")}>
               {t("stockGoToSettings")}

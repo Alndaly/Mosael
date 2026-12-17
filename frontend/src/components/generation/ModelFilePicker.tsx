@@ -104,7 +104,7 @@ export function ModelFilePicker({
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-ui-xs text-muted-foreground">
           <span>{current?.triggers_source === "tags" ? t("modelTriggersCommonTags") : t("modelTriggers")}</span>
           {triggers.slice(0, 8).map((word) => (
-            <span key={word} className="rounded-full bg-secondary px-2 py-0.5 text-foreground">
+            <span key={word} className="rounded-full bg-badge px-2 py-0.5 text-secondary-foreground">
               {word}
             </span>
           ))}

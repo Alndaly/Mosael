@@ -189,7 +189,7 @@ const TONE: Record<CatalogTone, string> = {
   success: "bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-success",
   warning: "bg-[color-mix(in_srgb,var(--warning)_16%,transparent)] text-warning",
   primary: "bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-primary",
-  muted: "bg-secondary text-muted-foreground",
+  muted: "bg-badge text-secondary-foreground",
 };
 
 export function CatalogBadge({

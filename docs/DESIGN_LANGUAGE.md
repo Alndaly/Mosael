@@ -43,6 +43,9 @@ token 取值,业务代码只挑档位和变体,不在 className 里改高度、�
 - 字号:界面只用 `text-ui-*` 这几档(11 / 12 / 14 / 16 / 18 / 32px)。
 - 圆角:控件 8px(`rounded-md`);外面套一层的容器 = 里面的圆角 + 内边距(分段控件外壳 12px = 8 + 4);复选框 4px;
   胶囊筛选、标签、开关是全圆。不用投影区分控件,用描边和底色。
+- 贴在任意表面上的小标签、徽标底用 `bg-badge`(前景色叠 10%),文字用 `text-secondary-foreground`;不要用
+  `bg-secondary` —— 它和浅色选中行的 `primary 8%` 几乎同值,标签会消失。引用、计划、分组用的左边条用
+  `border-border-strong`(2px),不要拿发丝线 `border-border` / `--divider` 当分隔条。
 - 输入卡里的正文框(生成会话、语音、播客的提示词)用 `components/ui/composer-textarea` 的 `ComposerTextarea`:
   没有自己的边和底(外面那张卡画),高度交给 `field-sizing: content`,最矮 44px、最高 220px,再多在框里滚 ——
   和对话页编辑器同一组尺寸。**不要在 `onChange` 里量 `scrollHeight` 写内联高度**:程序清空 / 套模板时它不跑,框扩开就缩不回。

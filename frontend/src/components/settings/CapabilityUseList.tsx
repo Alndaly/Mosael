@@ -46,7 +46,7 @@ export function CapabilityUseList({ uses, label }: { uses: CapabilityUse[]; labe
             <li
               key={`${use.kind}:${use.label}`}
               data-capability-use={use.kind}
-              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md bg-secondary px-2 py-0.5 text-ui-xs leading-5 text-foreground"
+              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md bg-badge px-2 py-0.5 text-ui-xs leading-5 text-secondary-foreground"
             >
               <Icon size={12} className="shrink-0 text-muted-foreground" aria-hidden />
               <Truncate>{use.label}</Truncate>

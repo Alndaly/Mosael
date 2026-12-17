@@ -179,7 +179,7 @@ export function AssetUploadStatus({ upload, className }: { upload: AssetUpload; 
     <div
       role="status"
       data-asset-upload="uploading"
-      className={cn("flex min-w-0 items-center gap-2 rounded-md bg-secondary px-2 py-1.5 text-ui-xs text-foreground", className)}
+      className={cn("flex min-w-0 items-center gap-2 rounded-md bg-badge px-2 py-1.5 text-ui-xs text-foreground", className)}
     >
       <Truncate className="flex-1">{t("assetUploading").replace("{name}", state.name)}</Truncate>
       <span

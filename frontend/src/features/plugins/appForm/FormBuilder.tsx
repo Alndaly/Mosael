@@ -145,7 +145,7 @@ function EmptyForm({ data, onRecommend }: { data: WorkflowApp; onRecommend: () =
   const picks = recommendedItems(data);
   return (
     <div data-app-empty="" className="grid justify-items-center gap-3 rounded-xl border border-dashed border-border-strong px-5 py-8 text-center">
-      <span className="grid size-10 place-items-center rounded-full bg-secondary text-muted-foreground">
+      <span className="grid size-10 place-items-center rounded-full bg-badge text-secondary-foreground">
         <ListPlus size={18} aria-hidden />
       </span>
       <div className="grid gap-1">

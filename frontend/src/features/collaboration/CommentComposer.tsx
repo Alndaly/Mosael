@@ -173,7 +173,7 @@ export function CommentComposer({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => menu.choose(member)}
           >
-            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-secondary text-ui-2xs font-semibold">
+            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-badge text-ui-2xs font-semibold text-secondary-foreground">
               {(member.display_name || member.username).slice(0, 1).toUpperCase()}
             </span>
             <span className="min-w-0">

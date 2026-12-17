@@ -214,7 +214,7 @@ export function EntityDetail({
         <div className="grid min-w-0 content-start gap-2">
           <div className="flex min-w-0 items-start justify-between gap-3">
             <span className="flex min-w-0 flex-wrap items-center gap-2 px-2 text-ui-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-secondary px-2 py-0.5">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-badge px-2 py-0.5 text-secondary-foreground">
                 <KindIcon size={12} />
                 {labels.kind(data.kind)}
               </span>

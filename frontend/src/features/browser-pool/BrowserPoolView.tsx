@@ -381,7 +381,7 @@ export function BrowserPoolView({ workspace }: { workspace: Workspace }) {
                           <em
                             role="img"
                             aria-label={mine ? t("poolSharedHint") : t("poolOwnerOnly")}
-                            className="rounded-full bg-secondary px-1.5 text-ui-2xs not-italic text-muted-foreground"
+                            className="rounded-full bg-badge px-1.5 text-ui-2xs not-italic text-secondary-foreground"
                           >
                             <Users2 size={10} className="inline align-[-1px]" />
                           </em>
@@ -390,7 +390,7 @@ export function BrowserPoolView({ workspace }: { workspace: Workspace }) {
                       {bound && (
                         <em
                           className={cn(
-                            "rounded-full bg-secondary px-1.5 text-ui-2xs not-italic text-muted-foreground",
+                            "rounded-full bg-badge px-1.5 text-ui-2xs not-italic text-secondary-foreground",
                             p.binding_status === "bound" && "bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-success",
                             ["login_required", "manual_required", "permission_required"].includes(p.binding_status ?? "") &&
                               "bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] text-warning",

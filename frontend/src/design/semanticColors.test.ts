@@ -52,6 +52,13 @@ function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
+/** 半透明前景色叠在表面上的实际颜色(和浏览器 color-mix 的 sRGB 合成一致)。 */
+function composite(foreground: string, background: string, alpha: number): string {
+  const fg = [1, 3, 5].map((offset) => Number.parseInt(foreground.slice(offset, offset + 2), 16));
+  const bg = [1, 3, 5].map((offset) => Number.parseInt(background.slice(offset, offset + 2), 16));
+  return `#${fg.map((channel, index) => Math.round(channel * alpha + bg[index] * (1 - alpha)).toString(16).padStart(2, "0")).join("")}`;
+}
+
 describe("semantic status colors", () => {
   it("exports warning and keeps success/warning readable on light and dark popovers", () => {
     expect(css).toContain("--color-warning: var(--warning)");
@@ -60,6 +67,30 @@ describe("semantic status colors", () => {
       const surface = token(theme, "popover");
       expect(contrast(token(theme, "success"), surface)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(token(theme, "warning"), surface)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps small badge surfaces distinct from every surface and their text readable", () => {
+    const alpha = Number(css.match(/--badge:\s*color-mix\(in srgb, var\(--foreground\) (\d+)%, transparent\)/)![1]) / 100;
+    for (const theme of [block(":root"), block(".dark")]) {
+      const surfaces = ["background", "card", "popover", "panel-subtle", "secondary", "panel-inset"];
+      for (const surface of surfaces) {
+        const fill = composite(token(theme, "foreground"), token(theme, surface), alpha);
+        expect(contrast(fill, token(theme, surface)), `badge on ${surface}`).toBeGreaterThanOrEqual(1.18);
+        expect(contrast(token(theme, "secondary-foreground"), fill), `badge text on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
+      const selected = composite(token(theme, "primary"), token(theme, "card"), 0.08);
+      const selectedFill = composite(token(theme, "foreground"), selected, alpha);
+      expect(contrast(selectedFill, selected), "badge on selected row").toBeGreaterThanOrEqual(1.18);
+      expect(contrast(token(theme, "secondary-foreground"), selectedFill), "badge text on selected row").toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps strong content rules visible on cards and modals", () => {
+    for (const theme of [block(":root"), block(".dark")]) {
+      for (const surface of ["card", "modal-solid"]) {
+        expect(contrast(token(theme, "border-strong"), token(theme, surface)), `strong rule on ${surface}`).toBeGreaterThanOrEqual(1.4);
+      }
     }
   });
 

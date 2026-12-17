@@ -105,7 +105,7 @@ export function SidebarShortcutsSection() {
                 data-sidebar-shortcut-row=""
                 className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-panel-subtle px-3 py-2"
               >
-                <span className="grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-muted-foreground">
+                <span className="grid size-8 shrink-0 place-items-center rounded-md bg-badge text-secondary-foreground">
                   <Icon size={15} />
                 </span>
                 <Truncate className="min-w-0 flex-1 text-ui-sm text-foreground">{label}</Truncate>

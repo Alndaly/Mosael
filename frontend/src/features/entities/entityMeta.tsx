@@ -144,7 +144,7 @@ export function EntityReceiptNote({ receipt }: { receipt: EntityAttachReceipt[] 
   const lines = receiptLines(receipt, t);
   if (lines.length === 0) return null;
   return (
-    <div role="note" data-entity-receipt="" className="grid gap-0.5 rounded-md bg-secondary px-2.5 py-1.5 text-ui-xs text-muted-foreground">
+    <div role="note" data-entity-receipt="" className="grid gap-0.5 rounded-md bg-badge px-2.5 py-1.5 text-ui-xs text-secondary-foreground">
       {lines.map((line) => (
         <span key={line}>{line}</span>
       ))}

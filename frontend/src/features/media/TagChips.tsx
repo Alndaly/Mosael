@@ -20,7 +20,7 @@ export function TagChips({ tags, max = 2, tone, className }: {
   const rest = tags.slice(max);
   const chip = cn(
     "rounded-sm px-[5px] py-px text-ui-2xs leading-4",
-    tone === "overlay" ? "bg-[rgba(10,12,15,0.72)] text-[#e8eaed]" : "bg-secondary text-muted-foreground",
+    tone === "overlay" ? "bg-[rgba(10,12,15,0.72)] text-[#e8eaed]" : "bg-badge text-secondary-foreground",
   );
   return (
     <span className={cn("flex min-w-0 gap-1", className)} data-asset-tags>

@@ -38,7 +38,7 @@ export function FieldList({ fields }: { fields: PayloadField[] }) {
         one.kind === "group" ? (
           <div key={one.key} className="grid min-w-0 gap-1.5">
             <FieldLabel name={one.key} />
-            <div className="min-w-0 border-l border-divider pl-2.5">
+            <div className="min-w-0 border-l-2 border-border-strong pl-2.5">
               <FieldList fields={one.fields} />
             </div>
           </div>

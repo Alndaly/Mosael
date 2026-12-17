@@ -31,7 +31,7 @@ const LOOK: Record<AuthorizationState, { label: MessageKey; hint: MessageKey; to
   unauthorized: {
     label: "pluginAuthUnauthorized",
     hint: "pluginAuthHintUnauthorized",
-    tone: "bg-secondary text-muted-foreground",
+    tone: "bg-badge text-secondary-foreground",
     action: "pluginOauthStart",
     primary: true,
   },

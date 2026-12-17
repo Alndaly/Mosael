@@ -494,7 +494,7 @@ function TriggerChip({ word }: { word: string }) {
     <Hint label={copied ? t("modelTriggerCopied") : t("modelTriggerCopy").replace("{word}", word)}>
       <button
         type="button"
-        className="inline-flex h-7 max-w-full cursor-pointer items-center gap-1 rounded-full bg-secondary px-2.5 text-ui-xs text-foreground hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="inline-flex h-7 max-w-full cursor-pointer items-center gap-1 rounded-full bg-badge px-2.5 text-ui-xs text-secondary-foreground hover:bg-badge/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => {
           void navigator.clipboard?.writeText(word);
           setCopied(true);
@@ -986,7 +986,7 @@ export function ModelDetail({
           {/* 训练标签动辄上百个:先摆出现最多的二十几个,不把元数据挤到很下面 */}
           <div className="flex min-w-0 flex-wrap gap-1.5">
             {(allTags ? tags : tags.slice(0, TAGS_SHOWN)).map((one) => (
-              <span key={one.tag} className="rounded-full bg-secondary px-2.5 py-1 text-ui-xs text-foreground">
+              <span key={one.tag} className="rounded-full bg-badge px-2.5 py-1 text-ui-xs text-secondary-foreground">
                 {one.tag}
                 <span className="ml-1 tabular-nums text-muted-foreground">{one.count}</span>
               </span>

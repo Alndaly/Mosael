@@ -70,7 +70,7 @@ export function EmptyState({
         {icon}
       </div>
       {badge && (
-        <span className="rounded-full border border-border bg-secondary px-[9px] py-px text-ui-xs font-semibold text-muted-foreground">
+        <span className="rounded-full border border-border bg-badge px-[9px] py-px text-ui-xs font-semibold text-secondary-foreground">
           {badge}
         </span>
       )}

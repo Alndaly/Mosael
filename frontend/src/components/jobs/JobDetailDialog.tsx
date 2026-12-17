@@ -129,7 +129,7 @@ export function JobDetailDialog({
           <div className="flex min-w-0 items-center gap-2">
             <span
               className={cn(
-                "inline-flex items-center gap-1 rounded-full bg-secondary px-[9px] py-px text-ui-xs text-muted-foreground",
+                "inline-flex items-center gap-1 rounded-full bg-badge px-[9px] py-px text-ui-xs text-secondary-foreground",
                 active &&
                   "bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-primary",
                 !active && current.status === "succeeded" && "bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-success",

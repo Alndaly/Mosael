@@ -67,7 +67,7 @@ export function KindIcon({ visual, className }: { visual: FieldVisual; className
       aria-label={t(`workflowAppKind_${visual}`)}
       data-field-kind={visual}
       className={cn(
-        "grid size-7 shrink-0 place-items-center rounded-md bg-secondary text-muted-foreground [&_svg]:size-3.5",
+        "grid size-7 shrink-0 place-items-center rounded-md bg-badge text-secondary-foreground [&_svg]:size-3.5",
         visual === "prompt" && "bg-accent text-accent-foreground",
         className,
       )}

@@ -259,7 +259,7 @@ function SourceBadges({ group, align = "end" }: { group: RuleGroup; align?: "sta
           key={source}
           className={cn(
             "rounded-full px-1.5 text-ui-2xs not-italic leading-5",
-            source === "manual" ? "bg-secondary text-muted-foreground" : "bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-primary",
+            source === "manual" ? "bg-badge text-secondary-foreground" : "bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-primary",
           )}
         >
           {sourceLabel(t, source)}

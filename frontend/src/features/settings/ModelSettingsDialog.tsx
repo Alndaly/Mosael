@@ -224,7 +224,7 @@ function CapabilityRefField({
         <span className="flex items-center gap-1.5">
           {t("modelGenerationRef")}
           {showKind && (
-            <span className="rounded bg-secondary px-1 py-px text-ui-2xs font-normal text-muted-foreground">{kind}</span>
+            <span className="rounded bg-badge px-1 py-px text-ui-2xs font-normal text-secondary-foreground">{kind}</span>
           )}
         </span>
       <OptionPicker
@@ -743,7 +743,7 @@ function ProfileBody({
             <ChevronLeft size={15} />
           </IconButton>
           <Truncate>{rowId ? t("modelGenerationRefEditThis") : t("modelGenerationRefDescribeTitle")}</Truncate>
-          <span className="rounded bg-secondary px-1 py-px text-ui-2xs font-normal text-muted-foreground">{kind}</span>
+          <span className="rounded bg-badge px-1 py-px text-ui-2xs font-normal text-secondary-foreground">{kind}</span>
         </span>
       }
       footer={

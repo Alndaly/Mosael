@@ -338,7 +338,7 @@ function JobRow({ job, count = 1, onOpen, onCancel }: { job: JobSummary; count?:
               <Truncate className="text-ui-xs text-muted-foreground">{subject}</Truncate>
             )}
             {count > 1 && (
-              <span className="shrink-0 rounded-full bg-secondary px-1.5 text-ui-2xs tabular-nums text-muted-foreground">
+              <span className="shrink-0 rounded-full bg-badge px-1.5 text-ui-2xs tabular-nums text-secondary-foreground">
                 ×{count}
               </span>
             )}

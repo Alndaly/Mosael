@@ -59,7 +59,7 @@ describe("提示词素材引用水合", () => {
       return found as HTMLElement;
     });
 
-    expect(reference.className).toContain("bg-secondary");
+    expect(reference.className).toContain("bg-badge");
     expect(reference.className).toContain("px-1");
     expect(reference.className).toContain("py-0.5");
     expect(reference.querySelector("span")?.className).not.toContain("underline");
