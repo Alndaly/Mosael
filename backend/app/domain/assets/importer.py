@@ -336,8 +336,10 @@ def _store(
         shutil.rmtree(target_dir, ignore_errors=True)
         #: 同内容、**同一次登记入口**的普通重新导入,把内容级标记并起来:否则同一段 AI 配音
         #: 重新导入一次,新行会变成「不是 AI」、也忘了用过哪把克隆嗓子 —— 导出标识和数字人授权
-        #: 都会跟着漏。**带了出处的派生素材不并**:它的 AI / 嗓子 / 中间产物应当由这次登记的
-        #: 出处决定;两张蒙版的字节相同不代表它们来自同一张源图,不能把 AI 标识串过去。
+        #: 都会跟着漏。**带了出处的派生素材不并**:它的 AI / 嗓子应当由这次登记的出处决定;
+        #: 两张蒙版的字节相同不代表它们来自同一张源图,不能把 AI 标识串过去。
+        #: `intermediate` 不是内容级事实,而是这一次登记的用途:同一份字节既可能是配音零件,
+        #: 也可能是一次正常合成,谁做零件谁在登记时说,不能从同字节的旧行继承。
         inherit_duplicate = not derived_from
         asset = Asset(
             id=asset_id,
@@ -357,7 +359,7 @@ def _store(
                 *((duplicate.voices or []) if inherit_duplicate else ()),
                 *inherited_voices(db, derived_from),
             }),
-            intermediate=intermediate or (duplicate.intermediate if inherit_duplicate else ""),
+            intermediate=intermediate,
         )
     else:
         if kind == "document":

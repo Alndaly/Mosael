@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import React from "react";
-import { beforeAll, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 
 /**
  * 插件节点用不了时,检查器顶部说**后端给的真实原因**(没装、没接、连接停用、工具没勾选……),
@@ -27,7 +27,8 @@ import { NodeInspector } from "@/features/workflows/WorkflowsView";
 
 const asked: string[] = [];
 
-beforeAll(() => {
+beforeEach(() => {
+  asked.length = 0;
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = String(input);

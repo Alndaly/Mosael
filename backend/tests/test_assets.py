@@ -165,8 +165,8 @@ def test_上传超过上限_拒收且不落库不落盘(monkeypatch) -> None:
     assert leftovers == []
 
 
-def test_同内容重新导入_继承AI标记与克隆音色(tmp_path) -> None:
-    """同内容就是同一份事实:去重命中不能把出处洗掉。"""
+def test_同内容重新导入_继承AI标记与克隆音色_不继承中间产物身份(tmp_path) -> None:
+    """同内容继承内容级出处(AI 标记 / 克隆音色),但 `intermediate` 是这一次登记的用途,由调用方决定。"""
     from app.core.db import SessionLocal
     from app.db.models import Asset
     from app.domain.assets.importer import register_file_asset
@@ -189,7 +189,7 @@ def test_同内容重新导入_继承AI标记与克隆音色(tmp_path) -> None:
         assert row is not None
         assert row.ai_generated is True
         assert row.voices == ["voice-1"]
-        assert row.intermediate == "dub_line"
+        assert row.intermediate == "", "没声明成零件的正常登记,不能因为字节同旧行就变成中间产物"
 
 
 def test_素材使用位置_列出画板格() -> None:

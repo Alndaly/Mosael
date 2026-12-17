@@ -158,7 +158,28 @@ const directPlatform = (() => {
   return index >= 0 ? String(process.argv[index + 1] || "").trim() : "";
 })();
 
-if (require.main === module) {
+/**
+ * Electron 作为入口运行脚本时 `require.main === module` 为 false(Node 入口则是 true);
+ * 入口路径出现在 argv 里才算直接运行,被测试 require 时不能误启动 Electron。
+ */
+function isEntryScript(argv, filename, mainModule = require.main === module) {
+  return mainModule || argv.some((arg) => {
+    if (!arg || arg.startsWith("-")) return false;
+    try {
+      return path.resolve(arg) === path.resolve(filename);
+    } catch {
+      return false;
+    }
+  });
+}
+
+function platformArgs(argv) {
+  return argv
+    .slice(1)
+    .filter((arg) => Boolean(arg) && !arg.startsWith("-") && !/\.c?js$/.test(arg));
+}
+
+if (isEntryScript(process.argv, __filename)) {
   if (directPlatform) {
     runOne(directPlatform)
       .then((code) => process.exit(code))
@@ -167,10 +188,7 @@ if (require.main === module) {
         process.exit(1);
       });
   } else {
-    const wanted = process.argv
-      .slice(1)
-      .filter((arg) => !arg.startsWith("-"))
-      .filter((arg) => !/\.c?js$/.test(arg));
+    const wanted = platformArgs(process.argv);
     const { cases } = loadCases(wanted);
     if (cases.length === 0) {
       console.error("没有要跑的平台(检查平台名拼写;空参数 = 全部)。");
@@ -180,4 +198,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { runAll };
+module.exports = { runAll, isEntryScript, platformArgs };

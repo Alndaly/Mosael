@@ -1,7 +1,19 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
-const { runAll } = require("../scripts/platform-smoke.cjs");
+const { isEntryScript, platformArgs, runAll } = require("../scripts/platform-smoke.cjs");
+
+test("Electron 入口下 require.main 不指向脚本时,按 argv 里的脚本路径识别", () => {
+  const script = "/repo/scripts/platform-smoke.cjs";
+  assert.equal(isEntryScript(["electron", "--no-sandbox", script], script, false), true);
+  assert.equal(isEntryScript(["node", "--test", "/repo/test/platform-smoke.test.cjs"], script, false), false);
+  assert.equal(isEntryScript(["node", script], script, true), true);
+});
+
+test("平台参数会忽略空串与 Electron/脚本自身参数", () => {
+  assert.deepEqual(platformArgs(["electron", "--no-sandbox", "scripts/platform-smoke.cjs", ""]), []);
+  assert.deepEqual(platformArgs(["electron", "--no-sandbox", "scripts/platform-smoke.cjs", "x", "douyin"]), ["x", "douyin"]);
+});
 
 function run(children) {
   const output = [];
