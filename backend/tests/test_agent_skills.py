@@ -27,7 +27,7 @@ from mosael_formats.agent_skill import SkillDoc
 from tests.turn_runtime_fake import use_fake_turn_runtime
 from tests.util import add_provider, fresh_client
 
-BUILTINS = ("3d-scene", "coding", "computer-use", "creative-board", "episodic-series", "video-motion", "workflow-canvas")
+BUILTINS = ("3d-scene", "coding", "computer-use", "creative-board", "episodic-series", "hyperframes", "video-motion", "workflow-canvas")
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -75,10 +75,23 @@ def test_内置技能都合规范_默认开着_按名字排() -> None:
     builtins = listed[:len(BUILTINS)]
     assert [one["ref"] for one in builtins] == list(BUILTINS)
     assert all(one["enabled"] and not one["problem"] for one in builtins)
-    assert {one["title"] for one in builtins} == {"3D 场景与建模", "在信任目录里写代码", "操作这台电脑", "创意画板", "做连续剧", "视频动效与排版", "搭工作流"}
+    assert {one["title"] for one in builtins} == {"3D 场景与建模", "在信任目录里写代码", "操作这台电脑", "创意画板", "做连续剧", "HyperFrames 视频制作", "视频动效与排版", "搭工作流"}
     assert {one["source_label"] for one in builtins} == {"Mosael 内置"}
     builtin = [one for one in _skills(ws).values() if one.source == catalog.BUILTIN]
     assert all(not one.editable and one.doc and one.doc.name == one.name for one in builtin), "文件夹名就是 name"
+
+
+def test_hyperframes_内置技能带参考手册与脚本() -> None:
+    client = fresh_client()
+    ws = _workspace(client)
+    result = _tool(client, "use_skill", name="hyperframes", workspace_id=ws)["result"]
+    paths = {one["path"] for one in result["files"]}
+    assert "references/format.md" in paths and "references/types/launch.md" in paths
+    assert "scripts/plugin-cli.mjs" in paths
+    assert any(one.get("script") for one in result["files"])
+    assert "Mosael 不会自动执行" in result["instructions"]
+    chunk = _tool(client, "read_skill_file", name="hyperframes", path="references/format.md", workspace_id=ws)["result"]
+    assert chunk["content"].startswith("#")
 
 
 def test_内置技能随后端一起打包() -> None:

@@ -162,6 +162,7 @@ metadata:
 | `creative-board`(创意画板) | 画板的格子、空槽、能力与填法、时间线格、导出成片 |
 | `workflow-canvas`(搭工作流) | 工作流的并排、子图、`call_workflow`,删节点和 start 节点的规矩 |
 | `3d-scene`(3D 场景与建模) | 场景的读改看、Blender 逐个部件建模、导出首尾帧 |
+| `hyperframes`(HyperFrames 视频制作) | HTML 合成到视频的渲染契约、工作循环、场景/动效/字幕/媒体规范与参考手册 |
 
 留在系统提示里的是**任何时候都要守的**:确认卡的说法、浏览器的安全底线、引用来源的规矩、删工作流节点不许用
 `edit_timeline` 这种踩过的坑。前后各多少字、多少 token,实现时量出来写进 CHANGELOG。

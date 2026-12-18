@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### 智能体
+
+- **新增内置技能 HyperFrames（HTML 渲染为视频）。** 随 Mosael 内置提供完整 SKILL.md、references、脚本参考和 frame-presets，默认开启；Agent 通过 `use_skill("hyperframes")` 读取渲染契约、工作循环与各视频类型手册。内置技能脚本仍只作参考，实际 CLI 通过信任目录的 `host_run_command` 执行 `npx hyperframes`。
+
 ## [3.1.2] - 2026-12-17
 
 ### 剪辑与 3D 场景
