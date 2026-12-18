@@ -1530,7 +1530,15 @@ NODE_TYPES: dict[str, NodeSpec] = {
                 "description": "wfNode_publish_short_title",
             },
             #: ④ 文案:标题两边都有;视频写「简介」,图文 / 文章写「正文」。
-            "title": {"type": "template", "description": "wfNode_publish_title"},
+            "title": {
+                "type": "template",
+                "description": "wfNode_publish_title",
+                "active_when_account_capability": {
+                    "field": "account_id",
+                    "path": "{content_kind}.title_enabled",
+                    "not_in": [False],
+                },
+            },
             "description": {
                 "type": "template",
                 "active_when": {"content_kind": "video"},

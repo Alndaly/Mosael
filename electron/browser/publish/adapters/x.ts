@@ -243,8 +243,8 @@ export class XAdapter implements PublishAdapter {
       }
       return;
     }
-    const title = this.task.title.trim();
-    const text = title ? `${title}\n\n${value}` : value;
+    //: X 图文只有一条正文(加权 280),不再拼接标题。
+    const text = value;
     await this.driver.cssVisible(this.f.body, ACTION_TIMEOUT);
     await typeTextOrPaste(this.driver, "x image-text body", this.f.body, text, async () => {
       await this.driver.focusAndClearField(this.f.body);
@@ -252,7 +252,7 @@ export class XAdapter implements PublishAdapter {
     }, { multiline: true });
     await wait(400);
     const actual = ((await this.driver.cssValue(this.f.body)) ?? "").trim();
-    if (!actual.includes(title || value.split("\n")[0])) {
+    if (!actual.includes(value.split("\n")[0])) {
       await plogPageState("X body mismatch:", this.driver);
       throw publishError("x", "publishErr_descriptionRejected");
     }

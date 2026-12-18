@@ -207,6 +207,19 @@ def normalize_options(platform: str, raw: dict[str, Any] | None) -> dict[str, An
 #: 三处对不上就有测试会红(见 tests/test_publish_content_kinds.py)。
 CONTENT_KINDS = ("video", "image-text", "article")
 
+
+def x_weighted_length(text: str) -> int:
+    """X 帖子加权长度:URL 固定 23,ASCII/Latin 1,其余(CJK/全角/emoji 等)2。"""
+    import re
+
+    links = re.findall(r"https?://\S+|www\.\S+", text)
+    stripped = re.sub(r"https?://\S+|www\.\S+", "", text)
+    weight = 23 * len(links)
+    for ch in stripped:
+        cp = ord(ch)
+        weight += 1 if cp <= 0x10FF or 0x2000 <= cp <= 0x206F else 2
+    return weight
+
 #: 每种形状在**默认**(平台没单独声明)情况下的上限。平台声明覆盖它。
 #: `None` = 没核实过,就不拦 —— 宁可等平台自己拒,也不要凭猜写一个数把用户挡住。
 DEFAULT_CONTENT_LIMITS: dict[str, dict[str, Any]] = {
@@ -363,7 +376,8 @@ PUBLISH_PLATFORMS: dict[str, dict[str, Any]] = {
         # 「标题 + 空行 + 正文」—— 所以我们把标题并进正文一起发。
         "kinds": ("video", "image-text", "article"),
         "content": {
-            "image-text": {"max_items": 4, "title_max": 70, "body_max": 260},
+            #: 2026-12-18: X 帖子只有一条正文(加权 280),没有独立标题。
+            "image-text": {"max_items": 4, "title_max": 0, "body_max": None, "title_enabled": False},
             #: 长文(Articles)2026-10-24 真机核对:编辑器标题 ≤100 字(`Add a title`),
             #: 正文是 DraftJS 富文本、页面不显示字数上限 —— 正文不设上限(不猜不拦)。
             "article": {"title_max": 100, "max_items": 1, "cover": "none"},
@@ -637,8 +651,23 @@ def start_publish(
     title_max = int(limits.get("title_max") or meta.get("title_max", 300))
     if title and len(title) > title_max:
         raise PublishDomainError("publishErr_titleTooLong", platform=meta["label"], max=title_max, count=len(title))
+    if account.platform == "x" and kind in ("video", "image-text"):
+        if kind == "image-text":
+            if not body.strip():
+                raise PublishDomainError("publishErr_bodyTooShort", platform=meta["label"], min=1, count=0)
+            post_text = body
+        else:
+            description_option = str((options or {}).get("description") or "")
+            post_text = "\n".join(part for part in (title, description_option) if part)
+        if post_text:
+            weighted = x_weighted_length(post_text)
+            if weighted > 280:
+                raise PublishDomainError(
+                    "publishErr_titleTooLong" if kind == "video" else "publishErr_bodyTooLong",
+                    platform=meta["label"], max=280, count=weighted,
+                )
     first = items[0] if items else None
-    subject = title or (first.name if first is not None else meta["label"])
+    subject = title or (items[0].name if items else meta["label"])
 
     job = create_job(
         db,

@@ -46,6 +46,19 @@ def _execute_publish_asset(db: Session, confirmation: Any, actor: str | None) ->
     if kind == "video" and asset is None:
         raise ConfirmationError("confirmErr_assetNotFound")
     body = str(payload.get("body") or "")
+    action = str(payload.get("action") or "").strip()
+    options: dict[str, Any] = {}
+    if action:
+        from app.domain.publish import PLATFORM_ACTIONS, publish_actions
+
+        if action not in publish_actions(account.platform):
+            raise ConfirmationError(
+                "confirmErr_publishActionUnsupported",
+                action=action,
+                platform=account.platform,
+            )
+        if account.platform in PLATFORM_ACTIONS:
+            options["action"] = action
     task = start_publish(
         db,
         workspace_id=confirmation.workspace_id,
@@ -56,6 +69,7 @@ def _execute_publish_asset(db: Session, confirmation: Any, actor: str | None) ->
         description=str(payload.get("description") or "") if kind == "video" else "",
         body=body if kind != "video" else "",
         tags=[],
+        options=options or None,
         # 批准这张卡的人 —— 智能体自己不是主体,它用的是批准者的授权(见 confirmations._execute_approved)。
         actor=actor,
     )
@@ -245,6 +259,7 @@ class PublishAssetRequest(CardRequest):
     description: str | None = None
     body: str | None = None
     content_kind: str | None = None
+    action: str | None = None
 
 
 confirmable_tool(ConfirmableTool(

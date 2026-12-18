@@ -19,6 +19,7 @@ def publish_asset(
     description: str = "",
     body: str = "",
     content_kind: str = "",
+    action: str = "",
     workspace_id: str = "",
 ) -> dict[str, Any]:
     """Confirmation required: publish an asset or article to a platform with a logged-in account.
@@ -27,6 +28,7 @@ def publish_asset(
     Get account_id from list_publish_accounts. For videos, pass asset_id (and optional description).
     For article platforms such as WeChat Official Account (微信公众号), pass `body` (Markdown or
     formatted HTML) and title; `asset_id` can be empty and the article is saved to drafts.
+    Pass explicit `action` when the platform offers a choice (e.g. WeChat: draft).
     Do NOT use to export a file locally; that is render_sequence.
     """
     confirmation = open_card(
@@ -41,6 +43,7 @@ def publish_asset(
                 "description": description,
                 "body": body,
                 "content_kind": content_kind,
+                "action": action,
             },
         },
     )

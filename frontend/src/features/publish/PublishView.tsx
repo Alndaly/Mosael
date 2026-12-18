@@ -28,6 +28,7 @@ import { DIALOG_FIELD } from "@/components/app/modals";
 import { platformLabel } from "@/lib/platformLabel";
 import { AssetGridField } from "@/features/nodeForms/AssetGridField";
 import { AssetPickerField } from "@/components/app/AssetPickerField";
+import { xWeightedLength } from "./xWeightedLength";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Combobox } from "@/components/app/combobox";
 import { useAssetSearch } from "@/lib/assetQueries";
@@ -770,7 +771,11 @@ function CreatePublishDialog({
   const showAssetField = kind !== "article" || wantsCover;
   const assetCount = needsImages ? imageIds.length : assetId ? 1 : 0;
   const tooManyImages = maxItems !== null && imageIds.length > maxItems;
-  const bodyTooLong = bodyMax !== null && [...body].length > bodyMax;
+  const isXImageText = platformMeta?.platform === "x" && kind === "image-text";
+  const isXVideo = platformMeta?.platform === "x" && kind === "video";
+  const bodyWeight = isXImageText ? xWeightedLength(body) : [...body].length;
+  const titleWeight = isXVideo ? xWeightedLength(title.trim()) : [...title.trim()].length;
+  const bodyTooLong = isXImageText ? bodyWeight > 280 : bodyMax !== null && [...body].length > bodyMax;
   const assetsReady =
     (kind === "article"
       ? coverPolicy === "required"
@@ -780,7 +785,7 @@ function CreatePublishDialog({
   // 超长的标题后端会拒(publishErr_titleTooLong):计数变红的同时就不让提交,别等点了再报错。
   // 按码点数,和后端的 len() 同一把尺 —— `.length` 数的是 UTF-16 单元,一个 emoji 算两个,会提前拦下。
   const titleLength = [...title.trim()].length;
-  const titleTooLong = titleLength > titleMax;
+  const titleTooLong = isXVideo ? titleWeight > 280 : titleLength > titleMax;
   const optionSpecs = platformMeta?.options ?? [];
   // 换平台就按新平台的声明重置:选项的键是平台专属的,带着上一个平台的键提交会被后端拒掉
   // (那是对的 —— 静默丢掉才会让人以为自己设了公开)。
@@ -1008,6 +1013,7 @@ function CreatePublishDialog({
             <small className="text-ui-xs leading-[1.4] text-muted-foreground">{t("publishNoVideos")}</small>
           )}
         </div>
+        {titleMax > 0 && (
         <label className={DIALOG_FIELD}>
           <span>
             {t("publishTitle")}
@@ -1015,11 +1021,12 @@ function CreatePublishDialog({
               "ml-2 font-normal normal-case not-italic tracking-normal text-muted-foreground",
               titleTooLong && "font-semibold text-destructive",
             )}>
-              {titleLength}/{titleMax}
+              {isXVideo ? titleWeight : titleLength}/{isXVideo ? 280 : titleMax}
             </em>
           </span>
           <Input value={title} maxLength={titleMax + 20} onChange={(event) => setTitle(event.target.value)} />
         </label>
+        )}
         {platformMeta?.short_title && (
           <label className={DIALOG_FIELD}>
             <span>{t("publishShortTitle")}</span>
@@ -1032,8 +1039,8 @@ function CreatePublishDialog({
             <span>
               {t("publishBody")}
               <small className={bodyTooLong ? "text-destructive" : undefined}>
-                {[...body].length}
-                {bodyMax === null ? "" : ` / ${bodyMax}`}
+                {isXImageText ? bodyWeight : [...body].length}
+                {isXImageText ? " / 280" : bodyMax === null ? "" : ` / ${bodyMax}`}
               </small>
             </span>
             <Textarea rows={6} value={body} onChange={(event) => setBody(event.target.value)} />

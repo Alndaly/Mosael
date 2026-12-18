@@ -475,3 +475,66 @@ def test_publish_node_separates_article_cover_from_image_text_gallery() -> None:
     assert fields["cover_asset_id"]["editor"] == "asset_picker"
     assert config_field_active(fields["short_title"], {"content_kind": "video"}, fields) is True
     assert config_field_active(fields["short_title"], {"content_kind": "article"}, fields) is False
+
+
+def test_x_image_text_is_one_weighted_body_without_title() -> None:
+    from app.domain.publish import x_weighted_length
+
+    assert x_weighted_length("你好") == 4
+    assert x_weighted_length("a" * 10 + " https://example.com/" + "x" * 100) == 34
+    limits = content_limits("x", "image-text")
+    assert limits["title_max"] == 0
+    assert limits["title_enabled"] is False
+    assert limits["body_max"] is None
+
+    client = _client()
+    workspace_id = _workspace(client)
+    account = _account(client, workspace_id, "X")
+    image = _image(client, workspace_id, "x-post")
+
+    def create(body: str):
+        return client.post(
+            "/api/publish/tasks",
+            json={
+                "workspace_id": workspace_id,
+                "account_id": account["id"],
+                "asset_ids": [image["id"]],
+                "content_kind": "image-text",
+                "title": "",
+                "body": body,
+            },
+        )
+
+    assert create("a" * 280).status_code == 200
+    assert create("汉" * 141).status_code != 200
+    assert create("https://example.com/" + "x" * 300).status_code == 200
+
+
+def test_publish_asset_agent_tool_accepts_explicit_action() -> None:
+    from types import SimpleNamespace
+
+    from app.domain.agent.confirmable import external
+
+    captured: dict[str, object] = {}
+
+    class _Db:
+        def get(self, _model, _id):
+            return SimpleNamespace(workspace_id="w1", platform="wechat-official")
+
+    def fake_start_publish(_db, **kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(id="task-1", status="pending")
+
+    original = external.start_publish
+    external.start_publish = fake_start_publish
+    try:
+        external._execute_publish_asset(
+            _Db(),
+            SimpleNamespace(workspace_id="w1", payload={
+                "account_id": "a1", "title": "标题", "body": "正文", "content_kind": "article", "action": "draft",
+            }),
+            actor="u1",
+        )
+    finally:
+        external.start_publish = original
+    assert captured["options"] == {"action": "draft"}

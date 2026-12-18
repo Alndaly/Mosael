@@ -170,6 +170,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "素材不存在",
         "en": "Asset not found.",
     },
+    "confirmErr_publishActionUnsupported": {
+        "zh": "平台 {platform} 不支持发布动作 {action}",
+        "en": "Platform {platform} does not support publish action {action}.",
+    },
     "confirmErr_httpOnly": {
         "zh": "只能请求 http(s) 网址",
         "en": "Only http(s) URLs can be requested.",
