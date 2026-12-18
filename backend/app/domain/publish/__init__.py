@@ -48,6 +48,23 @@ class PublishDomainError(LocalizedError, ValueError):
 #:   ・小红书:本工作区没有已登录账号,没法核对真实界面 —— 不猜。
 #: 声明一个平台上不存在的选项,等于让用户设一个不会生效的东西。
 PLATFORM_OPTIONS: dict[str, list[dict[str, Any]]] = {
+    "wechat-official": [
+        {
+            "key": "theme",
+            "label": "publishOpt_wechatTheme",
+            "type": "enum",
+            "default": "classic",
+            "choices": [
+                {"value": "classic", "label": "publishTheme_classic"},
+                {"value": "minimal", "label": "publishTheme_minimal"},
+                {"value": "warm", "label": "publishTheme_warm"},
+                {"value": "ink", "label": "publishTheme_ink"},
+                {"value": "tech", "label": "publishTheme_tech"},
+                {"value": "magazine", "label": "publishTheme_magazine"},
+            ],
+            "description": "publishOptDesc_wechatTheme",
+        },
+    ],
     "youtube": [
         {
             "key": "visibility",
@@ -123,8 +140,36 @@ PLATFORM_OPTIONS: dict[str, list[dict[str, Any]]] = {
 }
 
 
+#: 显式发布动作:没有单独声明的平台只支持直接发表。
+#: 草稿 / 正式发表 / 群发必须由平台声明已实现后才进入可选项。
+PLATFORM_ACTIONS: dict[str, tuple[str, ...]] = {
+    "wechat-official": ("draft",),
+}
+PUBLISH_ACTIONS = ("draft", "publish", "mass_send")
+
+
+def publish_actions(platform: str) -> tuple[str, ...]:
+    return PLATFORM_ACTIONS.get(platform, ("publish",))
+
+
 def option_specs(platform: str) -> list[dict[str, Any]]:
-    return PLATFORM_OPTIONS.get(platform, [])
+    actions = publish_actions(platform)
+    action_spec: list[dict[str, Any]] = []
+    if platform in PLATFORM_ACTIONS:
+        action_spec = [
+            {
+                "key": "action",
+                "label": "publishOpt_action",
+                "type": "enum",
+                "default": actions[0],
+                "choices": [
+                    {"value": action, "label": f"publishAction_{action}"}
+                    for action in actions
+                ],
+                "description": "publishOptDesc_action",
+            }
+        ]
+    return [*action_spec, *PLATFORM_OPTIONS.get(platform, [])]
 
 
 def normalize_options(platform: str, raw: dict[str, Any] | None) -> dict[str, Any]:

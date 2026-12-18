@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
-import { formatWechatHtml, renderNoteForWechat, WECHAT_THEMES } from "./wechatExport";
+import { renderNoteForWechat, WECHAT_THEMES } from "./wechatExport";
 
 describe("笔记 → 公众号内联 HTML", () => {
   it("把文档编辑器的 Markdown 结构排成内联样式 HTML", () => {
@@ -32,18 +32,18 @@ describe("笔记 → 公众号内联 HTML", () => {
   });
 
   it("深色模式输出可读的浅色正文,浅色模式仍用深色正文", () => {
-    const light = formatWechatHtml("<p>正文</p>", { theme: "classic" }).html;
-    const dark = formatWechatHtml("<p>正文</p>", { theme: "classic", mode: "dark" }).html;
-    expect(light).toContain("rgb(38, 38, 38)");
-    expect(dark).toContain("rgb(230, 230, 230)");
-    expect(dark).not.toContain("rgb(38, 38, 38)");
+    const light = renderNoteForWechat("正文", "w1", "zh-CN", { theme: "classic" }).html;
+    const dark = renderNoteForWechat("正文", "w1", "zh-CN", { theme: "classic", mode: "dark" }).html;
+    expect(light.toLowerCase()).toContain("#262626");
+    expect(dark.toLowerCase()).toContain("#e6e6e6");
+    expect(dark.toLowerCase()).not.toContain("#262626");
   });
 
   it("每个主题都产出不同样式,且本地图片会被单独识别", () => {
-    const raw = `<p>正文</p><h2>小标题</h2><img src="mosael-asset:abc" alt="图">`;
-    const html = new Set(WECHAT_THEMES.map((theme) => formatWechatHtml(raw, { theme }).html));
+    const raw = `正文\n\n## 小标题\n\n![图](mosael-asset:abc)`;
+    const html = new Set(WECHAT_THEMES.map((theme) => renderNoteForWechat(raw, "w1", "zh-CN", { theme }).html));
     expect(html.size).toBe(WECHAT_THEMES.length);
-    const withImage = formatWechatHtml(raw, { theme: "classic" });
+    const withImage = renderNoteForWechat(raw, "w1", "zh-CN", { theme: "classic" });
     expect(withImage.localImages).toEqual(["abc"]);
     expect(withImage.html).toContain("MOSAEL_WX_IMAGE_abc");
   });

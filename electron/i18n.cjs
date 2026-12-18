@@ -394,6 +394,10 @@ const MESSAGES = {
     zh: "{platform} 的封面上传失败:{reason}",
     en: "{platform}: cover upload failed: {reason}",
   },
+  publishErr_actionUnsupported: {
+    zh: "{platform} 当前不支持发布动作「{action}」。",
+    en: "{platform} does not support the publish action “{action}” yet.",
+  },
   publishErr_imageUploadFailed: {
     zh: "公众号正文图片上传失败({image}):{reason}",
     en: "WeChat article image upload failed ({image}): {reason}",

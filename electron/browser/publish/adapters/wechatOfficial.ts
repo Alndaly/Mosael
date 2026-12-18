@@ -62,6 +62,10 @@ export class WechatOfficialAdapter implements PublishAdapter {
   }
 
   async openCreatorPage(): Promise<void> {
+    const action = typeof this.task.platformOptions.action === "string" ? this.task.platformOptions.action : "draft";
+    if (action !== "draft") {
+      throw publishError("wechat-official", "publishErr_actionUnsupported", { action });
+    }
     if (this.task.contentKind !== "article") {
       // 账号复检/登录探测会用 dummy task 调到这里，只回到后台首页让 checkLogin 判断。
       await this.driver.goto(this.s.homeUrl);
@@ -204,7 +208,8 @@ export class WechatOfficialAdapter implements PublishAdapter {
 
   async fillBody(body: string): Promise<void> {
     //: 正文是排版后的富文本 HTML(来自文档编辑器/工作流),真人做法就是整段粘贴;逐字敲 HTML 反而失真。
-    const html = ensureWechatHtml(body.trim());
+    const theme = typeof this.task.platformOptions.theme === "string" ? this.task.platformOptions.theme : "";
+    const html = ensureWechatHtml(body.trim(), theme);
     if (!html) throw publishError("wechat-official", "publishErr_descriptionRejected");
     if (!(await this.driver.cssVisible(this.s.bodyEditor, ACTION_TIMEOUT))) {
       await plogPageState("Wechat official body editor missing:", this.driver);

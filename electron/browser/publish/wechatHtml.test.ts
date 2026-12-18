@@ -10,10 +10,10 @@ describe("ensureWechatHtml", () => {
   it("Markdown / 纯文本转成内联样式公众号 HTML", () => {
     const html = ensureWechatHtml("# 标题\n\n**加粗** 和[链接](https://example.com)\n\n- 一\n- 二\n\n> 引用");
     expect(html).toContain("data-wechat-publisher");
-    expect(html).toContain("font-size:1.65em");
-    expect(html).toContain("color:#07c160");
+    expect(html).toContain("font-size: 1.65em");
+    expect(html).toContain("color: #07c160");
     expect(html).toContain("https://example.com");
-    expect(html).toContain("list-style-type:disc");
+    expect(html).toContain("list-style-type: disc");
     expect(html).toContain("<blockquote");
   });
 

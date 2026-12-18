@@ -135,7 +135,7 @@ export function PublishToWechatDialog({
         description: formatted.text.replace(/\s+/g, " ").slice(0, 160),
         tags: [],
         body: formatted.html,
-        options: {},
+        options: { action: "draft" },
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: publishKeys.tasks(workspaceId) });
