@@ -74,19 +74,19 @@
       }
     },
     "win32-x86_64": {
-      "version": "autobuild-2026-12-16-13-58",
+      "version": "autobuild-2026-12-18-12-47",
       "source": "github.com/BtbN/FFmpeg-Builds",
       "archives": [
         {
-          "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-16-13-58/ffmpeg-N-130073-g2a475454f8-win64-gpl.zip",
-          "sha256": "6fb2f10776fca7cf66e2cd7f6a42b6a437a0f5034448cfcc249b41094b8d50fc"
+          "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-18-12-47/ffmpeg-N-130238-gbd505dec27-win64-gpl.zip",
+          "sha256": "053c0fc56bb5184ec3b19a689de628e89557b006759fe9ccf449f5e885ca7bc8"
         }
       ],
       "binaries": {
         "ffmpeg": "bin/ffmpeg.exe",
         "ffprobe": "bin/ffprobe.exe"
       },
-      "release_asset": "ffmpeg-N-130073-g2a475454f8-win64-gpl.zip"
+      "release_asset": "ffmpeg-N-130238-gbd505dec27-win64-gpl.zip"
     }
   }
 }
