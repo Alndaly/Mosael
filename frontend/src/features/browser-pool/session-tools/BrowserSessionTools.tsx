@@ -76,14 +76,29 @@ export function BrowserSessionTools({
   workspaceId,
   state,
   barHeight,
+  trailingTool,
 }: {
   workspaceId: string;
   state: PublishViewState;
   barHeight: number;
+  /** 与页面工具同属一排的额外控件(例如内嵌浏览器的声音开关),放在同一组里保持图标间距一致。 */
+  trailingTool?: React.ReactNode;
 }) {
   const tools = window.mosaelPageTools;
-  if (!tools) return null;
-  return <SessionTools tools={tools} workspaceId={workspaceId} state={state} barHeight={barHeight} />;
+  if (!tools) {
+    return trailingTool ? (
+      <div className="[-webkit-app-region:no-drag] inline-flex flex-none items-center gap-0.5">{trailingTool}</div>
+    ) : null;
+  }
+  return (
+    <SessionTools
+      tools={tools}
+      workspaceId={workspaceId}
+      state={state}
+      barHeight={barHeight}
+      trailingTool={trailingTool}
+    />
+  );
 }
 
 function SessionTools({
@@ -91,11 +106,13 @@ function SessionTools({
   workspaceId,
   state,
   barHeight,
+  trailingTool,
 }: {
   tools: PageToolsBridge;
   workspaceId: string;
   state: PublishViewState;
   barHeight: number;
+  trailingTool?: React.ReactNode;
 }) {
   const t = useI18n();
   const [group, setGroup] = React.useState<Group>(null);
@@ -234,6 +251,7 @@ function SessionTools({
             <X />
           </IconButton>
         )}
+        {trailingTool}
       </div>
       {drawer === "video" && (
         <ToolDrawer top={barHeight} title={t("browserToolsVideoTitle")} onClose={() => setDrawer(null)}>

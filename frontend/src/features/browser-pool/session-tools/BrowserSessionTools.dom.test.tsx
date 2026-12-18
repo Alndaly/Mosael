@@ -85,12 +85,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function show(state: PublishViewState = STATE) {
+function show(state: PublishViewState = STATE, trailingTool?: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <ImagePreviewProvider>
-        <BrowserSessionTools workspaceId="ws" state={state} barHeight={56} />
+        <BrowserSessionTools workspaceId="ws" state={state} barHeight={56} trailingTool={trailingTool} />
       </ImagePreviewProvider>
     </QueryClientProvider>,
   );
@@ -99,6 +99,14 @@ function show(state: PublishViewState = STATE) {
 const toolButton = (key: string) => document.querySelector(`[data-page-tool="${key}"]`) as HTMLElement;
 const choiceButton = (key: string) => document.querySelector(`[data-page-choice="${key}"]`) as HTMLElement;
 const notice = () => document.querySelector("[data-page-tools-notice]") as HTMLElement | null;
+
+describe("工具区布局", () => {
+  it("附加工具(声音开关)和页面工具在同一组里,不会比图标间距多出一档外层间距", () => {
+    show(STATE, <button data-extra-tool="">静音</button>);
+    const toolbar = document.querySelector('[data-page-tools=""]') as HTMLElement;
+    expect(within(toolbar).getByText("静音")).toBeTruthy();
+  });
+});
 
 describe("截屏到素材", () => {
   it("可见区域:截下来带着出处入库,顶栏说「已存进素材库」,点「查看」跳到那一份", async () => {
