@@ -192,6 +192,65 @@ export class XAdapter implements PublishAdapter {
     throw publishError("x", "publishErr_uploadTimeout");
   }
 
+  /**
+   * X 长文的封面(可选)。编辑器顶部「Add photos or video」会拦下一个文件选择框,
+   * 上传后平台弹出裁剪/应用对话框;点 Apply 关闭后才算封面落地。
+   */
+  async uploadCover(paths: string[]): Promise<void> {
+    if (!this.isArticle || paths.length === 0) return;
+    const [cover] = paths;
+    let attached = false;
+    if (await this.driver.cssVisible(this.s.articleCoverAddButton, ACTION_TIMEOUT).catch(() => false)) {
+      attached = await this.driver
+        .chooseFilesByClicking(
+          () =>
+            this.driver
+              .pointerClickCss(this.s.articleCoverAddButton)
+              .catch(() => this.driver.clickCss(this.s.articleCoverAddButton)),
+          [cover],
+        )
+        .catch(() => false);
+    }
+    if (!attached && (await this.driver.fileInputAttached(this.s.articleCoverInput, 2_500).catch(() => false))) {
+      await this.driver.setFiles(this.s.articleCoverInput, cover);
+      attached = true;
+    }
+    if (!attached) {
+      await plogPageState("X article cover picker did not open:", this.driver);
+      throw publishError("x", "publishErr_coverUploadFailed", { reason: "cover picker did not open" });
+    }
+
+    let applied = false;
+    if (await this.driver.cssVisible(this.s.articleCoverApplyButton, 10_000).catch(() => false)) {
+      for (let attempt = 0; attempt < 3 && !applied; attempt += 1) {
+        await this.driver
+          .pointerClickCss(this.s.articleCoverApplyButton)
+          .catch(() => this.driver.clickCss(this.s.articleCoverApplyButton))
+          .catch(() => undefined);
+        applied = await this.driver
+          .waitForFunction(
+            `(() => !document.querySelector(${JSON.stringify(this.s.articleCoverDialog)}))()`,
+            5_000,
+            300,
+          )
+          .catch(() => false);
+      }
+    }
+    if (!applied) {
+      applied = await this.driver
+        .waitForFunction(
+          `(() => Boolean(document.querySelector(${JSON.stringify(this.s.articleCoverImage)})))()`,
+          UPLOAD_TIMEOUT,
+          500,
+        )
+        .catch(() => false);
+    }
+    if (!applied) {
+      await plogPageState("X article cover was not applied:", this.driver);
+      throw publishError("x", "publishErr_coverUploadFailed", { reason: "cover was not applied" });
+    }
+  }
+
   async fillTitle(title: string): Promise<void> {
     if (this.isArticle) {
       const value = title.slice(0, 100);

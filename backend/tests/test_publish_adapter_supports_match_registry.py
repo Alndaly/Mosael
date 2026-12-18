@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from app.domain.publish import IMPLEMENTED_KINDS, content_kinds, implemented_kinds
+from app.domain.publish import IMPLEMENTED_KINDS, content_kinds, content_limits, implemented_kinds
 
 RATCHET = True
 
@@ -84,3 +84,14 @@ def test_the_backend_progress_list_matches_the_adapter_declaration(file_name: st
 def test_the_progress_list_never_exceeds_the_platform_capability() -> None:
     for platform, kinds in IMPLEMENTED_KINDS.items():
         assert set(kinds) <= set(content_kinds(platform)), platform
+
+
+def test_declared_article_covers_have_an_adapter_upload_path() -> None:
+    """声明了文章封面(required/optional)且已实现文章的平台,适配器必须真的有 uploadCover。"""
+    for file_name, platform in FILES.items():
+        if "article" not in IMPLEMENTED_KINDS.get(platform, ()):
+            continue
+        if content_limits(platform, "article").get("cover") == "none":
+            continue
+        source = (ADAPTERS / file_name).read_text(encoding="utf-8")
+        assert "async uploadCover(" in source, f"{platform}: 声明了文章封面,但适配器没有 uploadCover"

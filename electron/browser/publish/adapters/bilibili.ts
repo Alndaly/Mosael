@@ -1,7 +1,7 @@
 import type { PublishTask } from "../publishTypes";
 import type { PageDriver } from "../../driver/pageDriver";
 import type { PublishAdapter } from "./shared";
-import { ACTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, normalizeTag, plogPageState, publishError, stringOption, typeOrFill, typeTextOrPaste, wait } from "./shared";
+import { ACTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, clickTextPreferTrusted, normalizeTag, plogPageState, publishError, stringOption, typeOrFill, typeTextOrPaste, wait } from "./shared";
 import { MANAGE_URL_PATTERNS, SELECTORS } from "../selectors";
 import { PROCESSING_TEXTS, commitClick, domAttempt, pageReacted, pointerAttempt } from "../clickChain";
 import { plog } from "../../log";
@@ -203,6 +203,73 @@ export class BilibiliAdapter implements PublishAdapter {
     if (!squash(shown ?? "").includes(want)) {
       await plogPageState("Bilibili article body mismatch:", this.driver);
       throw publishError("bilibili", "publishErr_descriptionRejected");
+    }
+  }
+
+  /**
+   * 专栏封面(可选)。发布设置里的「自定义封面」可能直接弹文件框,也可能先开一个上传弹层;
+   * 两条路都试:先拦截点击触发的文件框,再试弹层里的上传按钮,最后退到页面已有的隐藏 input。
+   * 未设置封面时平台会自动抓取正文开头生成封面,因此没有素材时不操作。
+   */
+  async uploadCover(paths: string[]): Promise<void> {
+    if (!this.isArticle || paths.length === 0) return;
+    const [cover] = paths;
+    const inner = this.articleDriver();
+    const clickTrigger = (text: string) =>
+      clickTextPreferTrusted(inner, text, {
+        exact: true,
+        selector: "button, [role=button], div, span, label, p",
+      }).catch(() => undefined);
+
+    let attached = await inner
+      .chooseFilesByClicking(() => clickTrigger(this.s.articleCoverText), [cover], 5_000)
+      .catch(() => false);
+    if (!attached) {
+      for (const text of this.s.articleCoverUploadTexts) {
+        attached = await inner
+          .chooseFilesByClicking(() => clickTrigger(text), [cover], 3_000)
+          .catch(() => false);
+        if (attached) break;
+      }
+    }
+    if (!attached && (await inner.fileInputAttached(this.s.articleCoverInput, 2_000).catch(() => false))) {
+      await inner.setFiles(this.s.articleCoverInput, cover);
+      attached = true;
+    }
+    if (!attached) {
+      await plogPageState("Bilibili article cover picker did not open:", this.driver);
+      throw publishError("bilibili", "publishErr_coverUploadFailed", { reason: "cover picker did not open" });
+    }
+
+    for (const text of this.s.articleCoverConfirmTexts) {
+      await clickTextPreferTrusted(inner, text, {
+        exact: true,
+        selector: "button, [role=button], div, span",
+      }).catch(() => undefined);
+    }
+
+    const ready = await inner
+      .waitForFunction(
+        `(() => {
+          const text = document.body?.innerText || '';
+          const readyTexts = ${JSON.stringify(this.s.articleCoverReadyTexts)};
+          if (readyTexts.some((one) => text.includes(one))) return true;
+          const label = [...document.querySelectorAll('*')].find((el) =>
+            el.children.length === 0 && (el.textContent || '').trim() === ${JSON.stringify(this.s.articleCoverText)},
+          );
+          let node: Element | null | undefined = label;
+          for (let i = 0; node && i < 5; i += 1, node = node.parentElement) {
+            if (node.querySelector && node.querySelector('img')) return true;
+          }
+          return false;
+        })()`,
+        UPLOAD_TIMEOUT,
+        500,
+      )
+      .catch(() => false);
+    if (!ready) {
+      await plogPageState("Bilibili article cover not shown after upload:", this.driver);
+      throw publishError("bilibili", "publishErr_coverUploadFailed", { reason: "cover not shown" });
     }
   }
 

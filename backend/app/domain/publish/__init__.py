@@ -260,8 +260,8 @@ DEFAULT_CONTENT_LIMITS: dict[str, dict[str, Any]] = {
     "image-text": {"max_items": 18, "body_max": None},
     #: `cover` 是**平台声明**,不是文案:它决定「这一档要不要图」和界面上那句提示。
     #:   required —— 平台要求一张封面(抖音文章:封面必填);
-    #:   optional —— 可给可不给;
-    #:   none     —— 平台不需要也不接受(小红书长文的封面由平台按正文生成)。
+    #:   optional —— 平台支持封面但可留空(B站专栏、X 长文、公众号草稿);
+    #:   none     —— 当前网页流程不传自定义封面(小红书长文由平台按正文生成封面)。
     "article": {"max_items": 1, "body_max": None, "body_min": None, "cover": "optional"},
 }
 
@@ -336,7 +336,8 @@ PUBLISH_PLATFORMS: dict[str, dict[str, Any]] = {
         "title_max": 20,
         "short_title": False,
         # 真机(2026-10-22):上传图文 ≤18 张(计数 1/18)、单图 ≤32MB、正文 0/1000、无 gif;
-        # 「写长文」标题 maxlength=64、正文只显示字数不标上限。
+        # 「写长文」标题 maxlength=64、正文只显示字数不标上限;网页流程当前没有自定义封面上传入口,
+        # 一键排版后由平台生成封面,因此这里声明 none(应用端相册封面不在网页自动化范围)。
         "kinds": ("video", "image-text", "article"),
         "content": {
             "image-text": {"max_items": 18, "body_max": 1000},
@@ -386,11 +387,12 @@ PUBLISH_PLATFORMS: dict[str, dict[str, Any]] = {
         "short_title": False,
         # 专栏(文章)真机核对 2026-10-24:编辑器在 `read-editor` iframe 里,标题 50 字
         # (placeholder 写「建议 30 字以内」)、正文计数 0/100000;可见范围有「仅自己可见」;
+        # 发布设置里有「自定义封面」(2026-12-19 核对,可选,未设置则自动抓取正文开头);
         # **发布后不能编辑** —— 发之前必须让人看全文。
         "kinds": ("video", "image-text", "article"),
         "content": {
             "image-text": {"max_items": None},
-            "article": {"title_max": 50, "body_min": 200, "body_max": 100000, "max_items": 1, "cover": "none"},
+            "article": {"title_max": 50, "body_min": 200, "body_max": 100000, "max_items": 1, "cover": "optional"},
         },
     },
     # TikTok 与 YouTube 都在境外:登录和上传都要能连上它们,通常得配好出站代理(管理 → 部署设置 /
@@ -424,7 +426,8 @@ PUBLISH_PLATFORMS: dict[str, dict[str, Any]] = {
             "image-text": {"max_items": 4, "title_max": 0, "body_max": None, "title_enabled": False},
             #: 长文(Articles)2026-10-24 真机核对:编辑器标题 ≤100 字(`Add a title`),
             #: 正文是 DraftJS 富文本、页面不显示字数上限 —— 正文不设上限(不猜不拦)。
-            "article": {"title_max": 100, "max_items": 1, "cover": "none"},
+            #: 2026-12-19 核对:长文支持封面图(可选),编辑器通过 Add photos or video 上传并裁剪应用。
+            "article": {"title_max": 100, "max_items": 1, "cover": "optional"},
         },
     },
     "youtube": {

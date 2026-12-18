@@ -365,13 +365,14 @@ def test_the_worker_gets_every_asset_in_order_and_the_content_shape() -> None:
 def test_article_cover_requirement_is_declared_per_platform() -> None:
     """文章要不要封面,是**平台的声明**(`content.article.cover`),不是通用表单里的一句话。
 
-    抖音文章的封面必填(真机核对过);小红书长文的封面由平台按正文生成 —— 声明成 `none`,
-    界面就不该出现选图的地方。这条钉住两端的"谁说了算":后端声明。
+    抖音文章的封面必填;微信公众号草稿、B站专栏、X 长文的封面可选;小红书网页长文当前由平台
+    按正文生成封面,不传自定义封面 —— 声明成 `none`,界面就不该出现选图的地方。
+    这条钉住两端的"谁说了算":后端声明。
     """
     assert content_limits("douyin", "article")["cover"] == "required"
     assert content_limits("xiaohongshu", "article")["cover"] == "none"
-    assert content_limits("bilibili", "article")["cover"] == "none"
-    assert content_limits("x", "article")["cover"] == "none"
+    assert content_limits("bilibili", "article")["cover"] == "optional"
+    assert content_limits("x", "article")["cover"] == "optional"
     #: 没声明的平台落到默认:可给可不给(不猜它不需要,也不硬说它需要)。
     assert content_limits("tiktok", "article").get("cover") in (None, "optional")
 
