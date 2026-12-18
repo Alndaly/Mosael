@@ -15,7 +15,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from app.agent_tools.registry import ImageContent, TextContent, calling_as
+from app.agent_tools.registry import ImageContent, TextContent, calling_as, parameter_external_name
 from app.core.i18n import LocalizedError, tr
 from app.domain.agent.receipts import receipt_to_session
 from app.domain.agent.tools.catalog import ToolDefinition
@@ -101,12 +101,12 @@ def opened_card_id(payload: dict[str, Any]) -> str:
 
 def _accepted_names(fn: Any) -> list[str]:
     try:
-        signature = inspect.signature(fn)
+        signature = inspect.signature(fn, eval_str=True)
     except (TypeError, ValueError):
         return []
     return [
-        name
-        for name, param in signature.parameters.items()
+        parameter_external_name(param)
+        for param in signature.parameters.values()
         if param.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
     ]
 
@@ -123,15 +123,19 @@ def _fit_arguments(fn: Any, arguments: dict[str, Any]) -> tuple[dict[str, Any], 
     而且报的是"这个工具接受哪些参数",比一句 Python 的 TypeError 更能让模型改对。
     """
     try:
-        signature = inspect.signature(fn)
+        signature = inspect.signature(fn, eval_str=True)
     except (TypeError, ValueError):  # 拿不到签名就原样放行,交给下面的 TypeError 兜底
         return dict(arguments), []
     accepts_kwargs = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in signature.parameters.values())
     if accepts_kwargs:
         return dict(arguments), []
-    known = set(_accepted_names(fn))
-    fitted = {key: value for key, value in arguments.items() if key in known}
-    dropped = [key for key in arguments if key not in known]
+    by_external = {
+        parameter_external_name(param): param.name
+        for param in signature.parameters.values()
+        if param.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
+    }
+    fitted = {by_external[key]: value for key, value in arguments.items() if key in by_external}
+    dropped = [key for key in arguments if key not in by_external]
     return fitted, dropped
 
 

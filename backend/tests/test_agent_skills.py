@@ -89,7 +89,7 @@ def test_hyperframes_内置技能带参考手册与脚本() -> None:
     assert "references/format.md" in paths and "references/types/launch.md" in paths
     assert "scripts/plugin-cli.mjs" in paths
     assert any(one.get("script") for one in result["files"])
-    assert "Mosael 不会自动执行" in result["instructions"]
+    assert "run_script" in result["instructions"]
     chunk = _tool(client, "read_skill_file", name="hyperframes", path="references/format.md", workspace_id=ws)["result"]
     assert chunk["content"].startswith("#")
 
@@ -205,7 +205,7 @@ def test_别的工作区的技能读不到() -> None:
     assert "没有叫" in _tool(client, "use_skill", name="secret-method", workspace_id=mine)["error"]
 
 
-def test_read_skill_file_分段读_二进制只给大小_脚本标明不执行() -> None:
+def test_read_skill_file_分段读_二进制只给大小_脚本标明可执行() -> None:
     client = fresh_client()
     ws = _workspace(client)
     long_text = "字" * (catalog.READ_CHUNK_CHARS + 10)
@@ -215,7 +215,7 @@ def test_read_skill_file_分段读_二进制只给大小_脚本标明不执行()
 
     listed = _tool(client, "use_skill", name="refs", workspace_id=ws)["result"]
     assert {one["path"] for one in listed["files"]} == {"references/long.md", "assets/a.png", "scripts/run.py"}
-    assert "不执行" in listed["files_note"]
+    assert "run_script" in listed["files_note"]
     first = _tool(client, "read_skill_file", name="refs", path="references/long.md", workspace_id=ws)["result"]
     assert len(first["content"]) == catalog.READ_CHUNK_CHARS and first["next_offset"] == catalog.READ_CHUNK_CHARS
     rest = _tool(client, "read_skill_file", name="refs", path="references/long.md", offset=first["next_offset"],
@@ -224,7 +224,7 @@ def test_read_skill_file_分段读_二进制只给大小_脚本标明不执行()
     image = _tool(client, "read_skill_file", name="refs", path="assets/a.png", workspace_id=ws)["result"]
     assert image["binary"] and image["size"] == 6 and "content" not in image
     script = _tool(client, "read_skill_file", name="refs", path="scripts/run.py", workspace_id=ws)["result"]
-    assert script["content"] == "print(1)" and "不执行" in script["note"]
+    assert script["content"] == "print(1)" and "run_script" in script["note"]
 
 
 @pytest.mark.parametrize("path", ["../../mosael.db", "/etc/passwd", "references/../../x", "a\\b", "escape/secret.txt"])

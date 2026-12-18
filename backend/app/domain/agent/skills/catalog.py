@@ -60,7 +60,7 @@ SOURCE_ORDER = {BUILTIN: 0, WORKSPACE: 1, PLUGIN: 2}
 CREATED, IMPORTED, CONVERSATION, COPIED, FOLDER = "created", "imported", "conversation", "copied", "folder"
 AGENT = "agent"
 
-#: 看起来像脚本的文件:读的时候标明「Mosael 不执行它」(ADR 0040 §6)。
+#: 看起来像脚本的文件:读的时候标明可用 run_script 执行(每次需确认卡)。
 SCRIPT_SUFFIXES = frozenset({".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".ps1", ".bat", ".cmd"})
 
 BUILTIN_ROOT = Path(__file__).resolve().parent.parent / "builtin_skills"

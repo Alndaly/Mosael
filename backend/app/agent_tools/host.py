@@ -6,15 +6,18 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import Field
 
 from app.agent_tools.registry import (
-    confirmation_reply, default_workspace_id, open_card, REQUESTED_BY, SESSION_ID, tool, use_case,
+    ToolInputError, confirmation_reply, default_workspace_id, open_card, REQUESTED_BY, SESSION_ID, tool, use_case,
 )
 from app.api.schemas import AssetOut
 from app.core.config import settings
 from app.domain import host_command, host_edits, host_files
 from app.domain import host_grep as grep_engine
+from app.domain.agent.skills import use_cases as skills_use_cases
 from app.domain.assets import use_cases as assets_use_cases
 from app.domain.coding_sandbox import copies
 from app.domain.job_center import use_cases as job_center_use_cases
@@ -313,6 +316,62 @@ def host_run_command(
                 "cwd": cwd,
                 "timeout_seconds": timeout_seconds,
                 "background": background,
+            },
+        },
+    )
+    return confirmation_reply(confirmation)
+
+
+@tool(effect="confirms", audience="in_app")
+def run_script(
+    script: str,
+    from_: Annotated[str, Field(alias="from")] = "",
+    args: list[str] | None = None,
+    cwd: str = "",
+    interpreter: str = "",
+    timeout_seconds: int = 60,
+    background: bool = False,
+    workspace_id: str = "",
+) -> dict[str, Any]:
+    """Confirmation required: run one local script with a structured interpreter argv (no shell).
+
+    `from` selects where the script comes from: `skill:<ref>` resolves `script` inside an enabled
+    workspace skill; empty or `path` treats `script` as an absolute path. `interpreter` is optional:
+    the shebang wins, then the suffix (.py → python3, .js/.mjs/.cjs → node, .sh/.bash → bash,
+    .zsh → zsh, .rb → ruby, .pl → perl, .php → php); pass it explicitly (for example "python3 -u"
+    or "/bin/bash") when the file has no shebang and no known suffix. Every item in `args` is passed
+    verbatim, never through a shell. `cwd` must be inside a trusted folder (defaults to the first
+    trusted folder). Requires the desktop app, a deployment admin, and the confirmation card.
+    Foreground waits up to 120 s; background=true starts a job (read with host_command_output).
+    """
+
+    ws = workspace_id or default_workspace_id()
+    source = from_.strip()
+    if source.startswith("skill:"):
+        skill_ref = source.removeprefix("skill:").strip()
+        if not skill_ref:
+            raise ToolInputError("scriptErr_badFrom", value=from_)
+        resolved = use_case(skills_use_cases.script_path, ws, skill_ref, script)
+    elif source in ("", "path"):
+        target = Path(script).expanduser()
+        if not target.is_absolute():
+            raise ToolInputError("scriptErr_notAbsolute", script=script)
+        resolved = str(target)
+    else:
+        raise ToolInputError("scriptErr_badFrom", value=from_)
+    confirmation = open_card(
+        {
+            "workspace_id": ws,
+            "tool": "run_script",
+            "requested_by": REQUESTED_BY.get(),
+            "payload": {
+                "script": resolved,
+                "args": args or [],
+                "cwd": cwd,
+                "interpreter": interpreter,
+                "timeout_seconds": timeout_seconds,
+                "background": background,
+                "from": from_,
             },
         },
     )

@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import subprocess
 import threading
@@ -68,9 +69,18 @@ def timeout_cap(*, background: bool) -> float:
     return BACKGROUND_TIMEOUT_SECONDS if background else TIMEOUT_SECONDS
 
 
-def validate(command: str, args: list[str] | None, timeout: float, *, background: bool = False) -> list[str]:
+def validate(
+    command: str,
+    args: list[str] | None,
+    timeout: float,
+    *,
+    background: bool = False,
+    allow_any: bool = False,
+) -> list[str]:
     name = str(command or "").strip()
-    if name not in ALLOWED_COMMANDS or "/" in name or "\\" in name:
+    if not name:
+        raise HostCommandError("hostCmdErr_notAllowed", command=name)
+    if not allow_any and (name not in ALLOWED_COMMANDS or "/" in name or "\\" in name):
         raise HostCommandError("hostCmdErr_notAllowed", command=name)
     cleaned = [str(item) for item in (args or [])]
     if len(cleaned) > ARG_COUNT_CAP or any(len(item) > ARG_CHARS_CAP for item in cleaned):
@@ -81,18 +91,83 @@ def validate(command: str, args: list[str] | None, timeout: float, *, background
     return cleaned
 
 
-def _executable(command: str) -> str:
+def resolve_executable(command: str, *, allow_any: bool = False) -> str:
     if not settings.local_desktop:
         raise HostCommandError("hostCodeErr_localOnly")
+    if allow_any and os.path.isabs(command):
+        if os.path.isfile(command) and os.access(command, os.X_OK):
+            return command
+        raise HostCommandError("hostCmdErr_missing", command=command)
     executable = shutil.which(command)
     if not executable:
         raise HostCommandError("hostCmdErr_missing", command=command)
     return executable
 
 
-def run(command: str, args: list[str] | None, *, cwd: Path, timeout: float = 60.0) -> dict[str, Any]:
-    cleaned = validate(command, args, timeout)
-    executable = _executable(command)
+SCRIPT_INTERPRETERS = {
+    ".js": "node",
+    ".mjs": "node",
+    ".cjs": "node",
+    ".py": "python3",
+    ".sh": "bash",
+    ".bash": "bash",
+    ".zsh": "zsh",
+    ".rb": "ruby",
+    ".pl": "perl",
+    ".php": "php",
+}
+
+
+def script_argv(script: str, args: list[str] | None, interpreter: str = "") -> tuple[str, list[str]]:
+    """Resolve one script file into a structured interpreter argv (no shell).
+
+    An explicit interpreter may be a command/absolute path with optional leading arguments
+    (`"python3 -u"`). Otherwise the shebang wins, falling back to the file suffix.
+    """
+    path = Path(str(script or "").strip())
+    if not path.is_absolute():
+        raise HostCommandError("scriptErr_notAbsolute", script=str(script or ""))
+    if not path.is_file():
+        raise HostCommandError("scriptErr_notFound", script=str(path))
+    chosen = str(interpreter or "").strip()
+    prefix: list[str] = []
+    if chosen:
+        parts = shlex.split(chosen)
+        if not parts:
+            raise HostCommandError("scriptErr_noInterpreter", script=str(path))
+        command, prefix = parts[0], parts[1:]
+    else:
+        command = ""
+        try:
+            first = path.open("rb").readline(512).decode("utf-8", errors="ignore").strip()
+        except OSError:
+            first = ""
+        if first.startswith("#!"):
+            parts = shlex.split(first[2:].strip())
+            if parts:
+                if Path(parts[0]).name == "env":
+                    rest = [one for one in parts[1:] if not one.startswith("-")]
+                    if rest:
+                        command, prefix = rest[0], rest[1:]
+                else:
+                    command, prefix = parts[0], parts[1:]
+        if not command:
+            command = SCRIPT_INTERPRETERS.get(path.suffix.lower(), "")
+        if not command:
+            raise HostCommandError("scriptErr_noInterpreter", script=str(path))
+    return command, [*prefix, str(path), *[str(item) for item in (args or [])]]
+
+
+def run(
+    command: str,
+    args: list[str] | None,
+    *,
+    cwd: Path,
+    timeout: float = 60.0,
+    allow_any: bool = False,
+) -> dict[str, Any]:
+    cleaned = validate(command, args, timeout, allow_any=allow_any)
+    executable = resolve_executable(command, allow_any=allow_any)
     try:
         completed = run_bounded(
             [executable, *cleaned], timeout=timeout, max_output_bytes=OUTPUT_CAP,
@@ -127,13 +202,14 @@ def start_job(
     cwd: Path,
     timeout: float,
     created_by: str | None,
+    allow_any: bool = False,
 ) -> Job:
     """把一条命令放成后台任务,返回刚建好的 Job(不提交,线程在调用方提交之后才起)。
 
     命令合不合法、这台机器上有没有,在建任务**之前**就说 —— 不留一个注定失败的任务。
     """
-    cleaned = validate(command, args, timeout, background=True)
-    _executable(command)
+    cleaned = validate(command, args, timeout, background=True, allow_any=allow_any)
+    resolve_executable(command, allow_any=allow_any)
     prune_logs()
     argv = [command, *cleaned]
     job = create_job(
@@ -146,11 +222,11 @@ def start_job(
         message_params={"command": " ".join(argv)},
     )
     job_id = job.id
-    dispatch_job(db, job, lambda: _run_job(job_id, argv, str(cwd), timeout))
+    dispatch_job(db, job, lambda: _run_job(job_id, argv, str(cwd), timeout, allow_any))
     return job
 
 
-def _run_job(job_id: str, argv: list[str], cwd: str, timeout: float) -> None:
+def _run_job(job_id: str, argv: list[str], cwd: str, timeout: float, allow_any: bool = False) -> None:
     """任务执行体:两段短事务夹着一段不碰库的长活(同 host_code._run_job)。
 
     取消:`run_logged` 跑在任务的开关里(jobs.dispatch_job 套的 abort.scope),取消一拉停下整棵进程树。
@@ -167,7 +243,7 @@ def _run_job(job_id: str, argv: list[str], cwd: str, timeout: float) -> None:
     with path.open("wb") as log:
         try:
             completed = run_logged(
-                [_executable(argv[0]), *argv[1:]], what=f"本机后台命令 {argv[0]}",
+                [resolve_executable(argv[0], allow_any=allow_any), *argv[1:]], what=f"本机后台命令 {argv[0]}",
                 stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                 cwd=cwd, env=child_env(), timeout=timeout, group=True,
                 on_child=lambda process: _watch_log_size(process, log, overflowed),

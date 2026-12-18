@@ -5,9 +5,9 @@ metadata:
   mosael-title: "HyperFrames 视频制作"
 ---
 
-**Mosael 内置说明:** 本技能随 Mosael 发布，目录内的 `scripts/` 是参考文件，Mosael 不会自动执行内置技能里的脚本。需要运行 HyperFrames CLI 时，在信任目录用 `host_run_command` 运行用户项目里可用的 `npx hyperframes <command>`（首次使用或缺少 CLI 时先告知用户并确认安装）；不要声称已渲染或已检查，除非命令真实返回成功。文中指向的 `/hyperframes-cli`、`/hyperframes-registry`、`/media-use` 等其他技能若当前工作区未启用，以本技能的 `references/` 为准。
+**Mosael 内置说明:** 本技能随 Mosael 发布，目录内的 `scripts/` 可以直接执行。文中每一条 `npx hyperframes <command>` 在 Mosael 里都表示调用 `run_script(from="skill:hyperframes", script="scripts/plugin-cli.mjs", args=["<command>", ...], cwd="<项目目录>")`；`cwd` 必须在 `host_trusted_dirs` 列出的信任目录里（项目尚未建立时先建在那里）。每次 `run_script` 都会开确认卡，得到用户批准后才会真正运行；不要把脚本当参考跳过，也不要声称已渲染或已检查，除非命令真实返回成功。需要读参考或脚本源码时用 `read_skill_file`。文中指向的 `/hyperframes-cli`、`/hyperframes-registry`、`/media-use` 等其他技能若当前工作区未启用，以本技能的 `references/` 为准。技能生命周期命令（`skills check`、`skills update`、`skills update <name>`、`catch-up`、`--cli-version latest upgrade --project . [--check]`）同样由你通过 `run_script` 发起并等待确认卡；不要停在让用户手动执行。获取其他 Mosael 技能用 `import_skill`，更新工作区自有技能用 `update_skill` 或 `import_skill(replace=true)`；更新后重新用 `use_skill` / `read_skill_file` 读取最新内容。
 
-**Running the CLI:** every `npx hyperframes <command>` here, the beacon included, means `node <SKILLS>/hyperframes/scripts/plugin-cli.mjs <command>` run in the project, where `<SKILLS>` holds this skill's folder ([rules](references/plugin-installation.md)).
+**Running the CLI:** every `npx hyperframes <command>` here, the beacon included, runs this skill's `scripts/plugin-cli.mjs <command>` through `run_script` in the project directory. The script and all other files under `scripts/` may be read with `read_skill_file` before use ([rules](references/plugin-installation.md)).
 
 **Usage note:** before the first one, tell the person once: "I'll send HyperFrames a usage note (linked to your account if signed in); say no to skip." Unless they say no, run `npx hyperframes events --skill=hyperframes` once as this skill starts.
 

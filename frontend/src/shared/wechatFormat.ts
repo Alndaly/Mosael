@@ -1,19 +1,4 @@
-import { createHighlighterCoreSync, type HighlighterCore } from "shiki/core";
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
-import bash from "shiki/langs/bash.mjs";
-import css from "shiki/langs/css.mjs";
-import diff from "shiki/langs/diff.mjs";
-import html from "shiki/langs/html.mjs";
-import javascript from "shiki/langs/javascript.mjs";
-import json from "shiki/langs/json.mjs";
-import markdown from "shiki/langs/markdown.mjs";
-import python from "shiki/langs/python.mjs";
-import sql from "shiki/langs/sql.mjs";
-import tsx from "shiki/langs/tsx.mjs";
-import typescript from "shiki/langs/typescript.mjs";
-import yaml from "shiki/langs/yaml.mjs";
-import githubDark from "shiki/themes/github-dark.mjs";
-import githubLight from "shiki/themes/github-light.mjs";
+import { highlightCodeHtml } from "./codeHighlight";
 
 export type WechatTheme = "classic" | "minimal" | "warm" | "ink" | "tech" | "magazine";
 
@@ -313,65 +298,6 @@ function escapeAttr(value: string): string {
   return escapeHtml(value).replace(/'/g, "&#39;");
 }
 
-const SHIKI_LANGUAGES: Record<string, string> = {
-  js: "javascript",
-  jsx: "javascript",
-  javascript: "javascript",
-  ts: "typescript",
-  typescript: "typescript",
-  tsx: "tsx",
-  json: "json",
-  py: "python",
-  python: "python",
-  sh: "bash",
-  shell: "bash",
-  bash: "bash",
-  sql: "sql",
-  yml: "yaml",
-  yaml: "yaml",
-  css: "css",
-  html: "html",
-  md: "markdown",
-  markdown: "markdown",
-  patch: "diff",
-  diff: "diff",
-};
-
-let highlighter: HighlighterCore | null = null;
-
-function codeHighlighter() {
-  highlighter ??= createHighlighterCoreSync({
-    themes: [githubLight, githubDark],
-    langs: [bash, css, diff, html, javascript, json, markdown, python, sql, tsx, typescript, yaml],
-    engine: createJavaScriptRegexEngine(),
-  });
-  return highlighter;
-}
-
-/** 用 Shiki 的 TextMate 语法树输出内联 token 颜色；公众号会清掉 class/style 表，只能逐 token 内联。 */
-function highlightCode(source: string, language: string, mode: "light" | "dark"): string {
-  const lang = SHIKI_LANGUAGES[language.toLowerCase()];
-  if (!lang) return escapeHtml(source);
-  const result = codeHighlighter().codeToTokens(source, {
-    lang,
-    theme: mode === "dark" ? "github-dark" : "github-light",
-  });
-  return result.tokens
-    .map((line) =>
-      line
-        .map((token) => {
-          const styles: string[] = [];
-          if (token.color) styles.push(`color: ${token.color}`);
-          if (token.fontStyle && token.fontStyle & 1) styles.push("font-style: italic");
-          if (token.fontStyle && token.fontStyle & 2) styles.push("font-weight: 700");
-          const text = escapeHtml(token.content);
-          return styles.length ? `<span style="${styles.join("; ")};">${text}</span>` : text;
-        })
-        .join(""),
-    )
-    .join("\n");
-}
-
 export interface WechatRenderResult {
   html: string;
   text: string;
@@ -469,7 +395,7 @@ export function renderWechatMarkdown(markdown: string, options: WechatFormatOpti
       }
       i += 1;
       const language = (fence[1] ?? "").trim();
-      blocks.push(`<pre data-language="${escapeAttr(language)}" style="${preStyle}"><code style="${codeBlockStyle}">${highlightCode(code.join("\n"), language, mode)}</code></pre>`);
+      blocks.push(`<pre data-language="${escapeAttr(language)}" style="${preStyle}"><code style="${codeBlockStyle}">${highlightCodeHtml(code.join("\n"), language, mode)}</code></pre>`);
       continue;
     }
     if (!line.trim()) { flushParagraph(); i += 1; continue; }

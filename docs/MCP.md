@@ -13,7 +13,7 @@
 
 <!-- BEGIN generated: tools -->
 
-共 **185** 个工具,其中 **60** 个走确认卡、**1** 个停下来等用户作答。
+共 **186** 个工具,其中 **61** 个走确认卡、**1** 个停下来等用户作答。
 
 | 工具 | 门控 | 说明 |
 | --- | --- | --- |
@@ -174,6 +174,7 @@
 | `run_board_item` | 确认卡 | Run an ABILITY of a content item on a creative board (or its slot generator / 3D render), as if the user pressed it. |
 | `run_code` | 确认卡 | Confirmation required: run a short Python snippet in an ISOLATED sandbox and return `output`. |
 | `run_host_code` | 确认卡 | Confirmation required: run Python directly on the user's computer, NOT isolated. |
+| `run_script` | 确认卡 | Confirmation required: run one local script with a structured interpreter argv (no shell). |
 | `run_workflow` | 确认卡 | Confirmation required: execute an EXISTING visual workflow. |
 | `sandbox_allow_network` | 确认卡 | Confirmation required: let commands in this sandbox use the network (once per sandbox). |
 | `sandbox_apply` | 确认卡 | Confirmation required: write the sandbox copy's changes back to the real folder. |

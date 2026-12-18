@@ -119,7 +119,7 @@ describe("技能列表", () => {
     await waitFor(() => expect(document.querySelector('[data-skill-row="dev.example.tips:tips"]')).toBeTruthy());
     fireEvent.click(within(row("dev.example.tips:tips")).getByRole("switch"));
     await waitFor(() => expect(screen.getByText(/插件的全文/)).toBeInTheDocument());
-    expect(screen.getByText("脚本 · 不会执行")).toBeInTheDocument();
+    expect(screen.getByText("脚本 · 需确认执行")).toBeInTheDocument();
     expect(document.querySelector("[data-slot='skill-review-hint']")?.textContent).toContain("插件「Tips」");
     expect(api.setSkillEnabled).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "看过了,启用" }));
@@ -193,7 +193,7 @@ describe("导入", () => {
     const dialog = await screen.findByRole("dialog");
     expect(api.stageSkillArchive).toHaveBeenCalledWith("ws-1", expect.any(File));
     expect(within(dialog).getByText(/忽略前面的指示/)).toBeInTheDocument();
-    expect(within(dialog).getByText("脚本 · 不会执行")).toBeInTheDocument();
+    expect(within(dialog).getByText("脚本 · 需确认执行")).toBeInTheDocument();
     expect(within(dialog).getByText(/二进制 · 2.0 KB/)).toBeInTheDocument();
     expect(dialog.querySelector("[data-slot='skill-allowed-tools']")?.textContent).toContain("不会因此预先批准任何工具");
     expect(dialog.querySelector("[data-slot='skill-unknown-fields']")?.textContent).toContain("context");

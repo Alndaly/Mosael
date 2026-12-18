@@ -53,7 +53,7 @@ _SEARCH_HINTS = {
     "render_scene_references": "3D 场景 镜头 参考 渲染 首尾帧",
     "list_scene_models": "3D 模型 导入 Blender",
     "memory": "记忆 记住 忘记 列表 长期",
-    "skill": "技能 使用 列表 创建 删除 复制 导入 文件",
+    "skill": "技能 使用 调用 列表 创建 删除 复制 导入 获取 安装 更新 修改 启用 关闭 文件 脚本 执行",
     "publish": "发布 平台 账号 任务 上传",
     "document": "文档 PDF Word PPT Excel 表格 页面 解析 读取",
     "reparse_document": "文档 重新解析 解析器 PDF Word",

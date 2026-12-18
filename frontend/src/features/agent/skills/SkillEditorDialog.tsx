@@ -23,7 +23,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Truncate } from "@/components/ui/truncate";
-import { SkillContent, formatBytes } from "@/features/agent/skills/SkillContent";
+import { SkillDetailView } from "@/features/agent/skills/SkillDetailView";
+import { formatBytes } from "@/features/agent/skills/SkillContent";
 
 /** 技能名:小写英文字母、数字和单个连字符(和格式包 `NAME_RE` 同一条)。 */
 export const SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -113,8 +114,12 @@ export function SkillEditorDialog({
   const formId = React.useId();
   //: 新建保存之后改成编辑那一个(不关弹窗):文件要挂在已有的技能上。
   const [savedRef, setSavedRef] = React.useState<string | null>(null);
-  const ref = target && target.kind !== "create" ? target.ref : savedRef;
-  const readOnly = target?.kind === "view";
+  //: 关闭动画期间 target 已经变成 null;继续按最后一次的形态渲染,避免宽高和底部按钮在退场时跳变。
+  const lastTarget = React.useRef<SkillEditorTarget | null>(target);
+  if (target) lastTarget.current = target;
+  const shownTarget = target ?? lastTarget.current;
+  const ref = shownTarget && shownTarget.kind !== "create" ? shownTarget.ref : savedRef;
+  const readOnly = shownTarget?.kind === "view";
   const detail = useQuery({
     queryKey: skillKeys.detail(workspaceId, ref ?? ""),
     queryFn: () => getSkill(workspaceId, ref ?? ""),
@@ -205,13 +210,10 @@ export function SkillEditorDialog({
       open={target !== null}
       onOpenChange={(next) => !next && !save.isPending && onClose()}
       title={title}
-      className="w-[720px] max-w-[calc(100vw-32px)]"
+      className={readOnly ? "w-[1040px] max-w-[calc(100vw-32px)]" : "w-[720px] max-w-[calc(100vw-32px)]"}
+      bodyClassName={readOnly ? "overflow-hidden px-0 pb-0 pt-0" : undefined}
       footer={
-        readOnly ? (
-          <Button variant="outline" onClick={onClose}>
-            {t("close")}
-          </Button>
-        ) : (
+        readOnly ? undefined : (
           <>
             <Button variant="outline" disabled={save.isPending} onClick={onClose}>
               {t("cancel")}
@@ -224,9 +226,7 @@ export function SkillEditorDialog({
       }
     >
       {readOnly ? (
-        detail.data ? (
-          <SkillContent head={detail.data} files={detail.data.files ?? []} />
-        ) : null
+        detail.data ? <SkillDetailView skill={detail.data} files={detail.data.files ?? []} /> : null
       ) : (
         <form
           id={formId}

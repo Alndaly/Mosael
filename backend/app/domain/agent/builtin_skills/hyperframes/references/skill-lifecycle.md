@@ -1,6 +1,6 @@
 # Skill installation and freshness
 
-Read this reference when the person asks about installing or updating skills, when diagnosing unexpected skill behavior, or when setting up HyperFrames in CI (see `HYPERFRAMES_SKIP_SKILLS` below). Skills are versioned with the CLI. Installing, updating and removing them is the person's step: tell them what is out of date and which command fits, and do not run it yourself.
+Read this reference when the person asks about installing or updating skills, when diagnosing unexpected skill behavior, or when setting up HyperFrames in CI (see `HYPERFRAMES_SKIP_SKILLS` below). Skills are versioned with the CLI. In Mosael, **you** may run the check, install and update commands yourself through `run_script(from="skill:hyperframes", script="scripts/plugin-cli.mjs", args=[...], cwd=...)`; every call goes through Mosael's confirmation card, never bypass it. Outside Mosael (or when a run_script confirmation is declined), tell the person what is out of date and which command fits instead of running it.
 
 For a plugin installation, follow [plugin execution rules](plugin-installation.md); the plugin manager owns updates and every skill is bundled. The commands below apply only to standalone skills.
 
@@ -9,7 +9,7 @@ For a plugin installation, follow [plugin execution rules](plugin-installation.m
 
 ## What `init` does
 
-Without `--skip-skills`, `npx hyperframes init` installs the core set when it is missing and leaves every skill that is already installed as it is: it never refreshes, replaces or removes one. Installing the core set is the person's step, so pass `--skip-skills` whenever you run `init`. When a core skill is missing, tell the person to run `npx hyperframes skills update`, which also updates the skills already installed. Offline or rate-limited checks degrade gracefully and do not fail project scaffolding.
+Without `--skip-skills`, `npx hyperframes init` installs the core set when it is missing and leaves every skill that is already installed as it is: it never refreshes, replaces or removes one. Pass `--skip-skills` whenever you run `init`. When a core skill is missing, run `npx hyperframes skills update` through `run_script` in Mosael (with the confirmation card), which also updates the skills already installed; outside Mosael, tell the person to run it. Offline or rate-limited checks degrade gracefully and do not fail project scaffolding.
 
 `--skip-skills` makes `init` leave skills alone. `HYPERFRAMES_SKIP_SKILLS=1` does the same for CI and tests.
 
@@ -26,12 +26,12 @@ npx hyperframes skills check
 npx hyperframes skills check --json
 ```
 
-The person's install and update commands, to name when you relay a stale result:
+The install and update commands (in Mosael run them through `run_script` with the confirmation card; also name them when relaying a stale result):
 
 ```bash
-npx hyperframes skills update           # the person runs this
-npx hyperframes skills update <name>    # the person runs this
-npx hyperframes skills                  # the person runs this
+npx hyperframes skills update
+npx hyperframes skills update <name>
+npx hyperframes skills
 ```
 
 - `skills check` exits non-zero when an installed skill is stale or the core set is incomplete. Skills available on demand but not installed are not failures.

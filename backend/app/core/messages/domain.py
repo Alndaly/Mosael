@@ -755,6 +755,22 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "offset 不能为负,length 要在 1–{max} 之间",
         "en": "offset can't be negative and length must be between 1 and {max}.",
     },
+    "scriptErr_notAbsolute": {
+        "zh": "脚本路径必须是绝对路径:{script}",
+        "en": "The script path must be absolute: {script}",
+    },
+    "scriptErr_notFound": {
+        "zh": "找不到这个脚本文件:{script}",
+        "en": "Script file not found: {script}",
+    },
+    "scriptErr_noInterpreter": {
+        "zh": "无法判断脚本 {script} 用什么解释器执行,请在 interpreter 里指定(例如 python3、node、/bin/bash)",
+        "en": "Could not determine an interpreter for {script}; pass one explicitly (for example python3, node, /bin/bash).",
+    },
+    "scriptErr_badFrom": {
+        "zh": "from 参数只支持 skill:<技能名> 或 path（或留空）,收到:{value}",
+        "en": "The from argument must be skill:<skill-name> or path (or empty); got: {value}",
+    },
     # 「先计划」权限档(domain/agent/plan_mode,ADR 0125 决定 6)。头一句是给模型看的:它据此改走 propose_plan。
     "planErr_toolNeedsPlan": {
         "zh": "这段对话在「先计划」档:{tool} 会改东西,先用只读工具把情况查清楚,再用 propose_plan 交一份计划,人批了才能动手。",

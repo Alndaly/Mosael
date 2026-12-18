@@ -40,7 +40,7 @@ class AgentSkillOut(ApiModel):
 class AgentSkillFileOut(ApiModel):
     path: str
     size: int
-    #: 看起来像脚本(.py / .sh …):Mosael 不执行它,界面标出来。
+    #: 看起来像脚本(.py / .sh …):可用 run_script 执行(需确认卡),界面标出来。
     script: bool = False
     #: 文本文件的全文(审阅要看全文,ADR 0040 §6);二进制的为空、`binary` 为真。
     text: str | None = None

@@ -88,7 +88,7 @@ describe("新建技能的卡", () => {
     const skillMd = () => theCard().querySelector("[data-slot='skill-content'] [data-skill-file='SKILL.md'] pre");
     expect(skillMd()?.textContent).toContain("2. 挑三段");
     expect(theCard().querySelector("[data-slot='skill-content'] dd")?.textContent).toBe("把长视频剪成广告片");
-    expect(within(theCard()).getByText("脚本 · 不会执行")).toBeInTheDocument();
+    expect(within(theCard()).getByText("脚本 · 需确认执行")).toBeInTheDocument();
     expect(within(theCard()).getByRole("note").textContent).toContain("这是在用技能『创意画板』时提出的");
   });
 
@@ -184,7 +184,7 @@ describe("开关、导入、复制的卡", () => {
     mountCenter();
     await waitFor(() => expect(screen.getByText(/导入的全文/)).toBeInTheDocument());
 
-    expect(within(theCard()).getByText("脚本 · 不会执行")).toBeInTheDocument();
+    expect(within(theCard()).getByText("脚本 · 需确认执行")).toBeInTheDocument();
     expect(within(theCard()).getByText(/二进制 · 2.0 KB/)).toBeInTheDocument();
     expect(theCard().querySelector("[data-slot='skill-unknown-fields']")?.textContent).toContain("argument-hint");
     expect(within(theCard()).getByText("会替换掉这个工作区里已有的同名技能")).toBeInTheDocument();

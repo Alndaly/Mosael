@@ -14,7 +14,7 @@ import contextvars
 import inspect
 import json
 from collections.abc import Callable
-from typing import Annotated, Any, Literal, get_args
+from typing import Annotated, Any, Literal, get_args, get_origin
 
 from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, create_model
 
@@ -193,6 +193,17 @@ def tool(
         return fn
 
     return register
+
+
+def parameter_external_name(parameter: inspect.Parameter) -> str:
+    """Expose a JSON/argument name that is a Python keyword (for example ``from``) via Field(alias=...)."""
+    annotation = parameter.annotation
+    if get_origin(annotation) is Annotated:
+        for meta in get_args(annotation)[1:]:
+            alias = getattr(meta, "alias", None)
+            if isinstance(alias, str) and alias:
+                return alias
+    return parameter.name
 
 
 def parameters_schema(fn: Callable[..., Any]) -> dict[str, Any]:

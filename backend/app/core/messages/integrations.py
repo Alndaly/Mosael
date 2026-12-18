@@ -1013,6 +1013,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "在本机**后台**运行命令「{command}」(工作目录:{cwd}),最长 30 分钟,可在任务中心停下",
         "en": "Run the local command “{command}” **in the background** (working directory: {cwd}) for up to 30 minutes; you can stop it in the task center",
     },
+    "confirm_runScript": {
+        "zh": "在本机运行脚本「{script}」(解释器:{interpreter},工作目录:{cwd})",
+        "en": "Run the local script “{script}” (interpreter: {interpreter}, working directory: {cwd})",
+    },
+    "confirm_runScriptBackground": {
+        "zh": "在本机**后台**运行脚本「{script}」(解释器:{interpreter},工作目录:{cwd}),最长 30 分钟,可在任务中心停下",
+        "en": "Run the local script “{script}” **in the background** (interpreter: {interpreter}, working directory: {cwd}) for up to 30 minutes; you can stop it in the task center",
+    },
     "confirm_proposePlan": {
         "zh": "批准这份计划后,智能体回到原来的权限档动手:{head}",
         "en": "Approve this plan and the agent returns to its previous permission mode to carry it out: {head}",

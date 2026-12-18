@@ -50,7 +50,7 @@ def _execute(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any
     return {"path": str(target.path), "deleted": True}
 
 
-def _command_cwd(db: Session, payload: dict[str, Any], actor: str | None) -> Path:
+def command_cwd(db: Session, payload: dict[str, Any], actor: str | None) -> Path:
     try:
         host_files.ensure_whole_machine(db, actor=actor)
     except host_files.HostFileNotAllowed as exc:
@@ -76,7 +76,7 @@ def _command_cwd(db: Session, payload: dict[str, Any], actor: str | None) -> Pat
 
 
 def _validate_command(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:
-    cwd = _command_cwd(db, payload, actor)
+    cwd = command_cwd(db, payload, actor)
     try:
         payload["args"] = host_command.validate(
             str(payload.get("command") or ""),
@@ -118,7 +118,7 @@ def _summarize_command(db: Session, payload: dict[str, Any]) -> Summary:
 
 def _execute_command(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
     payload = confirmation.payload or {}
-    cwd = _command_cwd(db, payload, actor)
+    cwd = command_cwd(db, payload, actor)
     # 批准这一下就是授权本身:先记下前缀(命令跑失败也算数 —— 人批的是「这一类命令」,不是这一次的结果)。
     command_allowances.record_from_card(db, confirmation)
     try:

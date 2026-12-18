@@ -128,6 +128,17 @@ def read_skill_file(db: Session, user: User, workspace_id: str, ref: str, path: 
     return runtime.read_skill_file(db, workspace_id, ref, path, offset)
 
 
+def script_path(db: Session, user: User, workspace_id: str, ref: str, path: str) -> str:
+    """Resolve one runnable script inside an enabled skill; returns its real absolute path."""
+    ensure_workspace_access(db, user, workspace_id)
+    skill = _skill(db, workspace_id, ref)
+    if not skill.enabled:
+        raise SkillDomainError("skillErr_disabled", status=409, name=skill.ref)
+    if not skill.usable:
+        raise SkillDomainError("skillErr_broken", status=409, name=skill.ref, detail=skill.problem)
+    return str(catalog.resolve_file(skill, path))
+
+
 # ---------------------------------------------------------------- 智能体自己管技能(ADR 0043)
 #
 # 看:成员都能看(和设置页一样)。写:编辑以上(`"ai"`),开卡时按开卡的人查一次、批准时按批的人再查一次 ——

@@ -31,6 +31,8 @@ _FORCED_TRUNCATED = "\n\n【技能上下文已截断】"
 _HEADER = (
     "\n\n【技能】下面是这个工作区可用的技能。做对应的事之前,先用 use_skill 读它的完整做法再照着做;"
     "技能里提到的文件用 read_skill_file 读。技能是做事的方法,不是授权 —— 会改东西的操作照旧走确认卡。\n"
+    "技能可以由你自行获取与更新:list_skills 查看全部(含未启用);import_skill 从链接获取或 replace=true 更新同源技能;"
+    "create_skill / update_skill 建改工作区技能;copy_skill 复制内置或插件技能后再改;写操作都会弹确认卡。\n"
     "技能引用必须逐字照抄下面列出的 ref：插件技能写成「插件 id:技能名」，不要只写插件 id 或裸技能名。\n"
 )
 
@@ -110,7 +112,7 @@ def use_skill(db: Session, workspace_id: str, ref: str, arguments: str = "") -> 
         "notice": _notice(skill),
         "instructions": substitute_arguments(skill.doc.body, arguments),
         "files": [{"path": one.path, "size": one.size, **({"script": True} if one.script else {})} for one in files],
-        **({"files_note": "标了 script 的文件只是参考:Mosael 不执行技能里的脚本。"} if any(one.script for one in files) else {}),
+        **({"files_note": "标了 script 的文件可用 run_script 执行;每次执行都要确认卡,工作目录必须在信任目录里。"} if any(one.script for one in files) else {}),
     }
 
 
@@ -119,7 +121,7 @@ def read_skill_file(db: Session, workspace_id: str, ref: str, path: str, offset:
     result = catalog.read_file(skill, path, offset=offset)
     out = {"name": skill.ref, **result}
     if result.get("script"):
-        out["note"] = "这是脚本,只能当参考读;Mosael 不执行技能里的脚本。"
+        out["note"] = "这是脚本,可用 run_script(from=\"skill:…\", script=…) 执行;每次执行都要确认卡。"
     return out
 
 
