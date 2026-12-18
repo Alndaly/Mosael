@@ -66,6 +66,79 @@ export async function plogPageState(tag: string, driver: PageDriver): Promise<vo
 }
 
 /**
+ * 真人打字上限:短文案走真实按键(isTrusted=true),长正文仍走粘贴/整段插入。
+ *
+ * 人手在平台里发帖,标题、短简介会逐字敲;几千字长文则直接粘贴,逐字敲既不像真人也会把任务拖到超时。
+ * 超过上限直接走调用方原来的粘贴路径,而不是假装逐字输入。
+ */
+export const HUMAN_TYPING_MAX_CHARS = 480;
+/** 标签/话题后缀一般只有几个字:同样走真实按键。 */
+export const HUMAN_TYPING_SUFFIX_MAX_CHARS = 80;
+
+async function clearQuietly(driver: PageDriver, selector: string): Promise<void> {
+  try {
+    await driver.focusAndClearField(selector);
+  } catch {
+    // 假驱动/极少数不可聚焦控件没有这个方法:让调用方的 fallback 自己处理。
+  }
+}
+
+/** 短文本优先模拟真人按键输入,超长或真实输入落不稳时回退到原粘贴路径。 */
+export async function typeTextOrPaste(
+  driver: PageDriver,
+  what: string,
+  selector: string,
+  text: string,
+  fallback: () => Promise<unknown>,
+  options: { multiline?: boolean; maxChars?: number } = {},
+): Promise<void> {
+  const maxChars = options.maxChars ?? HUMAN_TYPING_MAX_CHARS;
+  if ([...text].length > maxChars) {
+    plog(`${what}: ${text.length} chars over typing budget (${maxChars}), using paste path`);
+    await clearQuietly(driver, selector);
+    await fallback();
+    return;
+  }
+  await typeOrFill(driver, what, selector, text, async () => {
+    await clearQuietly(driver, selector);
+    await fallback();
+  }, async () => {
+    if (!options.multiline) {
+      await driver.typeInto(selector, text);
+      return;
+    }
+    try {
+      await driver.pointerClickCss(selector);
+    } catch {
+      // 悬浮面板未挂上时退回 el.focus() + clearFocusedField。
+    }
+    await driver.focusAndClearField(selector);
+    await driver.typeLines(text);
+  });
+}
+
+/** 在已有文本末尾人肉追加标签/话题后缀,失败时回退到 DOM 插入(不清空已有正文)。 */
+export async function typeAppendOrPaste(
+  driver: PageDriver,
+  what: string,
+  selector: string,
+  text: string,
+  fallback: () => Promise<unknown>,
+): Promise<void> {
+  if ([...text].length > HUMAN_TYPING_SUFFIX_MAX_CHARS) {
+    await fallback();
+    return;
+  }
+  try {
+    await driver.focusEnd(selector);
+    await driver.type(text);
+    plog(`${what}: typed suffix (trusted)`);
+  } catch (error) {
+    plog(`${what}: suffix typing fell back to DOM insert —`, String(error).replace(/^Error: /, "").slice(0, 130));
+    await fallback();
+  }
+}
+/**
  * 填字段:**优先真实按键**(isTrusted=true),落不稳再退回 DOM 事件那条。
  *
  * 为什么值得:`fillCss` / `fillField` / `insertText` 都是「native value setter + 派发 input/change」

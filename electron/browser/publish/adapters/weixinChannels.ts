@@ -1,7 +1,7 @@
 import type { PublishTask } from "../publishTypes";
 import type { PageDriver } from "../../driver/pageDriver";
 import type { PublishAdapter } from "./shared";
-import { ACTION_TIMEOUT, HUMAN_INTERVENTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, normalizeTag, plogPageState, publishError, stringOption, typeOrFill, wait } from "./shared";
+import { ACTION_TIMEOUT, HUMAN_INTERVENTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, normalizeTag, plogPageState, publishError, stringOption, typeAppendOrPaste, typeOrFill, typeTextOrPaste, wait } from "./shared";
 import { MANAGE_URL_PATTERNS, SELECTORS } from "../selectors";
 import { PROCESSING_TEXTS, commitClick, domAttempt, pageReacted, pointerAttempt } from "../clickChain";
 import { AutomationBlockedError } from "../../errors";
@@ -138,7 +138,9 @@ export class WeixinChannelsAdapter implements PublishAdapter {
       const value = title.slice(0, 22);
       const inner = this.imageDriver();
       await inner.cssVisible(this.f.title, ACTION_TIMEOUT);
-      await inner.fillField(this.f.title, value);
+      await typeTextOrPaste(inner, "weixin-channels image title", this.f.title, value, () =>
+        inner.fillField(this.f.title, value),
+      );
       const current = await inner.cssValue(this.f.title);
       if (!current?.includes(value)) throw publishError("weixin-channels", "publishErr_titleRejected");
       return;
@@ -155,7 +157,10 @@ export class WeixinChannelsAdapter implements PublishAdapter {
     // Optional short title (best effort; skipped if the field is absent).
     const shortTitleField = this.f.shortTitle;
     if (shortTitleField && (await this.driver.cssVisible(shortTitleField, 2_000))) {
-      await this.driver.fillCss(shortTitleField, shortTitle.slice(0, 16)).catch(() => undefined);
+      const value = shortTitle.slice(0, 16);
+      await typeTextOrPaste(this.driver, "weixin-channels short title", shortTitleField, value, () =>
+        this.driver.fillCss(shortTitleField, value),
+      ).catch(() => undefined);
     } else {
       await this.driver.fillInputNearText("短标题", shortTitle.slice(0, 16)).catch(() => false); // i18n-ok
     }
@@ -169,8 +174,10 @@ export class WeixinChannelsAdapter implements PublishAdapter {
       await plogPageState("WeChat channels image description missing:", this.driver);
       throw publishError("weixin-channels", "publishErr_editorMissing");
     }
-    await inner.focusAndClearField(this.f.body);
-    await inner.insertTextLines(this.f.body, value);
+    await typeTextOrPaste(inner, "weixin-channels image body", this.f.body, value, async () => {
+      await inner.focusAndClearField(this.f.body);
+      await inner.insertTextLines(this.f.body, value);
+    }, { multiline: true });
     const shown = await inner.cssValue(this.f.body);
     const squash = (text: string) => text.replace(/\s+/g, "");
     if (!squash(shown ?? "").includes(squash(value).slice(0, 40))) {
@@ -186,8 +193,10 @@ export class WeixinChannelsAdapter implements PublishAdapter {
       for (const tag of tags) {
         const normalized = normalizeTag(tag);
         if (!normalized) continue;
-        await inner.focusEnd(this.f.tags);
-        await inner.insertText(this.f.tags, ` #${normalized}`);
+        const suffix = ` #${normalized}`;
+        await typeAppendOrPaste(inner, "weixin-channels image hashtag", this.f.tags, suffix, () =>
+          inner.insertText(this.f.tags, suffix),
+        );
         await wait(300);
       }
       return;
@@ -201,7 +210,10 @@ export class WeixinChannelsAdapter implements PublishAdapter {
       if (!normalizedTag) {
         continue;
       }
-      await this.driver.insertText(this.f.tags, ` #${normalizedTag}`);
+      const suffix = ` #${normalizedTag}`;
+      await typeAppendOrPaste(this.driver, "weixin-channels hashtag", this.f.tags, suffix, () =>
+        this.driver.insertText(this.f.tags, suffix),
+      );
       await this.driver.pressKey("Space");
       await wait(300);
     }

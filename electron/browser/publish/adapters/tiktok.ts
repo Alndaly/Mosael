@@ -1,7 +1,7 @@
 import type { PublishTask } from "../publishTypes";
 import type { PageDriver } from "../../driver/pageDriver";
 import type { PublishAdapter } from "./shared";
-import { ACTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, clickTextPreferTrusted, enumOption, hasStoredSession, plogPageState, publishError, wait } from "./shared";
+import { ACTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, clickTextPreferTrusted, enumOption, hasStoredSession, plogPageState, publishError, typeAppendOrPaste, typeTextOrPaste, wait } from "./shared";
 import { SELECTORS } from "../selectors";
 import { AutomationBlockedError } from "../../errors";
 import { t } from "../../../i18n.cjs";
@@ -138,8 +138,10 @@ export class TiktokAdapter implements PublishAdapter {
     const title = this.task.title.trim();
     const text = title ? `${title}\n\n${value}` : value;
     await this.driver.cssVisible(this.f.body, ACTION_TIMEOUT);
-    await this.driver.focusAndClearField(this.f.body);
-    await this.driver.insertTextLines(this.f.body, text);
+    await typeTextOrPaste(this.driver, "tiktok photo caption", this.f.body, text, async () => {
+      await this.driver.focusAndClearField(this.f.body);
+      await this.driver.insertTextLines(this.f.body, text);
+    }, { multiline: true });
     await wait(500);
     const actual = ((await this.driver.cssValue(this.f.body)) ?? "").trim();
     if (!actual.includes(title || value.split("\n")[0])) {
@@ -154,8 +156,10 @@ export class TiktokAdapter implements PublishAdapter {
     // TikTok 没有独立标题栏,这一栏是**文案**;标签在 fillTags 里接到同一段文字后面。
     // 和 YouTube 一样:TikTok 用**文件名**预填文案,清不干净就会发出一条叫 3cce8622… 的片子,
     // 而且是静默的。填完回读校验一次。
-    await this.driver.focusAndClearField(this.f.title);
-    await this.driver.insertText(this.f.title, title);
+    await typeTextOrPaste(this.driver, "tiktok caption", this.f.title, title, async () => {
+      await this.driver.focusAndClearField(this.f.title);
+      await this.driver.insertText(this.f.title, title);
+    });
     await wait(500);
     const actual = ((await this.driver.cssValue(this.f.title)) ?? "").trim();
     if (!actual.includes(title.trim())) {
@@ -178,7 +182,10 @@ export class TiktokAdapter implements PublishAdapter {
     for (const tag of tags) {
       const clean = tag.replace(/^#/, "").trim();
       if (!clean) continue;
-      await this.driver.insertText(this.f.tags, ` #${clean}`);
+      const suffix = ` #${clean}`;
+      await typeAppendOrPaste(this.driver, "tiktok hashtag", this.f.tags, suffix, () =>
+        this.driver.insertText(this.f.tags, suffix),
+      );
       await wait(600);
       // 关掉联想面板,免得它把下一次输入吃掉。
       await this.driver.pressKey("Escape").catch(() => undefined);

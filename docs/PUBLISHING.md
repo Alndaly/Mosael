@@ -191,7 +191,15 @@ debugger 只允许 **文件上传时按需 attach**(`pageDriver` 的 `DOM.setFil
 (重站 + 后台巡检争用时实测 18s)。正确做法:`views.show()` 亮出视图后 `void driver.goto(...)` 立即返回,
 poll 循环接管登录态判断。改后登录 IPC **8ms** 返回,视图立刻显示并随加载出二维码。
 
-### 3. 看门狗与后台巡检的固有慢
+### 3. 文字字段优先模拟真人打字
+
+标题、短简介、标签这类短文本优先用 `PageDriver.typeInto` / `typeLines` / `type` 发送真实按键
+(`isTrusted=true`,带逐字间隔和停顿),而不是直接写 value / `execCommand('insertText')`。
+超过 480 字的长正文、排版后的富文本 HTML(如公众号文章)仍走粘贴/整段写入——真人也不会逐字敲长文。
+平台自动补全改写或真实输入落不稳时,统一 `typeOrFill` / `typeTextOrPaste` 会先清空再降级到 DOM 事件,
+并在 `publisher.log` 记下 `typed (trusted)` 或 fallback。
+
+### 4. 看门狗与后台巡检的固有慢
 
 `pageDriver.goto` 的 `loadURL` 有 45s 看门狗、`evaluate` 有 20s 看门狗(老版无超时,靠自然 resolve)。
 **后台巡检**(`checkAccountStatus`)在视图 **不 show、零尺寸** 的状态下加载,Chromium 会节流隐藏视图,

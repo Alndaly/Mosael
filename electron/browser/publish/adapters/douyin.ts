@@ -1,7 +1,7 @@
 import type { PublishTask } from "../publishTypes";
 import type { PageDriver } from "../../driver/pageDriver";
 import type { PublishAdapter } from "./shared";
-import { ACTION_TIMEOUT, RESULT_TIMEOUT, TEXT_PUBLISH_VIDEO, UPLOAD_TIMEOUT, clickTextPreferTrusted, enumOption, normalizeTag, plogPageState, publishError, stringOption, typeOrFill, wait } from "./shared";
+import { ACTION_TIMEOUT, RESULT_TIMEOUT, TEXT_PUBLISH_VIDEO, UPLOAD_TIMEOUT, clickTextPreferTrusted, enumOption, normalizeTag, plogPageState, publishError, stringOption, typeAppendOrPaste, typeOrFill, typeTextOrPaste, wait } from "./shared";
 import { MANAGE_URL_PATTERNS, SELECTORS } from "../selectors";
 import { contractFor, fieldsFor } from "../platformContracts";
 import { PROCESSING_TEXTS, commitClick, domAttempt, pageReacted, pointerAttempt } from "../clickChain";
@@ -196,7 +196,9 @@ export class DouyinAdapter implements PublishAdapter {
     if (this.isArticle) {
       const value = title.slice(0, 30);
       await this.driver.cssVisible(this.f.title, ACTION_TIMEOUT);
-      await this.driver.fillField(this.f.title, value);
+      await typeTextOrPaste(this.driver, "douyin article title", this.f.title, value, () =>
+        this.driver.fillField(this.f.title, value),
+      );
       const current = await this.driver.cssValue(this.f.title);
       if (!current?.includes(value)) throw publishError("douyin", "publishErr_titleRejected");
       return;
@@ -235,7 +237,10 @@ export class DouyinAdapter implements PublishAdapter {
         continue;
       }
       const topicText = `#${normalizedTag}`;
-      await this.driver.insertText(this.descField, ` ${topicText}`);
+      const suffix = ` ${topicText}`;
+      await typeAppendOrPaste(this.driver, "douyin hashtag", this.descField, suffix, () =>
+        this.driver.insertText(this.descField, suffix),
+      );
       await wait(800);
       const pickedTopic = await this.driver
         .pointerClickByText(topicText, {

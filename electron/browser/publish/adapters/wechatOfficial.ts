@@ -1,7 +1,7 @@
 import type { PublishTask } from "../publishTypes";
 import type { PageDriver } from "../../driver/pageDriver";
 import type { PublishAdapter } from "./shared";
-import { ACTION_TIMEOUT, clickTextPreferTrusted, plogPageState, publishError, wait } from "./shared";
+import { ACTION_TIMEOUT, clickTextPreferTrusted, plogPageState, publishError, typeTextOrPaste, wait } from "./shared";
 import { SELECTORS } from "../selectors";
 import { plog } from "../../log";
 import { contractFor } from "../platformContracts";
@@ -104,8 +104,10 @@ export class WechatOfficialAdapter implements PublishAdapter {
       await plogPageState("Wechat official title editor missing:", this.driver);
       throw publishError("wechat-official", "publishErr_editorMissing");
     }
-    await this.driver.focusAndClearField(this.s.titleEditor);
-    await this.driver.insertText(this.s.titleEditor, value);
+    await typeTextOrPaste(this.driver, "wechat-official title", this.s.titleEditor, value, async () => {
+      await this.driver.focusAndClearField(this.s.titleEditor);
+      await this.driver.insertText(this.s.titleEditor, value);
+    });
     await wait(500);
     const shown = squash(await editorText(this.driver, this.s.titleEditor));
     if (!shown.includes(squash(value))) {
@@ -115,6 +117,7 @@ export class WechatOfficialAdapter implements PublishAdapter {
   }
 
   async fillBody(body: string): Promise<void> {
+    //: 正文是排版后的富文本 HTML(来自文档编辑器/工作流),真人做法就是整段粘贴;逐字敲 HTML 反而失真。
     const html = ensureWechatHtml(body.trim());
     if (!html) throw publishError("wechat-official", "publishErr_descriptionRejected");
     if (!(await this.driver.cssVisible(this.s.bodyEditor, ACTION_TIMEOUT))) {

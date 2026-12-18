@@ -1,7 +1,7 @@
 import type { PublishTask } from "../publishTypes";
 import type { PageDriver } from "../../driver/pageDriver";
 import type { PublishAdapter } from "./shared";
-import { ACTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, normalizeTag, plogPageState, publishError, stringOption, typeOrFill, wait } from "./shared";
+import { ACTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, normalizeTag, plogPageState, publishError, stringOption, typeOrFill, typeTextOrPaste, wait } from "./shared";
 import { MANAGE_URL_PATTERNS, SELECTORS } from "../selectors";
 import { PROCESSING_TEXTS, commitClick, domAttempt, pageReacted, pointerAttempt } from "../clickChain";
 import { plog } from "../../log";
@@ -165,7 +165,9 @@ export class BilibiliAdapter implements PublishAdapter {
       if (!(await inner.cssVisible(this.f.title, ACTION_TIMEOUT))) {
         throw publishError("bilibili", "publishErr_editorMissing");
       }
-      await inner.fillField(this.f.title, value);
+      await typeTextOrPaste(inner, "bilibili article title", this.f.title, value, () =>
+        inner.fillField(this.f.title, value),
+      );
       const current = await inner.cssValue(this.f.title);
       if (!current?.includes(value)) throw publishError("bilibili", "publishErr_titleRejected");
       return;
@@ -189,8 +191,10 @@ export class BilibiliAdapter implements PublishAdapter {
       await plogPageState("Bilibili article editor missing:", this.driver);
       throw publishError("bilibili", "publishErr_editorMissing");
     }
-    await inner.focusAndClearField(this.f.body);
-    await inner.insertTextLines(this.f.body, value);
+    await typeTextOrPaste(inner, "bilibili article body", this.f.body, value, async () => {
+      await inner.focusAndClearField(this.f.body);
+      await inner.insertTextLines(this.f.body, value);
+    }, { multiline: true });
     const shown = await inner.cssValue(this.f.body);
     //: 判定按"字都在"(空白不敏感):tiptap 会按段落重排,行内空白/顺序在它那儿不是问题,
     //: 但**大段缺失**是问题(发布后不能改,少一段就是少一段)。

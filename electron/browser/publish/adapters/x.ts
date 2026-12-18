@@ -3,7 +3,7 @@ import { statSync } from "node:fs";
 import type { PublishTask } from "../publishTypes";
 import type { PageDriver } from "../../driver/pageDriver";
 import type { PublishAdapter } from "./shared";
-import { ACTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, clickTextPreferTrusted, hasStoredSession, plogPageState, publishError, stringOption, wait } from "./shared";
+import { ACTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, clickTextPreferTrusted, hasStoredSession, plogPageState, publishError, stringOption, typeAppendOrPaste, typeTextOrPaste, wait } from "./shared";
 import { SELECTORS } from "../selectors";
 import { plog } from "../../log";
 import { contractFor, fieldsFor } from "../platformContracts";
@@ -209,8 +209,10 @@ export class XAdapter implements PublishAdapter {
     // 发出去的帖子只有「标题 #标签」)。标签由 fillTags 接在末尾。
     const description = stringOption(this.task, "description");
     const text = description ? `${title}\n${description}` : title;
-    await this.driver.focusAndClearField(this.f.title);
-    await this.driver.insertText(this.f.title, text);
+    await typeTextOrPaste(this.driver, "x post text", this.f.title, text, async () => {
+      await this.driver.focusAndClearField(this.f.title);
+      await this.driver.insertText(this.f.title, text);
+    }, { multiline: true });
     await wait(400);
     const actual = ((await this.driver.cssValue(this.f.title)) ?? "").trim();
     if (!actual.includes(title.trim()) || (description && !actual.includes(description.trim()))) {
@@ -228,8 +230,10 @@ export class XAdapter implements PublishAdapter {
     if (!value) return;
     if (this.isArticle) {
       await this.driver.cssVisible(this.f.body, ACTION_TIMEOUT);
-      await this.driver.focusAndClearField(this.f.body);
-      await this.driver.insertTextLines(this.f.body, value);
+      await typeTextOrPaste(this.driver, "x article body", this.f.body, value, async () => {
+        await this.driver.focusAndClearField(this.f.body);
+        await this.driver.insertTextLines(this.f.body, value);
+      }, { multiline: true });
       await wait(500);
       const actual = ((await this.driver.cssValue(this.f.body)) ?? "").trim();
       //: 判定按"开头那段字在不在"(DraftJS 按段落重排,行内空白不是问题;整段缺失才是)。
@@ -242,8 +246,10 @@ export class XAdapter implements PublishAdapter {
     const title = this.task.title.trim();
     const text = title ? `${title}\n\n${value}` : value;
     await this.driver.cssVisible(this.f.body, ACTION_TIMEOUT);
-    await this.driver.focusAndClearField(this.f.body);
-    await this.driver.insertTextLines(this.f.body, text);
+    await typeTextOrPaste(this.driver, "x image-text body", this.f.body, text, async () => {
+      await this.driver.focusAndClearField(this.f.body);
+      await this.driver.insertTextLines(this.f.body, text);
+    }, { multiline: true });
     await wait(400);
     const actual = ((await this.driver.cssValue(this.f.body)) ?? "").trim();
     if (!actual.includes(title || value.split("\n")[0])) {
@@ -261,8 +267,10 @@ export class XAdapter implements PublishAdapter {
       for (const tag of tags) {
         const clean = tag.replace(/^#/, "").trim();
         if (!clean) continue;
-        await this.driver.focusEnd(this.f.tags);
-        await this.driver.insertText(this.f.tags, ` ${clean}`);
+        const suffix = ` ${clean}`;
+        await typeAppendOrPaste(this.driver, "x article tag", this.f.tags, suffix, () =>
+          this.driver.insertText(this.f.tags, suffix),
+        );
         await wait(300);
       }
       return;
@@ -272,7 +280,10 @@ export class XAdapter implements PublishAdapter {
     for (const tag of tags) {
       const clean = tag.replace(/^#/, "").trim();
       if (!clean) continue;
-      await this.driver.insertText(this.f.tags, ` #${clean}`);
+      const suffix = ` #${clean}`;
+      await typeAppendOrPaste(this.driver, "x hashtag", this.f.tags, suffix, () =>
+        this.driver.insertText(this.f.tags, suffix),
+      );
       await wait(400);
     }
   }

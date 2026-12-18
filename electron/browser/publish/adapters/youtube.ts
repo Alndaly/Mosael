@@ -1,7 +1,7 @@
 import type { PublishTask } from "../publishTypes";
 import type { PageDriver } from "../../driver/pageDriver";
 import type { PublishAdapter } from "./shared";
-import { ACTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, boolOption, enumOption, hasStoredSession, plogPageState, publishError, stringOption, wait } from "./shared";
+import { ACTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, boolOption, enumOption, hasStoredSession, plogPageState, publishError, stringOption, typeAppendOrPaste, typeTextOrPaste, wait } from "./shared";
 import { SELECTORS } from "../selectors";
 import { AutomationBlockedError } from "../../errors";
 import { t } from "../../../i18n.cjs";
@@ -155,8 +155,10 @@ export class YoutubeAdapter implements PublishAdapter {
     // YouTube **用文件名预填标题**。清不干净的后果是发出一个叫 `3cce86226e01…` 的视频,而且是
     // 静默的:表单合法、流程照走完。所以填完必须回读校验,宁可当场失败(草稿是私享的,重来即可)。
     const value = title.slice(0, resolvePlatform("youtube").titleMaxLength ?? 100);
-    await this.driver.focusAndClearField(this.f.title);
-    await this.driver.insertText(this.f.title, value);
+    await typeTextOrPaste(this.driver, "youtube title", this.f.title, value, async () => {
+      await this.driver.focusAndClearField(this.f.title);
+      await this.driver.insertText(this.f.title, value);
+    });
     await wait(400);
     const actual = ((await this.driver.cssValue(this.f.title)) ?? "").trim();
     if (actual !== value) {
@@ -168,8 +170,10 @@ export class YoutubeAdapter implements PublishAdapter {
     }
     const description = stringOption(this.task, "description");
     if (description && (await this.driver.cssVisible(this.f.body, 5_000))) {
-      await this.driver.focusAndClearField(this.f.body);
-      await this.driver.insertText(this.f.body, description);
+      await typeTextOrPaste(this.driver, "youtube description", this.f.body, description, async () => {
+        await this.driver.focusAndClearField(this.f.body);
+        await this.driver.insertText(this.f.body, description);
+      }, { multiline: true });
       await wait(300);
     }
   }
@@ -185,8 +189,10 @@ export class YoutubeAdapter implements PublishAdapter {
       .map((tag) => `#${tag.replace(/^#/, "").replace(/\s+/g, "")}`)
       .filter((tag) => tag.length > 1)
       .join(" ");
-    await this.driver.focusEnd(this.f.tags);
-    await this.driver.insertText(this.f.tags, `\n\n${hashtags}`);
+    const suffix = `\n\n${hashtags}`;
+    await typeAppendOrPaste(this.driver, "youtube hashtags", this.f.tags, suffix, () =>
+      this.driver.insertText(this.f.tags, suffix),
+    );
     await wait(300);
   }
 

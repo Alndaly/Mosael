@@ -1,7 +1,7 @@
 import type { PublishTask } from "../publishTypes";
 import type { PageDriver } from "../../driver/pageDriver";
 import type { PublishAdapter } from "./shared";
-import { ACTION_TIMEOUT, RESULT_TIMEOUT, TEXT_NEW_TOPIC, UPLOAD_TIMEOUT, boolOption, clickTextPreferTrusted, enumOption, normalizeTag, plogPageState, publishError, stringOption, typeOrFill, wait } from "./shared";
+import { ACTION_TIMEOUT, RESULT_TIMEOUT, TEXT_NEW_TOPIC, UPLOAD_TIMEOUT, boolOption, clickTextPreferTrusted, enumOption, normalizeTag, plogPageState, publishError, stringOption, typeOrFill, typeTextOrPaste, wait } from "./shared";
 import { t } from "../../../i18n.cjs";
 import { platformName } from "../platforms";
 import { SELECTORS } from "../selectors";
@@ -241,7 +241,10 @@ export class XiaohongshuAdapter implements PublishAdapter {
       if (!(await this.driver.clearRichEditor(this.f.body))) {
         throw publishError("xiaohongshu", "publishErr_editorNotEmpty");
       }
-      await this.driver.insertTextLines(this.f.body, value);
+      await typeTextOrPaste(this.driver, "xiaohongshu long-article body", this.f.body, value, async () => {
+        await this.driver.focusAndClearField(this.f.body);
+        await this.driver.insertTextLines(this.f.body, value);
+      }, { multiline: true });
       const shown = await this.driver.cssValue(this.f.body);
       const squash = (text: string) => text.replace(/\s+/g, "");
       if (!squash(shown ?? "").includes(squash(value).slice(0, 40))) {
@@ -302,7 +305,9 @@ export class XiaohongshuAdapter implements PublishAdapter {
     if (this.task.contentKind === "article") {
       const value = title.slice(0, 64);
       await this.driver.cssVisible(this.f.title, ACTION_TIMEOUT);
-      await this.driver.fillField(this.f.title, value);
+      await typeTextOrPaste(this.driver, "xiaohongshu article title", this.f.title, value, () =>
+        this.driver.fillField(this.f.title, value),
+      );
       const current = await this.driver.cssValue(this.f.title);
       if (!current?.includes(value)) throw publishError("xiaohongshu", "publishErr_titleRejected");
       return;
