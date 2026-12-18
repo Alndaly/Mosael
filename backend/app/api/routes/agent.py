@@ -73,7 +73,7 @@ def _apply_settings(
 ) -> None:
     """建会话(草稿上选好的)和改会话设置同一套校验:分析方式、思考档位、权限模式、工作上下文。给 None 的不动。"""
     if analysis_video_mode is not None:
-        if analysis_video_mode not in ("auto", "native", "frames"):
+        if analysis_video_mode not in ("auto", "frames"):
             raise HTTPException(status_code=422, detail=tr("routeErr_badAnalysisVideoMode"))
         session.analysis_video_mode = analysis_video_mode
     if thinking_level is not None:

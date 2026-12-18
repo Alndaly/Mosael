@@ -218,126 +218,6 @@ class _FakeResp:
         return self._payload
 
 
-def _add_native_profile(
-    db, vendor: str, base_url: str = "", model: str = "m", capability_ids: list[str] | None = None
-) -> None:
-    add_provider(
-        db,
-        name=vendor,
-        vendor=vendor,
-        base_url=base_url,
-        api_key=f"sk-{vendor}",
-        model=model,
-        capability_ids=capability_ids,
-    )
-    db.commit()
-
-
-def test_select_native_video_connection_priority() -> None:
-    client = fresh_client()
-    client.post("/api/workspaces", json={"name": "W"})
-    with SessionLocal() as db:
-        assert service.select_native_video_connection(db, None, None) is None
-        _add_native_profile(db, "moonshot")
-        _add_native_profile(db, "alibaba")
-    with SessionLocal() as db:
-        from app.db.models import User
-
-        me = db.query(User).order_by(User.created_at).first().id
-        assert service.select_native_video_connection(db, None, me).vendor == "alibaba"  # google>alibaba>moonshot
-        _add_native_profile(
-            db, "google", base_url="https://gl/v1beta", model="gemini-2.0-flash", capability_ids=["chat"]
-        )
-    with SessionLocal() as db:
-        assert service.select_native_video_connection(db, None, _me()).vendor == "google"
-
-
-def test_analyze_video_native_qwen_video_url(monkeypatch) -> None:
-    client = fresh_client()
-    ws = client.post("/api/workspaces", json={"name": "W"}).json()
-    asset_json = make_video_asset(client, ws["id"])
-    captured: dict = {}
-
-    def fake_post(url, **kwargs):
-        captured["url"] = url
-        captured["json"] = kwargs.get("json")
-        return _FakeResp({"choices": [{"message": {"content": "海边散步的女孩"}}]})
-
-    monkeypatch.setattr(service.http_retry, "post", fake_post)
-    with SessionLocal() as db:
-        _add_native_profile(db, "alibaba", base_url="https://dashscope/compatible-mode/v1", model="qwen-vl-max")
-        asset = db.get(Asset, asset_json["id"])
-        result = service.analyze_asset(db, asset, "讲了什么", mode="native", user_id=_me())
-    assert result["mode"] == "native" and result["provider"] == "alibaba"
-    assert result["answer"] == "海边散步的女孩"
-    content = next(message for message in captured["json"]["messages"] if message["role"] == "user")["content"]
-    assert any(part.get("type") == "video_url" for part in content)
-    assert content[-1]["video_url"]["url"].startswith("data:video/mp4;base64,")
-
-
-def test_analyze_video_native_gemini_inline_data(monkeypatch) -> None:
-    client = fresh_client()
-    ws = client.post("/api/workspaces", json={"name": "W"}).json()
-    asset_json = make_video_asset(client, ws["id"])
-    captured: dict = {}
-
-    def fake_post(url, **kwargs):
-        captured["url"] = url
-        captured["json"] = kwargs.get("json")
-        captured["params"] = kwargs.get("params")
-        return _FakeResp({"candidates": [{"content": {"parts": [{"text": "Gemini 看到了海"}]}}]})
-
-    monkeypatch.setattr(service.http_retry, "post", fake_post)
-    with SessionLocal() as db:
-        _add_native_profile(
-            db,
-            "google",
-            base_url="https://generativelanguage.googleapis.com/v1beta",
-            model="gemini-2.0-flash",
-            capability_ids=["chat"],
-        )
-        asset = db.get(Asset, asset_json["id"])
-        result = service.analyze_asset(db, asset, "描述", mode="native", user_id=_me())
-    assert result["mode"] == "native" and result["provider"] == "google"
-    assert captured["url"].endswith("/models/gemini-2.0-flash:generateContent")
-    assert captured["params"]["key"] == "sk-google"
-    parts = captured["json"]["contents"][0]["parts"]
-    assert parts[1]["inline_data"]["mime_type"] == "video/mp4"
-
-
-def test_analyze_native_gemini_refuses_missing_chat_model(monkeypatch) -> None:
-    """Gemini 原生视频也必须使用连接中显式配置的模型，不能暗换成固定默认值。"""
-    client = fresh_client()
-    ws = client.post("/api/workspaces", json={"name": "W"}).json()
-    asset_json = make_video_asset(client, ws["id"])
-
-    def unexpected_post(*_args, **_kwargs):
-        pytest.fail("没有配置模型时不应发起 Gemini 请求")
-
-    monkeypatch.setattr(service.http_retry, "post", unexpected_post)
-    with SessionLocal() as db:
-        add_provider(
-            db,
-            name="Google",
-            vendor="google",
-            base_url="https://generativelanguage.googleapis.com/v1beta",
-            api_key="sk-google",
-        )
-        asset = db.get(Asset, asset_json["id"])
-        with pytest.raises(service.AnalysisError, match="没有可用的对话模型"):
-            service.analyze_asset(db, asset, "描述", mode="native", user_id=_me())
-
-
-def test_analyze_native_without_provider_errors() -> None:
-    client = fresh_client()
-    ws = client.post("/api/workspaces", json={"name": "W"}).json()
-    asset_json = make_video_asset(client, ws["id"])
-    with SessionLocal() as db:
-        asset = db.get(Asset, asset_json["id"])
-        with pytest.raises(service.AnalysisError):
-            service.analyze_asset(db, asset, "?", mode="native", user_id=_me())
-
-
 def test_analyze_auto_falls_back_to_frames(monkeypatch) -> None:
     client = fresh_client()
     ws = client.post("/api/workspaces", json={"name": "W"}).json()
@@ -345,21 +225,28 @@ def test_analyze_auto_falls_back_to_frames(monkeypatch) -> None:
     monkeypatch.setattr(service, "extract_video_frames", lambda path: [b"f1", b"f2"])
     monkeypatch.setattr(service, "call_vision_model", lambda _db, profile, messages, call=None: "抽帧描述")
     with SessionLocal() as db:
-        _add_native_profile(db, "minimax")  # 视觉但非原生视频
+        add_provider(
+            db,
+            name="minimax",
+            vendor="minimax",
+            base_url="http://minimax.test/v1",
+            api_key="sk-minimax",
+            model="m",
+            capability_ids=["chat"],
+        )
+        db.commit()
         asset = db.get(Asset, asset_json["id"])
         result = service.analyze_asset(db, asset, "?", mode="auto", user_id=_me())
     assert result["mode"] == "frames" and result["frames"] == 2
 
 
-def test_native_video_size_guard(monkeypatch) -> None:
+def test_native_mode_is_rejected() -> None:
     client = fresh_client()
     ws = client.post("/api/workspaces", json={"name": "W"}).json()
     asset_json = make_video_asset(client, ws["id"])
-    monkeypatch.setattr(service, "MAX_NATIVE_VIDEO_MB", 0)  # 任何视频都超限
     with SessionLocal() as db:
-        _add_native_profile(db, "alibaba")
         asset = db.get(Asset, asset_json["id"])
-        with pytest.raises(service.AnalysisError):
+        with pytest.raises(service.AnalysisError, match="native"):
             service.analyze_asset(db, asset, "?", mode="native", user_id=_me())
 
 
@@ -454,46 +341,15 @@ def test_agent_video_analysis_uses_current_oauth_model_and_gateway(monkeypatch) 
     ]
 
 
-def test_agent_oauth_native_video_requires_frames(monkeypatch) -> None:
-    """Gateway 没有 video block；显式 native 不能暗中退化，也不能要求用户伪造服务地址。"""
-    from app.ai.sidecar import pi_client
-    from app.core.security import mint_service_session  # 那一轮交给 sidecar 的令牌:只能调工具通道
-    from app.db.models import User
-
+def test_agent_analysis_rejects_native_mode() -> None:
+    """原生视频已移除：会话设置只接受 auto/frames。"""
     client = fresh_client()
     workspace_id = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
-    asset = make_video_asset(client, workspace_id)
-    with SessionLocal() as db:
-        profile = add_provider(
-            db,
-            name="Kimi Code",
-            vendor="kimi-coding",
-            base_url="",
-            auth_type="oauth",
-            oauth_credential={"access_token": "x"},
-            model="k3",
-            capability_ids=["chat"],
-        )
-        db.commit()
     session = client.post(
         "/api/agent/sessions",
-        json={"home": {"kind": "studio"}, "workspace_id": workspace_id, "provider_profile_id": profile.id, "model": "k3"},
+        json={"home": {"kind": "studio"}, "workspace_id": workspace_id},
     ).json()
-    client.patch(f"/api/agent/sessions/{session['id']}", json={"analysis_video_mode": "native"})
-
-    monkeypatch.setattr(pi_client, "gateway_complete", lambda **_kwargs: pytest.fail("native 不应调用图片 Gateway"))
-    monkeypatch.setattr(service, "extract_video_frames", lambda _path: pytest.fail("native 不应静默改成抽帧"))
-    with SessionLocal() as db:
-        user = db.query(User).order_by(User.created_at).first()
-        tool_token = mint_service_session(db, user.id, agent_session_id=session["id"])
-    client.headers["Authorization"] = f"Bearer {tool_token}"
-
-    response = client.post(
-        "/api/agent/tools/analyze_asset",
-        # 工具参数不能覆盖用户在会话中明确选择的 native。
-        json={"arguments": {"asset_id": asset["id"], "question": "描述视频", "mode": "frames"}},
-    )
-
-    assert response.status_code == 200, response.text
-    error = response.json()["error"]
-    assert "OAuth" in error and "抽帧" in error
+    bad_patch = client.patch(f"/api/agent/sessions/{session['id']}", json={"analysis_video_mode": "native"})
+    assert bad_patch.status_code == 422
+    raw = client.get(f"/api/agent/sessions/{session['id']}").json()
+    assert raw["analysis_video_mode"] == "auto"

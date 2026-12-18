@@ -537,11 +537,13 @@ def test_session_analysis_video_mode_patch() -> None:
     session = client.post("/api/agent/sessions", json={"home": {"kind": "studio"}, "workspace_id": ws["id"]}).json()
     assert session["analysis_video_mode"] == "auto"  # 默认
 
-    patched = client.patch(f"/api/agent/sessions/{session['id']}", json={"analysis_video_mode": "native"}).json()
-    assert patched["analysis_video_mode"] == "native"
-    assert client.get(f"/api/agent/sessions/{session['id']}").json()["analysis_video_mode"] == "native"
+    patched = client.patch(f"/api/agent/sessions/{session['id']}", json={"analysis_video_mode": "frames"}).json()
+    assert patched["analysis_video_mode"] == "frames"
+    assert client.get(f"/api/agent/sessions/{session['id']}").json()["analysis_video_mode"] == "frames"
 
-    # 非法值被拒
+    # 原生视频已移除；非法值被拒
+    native = client.patch(f"/api/agent/sessions/{session['id']}", json={"analysis_video_mode": "native"})
+    assert native.status_code == 422
     bad = client.patch(f"/api/agent/sessions/{session['id']}", json={"analysis_video_mode": "bogus"})
     assert bad.status_code == 422
 

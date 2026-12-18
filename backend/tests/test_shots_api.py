@@ -241,7 +241,7 @@ def test_智能体那一路用的是这次对话的连接和模型(client, video
     """会话里定下的连接和模型照用(和 analyze 同一个来源);会话里选的**视频看法**管不到它 ——
     `mode="shots"` 不是「怎么喂视频」,那条路(`media._queue_shot_breakdown`)根本不读它。"""
     target = SimpleNamespace(connection=SimpleNamespace(id="profile-from-session"), model="vision-from-session",
-                             mode="native")
+                             mode="frames")
     with SessionLocal() as db:
         job = use_cases.start_shots(db, _me(), video["id"], session_target=target)
         assert job.kind == "shot_breakdown"

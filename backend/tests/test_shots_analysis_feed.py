@@ -325,36 +325,6 @@ def test_repeated_analysis_keeps_one_hint_per_kind(client, monkeypatch) -> None:
     assert [hint["kind"] for hint in _hints(asset.id)] == ["sheets_truncated"]
 
 
-def test_native_path_also_carries_shot_table(client, video_asset, monkeypatch) -> None:
-    """原生那条路也带镜头表(ADR:两条路都带)。"""
-    _add_vision_profile(client)
-    with SessionLocal() as db:
-        db.add(ShotBreakdown(
-            asset_id=video_asset.id, workspace_id=video_asset.workspace_id, lang="zh",
-            params={}, meta={"duration": 4.0}, cuts=[],
-            shots=[{"id": "S01", "start": 0.0, "end": 4.0, "seconds": 4.0, "motion": 0.1,
-                    "size": "close", "camera": ["static"], "frame": "主播特写"}],
-            sheets=[],
-        ))
-        db.commit()
-    captured: dict = {}
-
-    def fake_call(db, profile, messages, call=None, **kwargs):
-        captured["messages"] = messages
-        return "看完了"
-
-    monkeypatch.setattr(service, "call_vision_model", fake_call)
-    from app.db.models import User
-
-    with SessionLocal() as db:
-        me = db.query(User).order_by(User.created_at).first().id
-        result = service.analyze_asset(db, db.get(Asset, video_asset.id), "什么景别?",
-                                       mode="native", user_id=me)
-    assert result["mode"] == "native"
-    prompt = _user_message(captured["messages"])["content"][0]["text"]
-    assert "【镜头表" in prompt and "特写" in prompt
-
-
 def test_no_breakdown_falls_back_to_even_frames(client, video_asset, monkeypatch) -> None:
     """量刀口失败(比如替身视频读不出):回落老喂法 —— 均匀抽帧,数量仍按时长算(4 秒片子 4 张)。
 

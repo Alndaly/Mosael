@@ -418,15 +418,10 @@ MESSAGES: dict[str, dict[str, str]] = {
     },
     "analysisErr_frameExtractFailed": {"zh": "视频抽帧失败", "en": "Couldn't extract frames from the video."},
     "analysisErr_noFrames": {"zh": "视频中没有可用画面", "en": "The video has no usable frames."},
-    "analysisErr_videoTooLarge": {
-        "zh": "视频超过 {mb}MB,原生直传过大,请改用抽帧模式",
-        "en": "The video is over {mb} MB — too large to send natively. Switch to frame sampling.",
-    },
     "analysisErr_noChatModel": {
         "zh": "供应商「{name}」没有可用的对话模型",
         "en": "Provider \"{name}\" has no usable chat model.",
     },
-    "analysisErr_geminiFailed": {"zh": "Gemini 视频分析失败: {detail}", "en": "Gemini video analysis failed: {detail}"},
     "analysisErr_unsupportedKind": {"zh": "只支持分析图片或视频素材", "en": "Only image or video assets can be analysed."},
     "analysisErr_noLocalFile": {"zh": "素材没有本地文件", "en": "This asset has no local file."},
     "analysisErr_unknownMode": {"zh": "未知分析方式: {mode}", "en": "Unknown analysis mode: {mode}"},
@@ -434,14 +429,6 @@ MESSAGES: dict[str, dict[str, str]] = {
     "analysisErr_imageUnconvertible": {
         "zh": "图片无法转换成视觉模型支持的格式",
         "en": "The image couldn't be converted to a format the vision model supports.",
-    },
-    "analysisErr_oauthNoNativeVideo": {
-        "zh": "当前 OAuth 模型的自动化 Gateway 不支持原生视频，请改用抽帧模式",
-        "en": "This OAuth model's automation gateway doesn't support native video. Switch to frame sampling.",
-    },
-    "analysisErr_noNativeVideoProvider": {
-        "zh": "没有支持原生视频理解的供应商(需 Gemini / 通义千问 Qwen-VL / Kimi),或改用抽帧模式",
-        "en": "No provider supports native video understanding (it needs Gemini, Qwen-VL or Kimi). Add one, or switch to frame sampling.",
     },
     # 拆镜头(domain/shots,ADR 0061)
     "shotsErr_noDuration": {"zh": "这份视频读不出时长", "en": "This video's duration can't be read."},

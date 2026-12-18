@@ -7,11 +7,14 @@ import {
   Folder,
   FolderOpen,
   Sparkles,
+  WrapText,
 } from "lucide-react";
 
 import type { AgentSkillDetail } from "@/api/client";
 import { useI18n } from "@/app/preferences";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { InlineMarkdown } from "@/components/markdown/InlineMarkdown";
 import { Truncate } from "@/components/ui/truncate";
 import { cn } from "@/lib/utils";
 import { highlightCodeLines, languageFromPath, type CodeToken } from "@/shared/codeHighlight";
@@ -40,6 +43,7 @@ export function SkillDetailView({
   const [activePath, setActivePath] = React.useState(() => defaultFilePath(files));
   const [openFolders, setOpenFolders] = React.useState<Set<string>>(() => new Set());
   const [dark, setDark] = React.useState(() => document.documentElement.classList.contains("dark"));
+  const [wrap, setWrap] = React.useState(true);
 
   React.useEffect(() => {
     setActivePath(defaultFilePath(files));
@@ -73,13 +77,13 @@ export function SkillDetailView({
       className="grid h-[min(68vh,620px)] min-h-0 grid-cols-1 grid-rows-[auto_180px_minmax(0,1fr)] overflow-hidden md:grid-cols-[240px_minmax(0,1fr)] md:grid-rows-[auto_minmax(0,1fr)]"
       data-slot="skill-detail"
     >
-      <header className="col-span-full flex min-w-0 items-start gap-4 border-b border-border px-6 pb-5 pt-1">
+      <header className="col-span-full flex min-w-0 items-start gap-3 border-b border-border px-6 pb-5 pt-1">
         <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary" aria-hidden>
           <Sparkles size={20} />
         </div>
         <div className="grid min-w-0 flex-1 gap-1.5">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h2 className="m-0 min-w-0 truncate text-ui-lg font-semibold text-foreground">{skill.title}</h2>
+            <h2 className="m-0 min-w-0 break-words text-ui-lg font-semibold text-foreground">{skill.title}</h2>
             <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 font-mono text-ui-2xs text-muted-foreground">
               {skill.name}
             </span>
@@ -93,7 +97,7 @@ export function SkillDetailView({
             </span>
           </div>
           <p className="m-0 w-full whitespace-pre-wrap text-ui-sm leading-[1.6] text-muted-foreground">
-            {skill.description}
+            <InlineMarkdown text={skill.description} links={false} />
           </p>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-ui-xs text-muted-foreground">
             <span>{skill.source_label}</span>
@@ -160,6 +164,14 @@ export function SkillDetailView({
               <span className="shrink-0 tabular-nums text-ui-2xs text-muted-foreground">
                 {formatBytes(active.size)}
               </span>
+              <IconButton
+                label={t("agentSkillViewWrapLines")}
+                aria-pressed={wrap}
+                tooltipSide="bottom"
+                onClick={() => setWrap((value) => !value)}
+              >
+                <WrapText size={14} aria-hidden />
+              </IconButton>
             </div>
             <div className="min-h-0 flex-1 overflow-auto" data-skill-file={active.path}>
               {active.binary ? (
@@ -171,12 +183,17 @@ export function SkillDetailView({
                   <p className="m-0 text-ui-xs text-muted-foreground">{t("agentSkillViewBinaryBody")}</p>
                 </div>
               ) : typeof active.text === "string" ? (
-                <pre className="m-0 w-max min-w-full p-4 font-mono text-ui-xs leading-[1.65] text-foreground">
+                <pre
+                  className={cn(
+                    "m-0 p-4 font-mono text-ui-xs leading-[1.65] text-foreground",
+                    wrap ? "w-full" : "w-max min-w-full",
+                  )}
+                >
                   <code className="block">
                     {(tokens ?? active.text.split("\n").map((content): CodeToken[] => [{ content }])).map((line, index) => (
                       <span key={index} className="grid grid-cols-[3.5rem_minmax(0,1fr)]">
                         <span className="select-none pr-4 text-right text-muted-foreground">{index + 1}</span>
-                        <span className="whitespace-pre">
+                        <span className={wrap ? "min-w-0 whitespace-pre-wrap break-words" : "whitespace-pre"}>
                           {line.map((token, tokenIndex) => {
                             const italic = Boolean(token.fontStyle && token.fontStyle & 1);
                             const bold = Boolean(token.fontStyle && token.fontStyle & 2);
@@ -231,20 +248,18 @@ function DirectoryList({
 }) {
   const t = useI18n();
   return (
-    <div className={cn("grid min-w-0 gap-0.5", depth > 0 && "ml-2 pl-1")}>
+    <div className={cn("grid min-w-0 gap-1", depth > 0 && "ml-2 pl-1")}>
       {node.files.map((file) => {
         const active = file.path === activePath;
         const basename = file.path.split("/").pop() ?? file.path;
         return (
           <Button
             key={file.path}
-            type="button"
             variant="ghost"
-            size="sm"
+            size="xs"
             aria-current={active ? "true" : undefined}
-            title={file.path}
             className={cn(
-              "w-full justify-start gap-1.5 px-2 font-normal",
+              "w-full justify-start gap-1.5 font-normal",
               active && "bg-secondary text-foreground hover:bg-secondary",
             )}
             onClick={() => onSelect(file.path)}
@@ -256,11 +271,10 @@ function DirectoryList({
             ) : (
               <FileText size={13} className="shrink-0 text-muted-foreground" aria-hidden />
             )}
-            <Truncate className="min-w-0 flex-1 text-left font-mono text-ui-xs">{basename}</Truncate>
+            <Truncate text={file.path} className="min-w-0 flex-1 text-left font-mono text-ui-xs">{basename}</Truncate>
             {file.script ? (
               <span
                 className="size-1.5 shrink-0 rounded-full bg-warning"
-                title={t("agentSkillsScriptBadge")}
                 aria-label={t("agentSkillsScriptBadge")}
               />
             ) : null}
@@ -272,11 +286,10 @@ function DirectoryList({
         return (
           <div key={folder.path} className="min-w-0" data-skill-folder={folder.path}>
             <Button
-              type="button"
               variant="ghost"
-              size="sm"
+              size="xs"
               aria-expanded={open}
-              className="w-full justify-start gap-1.5 px-2 font-normal"
+              className="w-full justify-start gap-1.5 font-normal"
               onClick={() => onToggle(folder.path)}
             >
               <ChevronRight

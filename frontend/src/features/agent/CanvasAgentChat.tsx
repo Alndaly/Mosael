@@ -29,7 +29,7 @@ import {
 } from "@/api/client";
 import type { components } from "@/api/generated/schema";
 import { UserMessageContent, attachmentToken } from "@/features/agent/userMessage";
-import { MessageUsageFooter } from "@/features/agent/messageUsage";
+import { MessageFooter, MessageTime, MessageUsageFooter } from "@/features/agent/messageUsage";
 import { useI18n } from "@/app/preferences";
 import { LoadingState } from "@/components/layout/LoadingState";
 import { IconButton } from "@/components/ui/icon-button";
@@ -492,17 +492,17 @@ export function CanvasAgentChat({
               className={
                 message.role === "assistant"
                   ? "relative w-full min-w-0 max-w-full text-ui-md leading-[1.65] [word-break:break-word]"
-                  : "ml-auto mr-0 w-fit min-w-0 max-w-[min(560px,88%)] justify-self-end whitespace-pre-wrap rounded-lg rounded-br-[6px] bg-secondary px-3 py-[9px] text-ui-md leading-[1.65] text-foreground [word-break:break-word]"
+                  : "flex w-full min-w-0 flex-col items-end"
               }
             >
-              {message.role === "assistant" && payload?.compaction && (
-                <div className="mb-1.5">
-                  <CompactionNotice info={payload.compaction} />
-                </div>
-              )}
               {message.role === "assistant" ? (
                 /* 和 ChatBubble 同一条:过程在上、失败原因在下,而不是二选一。 */
                 <>
+                  {payload?.compaction && (
+                    <div className="mb-1.5">
+                      <CompactionNotice info={payload.compaction} />
+                    </div>
+                  )}
                   <AgentTurnContent
                     timeline={payload?.timeline}
                     failed={Boolean(message.error)}
@@ -513,19 +513,25 @@ export function CanvasAgentChat({
                       <AgentErrorCard content={agentFailureSummary(message)} error={message.error} code={(message.payload as { error_code?: string } | null)?.error_code} />
                     </div>
                   )}
+                  <MessageUsageFooter
+                    messageId={message.id}
+                    workspaceId={workspaceId}
+                    content={message.content}
+                    usageEvents={usageByMessage.get(message.id) ?? []}
+                    durationOverride={duration}
+                    createdAt={message.created_at}
+                    className="flex-wrap text-muted-foreground"
+                  />
                 </>
               ) : (
-                <UserMessageContent content={message.content} document={payload?.body_document} quote={payload?.quote} />
-              )}
-              {message.role === "assistant" && (
-                <MessageUsageFooter
-                  messageId={message.id}
-                  workspaceId={workspaceId}
-                  content={message.content}
-                  usageEvents={usageByMessage.get(message.id) ?? []}
-                  durationOverride={duration}
-                  className="flex-wrap text-muted-foreground"
-                />
+                <>
+                  <div className="ml-auto mr-0 w-fit min-w-0 max-w-[min(560px,88%)] justify-self-end whitespace-pre-wrap rounded-lg rounded-br-[6px] bg-secondary px-3 py-[9px] text-ui-md leading-[1.65] text-foreground [word-break:break-word]">
+                    <UserMessageContent content={message.content} document={payload?.body_document} quote={payload?.quote} />
+                  </div>
+                  <MessageFooter content={message.content} className="justify-end">
+                    <MessageTime iso={message.created_at} />
+                  </MessageFooter>
+                </>
               )}
             </div>
           );

@@ -365,12 +365,6 @@ def build_system_prompt(db: Session, session: AgentSession, *, sees_images: bool
             for step in session.plan
             if isinstance(step, dict)
         )
-    # 用户在聊天里显式选了视频分析方式 → 先告诉模型该怎么调用；真正的权威值仍由
-    # assets.analyze_asset_route 从短期令牌绑定的 session 读取，不能信任工具自己回传的 mode。
-    if session.analysis_video_mode == "native":
-        prompt += '\n\n【用户设定】本次会话视频分析方式=原生:调用 analyze_asset 分析视频时必须传 mode="native"(直读整段视频)。'
-    elif session.analysis_video_mode == "frames":
-        prompt += '\n\n【用户设定】本次会话视频分析方式=抽帧:调用 analyze_asset 分析视频时必须传 mode="frames"(抽帧+转写)。'
     # 「先计划」档(ADR 0125 决定 6):闸在权限层(plan_mode),这句只是让模型一开始就知道,不必先撞一次拒绝。
     if session.permission_mode == plan_mode.MODE:
         prompt += "\n\n" + PLAN_MODE_NOTE

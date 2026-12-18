@@ -278,7 +278,6 @@ export interface AgentSettingsView {
   model?: string | null;
   thinking_level?: string | null;
   permission_mode?: string | null;
-  analysis_video_mode?: string | null;
   working_set?: AgentWorkingSet | null;
   /** 档位是谁开的(只有会话上有)。 */
   mode_set_by?: string | null;

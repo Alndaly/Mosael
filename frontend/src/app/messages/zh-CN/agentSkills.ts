@@ -38,6 +38,7 @@ export const agentSkills = {
   agentSkillViewNoFiles: "这个技能没有附带文件",
   agentSkillViewBinaryBody: "二进制文件不按文本打开",
   agentSkillViewSelectHint: "从左侧选择文件查看内容",
+  agentSkillViewWrapLines: "自动换行",
   agentSkillsFileCount: "{count} 个文件 · {size}",
   agentSkillsFolderCount: "{count} 个 · {size}",
   agentSkillsExpandAll: "全部展开",

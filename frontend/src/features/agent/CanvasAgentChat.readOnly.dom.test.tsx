@@ -35,7 +35,7 @@ vi.mock("@/api/client", () => ({
   steerQueuedMessage: vi.fn(),
   stopAgentSession: vi.fn(),
 }));
-vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key }));
+vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key, usePreferences: () => ({ locale: "zh-CN" }) }));
 vi.mock("@/features/agent/composerAttachments", () => ({
   textAttachmentBlock: () => "",
   useComposerAttachments: () => ({

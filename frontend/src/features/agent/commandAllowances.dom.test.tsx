@@ -21,7 +21,6 @@ vi.mock("@/app/preferences", async () => {
 });
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/features/agent/ThinkingLevelPicker", () => ({ ThinkingLevelPicker: () => null }));
-vi.mock("@/features/agent/AnalysisModePicker", () => ({ AnalysisModePicker: () => null }));
 vi.mock("@/features/agent/PermissionModePicker", () => ({
   PermissionModePicker: () => null,
   permissionModeOf: () => "manual",

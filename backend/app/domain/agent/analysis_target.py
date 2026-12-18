@@ -41,4 +41,5 @@ def agent_session_target(db: Session, agent_session_id: str, *, workspace_id: st
         )
     except SidecarError as exc:
         raise AnalysisError.relay(exc) from exc
-    return AgentSessionTarget(connection=connection, model=model, mode=session.analysis_video_mode or "auto")
+    mode = session.analysis_video_mode if session.analysis_video_mode in ("auto", "frames") else "auto"
+    return AgentSessionTarget(connection=connection, model=model, mode=mode)

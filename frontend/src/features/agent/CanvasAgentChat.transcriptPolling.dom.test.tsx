@@ -42,7 +42,7 @@ vi.mock("@/api/domains/sessions", async (importOriginal) => ({
   //: 流不在这条测试的范围里:一接就结束。
   streamAgentTurn: vi.fn(async () => new Response("data: {\"text\":\"\",\"done\":true,\"timeline\":[]}\n\n")),
 }));
-vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key }));
+vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key, usePreferences: () => ({ locale: "zh-CN" }) }));
 vi.mock("@/features/agent/composerAttachments", () => ({
   MAX_CONTEXT_CHARS: 4000,
   MAX_MESSAGE_CHARS: 8000,

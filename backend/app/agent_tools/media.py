@@ -628,16 +628,10 @@ def analyze_asset(asset_id: str, question: str = "", mode: str = "auto") -> dict
     authenticated agent session. Do not try to choose or describe another provider in the
     question. OAuth vision models use the tool-free Gateway; no base URL is required.
 
-    mode: how to feed video (the session's analysis mode is authoritative for AI Studio turns):
-      - "auto" (default): native video for a capable API-backed Adapter, otherwise sampled
-        frames + transcript. OAuth session models always use frames through the Gateway.
-      - "native": force native video understanding (errors for OAuth Gateway or when no
-        capable API-backed Adapter exists).
-      - "frames": force sampled frames + transcript.
+    mode: how to feed video:
+      - "auto" / "frames" (default): sampled frames + transcript.
       - "shots": don't answer — queue a shot breakdown for a video and return that job (poll
         with get_job); one table per video, re-running overwrites it. Use for 拆镜头/拉片.
-        The session's analysis mode does not apply here.
-    Pass "native" only when the user explicitly asks for native/whole-video analysis.
     """
 
     if mode == "shots":

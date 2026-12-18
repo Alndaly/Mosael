@@ -194,6 +194,7 @@ export function MessageUsageFooter({
   durationOverride,
   workspaceId,
   className,
+  createdAt,
 }: {
   content: string;
   messageId?: string;
@@ -202,6 +203,7 @@ export function MessageUsageFooter({
   /** 念这一句记在哪个工作区的账上 —— TTS 按字符计费,记账要有归属。 */
   workspaceId?: string;
   className?: string;
+  createdAt?: string | null;
 }) {
   const t = useI18n();
   const { locale } = usePreferences();
@@ -230,6 +232,7 @@ export function MessageUsageFooter({
         </Hint>
       )}
       {costLabel && <span className="text-ui-xs text-muted-foreground">{costLabel}</span>}
+      <MessageTime iso={createdAt} />
     </MessageFooter>
   );
 }

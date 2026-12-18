@@ -102,8 +102,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "This AI provider connection doesn't exist.",
     },
     "routeErr_badAnalysisVideoMode": {
-        "zh": "analysis_video_mode 只能是 auto/native/frames",
-        "en": "analysis_video_mode must be auto, native, or frames.",
+        "zh": "analysis_video_mode 只能是 auto/frames",
+        "en": "analysis_video_mode must be auto or frames.",
     },
     "routeErr_badThinkingLevel": {
         "zh": "thinking_level 只能是 off/low/medium/high",

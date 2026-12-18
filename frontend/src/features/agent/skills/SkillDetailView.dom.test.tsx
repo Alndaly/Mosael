@@ -51,15 +51,25 @@ describe("技能详情弹窗的两栏视图", () => {
     expect(screen.queryByTitle("assets/frame-presets/theme-0/FRAME.md")).toBeNull();
   });
 
+  it("代码区默认自动换行,也可以切换为不换行", () => {
+    render(<SkillDetailView skill={skill} files={skill.files ?? []} />);
+    const wrap = screen.getByRole("button", { name: "自动换行" });
+    expect(wrap).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelector("[data-skill-file='SKILL.md'] .whitespace-pre-wrap")).toBeTruthy();
+    fireEvent.click(wrap);
+    expect(wrap).toHaveAttribute("aria-pressed", "false");
+    expect(document.querySelector("[data-skill-file='SKILL.md'] .whitespace-pre")).toBeTruthy();
+  });
+
   it("展开目录并选择文件后右侧切到那份文件", () => {
     render(<SkillDetailView skill={skill} files={skill.files ?? []} />);
     fireEvent.click(document.querySelector("[data-skill-folder='assets'] button")!);
     fireEvent.click(document.querySelector("[data-skill-folder='assets/frame-presets'] button")!);
     fireEvent.click(document.querySelector("[data-skill-folder='assets/frame-presets/theme-0'] button")!);
-    fireEvent.click(screen.getByTitle("assets/frame-presets/theme-0/FRAME.md"));
+    fireEvent.click(screen.getByText("FRAME.md"));
     expect(document.querySelector("[data-skill-file='assets/frame-presets/theme-0/FRAME.md']")?.textContent).toContain("preset 0");
     fireEvent.click(document.querySelector("[data-skill-folder='scripts'] button")!);
-    fireEvent.click(screen.getByTitle("scripts/plugin-cli.mjs"));
+    fireEvent.click(screen.getByText("plugin-cli.mjs"));
     expect(document.querySelector("[data-skill-file='scripts/plugin-cli.mjs']")?.textContent).toContain("console.log(1)");
     expect(screen.getByText("脚本 · 需确认执行")).toBeInTheDocument();
     expect(document.querySelector("[data-skill-file='scripts/plugin-cli.mjs'] span[style*='color']")).toBeTruthy();

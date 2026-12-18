@@ -38,6 +38,7 @@ export const agentSkills = {
   agentSkillViewNoFiles: "This skill has no files",
   agentSkillViewBinaryBody: "Binary files aren't opened as text",
   agentSkillViewSelectHint: "Select a file on the left to view its content",
+  agentSkillViewWrapLines: "Wrap lines",
   agentSkillsFileCount: "{count} files · {size}",
   agentSkillsFolderCount: "{count} · {size}",
   agentSkillsExpandAll: "Expand all",

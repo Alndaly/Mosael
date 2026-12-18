@@ -42,7 +42,7 @@ vi.mock("@/api/client", () => ({
   steerQueuedMessage: vi.fn(),
   stopAgentSession: vi.fn(),
 }));
-vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key }));
+vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key, usePreferences: () => ({ locale: "zh-CN" }) }));
 vi.mock("@/features/agent/composerAttachments", () => ({
   MAX_CONTEXT_CHARS: 4000,
   MAX_MESSAGE_CHARS: 8000,

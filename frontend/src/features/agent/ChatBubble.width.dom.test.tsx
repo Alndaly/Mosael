@@ -20,7 +20,7 @@ vi.mock("@/features/agent/messageUsage", () => ({
     <div data-testid="footer" className={className}>{children}</div>
   ),
   MessageTime: ({ iso }: { iso: string }) => <span>{iso}</span>,
-  MessageUsageFooter: () => null,
+  MessageUsageFooter: ({ createdAt }: { createdAt?: string | null }) => <span data-testid="usage-footer">{createdAt}</span>,
 }));
 
 import { ChatBubble } from "./ChatBubble";
@@ -41,6 +41,8 @@ it("用户气泡不被悬停脚注撑宽:那一列靠右对齐,不拉伸", () =>
   const column = screen.getByTestId("footer").parentElement as HTMLElement;
   expect(column.className).toContain("items-end");
   expect(column.className).not.toContain("items-stretch");
+  expect(screen.getByTestId("footer").className).not.toContain("opacity-0");
+  expect(screen.getByText("2026-09-26T08:00:00Z")).toBeTruthy();
 });
 
 it("成功的后台任务回执不常驻在对话里:交给右侧「后台任务」列表,更不是用户气泡", () => {
@@ -63,6 +65,22 @@ it("成功的后台任务回执不常驻在对话里:交给右侧「后台任务
   expect(container.querySelector(".bg-secondary")).toBeNull();
   expect(screen.queryByTestId("footer")).toBeNull();
   expect(container.querySelectorAll("button")).toHaveLength(0);
+});
+
+it("助手回复的脚注也带消息时间", () => {
+  const message = {
+    id: "m6",
+    role: "assistant",
+    content: "好的。",
+    payload: { timeline: [{ type: "text", text: "好的。" }] },
+    created_at: "2026-12-04T15:01:00Z",
+  } as unknown as Parameters<typeof ChatBubble>[0]["message"];
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ChatBubble message={message} usageEvents={[]} workspaceId="w1" />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByTestId("usage-footer").textContent).toBe("2026-12-04T15:01:00Z");
 });
 
 it("时间线只有工具时,消息正文仍然会画出来", () => {

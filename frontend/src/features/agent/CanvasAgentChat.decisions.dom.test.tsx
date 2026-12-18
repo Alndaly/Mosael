@@ -102,7 +102,7 @@ vi.mock("@/features/agent/useAgentTurnStream", () => ({
     attach: async () => {},
   }),
 }));
-vi.mock("@/features/agent/messageUsage", () => ({ MessageUsageFooter: () => null }));
+vi.mock("@/features/agent/messageUsage", () => ({ MessageUsageFooter: () => null, MessageFooter: () => null, MessageTime: () => null }));
 vi.mock("@/features/agent/composerAttachments", () => ({
   MAX_CONTEXT_CHARS: 1e6,
   MAX_MESSAGE_CHARS: 1e6,
