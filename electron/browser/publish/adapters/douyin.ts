@@ -35,6 +35,17 @@ export class DouyinAdapter implements PublishAdapter {
   }
 
   async openCreatorPage(): Promise<void> {
+    if (this.isArticle) {
+      //: 文章是独立页面(标题 / 摘要 / 正文 / 封面),不是投稿页的 tab。
+      const url = this.c.entry.article?.url;
+      if (!url) throw publishError("douyin", "publishErr_kindNotImplemented", { kind: "article" });
+      await this.driver.goto(url);
+      if (!(await this.driver.cssVisible(this.f.title, 20_000).catch(() => false))) {
+        await plogPageState("Douyin article editor missing:", this.driver);
+        throw publishError("douyin", "publishErr_editorMissing");
+      }
+      return;
+    }
     await this.driver.goto(this.s.uploadUrl);
     if (this.task.contentKind === "image-text") {
       //: 投稿页**默认是视频**那一档(真机),图文的文件框在点了「发布图文」之后才可用:
@@ -98,19 +109,77 @@ export class DouyinAdapter implements PublishAdapter {
       throw publishError("douyin", "publishErr_coverRequired");
     }
     const [cover] = paths;
+    //: 封面设置位于页面下半部分,必须先滚进视口;上传区是 DIV/SPAN,不在默认的按钮候选里。
+    await this.driver
+      .evaluate(
+        `(() => {
+          const el = [...document.querySelectorAll("*")].find(
+            (one) => (one.textContent || "").trim() === ${JSON.stringify(this.s.articleCoverText)},
+          );
+          el?.scrollIntoView({ block: "center", inline: "nearest" });
+          return Boolean(el);
+        })()`,
+      )
+      .catch(() => false);
+    await wait(300);
     const attached = await this.driver.chooseFilesByClicking(
-      () => clickTextPreferTrusted(this.driver, this.s.articleCoverText, { exact: true }),
+      () =>
+        clickTextPreferTrusted(this.driver, this.s.articleCoverText, {
+          exact: true,
+          selector: "button, [role=button], a, div, span",
+        }),
       [cover],
     );
     if (!attached) {
       await plogPageState("Douyin article cover picker did not open:", this.driver);
       throw publishError("douyin", "publishErr_noUploadEntry");
     }
-    //: 封面上传完,那一格会出现图片;「点击上传封面图」这句话随之消失。
-    const replaced = await this.driver
-      .waitTextGoneDeep(this.s.articleCoverText, UPLOAD_TIMEOUT, 500)
+    //: 上传后弹出「编辑封面」裁剪框,要等图片加载完、「完成」可点后再确认。
+    const doneVisible = await this.driver
+      .waitForFunction(
+        `(() => {
+          const visible = (el) => {
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== "hidden";
+          };
+          return [...document.querySelectorAll("button, [role=button], div, span")].some(
+            (el) => (el.textContent || "").trim() === ${JSON.stringify(this.s.articleCoverDoneText)} && visible(el),
+          );
+        })()`,
+        30_000,
+        300,
+      )
       .catch(() => false);
-    if (!replaced && !(await this.driver.cssVisible(this.s.articleCoverReady, 5_000).catch(() => false))) {
+    if (doneVisible) {
+      await clickTextPreferTrusted(this.driver, this.s.articleCoverDoneText, {
+        exact: true,
+        selector: "button, [role=button], div, span",
+      }).catch(() => undefined);
+      //: 等裁剪弹层真正关闭再继续:弹层还在收尾时点标题会被挡住,还可能吞掉尾字符。
+      await this.driver
+        .waitForFunction(
+          `(() => ![...document.querySelectorAll("button, [role=button], div, span")].some(
+            (el) => (el.textContent || "").trim() === ${JSON.stringify(this.s.articleCoverDoneText)} &&
+              el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0,
+          ))()`,
+          30_000,
+          300,
+        )
+        .catch(() => false);
+    }
+    //: 封面上传完会出现缩略图与「编辑封面」入口(「点击上传封面图」提示仍留在旁边,不能等它消失)。
+    const replaced = await this.driver
+      .waitForFunction(
+        `(() => {
+          const text = document.body?.innerText || "";
+          if (text.includes(${JSON.stringify(this.s.articleCoverEditText)})) return true;
+          return Boolean(document.querySelector(${JSON.stringify(this.s.articleCoverReady)}));
+        })()`,
+        UPLOAD_TIMEOUT,
+        500,
+      )
+      .catch(() => false);
+    if (!replaced) {
       await plogPageState("Douyin article cover not accepted:", this.driver);
       throw publishError("douyin", "publishErr_uploadTimeout");
     }
@@ -216,6 +285,18 @@ export class DouyinAdapter implements PublishAdapter {
   }
 
   async fillTags(tags: string[]): Promise<void> {
+    if (this.isArticle) {
+      const summary = stringOption(this.task, "description");
+      const summaryField = this.f.description;
+      if (summary && summaryField) {
+        await this.driver.cssVisible(summaryField, ACTION_TIMEOUT);
+        await typeTextOrPaste(this.driver, "douyin article summary", summaryField, summary, () =>
+          this.driver.fillField(summaryField, summary),
+        );
+      }
+      await this.fillArticleTopics(tags);
+      return;
+    }
     //: 说明只在**视频**那一档由这里填;图文的正文已经由 `fillBody` 填过(再填一遍就是两段重复文字)。
     const description = this.task.contentKind === "video" ? stringOption(this.task, "description") : "";
     if (description) {
@@ -263,6 +344,107 @@ export class DouyinAdapter implements PublishAdapter {
       await wait(300);
     }
     await this.driver.pressKey("Escape");
+  }
+
+  /**
+   * 文章话题:点「点击添加话题」打开平台话题弹层,搜索并选中每个话题,再点「确认添加」。
+   * 网页文章编辑器没有正文话题补全,话题不能像视频描述那样append进正文。
+   */
+  private async fillArticleTopics(tags: string[]): Promise<void> {
+    const usable = tags.map(normalizeTag).filter(Boolean).slice(0, 5);
+    if (!usable.length) return;
+    await this.driver
+      .evaluate(
+        `(() => {
+          const el = [...document.querySelectorAll("*")].find(
+            (one) => (one.textContent || "").trim() === ${JSON.stringify(this.s.articleTopicAddText)},
+          );
+          el?.scrollIntoView({ block: "center", inline: "nearest" });
+          return Boolean(el);
+        })()`,
+      )
+      .catch(() => false);
+    await wait(300);
+    await clickTextPreferTrusted(this.driver, this.s.articleTopicAddText, {
+      exact: true,
+      selector: "button, [role=button], a, div, span",
+    });
+    const opened = await this.driver.cssVisible(this.s.articleTopicSearchInput, 5_000).catch(() => false);
+    if (!opened) {
+      await plogPageState("Douyin article topic modal missing:", this.driver);
+      throw publishError("douyin", "publishErr_tagRejected", { tag: usable[0] });
+    }
+    for (const tag of usable) {
+      await this.driver.pointerClickCss(this.s.articleTopicSearchInput).catch(() => undefined);
+      await this.driver.focusAndClearField(this.s.articleTopicSearchInput);
+      await this.driver.type(tag);
+      const picked = await this.driver
+        .waitForFunction(
+          `(() => {
+            const modal = document.querySelector(${JSON.stringify(this.s.articleModal)});
+            if (!modal) return false;
+            const wanted = ${JSON.stringify(`#${tag}`)};
+            const candidates = [...modal.querySelectorAll("*")]
+              .filter((el) => (el.textContent || "").trim() === wanted)
+              .sort((a, b) => (a.textContent || "").length - (b.textContent || "").length);
+            const leaf = candidates[0];
+            if (!leaf) return false;
+            let row = leaf;
+            for (let i = 0; i < 5 && row.parentElement; i += 1) {
+              const cls = String(row.className || "");
+              if (/item|suggest|option/i.test(cls)) break;
+              row = row.parentElement;
+            }
+            row.click();
+            return true;
+          })()`,
+          8_000,
+          300,
+        )
+        .catch(() => false);
+      if (!picked) {
+        await plogPageState(`Douyin article topic not found: ${tag}`, this.driver);
+        throw publishError("douyin", "publishErr_tagRejected", { tag });
+      }
+      await wait(350);
+    }
+    const confirmed = await this.driver
+      .evaluate<boolean>(
+        `(() => {
+          const modal = document.querySelector(${JSON.stringify(this.s.articleModal)});
+          if (!modal) return false;
+          const button = [...modal.querySelectorAll("button, [role=button]")].find(
+            (el) => (el.textContent || "").includes(${JSON.stringify(this.s.articleTopicConfirmText)}) && !el.disabled,
+          );
+          if (!button) return false;
+          button.click();
+          return true;
+        })()`,
+      )
+      .catch(() => false);
+    if (!confirmed) {
+      await plogPageState("Douyin article topic confirm missing:", this.driver);
+      throw publishError("douyin", "publishErr_tagRejected", { tag: usable[0] });
+    }
+    await this.driver
+      .waitForFunction(
+        `(() => {
+          const modal = document.querySelector(${JSON.stringify(this.s.articleModal)});
+          if (!modal) return true;
+          const rect = modal.getBoundingClientRect();
+          return rect.width === 0 || rect.height === 0 || getComputedStyle(modal).visibility === "hidden";
+        })()`,
+        8_000,
+        300,
+      )
+      .catch(() => false);
+    const text = await this.driver.evaluate<string>(`(document.body?.innerText || "")`).catch(() => "");
+    for (const tag of usable) {
+      if (!text.includes(`#${tag}`)) {
+        await plogPageState(`Douyin article topic not applied: ${tag}`, this.driver);
+        throw publishError("douyin", "publishErr_tagRejected", { tag });
+      }
+    }
   }
 
   /**

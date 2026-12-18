@@ -30,8 +30,8 @@ export class XAdapter implements PublishAdapter {
 
   /** 这一档的入口地址:契约里写的那一条(平台改了投稿地址只需要改契约)。 */
   private entryUrl(): string {
-    const url = this.c.entry.video?.url;
-    if (!url) throw publishError("x", "publishErr_kindNotImplemented", { kind: "video" });
+    const url = this.c.entry[this.task.contentKind]?.url ?? this.c.entry.video?.url;
+    if (!url) throw publishError("x", "publishErr_kindNotImplemented", { kind: this.task.contentKind });
     return url;
   }
   /** 已接的形状(ADR 0076)。 */
@@ -60,6 +60,22 @@ export class XAdapter implements PublishAdapter {
       //: 长文没有"直连新文章"的地址:先进文章列表页,点「Write」由平台**新建一篇草稿**
       //: (地址随后变成 `/compose/articles/edit/<id>`)。
       await this.driver.goto(this.entryUrl());
+      //: 文章列表是客户端渲染的:刚 loaded 时页面只有骨架屏,「Write」还没挂出来。
+      await this.driver
+        .waitForFunction(
+          `(() => {
+            const visible = (el) => {
+              const rect = el.getBoundingClientRect();
+              return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== "hidden";
+            };
+            return [...document.querySelectorAll("button, [role=button], a, div, span")].some(
+              (el) => (el.textContent || "").trim() === ${JSON.stringify(this.s.articleWriteText)} && visible(el),
+            );
+          })()`,
+          20_000,
+          300,
+        )
+        .catch(() => false);
       await clickTextPreferTrusted(this.driver, this.s.articleWriteText, { exact: true });
       const ready = await this.driver
         .waitForFunction(
@@ -289,14 +305,28 @@ export class XAdapter implements PublishAdapter {
     if (!value) return;
     if (this.isArticle) {
       await this.driver.cssVisible(this.f.body, ACTION_TIMEOUT);
-      await typeTextOrPaste(this.driver, "x article body", this.f.body, value, async () => {
+      const want = value.replace(/\s+/g, "");
+      const fallback = async () => {
         await this.driver.focusAndClearField(this.f.body);
         await this.driver.insertTextLines(this.f.body, value);
-      }, { multiline: true });
-      await wait(500);
-      const actual = ((await this.driver.cssValue(this.f.body)) ?? "").trim();
-      //: 判定按"开头那段字在不在"(DraftJS 按段落重排,行内空白不是问题;整段缺失才是)。
-      if (!actual.replace(/\s+/g, "").includes(value.replace(/\s+/g, "").slice(0, 40))) {
+      };
+      let actual = "";
+      try {
+        await this.driver.pointerClickCss(this.f.body).catch(() => undefined);
+        await this.driver.focusAndClearField(this.f.body);
+        await this.driver.typeLines(value, { sacrificeFirstChar: true });
+        await wait(500);
+        actual = ((await this.driver.cssValue(this.f.body)) ?? "").trim();
+      } catch {
+        await fallback();
+      }
+      //: DraftJS 会吞掉聚焦/回车后的第一个字符(见 typeLines 的牺牲字符),也按丢字/多空格兜底整段写入。
+      if (!actual.replace(/\s+/g, "").includes(want.slice(0, 40))) {
+        await fallback();
+        await wait(500);
+        actual = ((await this.driver.cssValue(this.f.body)) ?? "").trim();
+      }
+      if (!actual.replace(/\s+/g, "").includes(want.slice(0, 40))) {
         await plogPageState("X article body mismatch:", this.driver);
         throw publishError("x", "publishErr_descriptionRejected");
       }
@@ -322,15 +352,14 @@ export class XAdapter implements PublishAdapter {
       return;
     }
     if (this.isArticle) {
-      //: 长文的标签同样是正文里的 #hashtag(没有独立标签栏)。
+      //: 长文的标签同样是正文里的 #hashtag(没有独立标签栏)。这里不能逐字打:在 DraftJS 正文里
+      //: 键入 `#` 会拉起平台的话题补全并吞掉后面的中文(2026-12-19 实测只剩 `#`),整段插入才落得下。
       for (const tag of tags) {
         const clean = tag.replace(/^#/, "").trim();
         if (!clean) continue;
-        const suffix = ` ${clean}`;
-        await typeAppendOrPaste(this.driver, "x article tag", this.f.tags, suffix, () =>
-          this.driver.insertText(this.f.tags, suffix),
-        );
-        await wait(300);
+        const suffix = ` #${clean}`;
+        await this.driver.insertText(this.f.tags, suffix);
+        await wait(400);
       }
       return;
     }

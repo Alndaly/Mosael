@@ -1428,10 +1428,16 @@ export class PageDriver {
    * (维护者 2026-10-23 观察到的正是这个)。逐行打 + 真实回车,格式是**边打边成形的**,
    * 平台侧看到的也才是「人在分行写」。
    */
-  async typeLines(text: string): Promise<void> {
+  async typeLines(text: string, options: { sacrificeFirstChar?: boolean } = {}): Promise<void> {
     const lines = text.split(/\r?\n/);
     for (const [index, line] of lines.entries()) {
-      if (line) await this.type(line);
+      if (line) {
+        //: 个别编辑器(X 的 DraftJS)会把聚焦/回车后的第一次 char 事件吞掉(2026-12-19 真机实测:
+        //: 每段第一个字丢失)。先送一个空格当牺牲字符,被吞掉时正文一个字不少;若后续版本不再吞,
+        //: 调用方的正文校验会发现多出的空格并回退到整段写入,不会把脏文本发出去。
+        if (options.sacrificeFirstChar) await this.type(" ");
+        await this.type(line);
+      }
       if (index < lines.length - 1) {
         await this.pressKey("Enter");
         //: 换行之后停一下再打下一行,别让回车和下一行挤在同一毫秒里。

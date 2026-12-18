@@ -1,7 +1,7 @@
 import type { PublishTask } from "../publishTypes";
 import type { PageDriver } from "../../driver/pageDriver";
 import type { PublishAdapter } from "./shared";
-import { ACTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, clickTextPreferTrusted, normalizeTag, plogPageState, publishError, stringOption, typeOrFill, typeTextOrPaste, wait } from "./shared";
+import { ACTION_TIMEOUT, RESULT_TIMEOUT, UPLOAD_TIMEOUT, normalizeTag, plogPageState, publishError, stringOption, typeOrFill, typeTextOrPaste, wait } from "./shared";
 import { MANAGE_URL_PATTERNS, SELECTORS } from "../selectors";
 import { PROCESSING_TEXTS, commitClick, domAttempt, pageReacted, pointerAttempt } from "../clickChain";
 import { plog } from "../../log";
@@ -215,23 +215,60 @@ export class BilibiliAdapter implements PublishAdapter {
     if (!this.isArticle || paths.length === 0) return;
     const [cover] = paths;
     const inner = this.articleDriver();
-    const clickTrigger = (text: string) =>
-      clickTextPreferTrusted(inner, text, {
-        exact: true,
-        selector: "button, [role=button], div, span, label, p",
-      }).catch(() => undefined);
 
-    let attached = await inner
-      .chooseFilesByClicking(() => clickTrigger(this.s.articleCoverText), [cover], 5_000)
+    //: 专栏的封面开关在底部「发布设置」抽屉里,先打开抽屉(按钮是 footer 的 .settings-button)。
+    await inner.clickCss(this.s.articleSettingsButton);
+    const settingsShown = await inner
+      .waitForFunction(
+        `(() => {
+          const label = [...document.querySelectorAll('label')].find((el) =>
+            (el.textContent || '').trim() === ${JSON.stringify(this.s.articleCoverText)},
+          );
+          const rect = label?.getBoundingClientRect();
+          return Boolean(rect && rect.top >= 0 && rect.top < innerHeight);
+        })()`,
+        5_000,
+        200,
+      )
       .catch(() => false);
-    if (!attached) {
-      for (const text of this.s.articleCoverUploadTexts) {
-        attached = await inner
-          .chooseFilesByClicking(() => clickTrigger(text), [cover], 3_000)
-          .catch(() => false);
-        if (attached) break;
-      }
+    if (!settingsShown) {
+      await plogPageState("Bilibili article cover settings missing:", this.driver);
+      throw publishError("bilibili", "publishErr_coverUploadFailed", { reason: "cover settings missing" });
     }
+
+    //: 打开「自定义封面」开关后才会出现「添加封面」上传区。
+    const switched = await inner
+      .evaluate<boolean>(
+        `(() => {
+          const label = [...document.querySelectorAll('label')].find((el) =>
+            (el.textContent || '').trim() === ${JSON.stringify(this.s.articleCoverText)},
+          );
+          const row = label?.closest(".form-item");
+          const toggle = row?.querySelector(".vui_switch--switch");
+          if (!toggle) return false;
+          if (toggle.getAttribute("aria-checked") !== "true") toggle.click();
+          return true;
+        })()`,
+      )
+      .catch(() => false);
+    if (!switched || !(await inner.cssVisible(this.s.articleCoverUploadButton, 5_000).catch(() => false))) {
+      await plogPageState("Bilibili article cover switch missing:", this.driver);
+      throw publishError("bilibili", "publishErr_coverUploadFailed", { reason: "cover switch missing" });
+    }
+
+    //: 点「添加封面」打开菜单后再点「本地上传」;这个按钮会直接拉起文件框,由 CDP 拦截后塞文件。
+    await inner.clickCss(this.s.articleCoverUploadButton);
+    let attached = await inner
+      .chooseFilesByClicking(
+        () =>
+          inner.clickByText(this.s.articleCoverLocalUploadText, {
+            exact: true,
+            selector: "button, [role=button], div, span, li",
+          }),
+        [cover],
+        5_000,
+      )
+      .catch(() => false);
     if (!attached && (await inner.fileInputAttached(this.s.articleCoverInput, 2_000).catch(() => false))) {
       await inner.setFiles(this.s.articleCoverInput, cover);
       attached = true;
@@ -241,27 +278,36 @@ export class BilibiliAdapter implements PublishAdapter {
       throw publishError("bilibili", "publishErr_coverUploadFailed", { reason: "cover picker did not open" });
     }
 
-    for (const text of this.s.articleCoverConfirmTexts) {
-      await clickTextPreferTrusted(inner, text, {
+    //: 上传后弹出「选择封面的截取位置」裁剪框,确认后才真正落地封面。
+    await inner
+      .waitForFunction(
+        `(() => {
+          const visible = (el) => {
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && rect.top < innerHeight && rect.bottom > 0;
+          };
+          return [...document.querySelectorAll("button, [role=button], div, span")].some(
+            (el) => (el.textContent || "").trim() === ${JSON.stringify(this.s.articleCoverConfirmText)} && visible(el),
+          );
+        })()`,
+        10_000,
+        300,
+      )
+      .catch(() => false);
+    await inner
+      .clickByText(this.s.articleCoverConfirmText, {
         exact: true,
         selector: "button, [role=button], div, span",
-      }).catch(() => undefined);
-    }
+      })
+      .catch(() => undefined);
 
     const ready = await inner
       .waitForFunction(
         `(() => {
-          const text = document.body?.innerText || '';
+          const text = document.body?.innerText || "";
           const readyTexts = ${JSON.stringify(this.s.articleCoverReadyTexts)};
           if (readyTexts.some((one) => text.includes(one))) return true;
-          const label = [...document.querySelectorAll('*')].find((el) =>
-            el.children.length === 0 && (el.textContent || '').trim() === ${JSON.stringify(this.s.articleCoverText)},
-          );
-          let node: Element | null | undefined = label;
-          for (let i = 0; node && i < 5; i += 1, node = node.parentElement) {
-            if (node.querySelector && node.querySelector('img')) return true;
-          }
-          return false;
+          return Boolean(document.querySelector(".select-cover img"));
         })()`,
         UPLOAD_TIMEOUT,
         500,

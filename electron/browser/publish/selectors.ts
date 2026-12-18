@@ -65,7 +65,13 @@ export const SELECTORS = {
     articleSummaryInput: 'input[placeholder*="内容摘要"]', // i18n-ok
     articleEditor: ".tiptap.ProseMirror[contenteditable='true'], .tiptap.ProseMirror",
     articleCoverText: "点击上传封面图", // i18n-ok
+    articleCoverDoneText: "完成", // i18n-ok
+    articleCoverEditText: "编辑封面", // i18n-ok
     articleCoverReady: ".content-upload-ksKds3 img, [class*='cover'] img",
+    articleTopicAddText: "点击添加话题", // i18n-ok
+    articleTopicSearchInput: 'input[placeholder*="搜索或输入"]', // i18n-ok
+    articleTopicConfirmText: "确认添加", // i18n-ok
+    articleModal: ".semi-modal-content",
     imageFileInput: 'input[type="file"][accept*="image"]',
     imageTextUrl: (u: string): boolean => /content\/post\/image/.test(u),
     imageTitleInput: 'input[placeholder="添加作品标题"]', // i18n-ok
@@ -329,11 +335,13 @@ export const SELECTORS = {
     articleFrame: 'iframe[src*="read-editor"]',
     articleTitle: "textarea.title-input__inner",
     articleEditor: '.tiptap[contenteditable="true"], .ProseMirror[contenteditable="true"]',
+    articleSettingsButton: "button.settings-button",
     articleCoverText: "自定义封面", // i18n-ok
-    articleCoverUploadTexts: ["上传封面", "上传图片", "选择图片"], // i18n-ok
-    articleCoverInput: 'input[type="file"][accept*="image"], input[type="file"]',
-    articleCoverConfirmTexts: ["确定", "确认", "完成", "保存"], // i18n-ok
-    articleCoverReadyTexts: ["更换封面", "重新上传", "修改封面"], // i18n-ok
+    articleCoverUploadButton: ".select-cover .upload-button",
+    articleCoverLocalUploadText: "本地上传", // i18n-ok
+    articleCoverInput: 'input[type="file"][accept*=".jpg"], input[type="file"][accept*="image"], input[type="file"]',
+    articleCoverConfirmText: "确定", // i18n-ok
+    articleCoverReadyTexts: ["重新上传", "删除封面", "更换封面", "修改封面"], // i18n-ok
     articlePublishText: "发布", // i18n-ok
     articleDraftText: "保存为草稿", // i18n-ok
     articlePrivateText: "仅自己可见", // i18n-ok
