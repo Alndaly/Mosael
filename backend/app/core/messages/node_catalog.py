@@ -88,6 +88,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "短标题(视频号等平台使用；不支持短标题的平台忽略)",
         "en": "Short title (used by platforms such as WeChat Channels; ignored where unsupported)",
     },
+    "publishCoverAssetHint": {
+        "zh": "草稿可先留空；平台要求必填时会在提交前校验",
+        "en": "Drafts may leave it empty; validated when the platform requires a cover",
+    },
+    "publishShortTitleHint": {
+        "zh": "部分平台支持更短的展示标题",
+        "en": "Some platforms support a shorter display title",
+    },
     "wfNode_publish_caption": {
         "zh": "简介(视频那一档)",
         "en": "Caption (video)",

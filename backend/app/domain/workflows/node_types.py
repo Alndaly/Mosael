@@ -1517,7 +1517,7 @@ NODE_TYPES: dict[str, NodeSpec] = {
                     "not_in": ["none"],
                     "required_when": ["required"],
                 },
-                "description": "wfNode_publish_cover_asset_id",
+                "description": "publishCoverAssetHint",
             },
             "short_title": {
                 "type": "template",
@@ -1527,7 +1527,7 @@ NODE_TYPES: dict[str, NodeSpec] = {
                     "path": "short_title",
                     "equals": True,
                 },
-                "description": "wfNode_publish_short_title",
+                "description": "publishShortTitleHint",
             },
             #: ④ 文案:标题两边都有;视频写「简介」,图文 / 文章写「正文」。
             "title": {

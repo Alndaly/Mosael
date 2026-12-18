@@ -42,6 +42,15 @@ describe("认出发出去的那一条作品", () => {
     expect(post).toEqual({ post_id: "dQw4w9WgXcQ", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", ids: { videoId: "dQw4w9WgXcQ" } });
   });
 
+  it("微信公众号:草稿 appmsgid 来自页面地址,后台链接不带 token", () => {
+    const post = findPost("wechat-official", [], "100000335");
+    expect(post).toEqual({
+      post_id: "100000335",
+      url: "https://mp.weixin.qq.com/cgi-bin/appmsg?t=media/appmsg_edit&action=edit&type=77&appmsgid=100000335",
+      ids: { appmsgid: "100000335" },
+    });
+  });
+
   it("什么都没读到就交空,不编", () => {
     expect(findPost("tiktok", [])).toBeNull();
     expect(findPost("youtube", [], "not-an-id")).toBeNull();

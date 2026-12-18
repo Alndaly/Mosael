@@ -124,7 +124,7 @@ export class WechatOfficialAdapter implements PublishAdapter {
       const attached = await this.driver
         .fileInputAttached('input[type="file"][accept*="image"]', 3_000)
         .catch(() => false);
-      if (!attached) throw new Error("未找到封面上传文件框");
+      if (!attached) throw new Error("cover upload input was not found");
       await this.driver.setFiles('input[type="file"][accept*="image"]', cover, { last: true });
       const deadline = Date.now() + 25_000;
       while (Date.now() < deadline) {
@@ -170,17 +170,22 @@ export class WechatOfficialAdapter implements PublishAdapter {
             const area = document.querySelector("#js_cover_area");
             if (!area) return false;
             const text = (area.innerText || "").trim();
-            return Boolean(area.querySelector("img, [style*='background-image']")) || !text.includes(${JSON.stringify("拖拽或选择封面")});
+            return Boolean(area.querySelector("img, [style*='background-image']")) || !text.includes(${JSON.stringify(this.s.coverTriggerText)});
           })()`,
         )
         .catch(() => false);
-      if (!hasCover) throw new Error("封面文件已提交但编辑器未显示封面");
+      if (!hasCover) throw new Error("cover upload finished but the editor still shows no cover");
     } catch (error) {
       await plogPageState(`Wechat official cover upload failed: ${cover}`, this.driver);
       throw publishError("wechat-official", "publishErr_coverUploadFailed", {
         reason: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  knownPostId(): string | null {
+    const match = /[?&]appmsgid=(\d{5,24})/.exec(this.driver.url());
+    return match?.[1] ?? null;
   }
 
   async uploadVideo(_videoPath: string): Promise<void> {
@@ -203,6 +208,34 @@ export class WechatOfficialAdapter implements PublishAdapter {
     if (!shown.includes(squash(value))) {
       await plogPageState("Wechat official title mismatch:", this.driver);
       throw publishError("wechat-official", "publishErr_titleRejected");
+    }
+    await this.fillOptionalMeta();
+  }
+
+  private async fillOptionalMeta(): Promise<void> {
+    const fields: Array<[string, string, string]> = [
+      ["author", this.s.authorInput, "wechat-official author"],
+      ["digest", this.s.digestInput, "wechat-official digest"],
+    ];
+    for (const [key, selector, label] of fields) {
+      const value = String(this.task.platformOptions[key] ?? "").trim();
+      if (!value) continue;
+      if (!(await this.driver.cssVisible(selector, 3_000).catch(() => false))) {
+        await plogPageState(`Wechat official ${key} input missing:`, this.driver);
+        throw publishError("wechat-official", "publishErr_editorMissing");
+      }
+      await typeTextOrPaste(this.driver, label, selector, value, async () => {
+        await this.driver.focusAndClearField(selector);
+        await this.driver.insertText(selector, value);
+      });
+      await wait(300);
+      const current = await this.driver.evaluate<string>(
+        `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return el && "value" in el ? String(el.value ?? "") : String(el?.textContent ?? ""); })()`,
+      );
+      if (!squash(current).includes(squash(value))) {
+        await plogPageState(`Wechat official ${key} mismatch:`, this.driver);
+        throw publishError("wechat-official", "publishErr_metaRejected", { field: key });
+      }
     }
   }
 

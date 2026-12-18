@@ -71,6 +71,14 @@ export const POST_SOURCES: Partial<Record<SupportedPlatform, PostSource>> = {
     keys: ["exportId", "objectId"],
     shape: /^[\w-]{8,128}$/,
   },
+  "wechat-official": {
+    // 公众号网页后台没有暴露草稿 media_id；编辑器保存草稿后的 URL 带 appmsgid。
+    // 用 appmsgid 作为草稿在网页后台的定位 ID，不等于公众号 API 的 draft media_id。
+    endpoint: /__wechat_official_draft_response__/,
+    keys: ["appmsgid"],
+    shape: /^\d{5,24}$/,
+    link: (id) => `https://mp.weixin.qq.com/cgi-bin/appmsg?t=media/appmsg_edit&action=edit&type=77&appmsgid=${id}`,
+  },
 };
 
 /** 这个平台要监听哪些响应;不认识的平台(mock)不监听。 */

@@ -393,6 +393,14 @@ export const codingSandboxKeys = {
   settings: () => ["coding-sandbox"] as const,
 };
 
+/** 发布:账号/平台/任务。取数按工作区细分，失效用前缀 all。 */
+export const publishKeys = {
+  accounts: (workspaceId: string) => ["publish-accounts", workspaceId] as const,
+  platforms: () => ["publish-platforms"] as const,
+  tasks: (workspaceId: string) => ["publish-tasks", workspaceId] as const,
+};
+
+
 export const QUERY_FAMILIES = [
   "activity",
   "admin",
@@ -563,9 +571,3 @@ export const agentHookKeys = {
   list: (workspaceId: string) => ["agent-hooks", workspaceId] as const,
 };
 
-/** 发布:账号/平台/任务。取数按工作区细分，失效用前缀 all。 */
-export const publishKeys = {
-  accounts: (workspaceId: string) => ["publish-accounts", workspaceId] as const,
-  platforms: () => ["publish-platforms"] as const,
-  tasks: (workspaceId: string) => ["publish-tasks", workspaceId] as const,
-};

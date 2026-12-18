@@ -555,6 +555,12 @@ function PublishCard({
                 {t(kindLabel(task.content_kind) as MessageKey)}
               </span>
             )}
+            <span
+              data-publish-action={task.action}
+              className="shrink-0 rounded-full bg-panel-subtle px-1.5 py-0.5 text-ui-xs text-muted-foreground"
+            >
+              {t(`publishAction_${task.action}` as never)}
+            </span>
           </div>
           <div className="flex min-w-0 items-center gap-1 text-ui-sm text-muted-foreground">
             {/*: **只写平台的中文名**,不写 `xiaohongshu` 这种技术 id ——
@@ -618,11 +624,13 @@ function PublishCard({
         {["succeeded", "success"].includes(task.status) && (
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui-xs text-muted-foreground" data-publish-row-post="">
             <Truncate>
-              {task.post?.post_id
-                ? `${t("publishPost")} ${task.post.post_id}`
-                : task.platform === "wechat-official"
-                  ? t("publishDraftSaved")
-                  : t("publishPostMissing")}
+              {task.action === "draft"
+                ? `${t("publishDraftSaved")}${task.post?.post_id ? ` · ${t("publishDraftId")} ${task.post.post_id}` : ""}`
+                : task.post?.post_id
+                  ? `${t("publishPost")} ${task.post.post_id}`
+                  : task.platform === "wechat-official"
+                    ? t("publishDraftSaved")
+                    : t("publishPostMissing")}
             </Truncate>
             {/*: 作品**真正发出去的时刻**(published_at,服务端记的),和右上角那颗记录创建时间不是同一个。 */}
             {task.post?.published_at && (
@@ -638,7 +646,7 @@ function PublishCard({
                 className="relative z-10 inline-flex shrink-0 items-center gap-1 text-primary hover:underline"
                 onClick={(event) => event.stopPropagation()}
               >
-                <ExternalLink size={11} /> {t("publishPostOpen")}
+                <ExternalLink size={11} /> {task.action === "draft" ? t("publishDraftOpen") : t("publishPostOpen")}
               </a>
             )}
           </div>
@@ -1098,6 +1106,20 @@ function CreatePublishDialog({
                 checked={Boolean(options[spec.key] ?? spec.default)}
                 onCheckedChange={(next: boolean) => setOptions((prev) => ({ ...prev, [spec.key]: next }))}
               />
+            </label>
+          ) : spec.type === "text" ? (
+            <label key={spec.key} className={DIALOG_FIELD}>
+              <span>{spec.label}</span>
+              <Input
+                value={String(options[spec.key] ?? spec.default ?? "")}
+                maxLength={spec.max_length ?? undefined}
+                onChange={(event) => setOptions((prev) => ({ ...prev, [spec.key]: event.target.value }))}
+              />
+              {spec.description && (
+                <small>
+                  <InlineMarkdown text={spec.description} />
+                </small>
+              )}
             </label>
           ) : (
             <label key={spec.key} className={DIALOG_FIELD}>

@@ -20262,11 +20262,13 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "enum" | "bool";
+            type: "enum" | "bool" | "text";
             /** Default */
             default: unknown;
             /** Choices */
             choices?: components["schemas"]["PublishOptionChoice"][];
+            /** Max Length */
+            max_length?: number | null;
             /**
              * Description
              * @default
@@ -20329,6 +20331,11 @@ export interface components {
              * @default video
              */
             content_kind: string;
+            /**
+             * Action
+             * @default publish
+             */
+            action: string;
             /**
              * Body
              * @default

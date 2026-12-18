@@ -1,3 +1,20 @@
+import { createHighlighterCoreSync, type HighlighterCore } from "shiki/core";
+import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
+import bash from "shiki/langs/bash.mjs";
+import css from "shiki/langs/css.mjs";
+import diff from "shiki/langs/diff.mjs";
+import html from "shiki/langs/html.mjs";
+import javascript from "shiki/langs/javascript.mjs";
+import json from "shiki/langs/json.mjs";
+import markdown from "shiki/langs/markdown.mjs";
+import python from "shiki/langs/python.mjs";
+import sql from "shiki/langs/sql.mjs";
+import tsx from "shiki/langs/tsx.mjs";
+import typescript from "shiki/langs/typescript.mjs";
+import yaml from "shiki/langs/yaml.mjs";
+import githubDark from "shiki/themes/github-dark.mjs";
+import githubLight from "shiki/themes/github-light.mjs";
+
 export type WechatTheme = "classic" | "minimal" | "warm" | "ink" | "tech" | "magazine";
 
 export interface WechatFormatOptions {
@@ -296,6 +313,65 @@ function escapeAttr(value: string): string {
   return escapeHtml(value).replace(/'/g, "&#39;");
 }
 
+const SHIKI_LANGUAGES: Record<string, string> = {
+  js: "javascript",
+  jsx: "javascript",
+  javascript: "javascript",
+  ts: "typescript",
+  typescript: "typescript",
+  tsx: "tsx",
+  json: "json",
+  py: "python",
+  python: "python",
+  sh: "bash",
+  shell: "bash",
+  bash: "bash",
+  sql: "sql",
+  yml: "yaml",
+  yaml: "yaml",
+  css: "css",
+  html: "html",
+  md: "markdown",
+  markdown: "markdown",
+  patch: "diff",
+  diff: "diff",
+};
+
+let highlighter: HighlighterCore | null = null;
+
+function codeHighlighter() {
+  highlighter ??= createHighlighterCoreSync({
+    themes: [githubLight, githubDark],
+    langs: [bash, css, diff, html, javascript, json, markdown, python, sql, tsx, typescript, yaml],
+    engine: createJavaScriptRegexEngine(),
+  });
+  return highlighter;
+}
+
+/** 用 Shiki 的 TextMate 语法树输出内联 token 颜色；公众号会清掉 class/style 表，只能逐 token 内联。 */
+function highlightCode(source: string, language: string, mode: "light" | "dark"): string {
+  const lang = SHIKI_LANGUAGES[language.toLowerCase()];
+  if (!lang) return escapeHtml(source);
+  const result = codeHighlighter().codeToTokens(source, {
+    lang,
+    theme: mode === "dark" ? "github-dark" : "github-light",
+  });
+  return result.tokens
+    .map((line) =>
+      line
+        .map((token) => {
+          const styles: string[] = [];
+          if (token.color) styles.push(`color: ${token.color}`);
+          if (token.fontStyle && token.fontStyle & 1) styles.push("font-style: italic");
+          if (token.fontStyle && token.fontStyle & 2) styles.push("font-weight: 700");
+          const text = escapeHtml(token.content);
+          return styles.length ? `<span style="${styles.join("; ")};">${text}</span>` : text;
+        })
+        .join(""),
+    )
+    .join("\n");
+}
+
 export interface WechatRenderResult {
   html: string;
   text: string;
@@ -342,9 +418,9 @@ export function renderWechatMarkdown(markdown: string, options: WechatFormatOpti
     const codes: string[] = [];
     let text = raw.replace(/`([^`]+)`/g, (_m, code) => {
       codes.push(`<code style="${inlineCodeStyle}">${escapeHtml(code)}</code>`);
-      return `\u0000CODE${codes.length - 1}\u0000`;
+      return `\uE000CODE${codes.length - 1}\uE000`;
     });
-    text = escapeHtml(text);
+    text = escapeHtml(text).replace(/([^\s>])([，。！？；：、）》】〕〉」』”’…—])/g, "$1\u2060$2");
     text = text.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+|[^)\s]+)\)/g, (_m, alt, src) => {
       if (src.startsWith("mosael-asset:")) {
         const id = src.slice("mosael-asset:".length).trim();
@@ -365,7 +441,9 @@ export function renderWechatMarkdown(markdown: string, options: WechatFormatOpti
     text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, `$1<em style="${emStyle}">$2</em>`);
     text = text.replace(/~~([^~]+)~~/g, `<del style="${delStyle}">$1</del>`);
     text = text.replace(/==([^=]+)==/g, `<mark style="${markStyle}">$1</mark>`);
-    text = text.replace(/\u0000CODE(\d+)\u0000/g, (_m, idx) => codes[Number(idx)] ?? "");
+    text = text.replace(/(<\/(?:strong|em|code|mark|del)>)([，。！？；：、）》】〕〉」』”’…—])/g, "$1\u2060$2");
+    text = text.replace(/\n/g, "<br>");
+    text = text.replace(/\uE000CODE(\d+)\uE000/g, (_m, idx) => codes[Number(idx)] ?? "");
     return text;
   };
 
@@ -390,7 +468,8 @@ export function renderWechatMarkdown(markdown: string, options: WechatFormatOpti
         i += 1;
       }
       i += 1;
-      blocks.push(`<pre style="${preStyle}"><code style="${codeBlockStyle}">${escapeHtml(code.join("\n"))}</code></pre>`);
+      const language = (fence[1] ?? "").trim();
+      blocks.push(`<pre data-language="${escapeAttr(language)}" style="${preStyle}"><code style="${codeBlockStyle}">${highlightCode(code.join("\n"), language, mode)}</code></pre>`);
       continue;
     }
     if (!line.trim()) { flushParagraph(); i += 1; continue; }
@@ -438,40 +517,79 @@ export function renderWechatMarkdown(markdown: string, options: WechatFormatOpti
     const isTable = line.includes("|") && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] ?? "");
     if (isTable) {
       flushParagraph();
-      const cells = (row: string) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+      const cells = (row: string) => {
+        const parts: string[] = [];
+        let current = "";
+        let escaped = false;
+        for (const ch of row.trim().replace(/^\|/, "").replace(/\|$/, "")) {
+          if (escaped) { current += ch; escaped = false; }
+          else if (ch === "\\") escaped = true;
+          else if (ch === "|") { parts.push(current.trim()); current = ""; }
+          else current += ch;
+        }
+        parts.push(current.trim());
+        return parts;
+      };
       const head = cells(line);
+      const aligns = cells(lines[i + 1] ?? "").map((cell) =>
+        /^:?-+:?$/.test(cell) ? (cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.endsWith(":") ? "right" : cell.startsWith(":") ? "left" : "") : "",
+      );
+      const withAlign = (style: string, align?: string) => (align ? `${style}text-align: ${align};` : style);
       i += 2;
       const rows: string[][] = [];
       while (i < lines.length && (lines[i] ?? "").includes("|")) {
         rows.push(cells(lines[i] ?? ""));
         i += 1;
       }
-      blocks.push(`<table style="${tableStyle}"><thead><tr>${head.map((c) => `<th style="${thStyle}">${renderInline(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td style="${tdStyle}">${renderInline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+      blocks.push(`<table style="${tableStyle}"><thead><tr>${head.map((c, idx) => `<th style="${withAlign(thStyle, aligns[idx])}">${renderInline(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, idx) => `<td style="${withAlign(tdStyle, aligns[idx])}">${renderInline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
       continue;
     }
     if (/^\s*(?:[-*+]|\d+\.)\s+/.test(line)) {
       flushParagraph();
-      const ordered = /^\s*\d+\./.test(line);
-      const items: { text: string; task?: boolean; checked?: boolean }[] = [];
+      const items: { indent: number; ordered: boolean; text: string; task?: boolean; checked?: boolean }[] = [];
       while (i < lines.length) {
-        const m = (lines[i] ?? "").match(/^\s*(?:[-*+]|\d+\.)\s+(.*)$/);
-        if (!m) break;
-        let text = m[1] ?? "";
+        const m = (lines[i] ?? "").match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+        if (!m) {
+          if (items.length && /^\s{2,}\S/.test(lines[i] ?? "")) {
+            items[items.length - 1]!.text += `\n${(lines[i] ?? "").trim()}`;
+            i += 1;
+            continue;
+          }
+          break;
+        }
+        const text = m[3] ?? "";
         const task = text.match(/^\[([ xX])\]\s+(.*)$/);
-        if (task) items.push({ text: task[2] ?? "", task: true, checked: (task[1] ?? "").toLowerCase() === "x" });
-        else items.push({ text });
+        if (task) items.push({ indent: (m[1] ?? "").length, ordered: /^\d+\./.test(m[2] ?? ""), text: task[2] ?? "", task: true, checked: (task[1] ?? "").toLowerCase() === "x" });
+        else items.push({ indent: (m[1] ?? "").length, ordered: /^\d+\./.test(m[2] ?? ""), text });
         i += 1;
       }
-      const anyTask = items.some((one) => one.task);
-      const tag = ordered ? "ol" : "ul";
-      const style = anyTask ? styleFor("ul", ['ul[data-type="taskList"]']) : ordered ? olStyle : ulStyle;
-      const li = styleFor("li", anyTask ? ['li[data-task-item]'] : []);
-      const markerStyle = styleFor("span", ['span[data-task-marker]']);
-      blocks.push(`<${tag} style="${style}">${items.map((one) => {
-        if (!one.task) return `<li style="${li}">${renderInline(one.text)}</li>`;
-        const marker = one.checked ? "☑ " : "☐ ";
-        return `<li data-task-item="${one.checked ? "checked" : "unchecked"}" style="${styleFor("li", ['li[data-task-item]'])}"><span data-task-marker="${one.checked ? "checked" : "unchecked"}" style="${markerStyle}">${marker}</span>${renderInline(one.text)}</li>`;
-      }).join("")}</${tag}>`);
+      const markerStyle = styleFor("span", ["span[data-task-marker]"]);
+      const renderListAt = (start: number, indent: number): [string, number] => {
+        const ordered = items[start]?.ordered ?? false;
+        const tag = ordered ? "ol" : "ul";
+        let html = "";
+        let idx = start;
+        while (idx < items.length && (items[idx]?.indent ?? -1) === indent) {
+          const one = items[idx]!;
+          let content = renderInline(one.text);
+          idx += 1;
+          while (idx < items.length && (items[idx]?.indent ?? -1) > indent) {
+            const [child, next] = renderListAt(idx, items[idx]!.indent);
+            content += child;
+            idx = next;
+          }
+          if (one.task) {
+            const marker = one.checked ? "☑ " : "☐ ";
+            content = `<span data-task-marker="${one.checked ? "checked" : "unchecked"}" style="${markerStyle}">${marker}</span>${content}`;
+          }
+          const li = styleFor("li", one.task ? ["li[data-task-item]"] : []);
+          html += `<li${one.task ? ` data-task-item="${one.checked ? "checked" : "unchecked"}"` : ""} style="${li}">${content}</li>`;
+        }
+        const style = items[start]?.task ? styleFor("ul", ['ul[data-type="taskList"]']) : ordered ? olStyle : ulStyle;
+        return [`<${tag} style="${style}">${html}</${tag}>`, idx];
+      };
+      const [html] = renderListAt(0, items[0]?.indent ?? 0);
+      blocks.push(html);
       continue;
     }
     paragraph.push(line);

@@ -64,6 +64,22 @@ PLATFORM_OPTIONS: dict[str, list[dict[str, Any]]] = {
             ],
             "description": "publishOptDesc_wechatTheme",
         },
+        {
+            "key": "author",
+            "label": "publishOpt_wechatAuthor",
+            "type": "text",
+            "default": "",
+            "max_length": 8,
+            "description": "publishOptDesc_wechatAuthor",
+        },
+        {
+            "key": "digest",
+            "label": "publishOpt_wechatDigest",
+            "type": "text",
+            "default": "",
+            "max_length": 120,
+            "description": "publishOptDesc_wechatDigest",
+        },
     ],
     "youtube": [
         {
@@ -152,6 +168,12 @@ def publish_actions(platform: str) -> tuple[str, ...]:
     return PLATFORM_ACTIONS.get(platform, ("publish",))
 
 
+def resolve_publish_action(platform: str, options: dict[str, Any] | None) -> str:
+    actions = publish_actions(platform)
+    requested = str((options or {}).get("action") or "").strip()
+    return requested if requested in actions else actions[0]
+
+
 def option_specs(platform: str) -> list[dict[str, Any]]:
     actions = publish_actions(platform)
     action_spec: list[dict[str, Any]] = []
@@ -198,6 +220,17 @@ def normalize_options(platform: str, raw: dict[str, Any] | None) -> dict[str, An
                 raise PublishDomainError(
                     "publishErr_optionChoices", option=repr(key), choices=", ".join(values), value=repr(value)
                 )
+        elif spec["type"] == "text":
+            if value is None:
+                value = ""
+            if not isinstance(value, str):
+                raise PublishDomainError("publishErr_optionNeedsText", option=repr(key), value=repr(value))
+            max_length = spec.get("max_length")
+            if max_length is not None and len(value) > int(max_length):
+                raise PublishDomainError(
+                    "publishErr_optionTooLong", option=repr(key), max=int(max_length), count=len(value)
+                )
+            value = value.strip()
         out[key] = value
     return out
 
@@ -697,7 +730,7 @@ def start_publish(
         description=description,
         tags=tags,
         short_title=short_title,
-        # 建任务时就定死:补齐默认值、拒绝非法值。执行器拿到的永远是完整字典。
+        # 建任务时就定死:统一补齐默认值、拒绝非法值。
         options=normalize_options(account.platform, options),
         status="pending",
         job_id=job.id,
@@ -733,6 +766,7 @@ def task_with_status(db: Session, task: PublishTask) -> dict[str, Any]:
         #: 这份任务的素材(按发出去的顺序);视频就是一份。
         "asset_ids": asset_ids,
         "content_kind": task.content_kind,
+        "action": resolve_publish_action(platform, task.options),
         "body": task.body or "",
         #: 素材删了,记录还在(asset_id 为空):名字取建任务时记下的那份。
         "asset_name": asset.name if asset else task.asset_name,

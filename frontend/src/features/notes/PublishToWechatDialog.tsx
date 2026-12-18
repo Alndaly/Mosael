@@ -5,10 +5,11 @@ import { toast } from "sonner";
 
 import { FailureCard, rawFailureFields } from "@/components/failure/FailureCard";
 
-import { createPublishTask, listAssetPage, listPublishAccounts } from "@/api/client";
+import { createPublishTask, listPublishAccounts } from "@/api/client";
 import { errorText } from "@/api/errorMessage";
 import { useI18n, usePreferences } from "@/app/preferences";
-import { assetKeys, publishKeys } from "@/api/queryKeys";
+import { publishKeys } from "@/api/queryKeys";
+import { AssetPickerField } from "@/components/app/AssetPickerField";
 import { DIALOG_FIELD, ModalShell } from "@/components/app/modals";
 import { Combobox } from "@/components/app/combobox";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,8 @@ export function PublishToWechatDialog({
   const [titleValue, setTitleValue] = React.useState("");
   const [theme, setTheme] = React.useState<WechatTheme>("classic");
   const [accountId, setAccountId] = React.useState("");
-  const [coverId, setCoverId] = React.useState("__none__");
+  const [coverId, setCoverId] = React.useState("");
+  const [coverName, setCoverName] = React.useState("");
 
   React.useEffect(() => {
     if (!open) return;
@@ -117,19 +119,12 @@ export function PublishToWechatDialog({
     !empty &&
     !formatted.error;
 
-  const imageAssets = useQuery({
-    queryKey: assetKeys.pages({ workspace_id: workspaceId, kind: ["image"], limit: 50 }),
-    queryFn: () => listAssetPage({ workspace_id: workspaceId, kind: ["image"], limit: 50 }),
-    enabled: open,
-    staleTime: 60_000,
-  });
-
   const create = useMutation({
     mutationFn: () =>
       createPublishTask({
         workspace_id: workspaceId,
         account_id: accountId,
-        asset_ids: coverId === "__none__" ? [] : [coverId],
+        asset_ids: coverId ? [coverId] : [],
         content_kind: "article",
         title: titleValue.trim(),
         description: formatted.text.replace(/\s+/g, " ").slice(0, 160),
@@ -197,16 +192,21 @@ export function PublishToWechatDialog({
         </label>
         <label className={DIALOG_FIELD}>
           <span>{s.wechat.cover}</span>
-          <Combobox
+          <AssetPickerField
+            workspaceId={workspaceId}
+            kind={["image"]}
             value={coverId}
-            options={[
-              { value: "__none__", label: s.wechat.coverNone },
-              ...(imageAssets.data?.items ?? []).map((asset) => ({ value: asset.id, label: asset.name })),
-            ]}
+            label={coverName}
             placeholder={s.wechat.coverNone}
-            emptyText={s.wechat.coverNone}
-            className="w-full"
-            onValueChange={setCoverId}
+            dialogTitle={t("publishPickCoverTitle")}
+            dialogDescription={t("publishPickCoverDesc")}
+            emptyTitle={t("publishNoImages")}
+            allowClear
+            clearLabel={s.wechat.coverNone}
+            onChange={(id, name) => {
+              setCoverId(id);
+              setCoverName(name);
+            }}
           />
         </label>
         <label className={DIALOG_FIELD}>

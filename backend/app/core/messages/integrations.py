@@ -302,6 +302,8 @@ MESSAGES: dict[str, dict[str, str]] = {
     # ---- 发布选项 ----
     "publishOpt_visibility": {"zh": "可见性", "en": "Visibility"},
     "publishOpt_wechatTheme": {"zh": "排版主题", "en": "Layout theme"},
+    "publishOpt_wechatAuthor": {"zh": "作者", "en": "Author"},
+    "publishOpt_wechatDigest": {"zh": "摘要", "en": "Digest"},
     "publishOpt_action": {"zh": "发布动作", "en": "Action"},
     "publishOptDesc_action": {
         "zh": "这条任务要做什么:保存草稿、正式发表或群发通知。只提供平台已支持的动作。",
@@ -313,6 +315,14 @@ MESSAGES: dict[str, dict[str, str]] = {
     "publishOptDesc_wechatTheme": {
         "zh": "文档编辑器与工作流/智能体共用的公众号排版主题;已排版 HTML 不会被覆盖。",
         "en": "WeChat layout theme shared by the document editor and workflows/agents; already-formatted HTML is kept.",
+    },
+    "publishOptDesc_wechatAuthor": {
+        "zh": "可选。填写后写入公众号后台的作者栏,最多 8 字。",
+        "en": "Optional. Written to the WeChat author field, up to 8 characters.",
+    },
+    "publishOptDesc_wechatDigest": {
+        "zh": "可选。分享卡片上的摘要,最多 120 字;不填则平台自动抓取正文开头。",
+        "en": "Optional. Summary shown on share cards, up to 120 characters; left blank the platform uses the article opening.",
     },
     "publishTheme_classic": {"zh": "经典绿", "en": "Classic"},
     "publishTheme_minimal": {"zh": "极简", "en": "Minimal"},

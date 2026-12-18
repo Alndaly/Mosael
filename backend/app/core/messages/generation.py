@@ -381,6 +381,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "发布选项 {option} 只能是 {choices}(收到 {value})",
         "en": "Publish option {option} must be one of {choices} (got {value})",
     },
+    "publishErr_optionNeedsText": {
+        "zh": "发布选项 {option} 需要文本(收到 {value})",
+        "en": "Publish option {option} must be text (got {value})",
+    },
+    "publishErr_optionTooLong": {
+        "zh": "发布选项 {option} 最多 {max} 字(当前 {count})",
+        "en": "Publish option {option} allows at most {max} characters (got {count})",
+    },
     "publishErr_unknownPlatform": {
         "zh": "未知平台: {platform}(支持 {supported})",
         "en": "Unknown platform: {platform} (supported: {supported})",

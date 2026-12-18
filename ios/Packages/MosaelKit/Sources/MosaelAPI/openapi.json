@@ -48259,7 +48259,8 @@
             "type": "string",
             "enum": [
               "enum",
-              "bool"
+              "bool",
+              "text"
             ],
             "title": "Type"
           },
@@ -48272,6 +48273,10 @@
             },
             "type": "array",
             "title": "Choices"
+          },
+          "max_length": {
+            "type": "integer",
+            "title": "Max Length"
           },
           "description": {
             "type": "string",
@@ -48394,6 +48399,11 @@
             "type": "string",
             "title": "Content Kind",
             "default": "video"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action",
+            "default": "publish"
           },
           "body": {
             "type": "string",

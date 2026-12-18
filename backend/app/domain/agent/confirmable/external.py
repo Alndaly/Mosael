@@ -16,7 +16,7 @@ from app.domain.agent.errors import ConfirmationError
 from sqlalchemy import select
 
 from app.db.models import PublishAccount, Asset as AssetModel
-from app.domain.publish import content_kinds, start_publish
+from app.domain.publish import PLATFORM_ACTIONS, content_kinds, publish_actions, start_publish
 from app.domain.workflows.executors.basic import run_http, run_python
 
 
@@ -49,7 +49,6 @@ def _execute_publish_asset(db: Session, confirmation: Any, actor: str | None) ->
     action = str(payload.get("action") or "").strip()
     options: dict[str, Any] = {}
     if action:
-        from app.domain.publish import PLATFORM_ACTIONS, publish_actions
 
         if action not in publish_actions(account.platform):
             raise ConfirmationError(

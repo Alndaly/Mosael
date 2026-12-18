@@ -108,6 +108,7 @@ def test_wechat_official_articles_are_saved_as_drafts_without_assets() -> None:
     task = response.json()
     assert task["asset_id"] is None
     assert task["asset_ids"] == []
+    assert task["action"] == "draft"
     assert task["body"] == "<p>正文</p>"
 
     claimed = worker_client().post("/api/publish/worker/claim", json={"worker": "w1", "exclude_accounts": []})
@@ -538,3 +539,5 @@ def test_publish_asset_agent_tool_accepts_explicit_action() -> None:
     finally:
         external.start_publish = original
     assert captured["options"] == {"action": "draft"}
+
+

@@ -1,5 +1,5 @@
 import React from "react";
-import { ChevronDown, Video } from "lucide-react";
+import { ChevronDown, Image as ImageIcon, Video } from "lucide-react";
 
 import { useAssetSearch } from "@/lib/assetQueries";
 import { useI18n } from "@/app/preferences";
@@ -24,6 +24,13 @@ export function AssetPickerField({
   label,
   placeholder,
   onChange,
+  kind = ["video"],
+  dialogTitle,
+  dialogDescription,
+  emptyTitle,
+  emptyBody,
+  allowClear = false,
+  clearLabel,
 }: {
   workspaceId: string;
   /** 选中的素材 id(空 = 还没挑)。 */
@@ -32,17 +39,30 @@ export function AssetPickerField({
   label: string;
   placeholder: string;
   onChange: (assetId: string, name: string) => void;
+  /** 挑哪一种素材;默认是发布成片(视频)。 */
+  kind?: readonly ("video" | "image" | "audio" | "document")[];
+  dialogTitle?: string;
+  dialogDescription?: string;
+  emptyTitle?: string;
+  emptyBody?: string;
+  /** 允许清空选择(可选字段)。 */
+  allowClear?: boolean;
+  clearLabel?: string;
 }) {
   const t = useI18n();
   const [open, setOpen] = React.useState(false);
-  //: 只列视频:这一格收的就是成片。
   const library = useAssetSearch(
-    { workspace_id: workspaceId, kind: ["video"] },
+    { workspace_id: workspaceId, kind: [...kind] },
     { enabled: open },
   );
+  const icon = kind.includes("image") && !kind.includes("video") ? <ImageIcon size={14} className="shrink-0 text-muted-foreground" /> : <Video size={14} className="shrink-0 text-muted-foreground" />;
+  const title = dialogTitle ?? t("publishPickVideoTitle");
+  const description = dialogDescription ?? t("publishPickVideoDesc");
+  const noResultsTitle = emptyTitle ?? t("publishNoVideos");
+  const fallbackName = kind.includes("image") && !kind.includes("video") ? t("publishPickCoverFallback") : t("publishAssetFallbackName");
 
   const pick = (asset: GridAsset) => {
-    onChange(asset.id, asset.name || asset.original_filename || t("publishAssetFallbackName"));
+    onChange(asset.id, asset.name || asset.original_filename || fallbackName);
     setOpen(false);
   };
 
@@ -59,7 +79,7 @@ export function AssetPickerField({
         onClick={() => setOpen(true)}
       >
         <span className="flex min-w-0 items-center gap-2">
-          <Video size={14} className="shrink-0 text-muted-foreground" />
+          {icon}
           <Truncate className={cn("min-w-0", !value && "text-muted-foreground")}>{value ? label : placeholder}</Truncate>
         </span>
         <ChevronDown size={14} className="shrink-0 text-muted-foreground" />
@@ -70,8 +90,8 @@ export function AssetPickerField({
       <AssetGridPicker
         open={open}
         onOpenChange={setOpen}
-        title={t("publishPickVideoTitle")}
-        description={t("publishPickVideoDesc")}
+        title={title}
+        description={description}
         searchLabel={t("searchAssets")}
         query={library.text}
         onQueryChange={library.search}
@@ -84,13 +104,27 @@ export function AssetPickerField({
         loadingMore={library.isFetchingNextPage}
         empty={
           library.text.trim()
-            ? { icon: <Video />, title: t("studioNoMatches"), body: t("studioNoMatchesHint") }
-            : { icon: <Video />, title: t("publishNoVideos"), body: t("publishPickVideoDesc") }
+            ? { icon: kind.includes("image") && !kind.includes("video") ? <ImageIcon /> : <Video />, title: t("studioNoMatches"), body: t("studioNoMatchesHint") }
+            : { icon: kind.includes("image") && !kind.includes("video") ? <ImageIcon /> : <Video />, title: noResultsTitle, body: emptyBody ?? description }
         }
         footer={
-          <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
-            {t("close")}
-          </Button>
+          <div className="flex items-center gap-2">
+            {allowClear && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  onChange("", "");
+                  setOpen(false);
+                }}
+              >
+                {clearLabel ?? t("publishCoverNone")}
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+              {t("close")}
+            </Button>
+          </div>
         }
       />
       )}

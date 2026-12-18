@@ -21,9 +21,10 @@ class PublishOptionSpec(ApiModel):
 
     key: str
     label: str
-    type: Literal["enum", "bool"]
+    type: Literal["enum", "bool", "text"]
     default: Any
     choices: list[PublishOptionChoice] = Field(default_factory=list)
+    max_length: int | None = None
     description: str = ""
 
 
@@ -122,6 +123,8 @@ class PublishTaskOut(FailureReadout, ApiModel):
     #: 这条发的是什么形状、几份素材(图文 / 文章多份;视频与老任务一份)。
     asset_ids: list[str] = Field(default_factory=list)
     content_kind: str = "video"
+    #: 显式发布动作(draft / publish / mass_send);默认按平台动作表补齐。
+    action: str = "publish"
     body: str = ""
     asset_name: str
     title: str

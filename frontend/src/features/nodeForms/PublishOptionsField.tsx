@@ -6,6 +6,7 @@ import { publishKeys } from "@/api/queryKeys";
 import { useI18n } from "@/app/preferences";
 import { Combobox } from "@/components/app/combobox";
 import { InlineMarkdown } from "@/components/markdown/InlineMarkdown";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 
 /**
@@ -84,6 +85,23 @@ export function PublishOptionsField({
                 ) : null}
               </span>
               <Switch checked={Boolean(current)} onCheckedChange={(next) => set(spec.key, next)} />
+            </label>
+          );
+        }
+        if (spec.type === "text") {
+          return (
+            <label key={spec.key} className="grid gap-1">
+              <span className="text-ui-sm font-medium text-foreground">{spec.label}</span>
+              <Input
+                value={String(current ?? "")}
+                maxLength={spec.max_length ?? undefined}
+                onChange={(event) => set(spec.key, event.target.value)}
+              />
+              {spec.description ? (
+                <small className="text-ui-xs leading-[1.4] text-muted-foreground">
+                  <InlineMarkdown text={spec.description} />
+                </small>
+              ) : null}
             </label>
           );
         }

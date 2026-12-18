@@ -240,6 +240,7 @@ export const SELECTORS = {
     saveFailTexts: ["保存失败", "标题不能为空", "正文不能为空", "内容不能为空"], // i18n-ok
     coverButtonCss: ".select-cover__btn.js_cover_btn_area, .js_cover_btn_area",
     coverMenuButtonCss: ".pop-opr__button.js_imagedialog",
+    coverTriggerText: "拖拽或选择封面", // i18n-ok
     coverNextTexts: ["下一步"], // i18n-ok
     coverConfirmTexts: ["确定", "完成", "确认"], // i18n-ok
     inlineImageInput: 'input[type="file"][accept*="image"]',

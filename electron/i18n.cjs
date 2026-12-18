@@ -336,6 +336,10 @@ const MESSAGES = {
     zh: "{platform} 的标题输入框没有接受填入的内容。",
     en: "{platform}: the title field did not accept the text.",
   },
+  publishErr_metaRejected: {
+    zh: "{platform} 的作者或摘要输入框没有接受填入的内容（{field}）。",
+    en: "{platform}: the author or digest field did not accept the text ({field}).",
+  },
   publishErr_descriptionRejected: {
     zh: "{platform} 的正文编辑器没有接受填入的描述。",
     en: "{platform}: the body editor did not accept the description.",
