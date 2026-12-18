@@ -6,6 +6,7 @@ export type SupportedPlatform =
   | "douyin"
   | "xiaohongshu"
   | "weixin-channels"
+  | "wechat-official"
   | "bilibili"
   | "tiktok"
   | "youtube"
@@ -28,6 +29,8 @@ export interface PlatformDefinition {
   supportsShortTitle: boolean;
   supportsDescription: boolean;
   supportsTags: boolean;
+  /** 只接入浏览器池登录与登录态复检，发布内容形状尚未接入；发布表单与契约测试据此跳过。 */
+  loginOnly?: boolean;
   /**
    * 会话 cookie:「这个账号分区里有没有登录态」的**页面无关**判据。
    *
@@ -122,6 +125,24 @@ const EXECUTOR_FACTS: (ExecutorFacts & { id: ContractPlatform })[] = [
     supportsShortTitle: true,
     supportsDescription: true,
     supportsTags: true,
+  },
+  {
+    id: "wechat-official",
+    nameKey: "platform_wechatOfficial",
+    aliases: [
+      "wechat-official",
+      "wechat-mp",
+      "weixin-mp",
+      "gzh",
+      "mp",
+      "微信公众号", // i18n-ok
+      "公众号", // i18n-ok
+    ],
+    dashboardUrl: "https://mp.weixin.qq.com/",
+    manageUrl: "https://mp.weixin.qq.com/",
+    supportsShortTitle: false,
+    supportsDescription: true,
+    supportsTags: false,
   },
   {
     id: "bilibili",

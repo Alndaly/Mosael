@@ -76,7 +76,7 @@ _SEARCH_HINTS = {
     "http_request": "HTTP API 请求 接口 POST PUT DELETE",
     "entity": "资产库 角色 人物 场景 道具 姿势 服装 数字人 声音",
     "attach_entity_reference": "资产库 参考图 角色 道具",
-    "publish_asset": "发布 平台 账号 作品",
+    "publish_asset": "发布 平台 账号 作品 文章 公众号 草稿",
     "reference": "参考库 参考 素材",
     "subject": "主体 定位 检测器 人脸 显著 SAM 模型",
     "detector": "检测器 主体 人脸 模型 下载",

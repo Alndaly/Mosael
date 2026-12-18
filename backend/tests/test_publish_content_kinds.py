@@ -16,7 +16,7 @@ from pathlib import Path
 
 from app.core.db import SessionLocal
 from app.db.models import PublishTask
-from app.domain.publish import CONTENT_KINDS, PUBLISH_PLATFORMS, content_limits, content_kinds
+from app.domain.publish import CONTENT_KINDS, PUBLISH_PLATFORMS, content_limits, content_kinds, implemented_kinds
 from tests.util import create_asset, fresh_client, make_video_asset
 
 CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "platform-contracts.json"
@@ -48,10 +48,12 @@ def _image(client, workspace_id: str, name: str) -> dict:
 
 def test_every_declared_kind_is_one_of_the_three_real_shapes() -> None:
     for platform, meta in PUBLISH_PLATFORMS.items():
-        declared = tuple(meta.get("kinds") or ("video",))
-        assert declared, platform
+        assert "kinds" in meta, f"{platform}: 必须显式声明 kinds(空元组 = 仅登录/未接入发布)"
+        declared = tuple(meta.get("kinds") or ())
         assert set(declared) <= set(CONTENT_KINDS), f"{platform} 声明了不存在的形状"
-        assert "video" in declared, f"{platform} 连视频都不认了?这不会是真的"
+        if not declared:
+            assert meta.get("login_only") is True, f"{platform}: 空 kinds 只能用于显式 login_only 的平台"
+            continue
         for kind in declared:
             if kind == "video":
                 continue
@@ -71,6 +73,69 @@ def test_image_limits_match_the_verified_platform_contract() -> None:
         assert backend_max == image_max, (
             f"{platform}: 契约写 {image_max} 张,后端注册表写 {backend_max} —— 两份会漂"
         )
+
+
+def test_wechat_official_articles_are_saved_as_drafts_without_assets() -> None:
+    """微信公众号复用文档编辑器：长文不需要上传素材，草稿任务不带 media_paths。"""
+    from tests.util import worker_client
+
+    assert content_kinds("wechat-official") == ("article",)
+    assert implemented_kinds("wechat-official") == ("article",)
+    limits = content_limits("wechat-official", "article")
+    assert limits["title_max"] == 64
+    assert limits["cover"] == "optional"
+
+    client = _client()
+    workspace_id = _workspace(client)
+    account = _account(client, workspace_id, "微信公众号")
+    assert account["platform"] == "wechat-official"
+    platforms = {one["platform"]: one for one in client.get("/api/publish/platforms").json()}
+    assert platforms["wechat-official"]["kinds"] == ["article"]
+    assert platforms["wechat-official"]["implemented_kinds"] == ["article"]
+
+    response = client.post(
+        "/api/publish/tasks",
+        json={
+            "workspace_id": workspace_id,
+            "account_id": account["id"],
+            "content_kind": "article",
+            "title": "从文档编辑器排版",
+            "body": "<p>正文</p>",
+            "asset_ids": [],
+        },
+    )
+    assert response.status_code == 200, response.text
+    task = response.json()
+    assert task["asset_id"] is None
+    assert task["asset_ids"] == []
+    assert task["body"] == "<p>正文</p>"
+
+    claimed = worker_client().post("/api/publish/worker/claim", json={"worker": "w1", "exclude_accounts": []})
+    assert claimed.status_code == 200, claimed.text
+    handed = claimed.json()["task"]
+    assert handed["id"] == task["id"]
+    assert handed["content_kind"] == "article"
+    assert handed["media_paths"] == []
+
+
+def test_article_with_cover_none_can_be_created_without_assets() -> None:
+    """小红书长文自己生成封面：没有封面素材也能建任务（此前第一步会因 items 为空炸掉）。"""
+    client = _client()
+    workspace_id = _workspace(client)
+    account = _account(client, workspace_id, "xiaohongshu")
+    response = client.post(
+        "/api/publish/tasks",
+        json={
+            "workspace_id": workspace_id,
+            "account_id": account["id"],
+            "content_kind": "article",
+            "title": "没有封面",
+            "body": "正文",
+            "asset_ids": [],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["asset_id"] is None
 
 
 def test_a_platform_that_has_no_article_shape_says_so() -> None:
@@ -327,3 +392,45 @@ def test_a_platform_that_generates_its_own_cover_refuses_a_picked_one() -> None:
     )
     assert response.status_code == 422
     assert "封面" in response.text
+
+
+def test_publish_node_assets_are_required_only_for_image_text() -> None:
+    """公众号文章可无封面素材；工作流节点的必填条件不能把文章也拦死。"""
+    from app.domain.workflows.field_activation import config_field_required
+    from app.domain.workflows.node_types import NODE_TYPES
+
+    specs = NODE_TYPES["publish"]["config"]
+    assert config_field_required(specs["asset_ids"], {"content_kind": "image-text"}, specs) is True
+    assert config_field_required(specs["asset_ids"], {"content_kind": "article"}, specs) is False
+    assert config_field_required(specs["asset_ids"], {"content_kind": "video"}, specs) is False
+    assert config_field_required(specs["asset_id"], {"content_kind": "video"}, specs) is True
+
+
+def test_agent_publish_card_can_publish_wechat_article_without_asset(monkeypatch) -> None:
+    """智能体卡片的 publish_asset 也要能走文章/null 素材路径,复用同一个 start_publish。"""
+    from types import SimpleNamespace
+
+    import app.domain.agent.confirmable.external as external
+    from app.domain.agent.confirmable.external import PublishAssetRequest
+
+    captured: dict = {}
+
+    def fake_start_publish(db, **kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(id="task-1", status="pending")
+
+    monkeypatch.setattr(external, "start_publish", fake_start_publish)
+
+    class FakeDb:
+        def get(self, model, key):
+            return SimpleNamespace(workspace_id="w1", platform="wechat-official")
+
+    request = PublishAssetRequest(account_id="acc-1", title="标题", body="正文", content_kind="")
+    confirmation = SimpleNamespace(workspace_id="w1", payload=request.model_dump())
+    result = external._execute_publish_asset(FakeDb(), confirmation, actor="user-1")
+
+    assert result == {"task_id": "task-1", "status": "pending"}
+    assert captured["kind"] == "article"
+    assert captured["assets"] == []
+    assert captured["body"] == "正文"
+    assert captured["title"] == "标题"

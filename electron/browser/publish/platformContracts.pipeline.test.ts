@@ -14,6 +14,7 @@ vi.mock("electron", () => ({ app: { getPath: () => "/tmp" } }));
 
 const { PUBLISH_CONTRACTS } = await import("./platformContracts");
 const { ADAPTER_SUPPORTS } = await import("./adapters");
+const { PLATFORM_DEFINITIONS } = await import("./platforms");
 const { fakeDriver, fakePage } = await import("./fakePage");
 const { clearOverlays } = await import("./overlays");
 const { successVisible, linesEntered } = await import("./verify");
@@ -33,10 +34,12 @@ const cases = Object.entries(PUBLISH_CONTRACTS).flatMap(([platform]) =>
 );
 
 describe("契约管道", () => {
-  it("覆盖面自动展开:每个平台至少一种形状被测到", () => {
+  it("覆盖面自动展开:每个平台要么有形状用例,要么显式标记为仅登录(loginOnly)", () => {
     expect(cases.length).toBeGreaterThan(0);
-    const platforms = new Set(cases.map((one) => one.platform));
-    expect(platforms.size).toBe(Object.keys(PUBLISH_CONTRACTS).length);
+    const covered = new Set(cases.map((one) => one.platform));
+    const loginOnly = PLATFORM_DEFINITIONS.filter((definition) => definition.loginOnly).map((definition) => definition.id);
+    expect(new Set([...covered, ...loginOnly])).toEqual(new Set(Object.keys(PUBLISH_CONTRACTS)));
+    for (const platform of loginOnly) expect(covered.has(platform), `${platform}: loginOnly 平台不应有发布形状`).toBe(false);
   });
 
   for (const { platform, kind, contract } of cases) {

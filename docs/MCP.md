@@ -160,7 +160,7 @@
 | `preview_frames` | 直接执行 | Read-only: SEE an existing image/video asset or a VIDEO TIMELINE — local, free, no card. |
 | `probe_media` | 直接执行 | Read-only: probe an existing image/audio/video asset locally (no AI cost, no card). |
 | `propose_plan` | 确认卡 | Confirmation required: in PLAN mode, hand the user your plan before changing anything. |
-| `publish_asset` | 确认卡 | Confirmation required: publish an asset to a platform with a logged-in account. |
+| `publish_asset` | 确认卡 | Confirmation required: publish an asset or article to a platform with a logged-in account. |
 | `read_document` | 直接执行 | Read-only: read an imported DOCUMENT asset (PDF, Word, PowerPoint, Excel, CSV, Markdown, text, web page, EPUB). |
 | `read_note` | 直接执行 | Read a note with its source references and immutable revision. Cite citation_url after |
 | `read_skill_file` | 直接执行 | Read-only: read one file bundled with a skill (a reference document, template, example…). |

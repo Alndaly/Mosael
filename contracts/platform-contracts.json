@@ -152,6 +152,26 @@
         "imageMax": 4,
         "bodyMax": null
       }
+    },
+    "wechat-official": {
+      "loginUrl": "https://mp.weixin.qq.com/",
+      "publishUrl": "https://mp.weixin.qq.com/",
+      "smoke": {
+        "url": "https://mp.weixin.qq.com/",
+        "textAny": [
+          "微信公众平台",
+          "微信扫码登录",
+          "登录"
+        ],
+        "urlAny": [
+          "mp.weixin.qq.com"
+        ]
+      },
+      "limits": {
+        "titleMax": 64,
+        "imageMax": null,
+        "bodyMax": 40000
+      }
     }
   }
 }

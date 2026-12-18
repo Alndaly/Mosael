@@ -210,18 +210,18 @@ def claim_next_pending(
             db.flush()
             return None
         items.append(one)
-    if not items:
+    if not items and task.content_kind != "article":
         task.status = "failed"
         task.error_message = "素材文件缺失"
         _sync_job(db, task)
         db.flush()
         return None
-    asset = items[0]
+    asset = items[0] if items else None
 
     if task.job_id:
         job = db.get(Job, task.job_id)
         if job is not None and start_job(db, job):
-            say(job, "jobMsg_publishRunning", title=task.title or asset.name)
+            say(job, "jobMsg_publishRunning", title=task.title or (asset.name if asset is not None else ""))
     db.flush()
     return {
         "id": task.id,

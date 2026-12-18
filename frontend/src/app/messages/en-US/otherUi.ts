@@ -117,6 +117,7 @@ export const otherUi = {
   homeChartPlatformBilibili: "Bilibili",
   homeChartPlatformXiaohongshu: "Xiaohongshu",
   homeChartPlatformWeixinChannels: "Channels",
+  homeChartPlatformWechatOfficial: "WeChat Official Account",
   settingsVoiceCloneSourceHfMirror: "HF mirror (hf-mirror.com)",
   recordStop: "Stop",
   recordMinimize: "Minimize",

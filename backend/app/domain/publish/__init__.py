@@ -197,6 +197,9 @@ IMPLEMENTED_KINDS: dict[str, tuple[str, ...]] = {
     "tiktok": ("video", "image-text"),
     #: 视频号图文 2026-10-24 接上:「发表动态」页(表单在 `empty.html` 框架里),≤18 张图。
     "weixin-channels": ("video", "image-text"),
+    #: 微信公众号 2026-12-17 接上浏览器草稿:文档编辑器里的 Markdown 排版成内联 HTML,
+    #: 经后台编辑器保存为草稿(不直接群发);见 electron/browser/publish/adapters/wechatOfficial.ts。
+    "wechat-official": ("article",),
     #: 抖音文章 2026-10-24 接上:独立页(标题 30 / 摘要 30 / 正文 20000),**封面必填**一张。
     "douyin": ("video", "image-text", "article"),
     #: 小红书长文 2026-10-24 接上:列表页「新的创作」→ 标题 64 / 正文 tiptap → 一键排版 → 下一步。
@@ -213,8 +216,11 @@ def implemented_kinds(platform: str) -> tuple[str, ...]:
 
 
 def content_kinds(platform: str) -> tuple[str, ...]:
-    """这个平台认哪几种形状;空 = 只发视频(老平台注册表不用改)。"""
-    return tuple(PUBLISH_PLATFORMS.get(platform, {}).get("kinds") or ("video",))
+    """这个平台认哪几种形状;显式空元组 = 仅登录/尚未接入发布。"""
+    meta = PUBLISH_PLATFORMS.get(platform, {})
+    if "kinds" in meta:
+        return tuple(meta["kinds"])
+    return ("video",)
 
 
 PUBLISH_PLATFORMS: dict[str, dict[str, Any]] = {
@@ -256,6 +262,19 @@ PUBLISH_PLATFORMS: dict[str, dict[str, Any]] = {
         # 图文 2026-10-24 真机核对:「发表动态」页的标题 22 字、描述 1000 字、单张 ≤20MB。
         "kinds": ("video", "image-text"),
         "content": {"image-text": {"max_items": 18, "title_max": 22, "body_max": 1000}},
+    },
+    # 微信公众号:后台图文编辑器;内容由 Mosael 文档编辑器排版后保存为草稿(不直接群发)。
+    # 标题 64、摘要 120、作者 8;封面与图片暂走可选(草稿允许先不带封面)。
+    "wechat-official": {
+        "label": "微信公众号",
+        "description": "platformDesc_wechatOfficial",
+        "config": {},
+        "title_max": 64,
+        "short_title": False,
+        "kinds": ("article",),
+        "content": {
+            "article": {"title_max": 64, "body_max": 40000, "max_items": 1, "cover": "optional"},
+        },
     },
     "bilibili": {
         "label": "Bilibili",
@@ -330,6 +349,8 @@ PLATFORM_ALIASES = {
     "小红书": "xiaohongshu", "xhs": "xiaohongshu", "rednote": "xiaohongshu",
     "视频号": "weixin-channels", "微信视频号": "weixin-channels", "channels": "weixin-channels",
     "wechat": "weixin-channels", "weixin": "weixin-channels",
+    "微信公众号": "wechat-official", "公众号": "wechat-official", "gzh": "wechat-official",
+    "mp": "wechat-official", "wechat-mp": "wechat-official", "weixin-mp": "wechat-official",
     "b站": "bilibili", "哔哩哔哩": "bilibili", "bili": "bilibili",
     "x": "x", "X": "x", "twitter": "x", "Twitter": "x", "推特": "x",
 }
@@ -571,7 +592,8 @@ def start_publish(
     title_max = int(limits.get("title_max") or meta.get("title_max", 300))
     if title and len(title) > title_max:
         raise PublishDomainError("publishErr_titleTooLong", platform=meta["label"], max=title_max, count=len(title))
-    first = items[0]
+    first = items[0] if items else None
+    subject = title or (first.name if first is not None else meta["label"])
 
     job = create_job(
         db,
@@ -580,20 +602,20 @@ def start_publish(
         created_by=actor_id(actor),
         payload={
             "account_id": account.id,
-            "asset_id": first.id,
+            "asset_id": first.id if first is not None else None,
             "asset_ids": [one.id for one in items],
             "content_kind": kind,
             "platform": account.platform,
-            "subject": title or first.name,
+            "subject": subject,
         },
-        message="jobMsg_publishWaiting", message_params={"title": title or first.name},
+        message="jobMsg_publishWaiting", message_params={"title": subject},
     )
     task = PublishTask(
         workspace_id=workspace_id,
         account_id=account.id,
-        asset_id=first.id,
+        asset_id=first.id if first is not None else None,
         #: 素材之后删了,记录还说得出发的是什么(见 PublishTask.asset_id)。
-        asset_name=first.name or "",
+        asset_name=(first.name or "") if first is not None else "",
         content_kind=kind,
         asset_ids=[one.id for one in items],
         body=body,

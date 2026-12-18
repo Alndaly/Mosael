@@ -8,6 +8,7 @@
 export interface ActivatableFieldSpec {
   default?: unknown;
   active_when?: Record<string, unknown | unknown[]>;
+  required_when?: Record<string, unknown | unknown[]>;
   /** 同组的字段恰好填一个(值是组名,后端 NODE_TYPES 的 `one_of`)。 */
   one_of?: string;
   /** 这一组没有「引用在前、兜底在后」:执行器两样都给就报错、不按顺序取(浏览器上传的素材 / 路径)。 */
@@ -28,6 +29,17 @@ export function isWorkflowFieldActive(
     if (typeof actual === "string" && actual.includes("{{")) return true;
     return Array.isArray(expected) ? expected.includes(actual) : actual === expected;
   });
+}
+
+/** 字段在当前节点配置下是否必填；`required_when` 覆盖静态 `required`。 */
+export function isWorkflowFieldRequired(
+  spec: (ActivatableFieldSpec & { required?: boolean }) | null | undefined,
+  config: Record<string, unknown>,
+  specs: Record<string, ActivatableFieldSpec | null | undefined>,
+): boolean {
+  if (!isWorkflowFieldActive(spec, config, specs)) return false;
+  if (spec?.required_when) return isWorkflowFieldActive({ active_when: spec.required_when }, config, specs);
+  return Boolean(spec?.required);
 }
 
 /** 声明了 `one_of` 的字段按组名归拢,顺序是声明的顺序。 */

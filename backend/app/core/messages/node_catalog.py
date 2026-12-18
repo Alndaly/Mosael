@@ -77,8 +77,8 @@ MESSAGES: dict[str, dict[str, str]] = {
     },
     "wfNode_publish_asset_id": {"zh": "要发布的素材 —— 必须已经下载到本地", "en": "The asset to publish — it must already be downloaded locally"},
     "wfNode_publish_asset_ids": {
-        "zh": "要发布的图片(可多张,顺序就是发出去的顺序)—— 必须已经下载到本地",
-        "en": "Images to publish (several allowed; the order is the order they are posted) — they must already be downloaded locally",
+        "zh": "要发布的图片(可多张,顺序就是发出去的顺序)—— 图文必填；文章封面按平台要求(微信公众号文章可留空)",
+        "en": "Images to publish (several allowed; the order is the order they are posted) — required for image-text; article cover follows the platform (optional for WeChat Official Account)",
     },
     "wfNode_publish_caption": {
         "zh": "简介(视频那一档)",

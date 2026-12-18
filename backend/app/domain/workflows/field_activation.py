@@ -34,4 +34,14 @@ def config_field_active(spec: dict[str, Any], config: dict[str, Any], specs: dic
     return True
 
 
-__all__ = ["config_field_active"]
+def config_field_required(spec: dict[str, Any], config: dict[str, Any], specs: dict[str, Any]) -> bool:
+    """字段在当前节点配置下是否必填。`required_when` 覆盖静态 `required`。"""
+    if not config_field_active(spec, config, specs):
+        return False
+    required_when = spec.get("required_when")
+    if isinstance(required_when, dict):
+        return config_field_active({"active_when": required_when}, config, specs)
+    return bool(spec.get("required"))
+
+
+__all__ = ["config_field_active", "config_field_required"]

@@ -5,8 +5,10 @@
 ## 只有一类执行器
 
 平台注册表在 `backend/app/domain/publish/__init__.py`(`PUBLISH_PLATFORMS`),只有需要登录态的
-真平台:`douyin` / `xiaohongshu` / `weixin-channels` / `bilibili` / `tiktok` / `x` / `youtube`,
-一律由**桌面端内嵌浏览器**驱动真实平台页面。
+真平台:`douyin` / `xiaohongshu` / `weixin-channels` / `wechat-official` / `bilibili` / `tiktok` / `x` / `youtube`,
+一律由**桌面端内嵌浏览器**驱动真实平台页面。其中 `wechat-official`(微信公众号)当前是
+`login_only`:只接入浏览器池的扫码登录与登录态复检,内容形状为空,发布接口在创建任务前拒绝;
+后续接图文/草稿发布时再纳入 `IMPLEMENTED_KINDS`。
 
 ### 我们目前能发什么(界面只列 `IMPLEMENTED_KINDS`)
 
@@ -23,6 +25,7 @@ B站 / YouTube 的图文形态,但没有对应适配器,所以不出现。
 | TikTok | ✓ | ✓ 照片轮播 ≤35 / 标题 90 / 描述 4000 | — |
 | X | ✓ | ✓ ≤4 图 / ≥280 字 | ✓ 长文(Articles):标题 ≤100 |
 | YouTube | ✓ | — | —（YouTube 没有长文形态;文字向只有**社区帖**,入口在频道页「创建 → 发帖」,不在 Studio。当前账号还没有频道，见 ADR 0079 补记） |
+| 微信公众号 | — | — | `article`（文档编辑器排版 → 后台保存为草稿；不直接群发） |
 
 文章那一档要不要图,由平台的 `content.article.cover` 声明(`required` / `optional` / `none`)——
 抖音文章是 `required`,小红书 / B站 / X 是 `none`(封面由平台按正文生成或不需要)。界面上的提示和

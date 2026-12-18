@@ -42,6 +42,8 @@ class FieldSpec(TypedDict, total=False):
     sole_option_default: bool
     #: 只在别的字段取某些值时才出现(见 field_activation)。
     active_when: dict[str, Any]
+    #: 只在别的字段取某些值时才必填(与 active_when 同一种条件判断)。
+    required_when: dict[str, Any]
     #: 收哪种素材(image / video / audio……),给素材选择器用。
     media: str | list[str]
     #: 这一格在画布上作为数据口的类型。

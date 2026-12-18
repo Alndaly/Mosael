@@ -213,6 +213,87 @@ export const SELECTORS = {
     imageUploaded: '.post-upload-wrap img, .ant-upload-list-item img, [class*="upload-item"] img',
     imageTitleKey: "图文标题", // i18n-ok
   },
+  /**
+   * 微信公众号后台（mp.weixin.qq.com）。这一阶段只接浏览器池登录与登录态复检，不接发布。
+   *
+   * 登录成功判据参考开源实现（social-auto-upload、wechat-mp-archive、wechat-article-claw）：
+   * - 登录后服务端把人送到 `/cgi-bin/home?...&token=<数字>`；token 是会话级参数，必须从**当前**
+   *   后台 URL 读取，不能存成账号身份。
+   * - 登录页路径包含 login / scanlogin / cgi-bin/loginpage，或停在根路径 `/`；二维码元素
+   *   `.login__type__container__scan__qrcode` 是登录页的明确标志。
+   * - 会话凭证是 `slave_sid` + `bizuin` / `data_bizuin` 这类 HttpOnly cookie；但 cookie 只能当
+   *   正向补充，必须先通过 URL / 登录页判据，避免过期 cookie 把失效会话翻成已登录。
+   */
+  wechatOfficial: {
+    homeUrl: resolvePlatform("wechat-official").publishUrl,
+    cookieUrl: "https://mp.weixin.qq.com/",
+    articleUrlBase: "https://mp.weixin.qq.com/cgi-bin/appmsg?t=media/appmsg_edit_v2&action=edit&isNew=1&type=77&createType=0&lang=zh_CN&token=",
+    titleEditor:
+      '.title-editor__input .ProseMirror[contenteditable="true"], #title-editor .ProseMirror[contenteditable="true"], .title-editor__input [contenteditable="true"], .title-editor__input .ProseMirror, #title-editor .ProseMirror',
+    bodyEditor:
+      '#ueditor_0 .ProseMirror[contenteditable="true"], .rich_media_content .ProseMirror[contenteditable="true"], .rich_media_content [contenteditable="true"], #ueditor_0 [contenteditable="true"], #ueditor_0[contenteditable="true"], .rich_media_content[contenteditable="true"], #ueditor_0 .ProseMirror, .rich_media_content .ProseMirror',
+    digestInput: "#js_description",
+    authorInput: "#author",
+    saveDraftTexts: ["保存为草稿", "保存草稿", "保存"], // i18n-ok
+    saveDoneUrls: [/[?&]appmsgid=\d+/],
+    saveDoneTexts: ["保存成功", "草稿保存成功", "保存草稿成功", "已保存到草稿箱"], // i18n-ok
+    saveFailTexts: ["保存失败", "标题不能为空", "正文不能为空", "内容不能为空"], // i18n-ok
+    loginQr:
+      '.login__type__container__scan__qrcode, img.login__type__container__scan__qrcode, .login__type__container__scan',
+    accountMarker:
+      ".weui-desktop-account__nickname, .account_nickname, #account_nickname, .weui-desktop-dropdown__button .weui-desktop-account__nickname",
+    loggedOutTexts: [
+      "微信扫码登录", // i18n-ok
+      "扫码登录", // i18n-ok
+      "请使用微信扫码登录", // i18n-ok
+      "二维码已失效", // i18n-ok
+      "二维码已过期", // i18n-ok
+      "登录超时", // i18n-ok
+      "登录已过期", // i18n-ok
+      "请重新登录", // i18n-ok
+    ],
+    isPlatformUrl: (u: string): boolean => {
+      try {
+        return new URL(u).hostname.toLowerCase() === "mp.weixin.qq.com";
+      } catch {
+        return false;
+      }
+    },
+    isLoginUrl: (u: string): boolean => {
+      try {
+        const parsed = new URL(u);
+        if (parsed.hostname.toLowerCase() !== "mp.weixin.qq.com") return true;
+        const path = parsed.pathname.toLowerCase();
+        if (path === "" || path === "/") return true;
+        return path.includes("login") || path.includes("scanlogin") || path.includes("cgi-bin/loginpage");
+      } catch {
+        return true;
+      }
+    },
+    isBackendUrl: (u: string): boolean => {
+      try {
+        const parsed = new URL(u);
+        return (
+          parsed.hostname.toLowerCase() === "mp.weixin.qq.com" &&
+          parsed.pathname.toLowerCase().startsWith("/cgi-bin/")
+        );
+      } catch {
+        return false;
+      }
+    },
+    hasSessionToken: (u: string): boolean => {
+      try {
+        const parsed = new URL(u);
+        if (parsed.hostname.toLowerCase() !== "mp.weixin.qq.com") return false;
+        if (!parsed.pathname.toLowerCase().startsWith("/cgi-bin/")) return false;
+        if (parsed.pathname.toLowerCase().includes("login")) return false;
+        const token = parsed.searchParams.get("token") ?? "";
+        return /^\d{5,15}$/.test(token);
+      } catch {
+        return false;
+      }
+    },
+  },
   bilibili: {
     uploadUrl: resolvePlatform("bilibili").publishUrl,
     manageUrl: resolvePlatform("bilibili").manageUrl,

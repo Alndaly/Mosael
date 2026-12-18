@@ -11,17 +11,20 @@ vi.mock("electron", () => ({ app: { getPath: () => "/tmp" } }));
 
 const { PUBLISH_CONTRACTS, contractFor, fieldsFor } = await import("./platformContracts");
 const { ADAPTER_SUPPORTS } = await import("./adapters");
+const { PLATFORM_DEFINITIONS } = await import("./platforms");
 
 const PLATFORMS = Object.keys(PUBLISH_CONTRACTS);
+const LOGIN_ONLY = new Set(PLATFORM_DEFINITIONS.filter((definition) => definition.loginOnly).map((definition) => definition.id));
 
 describe("平台契约", () => {
   it("每个平台都写清了:提交文案、成功信号、浮层(数组可空但是显式的)", () => {
     for (const platform of PLATFORMS) {
       const contract = PUBLISH_CONTRACTS[platform as keyof typeof PUBLISH_CONTRACTS];
+      expect(Array.isArray(contract.overlays), `${platform}:overlays 要显式给(空数组也行)`).toBe(true);
+      if (LOGIN_ONLY.has(platform)) continue;
       expect(contract.submitText, `${platform}:缺提交文案`).toBeTruthy();
       const signals = (contract.done.urls?.length ?? 0) + (contract.done.texts?.length ?? 0);
       expect(signals, `${platform}:没有任何成功信号`).toBeGreaterThan(0);
-      expect(Array.isArray(contract.overlays), `${platform}:overlays 要显式给(空数组也行)`).toBe(true);
     }
   });
 

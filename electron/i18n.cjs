@@ -237,6 +237,7 @@ const MESSAGES = {
   platform_douyin: { zh: "抖音", en: "Douyin" },
   platform_xiaohongshu: { zh: "小红书", en: "Xiaohongshu" },
   platform_weixinChannels: { zh: "微信视频号", en: "WeChat Channels" },
+  platform_wechatOfficial: { zh: "微信公众号", en: "WeChat Official Account" },
   platform_bilibili: { zh: "B 站", en: "Bilibili" },
   platform_tiktok: { zh: "TikTok", en: "TikTok" },
   platform_youtube: { zh: "YouTube", en: "YouTube" },
@@ -342,6 +343,10 @@ const MESSAGES = {
   publishErr_submitDisabled: {
     zh: "{platform} 的发布按钮一直不可点击。",
     en: "{platform}: the publish button never became clickable.",
+  },
+  publishErr_draftSaveFailed: {
+    zh: "{platform} 的草稿没有确认保存成功（{reason}）。请打开页面查看是否仍需处理。「查看页面」可以继续操作。",
+    en: "{platform} did not confirm that the draft was saved ({reason}). Open the page to check, and use “View page” to continue there.",
   },
   publishErr_notConfirmed: {
     zh: "{platform} 没有确认发布:既没有出现成功提示,也没有跳转到作品管理页。",

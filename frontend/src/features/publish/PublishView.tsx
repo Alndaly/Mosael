@@ -78,6 +78,12 @@ const KIND_LABEL_KEY: Partial<Record<string, MessageKey>> = {
  * 一个"成片素材"套在图文/文章上,会让人以为这些形状也得先从剪辑器导一条片子出来
  * (维护者 2026-10-24:「对于图文类型单纯是素材吧,也没有成片的说法」)。
  */
+/** 公众号草稿的正文是排版后的 HTML;列表里只显示纯文本摘要,不把标签画成一屏字。 */
+function plainTaskBody(body: string): string {
+  if (!body.includes("<")) return body;
+  return body.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
+
 export const ASSET_LABEL_KEY: Record<string, MessageKey> = {
   video: "publishAssetVideo",
   "image-text": "publishAssetImages",
@@ -559,8 +565,8 @@ function PublishCard({
             </span>
             {/*: 只有**标题和成片不是同一个名字**时才把成片名再写一遍 —— 没有标题的记录里,
                 标题位置摆的就是成片名,再写一次就是两条边在说同一件事。 */}
-            {task.title && <span className="shrink-0">·</span>}
-            {task.title && (onPreviewAsset && task.asset_id ? (
+            {task.title && task.asset_name && <span className="shrink-0">·</span>}
+            {task.title && task.asset_name && (onPreviewAsset && task.asset_id ? (
               <Button
                 variant="inline"
                 size="xs"
@@ -583,9 +589,9 @@ function PublishCard({
           <div className="grid gap-1" data-publish-row-body="">
             {/*: 正文:这条发出去的是什么。用的是正文色(不是灰的)—— 它仅次于标题,
                 灰掉之后和「平台 · 账号」那条元信息混成一层。 */}
-            {(task.content_kind !== "video" ? task.body : task.description) && (
+            {(task.content_kind !== "video" ? plainTaskBody(task.body) : task.description) && (
               <Truncate as="p" lines={2} className="text-ui-sm text-foreground" data-publish-row-description="">
-                {task.content_kind !== "video" ? task.body : task.description}
+                {task.content_kind !== "video" ? plainTaskBody(task.body) : task.description}
               </Truncate>
             )}
             {/*: 标签:一行 chip,和详情弹窗里同一个形状。 */}
@@ -609,7 +615,13 @@ function PublishCard({
         )}
         {["succeeded", "success"].includes(task.status) && (
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui-xs text-muted-foreground" data-publish-row-post="">
-            <Truncate>{task.post?.post_id ? `${t("publishPost")} ${task.post.post_id}` : t("publishPostMissing")}</Truncate>
+            <Truncate>
+              {task.post?.post_id
+                ? `${t("publishPost")} ${task.post.post_id}`
+                : task.platform === "wechat-official"
+                  ? t("publishDraftSaved")
+                  : t("publishPostMissing")}
+            </Truncate>
             {/*: 作品**真正发出去的时刻**(published_at,服务端记的),和右上角那颗记录创建时间不是同一个。 */}
             {task.post?.published_at && (
               <span data-publish-row-published="" className="shrink-0">
@@ -731,10 +743,12 @@ function CreatePublishDialog({
     () => platformMeta?.implemented_kinds ?? ["video"],
     [platformMeta?.implemented_kinds],
   );
+  //: 平台已接入浏览器池(可登录/复检),但还没有可发布的内容形状(如微信公众号):不摆发布表单。
+  const loginOnly = Boolean(selectedAccount && platformMeta && platformKinds.length === 0);
   //: 换了账号(平台),当前形状要是人家不认,回落到它认的第一档。
   React.useEffect(() => {
-    if (!platformKinds.includes(kind)) setKind(platformKinds[0] ?? "video");
-  }, [kind, platformKinds]);
+    if (!loginOnly && !platformKinds.includes(kind)) setKind(platformKinds[0] ?? "video");
+  }, [kind, platformKinds, loginOnly]);
   const kindLimits = (platformMeta?.content_limits?.[kind] ?? {}) as {
     title_max?: number;
     body_max?: number | null;
@@ -847,7 +861,7 @@ function CreatePublishDialog({
             className="mr-auto"
             variant="outline"
             size="sm"
-            disabled={kind !== "video" || !assetId}
+            disabled={loginOnly || kind !== "video" || !assetId}
             loading={aiCopy.isPending}
             onClick={() => aiCopy.mutate()}
           >
@@ -856,7 +870,7 @@ function CreatePublishDialog({
           <Button variant="outline" size="sm" onClick={onClose}>{t("cancel")}</Button>
           <Button
             size="sm"
-            disabled={!assetsReady || !selectedAccount || titleTooLong || bodyTooLong}
+            disabled={loginOnly || !assetsReady || !selectedAccount || titleTooLong || bodyTooLong}
             loading={create.isPending}
             onClick={() => create.mutate()}
           >
@@ -911,6 +925,17 @@ function CreatePublishDialog({
             </small>
           )}
         </label>
+        {loginOnly ? (
+          <p
+            data-publish-login-only=""
+            role="note"
+            className="m-0 flex items-start gap-1.5 text-ui-xs leading-[1.45] text-warning"
+          >
+            <CircleAlert size={13} className="mt-[1px] shrink-0" />
+            <span>{t("publishPlatformLoginOnly")}</span>
+          </p>
+        ) : (
+          <>
         {/* 内容形状(ADR 0076):**排在发布目标之后** —— 先选发到哪,再选发什么形状,
             素材那一格才跟着换(视频是一份、图文是多张)。平台只认一种形状时不摆选择器。 */}
         {selectedAccount && platformKinds.length > 1 && (
@@ -1083,6 +1108,8 @@ function CreatePublishDialog({
               )}
             </label>
           ),
+        )}
+          </>
         )}
       </div>
     </ModalShell>

@@ -227,6 +227,28 @@ export const PUBLISH_CONTRACTS: Record<SupportedPlatform, PlatformContract> = {
     },
     overlays: [],
   },
+  //: 微信公众号：复用 Mosael 文档编辑器排版后的 HTML，在公众号后台保存为草稿（不直接群发）。
+  "wechat-official": {
+    fields: {
+      article: {
+        title: SELECTORS.wechatOfficial.titleEditor,
+        body: SELECTORS.wechatOfficial.bodyEditor,
+        tags: SELECTORS.wechatOfficial.bodyEditor,
+        description: SELECTORS.wechatOfficial.digestInput,
+      },
+    },
+    entry: {
+      article: { url: SELECTORS.wechatOfficial.articleUrlBase },
+    },
+    fileInput: {},
+    submitText: SELECTORS.wechatOfficial.saveDraftTexts[0],
+    done: {
+      urls: SELECTORS.wechatOfficial.saveDoneUrls,
+      texts: SELECTORS.wechatOfficial.saveDoneTexts,
+      failTexts: SELECTORS.wechatOfficial.saveFailTexts,
+    },
+    overlays: [],
+  },
   mock: {
     fields: { video: { title: "#status", body: "#status", tags: "#status" } },
     entry: { video: { url: "about:blank" } },

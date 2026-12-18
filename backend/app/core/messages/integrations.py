@@ -271,6 +271,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "由桌面端发布器用已登录的视频号助手账号自动上传;支持短标题。",
         "en": "Uploads with your signed-in WeChat Channels account via the desktop publisher; supports a short title.",
     },
+    "platformDesc_wechatOfficial": {
+        "zh": "在浏览器池里用微信扫码登录微信公众号后台；文档编辑器的文章排版后可保存到公众号草稿。",
+        "en": "Signs in to the WeChat Official Account backend by QR code in the browser pool; formats a document from Mosael and saves it to WeChat drafts.",
+    },
     "platformDesc_bilibili": {
         "zh": "由桌面端发布器用已登录的 B 站账号自动上传;首次使用需登录。",
         "en": "Uploads with your signed-in Bilibili account via the desktop publisher; sign in on first use.",

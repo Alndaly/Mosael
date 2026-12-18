@@ -1,6 +1,12 @@
 import type { WorkflowGraph } from "@/api/client";
 
-import { isStrictOneOf, isWorkflowFieldActive, oneOfGroups, oneOfOverfilled } from "@/features/nodeForms/fieldActivation";
+import {
+  isStrictOneOf,
+  isWorkflowFieldActive,
+  isWorkflowFieldRequired,
+  oneOfGroups,
+  oneOfOverfilled,
+} from "@/features/nodeForms/fieldActivation";
 import { fieldDataType, normalizeDataType, type DataType } from "@/features/nodeForms/fieldTypes";
 import type { PromptMode } from "@/lib/generationCapabilities";
 import { inputPortPath, outputPortName } from "@/features/workflows/portNames";
@@ -114,6 +120,7 @@ interface ConfigSpecLike {
   required?: boolean;
   default?: unknown;
   active_when?: Record<string, unknown | unknown[]>;
+  required_when?: Record<string, unknown | unknown[]>;
   one_of?: string;
   /** 这个字段装的是什么(素材/时间线/…)。**后端推好一起发过来**,见 domain/workflows。 */
   data_type?: string;
@@ -625,7 +632,7 @@ function collect(
     for (const [key, rawSpec] of Object.entries(fieldSpecs)) {
       const spec = (rawSpec ?? {}) as ConfigSpecLike;
       if (!isWorkflowFieldActive(spec, config, fieldSpecs)) continue;
-      if (spec.required && isEmpty(config[key]) && !dataBound.has(`${node.id}:${key}`)) {
+      if (isWorkflowFieldRequired(spec, config, fieldSpecs) && isEmpty(config[key]) && !dataBound.has(`${node.id}:${key}`)) {
         // AI 生成节点的 provider/model/kind 是**一次选择**的三个产物(选一个生成模型即全部填上),
         // 分开报会变成三条待办、指向三个界面上根本不存在的字段名。归成一条,指向那个选择器。
         if (node.type === "ai_generate" && GENERATE_MODEL_KEYS.has(key)) {

@@ -109,6 +109,7 @@ export const otherUi = {
   homeChartPlatformBilibili: "B站",
   homeChartPlatformXiaohongshu: "小红书",
   homeChartPlatformWeixinChannels: "视频号",
+  homeChartPlatformWechatOfficial: "微信公众号",
   settingsVoiceCloneSourceHfMirror: "HF 镜像 (hf-mirror.com)",
   feishuNoBots: "还没有绑定飞书机器人。",
 

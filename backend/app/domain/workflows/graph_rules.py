@@ -11,7 +11,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.i18n import fragment, tr
-from app.domain.workflows.field_activation import config_field_active
+from app.domain.workflows.field_activation import config_field_required
 from app.domain.workflows.template_requirements import CHECKS
 from app.domain.workflows.node_types import (
     NODE_TYPES,
@@ -403,7 +403,7 @@ def validate_graph(
             node_config = node.get("config") or {}
             node_specs = known_types[node_type]["config"]
             for key, spec in node_specs.items():
-                if isinstance(spec, dict) and spec.get("required") and config_field_active(spec, node_config, node_specs):
+                if isinstance(spec, dict) and config_field_required(spec, node_config, node_specs):
                     value = node_config.get(key)
                     #: 「空着」和画布的就绪检查同一个判据(blank):空白、空列表、空对象也是没填。
                     if not blank(value) or (node_id, key) in data_bound:

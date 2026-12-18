@@ -23,7 +23,7 @@ vi.mock("electron", () => ({ app: { getPath: () => "/tmp" } }));
 import type { PageDriver } from "./pageDriver";
 
 // 动态 import:vi.mock("electron") 必须在模块求值前生效。
-const { TiktokAdapter, WeixinChannelsAdapter, YoutubeAdapter, XAdapter } = await import("../publish/adapters");
+const { TiktokAdapter, WeixinChannelsAdapter, WechatOfficialAdapter, YoutubeAdapter, XAdapter } = await import("../publish/adapters");
 
 interface FakePage {
   url: string;
@@ -194,6 +194,76 @@ describe("视频号登录态判定", () => {
   it("真在助手后台里:认得出来", async () => {
     const { driver } = fakeDriver({ url: platform, texts: ["通知中心", "数据中心"] });
     expect(await new WeixinChannelsAdapter(driver, task).checkLogin()).toBe(true);
+  });
+});
+
+describe("微信公众号登录态判定", () => {
+  const backend = "https://mp.weixin.qq.com/cgi-bin/home?t=home/index&lang=zh_CN&token=123456789";
+  const loginQr =
+    ".login__type__container__scan__qrcode, img.login__type__container__scan__qrcode, .login__type__container__scan";
+  const accountMarker =
+    ".weui-desktop-account__nickname, .account_nickname, #account_nickname, .weui-desktop-dropdown__button .weui-desktop-account__nickname";
+
+  it("登录成功落在带数字 token 的后台地址:认已登录,哪怕停在任意后台页", async () => {
+    const { driver } = fakeDriver({ url: backend });
+    expect(await new WechatOfficialAdapter(driver, task).checkLogin()).toBe(true);
+  });
+
+  it("编辑页等其它后台页带 token 也算已登录", async () => {
+    const { driver } = fakeDriver({
+      url: "https://mp.weixin.qq.com/cgi-bin/appmsg?t=media/appmsg_edit_v2&action=edit&isNew=1&type=77&token=123456789&lang=zh_CN",
+    });
+    expect(await new WechatOfficialAdapter(driver, task).checkLogin()).toBe(true);
+  });
+
+  it("登录页 / 扫码页 / 根路径一律未登录 —— 残留 cookie 不能翻案", async () => {
+    for (const url of [
+      "https://mp.weixin.qq.com/",
+      "https://mp.weixin.qq.com/cgi-bin/loginpage?t=wxm2-login&lang=zh_CN",
+      "https://mp.weixin.qq.com/cgi-bin/scanloginqrcode?action=start&lang=zh_CN",
+    ]) {
+      const { driver } = fakeDriver({ url, cookies: ["slave_sid", "data_bizuin"] });
+      expect(await new WechatOfficialAdapter(driver, task).checkLogin(), url).toBe(false);
+    }
+  });
+
+  it("URL 还是后台地址但页面已经显示二维码 / 「登录超时」:判未登录", async () => {
+    const { driver: qr } = fakeDriver({ url: backend, css: [loginQr] });
+    expect(await new WechatOfficialAdapter(qr, task).checkLogin()).toBe(false);
+
+    const { driver: expired } = fakeDriver({ url: backend, texts: ["登录超时", "请重新登录"] });
+    expect(await new WechatOfficialAdapter(expired, task).checkLogin()).toBe(false);
+  });
+
+  it("判定途中被踢回扫码页 —— 刚才看到的后台地址不算数", async () => {
+    const { driver } = fakeDriver({ url: backend, nextUrl: "https://mp.weixin.qq.com/" });
+    expect(await new WechatOfficialAdapter(driver, task).checkLogin()).toBe(false);
+  });
+
+  it("后台页没有 token 时,账号昵称可以作正向判据", async () => {
+    const { driver } = fakeDriver({ url: "https://mp.weixin.qq.com/cgi-bin/home?lang=zh_CN", css: [accountMarker] });
+    expect(await new WechatOfficialAdapter(driver, task).checkLogin()).toBe(true);
+  });
+
+  it("后台页没有 token 也没有昵称时,要 slave_sid + bizuin 两个会话 cookie 都在", async () => {
+    const { driver: both } = fakeDriver({
+      url: "https://mp.weixin.qq.com/cgi-bin/home?lang=zh_CN",
+      cookies: ["slave_sid", "data_bizuin"],
+    });
+    expect(await new WechatOfficialAdapter(both, task).checkLogin()).toBe(true);
+
+    const { driver: one } = fakeDriver({
+      url: "https://mp.weixin.qq.com/cgi-bin/home?lang=zh_CN",
+      cookies: ["slave_sid"],
+    });
+    expect(await new WechatOfficialAdapter(one, task).checkLogin()).toBe(false);
+  });
+
+  it("不在 mp.weixin.qq.com 或 about:blank:不算已登录", async () => {
+    for (const url of ["about:blank", "https://channels.weixin.qq.com/platform/post/create", "https://example.com/"]) {
+      const { driver } = fakeDriver({ url, cookies: ["slave_sid", "data_bizuin"] });
+      expect(await new WechatOfficialAdapter(driver, task).checkLogin(), url).toBe(false);
+    }
   });
 });
 

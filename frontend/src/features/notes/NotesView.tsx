@@ -1,6 +1,6 @@
 import React from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, BookOpen, Bot, CheckSquare, SearchX, MoreHorizontal, FileCode, X, Plus, Star, FileOutput, Import, PanelLeftClose, PanelLeftOpen, History, Info, TextQuote, Trash2, RotateCcw } from "lucide-react";
+import { AlertCircle, BookOpen, Bot, CheckSquare, SearchX, MoreHorizontal, FileCode, X, Plus, Star, FileOutput, Import, PanelLeftClose, PanelLeftOpen, History, Info, TextQuote, Trash2, RotateCcw, Send } from "lucide-react";
 import { toast } from "sonner";
 import type { Workspace } from "@/api/client";
 import { ApiError } from "@/api/transport";
@@ -40,6 +40,7 @@ import { plainExcerpt } from "@/lib/plainExcerpt";
 import type { AgentMessageQuote } from "@/api/domains/sessions";
 import { noteAgentContext } from "./noteAgentContext";
 import { NoteHistoryDialog } from "./NoteHistoryDialog";
+import { PublishToWechatDialog } from "./PublishToWechatDialog";
 import type { NoteSelection } from "./noteSelection";
 import type { NoteAiAction } from "./NoteSelectionToolbar";
 import { usePersistentTab } from "@/lib/usePersistentTab";
@@ -335,6 +336,7 @@ export function NoteDocument({ note, readOnly = null, controller, focus, onFocus
   const saved = React.useRef(JSON.stringify(note)); const busy = React.useRef(false); const mounted = React.useRef(true);
   const [status, setStatus] = React.useState<NoteStatus>(JSON.stringify(draft) === JSON.stringify(note) ? "saved" : "draft"); const [error, setError] = React.useState("");
   const [moreOpen, setMoreOpen] = React.useState(false);
+  const [wechatOpen, setWechatOpen] = React.useState(false);
   //: 两种看法:编辑(所见即所得)和 Markdown 源码。没有单独的「阅读」—— 只读的版本记录预览、画板上的文档格用的是
   //: NoteReader,那是另一个组件。
   const [mode, setMode] = React.useState<"edit" | "raw">("edit"); const [properties, setProperties] = React.useState(false);
@@ -450,6 +452,7 @@ export function NoteDocument({ note, readOnly = null, controller, focus, onFocus
       <Popover open={moreOpen} onOpenChange={setMoreOpen}><PopoverTrigger asChild><IconButton size="icon-xs" label={s.actions} aria-haspopup="menu"><MoreHorizontal size={16} strokeWidth={1.7} /></IconButton></PopoverTrigger>{/* 和笔记列表的右键菜单同一套条目(MenuItem / MenuItemBody)。 */}
       <MenuContent label={s.actions} align="end">
         <MenuItem icon={<FileOutput />} label={s.export} onClick={() => { setMoreOpen(false); exportMarkdown(draft); }} />
+        <MenuItem icon={<Send />} label={s.wechat.publish} disabled={Boolean(readOnly) || draft.trashed} onClick={() => { setMoreOpen(false); void persist(); setWechatOpen(true); }} />
         <MenuItem icon={<History />} label={s.history} onClick={() => { setMoreOpen(false); setHistoryFocus(null); setHistory(true); }} />
         <MenuItem icon={<Info />} label={s.source} onClick={() => { setMoreOpen(false); setProperties(!properties); }} />
         <MenuSeparator />
@@ -466,6 +469,7 @@ export function NoteDocument({ note, readOnly = null, controller, focus, onFocus
     </article></div></main>
     {properties && <aside className="note-properties"><header><strong>{s.source}</strong><IconButton size="icon-xs" label={s.close} onClick={()=>setProperties(false)}><X size={15}/></IconButton></header><label>{s.topics}</label><NoteLabels label={s.topics} placeholder={s.topicHint} values={draft.topics} disabled={locked} onChange={topics=>change({topics})}/><label>{s.tags}</label><NoteLabels label={s.tags} placeholder={s.tagHint} values={draft.tags} disabled={locked} onChange={tags=>change({tags})}/><label>{s.source}</label>{draft.sources.length ? draft.sources.map((source, i) => <div className="note-source" key={i}><SourceLink source={source} workspaceId={note.workspace_id} />{source.quote && <blockquote>{source.quote}</blockquote>}</div>) : <p className="leading-relaxed text-muted-foreground">{s.sourcesEmpty}</p>}</aside>}
     <ConfirmDialog open={confirmDelete} title={`${s.deleteForever} · ${draft.title || s.untitled}`} body={s.deleteWarning} onCancel={() => { if (!deleting) setConfirmDelete(false); }} pending={deleting} onConfirm={() => void deleteForever()} />
+    <PublishToWechatDialog open={wechatOpen} workspaceId={note.workspace_id} title={draft.title} markdown={draft.markdown} onClose={() => setWechatOpen(false)} />
     <NoteHistoryDialog open={history} onOpenChange={setHistory} workspaceId={note.workspace_id} noteId={note.id}
       current={{ revision: draft.revision, saveSeq: draft.save_seq, title: draft.title, markdown: draft.markdown }} focusRevision={historyFocus} onRestore={restore} readOnly={readOnly} />
   </>;

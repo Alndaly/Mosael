@@ -572,6 +572,7 @@ export class PageDriver {
         el.dispatchEvent(new Event('change', { bubbles: true }));
         return true;
       }
+      if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') return false;
       const proto = el.tagName === 'TEXTAREA'
         ? window.HTMLTextAreaElement.prototype
         : window.HTMLInputElement.prototype;
@@ -680,6 +681,7 @@ export class PageDriver {
         el.dispatchEvent(new Event('change', { bubbles: true }));
         return true;
       }
+      if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') return false;
       const proto = el.tagName === 'TEXTAREA'
         ? window.HTMLTextAreaElement.prototype
         : window.HTMLInputElement.prototype;

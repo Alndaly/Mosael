@@ -13,13 +13,21 @@ from app.domain.publish import use_cases as publish_uc
 
 @tool(effect="confirms")
 def publish_asset(
-    account_id: str, asset_id: str, title: str = "", description: str = "", workspace_id: str = ""
+    account_id: str,
+    asset_id: str = "",
+    title: str = "",
+    description: str = "",
+    body: str = "",
+    content_kind: str = "",
+    workspace_id: str = "",
 ) -> dict[str, Any]:
-    """Confirmation required: publish an asset to a platform with a logged-in account.
+    """Confirmation required: publish an asset or article to a platform with a logged-in account.
 
     This posts PUBLICLY under the user's account — it always waits for their approval.
-    Get account_id from list_publish_accounts. Do NOT use to export a file locally;
-    that is render_sequence.
+    Get account_id from list_publish_accounts. For videos, pass asset_id (and optional description).
+    For article platforms such as WeChat Official Account (微信公众号), pass `body` (Markdown or
+    formatted HTML) and title; `asset_id` can be empty and the article is saved to drafts.
+    Do NOT use to export a file locally; that is render_sequence.
     """
     confirmation = open_card(
         {
@@ -31,6 +39,8 @@ def publish_asset(
                 "asset_id": asset_id,
                 "title": title,
                 "description": description,
+                "body": body,
+                "content_kind": content_kind,
             },
         },
     )

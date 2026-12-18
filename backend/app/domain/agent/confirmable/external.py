@@ -16,7 +16,7 @@ from app.domain.agent.errors import ConfirmationError
 from sqlalchemy import select
 
 from app.db.models import PublishAccount, Asset as AssetModel
-from app.domain.publish import start_publish
+from app.domain.publish import content_kinds, start_publish
 from app.domain.workflows.executors.basic import run_http, run_python
 
 
@@ -29,20 +29,32 @@ def _execute_publish_asset(db: Session, confirmation: Any, actor: str | None) ->
     payload = confirmation.payload
 
     account = db.get(PublishAccount, str(payload["account_id"]))
-    asset = db.get(AssetModel, str(payload["asset_id"]))
     if account is None or account.workspace_id != confirmation.workspace_id:
         raise ConfirmationError("confirmErr_publishAccountNotFound")
-    if asset is None or asset.workspace_id != confirmation.workspace_id:
+    asset_id = str(payload.get("asset_id") or "").strip()
+    asset = db.get(AssetModel, asset_id) if asset_id else None
+    if asset_id and (asset is None or asset.workspace_id != confirmation.workspace_id):
         raise ConfirmationError("confirmErr_assetNotFound")
+    kind = str(payload.get("content_kind") or "").strip()
+    if not kind:
+        if asset is not None:
+            kind = "video"
+        elif "article" in content_kinds(account.platform):
+            kind = "article"
+        else:
+            kind = "video" if "video" in content_kinds(account.platform) else ""
+    if kind == "video" and asset is None:
+        raise ConfirmationError("confirmErr_assetNotFound")
+    body = str(payload.get("body") or "")
     task = start_publish(
         db,
         workspace_id=confirmation.workspace_id,
         account=account,
-        #: 这张卡只发视频:一份素材的列表。
-        assets=[asset],
-        kind="video",
+        assets=[asset] if asset is not None else [],
+        kind=kind,
         title=str(payload.get("title") or ""),
-        description=str(payload.get("description") or ""),
+        description=str(payload.get("description") or "") if kind == "video" else "",
+        body=body if kind != "video" else "",
         tags=[],
         # 批准这张卡的人 —— 智能体自己不是主体,它用的是批准者的授权(见 confirmations._execute_approved)。
         actor=actor,
@@ -228,9 +240,11 @@ class PublishAssetRequest(CardRequest):
     """`publish_asset` 这张卡收的参数(和工具那侧拼的一致,见 tests/test_card_requests)。"""
 
     account_id: str
-    asset_id: str
+    asset_id: str | None = None
     title: str | None = None
     description: str | None = None
+    body: str | None = None
+    content_kind: str | None = None
 
 
 confirmable_tool(ConfirmableTool(

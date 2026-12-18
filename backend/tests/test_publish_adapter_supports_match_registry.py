@@ -24,6 +24,7 @@ FILES = {
     "douyin.ts": "douyin",
     "xiaohongshu.ts": "xiaohongshu",
     "weixinChannels.ts": "weixin-channels",
+    "wechatOfficial.ts": "wechat-official",
     "bilibili.ts": "bilibili",
     "tiktok.ts": "tiktok",
     "x.ts": "x",

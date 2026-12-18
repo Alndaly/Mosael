@@ -1497,7 +1497,8 @@ NODE_TYPES: dict[str, NodeSpec] = {
             },
             "asset_ids": {
                 "type": "template",
-                "required": True,
+                #: 图文必须配图；文章封面按平台声明校验（公众号文章可以不带封面）。
+                "required_when": {"content_kind": "image-text"},
                 "media": ["image"],
                 "editor": "asset_grid",
                 "active_when": {"content_kind": ["image-text", "article"]},

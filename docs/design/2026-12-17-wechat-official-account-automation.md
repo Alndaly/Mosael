@@ -5,6 +5,12 @@
 - 关联：[X 推文格式化与自动化发布规划](2026-12-17-x-tweet-formatting-and-automation.md)
 - 参考实现：`/Users/kinda/Developer/publish` 的 `wechat-api.ts`、`formatter.ts`、`README.md`
 
+> **实施补充（2026-12-17）**：按维护者要求，先以**浏览器池账号类型**接入 `wechat-official`
+> （`mp.weixin.qq.com` 扫码登录与登录态复检）。随后确定**不另做公众号图文编辑器**：复用 Mosael 现有
+> 文档编辑器（笔记 Markdown），在编辑器菜单里排版并保存为公众号草稿（`article`，保存为草稿，不直接群发）。
+> 本文后续的官方 API transport、账号池与自动群发按阶段继续推进；届时用 `transport` 区分浏览器与 API
+> 通道，平台 id 共用，不与 `weixin-channels`（微信视频号）复用登录态或适配器。
+
 ## 1. 目标与边界
 
 把微信公众号（下文简称「公众号」）作为 Mosael 的正式发布平台接入，并且不只是单账号、单次草稿，而是能支撑矩阵运营的**自动化发布 + 账号池**。

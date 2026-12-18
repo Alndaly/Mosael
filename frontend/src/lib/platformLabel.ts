@@ -15,6 +15,7 @@ const PLATFORM_LABELS: Record<string, MessageKey> = {
   bilibili: "homeChartPlatformBilibili",
   xiaohongshu: "homeChartPlatformXiaohongshu",
   "weixin-channels": "homeChartPlatformWeixinChannels",
+  "wechat-official": "homeChartPlatformWechatOfficial",
   tiktok: "homeChartPlatformTiktok",
   youtube: "homeChartPlatformYoutube",
 };

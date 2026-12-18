@@ -712,7 +712,8 @@ def publish(db: Session, scope: RunScope, config: dict[str, Any]) -> dict[str, A
             raise WorkflowDomainError("wfErr_publishAssetMissing")
     else:
         raw_ids = [one.strip() for one in str(config.get("asset_ids") or "").split(",") if one.strip()]
-        if not raw_ids:
+        #: 图文(图片组)必须有素材；文章由平台声明封面要求(公众号可无封面),交给 start_publish 判。
+        if not raw_ids and kind != "article":
             raise WorkflowDomainError("wfErr_publishAssetMissing")
         for asset_id in raw_ids:
             one = db.get(Asset, asset_id)

@@ -6,6 +6,7 @@ import { MockAdapter } from "./adapters/mock";
 import { DouyinAdapter } from "./adapters/douyin";
 import { XiaohongshuAdapter } from "./adapters/xiaohongshu";
 import { WeixinChannelsAdapter } from "./adapters/weixinChannels";
+import { WechatOfficialAdapter } from "./adapters/wechatOfficial";
 import { BilibiliAdapter } from "./adapters/bilibili";
 import { TiktokAdapter } from "./adapters/tiktok";
 import { YoutubeAdapter } from "./adapters/youtube";
@@ -16,6 +17,7 @@ export { MockAdapter } from "./adapters/mock";
 export { DouyinAdapter } from "./adapters/douyin";
 export { XiaohongshuAdapter } from "./adapters/xiaohongshu";
 export { WeixinChannelsAdapter } from "./adapters/weixinChannels";
+export { WechatOfficialAdapter } from "./adapters/wechatOfficial";
 export { BilibiliAdapter } from "./adapters/bilibili";
 export { TiktokAdapter } from "./adapters/tiktok";
 export { YoutubeAdapter } from "./adapters/youtube";
@@ -31,6 +33,7 @@ const ADAPTERS: Record<string, new (driver: PageDriver, task: PublishTask) => Pu
   douyin: DouyinAdapter,
   xiaohongshu: XiaohongshuAdapter,
   "weixin-channels": WeixinChannelsAdapter,
+  "wechat-official": WechatOfficialAdapter,
   bilibili: BilibiliAdapter,
   tiktok: TiktokAdapter,
   youtube: YoutubeAdapter,
@@ -42,6 +45,7 @@ export const ADAPTER_SUPPORTS: Record<string, readonly string[]> = {
   douyin: DouyinAdapter.KINDS,
   xiaohongshu: XiaohongshuAdapter.KINDS,
   "weixin-channels": WeixinChannelsAdapter.KINDS,
+  "wechat-official": WechatOfficialAdapter.KINDS,
   bilibili: BilibiliAdapter.KINDS,
   tiktok: TiktokAdapter.KINDS,
   youtube: YoutubeAdapter.KINDS,
