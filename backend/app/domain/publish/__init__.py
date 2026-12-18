@@ -336,12 +336,12 @@ PUBLISH_PLATFORMS: dict[str, dict[str, Any]] = {
         "title_max": 20,
         "short_title": False,
         # 真机(2026-10-22):上传图文 ≤18 张(计数 1/18)、单图 ≤32MB、正文 0/1000、无 gif;
-        # 「写长文」标题 maxlength=64、正文只显示字数不标上限;网页流程当前没有自定义封面上传入口,
-        # 一键排版后由平台生成封面,因此这里声明 none(应用端相册封面不在网页自动化范围)。
+        # 「写长文」标题 maxlength=64、正文只显示字数不标上限;2026-12-19 真机核对:长文编辑器
+        # 顶部「添加封面 → 自定义封面」可上传图片并裁剪为 9:15(可选,不传则由平台生成)。
         "kinds": ("video", "image-text", "article"),
         "content": {
             "image-text": {"max_items": 18, "body_max": 1000},
-            "article": {"title_max": 64, "body_max": None, "cover": "none"},
+            "article": {"title_max": 64, "body_max": None, "max_items": 1, "cover": "optional"},
         },
     },
     "weixin-channels": {

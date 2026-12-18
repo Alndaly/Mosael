@@ -32,8 +32,8 @@ const XIAOHONGSHU: PlatformContract = {
       acceptExtensions: [".jpg", ".jpeg", ".png", ".webp"],
       hint: xhs.dropHintByKind["image-text"],
     },
-    //: 「写长文」是另一套页面:直连 `?target=article` 到列表页,点「新的创作」才进编辑器;
-    //: 没有文件上传(封面由平台按正文生成),排版 → 下一步 之后才进普通发布页。
+    //: 「写长文」是另一套页面:直连 `?target=article` 到列表页,点「开始写作」才进编辑器;
+    //: 编辑器内「添加封面 → 自定义封面」可上传并裁剪,排版 → 下一步 之后才进普通发布页。
     article: {
       url: `${resolvePlatform("xiaohongshu").publishUrl}?from=homepage&target=article`,
       steps: [xhs.articleNewText],
