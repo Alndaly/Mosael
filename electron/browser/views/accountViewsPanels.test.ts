@@ -202,6 +202,7 @@ const intersects = (a: Rect, b: Rect) =>
 let window: InstanceType<typeof fake.Window>;
 let manager: InstanceType<typeof AccountViewManager>;
 let cards: PanelCard[];
+let viewState: { muted?: boolean } | null;
 
 function viewOf(id: string): FakeView {
   return (manager as unknown as { views: Map<string, FakeView> }).views.get(id)!;
@@ -239,9 +240,15 @@ beforeEach(() => {
   fake.clipboard.text = "";
   window = new fake.Window();
   cards = [];
-  manager = new AccountViewManager(() => undefined, (next) => {
-    cards = next;
-  });
+  viewState = null;
+  manager = new AccountViewManager(
+    (next) => {
+      viewState = next;
+    },
+    (next) => {
+      cards = next;
+    },
+  );
   manager.attachWindow(window as never, () => null);
 });
 
@@ -523,6 +530,22 @@ describe("⌘K in the embedded page opens Mosael's command palette (ADR 0051)", 
     expect(key({ webContents: page } as FakeView, { meta: true })).toBe(false);
     expect(palette).not.toHaveBeenCalled();
     own.destroyAll();
+  });
+});
+
+describe("embedded browser audio toggle", () => {
+  it("pushes the new muted state immediately when the toolbar mute button is clicked", () => {
+    manager.registerSession("pool-a", "persist:pool-a");
+    manager.show("pool-a");
+    expect(viewState?.muted).toBe(true);
+
+    manager.setPanelMuted("pool-a", false);
+    expect(viewState?.muted).toBe(false);
+    expect(viewOf("pool-a").webContents.isAudioMuted()).toBe(false);
+
+    manager.setPanelMuted("pool-a", true);
+    expect(viewState?.muted).toBe(true);
+    expect(viewOf("pool-a").webContents.isAudioMuted()).toBe(true);
   });
 });
 

@@ -823,6 +823,9 @@ export class AccountViewManager {
     this.syncAudio();
     // 解除 Electron 总静音还不够:网页可能自身 muted/volume=0，或此前被 hide() 暂停。
     if (!muted) this.syncPageMedia(accountId, true);
+    //: 顶栏那枚按钮的状态来自 `emit()` 的 `muted`;只改 webContents 不发事件的话,
+    //: 界面要等到下一次导航/标题更新才翻图标(表现为点了没反应或过很久才有反应)。
+    this.emit();
     this.layout();
   }
 
