@@ -3,6 +3,7 @@ import { app, clipboard, screen, session, shell, WebContentsView, type BaseWindo
 // 用户看到的是「点了没反应 / 又回登录页」,而不是任何错误。
 import { forwardExternalLogin, isExternalLoginUrl } from "../../external-login-schemes.cjs";
 import { chromeIdentityOverride, cleanChromeUserAgent, identityForPlatform } from "../../view-identity.cjs";
+import { applyBrowserIdentity } from "./identity";
 //: 登录排障:视频号那几轮只有「扫码成功、cookie 种下了、又回登录页」这一句,看不出是哪条请求判死的。
 //: 这里把这两个站点的请求结果记进 browser-trace.log(只记 origin+path,不带查询串)。
 import { watchSession as watchNet } from "./netTrace.cjs";
@@ -1070,7 +1071,9 @@ export class AccountViewManager {
   /** 这个视图对应的平台(发布账号 / 池档案)。决定它对外声明哪一种身份,见 view-identity.cjs。 */
   private readonly platformOf = new Map<string, string>();
   /** 档案自己钉的身份(见 BrowserProfile.identity):有它就不看平台规矩。 */
-  private readonly identityOf = new Map<string, string>();
+  private readonly identityOf = new Map<string, "chrome" | "electron">();
+  /** 由本模块通过 CDP 设过 Chrome UA 覆盖的 WebContents（切回 Electron 时据此 detach）。 */
+  private readonly cdpOwned = new WeakSet<object>();
 
   /**
    * 告诉视图层「这个账号是哪个平台的」。**建视图之前**调用最稳:身份要在第一次请求之前定下来
@@ -1094,7 +1097,8 @@ export class AccountViewManager {
     this.platformOf.set(accountId, next);
     // 已经有视图就顺手改掉它的会话 UA:下一次导航(以及页面里的 fetch)就带新身份。
     const existing = this.views.get(accountId);
-    if (existing && this.alive(existing)) this.applyIdentity(accountId, existing.webContents.session);
+    if (existing && this.alive(existing))
+      this.applyIdentity(accountId, existing.webContents.session, existing.webContents);
   }
 
   /** 按平台给这个会话定身份:干净 Chrome UA 或如实声明 Electron(不洗)。 */
@@ -1105,27 +1109,29 @@ export class AccountViewManager {
     //: 档案钉了就用档案的,没钉才看平台规矩。
     const identity = this.identityOf.get(accountId) ?? identityForPlatform(platform);
     const native = app.userAgentFallback;
-    if (identity !== "chrome") {
-      target.setUserAgent(native);
-      return;
-    }
-    const clean = cleanChromeUserAgent(native);
-    //: 先按会话设一遍(下一跳请求就用它),再走 CDP 把 client hints / userAgentData 一并对齐 ——
-    //: 只洗 UA 会得到「自称 Chrome、信号是 Chromium」的自相矛盾身份(视频号就是被这一条判死的)。
-    target.setUserAgent(clean);
-    if (!contents) return;
-    const override = chromeIdentityOverride(clean, {
-      platform: process.platform,
-      arch: process.arch,
-      systemVersion: typeof process.getSystemVersion === "function" ? process.getSystemVersion() : "",
+    const override =
+      identity === "chrome" && contents
+        ? chromeIdentityOverride(cleanChromeUserAgent(native), {
+            platform: process.platform,
+            arch: process.arch,
+            systemVersion: typeof process.getSystemVersion === "function" ? process.getSystemVersion() : "",
+          })
+        : null;
+    applyBrowserIdentity({
+      session: target,
+      contents,
+      identity,
+      nativeUserAgent: native,
+      chromeOverride: override,
+      cdpOwned: this.cdpOwned,
     });
-    if (!override) return;
-    try {
-      if (!contents.debugger.isAttached()) contents.debugger.attach("1.3");
-      void contents.debugger.sendCommand("Emulation.setUserAgentOverride", override).catch(() => undefined);
-    } catch {
-      /* devtools 正开着 / 旧版 Electron:退回「只洗 UA」,比什么都不做强不了,但也不至于失败 */
-    }
+    this.trace.event("identity", {
+      accountId,
+      platform,
+      identity,
+      userAgent: identity === "chrome" ? cleanChromeUserAgent(native) : native,
+      cdpOwned: Boolean(contents && this.cdpOwned.has(contents)),
+    });
   }
 
   private createTab(accountId: string, adopt?: Electron.BrowserWindowConstructorOptions): PageTab {

@@ -218,8 +218,11 @@ async function runTask(bt: backend.BackendTask): Promise<void> {
     return;
   }
   const taskViews = views;
+  const platformId = resolvePlatform(bt.platform).id;
+  //: 必须在 getDriver 建视图之前定身份（YouTube 等平台需要 Electron 原生 UA）。
+  taskViews.setAccountPlatform?.(bt.account_id, platformId);
   const driver = taskViews.getDriver(bt.account_id);
-  const platformLabel = platformName(resolvePlatform(bt.platform).id);
+  const platformLabel = platformName(platformId);
   const mirror = new LiveMirror(bt.account_id, driver, `${platformLabel} · ${tr("publishStep_preparing")}`);
   const controller = new AbortController();
   taskControllers.set(bt.account_id, controller);
@@ -281,6 +284,8 @@ async function checkAccountStatus(acc: backend.CheckAccount): Promise<void> {
   };
   try {
     plog("recheck start:", acc.account_id, platform);
+    //: 平台必须先于视图建立：空平台会默认走 Chrome 身份，后续改平台时旧 WebContents 可能残留 CDP 覆盖。
+    views.setAccountPlatform?.(acc.account_id, platform);
     await views.configureAccount(acc.account_id, acc.proxy ?? null);
     const driver = views.getDriver(acc.account_id); // ensure() 建视图但不 show —— 后台静默检查
     const adapter = createAdapter(platform, driver, stub);
@@ -669,12 +674,13 @@ export async function openPage(accountId: string, platform: string): Promise<voi
     views.show(views.visibleAccountId);
     return;
   }
+  const def = resolvePlatform(platform);
+  views.setAccountPlatform?.(accountId, def.id);
   await views.configureAccount(accountId, await backend.accountProxy(accountId));
   const driver = views.getDriver(accountId);
   const current = driver.url();
   views.show(accountId);
   if (!current || current === "about:blank") {
-    const def = resolvePlatform(platform);
     await driver.goto(def.dashboardUrl || def.loginUrl);
   }
 }
@@ -689,12 +695,13 @@ export async function inspectAccount(accountId: string, platform: string): Promi
   if (views.visibleAccountId && views.visibleAccountId !== accountId) {
     return views.openDevTools(views.visibleAccountId);
   }
+  const def = resolvePlatform(platform);
+  views.setAccountPlatform?.(accountId, def.id);
   await views.configureAccount(accountId, await backend.accountProxy(accountId));
   const driver = views.getDriver(accountId);
   const current = driver.url();
   views.show(accountId);
   if (!current || current === "about:blank") {
-    const def = resolvePlatform(platform);
     await driver.goto(def.dashboardUrl || def.loginUrl);
   }
   return views.openDevTools(accountId);
