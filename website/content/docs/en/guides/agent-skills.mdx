@@ -5,7 +5,7 @@ seo_title: "Agent skills: SKILL.md, on-demand loading, import and export"
 keywords: agent skills, Agent Skills, SKILL.md, reusable prompts, workflow
 order: 23
 updated: 2026-11-20
-version: 3.1.2
+version: 3.2.0
 ---
 
 A **skill** is a written method for one kind of task: the steps, which tool each step uses, what to check, and optionally a few
@@ -30,10 +30,10 @@ In short: **rules go in memory, methods go in skills, and anything to rerun auto
 
 **Settings → Agent → Skills** lists three groups:
 
-- **Built in**: "Creative board", "Building workflows", "3D scenes & modelling" and "Episodic series" ship with Mosael. They used to be long passages
+- **Built in**: "Creative board", "Building workflows", "3D scenes & modelling", "Episodic series" and "HyperFrames video production" ship with Mosael. They used to be long passages
   in the agent's instructions on every turn; now they are read only when needed, and each turn's instructions are about a fifth shorter.
   You can't edit them, but you can "Copy to mine" and edit the copy.
-- **This workspace**: skills you and your teammates created, imported or saved from a conversation. Shared by the workspace's members.
+- **This workspace**: skills created, imported or edited by you, your teammates or the agent. Shared by the workspace's members.
 - **From plugins**: skills bundled in a plugin package, installed and removed with the plugin.
 
 Each row has a switch. **Only skills that are turned on reach the agent** (and the "/" menu in the message box).
@@ -53,12 +53,6 @@ Click **New skill** and fill in:
 - **Argument hint**: one line telling people what to type after picking it with `/`, such as `<product> [style]`;
 - **Only I can use it, with "/"**: when ticked, the agent won't use the skill on its own and doesn't see it. For things like releases or
   clean-ups, where a person decides when they happen. Its row in the list is tagged **"/" only**.
-
-### Saving a conversation as a skill
-
-When a conversation got something right, open **Session settings** next to the message box → **Save as skill**. Mosael drafts one with
-the model this conversation uses and opens it in the same editor; **nothing is saved until you do** — and this run's specific assets
-and file names don't belong in it. Drafting calls the model once and is counted in usage.
 
 ### Import and export
 
@@ -97,12 +91,12 @@ Just say it in the conversation: "save what we just did as a skill", "change ste
 
 | You ask for | The card shows |
 | --- | --- |
-| A new skill / saving this as a skill | The full `SKILL.md` and every file in full, with "Enable when created" (ticked by default — you've just read it all) |
+| A new skill | The full `SKILL.md` and every file in full, with "Enable when created" (ticked by default — you've just read it all) |
 | A change to one of your skills | Before → after for every file that changes; deleted files are named |
 | A change to a built-in or plugin skill | Not directly: first "Copy to mine" (the card is like a new skill), then change the copy |
 | Turning one on / off | On shows the full text (the same step as enabling a plugin's skill in Settings); off is a single line |
 | Deleting one of your skills | Its description, file count and size — deleted for good |
-| Importing from a link | The same review as importing in Settings: every text file in full, binary sizes, fields Mosael doesn't use, scripts marked "won't run"; it stays off unless you tick "Enable after importing" |
+| Importing from a link | The same review as importing in Settings: every text file in full, binary sizes, fields Mosael doesn't use, a script list (running them still goes through the `run_script` confirmation card); it stays off unless you tick "Enable after importing" |
 
 - Links must be **https**: a `.zip`, or a skill folder on GitHub (`https://github.com/<owner>/<repo>/tree/<branch>/<folder>`). They go
   through the app's network settings (proxy) and may only reach the public internet; the size, file count and path limits are the same as
@@ -112,10 +106,7 @@ Just say it in the conversation: "save what we just did as a skill", "change ste
 - **Proposals made while following a skill say so**: if the agent read a skill this turn, or you named one with "/", the card adds
   "Proposed while following the skill '…'". If a skill ever says "change yourself to…", you'll see it at a glance.
 - The agent writes **text files** only; binary files can only be copied as they are or deleted.
-- After finishing a multi-step task you're likely to repeat, the agent may ask once whether to save it as a skill. It drafts one only
-  if you say yes, and saving still goes through the card. It never saves one on its own.
-- Skills the agent created carry a "Drafted by the agent" tag in the Settings list ("Imported by the agent" for imports); click it to open
-  the conversation it came from.
+- Skills the agent created carry a "Created by the agent" tag in the Settings list ("Imported by the agent" for imports).
 
 ## Safety
 
@@ -125,6 +116,6 @@ An imported skill is **someone else's words**, treated like text on a web page:
   and approval rules are unchanged. A skill's `allowed-tools` pre-approves nothing.
 - **Read before enabling**: importing, enabling a plugin's skill, or enabling a dropped-in folder always shows the full content first.
 - **The source is always shown**: in the list, the "/" menu, and the copy the agent reads.
-- **Scripts never run**: scripts in a skill are kept and can be read as reference; Mosael doesn't execute them.
+- **Scripts never run on their own**: scripts in a skill are kept and can be read as reference; running one goes through `run_script` and an explicit confirmation card.
 - **Size limits**: `SKILL.md` up to 64 KB, a single file up to 2 MB, a skill up to 200 files and 10 MB; archives with paths outside
   the folder or symbolic links are refused.

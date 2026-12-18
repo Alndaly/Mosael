@@ -5,7 +5,7 @@ seo_title: AI Studio: text-to-video, image-to-video and music
 keywords: text-to-video, image-to-video, first and last frame, AI image generation, AI music generation, AI agent
 order: 3
 updated: 2026-11-01
-version: 3.1.2
+version: 3.2.0
 ---
 
 **AI Studio** switches between **Chat** and **Create** in the top toolbar. The conversation toolbar also has **Conversation / Trace** and a toggle for the agent environment panel.
@@ -135,15 +135,6 @@ settings** — the set-once-and-forget things:
   block you can expand, and it auto-collapses when done; the collapsed **Thought** row then shows how
   long the thinking took, formatted like a tool card's duration. "Off" only means we don't *ask* for it:
   models that reason regardless (k3, DeepSeek reasoner) still have their thinking shown.
-- **Video analysis mode**:
-  - **Auto**: an API-key model uses native whole-video input when its Adapter supports it;
-    otherwise Mosael samples frames and includes any existing speech transcript.
-    Subscription/OAuth models use sampled frames through the tool-free Gateway and need no
-    service address.
-  - **Native video**: forces whole-video input. The OAuth Gateway has no video block, so this
-    fails with a clear suggestion to use Frames instead of silently changing model or mode.
-  - **Frames + transcript**: always samples the timeline and sends existing transcript text to
-    the current vision model alongside those frames.
 - **Context**: a meter with "N% left", plus **Compact context now**.
 
 ### What happens when the context fills up

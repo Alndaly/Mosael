@@ -5,7 +5,7 @@ seo_title: Bring your own API keys: Seedance, Kling, Veo, Wan
 keywords: bring your own API key, Seedance API, Kling API, Veo, Gemini API, Wan, DeepSeek, OpenRouter, Ollama
 order: 1
 updated: 2026-11-20
-version: 3.1.2
+version: 3.2.0
 ---
 
 Mosael's AI features (agent chat, text-to-image / video, voiceover, transcription) are bring-your-own-key: most vendors take an **API key**, subscription plans use **authorized sign-in** (below). Credentials are stored by the connected backend and used to authenticate requests to the selected service. A remote backend stores them remotely. The settings API returns masked hints or authorization status.
@@ -121,8 +121,8 @@ the update it can chat too, so just add the Gemini models you want from its mode
   by hand doesn't turn it into a chat model.
 - **Where it works:** the agent (AI Studio), writing and image reading on the infinite canvas, and workflow LLM nodes.
   Direct calls such as subtitle translation, publish copy and prompt optimization don't use Gemini yet (same as
-  subscription connections); they pick one of your other chat connections. Asset analysis in native-video mode still reads
-  the whole video directly.
+  subscription connections); they pick one of your other chat connections. Video asset analysis uses sampled frames
+  plus transcript.
 - **Tool calls:** chat uses Gemini's native protocol, not its OpenAI-compatible layer. Every Gemini 3 tool call carries a
   "thought signature" that the next step must send back unchanged; the compatibility layer can't, and fails on the second
   step with `Function call is missing a thought_signature`.
@@ -247,8 +247,8 @@ Claude Pro/Max, Kimi Code, ChatGPT Plus/Pro, GitHub Copilot, xAI and OpenRouter 
 When AI Studio analyzes an existing image or video with a subscription model, it keeps using the
 **current session model**. The backend verifies the session from the agent's short-lived token and
 sends images or sampled video frames through a tool-free, stateless Gateway. This is not a public
-reverse proxy and it needs no `base_url`. Native whole-video input is not available through this
-Gateway; choose Auto or Frames + transcript instead.
+reverse proxy and it needs no `base_url`. Video assets are analyzed through sampled frames plus
+transcript.
 
 For such a subscription endpoint, add an OpenAI-compatible connection and fill in its Base URL and API key.
 

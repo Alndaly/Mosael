@@ -1,5 +1,17 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v3.2.0": {
+    zh: [
+      "**发布链路接入公众号与多平台文章。** 文档编辑器可保存到公众号草稿（6 套主题、深浅预览、封面与正文图片、作者摘要、可选 API 直连）；工作流与智能体可发布无素材文章；X 帖子改为加权 280 单正文模型，小红书 / B站 / X 长文支持可选封面，抖音文章补齐封面、摘要与话题。",
+      "**智能体内置 HyperFrames，技能可以执行脚本并自行管理。** 新增通用 `run_script`，支持从技能或绝对路径执行脚本；智能体可列出、启用、导入、更新、复制技能；技能详情变为双栏文件浏览器，带 Shiki 语法高亮与自动换行。",
+      "**对话与浏览器体验更稳定。** 视频分析只保留抽帧与转写，每轮消息常驻显示时间；内嵌浏览器静音开关即时响应并归入工具栏图标组；修复 YouTube 登录前的内嵌视图身份切换时序。",
+    ],
+    en: [
+      "**Publishing now covers WeChat Official Accounts and multi-platform articles.** The document editor saves directly to WeChat drafts with six themes, light/dark previews, cover and inline images, author and digest fields, plus an optional API channel; workflows and the agent can publish asset-less articles; X posts use a weighted 280 single-body model, Xiaohongshu, Bilibili and X articles support optional covers, and Douyin articles gain covers, summaries and topics.",
+      "**HyperFrames ships built in, and skills can run scripts and manage themselves.** A general `run_script` runs scripts from a skill or an absolute path; the agent can list, enable, import, update and copy skills; skill details become a two-pane file browser with Shiki syntax highlighting and line wrapping.",
+      "**A steadier chat and embedded browser.** Video analysis uses sampled frames and transcripts only, and every message shows its time; the embedded browser mute button responds immediately and sits with the page tools; YouTube sign-in now sets platform identity before the view is created.",
+    ],
+  },
   "v3.1.2": {
     zh: [
       "**剪辑页加载镜头不再闪错帧。** 新镜头底图解出前保留上一帧，首帧只在元数据到达时 seek 一次，开场不再等待或闪出别的帧。",

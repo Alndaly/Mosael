@@ -4,8 +4,8 @@ description: Choose a finished video and destination, review the post and track 
 seo_title: Publish to Douyin, TikTok, Bilibili, Xiaohongshu, YouTube
 keywords: multi-platform video publishing, publish to TikTok, YouTube upload, Douyin, Bilibili, Xiaohongshu
 order: 12
-updated: 2026-11-01
-version: 3.1.2
+updated: 2026-12-19
+version: 3.2.0
 ---
 
 **Publish** shows publishing records. Platform accounts are managed in **Browser Pool** in the sidebar. An empty Publish page offers **New publish** and **Add account**.
@@ -18,17 +18,26 @@ New publish offers the kinds each platform supports — not every platform takes
 
 | Platform | Video | Image-text | Article (column) |
 | --- | --- | --- | --- |
-| Xiaohongshu | Upload video | Note: up to 18 images, body ≤1000 chars | Long article: title 64, body has no displayed limit |
+| Xiaohongshu | Upload video | Note: up to 18 images, body ≤1000 chars | Long article: title 64, optional custom cover |
 | Douyin | Upload video | Publish image-text: up to 35 images, title 20, body 1000 | Article: title 30, summary 30, body 20000, cover required |
 | WeChat Channels | Upload video | Publish post: up to 18 images, title 22, body 1000 | — |
-| Bilibili | Upload video | — | Column: title 50, body 100000 (can't be edited after publishing) |
+| WeChat Official Accounts | — | — | Draft: save from the document editor with optional cover, author, digest and inline images |
+| Bilibili | Upload video | — | Column: title 50, body 100000, optional custom cover (can't be edited after publishing) |
 | TikTok | Upload video | Photo carousel: up to 35 images, title 90, body 4000 | — |
-| X | Upload video | Up to 4 images, title folded into the body | Article: title 100 |
+| X | Upload video | Up to 4 images, single body (weighted 280 chars) | Article: title 100, optional cover |
 | YouTube | Upload video | Community post: up to 10 images | — |
 
 Image-text takes images: the asset field turns into the asset picker / image grid. An article is one long
-text with no media; Douyin articles require a cover. Bilibili columns are set to "only me" before
-submitting because they can't be edited afterwards.
+text: `asset_ids` belongs to image-text, while an article cover uses the separate `cover_asset_id`
+field and follows the platform declaration — required for Douyin articles, optional for Xiaohongshu
+long articles, Bilibili columns, X articles and WeChat Official Account drafts. Bilibili columns are
+set to "only me" before submitting because they can't be edited afterwards.
+
+For WeChat Official Accounts, use **More → Save to WeChat draft** in the document editor to publish
+the current note's title and Markdown directly, choosing a theme with a live preview; the workflow
+Publish node and the agent's `publish_asset` can also submit articles. This currently saves to the
+draft box only. Accounts can use the browser pool or an optional API channel configured with AppID /
+AppSecret.
 
 ## Create a publish task
 

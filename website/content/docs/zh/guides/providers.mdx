@@ -5,7 +5,7 @@ seo_title: 自带 API Key 接入 Seedance、可灵、Veo、万相等模型
 keywords: 自带 API Key, Seedance API, 可灵 API, Veo, Gemini API, 万相, DeepSeek, OpenRouter, Ollama
 order: 1
 updated: 2026-11-20
-version: 3.1.2
+version: 3.2.0
 ---
 
 Mosael 的 AI 能力(智能体对话、文生图 / 视频、配音、转写等)都由你自带账号驱动：多数服务商填 **API Key**，订阅计划则走**授权登录**(见下)。凭据由当前连接的后端保存，调用服务时用于向对应端点鉴权；连接远程后端时，凭据也保存在远端。设置接口只回显掩码或授权状态。
@@ -102,7 +102,7 @@ Evolink 的 **GPT Image** 有 `gpt-image-2`、`gpt-image-2-beta`、`gpt-image-2.
 - **模型列表读的是 Gemini 自己的目录**(`GET /v1beta/models`),只列能对话的 Gemini 模型：Imagen、Veo、向量、语音合成、
   实时音频、转写这些不会出现在对话下拉里。手动加进来的这类型号也不会被当成对话模型。
 - **在哪能用**：智能体(AI Studio)、无限画布的写作 / 看图、工作流的 LLM 节点。字幕翻译、发布文案、提示词优化这类**直连**调用
-  暂时不走 Gemini(和订阅授权的连接一样),在那里会挑你别的对话连接。素材分析的「原生视频」照旧直接读整段视频。
+  暂时不走 Gemini(和订阅授权的连接一样),在那里会挑你别的对话连接。视频素材分析统一使用抽帧 + 转写。
 - **工具调用**：对话走 Gemini 的原生协议，不走它的 OpenAI 兼容层 —— Gemini 3 每次调用工具都带一个「思考签名」,下一步必须
   原样发回去，兼容层做不到，会在第二步报 `Function call is missing a thought_signature`。
 - **思考档位**:2.5 Flash / Flash-Lite 可以关，另有低 / 中 / 高;2.5 Pro 和整个 Gemini 3 关不掉，「关」那一档显示为「**模型默认**」——
@@ -214,7 +214,7 @@ Claude Pro/Max、Kimi Code、ChatGPT Plus/Pro、GitHub Copilot、xAI、OpenRoute
 
 AI Studio 用订阅模型分析已有图片或视频时，会继续使用**当前会话模型**：后端凭智能体短期令牌确认
 会话身份，再通过无工具、无记忆的 Gateway 发送图片或视频采样帧。它不是公开反向代理，也不要求
-`base_url`；视频原生整段输入暂不走这条 Gateway，请使用「自动」或「抽帧 + 转写」。
+`base_url`；视频素材分析统一使用抽帧 + 转写。
 
 需要这类订阅端点时，用「OpenAI 兼容端点」自己填 Base URL 和 API Key。
 
