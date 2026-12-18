@@ -62,6 +62,8 @@ export type GotoOutcome =
 /** 找文件框的方式:`exact` 只认给的选择器(含 shadow DOM 里的),不退回页面上随便哪个文件框。 */
 export interface FileInputLookup {
   exact?: boolean;
+  /** 同名文件框有多个时取最后一个(公众号正文图片框常被藏在最后一个)。 */
+  last?: boolean;
   /** 在这个 iframe(按选择器)的文档里找,而不是外层页面。只认同源框架,见 locateFrame。 */
   frame?: string;
 }
@@ -1438,10 +1440,10 @@ export class PageDriver {
     }
   }
 
-  async pressKey(key: "Enter" | "Escape" | "Space" | "Tab"): Promise<void> {
+  async pressKey(key: "Enter" | "Escape" | "Space" | "Tab" | "Backspace"): Promise<void> {
     const code = KEY_MAP[key] ?? key;
     this.wc.sendInputEvent({ type: "keyDown", keyCode: code });
-    this.wc.sendInputEvent({ type: "char", keyCode: key === "Space" ? " " : code });
+    if (key !== "Backspace") this.wc.sendInputEvent({ type: "char", keyCode: key === "Space" ? " " : code });
     this.wc.sendInputEvent({ type: "keyUp", keyCode: code });
     await this.wait(60);
   }
@@ -1702,7 +1704,7 @@ export class PageDriver {
       .catch(() => undefined);
   }
 
-  private async findFileInputNode(selector: string, { exact = false, frame = "" }: FileInputLookup = {}): Promise<number> {
+  private async findFileInputNode(selector: string, { exact = false, frame = "", last = false }: FileInputLookup = {}): Promise<number> {
     this.throwIfAborted();
     this.ensureDebugger();
     await this.wc.debugger.sendCommand("DOM.enable");
@@ -1711,12 +1713,13 @@ export class PageDriver {
       root: DomNode;
     };
     const scope = frame ? await this.frameDocumentNode(doc.root, frame) : doc.root.nodeId;
-    const found = (await this.wc.debugger.sendCommand("DOM.querySelector", {
+    const found = (await this.wc.debugger.sendCommand(last ? "DOM.querySelectorAll" : "DOM.querySelector", {
       nodeId: scope,
       selector,
-    })) as { nodeId: number };
-    if (!found.nodeId && frame) throw new Error(`setFiles: file input not found in frame ${frame}: ${selector}`);
-    if (!found.nodeId) {
+    })) as { nodeId?: number; nodeIds?: number[] };
+    const matched = last ? ((found.nodeIds ?? []).filter(Boolean).at(-1) ?? 0) : (found.nodeId ?? 0);
+    if (!matched && frame) throw new Error(`setFiles: file input not found in frame ${frame}: ${selector}`);
+    if (!matched) {
       const flattened = (await this.wc.debugger.sendCommand("DOM.getFlattenedDocument", {
         depth: -1,
         pierce: true,
@@ -1751,7 +1754,7 @@ export class PageDriver {
       }
       throw new Error(`setFiles: file input not found: ${selector}`);
     }
-    return found.nodeId;
+    return matched;
   }
 
   /** `frameSelector` 那个 iframe 的文档在 CDP 树上的 nodeId(树要用 pierce 取)。找不到就说清是哪个框架。 */

@@ -28,6 +28,8 @@ export interface PublishTask {
   contentKind: ContentKind;
   /** 图文 / 文章的全部素材,**按顺序**;视频就是一份。 */
   mediaPaths: string[];
+  /** 正文内图片:占位 asset id → 本机文件路径(公众号正文图片)。 */
+  inlineMedia?: Record<string, string>;
   /** 正文 / 长文(图文与文章用);平台没有正文栏就是空串。 */
   body: string;
   title: string;

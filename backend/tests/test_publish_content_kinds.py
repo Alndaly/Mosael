@@ -118,6 +118,35 @@ def test_wechat_official_articles_are_saved_as_drafts_without_assets() -> None:
     assert handed["media_paths"] == []
 
 
+def test_wechat_inline_image_markers_resolve_to_worker_paths() -> None:
+    from tests.util import worker_client
+
+    client = _client()
+    workspace_id = _workspace(client)
+    account = _account(client, workspace_id, "微信公众号")
+    image = _image(client, workspace_id, "inline-body")
+    body = f"<p>正文前</p><p>MOSAEL_WX_IMAGE_{image['id']}</p><p>正文后</p>"
+    response = client.post(
+        "/api/publish/tasks",
+        json={
+            "workspace_id": workspace_id,
+            "account_id": account["id"],
+            "asset_ids": [],
+            "content_kind": "article",
+            "title": "带正文图",
+            "body": body,
+        },
+    )
+    assert response.status_code == 200, response.text
+    task = response.json()
+    claimed = worker_client().post("/api/publish/worker/claim", json={"worker": "w-inline", "exclude_accounts": []})
+    assert claimed.status_code == 200, claimed.text
+    handed = claimed.json()["task"]
+    assert handed["id"] == task["id"]
+    assert handed["media_paths"] == []
+    assert handed["inline_media"][image["id"]].endswith("inline-body.jpg")
+
+
 def test_article_with_cover_none_can_be_created_without_assets() -> None:
     """小红书长文自己生成封面：没有封面素材也能建任务（此前第一步会因 items 为空炸掉）。"""
     client = _client()
@@ -434,3 +463,15 @@ def test_agent_publish_card_can_publish_wechat_article_without_asset(monkeypatch
     assert captured["assets"] == []
     assert captured["body"] == "正文"
     assert captured["title"] == "标题"
+
+def test_publish_node_separates_article_cover_from_image_text_gallery() -> None:
+    from app.domain.workflows.field_activation import config_field_active
+    from app.domain.workflows.node_types import NODE_TYPES
+
+    fields = NODE_TYPES["publish"]["config"]
+    assert config_field_active(fields["asset_ids"], {"content_kind": "image-text"}, fields) is True
+    assert config_field_active(fields["asset_ids"], {"content_kind": "article"}, fields) is False
+    assert config_field_active(fields["cover_asset_id"], {"content_kind": "article"}, fields) is True
+    assert fields["cover_asset_id"]["editor"] == "asset_picker"
+    assert config_field_active(fields["short_title"], {"content_kind": "video"}, fields) is True
+    assert config_field_active(fields["short_title"], {"content_kind": "article"}, fields) is False

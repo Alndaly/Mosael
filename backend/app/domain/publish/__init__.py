@@ -273,7 +273,7 @@ PUBLISH_PLATFORMS: dict[str, dict[str, Any]] = {
         "short_title": False,
         "kinds": ("article",),
         "content": {
-            "article": {"title_max": 64, "body_max": 40000, "max_items": 1, "cover": "optional"},
+            "article": {"title_max": 64, "body_max": 40000, "max_items": 1, "cover": "optional", "tags": False},
         },
     },
     "bilibili": {

@@ -2,6 +2,7 @@ import { LoadingState } from "@/components/layout/LoadingState";
 import React from "react";
 import { CollectionTabs, PageHeading, STUDIO_PAGE } from "@/components/layout/StudioPage";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { publishKeys } from "@/api/queryKeys";
 import { Check, CheckCircle2, CircleAlert, ExternalLink, ListChecks, Loader2, Plus, Rocket, Sparkles, Trash2, Users, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -130,13 +131,13 @@ export function PublishView({ workspace }: { workspace: Workspace }) {
   const [deleting, setDeleting] = React.useState<PublishTask | null>(null);
 
   const tasks = useQuery({
-    queryKey: ["publish-tasks", workspace.id],
+    queryKey: publishKeys.tasks(workspace.id),
     queryFn: () => listPublishTasks(workspace.id),
     refetchInterval: (query) =>
       (query.state.data ?? []).some((task) => ACTIVE.has(task.status)) ? 2000 : false,
     refetchOnWindowFocus: true,
   });
-  const refresh = () => void qc.invalidateQueries({ queryKey: ["publish-tasks", workspace.id] });
+  const refresh = () => void qc.invalidateQueries({ queryKey: publishKeys.tasks(workspace.id) });
 
   // 有活儿排着的时候才问「执行器在不在」—— 它是**另一个进程**(Electron 主进程里的发布
   // 执行器),后端只负责排队。执行器没起来,任务就停在 queued 上不动,而界面此前对此一个字
@@ -723,11 +724,11 @@ function CreatePublishDialog({
   const videos = useAssetSearch({ workspace_id: workspace.id, kind: ["video"] }, { enabled: open });
   const [assetName, setAssetName] = React.useState("");
   const accounts = useQuery({
-    queryKey: ["publish-accounts", workspace.id],
+    queryKey: publishKeys.accounts(workspace.id),
     queryFn: () => listPublishAccounts(workspace.id),
     enabled: open,
   });
-  const platforms = useQuery({ queryKey: ["publish-platforms"], queryFn: listPublishPlatforms, enabled: open, staleTime: Infinity });
+  const platforms = useQuery({ queryKey: publishKeys.platforms(), queryFn: listPublishPlatforms, enabled: open, staleTime: Infinity });
   // 停用的账号发不出去(后端报 publishErr_accountDisabled):不列进可选项,只说一句它们去哪儿启用。
   const allAccounts = accounts.data ?? [];
   const usableAccounts = allAccounts.filter((account) => account.enabled);

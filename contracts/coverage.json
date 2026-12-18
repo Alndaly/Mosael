@@ -5,526 +5,901 @@
   "contracts": {
     "audio-mix": {
       "file": "audio-mix-cases.json",
-      "units": { "cases": 12 },
+      "units": {
+        "cases": 12
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/editor/playback/audioMix.ts"],
-          "tests": ["frontend/src/features/editor/playback/audioMix.test.ts"]
+          "implementations": [
+            "frontend/src/features/editor/playback/audioMix.ts"
+          ],
+          "tests": [
+            "frontend/src/features/editor/playback/audioMix.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/media/render_executor.py"],
-          "tests": ["backend/tests/test_audio_mix_parity.py"]
+          "implementations": [
+            "backend/app/media/render_executor.py"
+          ],
+          "tests": [
+            "backend/tests/test_audio_mix_parity.py"
+          ]
         }
       ]
     },
     "canvas-edit-ops": {
       "file": "canvas-edit-ops.json",
-      "units": { "ops": 17, "rejected": 9, "limits": 3 },
+      "units": {
+        "ops": 17,
+        "rejected": 9,
+        "limits": 3
+      },
       "sides": [
         {
           "runtime": "electron",
-          "implementations": ["electron/ipc-contract.cjs", "electron/browser/comfy/comfyWorkbench.ts"],
-          "tests": ["electron/canvasEditOps.contract.test.ts"]
+          "implementations": [
+            "electron/ipc-contract.cjs",
+            "electron/browser/comfy/comfyWorkbench.ts"
+          ],
+          "tests": [
+            "electron/canvasEditOps.contract.test.ts"
+          ]
         },
         {
           "runtime": "plugin",
-          "implementations": ["plugins/bundled/comfyui/tools/canvas_edit.py"],
-          "tests": ["backend/tests/test_canvas_edit_contract.py"]
+          "implementations": [
+            "plugins/bundled/comfyui/tools/canvas_edit.py"
+          ],
+          "tests": [
+            "backend/tests/test_canvas_edit_contract.py"
+          ]
         }
       ]
     },
     "clip-appearance": {
       "file": "clip-appearance-cases.json",
-      "units": { "cases": 3 },
+      "units": {
+        "cases": 3
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/editor/clipAppearance.ts"],
-          "tests": ["frontend/src/features/editor/clipAppearance.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/editor/clipAppearance.ts"
+          ],
+          "tests": [
+            "frontend/src/features/editor/clipAppearance.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/media/render_plan.py"],
-          "tests": ["backend/tests/test_clip_appearance_parity.py"]
+          "implementations": [
+            "backend/app/media/render_plan.py"
+          ],
+          "tests": [
+            "backend/tests/test_clip_appearance_parity.py"
+          ]
         }
       ]
     },
     "clip-free-element-geometry": {
       "file": "clip-free-element-geometry.json",
-      "units": { "cases": 5 },
+      "units": {
+        "cases": 5
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/editor/clipAppearance.ts", "frontend/src/features/editor/playback/scenePaint.ts"],
-          "tests": ["frontend/src/features/editor/playback/freeElementGeometry.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/editor/clipAppearance.ts",
+            "frontend/src/features/editor/playback/scenePaint.ts"
+          ],
+          "tests": [
+            "frontend/src/features/editor/playback/freeElementGeometry.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/media/render_executor.py"],
-          "tests": ["backend/tests/test_free_element_geometry_parity.py"]
+          "implementations": [
+            "backend/app/media/render_executor.py"
+          ],
+          "tests": [
+            "backend/tests/test_free_element_geometry_parity.py"
+          ]
         }
       ]
     },
     "clip-shadow": {
       "file": "clip-shadow-cases.json",
-      "units": { "cases": 5 },
+      "units": {
+        "cases": 5
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/editor/playback/scenePaint.ts"],
-          "tests": ["frontend/src/features/editor/playback/clipShadow.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/editor/playback/scenePaint.ts"
+          ],
+          "tests": [
+            "frontend/src/features/editor/playback/clipShadow.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/media/render_plan.py", "backend/app/media/render_executor.py"],
-          "tests": ["backend/tests/test_clip_shadow_parity.py"]
+          "implementations": [
+            "backend/app/media/render_plan.py",
+            "backend/app/media/render_executor.py"
+          ],
+          "tests": [
+            "backend/tests/test_clip_shadow_parity.py"
+          ]
         }
       ]
     },
     "context-meter": {
       "file": "context-meter-cases.json",
-      "units": { "cases": 8, "fallback_cases": 5, "max_output_cases": 6 },
+      "units": {
+        "cases": 8,
+        "fallback_cases": 5,
+        "max_output_cases": 6
+      },
       "sides": [
         {
           "runtime": "sidecar",
-          "implementations": ["agent-sidecar/src/compaction.ts"],
-          "tests": ["agent-sidecar/test/context-meter.parity.test.mjs"]
+          "implementations": [
+            "agent-sidecar/src/compaction.ts"
+          ],
+          "tests": [
+            "agent-sidecar/test/context-meter.parity.test.mjs"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/domain/context_meter.py"],
-          "tests": ["backend/tests/test_context_meter_parity.py"]
+          "implementations": [
+            "backend/app/domain/context_meter.py"
+          ],
+          "tests": [
+            "backend/tests/test_context_meter_parity.py"
+          ]
         }
       ]
     },
     "filler-word-cases": {
       "file": "filler-word-cases.json",
-      "units": { "cases": 13 },
+      "units": {
+        "cases": 13
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/domain/timeline/transcriptProjection.ts"],
-          "tests": ["frontend/src/domain/timeline/fillerWords.parity.test.ts"]
+          "implementations": [
+            "frontend/src/domain/timeline/transcriptProjection.ts"
+          ],
+          "tests": [
+            "frontend/src/domain/timeline/fillerWords.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/domain/transcripts/fillers.py"],
-          "tests": ["backend/tests/test_filler_word_parity.py"]
+          "implementations": [
+            "backend/app/domain/transcripts/fillers.py"
+          ],
+          "tests": [
+            "backend/tests/test_filler_word_parity.py"
+          ]
         }
       ]
     },
     "host-bridge": {
       "file": "host-bridge.json",
-      "units": { "channels": 4 },
+      "units": {
+        "channels": 4
+      },
       "sides": [
         {
           "runtime": "electron",
-          "implementations": ["electron/main.cjs"],
-          "tests": ["electron/computerHostBridge.test.ts"]
+          "implementations": [
+            "electron/main.cjs"
+          ],
+          "tests": [
+            "electron/computerHostBridge.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/domain/agent/computer_use.py"],
-          "tests": ["backend/tests/test_computer_use.py"]
+          "implementations": [
+            "backend/app/domain/agent/computer_use.py"
+          ],
+          "tests": [
+            "backend/tests/test_computer_use.py"
+          ]
         }
       ]
     },
     "look-intensity-cases": {
       "file": "look-intensity-cases.json",
-      "units": { "cases": 5 },
+      "units": {
+        "cases": 5
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/editor/looks.ts"],
-          "tests": ["frontend/src/features/editor/looks.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/editor/looks.ts"
+          ],
+          "tests": [
+            "frontend/src/features/editor/looks.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/media/looks.py"],
-          "tests": ["backend/tests/test_filter_looks.py"]
+          "implementations": [
+            "backend/app/media/looks.py"
+          ],
+          "tests": [
+            "backend/tests/test_filter_looks.py"
+          ]
         }
       ]
     },
     "marker-shortcut": {
       "file": "marker-shortcut-cases.json",
-      "units": { "canonical": 11, "rejected": 11 },
+      "units": {
+        "canonical": 11,
+        "rejected": 11
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/lib/shortcuts.ts"],
-          "tests": ["frontend/src/lib/markerShortcut.parity.test.ts"]
+          "implementations": [
+            "frontend/src/lib/shortcuts.ts"
+          ],
+          "tests": [
+            "frontend/src/lib/markerShortcut.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/domain/markers.py"],
-          "tests": ["backend/tests/test_marker_shortcut_parity.py"]
+          "implementations": [
+            "backend/app/domain/markers.py"
+          ],
+          "tests": [
+            "backend/tests/test_marker_shortcut_parity.py"
+          ]
         }
       ]
     },
     "mask-cases": {
       "file": "mask-cases.json",
-      "units": { "cases": 26 },
+      "units": {
+        "cases": 26
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/lib/maskPixels.ts"],
-          "tests": ["frontend/src/lib/maskPixels.parity.test.ts"]
+          "implementations": [
+            "frontend/src/lib/maskPixels.ts"
+          ],
+          "tests": [
+            "frontend/src/lib/maskPixels.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/media/masks.py"],
-          "tests": ["backend/tests/test_mask_parity.py"]
+          "implementations": [
+            "backend/app/media/masks.py"
+          ],
+          "tests": [
+            "backend/tests/test_mask_parity.py"
+          ]
         }
       ]
     },
     "node-shapes": {
       "file": "node-shapes.json",
-      "units": { "shapes": 4 },
+      "units": {
+        "shapes": 4
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/plugins/workbench/nodeRefs.ts"],
-          "tests": ["frontend/src/features/plugins/workbench/nodeRefs.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/plugins/workbench/nodeRefs.ts"
+          ],
+          "tests": [
+            "frontend/src/features/plugins/workbench/nodeRefs.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/domain/server_workflows.py", "backend/app/domain/workbench/agent.py"],
-          "tests": ["backend/tests/test_node_shapes_parity.py"]
+          "implementations": [
+            "backend/app/domain/server_workflows.py",
+            "backend/app/domain/workbench/agent.py"
+          ],
+          "tests": [
+            "backend/tests/test_node_shapes_parity.py"
+          ]
         },
         {
           "runtime": "electron",
-          "implementations": ["electron/ipc-contract.cjs"],
-          "tests": ["electron/ipc-contract.test.ts"]
+          "implementations": [
+            "electron/ipc-contract.cjs"
+          ],
+          "tests": [
+            "electron/ipc-contract.test.ts"
+          ]
         },
         {
           "runtime": "plugin",
-          "implementations": ["plugins/bundled/comfyui/tools/canvas_edit.py"],
-          "tests": ["backend/tests/test_node_shapes_parity.py"],
+          "implementations": [
+            "plugins/bundled/comfyui/tools/canvas_edit.py"
+          ],
+          "tests": [
+            "backend/tests/test_node_shapes_parity.py"
+          ],
           "note": "插件在沙盒子进程里读不到 contracts/,由后端 parity 测试正则读它的字面量"
         }
       ]
     },
     "platform-contracts": {
       "file": "platform-contracts.json",
-      "units": { "platforms": 7 },
+      "units": {
+        "platforms": 8
+      },
       "sides": [
         {
           "runtime": "electron",
-          "implementations": ["electron/browser/publish/platforms.ts"],
-          "tests": ["electron/browser/publish/platforms.test.ts"]
+          "implementations": [
+            "electron/browser/publish/platforms.ts"
+          ],
+          "tests": [
+            "electron/browser/publish/platforms.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/domain/publish/__init__.py"],
-          "tests": ["backend/tests/test_platform_contracts.py"]
+          "implementations": [
+            "backend/app/domain/publish/__init__.py"
+          ],
+          "tests": [
+            "backend/tests/test_platform_contracts.py"
+          ]
         }
       ]
     },
     "push-seal-cases": {
       "file": "push-seal-cases.json",
-      "units": { "cases": 2 },
+      "units": {
+        "cases": 2
+      },
       "sides": [
         {
           "runtime": "backend",
-          "implementations": ["backend/app/domain/remote_access/seal.py"],
-          "tests": ["backend/tests/test_remote_notices.py"]
+          "implementations": [
+            "backend/app/domain/remote_access/seal.py"
+          ],
+          "tests": [
+            "backend/tests/test_remote_notices.py"
+          ]
         },
         {
           "runtime": "ios",
-          "implementations": ["ios/Packages/MosaelKit/Sources/MosaelPush/PushSeal.swift"],
-          "tests": ["ios/Packages/MosaelKit/Tests/MosaelPushTests/PushSealTests.swift"]
+          "implementations": [
+            "ios/Packages/MosaelKit/Sources/MosaelPush/PushSeal.swift"
+          ],
+          "tests": [
+            "ios/Packages/MosaelKit/Tests/MosaelPushTests/PushSealTests.swift"
+          ]
         }
       ]
     },
     "scene": {
       "file": "scene-cases.json",
-      "units": { "cases": 14 },
+      "units": {
+        "cases": 14
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/editor/playback/sceneModel.ts", "frontend/src/features/editor/playback/scenePaint.ts"],
-          "tests": ["frontend/src/features/editor/playback/sceneModel.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/editor/playback/sceneModel.ts",
+            "frontend/src/features/editor/playback/scenePaint.ts"
+          ],
+          "tests": [
+            "frontend/src/features/editor/playback/sceneModel.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/media/scene.py"],
-          "tests": ["backend/tests/test_scene_parity.py"]
+          "implementations": [
+            "backend/app/media/scene.py"
+          ],
+          "tests": [
+            "backend/tests/test_scene_parity.py"
+          ]
         }
       ]
     },
     "scene-3d": {
       "file": "scene-3d-cases.json",
-      "units": { "geometry": 8, "aids": 3, "sampling": 2, "lighting": 3 },
+      "units": {
+        "geometry": 8,
+        "aids": 3,
+        "sampling": 2,
+        "lighting": 3
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/scenes/sceneGraph.ts", "frontend/src/features/scenes/sceneMeshes.ts", "frontend/src/features/scenes/lighting.ts"],
-          "tests": ["frontend/src/features/scenes/scene3d.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/scenes/sceneGraph.ts",
+            "frontend/src/features/scenes/sceneMeshes.ts",
+            "frontend/src/features/scenes/lighting.ts"
+          ],
+          "tests": [
+            "frontend/src/features/scenes/scene3d.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/domain/scenes/types.py", "backend/app/domain/scenes/render/sampling.py", "backend/app/domain/scenes/render/meshes.py", "backend/app/domain/scenes/render/gltf.py", "backend/app/domain/scenes/render/raster.py"],
-          "tests": ["backend/tests/test_scene_3d_parity.py"]
+          "implementations": [
+            "backend/app/domain/scenes/types.py",
+            "backend/app/domain/scenes/render/sampling.py",
+            "backend/app/domain/scenes/render/meshes.py",
+            "backend/app/domain/scenes/render/gltf.py",
+            "backend/app/domain/scenes/render/raster.py"
+          ],
+          "tests": [
+            "backend/tests/test_scene_3d_parity.py"
+          ]
         }
       ]
     },
     "shared-constants": {
       "file": "shared-constants.json",
-      "units": { "constants": 9, "protocol": 10, "budgets": 4 },
+      "units": {
+        "constants": 9,
+        "protocol": 10,
+        "budgets": 4
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/app/App.tsx", "frontend/src/lib/windowChrome.ts", "frontend/src/features/notes/appendMerge.ts", "frontend/src/features/boards/BoardNodeLabel.tsx", "frontend/src/features/boards/boardNodes.tsx", "frontend/src/features/plugins/workbench/ComfyWorkbench.tsx"],
-          "tests": ["frontend/src/app/sharedConstants.parity.test.ts"]
+          "implementations": [
+            "frontend/src/app/App.tsx",
+            "frontend/src/lib/windowChrome.ts",
+            "frontend/src/features/notes/appendMerge.ts",
+            "frontend/src/features/boards/BoardNodeLabel.tsx",
+            "frontend/src/features/boards/boardNodes.tsx",
+            "frontend/src/features/plugins/workbench/ComfyWorkbench.tsx"
+          ],
+          "tests": [
+            "frontend/src/app/sharedConstants.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/core/db.py", "backend/app/domain/notes/__init__.py", "backend/app/domain/providers/auth.py", "backend/app/domain/boards/shape.py", "backend/app/media/ytdlp.py", "backend/app/domain/blender/bridge.py"],
-          "tests": ["backend/tests/test_shared_constants_parity.py"]
+          "implementations": [
+            "backend/app/core/db.py",
+            "backend/app/domain/notes/__init__.py",
+            "backend/app/domain/providers/auth.py",
+            "backend/app/domain/boards/shape.py",
+            "backend/app/media/ytdlp.py",
+            "backend/app/domain/blender/bridge.py"
+          ],
+          "tests": [
+            "backend/tests/test_shared_constants_parity.py"
+          ]
         },
         {
           "runtime": "electron",
-          "implementations": ["electron/browser/views/accountViews.ts", "electron/browser/types.ts", "electron/window-chrome.cjs", "electron/browser/views/downloadRules.ts"],
-          "tests": ["backend/tests/test_shared_constants_parity.py"],
+          "implementations": [
+            "electron/browser/views/accountViews.ts",
+            "electron/browser/types.ts",
+            "electron/window-chrome.cjs",
+            "electron/browser/views/downloadRules.ts"
+          ],
+          "tests": [
+            "backend/tests/test_shared_constants_parity.py"
+          ],
           "note": "后端 parity 测试用正则读 Electron 里的字面量"
         },
         {
           "runtime": "sidecar",
-          "implementations": ["agent-sidecar/src/credentials.ts", "agent-sidecar/src/tools.ts"],
-          "tests": ["backend/tests/test_shared_constants_parity.py"],
+          "implementations": [
+            "agent-sidecar/src/credentials.ts",
+            "agent-sidecar/src/tools.ts"
+          ],
+          "tests": [
+            "backend/tests/test_shared_constants_parity.py"
+          ],
           "note": "同上"
         },
         {
           "runtime": "plugin",
-          "implementations": ["plugins/bundled/comfyui/tools/app_form.py", "plugins/bundled/comfyui/tools/shared_tables.py"],
-          "tests": ["backend/tests/test_shared_constants_parity.py"],
+          "implementations": [
+            "plugins/bundled/comfyui/tools/app_form.py",
+            "plugins/bundled/comfyui/tools/shared_tables.py"
+          ],
+          "tests": [
+            "backend/tests/test_shared_constants_parity.py"
+          ],
           "note": "插件在沙盒子进程里读不到 contracts/,由后端 parity 测试正则读它的字面量"
         }
       ]
     },
     "sidecar-protocol": {
       "file": "sidecar-protocol.json",
-      "units": { "requests": 10, "events": 22, "error_codes": 4 },
+      "units": {
+        "requests": 10,
+        "events": 22,
+        "error_codes": 4
+      },
       "sides": [
         {
           "runtime": "sidecar",
-          "implementations": ["agent-sidecar/src/protocol.ts"],
-          "tests": ["agent-sidecar/test/protocol-contract.test.mjs"]
+          "implementations": [
+            "agent-sidecar/src/protocol.ts"
+          ],
+          "tests": [
+            "agent-sidecar/test/protocol-contract.test.mjs"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/ai/sidecar/pi_client.py"],
-          "tests": ["backend/tests/test_sidecar_events_have_consumers.py", "backend/tests/test_sidecar_requests_have_readers.py"]
+          "implementations": [
+            "backend/app/ai/sidecar/pi_client.py"
+          ],
+          "tests": [
+            "backend/tests/test_sidecar_events_have_consumers.py",
+            "backend/tests/test_sidecar_requests_have_readers.py"
+          ]
         }
       ]
     },
     "studio-views": {
       "file": "studio-views.json",
-      "units": { "views": 16 },
+      "units": {
+        "views": 16
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/components/layout/navLabels.ts"],
-          "tests": ["frontend/src/app/sharedConstants.parity.test.ts"]
+          "implementations": [
+            "frontend/src/components/layout/navLabels.ts"
+          ],
+          "tests": [
+            "frontend/src/app/sharedConstants.parity.test.ts"
+          ]
         },
         {
           "runtime": "electron",
-          "implementations": ["electron/system/deepLink.ts"],
-          "tests": ["electron/system/deepLink.test.ts"]
+          "implementations": [
+            "electron/system/deepLink.ts"
+          ],
+          "tests": [
+            "electron/system/deepLink.test.ts"
+          ]
         }
       ]
     },
     "subtitle": {
       "file": "subtitle-cases.json",
-      "units": { "cases": 11 },
+      "units": {
+        "cases": 11
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/editor/subtitleStyle.ts"],
-          "tests": ["frontend/src/features/editor/subtitleStyle.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/editor/subtitleStyle.ts"
+          ],
+          "tests": [
+            "frontend/src/features/editor/subtitleStyle.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/media/render_plan.py"],
-          "tests": ["backend/tests/test_subtitle_parity.py"]
+          "implementations": [
+            "backend/app/media/render_plan.py"
+          ],
+          "tests": [
+            "backend/tests/test_subtitle_parity.py"
+          ]
         }
       ]
     },
     "text-animation-cases": {
       "file": "text-animation-cases.json",
-      "units": { "bake": 6, "reveal": 5 },
+      "units": {
+        "bake": 6,
+        "reveal": 5
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/editor/textAnimation.ts"],
-          "tests": ["frontend/src/features/editor/textAnimation.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/editor/textAnimation.ts"
+          ],
+          "tests": [
+            "frontend/src/features/editor/textAnimation.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/media/text_looks.py"],
-          "tests": ["backend/tests/test_text_looks.py"]
+          "implementations": [
+            "backend/app/media/text_looks.py"
+          ],
+          "tests": [
+            "backend/tests/test_text_looks.py"
+          ]
         }
       ]
     },
     "text-layers": {
       "file": "text-layer-cases.json",
-      "units": { "cases": 13 },
+      "units": {
+        "cases": 13
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/editor/playback/textLayers.ts"],
-          "tests": ["frontend/src/features/editor/playback/textLayers.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/editor/playback/textLayers.ts"
+          ],
+          "tests": [
+            "frontend/src/features/editor/playback/textLayers.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/media/scene.py"],
-          "tests": ["backend/tests/test_text_layer_parity.py"]
+          "implementations": [
+            "backend/app/media/scene.py"
+          ],
+          "tests": [
+            "backend/tests/test_text_layer_parity.py"
+          ]
         }
       ]
     },
     "text-stroke": {
       "file": "text-stroke-cases.json",
-      "units": { "cases": 8 },
+      "units": {
+        "cases": 8
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/editor/textStyle.ts"],
-          "tests": ["frontend/src/features/editor/textStroke.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/editor/textStyle.ts"
+          ],
+          "tests": [
+            "frontend/src/features/editor/textStroke.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/media/render_plan.py", "backend/app/media/render_executor.py"],
-          "tests": ["backend/tests/test_text_stroke_parity.py"]
+          "implementations": [
+            "backend/app/media/render_plan.py",
+            "backend/app/media/render_executor.py"
+          ],
+          "tests": [
+            "backend/tests/test_text_stroke_parity.py"
+          ]
         }
       ]
     },
     "text-style": {
       "file": "text-style-cases.json",
-      "units": { "cases": 9 },
+      "units": {
+        "cases": 9
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/editor/textStyle.ts"],
-          "tests": ["frontend/src/features/editor/textStyle.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/editor/textStyle.ts"
+          ],
+          "tests": [
+            "frontend/src/features/editor/textStyle.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/media/render_plan.py"],
-          "tests": ["backend/tests/test_text_looks.py"]
+          "implementations": [
+            "backend/app/media/render_plan.py"
+          ],
+          "tests": [
+            "backend/tests/test_text_looks.py"
+          ]
         }
       ]
     },
     "token-estimate-cases": {
       "file": "token-estimate-cases.json",
-      "units": { "cases": 11 },
+      "units": {
+        "cases": 11
+      },
       "sides": [
         {
           "runtime": "backend",
-          "implementations": ["backend/app/core/token_estimate.py"],
-          "tests": ["backend/tests/test_token_estimate_parity.py"]
+          "implementations": [
+            "backend/app/core/token_estimate.py"
+          ],
+          "tests": [
+            "backend/tests/test_token_estimate_parity.py"
+          ]
         },
         {
           "runtime": "cloud",
-          "implementations": ["cloud/src/cloud/gateway/token_estimate.py"],
-          "tests": ["cloud/tests/test_token_estimate_parity.py"]
+          "implementations": [
+            "cloud/src/cloud/gateway/token_estimate.py"
+          ],
+          "tests": [
+            "cloud/tests/test_token_estimate_parity.py"
+          ]
         }
       ]
     },
     "transcript-sentences": {
       "file": "transcript-sentence-cases.json",
-      "units": { "cases": 12 },
+      "units": {
+        "cases": 12
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/domain/timeline/transcriptProjection.ts"],
-          "tests": ["frontend/src/domain/timeline/transcriptProjection.parity.test.ts"]
+          "implementations": [
+            "frontend/src/domain/timeline/transcriptProjection.ts"
+          ],
+          "tests": [
+            "frontend/src/domain/timeline/transcriptProjection.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/domain/voices/sentences.py"],
-          "tests": ["backend/tests/test_transcript_sentence_parity.py"]
+          "implementations": [
+            "backend/app/domain/voices/sentences.py"
+          ],
+          "tests": [
+            "backend/tests/test_transcript_sentence_parity.py"
+          ]
         }
       ]
     },
     "transform": {
       "file": "transform-cases.json",
-      "units": { "defaults": 5, "bounds": 5, "normalize": 6, "sample": 7 },
+      "units": {
+        "defaults": 5,
+        "bounds": 5,
+        "normalize": 6,
+        "sample": 7
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/editor/TransformOverlay.tsx"],
-          "tests": ["frontend/src/features/editor/transform.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/editor/TransformOverlay.tsx"
+          ],
+          "tests": [
+            "frontend/src/features/editor/transform.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/media/render_plan.py", "backend/app/media/render_executor.py"],
-          "tests": ["backend/tests/test_transform_parity.py"]
+          "implementations": [
+            "backend/app/media/render_plan.py",
+            "backend/app/media/render_executor.py"
+          ],
+          "tests": [
+            "backend/tests/test_transform_parity.py"
+          ]
         }
       ]
     },
     "workflow-field-activation": {
       "file": "workflow-field-activation.json",
-      "units": { "cases": 8 },
+      "units": {
+        "cases": 8
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/nodeForms/fieldActivation.ts"],
-          "tests": ["frontend/src/features/nodeForms/fieldActivation.test.ts"]
+          "implementations": [
+            "frontend/src/features/nodeForms/fieldActivation.ts"
+          ],
+          "tests": [
+            "frontend/src/features/nodeForms/fieldActivation.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/domain/workflows/field_activation.py"],
-          "tests": ["backend/tests/test_workflow_field_activation_parity.py"]
+          "implementations": [
+            "backend/app/domain/workflows/field_activation.py"
+          ],
+          "tests": [
+            "backend/tests/test_workflow_field_activation_parity.py"
+          ]
         }
       ]
     },
     "workflow-never-run-cases": {
       "file": "workflow-never-run-cases.json",
-      "units": { "cases": 13 },
+      "units": {
+        "cases": 13
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/workflows/analyze.ts"],
-          "tests": ["frontend/src/features/workflows/neverRuns.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/workflows/analyze.ts"
+          ],
+          "tests": [
+            "frontend/src/features/workflows/neverRuns.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/domain/workflows/graph_rules.py"],
-          "tests": ["backend/tests/test_workflow_never_run_parity.py"]
+          "implementations": [
+            "backend/app/domain/workflows/graph_rules.py"
+          ],
+          "tests": [
+            "backend/tests/test_workflow_never_run_parity.py"
+          ]
         }
       ]
     },
     "workflow-output-reference-cases": {
       "file": "workflow-output-reference-cases.json",
-      "units": { "cases": 11 },
+      "units": {
+        "cases": 11
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/workflows/analyze.ts"],
-          "tests": ["frontend/src/features/workflows/outputReferences.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/workflows/analyze.ts"
+          ],
+          "tests": [
+            "frontend/src/features/workflows/outputReferences.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/domain/workflows/graph_rules.py"],
-          "tests": ["backend/tests/test_workflow_output_reference_parity.py"]
+          "implementations": [
+            "backend/app/domain/workflows/graph_rules.py"
+          ],
+          "tests": [
+            "backend/tests/test_workflow_output_reference_parity.py"
+          ]
         }
       ]
     },
     "workflow-start-option-cases": {
       "file": "workflow-start-option-cases.json",
-      "units": { "cases": 6 },
+      "units": {
+        "cases": 6
+      },
       "sides": [
         {
           "runtime": "frontend",
-          "implementations": ["frontend/src/features/workflows/analyze.ts"],
-          "tests": ["frontend/src/features/workflows/startOptions.parity.test.ts"]
+          "implementations": [
+            "frontend/src/features/workflows/analyze.ts"
+          ],
+          "tests": [
+            "frontend/src/features/workflows/startOptions.parity.test.ts"
+          ]
         },
         {
           "runtime": "backend",
-          "implementations": ["backend/app/domain/workflows/graph_rules.py"],
-          "tests": ["backend/tests/test_workflow_start_option_parity.py"]
+          "implementations": [
+            "backend/app/domain/workflows/graph_rules.py"
+          ],
+          "tests": [
+            "backend/tests/test_workflow_start_option_parity.py"
+          ]
         }
       ]
     }

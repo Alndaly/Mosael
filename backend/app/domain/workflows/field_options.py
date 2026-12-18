@@ -20,7 +20,9 @@ from sqlalchemy.orm import Session
 
 from app.core.i18n import MESSAGES, LocalizedError, t
 from app.db.models import BrowserProfile, Entity, Project, PublishAccount, Scene3D, Sequence, Track, Voice, Workflow
+from app.domain import sharing
 from app.domain.capabilities import PROVIDERS_SOURCE
+from app.domain.publish import implemented_kinds
 from app.domain.entities.catalog import ROLES, ROLES_BY_KIND
 from app.domain.feishu import bindings, bots, gateway, routing
 from app.domain.generation import resolution as generation_resolution
@@ -202,6 +204,27 @@ def _publish_accounts(db: Session, ctx: OptionContext) -> list[Option]:
         .order_by(PublishAccount.created_at)
     )
     return [{"value": row.id, "label": row.name} for row in rows]
+
+
+def _publish_kinds(db: Session, ctx: OptionContext) -> list[Option]:
+    """所选发布账号真正实现的 shapes(账号平台的 implemented_kinds)。"""
+
+    account_id = ctx.parent.strip()
+    if not account_id:
+        return []
+    row = db.scalar(
+        select(PublishAccount).where(
+            PublishAccount.id == account_id,
+            PublishAccount.workspace_id == ctx.workspace_id,
+            sharing.usable_filter("publish_account", ctx.user_id, ctx.workspace_id),
+        )
+    )
+    if row is None:
+        return []
+    return [
+        {"value": kind, "label": t(f"wfOpt_content_kind_{kind}", ctx.locale)}
+        for kind in implemented_kinds(row.platform)
+    ]
 
 
 def _browser_profiles(db: Session, ctx: OptionContext) -> list[Option]:
@@ -557,6 +580,7 @@ SOURCES: dict[str, Source] = {
     "plugin_tools": _plugin_tools,
     "plugin_instances": _plugin_instances,
     "publish_accounts": _publish_accounts,
+    "publish_kinds": _publish_kinds,
     "browser_profiles": _browser_profiles,
     "callable_workflows": _callable_workflows,
     #: 飞书:「机器人」是按工作区列的;「收件人」那一格按 depends_on 的 channel 在"人 / 群"之间换源。

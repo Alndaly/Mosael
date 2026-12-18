@@ -13,6 +13,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/api/client", () => ({
   listPublishAccounts: vi.fn(),
   createPublishTask: vi.fn(),
+  listAssetPage: vi.fn(async () => ({ items: [], next_cursor: null })),
 }));
 
 import { createPublishTask, listPublishAccounts } from "@/api/client";

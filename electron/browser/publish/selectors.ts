@@ -238,6 +238,11 @@ export const SELECTORS = {
     saveDoneUrls: [/[?&]appmsgid=\d+/],
     saveDoneTexts: ["保存成功", "草稿保存成功", "保存草稿成功", "已保存到草稿箱"], // i18n-ok
     saveFailTexts: ["保存失败", "标题不能为空", "正文不能为空", "内容不能为空"], // i18n-ok
+    coverButtonCss: ".select-cover__btn.js_cover_btn_area, .js_cover_btn_area",
+    coverMenuButtonCss: ".pop-opr__button.js_imagedialog",
+    coverNextTexts: ["下一步"], // i18n-ok
+    coverConfirmTexts: ["确定", "完成", "确认"], // i18n-ok
+    inlineImageInput: 'input[type="file"][accept*="image"]',
     loginQr:
       '.login__type__container__scan__qrcode, img.login__type__container__scan__qrcode, .login__type__container__scan',
     accountMarker:

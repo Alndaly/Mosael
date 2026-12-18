@@ -10,7 +10,8 @@ import {
   type WorkflowGraph,
   type WorkflowNodeType,
 } from "@/api/client";
-import { providerKeys } from "@/api/queryKeys";
+import { listPublishAccounts, listPublishPlatforms } from "@/api/domains/publish";
+import { providerKeys, publishKeys } from "@/api/queryKeys";
 import type { MessageKey } from "@/app/messages";
 import { useI18n } from "@/app/preferences";
 import { Combobox } from "@/components/app/combobox";
@@ -421,7 +422,20 @@ export function NodeInspector({
   //: (genErr_digitalHumanNeedsConsent)。声明里它收在高级(别的生成用不上),这时就不能还藏在那儿:
   //: 提到第一屏、标成必填。判据和就绪清单同一份(analyze.drivesDigitalHuman):这里标必填,清单就拦。
   const digitalHuman = drivesDigitalHuman(node.type, config);
-  const panelSpecs =
+  const capabilityFields = Object.values(allSpecs).filter((spec) => spec?.active_when_account_capability);
+  const publishAccounts = useQuery({
+    queryKey: publishKeys.accounts(workspaceId),
+    queryFn: () => listPublishAccounts(workspaceId),
+    enabled: capabilityFields.length > 0,
+    staleTime: 30_000,
+  });
+  const publishPlatforms = useQuery({
+    queryKey: publishKeys.platforms(),
+    queryFn: listPublishPlatforms,
+    enabled: capabilityFields.length > 0,
+    staleTime: Infinity,
+  });
+  let panelSpecs =
     node.type === "ai_generate" && allSpecs.prompt
       ? {
           ...allSpecs,
@@ -434,6 +448,32 @@ export function NodeInspector({
             : {}),
         }
       : allSpecs;
+  if (capabilityFields.length > 0) {
+    const next: typeof panelSpecs = { ...panelSpecs };
+    for (const [key, spec] of Object.entries(panelSpecs)) {
+      const condition = spec?.active_when_account_capability;
+      if (!condition) continue;
+      const accountId = String(config[condition.field] ?? "");
+      const account = (publishAccounts.data ?? []).find((one) => one.id === accountId);
+      const platform = (publishPlatforms.data ?? []).find((one) => one.platform === account?.platform);
+      if (!platform) continue;
+      const pathParts = condition.path.split(".");
+      const value =
+        pathParts.length === 1
+          ? (platform as unknown as Record<string, unknown>)[pathParts[0] ?? ""]
+          : (() => {
+              const [kindPart, field] = pathParts;
+              const kind = kindPart === "{content_kind}" ? String(config.content_kind ?? "") : kindPart;
+              return platform.content_limits?.[kind ?? ""]?.[field ?? ""];
+            })();
+      if (condition.not_in?.includes(value) || ("equals" in condition && value !== condition.equals)) {
+        delete next[key];
+      } else if (condition.required_when?.includes(value)) {
+        next[key] = { ...spec, required: true };
+      }
+    }
+    panelSpecs = next;
+  }
   const { basic: basicSpecs, advanced: advancedSpecs } = nodeConfigTiers(
     panelSpecs,
     config,

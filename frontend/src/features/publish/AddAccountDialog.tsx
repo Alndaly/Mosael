@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { createPublishAccount, listPublishPlatforms, type PublishPlatform, type Workspace } from "@/api/client";
+import { publishKeys } from "@/api/queryKeys";
 import { useI18n } from "@/app/preferences";
 import { InlineMarkdown } from "@/components/markdown/InlineMarkdown";
 import { Button } from "@/components/ui/button";
@@ -29,9 +30,9 @@ export function AddAccountDialog({
   const [config, setConfig] = React.useState<Record<string, string>>({});
   const [proxy, setProxy] = React.useState("");
 
-  const platforms = useQuery({ queryKey: ["publish-platforms"], queryFn: listPublishPlatforms, enabled: open, staleTime: Infinity });
+  const platforms = useQuery({ queryKey: publishKeys.platforms(), queryFn: listPublishPlatforms, enabled: open, staleTime: Infinity });
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ["publish-accounts", workspace.id] });
+    void qc.invalidateQueries({ queryKey: publishKeys.accounts(workspace.id) });
     void qc.invalidateQueries({ queryKey: ["browser-profiles", workspace.id] });
   };
 

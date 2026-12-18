@@ -146,6 +146,8 @@ _FIELD_LABELS = {
     "unmatched": "wfField_unmatched",
     "asset_id": "wfField_asset_id",
     "asset_ids": "wfField_asset_ids",
+    "cover_asset_id": "wfNode_publish_cover_asset_id",
+    "short_title": "wfNode_publish_short_title",
     "content_kind": "wfField_content_kind",
     "attribute": "wfField_attribute",
     "body": "wfField_body",
@@ -1481,7 +1483,8 @@ NODE_TYPES: dict[str, NodeSpec] = {
             "content_kind": {
                 "type": "string",
                 "default": "video",
-                "options": ["video", "image-text", "article"],
+                "options_from": "publish_kinds",
+                "depends_on": "account_id",
                 "description": "wfNode_publish_content_kind",
             },
             #: ③ 素材:视频一份成片,图文 / 文章一组图片。
@@ -1497,12 +1500,34 @@ NODE_TYPES: dict[str, NodeSpec] = {
             },
             "asset_ids": {
                 "type": "template",
-                #: 图文必须配图；文章封面按平台声明校验（公众号文章可以不带封面）。
-                "required_when": {"content_kind": "image-text"},
+                "required": True,
                 "media": ["image"],
                 "editor": "asset_grid",
-                "active_when": {"content_kind": ["image-text", "article"]},
+                "active_when": {"content_kind": "image-text"},
                 "description": "wfNode_publish_asset_ids",
+            },
+            "cover_asset_id": {
+                "type": "template",
+                "media": ["image"],
+                "editor": "asset_picker",
+                "active_when": {"content_kind": "article"},
+                "active_when_account_capability": {
+                    "field": "account_id",
+                    "path": "article.cover",
+                    "not_in": ["none"],
+                    "required_when": ["required"],
+                },
+                "description": "wfNode_publish_cover_asset_id",
+            },
+            "short_title": {
+                "type": "template",
+                "active_when": {"content_kind": ["video", "image-text"]},
+                "active_when_account_capability": {
+                    "field": "account_id",
+                    "path": "short_title",
+                    "equals": True,
+                },
+                "description": "wfNode_publish_short_title",
             },
             #: ④ 文案:标题两边都有;视频写「简介」,图文 / 文章写「正文」。
             "title": {"type": "template", "description": "wfNode_publish_title"},
@@ -1520,7 +1545,15 @@ NODE_TYPES: dict[str, NodeSpec] = {
                 "description": "wfNode_publish_body",
             },
             #: ⑤ 标签:和发布页那一栏同一种写法(逗号分隔),运行时按平台规则加 `#`。
-            "tags": {"type": "template", "description": "wfNode_publish_tags"},
+            "tags": {
+                "type": "template",
+                "active_when_account_capability": {
+                    "field": "account_id",
+                    "path": "{content_kind}.tags",
+                    "not_in": [False],
+                },
+                "description": "wfNode_publish_tags",
+            },
             #: ⑥ 平台选项(**跟着账号走**):发布页那一排「原创声明 / 可见性 / …」是后端按平台声明的,
             #: 这里用专用控件按所选账号的平台把同一批控件画出来,值按原样存成一个对象。
             "options": {

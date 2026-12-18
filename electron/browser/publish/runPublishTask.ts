@@ -62,6 +62,7 @@ function toAdapterTask(t: defaultBackend.BackendTask): PublishTask {
     platform: resolvePlatform(t.platform).id,
     contentKind: (t.content_kind as ContentKind | undefined) ?? "video",
     mediaPaths: t.media_paths,
+    inlineMedia: t.inline_media ?? {},
     body: t.body ?? "",
     title: t.title,
     tags: t.tags || [],

@@ -72,13 +72,21 @@ MESSAGES: dict[str, dict[str, str]] = {
     "wfOpt_content_kind_image-text": {"zh": "图文", "en": "Image & text"},
     "wfOpt_content_kind_article": {"zh": "文章", "en": "Article"},
     "wfNode_publish_content_kind": {
-        "zh": "内容类型:视频发一份成片;图文 / 文章发一组图片加正文",
-        "en": "Content kind: video posts one finished file; image-text / article posts a set of images plus body text",
+        "zh": "内容类型:视频发一份成片;图文发一组图片加正文;文章发正文与封面(封面按平台要求)",
+        "en": "Content kind: video posts one finished file; image-text posts a group of images plus body; article posts body plus a platform-dependent cover",
     },
     "wfNode_publish_asset_id": {"zh": "要发布的素材 —— 必须已经下载到本地", "en": "The asset to publish — it must already be downloaded locally"},
     "wfNode_publish_asset_ids": {
-        "zh": "要发布的图片(可多张,顺序就是发出去的顺序)—— 图文必填；文章封面按平台要求(微信公众号文章可留空)",
-        "en": "Images to publish (several allowed; the order is the order they are posted) — required for image-text; article cover follows the platform (optional for WeChat Official Account)",
+        "zh": "要发布的图片(可多张,顺序就是发出去的顺序)—— 图文必填",
+        "en": "Images to publish (several allowed; the order is the order they are posted) — required for image-text",
+    },
+    "wfNode_publish_cover_asset_id": {
+        "zh": "文章封面(单张；哪些平台需要/可选由平台决定，草稿可暂留空，发表前按平台要求补齐)",
+        "en": "Article cover (single image; platform determines whether optional or required; drafts may leave it empty and publishing validates it)",
+    },
+    "wfNode_publish_short_title": {
+        "zh": "短标题(视频号等平台使用；不支持短标题的平台忽略)",
+        "en": "Short title (used by platforms such as WeChat Channels; ignored where unsupported)",
     },
     "wfNode_publish_caption": {
         "zh": "简介(视频那一档)",

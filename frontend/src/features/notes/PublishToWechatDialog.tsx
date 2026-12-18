@@ -3,9 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Send } from "lucide-react";
 import { toast } from "sonner";
 
-import { createPublishTask, listPublishAccounts } from "@/api/client";
+import { FailureCard, rawFailureFields } from "@/components/failure/FailureCard";
+
+import { createPublishTask, listAssetPage, listPublishAccounts } from "@/api/client";
 import { errorText } from "@/api/errorMessage";
 import { useI18n, usePreferences } from "@/app/preferences";
+import { assetKeys, publishKeys } from "@/api/queryKeys";
 import { DIALOG_FIELD, ModalShell } from "@/components/app/modals";
 import { Combobox } from "@/components/app/combobox";
 import { Button } from "@/components/ui/button";
@@ -41,7 +44,7 @@ export function PublishToWechatDialog({
   const { locale, theme: appTheme } = usePreferences();
   const qc = useQueryClient();
   const accounts = useQuery({
-    queryKey: ["publish-accounts", workspaceId],
+    queryKey: publishKeys.accounts(workspaceId),
     queryFn: () => listPublishAccounts(workspaceId),
     enabled: open,
   });
@@ -55,6 +58,7 @@ export function PublishToWechatDialog({
   const [titleValue, setTitleValue] = React.useState("");
   const [theme, setTheme] = React.useState<WechatTheme>("classic");
   const [accountId, setAccountId] = React.useState("");
+  const [coverId, setCoverId] = React.useState("__none__");
 
   React.useEffect(() => {
     if (!open) return;
@@ -111,15 +115,21 @@ export function PublishToWechatDialog({
     !titleTooLong &&
     !bodyTooLong &&
     !empty &&
-    !hasLocalImages &&
     !formatted.error;
+
+  const imageAssets = useQuery({
+    queryKey: assetKeys.pages({ workspace_id: workspaceId, kind: ["image"], limit: 50 }),
+    queryFn: () => listAssetPage({ workspace_id: workspaceId, kind: ["image"], limit: 50 }),
+    enabled: open,
+    staleTime: 60_000,
+  });
 
   const create = useMutation({
     mutationFn: () =>
       createPublishTask({
         workspace_id: workspaceId,
         account_id: accountId,
-        asset_ids: [],
+        asset_ids: coverId === "__none__" ? [] : [coverId],
         content_kind: "article",
         title: titleValue.trim(),
         description: formatted.text.replace(/\s+/g, " ").slice(0, 160),
@@ -128,7 +138,7 @@ export function PublishToWechatDialog({
         options: {},
       }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["publish-tasks", workspaceId] });
+      void qc.invalidateQueries({ queryKey: publishKeys.tasks(workspaceId) });
       toast.success(s.wechat.queued);
       onClose();
     },
@@ -186,6 +196,20 @@ export function PublishToWechatDialog({
           )}
         </label>
         <label className={DIALOG_FIELD}>
+          <span>{s.wechat.cover}</span>
+          <Combobox
+            value={coverId}
+            options={[
+              { value: "__none__", label: s.wechat.coverNone },
+              ...(imageAssets.data?.items ?? []).map((asset) => ({ value: asset.id, label: asset.name })),
+            ]}
+            placeholder={s.wechat.coverNone}
+            emptyText={s.wechat.coverNone}
+            className="w-full"
+            onValueChange={setCoverId}
+          />
+        </label>
+        <label className={DIALOG_FIELD}>
           <span>{s.wechat.theme}</span>
           <OptionPicker
             value={theme}
@@ -195,10 +219,12 @@ export function PublishToWechatDialog({
           />
         </label>
         {formatted.error && (
-          <p role="alert" className="m-0 flex items-start gap-1.5 text-ui-xs leading-[1.45] text-destructive">
-            <CircleAlert size={13} className="mt-[1px] shrink-0" />
-            <span>{formatted.error}</span>
-          </p>
+          <FailureCard
+            status="failed"
+            title={s.wechat.formatFailed}
+            {...rawFailureFields(formatted.error, s.wechat.formatFailed)}
+            size="compact"
+          />
         )}
         {empty && (
           <p role="note" className="m-0 text-ui-xs leading-[1.45] text-warning">

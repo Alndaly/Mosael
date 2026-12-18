@@ -390,6 +390,14 @@ const MESSAGES = {
     zh: "{platform} 的文章必须有封面图 —— 在「成片素材」里选一张(它同时用作文章头图)。",
     en: "A {platform} article needs a cover image — pick one under finished assets (it also becomes the article header).",
   },
+  publishErr_coverUploadFailed: {
+    zh: "{platform} 的封面上传失败:{reason}",
+    en: "{platform}: cover upload failed: {reason}",
+  },
+  publishErr_imageUploadFailed: {
+    zh: "公众号正文图片上传失败({image}):{reason}",
+    en: "WeChat article image upload failed ({image}): {reason}",
+  },
   publishErr_originalStuck: {
     zh: "{platform} 的「原创声明」停在 {after},应为 {wanted}。",
     en: "{platform}: the “original content” switch stayed {after}, wanted {wanted}.",

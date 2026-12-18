@@ -3,6 +3,7 @@ import { ActionContextMenuItems, ActionMenu, type MenuAction } from "@/component
 import { PageHeading, STUDIO_PAGE } from "@/components/layout/StudioPage";
 import { useWriteBlocked } from "@/components/layout/useWriteBlocked";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { publishKeys } from "@/api/queryKeys";
 import { Boxes, Eraser, ExternalLink, Globe, KeyRound, LogIn, LogOut, Pencil, Plus, RefreshCcw, SquarePen, Trash2, Users, Users2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -53,7 +54,7 @@ export function BrowserPoolView({ workspace }: { workspace: Workspace }) {
   const [openFor, setOpenFor] = React.useState<BrowserProfile | null>(null);
   const [signingOut, setSigningOut] = React.useState<BrowserProfile | null>(null);
 
-  const platforms = useQuery({ queryKey: ["publish-platforms"], queryFn: listPublishPlatforms });
+  const platforms = useQuery({ queryKey: publishKeys.platforms(), queryFn: listPublishPlatforms });
   const profiles = useQuery({
     queryKey: ["browser-profiles", workspace.id],
     queryFn: () => listBrowserProfiles(workspace.id),
@@ -64,7 +65,7 @@ export function BrowserPoolView({ workspace }: { workspace: Workspace }) {
   });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["browser-profiles", workspace.id] });
-    void qc.invalidateQueries({ queryKey: ["publish-accounts", workspace.id] });
+    void qc.invalidateQueries({ queryKey: publishKeys.accounts(workspace.id) });
   };
 
   const create = useMutation({

@@ -43,6 +43,8 @@ describe("笔记 → 公众号内联 HTML", () => {
     const raw = `<p>正文</p><h2>小标题</h2><img src="mosael-asset:abc" alt="图">`;
     const html = new Set(WECHAT_THEMES.map((theme) => formatWechatHtml(raw, { theme }).html));
     expect(html.size).toBe(WECHAT_THEMES.length);
-    expect(formatWechatHtml(raw, { theme: "classic" }).localImages).toEqual(["mosael-asset:abc"]);
+    const withImage = formatWechatHtml(raw, { theme: "classic" });
+    expect(withImage.localImages).toEqual(["abc"]);
+    expect(withImage.html).toContain("MOSAEL_WX_IMAGE_abc");
   });
 });

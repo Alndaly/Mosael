@@ -380,7 +380,13 @@ export function formatWechatHtml(rawHtml: string, options: WechatFormatOptions):
   const localImages: string[] = [];
   root.querySelectorAll("img").forEach((img) => {
     const src = img.getAttribute("src") ?? "";
-    if (src.startsWith("mosael-asset:") || src.startsWith("data:image/")) localImages.push(src);
+    if (!src.startsWith("mosael-asset:")) return;
+    const assetId = src.slice("mosael-asset:".length).trim();
+    if (!assetId) return;
+    localImages.push(assetId);
+    const marker = parsed.createElement("p");
+    marker.textContent = `MOSAEL_WX_IMAGE_${assetId}`;
+    img.replaceWith(marker);
   });
 
   // 任务列表的复选框在微信编辑器里会被清掉,提前转成可粘贴的 ☑ / ☐ 标记。

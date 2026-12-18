@@ -4032,6 +4032,24 @@
           "en": "Media list"
         }
       },
+      "cover_asset_id": {
+        "type": "template",
+        "editor": "asset_picker",
+        "media": [
+          "image"
+        ],
+        "label": {
+          "zh": "文章封面(单张；哪些平台需要/可选由平台决定，草稿可暂留空，发表前按平台要求补齐)",
+          "en": "Article cover (single image; platform determines whether optional or required; drafts may leave it empty and publishing validates it)"
+        }
+      },
+      "short_title": {
+        "type": "template",
+        "label": {
+          "zh": "短标题(视频号等平台使用；不支持短标题的平台忽略)",
+          "en": "Short title (used by platforms such as WeChat Channels; ignored where unsupported)"
+        }
+      },
       "title": {
         "type": "template",
         "label": {

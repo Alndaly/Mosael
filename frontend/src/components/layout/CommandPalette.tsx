@@ -1,5 +1,6 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
+import { publishKeys } from "@/api/queryKeys";
 import {
   BookOpen,
   Clapperboard,
@@ -142,7 +143,7 @@ export function CommandPalette({
     staleTime: 30_000,
   });
   const publishTasks = useQuery({
-    queryKey: ["publish-tasks", workspace.id],
+    queryKey: publishKeys.tasks(workspace.id),
     queryFn: () => listPublishTasks(workspace.id),
     enabled: open && query.length > 0,
     staleTime: 30_000,

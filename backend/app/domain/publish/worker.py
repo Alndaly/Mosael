@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from datetime import timedelta
 from typing import Any
@@ -44,6 +45,9 @@ logger = logging.getLogger(__name__)
 BINDING_RECHECK_HOURS = 12
 
 _last_heartbeat: float | None = None
+
+#: 公众号文章正文内图片占位符;前端排版时把本地图片换成它,由发布执行器上传后替换为真实图片。
+_WECHAT_INLINE_MARKER = re.compile(r"MOSAEL_WX_IMAGE_([A-Za-z0-9_-]+)")
 
 
 def heartbeat(db: Session, *, worker: str, task_ids: list[str]) -> int:
@@ -218,6 +222,17 @@ def claim_next_pending(
         return None
     asset = items[0] if items else None
 
+    inline_media: dict[str, str] = {}
+    for inline_id in dict.fromkeys(_WECHAT_INLINE_MARKER.findall(task.body or "")):
+        inline_asset = db.get(Asset, inline_id)
+        if inline_asset is None or inline_asset.workspace_id != task.workspace_id or not inline_asset.file_key:
+            task.status = "failed"
+            task.error_message = "正文图片素材缺失"
+            _sync_job(db, task)
+            db.flush()
+            return None
+        inline_media[inline_id] = str(resolve_key(inline_asset.file_key))
+
     if task.job_id:
         job = db.get(Job, task.job_id)
         if job is not None and start_job(db, job):
@@ -234,6 +249,7 @@ def claim_next_pending(
         "body": task.body or "",
         #: 素材路径,按发出去的顺序。视频就是只装一份的那个列表 —— 执行器认这一个字段。
         "media_paths": [str(resolve_key(one.file_key)) for one in items],
+        "inline_media": inline_media,
         "title": task.title,
         "tags": list(task.tags or []),
         "description": task.description,

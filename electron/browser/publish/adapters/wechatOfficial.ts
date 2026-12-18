@@ -1,4 +1,6 @@
 import type { PublishTask } from "../publishTypes";
+import { existsSync } from "node:fs";
+
 import type { PageDriver } from "../../driver/pageDriver";
 import type { PublishAdapter } from "./shared";
 import { ACTION_TIMEOUT, clickTextPreferTrusted, plogPageState, publishError, typeTextOrPaste, wait } from "./shared";
@@ -6,7 +8,7 @@ import { SELECTORS } from "../selectors";
 import { plog } from "../../log";
 import { contractFor } from "../platformContracts";
 import { awaitResult, editorText, squash } from "../verify";
-import { ensureWechatHtml } from "./wechatHtml";
+import { ensureWechatHtml } from "../wechatHtml";
 
 function htmlText(html: string): string {
   return html
@@ -18,6 +20,16 @@ function htmlText(html: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'");
+}
+
+
+function countInlineImages(html: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const match of html.matchAll(/MOSAEL_WX_IMAGE_([A-Za-z0-9_-]+)/g)) {
+    const id = match[1] ?? "";
+    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
 }
 
 /**
@@ -91,6 +103,80 @@ export class WechatOfficialAdapter implements PublishAdapter {
     if (!positive) return false;
     const finalUrl = this.driver.url();
     return this.s.isPlatformUrl(finalUrl) && !this.s.isLoginUrl(finalUrl);
+  }
+
+  async uploadCover(paths: string[]): Promise<void> {
+    const cover = paths[0];
+    if (!cover) return;
+    try {
+      await this.driver.pointerClickCss(this.s.coverButtonCss);
+      await wait(600);
+      //: 当前公众号编辑器:点封面区后出现「从图片库选择 / 从正文选择 / 微信扫码上传」,
+      //: 点图片库后对话框里出现隐藏图片文件框,注入封面文件。
+      if (await this.driver.cssVisible(this.s.coverMenuButtonCss, 1_200).catch(() => false)) {
+        await this.driver.pointerClickCss(this.s.coverMenuButtonCss);
+        await wait(900);
+      }
+      const attached = await this.driver
+        .fileInputAttached('input[type="file"][accept*="image"]', 3_000)
+        .catch(() => false);
+      if (!attached) throw new Error("未找到封面上传文件框");
+      await this.driver.setFiles('input[type="file"][accept*="image"]', cover, { last: true });
+      const deadline = Date.now() + 25_000;
+      while (Date.now() < deadline) {
+        await wait(900);
+        let clicked = false;
+        for (const text of [...this.s.coverNextTexts, ...this.s.coverConfirmTexts]) {
+          try {
+            await this.driver
+              .evaluate(
+                `(() => {
+                  const wanted = ${JSON.stringify(text)};
+                  const els = [...document.querySelectorAll("button, [role=button], a, .weui-desktop-btn")];
+                  const hit = els.filter((e) => (e.textContent || "").trim() === wanted && e.getClientRects().length);
+                  for (const entry of hit) entry.scrollIntoView({ block: "center", inline: "nearest" });
+                })()`,
+                3_000,
+              )
+              .catch(() => undefined);
+            await wait(200);
+            await clickTextPreferTrusted(this.driver, text, { exact: true });
+            clicked = true;
+            break;
+          } catch {
+            /* 该步骤的按钮还没出现/不需要 */
+          }
+        }
+        const dialogOpen = await this.driver
+          .evaluate<boolean>(
+            `(() => [...document.querySelectorAll(".weui-desktop-dialog, .weui-desktop-dialog__wrp, [role=dialog], .jcrop-holder, .jcrop-tracker")]
+              .some((e) => {
+                const r = e.getBoundingClientRect();
+                const style = getComputedStyle(e);
+                return r.width > 0 && r.height > 0 && style.display !== "none" && style.visibility !== "hidden";
+              }))()`,
+          )
+          .catch(() => false);
+        if (!dialogOpen) break;
+        if (!clicked) await wait(500);
+      }
+      const hasCover = await this.driver
+        .evaluate<boolean>(
+          `(() => {
+            const area = document.querySelector("#js_cover_area");
+            if (!area) return false;
+            const text = (area.innerText || "").trim();
+            return Boolean(area.querySelector("img, [style*='background-image']")) || !text.includes(${JSON.stringify("拖拽或选择封面")});
+          })()`,
+        )
+        .catch(() => false);
+      if (!hasCover) throw new Error("封面文件已提交但编辑器未显示封面");
+    } catch (error) {
+      await plogPageState(`Wechat official cover upload failed: ${cover}`, this.driver);
+      throw publishError("wechat-official", "publishErr_coverUploadFailed", {
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   async uploadVideo(_videoPath: string): Promise<void> {
@@ -170,14 +256,82 @@ export class WechatOfficialAdapter implements PublishAdapter {
       await plogPageState("Wechat official body insert failed:", this.driver);
       throw publishError("wechat-official", "publishErr_descriptionRejected");
     }
+    for (const [id, count] of countInlineImages(html)) {
+      for (let index = 0; index < count; index += 1) {
+        await this.replaceInlineImage(id);
+      }
+    }
     await wait(800);
-    const expected = squash(htmlText(html));
+    const expected = squash(htmlText(html).replace(/MOSAEL_WX_IMAGE_[A-Za-z0-9_-]+/g, " "));
     const shown = squash(await editorText(this.driver, this.s.bodyEditor));
     const probe = expected.slice(0, 24);
     if (probe && !shown.includes(probe)) {
       await plogPageState("Wechat official body mismatch:", this.driver);
       throw publishError("wechat-official", "publishErr_descriptionRejected");
     }
+  }
+
+  private async bodyImageCount(): Promise<number> {
+    return this.driver
+      .evaluate<number>(
+        `(() => {
+          const root = document.querySelector(${JSON.stringify(this.s.bodyEditor)});
+          return root ? root.querySelectorAll("img").length : 0;
+        })()`,
+        5_000,
+      )
+      .catch(() => 0);
+  }
+
+  private async replaceInlineImage(id: string): Promise<void> {
+    const marker = `MOSAEL_WX_IMAGE_${id}`;
+    const path = this.task.inlineMedia?.[id] ?? "";
+    if (!path || !existsSync(path)) {
+      throw publishError("wechat-official", "publishErr_imageUploadFailed", { image: id, reason: "missing local image" });
+    }
+    const selected = await this.driver
+      .evaluate<boolean>(
+        `(() => {
+          const root = document.querySelector(${JSON.stringify(this.s.bodyEditor)});
+          if (!root) return false;
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+          let node;
+          while ((node = walker.nextNode())) {
+            const offset = (node.textContent || "").indexOf(${JSON.stringify(marker)});
+            if (offset < 0) continue;
+            const range = document.createRange();
+            range.setStart(node, offset);
+            range.setEnd(node, offset + ${marker.length});
+            const selection = window.getSelection();
+            selection?.removeAllRanges();
+            selection?.addRange(range);
+            root.focus();
+            return true;
+          }
+          return false;
+        })()`,
+        8_000,
+      )
+      .catch(() => false);
+    if (!selected) {
+      throw publishError("wechat-official", "publishErr_imageUploadFailed", { image: id, reason: "marker not found" });
+    }
+    await this.driver.pressKey("Backspace");
+    const before = await this.bodyImageCount();
+    const attached = await this.driver.fileInputAttached(this.s.inlineImageInput, ACTION_TIMEOUT).catch(() => false);
+    if (!attached) {
+      throw publishError("wechat-official", "publishErr_imageUploadFailed", { image: id, reason: "file input missing" });
+    }
+    await this.driver.setFiles(this.s.inlineImageInput, path, { last: true });
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline) {
+      await wait(700);
+      const count = await this.bodyImageCount();
+      const markerStill = await this.driver.hasTextDeep(marker).catch(() => false);
+      if (count > before && !markerStill) return;
+    }
+    await plogPageState(`Wechat official inline image upload timeout: ${id}`, this.driver);
+    throw publishError("wechat-official", "publishErr_imageUploadFailed", { image: id, reason: "upload timeout" });
   }
 
   async fillTags(_tags: string[]): Promise<void> {

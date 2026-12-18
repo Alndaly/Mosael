@@ -67,6 +67,14 @@ export interface ConfigSpec {
   options_from?: string;
   /** 满足这些父字段取值时，本字段才参与表单、选项请求和校验。 */
   active_when?: Record<string, unknown | unknown[]>;
+  /** 按所选发布账号的平台能力决定显隐/必填(由宿主解析平台 content_limits)。 */
+  active_when_account_capability?: {
+    field: string;
+    path: string;
+    not_in?: unknown[];
+    equals?: unknown;
+    required_when?: unknown[];
+  };
   /** 同组的字段恰好填一个(值是组名)。一格填了,同组其余的就不出现。 */
   one_of?: string;
   /** 素材字段只收哪几种素材(image / video / audio;一种是字符串,几种是列表)—— 选择器只列那几种。 */

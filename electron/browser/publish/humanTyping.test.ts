@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({ app: { getPath: () => "/tmp" } }));
 
-const { typeAppendOrPaste, typeTextOrPaste } = await import("./shared");
+const { typeAppendOrPaste, typeTextOrPaste } = await import("./adapters/shared");
 
 function driver() {
   const calls: string[] = [];

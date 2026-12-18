@@ -24,6 +24,7 @@ interface BackendTask {
   body: string;
   /** 素材路径,按发出去的顺序;视频就是装着一份的那个列表。 */
   media_paths: string[];
+  inline_media?: Record<string, string>;
   title: string;
   tags: string[];
   description: string;

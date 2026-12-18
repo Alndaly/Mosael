@@ -62,7 +62,7 @@ from app.domain.generation.operations import (
     parse_source_assets,
 )
 from app.domain.generation.origins import of_run_scope
-from app.domain.publish import option_specs, start_publish
+from app.domain.publish import PUBLISH_PLATFORMS, content_limits, option_specs, start_publish
 from app.domain.sequences import placement
 from app.domain.sequences.background_music import DEFAULT_FADE_IN, DEFAULT_FADE_OUT, lay_background_music
 from app.domain.sequences.append import asset_span, track_end, track_for_asset
@@ -710,16 +710,25 @@ def publish(db: Session, scope: RunScope, config: dict[str, Any]) -> dict[str, A
         asset = db.get(Asset, str(config.get("asset_id", "")))
         if asset is None or asset.workspace_id != scope.workspace_id:
             raise WorkflowDomainError("wfErr_publishAssetMissing")
-    else:
+    elif kind == "image-text":
         raw_ids = [one.strip() for one in str(config.get("asset_ids") or "").split(",") if one.strip()]
-        #: 图文(图片组)必须有素材；文章由平台声明封面要求(公众号可无封面),交给 start_publish 判。
-        if not raw_ids and kind != "article":
+        if not raw_ids:
             raise WorkflowDomainError("wfErr_publishAssetMissing")
         for asset_id in raw_ids:
             one = db.get(Asset, asset_id)
             if one is None or one.workspace_id != scope.workspace_id:
                 raise WorkflowDomainError("wfErr_publishAssetMissing")
             assets.append(one)
+    else:
+        #: 文章:单张封面(可选/必填按平台声明,由 start_publish 校验);平台无封面能力时忽略残留素材。
+
+        cover_mode = content_limits(account.platform, "article").get("cover", "optional")
+        cover_id = str(config.get("cover_asset_id") or "").strip() if cover_mode != "none" else ""
+        if cover_id:
+            cover = db.get(Asset, cover_id)
+            if cover is None or cover.workspace_id != scope.workspace_id:
+                raise WorkflowDomainError("wfErr_publishAssetMissing")
+            assets.append(cover)
 
     #: 用的是**这次运行**的授权:操作人(手动运行是点运行的人,定时任务 / webhook 是任务主人,
     #: 见 scheduler.operations._open_run),加上被执行那一版图的担保人(见 workflows.authority)。
@@ -736,7 +745,9 @@ def publish(db: Session, scope: RunScope, config: dict[str, Any]) -> dict[str, A
         else {}
     )
     #: 标签:和发布页那一栏同一种写法(逗号 / 换行分隔),去掉用户顺手打的 `#`。
-    raw_tags = str(config.get("tags") or "")
+
+    tags_enabled = content_limits(account.platform, kind).get("tags", True)
+    raw_tags = str(config.get("tags") or "") if tags_enabled else ""
     #: 顿号与空白同样算分隔符(和发布页那一栏一致)。
     tags = [one.strip().lstrip("#") for one in re.split(r"[,，、\s]+", raw_tags) if one.strip().lstrip("#")]
 
@@ -753,6 +764,11 @@ def publish(db: Session, scope: RunScope, config: dict[str, Any]) -> dict[str, A
         tags=tags,
         options=options,
         body=str(config.get("body", "")) if kind != "video" else "",
+        short_title=(
+            str(config.get("short_title", ""))
+            if kind != "article" and bool(PUBLISH_PLATFORMS.get(account.platform, {}).get("short_title"))
+            else ""
+        ),
     ).job_id or "")
     final = wait_for_job(child_id, release=db)
     result = final.result or {}

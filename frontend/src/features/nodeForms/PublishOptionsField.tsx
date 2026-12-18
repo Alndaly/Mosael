@@ -2,6 +2,7 @@ import React from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { listPublishAccounts, listPublishPlatforms, type PublishPlatform } from "@/api/domains/publish";
+import { publishKeys } from "@/api/queryKeys";
 import { useI18n } from "@/app/preferences";
 import { Combobox } from "@/components/app/combobox";
 import { InlineMarkdown } from "@/components/markdown/InlineMarkdown";
@@ -37,13 +38,13 @@ export function PublishOptionsField({
   //: 键沿用发布页那两族(`publish-accounts` / `publish-platforms`):同一份数据分在两族,
   //: 失效只会覆盖其中一族(见 api/queryKeys.test.ts 的那条棘轮)。
   const accounts = useQuery({
-    queryKey: ["publish-accounts", workspaceId],
+    queryKey: publishKeys.accounts(workspaceId),
     queryFn: () => listPublishAccounts(workspaceId),
     enabled: Boolean(workspaceId),
     staleTime: 30_000,
   });
   const platforms = useQuery({
-    queryKey: ["publish-platforms"],
+    queryKey: publishKeys.platforms(),
     queryFn: () => listPublishPlatforms(),
     staleTime: 5 * 60_000,
   });
