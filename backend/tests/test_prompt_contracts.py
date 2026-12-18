@@ -51,4 +51,6 @@ def test_主提示与按需浏览器工具面和视频分析口径一致() -> No
     assert "它由服务端使用当前会话模型" not in SYSTEM_PROMPT_TEMPLATE
     from app.agent_tools import media
     analysis = media.analyze_asset.__doc__ or ""
-    assert '"auto" (default)' in analysis and "sampled" in analysis and "native" in analysis
+    assert '"auto" / "frames" (default)' in analysis and "sampled" in analysis
+    assert "native" not in analysis
+    assert '"shots"' in analysis

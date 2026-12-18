@@ -8,11 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Literal
 
-import httpx
-
-
 from app.domain.providers import models as provider_models, credentials as provider_credentials
-from app.core import http_retry  # Gemini 的 generateContent 不是 /chat/completions,仍走裸重试
 from app.domain.ai_chat import AiChatError, chat, target_for
 from app.domain.billing.usage import BillableCall, billable, once
 from sqlalchemy.orm import Session
@@ -33,8 +29,7 @@ from app.domain.transcripts.operations import get_transcript_for_asset
 Standalone HTTP callers select an independently configured direct profile. Agent-tool callers
 arrive with a service token bound to an AgentSession and pass its resolved current model here;
 API-key targets use the direct Adapter and OAuth targets use the tool-free Gateway. Images are
-normalized first. Video can use a native API-backed Adapter or evenly sampled frames plus any
-existing transcript; the Gateway has no native video block and therefore uses frames.
+normalized first. Video is analyzed by sampling frames and combining any existing transcript.
 """
 
 logger = logging.getLogger(__name__)

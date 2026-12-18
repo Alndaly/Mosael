@@ -45,6 +45,7 @@ NOT_FOR_THE_SCREEN: dict[str, str] = {
     # —— 可写的设置要读得回来:界面在卡上「加一条」走 POST /allowances(服务端合并,智能体那一路 AGENT-16),不再读整份;
     #    PATCH 整份替换的调用方(脚本、MCP 客户端)先读回这一份再写
     "AgentSessionOut.auto_allow_tools": "PATCH 整份替换「本会话始终允许」的调用方读回它;界面加一条走 POST /allowances,不读整份",
+    "AgentSessionOut.analysis_video_mode": "对话视频分析偏好(auto/frames):外部脚本/MCP 客户端 PATCH 时读回;界面已不提供选择器",
 
     "GenerationSessionOut.owner_user_id": "归属由后端判,界面拿到的已经是自己的那些",
     "ScheduledTaskOut.owner_user_id": "归属由后端判,界面拿到的已经是自己的那些",

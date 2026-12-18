@@ -6,13 +6,11 @@
 from __future__ import annotations
 
 import io
-import json
 import zipfile
 from unittest.mock import patch as mock_patch
 
 import pytest
 
-from app.core.db import SessionLocal
 from app.domain.agent.skills import catalog
 from tests.util import add_provider, fresh_client, second_client
 
