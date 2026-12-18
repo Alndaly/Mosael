@@ -24,6 +24,7 @@ let failure: Error | null = null;
 const recheckPublishAccount = vi.fn();
 vi.mock("@/api/client", () => ({
   listBrowserProfiles: () => (failure ? Promise.reject(failure) : Promise.resolve(profiles)),
+  listPublishAccounts: () => Promise.resolve([]),
   listPublishPlatforms: () => Promise.resolve([{ platform: "bilibili", label: "Bilibili" }]),
   createBrowserProfile: vi.fn(), deleteBrowserProfile: vi.fn(), deletePublishAccount: vi.fn(),
   patchPublishAccount: vi.fn(), recheckPublishAccount: (id: string) => recheckPublishAccount(id), recordBrowserProfileOpened: vi.fn(),

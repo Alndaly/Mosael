@@ -37,7 +37,9 @@ export function AddAccountDialog({
   };
 
   const meta = (platforms.data ?? []).find((item) => item.platform === platform) ?? null;
-  const configSpecs = Object.entries((meta?.config ?? {}) as Record<string, { description?: string; required?: boolean }>);
+  const configSpecs = Object.entries(
+    (meta?.config ?? {}) as Record<string, { label?: string; description?: string; required?: boolean }>,
+  );
 
   const create = useMutation({
     mutationFn: () =>
@@ -101,11 +103,13 @@ export function AddAccountDialog({
         {configSpecs.map(([key, spec]) => (
           <label className={DIALOG_FIELD} key={key}>
             <span>
-              {key}
+              {spec?.label ?? key}
               {spec?.required ? " *" : ""}
             </span>
             <Input
               value={config[key] ?? ""}
+              type={key.toLowerCase().includes("secret") ? "password" : "text"}
+              autoComplete={key.toLowerCase().includes("secret") ? "new-password" : "off"}
               onChange={(event) => setConfig((current) => ({ ...current, [key]: event.target.value }))}
             />
             {spec?.description && (

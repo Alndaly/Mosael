@@ -340,6 +340,14 @@ const MESSAGES = {
     zh: "{platform} 的作者或摘要输入框没有接受填入的内容（{field}）。",
     en: "{platform}: the author or digest field did not accept the text ({field}).",
   },
+  publishErr_wechatApi: {
+    zh: "{platform} API 调用失败（{step}）：{reason}",
+    en: "{platform} API call failed ({step}): {reason}",
+  },
+  publishErr_wechatApiCover: {
+    zh: "{platform} API 草稿需要一张封面图片。",
+    en: "{platform} API drafts require a cover image.",
+  },
   publishErr_descriptionRejected: {
     zh: "{platform} 的正文编辑器没有接受填入的描述。",
     en: "{platform}: the body editor did not accept the description.",

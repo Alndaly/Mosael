@@ -359,7 +359,18 @@ PUBLISH_PLATFORMS: dict[str, dict[str, Any]] = {
     "wechat-official": {
         "label": "微信公众号",
         "description": "platformDesc_wechatOfficial",
-        "config": {},
+        "config": {
+            "wechat_api_app_id": {
+                "label": "AppID",
+                "description": "Optional: WeChat API AppID (fill AppSecret too to use API drafts; leave empty for browser pool). 可选：公众号 API AppID，需同时填写 AppSecret；留空走浏览器池。",
+                "required": False,
+            },
+            "wechat_api_app_secret": {
+                "label": "AppSecret",
+                "description": "WeChat developer secret, stored encrypted on this device. 公众号开发者密码，仅保存在本机加密配置中。",
+                "required": False,
+            },
+        },
         "title_max": 64,
         "short_title": False,
         "kinds": ("article",),
@@ -491,6 +502,30 @@ def normalize_platform(platform: str) -> str:
 
 
 
+WECHAT_API_CONFIG_KEYS = ("wechat_api_app_id", "wechat_api_app_secret")
+
+
+def _validate_account_config(platform: str, config: dict[str, Any]) -> None:
+    if platform != "wechat-official":
+        return
+    app_id = str(config.get("wechat_api_app_id") or "").strip()
+    app_secret = str(config.get("wechat_api_app_secret") or "").strip()
+    if bool(app_id) != bool(app_secret):
+        missing = "wechat_api_app_secret" if app_id else "wechat_api_app_id"
+        raise PublishDomainError("publishErr_wechatApiCredentials", missing=missing)
+
+
+def wechat_api_config(config: dict[str, Any] | None) -> dict[str, str] | None:
+    """公众号 API 直连凭据；两者都配置才启用，否则继续走浏览器池。"""
+    if not isinstance(config, dict):
+        return None
+    app_id = str(config.get("wechat_api_app_id") or "").strip()
+    app_secret = str(config.get("wechat_api_app_secret") or "").strip()
+    if not (app_id and app_secret):
+        return None
+    return {"app_id": app_id, "app_secret": app_secret}
+
+
 def create_account(
     db: Session, *, workspace_id: str, platform: str, name: str, config: dict[str, Any], owner: User, proxy: str | None = None
 ) -> PublishAccount:
@@ -499,9 +534,12 @@ def create_account(
     for key, spec in meta["config"].items():
         if isinstance(spec, dict) and spec.get("required") and not str(config.get(key, "")).strip():
             raise PublishDomainError("publishErr_missingConfig", platform=platform, key=key)
+    _validate_account_config(platform, config)
     account = PublishAccount(
         workspace_id=workspace_id, platform=platform, name=name, config=config, proxy=(proxy or "").strip() or None
     )
+    if wechat_api_config(config) is not None:
+        account.binding_status = "bound"
     db.add(account)
     db.flush()
     # 平台登录态是某人的身份 —— 默认只有他自己看得见,要给同事用得由他显式共享(见 domain/sharing)。
@@ -525,7 +563,24 @@ def update_account(db: Session, account: PublishAccount, changes: dict[str, Any]
     if changes.get("name"):
         account.name = changes["name"]
     if changes.get("config") is not None:
-        account.config = changes["config"]
+        incoming = dict(changes["config"])
+        if account.platform == "wechat-official":
+            previous = account.config if isinstance(account.config, dict) else {}
+            old_secret = str(previous.get("wechat_api_app_secret") or "").strip()
+            app_id = str(incoming.get("wechat_api_app_id") or "").strip()
+            if "wechat_api_app_secret" not in incoming:
+                incoming["wechat_api_app_secret"] = old_secret if app_id and old_secret else ""
+            elif incoming["wechat_api_app_secret"] == "••••••" and old_secret:
+                incoming["wechat_api_app_secret"] = old_secret
+        _validate_account_config(account.platform, incoming)
+        had_api = wechat_api_config(account.config) is not None
+        account.config = incoming
+        if wechat_api_config(incoming) is not None:
+            account.binding_status = "bound"
+            account.last_error = None
+        elif had_api:
+            account.binding_status = "login_required"
+            account.last_error = None
     if changes.get("enabled") is not None:
         account.enabled = changes["enabled"]
     if "proxy" in changes:
@@ -539,6 +594,11 @@ def update_account(db: Session, account: PublishAccount, changes: dict[str, Any]
 def recheck_account(db: Session, account: PublishAccount, *, actor: str | None) -> PublishAccount:
     """把账号标记为待复检:执行器的下一次巡检立刻认领它重测登录态。只有主人能点。"""
     sharing.ensure_manageable(db, "publish_account", account, actor=actor)
+    if wechat_api_config(account.config) is not None:
+        account.binding_status = "bound"
+        account.last_error = None
+        db.flush()
+        return account
     account.binding_status = "unknown"
     account.last_checked_at = None
     account.last_error = None

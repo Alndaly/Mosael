@@ -25,6 +25,7 @@ import type { LiveViewFrame } from "../types";
 import type { PublishTask } from "./publishTypes";
 import * as backend from "./publishBackend";
 import { runPublishTask } from "./runPublishTask";
+import { isWechatApiTask, publishWechatArticleViaApi } from "./wechatApiPublish";
 
 let started = false;
 // 正在跑「真发布任务」的账号 → 那一条任务 id:size 即并发数,key 即认领时要排除的账号(同账号串行),
@@ -169,6 +170,27 @@ function settle(t: PublishTask, status: string): void {
   }
 }
 
+async function runWechatApiTask(bt: backend.BackendTask): Promise<void> {
+  try {
+    const post = await publishWechatArticleViaApi(bt);
+    await backend.reportTask(bt.id, { status: "success", post });
+    await backend.patchAccount(bt.account_id, { binding_status: "bound", last_error: null }).catch(() => undefined);
+    plog("wechat-api task success:", bt.id, post);
+    settle(
+      { id: bt.id, title: bt.title, accountName: bt.account_name } as PublishTask,
+      "success",
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await backend.reportTask(bt.id, { status: "failed", error_message: message });
+    plog("wechat-api task failed:", bt.id, message);
+    settle(
+      { id: bt.id, title: bt.title, accountName: bt.account_name } as PublishTask,
+      "failed",
+    );
+  }
+}
+
 const POLL_IDLE_MS = 4000;
 const POLL_BUSY_MS = 500;
 /** 首屏先稳定;发布任务循环立即启动,全量账号登录态巡检稍后再做。 */
@@ -184,6 +206,10 @@ function requestFront(accountId: string): boolean {
 }
 
 async function runTask(bt: backend.BackendTask): Promise<void> {
+  if (isWechatApiTask(bt)) {
+    await runWechatApiTask(bt);
+    return;
+  }
   //: 视图归视图宿主(views/viewHost),每次现取 —— 宿主重建之后不攥着一份旧的。
   const views = hostedViews();
   if (!views) {

@@ -541,3 +541,90 @@ def test_publish_asset_agent_tool_accepts_explicit_action() -> None:
     assert captured["options"] == {"action": "draft"}
 
 
+def test_wechat_api_config_requires_both_credentials_and_reaches_worker() -> None:
+    from tests.util import worker_client
+
+    client = _client()
+    workspace_id = _workspace(client)
+    cover = _image(client, workspace_id, "api-cover")
+    bad = client.post(
+        "/api/publish/accounts",
+        json={
+            "workspace_id": workspace_id,
+            "platform": "wechat-official",
+            "name": "只填一半",
+            "config": {"wechat_api_app_id": "wx-app"},
+        },
+    )
+    assert bad.status_code in (400, 422)
+    account = client.post(
+        "/api/publish/accounts",
+        json={
+            "workspace_id": workspace_id,
+            "platform": "wechat-official",
+            "name": "API 公众号",
+            "config": {"wechat_api_app_id": "wx-app", "wechat_api_app_secret": "wx-secret"},
+        },
+    ).json()
+    assert account["binding_status"] == "bound"
+    assert account["config"]["wechat_api_app_secret"] == "••••••"
+    task = client.post(
+        "/api/publish/tasks",
+        json={
+            "workspace_id": workspace_id,
+            "account_id": account["id"],
+            "asset_ids": [cover["id"]],
+            "content_kind": "article",
+            "title": "API 草稿",
+            "body": "<p>正文</p>",
+            "options": {"action": "draft"},
+        },
+    ).json()
+    worker = worker_client()
+    claimed = worker.post("/api/publish/worker/claim", json={"worker": "w-api", "exclude_accounts": []}).json()["task"]
+    assert claimed["api_config"] == {"app_id": "wx-app", "app_secret": "wx-secret"}
+    worker.patch("/api/publish/worker/report", json={"task_id": task["id"], "status": "success", "post": None})
+
+
+def test_wechat_api_config_edit_keeps_secret_or_clears_credentials() -> None:
+    from tests.util import worker_client
+
+    client = _client()
+    workspace_id = _workspace(client)
+    cover = _image(client, workspace_id, "api-cover-edit")
+    account = client.post(
+        "/api/publish/accounts",
+        json={
+            "workspace_id": workspace_id,
+            "platform": "wechat-official",
+            "name": "API 公众号",
+            "config": {"wechat_api_app_id": "wx-app", "wechat_api_app_secret": "wx-secret"},
+        },
+    ).json()
+    worker = worker_client()
+
+    updated = client.patch(f"/api/publish/accounts/{account['id']}", json={"config": {"wechat_api_app_id": "wx-new"}})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["config"]["wechat_api_app_secret"] == "••••••"
+    task = client.post(
+        "/api/publish/tasks",
+        json={
+            "workspace_id": workspace_id,
+            "account_id": account["id"],
+            "asset_ids": [cover["id"]],
+            "content_kind": "article",
+            "title": "编辑凭据后的草稿",
+            "body": "<p>正文</p>",
+            "options": {"action": "draft"},
+        },
+    ).json()
+    claimed = worker.post("/api/publish/worker/claim", json={"worker": "w-api-edit", "exclude_accounts": []}).json()["task"]
+    assert claimed["api_config"] == {"app_id": "wx-new", "app_secret": "wx-secret"}
+    worker.patch("/api/publish/worker/report", json={"task_id": task["id"], "status": "success", "post": None})
+
+    cleared = client.patch(f"/api/publish/accounts/{account['id']}", json={"config": {"wechat_api_app_id": ""}})
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["config"].get("wechat_api_app_secret") in (None, "")
+    assert cleared.json()["binding_status"] == "login_required"
+
+

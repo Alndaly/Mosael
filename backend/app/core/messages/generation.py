@@ -397,6 +397,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "平台 {platform} 缺少必填配置 {key}",
         "en": "Platform {platform} is missing the required setting {key}.",
     },
+    "publishErr_wechatApiCredentials": {
+        "zh": "公众号 API 需要同时配置 AppID 和 AppSecret（缺少 {missing}）",
+        "en": "WeChat Official API needs both AppID and AppSecret (missing {missing}).",
+    },
     "publishErr_accountDisabled": {"zh": "发布账号已停用", "en": "This publishing account is disabled."},
     "publishErr_assetNoFile": {"zh": "素材没有本地文件,无法发布", "en": "The asset has no local file, so it can't be published."},
     "publishErr_titleTooLong": {

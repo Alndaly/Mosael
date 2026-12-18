@@ -12,6 +12,7 @@ import {
   deleteBrowserProfile,
   deletePublishAccount,
   listBrowserProfiles,
+  listPublishAccounts,
   listPublishPlatforms,
   patchPublishAccount,
   recheckPublishAccount,
@@ -19,6 +20,7 @@ import {
   setResourceShared,
   updateBrowserProfile,
   type BrowserProfile,
+  type PublishAccount,
   type Workspace,
 } from "@/api/client";
 import { useI18n, usePreferences } from "@/app/preferences";
@@ -29,6 +31,7 @@ import { Hint } from "@/components/ui/tooltip";
 import { Truncate } from "@/components/ui/truncate";
 import { ConfirmDialog, DIALOG_FIELD, ModalShell, ModalSubmit, RenameDialog } from "@/components/app/modals";
 import { AddAccountDialog } from "@/features/publish/AddAccountDialog";
+import { EditAccountConfigDialog } from "./EditAccountConfigDialog";
 import { EmptyState, PageLoadError } from "@/components/layout/EmptyState";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
@@ -50,11 +53,16 @@ export function BrowserPoolView({ workspace }: { workspace: Workspace }) {
   const [addingAccount, setAddingAccount] = React.useState(false);
   const [renaming, setRenaming] = React.useState<BrowserProfile | null>(null);
   const [proxyEditing, setProxyEditing] = React.useState<BrowserProfile | null>(null);
+  const [configEditing, setConfigEditing] = React.useState<BrowserProfile | null>(null);
   const [removing, setRemoving] = React.useState<BrowserProfile | null>(null);
   const [openFor, setOpenFor] = React.useState<BrowserProfile | null>(null);
   const [signingOut, setSigningOut] = React.useState<BrowserProfile | null>(null);
 
   const platforms = useQuery({ queryKey: publishKeys.platforms(), queryFn: listPublishPlatforms });
+  const publishAccounts = useQuery({
+    queryKey: publishKeys.accounts(workspace.id),
+    queryFn: () => listPublishAccounts(workspace.id),
+  });
   const profiles = useQuery({
     queryKey: ["browser-profiles", workspace.id],
     queryFn: () => listBrowserProfiles(workspace.id),
@@ -338,6 +346,9 @@ export function BrowserPoolView({ workspace }: { workspace: Workspace }) {
             // **管只认主人**(后端 sharing.ensure_manageable):共享给我的,我能打开、能用,但改名、改代理、
             // 退出登录、删除这些动作不摆出来 —— 摆出来点了也是 403。
             const mine = p.is_mine;
+            const boundAccount = (publishAccounts.data ?? []).find((a) => a.id === p.bound_account_id) ?? null;
+            const platformMeta = (platforms.data ?? []).find((m) => m.platform === p.platform) ?? null;
+            const hasAccountConfig = Boolean(boundAccount && platformMeta && Object.keys(platformMeta.config ?? {}).length > 0);
             // 主按钮(打开 / 去登录)。登录 = 把这个身份换成某个平台账号的登录态,是主人的事;别人只能打开已经登好的。
             const openDisabled = bound ? !window.mosaelPublish || (!loggedIn && !mine) : !window.mosaelBrowser?.openLogin;
             const openBlockedBy = !(window.mosaelPublish || window.mosaelBrowser?.openLogin)
@@ -349,6 +360,9 @@ export function BrowserPoolView({ workspace }: { workspace: Workspace }) {
               ? [
                   { label: t("rename"), icon: <Pencil />, onSelect: () => setRenaming(p) },
                   { label: t("publishProxySet"), icon: <Globe />, onSelect: () => setProxyEditing(p) },
+                  ...(hasAccountConfig
+                    ? [{ label: t("publishAccountConfigEdit"), icon: <KeyRound />, onSelect: () => setConfigEditing(p) }]
+                    : []),
                   { label: p.shared ? t("poolUnshare") : t("poolShare"), icon: <Users2 />, disabled: share.isPending, onSelect: () => share.mutate({ p, shared: !p.shared }) },
                   ...(canSignOut(p) && (!bound || loggedIn) ? [{ label: bound ? t("poolSignOut") : t("poolClearData"), icon: bound ? <LogOut /> : <Eraser />, onSelect: () => setSigningOut(p) }] : []),
                   { label: t("delete"), icon: <Trash2 />, destructive: true, onSelect: () => setRemoving(p) },
@@ -516,6 +530,19 @@ export function BrowserPoolView({ workspace }: { workspace: Workspace }) {
         pending={patchName.isPending}
         onSubmit={(name) => renaming && patchName.mutate({ p: renaming, name })}
       />
+      {configEditing && (() => {
+        const account = (publishAccounts.data ?? []).find((a) => a.id === configEditing.bound_account_id) ?? null;
+        const meta = (platforms.data ?? []).find((m) => m.platform === configEditing.platform) ?? null;
+        return (
+          <EditAccountConfigDialog
+            open
+            account={account as PublishAccount | null}
+            platform={meta ?? null}
+            onClose={() => setConfigEditing(null)}
+            onSaved={refresh}
+          />
+        );
+      })()}
       {proxyEditing && (
         <ProxyDialog
           initial={proxyEditing.proxy ?? ""}

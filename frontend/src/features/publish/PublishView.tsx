@@ -625,7 +625,11 @@ function PublishCard({
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui-xs text-muted-foreground" data-publish-row-post="">
             <Truncate>
               {task.action === "draft"
-                ? `${t("publishDraftSaved")}${task.post?.post_id ? ` · ${t("publishDraftId")} ${task.post.post_id}` : ""}`
+                ? `${t("publishDraftSaved")}${
+                    task.post?.post_id
+                      ? ` · ${t(task.post.ids?.media_id ? "publishDraftMediaId" : "publishDraftId")} ${task.post.post_id}`
+                      : ""
+                  }`
                 : task.post?.post_id
                   ? `${t("publishPost")} ${task.post.post_id}`
                   : task.platform === "wechat-official"

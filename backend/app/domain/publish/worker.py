@@ -36,6 +36,7 @@ from app.domain.publish import (
     TASK_STATUSES,
     TERMINAL_TASK_STATUSES,
     PublishDomainError,
+    wechat_api_config,
 )
 from app.media.paths import resolve_key
 
@@ -244,6 +245,8 @@ def claim_next_pending(
         "account_name": account.name,
         "platform": account.platform,
         "proxy": account.proxy,
+        #: 公众号 API 直连凭据（仅当账号同时配置了 AppID + AppSecret 时存在）。
+        "api_config": wechat_api_config(account.config) or {},
         #: 内容形状与多份素材(ADR 0076):执行器按 kind 挑上传方法,视频仍只取第一份。
         "content_kind": task.content_kind or "video",
         "body": task.body or "",

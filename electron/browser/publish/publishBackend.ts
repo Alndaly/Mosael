@@ -19,6 +19,8 @@ interface BackendTask {
   account_name: string;
   platform: string;
   proxy: string | null;
+  /** 公众号 API 直连凭据;只有账号同时配置了 AppID + AppSecret 时非空。 */
+  api_config?: { app_id?: string; app_secret?: string };
   /** 内容形状(ADR 0076)。必填 —— 执行器不猜"没给就当视频"。 */
   content_kind: string;
   body: string;

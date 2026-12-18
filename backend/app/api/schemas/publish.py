@@ -81,6 +81,13 @@ class PublishAccountOut(OrmModel):
     def _unreadable_config_is_empty(cls, value: Any) -> Any:
         return {} if value is None else value
 
+    @field_validator("config", mode="after")
+    @classmethod
+    def _mask_account_secrets(cls, value: Any) -> Any:
+        if isinstance(value, dict) and value.get("wechat_api_app_secret"):
+            return {**value, "wechat_api_app_secret": "••••••"}
+        return value
+
 
 class PublishCreate(ApiModel):
     workspace_id: str
