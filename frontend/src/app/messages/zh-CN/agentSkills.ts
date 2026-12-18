@@ -16,7 +16,7 @@ export const agentSkills = {
   agentSkillsGroupPlugin: "来自插件",
   agentSkillsEmptyMine: "还没有这个工作区自己的技能",
   agentSkillsEmptyMineHint:
-    "把你们做某类事的方法写成技能:带货短视频怎么做、长视频怎么切竖屏、品牌规范是什么。也可以导入别处的 SKILL.md 文件夹或 .zip,或者在对话里点「存成技能」。",
+    "把你们做某类事的方法写成技能:带货短视频怎么做、长视频怎么切竖屏、品牌规范是什么。也可以导入别处的 SKILL.md 文件夹或 .zip。",
   agentSkillsEnable: "启用「{name}」",
   agentSkillsEdit: "编辑",
   agentSkillsView: "查看",
@@ -89,9 +89,6 @@ export const agentSkills = {
   agentSkillsImportFolderNote: "原来的文件夹叫「{folder}」,装好会放进「{name}」",
   agentSkillsImportConfirm: "导入",
   agentSkillsImported: "导入了 {n} 个技能",
-  agentSkillSaveAs: "存成技能",
-  agentSkillSaveAsHint: "用这次对话的模型起草一份技能；起草后还可以修改，保存前不会创建。",
-  agentSkillDraftHint: "这是按这段对话起草的。保存前改一改:具体这一次的素材、文件名不该写进去。",
   // 智能体自己管技能(ADR 0043):确认卡上的审阅、设置里的来源标签
   agentSkillCardEnable: "建好就启用",
   agentSkillCardImportEnable: "装好就启用",

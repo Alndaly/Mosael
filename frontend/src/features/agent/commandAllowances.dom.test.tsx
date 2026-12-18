@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const api = vi.hoisted(() => ({
-  draftSkillFromSession: vi.fn(),
   removeSessionAllowance: vi.fn(),
   revokeCommandAllowance: vi.fn(),
 }));

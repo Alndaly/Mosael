@@ -206,7 +206,7 @@ def create(
     skill_md: bytes | None = None,
     agent_session_id: str | None = None,
 ) -> Skill:
-    """新建一个工作区技能(新建、存成技能、导入、复制都走这里)。`files` 是 SKILL.md 以外的文件。
+    """新建一个工作区技能(新建、导入、复制都走这里)。`files` 是 SKILL.md 以外的文件。
     `agent_session_id`:智能体在哪次对话里经确认卡建的(ADR 0043);人建的不给。
 
     `skill_md`:原样落地的那份 SKILL.md(导入且没改名时)。**一个字节都不动** —— 别处导出的技能导进来再导出去,

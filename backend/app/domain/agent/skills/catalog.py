@@ -57,7 +57,7 @@ SOURCE_ORDER = {BUILTIN: 0, WORKSPACE: 1, PLUGIN: 2}
 
 #: 工作区技能的来历(索引行上的 `origin`)。没有索引行的工作区技能是「扔进文件夹的」:FOLDER。
 #: AGENT:智能体在对话里起草(新建、复制成我的)、人在确认卡上批的(ADR 0043)。
-CREATED, IMPORTED, CONVERSATION, COPIED, FOLDER = "created", "imported", "conversation", "copied", "folder"
+CREATED, IMPORTED, COPIED, FOLDER = "created", "imported", "copied", "folder"
 AGENT = "agent"
 
 #: 看起来像脚本的文件:读的时候标明可用 run_script 执行(每次需确认卡)。
@@ -326,7 +326,7 @@ def source_label(skill: Skill) -> str:
         return tr("skillSource_plugin", name=skill.package_name or skill.package_id)
     if skill.origin == IMPORTED:
         return tr("skillSource_imported", name=skill.imported_from or "?")
-    return tr(f"skillSource_{skill.origin}") if skill.origin in (CREATED, CONVERSATION, COPIED, FOLDER, AGENT) else tr("skillSource_created")
+    return tr(f"skillSource_{skill.origin}") if skill.origin in (CREATED, COPIED, FOLDER, AGENT) else tr("skillSource_created")
 
 
 # ---------------------------------------------------------------- 文件

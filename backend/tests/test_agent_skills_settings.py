@@ -1,4 +1,4 @@
-"""设置 → 智能体 → 技能 的接口(ADR 0040 §7):新建、改名、删除、开关、复制、文件、导入审阅、导出、存成技能、权限。
+"""设置 → 智能体 → 技能 的接口(ADR 0040 §7):新建、改名、删除、开关、复制、文件、导入审阅、导出、权限。
 
 运行时那一半(目录、工具、「/」)在 test_agent_skills.py。
 """
@@ -7,12 +7,10 @@ from __future__ import annotations
 
 import io
 import zipfile
-from unittest.mock import patch as mock_patch
-
 import pytest
 
 from app.domain.agent.skills import catalog
-from tests.util import add_provider, fresh_client, second_client
+from tests.util import fresh_client, second_client
 
 REAL_WORLD = """---
 name: pdf-processing
@@ -273,60 +271,3 @@ def test_不合格的压缩包当场说清(entries: dict[str, bytes]) -> None:
     assert response.status_code == 422 and response.json()["detail"]
 
 
-# ---------------------------------------------------------------- 存成技能
-
-
-def _configured() -> None:
-    with SessionLocal() as db:
-        add_provider(db, name="P", vendor="openai-compatible", base_url="http://localhost:1/v1",
-                     api_key="k", model="m", capability_ids=["chat"])
-        db.commit()
-
-
-def test_存成技能_用会话的模型起草_不保存() -> None:
-    client = fresh_client()
-    _configured()
-    ws = _workspace(client)
-    session = client.post("/api/agent/sessions", json={"home": {"kind": "studio"}, "workspace_id": ws}).json()
-    from app.db.models import AgentMessage
-
-    with SessionLocal() as db:
-        db.add(AgentMessage(session_id=session["id"], role="user", content="把这条长视频切成三段竖屏"))
-        db.add(AgentMessage(session_id=session["id"], role="assistant", content="切好了",
-                            payload={"timeline": [{"type": "tool", "tool": {"name": "transcribe_asset"}}]}))
-        db.commit()
-    seen: dict = {}
-
-    def fake_chat(target, messages, **kwargs):
-        seen["messages"] = messages
-        seen["kwargs"] = kwargs
-        return json.dumps({"name": "Long To Short!", "title": "长视频切竖屏", "description": "把长视频切成竖屏短片",
-                           "body": "1. 转写\n2. 挑段落"}, ensure_ascii=False)
-
-    with mock_patch("app.domain.ai_chat.chat", side_effect=fake_chat):
-        draft = client.post(f"/api/agent/sessions/{session['id']}/skill-draft")
-    assert draft.status_code == 200, draft.text
-    assert draft.json() == {"name": "long-to-short", "title": "长视频切竖屏", "description": "把长视频切成竖屏短片",
-                            "body": "1. 转写\n2. 挑段落\n"}
-    transcript = seen["messages"][-1]["content"]
-    assert "把这条长视频切成三段竖屏" in transcript and "transcribe_asset" in transcript
-    assert seen["kwargs"]["json_object"] is True and seen["kwargs"]["call"] is not None, "这是一次计费的调用"
-    assert "long-to-short" not in _refs(client, ws), "起草不保存"
-
-    with mock_patch("app.domain.ai_chat.chat", return_value="不是 JSON"):
-        assert client.post(f"/api/agent/sessions/{session['id']}/skill-draft").status_code == 502
-
-    saved = client.post(f"/api/workspaces/{ws}/skills", json={**draft.json(), "from_conversation": True})
-    assert saved.status_code == 201 and saved.json()["origin"] == "conversation"
-
-
-def test_存成技能_空对话说清楚_别人的对话看不见() -> None:
-    client = fresh_client()
-    _configured()
-    ws = _workspace(client)
-    session = client.post("/api/agent/sessions", json={"home": {"kind": "studio"}, "workspace_id": ws}).json()
-    with mock_patch("app.domain.ai_chat.chat") as chat:
-        assert client.post(f"/api/agent/sessions/{session['id']}/skill-draft").status_code == 409
-        assert not chat.called, "没东西可起草就不花这一次模型调用"
-    stranger = second_client("stranger-y")
-    assert stranger.post(f"/api/agent/sessions/{session['id']}/skill-draft").status_code == 404

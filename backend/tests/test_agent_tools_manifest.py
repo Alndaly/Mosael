@@ -224,15 +224,17 @@ def test_the_declared_schema_matches_what_the_function_accepts() -> None:
     client = fresh_client()
     for tool in _builtin(client):
         fn = catalog.get(tool["name"]).function
-        accepted = set(inspect.signature(fn).parameters)
+        signature = inspect.signature(fn, eval_str=True)
+        parameters = list(signature.parameters.values())
+        accepted = {registry.parameter_external_name(param) for param in parameters}
         declared = set(tool["parameters"].get("properties", {}))
         assert declared <= accepted, (
             f"{tool['name']} declares {sorted(declared - accepted)} which it does not accept"
         )
         # Required arguments must be declared, or a caller cannot know to send them.
         required = {
-            name
-            for name, param in inspect.signature(fn).parameters.items()
+            registry.parameter_external_name(param)
+            for param in parameters
             if param.default is inspect.Parameter.empty
         }
         assert required <= declared, (

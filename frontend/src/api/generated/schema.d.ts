@@ -9661,26 +9661,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/agent/sessions/{session_id}/skill-draft": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Draft Skill
-         * @description 「存成技能」:用这次对话正在用的对话模型起草一份 SKILL.md。**不保存** —— 交回编辑表单,用户改完再建。
-         */
-        post: operations["draft_skill_api_agent_sessions__session_id__skill_draft_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/workspaces/{workspace_id}/agent-hooks": {
         parameters: {
             query?: never;
@@ -12200,20 +12180,6 @@ export interface components {
             /** Files */
             files?: components["schemas"]["AgentSkillFileOut"][];
         };
-        /**
-         * AgentSkillDraftOut
-         * @description 「存成技能」起草出来的东西:填进编辑表单,用户改完才保存。
-         */
-        AgentSkillDraftOut: {
-            /** Name */
-            name: string;
-            /** Title */
-            title: string;
-            /** Description */
-            description: string;
-            /** Body */
-            body: string;
-        };
         /** AgentSkillEnable */
         AgentSkillEnable: {
             /** Enabled */
@@ -12437,11 +12403,6 @@ export interface components {
              * @default
              */
             body: string;
-            /**
-             * From Conversation
-             * @default false
-             */
-            from_conversation: boolean;
         };
         /**
          * AgentSpeechRequest
@@ -43705,37 +43666,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentSkillOut"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    draft_skill_api_agent_sessions__session_id__skill_draft_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                session_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentSkillDraftOut"];
                 };
             };
             /** @description Validation Error */

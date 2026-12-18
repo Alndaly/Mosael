@@ -1,6 +1,6 @@
 """智能体技能的运行时(ADR 0040 §2–§6):三个来源、系统提示里的目录、两个只读工具、「/」点名、路径与来源。
 
-设置页那一半(新建编辑、导入导出、存成技能的接口)在 test_agent_skills_settings.py。
+设置页那一半(新建编辑、导入导出的接口)在 test_agent_skills_settings.py。
 """
 
 from __future__ import annotations

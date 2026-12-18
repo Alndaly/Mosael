@@ -16,7 +16,7 @@ export const agentSkills = {
   agentSkillsGroupPlugin: "From plugins",
   agentSkillsEmptyMine: "This workspace has no skills of its own yet",
   agentSkillsEmptyMineHint:
-    "Write down how your team does a kind of task: product promo shorts, cutting long videos into vertical clips, your brand rules. You can also import a SKILL.md folder or .zip from elsewhere, or use “Save as skill” in a conversation.",
+    "Write down how your team does a kind of task: product promo shorts, cutting long videos into vertical clips, your brand rules. You can also import a SKILL.md folder or .zip from elsewhere.",
   agentSkillsEnable: "Enable “{name}”",
   agentSkillsEdit: "Edit",
   agentSkillsView: "View",
@@ -90,9 +90,6 @@ export const agentSkills = {
   agentSkillsImportFolderNote: "Its folder was “{folder}”; it will be installed as “{name}”",
   agentSkillsImportConfirm: "Import",
   agentSkillsImported: "Imported {n} skills",
-  agentSkillSaveAs: "Save as skill",
-  agentSkillSaveAsHint: "Draft a skill with this conversation's model; you can edit it before saving. Nothing is created yet.",
-  agentSkillDraftHint: "Drafted from this conversation. Edit it before saving: this run's specific assets and file names don't belong in a skill.",
   // The agent managing skills (ADR 0043): reviews on confirmation cards, the source tag in Settings
   agentSkillCardEnable: "Enable when created",
   agentSkillCardImportEnable: "Enable after importing",

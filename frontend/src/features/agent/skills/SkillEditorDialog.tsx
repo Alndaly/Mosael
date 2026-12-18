@@ -10,7 +10,6 @@ import {
   putSkillFile,
   updateSkill,
   type AgentSkillDetail,
-  type AgentSkillDraft,
   type AgentSkillWrite,
 } from "@/api/client";
 import { errorText } from "@/api/errorMessage";
@@ -33,9 +32,9 @@ export const MAX_SKILL_DESCRIPTION = 1024;
 /** `argument-hint` 的上限(和格式包 `MAX_ARGUMENT_HINT_CHARS` 同一个数)。 */
 const MAX_ARGUMENT_HINT = 200;
 
-/** 打开编辑器的三种方式:新建(可带一份「存成技能」起草的稿)、改一个工作区技能、看一个只读的(内置 / 插件)。 */
+/** 打开编辑器的三种方式:新建、改一个工作区技能、看一个只读的(内置 / 插件)。 */
 export type SkillEditorTarget =
-  | { kind: "create"; draft?: AgentSkillDraft; fromConversation?: boolean }
+  | { kind: "create" }
   | { kind: "edit"; ref: string }
   | { kind: "view"; ref: string };
 
@@ -97,7 +96,6 @@ export function suggestName(title: string): string {
  * 新建 / 编辑 / 查看一个技能(ADR 0040 §7):头上的字段(名字、显示名、说明、许可证、环境要求)、Markdown 的正文、
  * 和它带的文件。新建保存之后就地变成编辑,好接着添加文件(文件挂在已有的技能上)。
  *
- * 「存成技能」也走这里:起草的稿填进来,人改完才保存。
  */
 export function SkillEditorDialog({
   workspaceId,
@@ -128,7 +126,7 @@ export function SkillEditorDialog({
   const [fields, setFields] = React.useState<Fields>(EMPTY);
   const [nameTouched, setNameTouched] = React.useState(false);
 
-  //: 打开时按来源填:新建填起草稿(或空),编辑等详情回来再填。**只在打开的那一下填** —— 调用方每次渲染
+  //: 打开时按来源填:新建填空,编辑等详情回来再填。**只在打开的那一下填** —— 调用方每次渲染
   //: 都可能给一个新的 target 对象,跟着它的身份走的话,打着字表单就被重置了。
   const openKey = target ? `${target.kind}:${target.kind === "create" ? "" : target.ref}` : "";
   const targetRef = React.useRef(target);
@@ -138,10 +136,7 @@ export function SkillEditorDialog({
     if (!opened) return;
     setSavedRef(null);
     setNameTouched(false);
-    if (opened.kind === "create") {
-      const draft = opened.draft;
-      setFields(draft ? { ...EMPTY, name: draft.name, title: draft.title, description: draft.description, body: draft.body } : EMPTY);
-    }
+    if (opened.kind === "create") setFields(EMPTY);
   }, [openKey]);
   const loadedFor = React.useRef<string | null>(null);
   React.useEffect(() => {
@@ -164,7 +159,6 @@ export function SkillEditorDialog({
     argument_hint: fields.argumentHint.trim(),
     invocation: fields.userOnly ? "user" : "auto",
     body: fields.body,
-    from_conversation: target?.kind === "create" && Boolean(target.fromConversation),
   });
   const save = useMutation({
     mutationFn: () => (ref ? updateSkill(workspaceId, ref, body()) : createSkill(workspaceId, body())),
@@ -236,11 +230,6 @@ export function SkillEditorDialog({
             if (canSave) save.mutate();
           }}
         >
-          {target?.kind === "create" && target.draft ? (
-            <p className="m-0 text-ui-xs text-muted-foreground" data-slot="skill-draft-hint">
-              {t("agentSkillDraftHint")}
-            </p>
-          ) : null}
           {/* 每个字段各占一行、满宽(和导入弹窗同一条标准):两列会把输入框和它的说明挤成半行。 */}
           <div className="grid gap-3">
             <label className={DIALOG_FIELD}>

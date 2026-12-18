@@ -28455,49 +28455,6 @@
         }
       }
     },
-    "/api/agent/sessions/{session_id}/skill-draft": {
-      "post": {
-        "tags": [
-          "agent-skills"
-        ],
-        "summary": "Draft Skill",
-        "description": "「存成技能」:用这次对话正在用的对话模型起草一份 SKILL.md。**不保存** —— 交回编辑表单,用户改完再建。",
-        "operationId": "draft_skill_api_agent_sessions__session_id__skill_draft_post",
-        "parameters": [
-          {
-            "name": "session_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Session Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgentSkillDraftOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/workspaces/{workspace_id}/agent-hooks": {
       "get": {
         "tags": [
@@ -34809,35 +34766,6 @@
         ],
         "title": "AgentSkillDetailOut"
       },
-      "AgentSkillDraftOut": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "description": {
-            "type": "string",
-            "title": "Description"
-          },
-          "body": {
-            "type": "string",
-            "title": "Body"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name",
-          "title",
-          "description",
-          "body"
-        ],
-        "title": "AgentSkillDraftOut",
-        "description": "「存成技能」起草出来的东西:填进编辑表单,用户改完才保存。"
-      },
       "AgentSkillEnable": {
         "properties": {
           "enabled": {
@@ -35219,11 +35147,6 @@
             "maxLength": 65536,
             "title": "Body",
             "default": ""
-          },
-          "from_conversation": {
-            "type": "boolean",
-            "title": "From Conversation",
-            "default": false
           }
         },
         "type": "object",

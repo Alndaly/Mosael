@@ -12,7 +12,6 @@ export type AgentSkillWrite = components["schemas"]["AgentSkillWrite"];
 export type AgentSkillImport = components["schemas"]["AgentSkillImportOut"];
 export type AgentSkillImportItem = components["schemas"]["AgentSkillImportItem"];
 export type AgentSkillImportChoice = components["schemas"]["AgentSkillImportChoice"];
-export type AgentSkillDraft = components["schemas"]["AgentSkillDraftOut"];
 
 const skillsPath = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}/skills`;
 const skillPath = (workspaceId: string, ref: string) => `${skillsPath(workspaceId)}/${encodeURIComponent(ref)}`;
@@ -84,10 +83,6 @@ export const commitSkillImport = (workspaceId: string, importId: string, choices
     method: "POST",
     body: JSON.stringify({ choices }),
   });
-
-/** 「存成技能」:用这次对话的模型起草一份,不保存。 */
-export const draftSkillFromSession = (sessionId: string) =>
-  api<AgentSkillDraft>(`/api/agent/sessions/${encodeURIComponent(sessionId)}/skill-draft`, { method: "POST" });
 
 /**
  * 对话里附上的压缩包 / 文件夹(ADR 0059):后端解开、认一认。里面有 SKILL.md 的回一份暂存的导入(`skill_import`,和上面

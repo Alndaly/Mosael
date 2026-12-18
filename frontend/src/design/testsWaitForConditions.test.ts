@@ -42,7 +42,6 @@ const TIMER_WAITS: Record<string, number> = {
   "frontend/src/features/agent/CanvasAgentChat.places.dom.test.tsx": 1,
   "frontend/src/features/agent/CanvasAgentChat.transcriptPolling.dom.test.tsx": 1,
   "frontend/src/features/agent/composerMentionRenders.dom.test.tsx": 1,
-  "frontend/src/features/agent/saveAsSkill.dom.test.tsx": 1,
   "frontend/src/features/agent/skillPicker.dom.test.tsx": 1,
   "frontend/src/features/ai-studio/GenerateWorkspace.dom.test.tsx": 1,
   "frontend/src/features/ai-studio/durationFollows.dom.test.tsx": 1,

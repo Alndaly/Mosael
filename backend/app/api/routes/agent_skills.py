@@ -1,4 +1,4 @@
-"""智能体技能:设置 → 智能体 → 技能,以及对话里的「/」菜单和「存成技能」(ADR 0040)。
+"""智能体技能:设置 → 智能体 → 技能,以及对话里的「/」菜单(ADR 0040)。
 
 技能是工作区的;`{ref}` 是模型看到的名字(插件的技能写成 `插件 id:名字`)。看:工作区成员;改:编辑以上。
 
@@ -15,7 +15,6 @@ from app.api.schemas.skills import (
     AgentBundleOut,
     AgentSkillCopy,
     AgentSkillDetailOut,
-    AgentSkillDraftOut,
     AgentSkillEnable,
     AgentSkillImportCommit,
     AgentSkillImportOut,
@@ -99,7 +98,7 @@ def get_skill(workspace_id: str, ref: str, db: DbSession, user: CurrentUser) -> 
 
 @router.post("/workspaces/{workspace_id}/skills", response_model=AgentSkillDetailOut, status_code=201)
 def create_skill(workspace_id: str, body: AgentSkillWrite, db: Tx, user: CurrentUser) -> dict:
-    return _detail(use_cases.create(db, user, workspace_id, _doc(body), from_conversation=body.from_conversation))
+    return _detail(use_cases.create(db, user, workspace_id, _doc(body)))
 
 
 @router.put("/workspaces/{workspace_id}/skills/{ref}", response_model=AgentSkillDetailOut)
@@ -239,12 +238,6 @@ def commit_skill_import(workspace_id: str, import_id: str, body: AgentSkillImpor
     """导入第二步:照审阅时的选择落地(装哪几个、改不改名、开不开、撞名时替不替换)。"""
     choices = [choice.model_dump() for choice in body.choices]
     return [_out(one) for one in use_cases.commit_import(db, user, workspace_id, import_id, choices)]
-
-
-@router.post("/agent/sessions/{session_id}/skill-draft", response_model=AgentSkillDraftOut)
-def draft_skill(session_id: str, db: Tx, user: CurrentUser) -> dict:
-    """「存成技能」:用这次对话正在用的对话模型起草一份 SKILL.md。**不保存** —— 交回编辑表单,用户改完再建。"""
-    return use_cases.draft_from_session(db, user, session_id)
 
 
 __all__ = ["router"]

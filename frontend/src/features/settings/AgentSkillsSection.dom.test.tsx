@@ -159,7 +159,6 @@ describe("新建", () => {
     await waitFor(() => expect(api.createSkill).toHaveBeenCalled());
     expect(api.createSkill.mock.calls[0][1]).toMatchObject({
       name: "brand-rules", title: "Brand Rules", description: "品牌规范:片头、字体、颜色", body: "## 片头\n用 brand-intro.mp4",
-      from_conversation: false,
     });
     await waitFor(() => expect(within(screen.getByRole("dialog")).getByRole("button", { name: /添加文件/ })).toBeInTheDocument());
   });

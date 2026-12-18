@@ -72,8 +72,6 @@ class AgentSkillWrite(ApiModel):
     argument_hint: str = Field(default="", max_length=200)
     invocation: Literal["auto", "user"] = "auto"
     body: str = Field(default="", max_length=64 * 1024)
-    #: 从对话「存成技能」来的(只影响来源怎么写)。
-    from_conversation: bool = False
 
 
 class AgentSkillEnable(ApiModel):
@@ -153,10 +151,3 @@ class AgentBundleOut(ApiModel):
     skipped: list[AgentBundleSkipped]
 
 
-class AgentSkillDraftOut(ApiModel):
-    """「存成技能」起草出来的东西:填进编辑表单,用户改完才保存。"""
-
-    name: str
-    title: str
-    description: str
-    body: str

@@ -14,6 +14,7 @@ import type { AgentSkillDetail } from "@/api/client";
 import { useI18n } from "@/app/preferences";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { InlineMarkdown } from "@/components/markdown/InlineMarkdown";
 import { Truncate } from "@/components/ui/truncate";
 import { cn } from "@/lib/utils";
 import { highlightCodeLines, languageFromPath, type CodeToken } from "@/shared/codeHighlight";
@@ -76,13 +77,13 @@ export function SkillDetailView({
       className="grid h-[min(68vh,620px)] min-h-0 grid-cols-1 grid-rows-[auto_180px_minmax(0,1fr)] overflow-hidden md:grid-cols-[240px_minmax(0,1fr)] md:grid-rows-[auto_minmax(0,1fr)]"
       data-slot="skill-detail"
     >
-      <header className="col-span-full flex min-w-0 items-start gap-4 border-b border-border px-6 pb-5 pt-1">
+      <header className="col-span-full flex min-w-0 items-start gap-3 border-b border-border px-6 pb-5 pt-1">
         <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary" aria-hidden>
           <Sparkles size={20} />
         </div>
         <div className="grid min-w-0 flex-1 gap-1.5">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h2 className="m-0 min-w-0 truncate text-ui-lg font-semibold text-foreground">{skill.title}</h2>
+            <h2 className="m-0 min-w-0 break-words text-ui-lg font-semibold text-foreground">{skill.title}</h2>
             <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 font-mono text-ui-2xs text-muted-foreground">
               {skill.name}
             </span>
@@ -96,7 +97,7 @@ export function SkillDetailView({
             </span>
           </div>
           <p className="m-0 w-full whitespace-pre-wrap text-ui-sm leading-[1.6] text-muted-foreground">
-            {skill.description}
+            <InlineMarkdown text={skill.description} links={false} />
           </p>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-ui-xs text-muted-foreground">
             <span>{skill.source_label}</span>
@@ -247,7 +248,7 @@ function DirectoryList({
 }) {
   const t = useI18n();
   return (
-    <div className={cn("grid min-w-0 gap-0.5", depth > 0 && "ml-2 pl-1")}>
+    <div className={cn("grid min-w-0 gap-1", depth > 0 && "ml-2 pl-1")}>
       {node.files.map((file) => {
         const active = file.path === activePath;
         const basename = file.path.split("/").pop() ?? file.path;
