@@ -128,7 +128,7 @@ describe("自由元素的尺寸不跟着素材比例走", () => {
     expect(ctx.drawImage).toHaveBeenCalledWith(layer.img, 236.25, 656.25, 607.5, 607.5, -540, -540, 1080, 1080);
   });
 
-  it("只有阴影(没有蒙版)时同样是画幅那么大,而且按画幅比例中心裁源", () => {
+  it("只有阴影时保持素材自己的宽高比:加个投影不裁掉任何画面", () => {
     const ctx = context();
     const layer = portraitIntoLandscape();
     layer.appearance = {
@@ -139,8 +139,9 @@ describe("自由元素的尺寸不跟着素材比例走", () => {
 
     paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1920, height: 1080, fillMode: "cover", background: "#000000" });
 
-    // 16:9 的框从 1080×1920 的源里中心裁 1080×607.5,而不是把整张竖图塞进去(那会压扁)。
-    expect(ctx.drawImage).toHaveBeenCalledWith(layer.img, 0, 656.25, 1080, 607.5, -960, -540, 1920, 1080);
+    // 整张竖图都在,铺满画幅宽 → 1920×3413.3。
+    const [, x, y, w, h] = ctx.drawImage.mock.calls.at(-1) as [unknown, number, number, number, number];
+    expect([x, y, w, h].map(Math.round)).toEqual([-960, -1707, 1920, 3413]);
   });
 
   it("没有蒙版也没有阴影的基础层不受影响 —— 它走的是画幅填充模式那条路", () => {

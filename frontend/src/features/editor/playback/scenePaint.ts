@@ -175,9 +175,8 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
       ctx.rotate((tf.rotation * Math.PI) / 180);
       ctx.scale(tf.scale, tf.scale);
     };
-    // **圆角、圆形、只有投影的元素就是画幅那么大,和素材自身的宽高比无关。** 导出那边是
-    // `scale=W:H:force_original_aspect_ratio=increase,crop=W:H` —— 铺满**再裁到画幅**。
-    // 多边形和描边不裁:点记在素材自己的坐标里,线沿着素材的边走。哪种是哪种只问 fillsFrame。
+    // **只有圆是从画幅里取的**(铺满、裁到画幅、再取中间的正方形),和素材自身的宽高比无关。
+    // 别的都保持素材自己的宽高比:多边形的点记在素材的坐标里,圆角、描边、投影只是装饰。只问 fillsFrame。
     const framed = fillsFrame(appearance);
     const elementWidth = framed ? width : dw;
     const elementHeight = framed ? height : dh;

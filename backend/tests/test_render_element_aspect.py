@@ -4,7 +4,7 @@
   裁成画幅比例,竖的人像画中画在成片里成了一条横的;
 - 底轨片段打了变换(缩放、关键帧)之后,contain / blur 的填充模式**还在**:contain 留边,blur 背后是
   同一段素材铺满再模糊。此前一律铺满裁满 —— 一打关键帧,画面就从留边跳成裁满;
-- 有蒙版 / 投影的「自由元素」仍是画幅那么大(契约 clip-free-element-geometry 管的那一块,不动)。
+- 加上投影、圆角还是那么大、那个比例:装饰不改变看得见哪一块(契约 clip-free-element-geometry)。
 
 真 ffmpeg 渲一帧,量红色那一块的外框。素材是 90×160 的纯红竖条,画幅 320×180。
 """
@@ -64,12 +64,15 @@ def test_竖素材做横画幅的画中画_还是竖的(tmp_path) -> None:
     assert width == pytest.approx(96, abs=3) and height == pytest.approx(171, abs=3), f"画中画是 {width}×{height}"
 
 
-def test_画中画带投影时仍是画幅大小的自由元素(tmp_path) -> None:
+@pytest.mark.parametrize("appearance", [
+    {"shadow": {"enabled": True, "opacity": 0.0}},
+    {"mask": {"shape": "rounded", "radius": 0.02}},
+])
+def test_竖素材加了投影或圆角_还是竖的(appearance, tmp_path) -> None:
     _sources(tmp_path)
-    shadow = {"appearance": {"shadow": {"enabled": True, "opacity": 0.0}}}
     rgb = _frame(tmp_path, "free", clips=[{"id": "g", "asset_id": "grey", "timeline_start": 0, "src_in": 0, "src_out": 2}],
-                 overlay_clips=[_tall(transform={"scale": 0.3}, effects=shadow)])
-    assert _red_box(rgb) == pytest.approx((96, 54), abs=3), "自由元素按契约是画幅大小(铺满再裁)"
+                 overlay_clips=[_tall(transform={"scale": 0.3}, effects={"appearance": appearance})])
+    assert _red_box(rgb) == pytest.approx((96, 171), abs=3), "投影、圆角只是装饰,不该把竖的裁成画幅比例"
 
 
 @pytest.mark.parametrize("fill_mode", ["contain", "blur"])

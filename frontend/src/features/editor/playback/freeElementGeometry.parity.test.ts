@@ -21,7 +21,7 @@ const contract = JSON.parse(readFileSync(path, "utf8")) as {
     name: string;
     source: { width: number; height: number };
     frame: { width: number; height: number };
-    style: "circle" | "shadow" | "polygon" | "border";
+    style: "circle" | "rounded" | "shadow" | "polygon" | "border";
     expected: {
       element: { width: number; height: number };
       source_rect: { x: number; y: number; width: number; height: number };
@@ -33,6 +33,7 @@ const shadow = { ...DEFAULT_CLIP_APPEARANCE.shadow, enabled: true };
 /** 语料里的 style → 一份这样的外观(后端 test_free_element_geometry_parity._STYLES 同义)。 */
 const STYLES: Record<(typeof contract.cases)[number]["style"], ClipAppearance> = {
   circle: { ...DEFAULT_CLIP_APPEARANCE, mask: { shape: "circle", radius: 0.5, points: [] } },
+  rounded: { ...DEFAULT_CLIP_APPEARANCE, shadow, mask: { shape: "rounded", radius: 0.1, points: [] } },
   shadow: { ...DEFAULT_CLIP_APPEARANCE, shadow },
   polygon: { ...DEFAULT_CLIP_APPEARANCE, shadow, mask: { shape: "polygon", radius: 0, points: [[0.1, 0], [1, 0], [0.9, 1]] } },
   border: { ...DEFAULT_CLIP_APPEARANCE, border: { enabled: true, color: "#ffffff", width: 8 } },
@@ -49,7 +50,7 @@ function context() {
 describe("自由元素几何 · 前后端共用语料", () => {
   it("语料在,且带版本", () => {
     expect(contract.contract).toBe("clip-free-element-geometry");
-    expect(contract.version).toBe(2);
+    expect(contract.version).toBe(3);
     expect(contract.cases.length).toBeGreaterThan(0);
   });
 
@@ -71,7 +72,7 @@ describe("自由元素几何 · 前后端共用语料", () => {
       });
 
       // 阴影那一档会先画一次剪影(fill),真正的媒体绘制是最后一次 drawImage。
-      // 不裁源的那几种(多边形、描边)用五个参数的画法:源就是整张素材。
+      // 不裁源的那几种(圆以外都是)用五个参数的画法:源就是整张素材。
       const args = ctx.drawImage.mock.calls.at(-1)!.slice(1) as number[];
       const [sx, sy, sw, sh, dx, dy, dw, dh] = args.length === 8 ? args : [0, 0, one.source.width, one.source.height, ...args];
       const want = one.expected;

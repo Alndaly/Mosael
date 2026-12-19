@@ -1,8 +1,8 @@
 {
   "contract": "clip-free-element-geometry",
-  "version": 2,
-  "why": "带蒙版、描边或阴影的片段是「自由元素」。圆角 / 圆 / 只有阴影:导出侧铺满画幅**再裁到画幅**(scale=W:H:force_original_aspect_ratio=increase 后 crop=W:H),圆形再中心裁成 min(W,H)。多边形和描边(没有圆角 / 圆)不裁:点记在素材自己的坐标里,线沿着素材的边走,元素保持素材的宽高比。预览侧必须算出同一块。两侧各写一遍的结果已经见过两次:圆的大小差 1.78 倍,修好大小之后圆里的内容又差 1.78 倍 —— 都要等到看成片才发现。",
-  "formula": "cover = max(W/mw, H/mh);元素 = 圆 ? min(W,H) : 圆角或只有阴影 ? W×H : mw×mh 乘 cover;源区域 = 元素 ÷ cover,居中。",
+  "version": 3,
+  "why": "带蒙版、描边或阴影的片段是「自由元素」。只有圆从画幅里取:铺满画幅、裁到画幅(scale=W:H:force_original_aspect_ratio=increase 后 crop=W:H)、再中心裁成 min(W,H)。圆角、描边、投影只是装饰,多边形剪的是素材自己坐标里的一块:元素都保持素材的宽高比,整张素材都在。预览侧必须算出同一块。两侧各写一遍的结果已经见过两次:圆的大小差 1.78 倍,修好大小之后圆里的内容又差 1.78 倍 —— 都要等到看成片才发现。",
+  "formula": "cover = max(W/mw, H/mh);元素 = 圆 ? min(W,H) : mw×mh 乘 cover;源区域 = 元素 ÷ cover,居中。",
   "cases": [
     {
       "name": "同比例素材:圆内切画幅短边",
@@ -81,7 +81,7 @@
     },
     {
       "name": "竖素材进横画幅:只有阴影没有蒙版",
-      "note": "元素就是画幅那么大;按画幅比例中心裁源,而不是把整张竖图塞进去(那会压扁)。",
+      "note": "加个投影不改变看得见哪一块:整张竖图都在,元素比画幅高。",
       "source": {
         "width": 1080,
         "height": 1920
@@ -94,13 +94,38 @@
       "expected": {
         "element": {
           "width": 1920,
-          "height": 1080
+          "height": 3413.333333
         },
         "source_rect": {
           "x": 0.0,
-          "y": 656.25,
+          "y": 0.0,
           "width": 1080.0,
-          "height": 607.5
+          "height": 1920.0
+        }
+      }
+    },
+    {
+      "name": "横素材进竖画幅:圆角",
+      "note": "圆角只切四个角,不把横的画面裁成竖的。",
+      "source": {
+        "width": 1920,
+        "height": 1080
+      },
+      "frame": {
+        "width": 1080,
+        "height": 1920
+      },
+      "style": "rounded",
+      "expected": {
+        "element": {
+          "width": 3413.333333,
+          "height": 1920
+        },
+        "source_rect": {
+          "x": 0.0,
+          "y": 0.0,
+          "width": 1920.0,
+          "height": 1080.0
         }
       }
     },

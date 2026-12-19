@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 from typing import Any
 
@@ -1340,6 +1341,72 @@ def _migrate_clip_filter_becomes_look() -> None:
                                  {"value": json.dumps(value, ensure_ascii=False), "id": row_id})
 
 
+#: 一个圆角用几个点描(加上四角,一共 32 个,正好是多边形蒙版的上限)。
+_CORNER_POINTS = 8
+
+
+def _frame_crop_points(media: tuple[float, float], frame: tuple[float, float], radius: float) -> list[list[float]]:
+    """「铺满画幅再裁到画幅」留下的那一块,写成素材自己坐标里的多边形。`radius` 是圆角占画幅短边的比例。"""
+    cover = max(frame[0] / media[0], frame[1] / media[1])
+    width, height = media[0] * cover, media[1] * cover
+    left, top = (width - frame[0]) / 2, (height - frame[1]) / 2
+    corner = min(0.5, max(0.0, radius)) * min(frame)
+    if corner <= 0:
+        spots = [(0.0, 0.0), (frame[0], 0.0), (frame[0], frame[1]), (0.0, frame[1])]
+    else:
+        centers = ((corner, corner, 180), (frame[0] - corner, corner, 270),
+                   (frame[0] - corner, frame[1] - corner, 0), (corner, frame[1] - corner, 90))
+        spots = [(x + corner * math.cos(math.radians(start + 90 * step / (_CORNER_POINTS - 1))),
+                  y + corner * math.sin(math.radians(start + 90 * step / (_CORNER_POINTS - 1))))
+                 for x, y, start in centers for step in range(_CORNER_POINTS)]
+    return [[round(min(1.0, max(0.0, (left + x) / width)), 6), round(min(1.0, max(0.0, (top + y) / height)), 6)]
+            for x, y in spots]
+
+
+def _keep_the_frame_crop(effects: Any, media: tuple[float, float], frame: tuple[float, float]) -> bool:
+    """一段的 `effects`:圆角 / 只有投影、素材比例又和画幅不同的,把当时被裁成画幅的那一块记成多边形。改了返回 True。"""
+    appearance = effects.get("appearance") if isinstance(effects, dict) else None
+    if not isinstance(appearance, dict):
+        return False
+
+    def part(name: str) -> dict[str, Any]:
+        return appearance[name] if isinstance(appearance.get(name), dict) else {}
+
+    mask = part("mask")
+    shape = mask.get("shape") or "none"
+    only_shadow = shape == "none" and part("shadow").get("enabled") is True and part("border").get("enabled") is not True
+    if shape != "rounded" and not only_shadow:
+        return False
+    if abs(media[0] * frame[1] - media[1] * frame[0]) < 0.01 * media[1] * frame[1]:
+        return False
+    radius = float(mask.get("radius") or 0.0) if shape == "rounded" else 0.0
+    appearance["mask"] = {"shape": "polygon", "points": _frame_crop_points(media, frame, radius)}
+    return True
+
+
+def _migrate_framed_clips_keep_their_crop() -> None:
+    """圆角和投影此前会把画面裁成画幅的比例;现在它们只是装饰,元素保持素材自己的比例(ADR 0128)。
+
+    已经剪好的片子不该因此变样:素材比例和画幅不同的那几段,把当时看得见的那一块写成多边形蒙版,画面不变。比例相同的
+    (绝大多数)两种规则画出来一样,不动。幂等:改成多边形的不再是圆角 / 只有投影。"""
+    with engine.begin() as conn:
+        tables = {row[0] for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))}
+        if not {"clips", "assets", "sequences"} <= tables:
+            return
+        rows = conn.execute(text(
+            "SELECT clips.id, clips.effects, assets.media_info, sequences.width, sequences.height FROM clips "
+            "JOIN assets ON assets.id = clips.asset_id JOIN sequences ON sequences.id = clips.sequence_id "
+            "WHERE clips.effects LIKE '%\"appearance\"%'")).fetchall()
+        for clip_id, raw, raw_info, width, height in rows:
+            effects, info = _json_value(raw), _json_value(raw_info)
+            media = (info.get("width"), info.get("height")) if isinstance(info, dict) else (None, None)
+            if not all(isinstance(side, (int, float)) and side > 0 for side in (*media, width, height)):
+                continue
+            if _keep_the_frame_crop(effects, media, (width, height)):
+                conn.execute(text("UPDATE clips SET effects = :value WHERE id = :id"),
+                             {"value": json.dumps(effects, ensure_ascii=False), "id": clip_id})
+
+
 #: 旧字幕样式里那几项(ADR 0117 §3 之前):位置是「上 / 中 / 下 + 偏移」,底框是底色 + 不透明度。
 _LEGACY_SUBTITLE_KEYS = frozenset({"position", "offset", "bg_color", "bg_opacity", "show_speaker"})
 #: 这一版之前字幕的样子,迁移时换算用(和当时 subtitleStyle.ts 的 SUBTITLE_DEFAULTS / SUBTITLE_BOX 同值)。
@@ -1685,6 +1752,8 @@ def migration_plan() -> MigrationPlan:
             _migrate_document_parse_results_name_their_source,
             # 2026-12:中转不再在内置目录里占行,已加过的 gpt-image-2 改指能力档案。
             _migrate_relay_gpt_image_2_names_its_profile,
+            # 2026-12:圆角、投影不再把画面裁成画幅的比例(ADR 0128)。
+            _migrate_framed_clips_keep_their_crop,
         ),
         *_recurring(
             MigrationPhase.AFTER_SCHEMA,

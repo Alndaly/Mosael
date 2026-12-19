@@ -93,10 +93,8 @@ export function isFreeElement(appearance: ClipAppearance): boolean {
   return appearance.mask.shape !== "none" || appearance.border.enabled || appearance.shadow.enabled;
 }
 
-/** 这一块是不是先裁成画幅那么大,而不是保持素材自己的宽高比。和后端 clip_shape.fills_frame 同义
-    (contracts/clip-free-element-geometry.json)。 */
+/** 这一块是不是先裁成画幅那么大,而不是保持素材自己的宽高比:只有圆是。圆角、描边、投影只是装饰,不改变看得见哪一块画面。
+    和后端 clip_shape.fills_frame 同义(contracts/clip-free-element-geometry.json)。 */
 export function fillsFrame(appearance: ClipAppearance): boolean {
-  const { mask, border, shadow } = appearance;
-  if (mask.shape === "rounded" || mask.shape === "circle") return true;
-  return mask.shape === "none" && shadow.enabled && !border.enabled;
+  return appearance.mask.shape === "circle";
 }

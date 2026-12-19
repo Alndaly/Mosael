@@ -87,7 +87,7 @@
     "clip-free-element-geometry": {
       "file": "clip-free-element-geometry.json",
       "units": {
-        "cases": 8
+        "cases": 9
       },
       "sides": [
         {

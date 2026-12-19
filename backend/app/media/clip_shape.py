@@ -33,13 +33,11 @@ def is_free_element(appearance: ClipAppearance) -> bool:
 
 
 def fills_frame(appearance: ClipAppearance) -> bool:
-    """这一块是不是先裁成画幅那么大(圆角、圆、只有投影),而不是保持素材自己的宽高比。
+    """这一块是不是先裁成画幅那么大,而不是保持素材自己的宽高比:只有圆是(再从画幅里取中间的正方形)。
 
-    多边形是「从这张画上剪下一块」,点记在素材自己的坐标里;描边沿着素材(或剪下那块)的边走 —— 两样都
-    不能先被裁掉一圈。契约 contracts/clip-free-element-geometry.json。"""
-    if appearance.mask.shape in ("rounded", "circle"):
-        return True
-    return appearance.mask.shape == "none" and appearance.shadow.enabled and not appearance.border.enabled
+    圆角、描边、投影都只是**装饰**,加上它们不该改变看得见哪一块画面:竖拍的人做成圆角小窗还是竖的,方的图标带个
+    投影还是方的。多边形是从素材自己的坐标里剪一块。契约 contracts/clip-free-element-geometry.json。"""
+    return appearance.mask.shape == "circle"
 
 
 def element_size(

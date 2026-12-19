@@ -23,13 +23,14 @@ CONTRACT = json.loads((Path(__file__).parents[2] / "contracts" / "clip-free-elem
 
 def test_contract_is_versioned() -> None:
     assert CONTRACT["contract"] == "clip-free-element-geometry"
-    assert CONTRACT["version"] == 2
+    assert CONTRACT["version"] == 3
     assert CONTRACT["cases"]
 
 
 #: 语料里的 style → 一份这样的外观。
 _STYLES = {
     "circle": ClipAppearance(mask=MaskSpec(shape="circle", radius=0.5)),
+    "rounded": ClipAppearance(mask=MaskSpec(shape="rounded", radius=0.1), shadow=ShadowSpec(enabled=True, opacity=0.5)),
     "shadow": ClipAppearance(shadow=ShadowSpec(enabled=True, opacity=0.5)),
     "polygon": ClipAppearance(mask=MaskSpec(shape="polygon", points=((0.1, 0.0), (1.0, 0.0), (0.9, 1.0))),
                               shadow=ShadowSpec(enabled=True, opacity=0.5)),
@@ -45,20 +46,17 @@ def test_export_element_size_matches_the_shared_contract(tmp_path: Path) -> None
         size = element_size(appearance, media, "increase", frame)
         want = (case["expected"]["element"]["width"], case["expected"]["element"]["height"])
         fit = fit_filter(appearance, size)
-        if case["style"] in ("polygon", "border"):
+        if case["style"] != "circle":
             # 视频编码要偶数边长:导出四舍五入到偶数,和语料最多差一个像素。
             assert all(abs(got - expected) <= 1 for got, expected in zip(size, want)), case["name"]
             assert fit == f"scale={size[0]}:{size[1]}", case["name"]
             continue
-        # 圆、只有阴影:先裁成画幅那么大,圆再中心裁成正方。
+        # 圆:先裁成画幅那么大,再中心裁成正方。
         assert size == frame and fit.endswith(f"crop={frame[0]}:{frame[1]}"), case["name"]
         filters, _label, shape_size = shape_filters(
             "in", appearance, (None, None), size, "p", tmp_path, start=0, duration=1, fps=30)
         assert shape_size == want, case["name"]
-        if case["style"] == "circle":
-            assert f"crop={want[0]}:{want[1]}:" in filters[0], case["name"]
-        else:
-            assert filters == [], case["name"]
+        assert f"crop={want[0]}:{want[1]}:" in filters[0], case["name"]
 
 
 def test_source_rect_is_element_over_cover_scale() -> None:
