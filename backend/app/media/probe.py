@@ -4,7 +4,7 @@ import json
 import mimetypes
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
-from typing import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -284,22 +284,40 @@ def probe_has_audio(path: Path) -> bool:
     return bool(proc.stdout.strip())
 
 
-def probe_has_audio_many(paths: "Iterable[Path]") -> dict[Path, bool]:
-    """probe_has_audio over many files at once.
+def _probe_many[T](probe: Callable[[Path], T], paths: Iterable[Path]) -> dict[Path, T]:
+    """One probe over many files at once.
 
-    Building an ffmpeg command probes every optional source to find out whether it carries an
-    audio stream, and each probe spawns ffprobe and waits ~30-80ms. Done in series that is a
-    second or more of dead time before the render even starts, for work that is pure waiting on
-    child processes — so it runs concurrently, bounded so a long timeline cannot fork hundreds
-    of ffprobes at once. Deduped: the same source used by several clips is probed once.
+    Building an ffmpeg command asks several questions about every source, and each answer spawns
+    ffprobe and waits ~30-80ms. Done in series that is a second or more of dead time before the
+    render even starts, for work that is pure waiting on child processes — so it runs
+    concurrently, bounded so a long timeline cannot fork hundreds of ffprobes at once. Deduped:
+    the same source used by several clips is probed once.
     """
     unique = list(dict.fromkeys(paths))
     if not unique:
         return {}
-    if len(unique) == 1:
-        return {unique[0]: probe_has_audio(unique[0])}
     with ThreadPoolExecutor(max_workers=min(_MAX_PARALLEL_PROBES, len(unique))) as pool:
-        return dict(zip(unique, pool.map(probe_has_audio, unique)))
+        return dict(zip(unique, pool.map(probe, unique)))
+
+
+def probe_has_audio_many(paths: Iterable[Path]) -> dict[Path, bool]:
+    return _probe_many(probe_has_audio, paths)
+
+
+def names_its_color(path: Path) -> bool:
+    """画面有没有写明自己用的是哪套颜色系数。探不出来(文件不在、不是画面)算写明了 —— 那就什么都不替它声明。"""
+    try:
+        proc = run_logged(
+            [settings.ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_space",
+             "-of", "default=nw=1:nk=1", str(path)],
+            check=True, capture_output=True, text=True, timeout=20, what="颜色标记探测", level=logging.DEBUG)
+    except Exception:
+        return True
+    return proc.stdout.strip() != "unknown"
+
+
+def names_its_color_many(paths: Iterable[Path]) -> dict[Path, bool]:
+    return _probe_many(names_its_color, paths)
 
 
 def displayed_size(path: Path) -> tuple[int, int]:
@@ -314,13 +332,8 @@ def displayed_size(path: Path) -> tuple[int, int]:
     return (height, width) if turned else (width, height)
 
 
-def displayed_size_many(paths: "Iterable[Path]") -> dict[Path, tuple[int, int]]:
-    """几份素材一起探;同一份只探一次(理由同 probe_has_audio_many)。"""
-    unique = list(dict.fromkeys(paths))
-    if not unique:
-        return {}
-    with ThreadPoolExecutor(max_workers=min(_MAX_PARALLEL_PROBES, len(unique))) as pool:
-        return dict(zip(unique, pool.map(displayed_size, unique)))
+def displayed_size_many(paths: Iterable[Path]) -> dict[Path, tuple[int, int]]:
+    return _probe_many(displayed_size, paths)
 
 
 def _parse_rate(value: str | None) -> float | None:

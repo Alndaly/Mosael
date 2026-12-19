@@ -24,6 +24,7 @@ from app.core.config import settings
 from app.core.i18n import LocalizedError
 from app.media.image_preview import browser_compatible_image
 from app.media.loudness import measure_loudness
+from app.media.picture_color import frame_filter
 from app.media.probe import measure_duration, probe_media
 
 
@@ -108,7 +109,7 @@ def extract_preview_frames(source: Path, times: list[float], *, width: int) -> l
             try:
                 run_logged(
                     [settings.ffmpeg, "-y", "-v", "error", "-ss", f"{at:.3f}", "-i", str(source),
-                     "-frames:v", "1", "-vf", f"scale={width}:-2", "-q:v", "4", str(target)],
+                     "-frames:v", "1", "-vf", frame_filter(source, target, f"scale={width}:-2"), "-q:v", "4", str(target)],
                     check=True, capture_output=True, timeout=60, what="预览抽帧",
                 )
             except (OSError, subprocess.SubprocessError):

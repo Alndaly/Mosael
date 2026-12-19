@@ -19,6 +19,7 @@ from app.domain.providers.credentials import ResolvedConnection
 from app.domain.providers.selection import find_enabled_connection, list_enabled_connections
 from app.media.image_preview import browser_compatible_image
 from app.media.paths import resolve_key
+from app.media.picture_color import frame_filter
 from app.core.child_process import run_logged
 from app.core.config import settings
 from app.media.probe import probe_media
@@ -127,7 +128,7 @@ def extract_video_frames(path: Path, count: int | None = None) -> list[bytes]:
             run_logged(
                 [
                     settings.ffmpeg, "-y", "-v", "error", "-i", str(path),
-                    "-vf", f"fps={frame_count / duration}:round=up,scale={FRAME_WIDTH}:-2",
+                    "-vf", frame_filter(path, pattern, f"fps={frame_count / duration}:round=up", f"scale={FRAME_WIDTH}:-2"),
                     "-frames:v", str(frame_count), "-q:v", "5", str(pattern),
                 ],
                 check=True, capture_output=True, timeout=120, what="视频抽帧")

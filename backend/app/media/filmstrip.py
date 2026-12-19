@@ -5,6 +5,7 @@ from pathlib import Path
 
 from app.core.child_process import run_logged
 from app.core.config import settings
+from app.media.picture_color import frame_filter
 from app.media.probe import probe_media
 
 """
@@ -69,7 +70,8 @@ def _make(source: Path, target: Path) -> Path | None:
     for index in range(FRAMES):
         #: 每一格取它那一段的正中间:不会正好落在片尾之外(那样那一路没有帧,拼不出来)。
         inputs += ["-ss", f"{duration * (index + 0.5) / FRAMES:.3f}", "-i", str(source)]
-    scaled = ";".join(f"[{index}:v:0]scale=-2:{FRAME_HEIGHT},setsar=1[f{index}]" for index in range(FRAMES))
+    cell = frame_filter(source, target, f"scale=-2:{FRAME_HEIGHT}", "setsar=1")
+    scaled = ";".join(f"[{index}:v:0]{cell}[f{index}]" for index in range(FRAMES))
     joined = "".join(f"[f{index}]" for index in range(FRAMES))
     args = [
         settings.ffmpeg, "-y", "-v", "error", *inputs,

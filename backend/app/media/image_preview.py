@@ -9,6 +9,7 @@ from pillow_heif import register_heif_opener
 
 from app.core.child_process import run_logged
 from app.core.config import settings
+from app.media.picture_color import frame_filter
 
 BROWSER_PREVIEW_NAME = "browser-preview.jpg"
 
@@ -70,6 +71,8 @@ def browser_compatible_image(source: Path, asset_directory: Path) -> tuple[Path,
                     str(source),
                     "-frames:v",
                     "1",
+                    "-vf",
+                    frame_filter(source, temporary),
                     "-q:v",
                     "2",
                     str(temporary),

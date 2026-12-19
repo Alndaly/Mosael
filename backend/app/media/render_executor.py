@@ -22,7 +22,8 @@ from app.core.config import FFMPEG_FIELDS_FROM_ENVIRONMENT, settings
 from app.core.text import blame_line
 from app.media.clip_shape import element_size, fills_frame, fit_filter, is_free_element, needs_media_size, shape_filters
 from app.media.filter_paths import escape_filter_path
-from app.media.probe import displayed_size_many, guess_kind, probe_has_audio_many
+from app.media.picture_color import CANVAS, FILM, SCALER_FLAGS, UNMARKED, picture_file_color
+from app.media.probe import displayed_size_many, guess_kind, names_its_color_many, probe_has_audio_many
 from app.media.tempo import atempo_filters
 from app.media.render_plan import (
     AiLabelItem,
@@ -1123,14 +1124,15 @@ def _base_video_chain(source: str, i: int, src_in: float, src_out: float, setpts
     """source(如 [3:v],或共用输入分出来的一支,见 _base_sources)→ [vi] 的完整视频链;按画幅填充模式
     选择裁剪/留边(画布底色)/模糊背景。start_time 是这一路画面从段内第几秒开始(只有只渲一截时不是 0,见 _Window)。"""
     head = f"{source}trim=start={src_in}:end={src_out},setpts={setpts}{_onto_frame_grid(fps, start_time)}"
-    end = f",format=yuv420p,setsar=1{tail}[v{i}]"
+    # 调色可能在 RGB 里做(曲线、LUT),做完再落回成片的颜色;已经是的原样放行。
+    end = f",{FILM},setsar=1{tail},{FILM}[v{i}]"
     if fill_mode == "cover":
         return f"{head},scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}{end}"
     if fill_mode == "blur":
         return (
             f"{head},split=2[bg{i}][fg{i}];"
             f"[bg{i}]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},"
-            f"gblur=sigma={BACKGROUND_BLUR_SIGMA}[bgb{i}];"
+            f"gblur=sigma={BACKGROUND_BLUR_SIGMA},{FILM}[bgb{i}];"
             f"[fg{i}]scale={width}:{height}:force_original_aspect_ratio=decrease[fgc{i}];"
             f"[bgb{i}][fgc{i}]overlay=(W-w)/2:(H-h)/2{end}"
         )
@@ -1681,6 +1683,15 @@ def build_ffmpeg_command(
          if item.source is not None and needs_media_size(item.appearance, (item.wipe_in, item.wipe_out))]
     )
 
+    names_color = {} if audio_only else names_its_color_many(
+        path for item in (*plan.video_segments, *plan.overlays) if item.source is not None
+        for path in [resolve(item.source.file_key)] if guess_kind(path) != "image"
+    )
+
+    def marked(path: Path) -> str:
+        """接在这份素材的画面标签后面的一段(带尾逗号):没写颜色标记的先声明,写了的不用管(见 picture_color)。"""
+        return "" if names_color.get(path, True) else f"{UNMARKED},"
+
     def sized(item: Segment | OverlayItem, fit: str) -> tuple[int, int] | None:
         """这一段的元素正好多大;不画形状的片段不问(None),由 ffmpeg 自己按宽高比缩。"""
         if not needs_media_size(item.appearance, (item.wipe_in, item.wipe_out)):
@@ -1717,6 +1728,7 @@ def build_ffmpeg_command(
         exact = _exact_span(frames[i][1], fps, audio=False) + _shift_pts(-skip)
         if segment.kind == "clip" and segment.source is not None:
             source = sources[i]
+            picture = f"{source.video}{marked(resolve(segment.source.file_key))}"
             tin, tout, skip = source.tin, source.tout, source.skip
             setpts = _video_from(source.zero, segment.speed)
             # Picture fade (画面淡变, fade to/from black) is independent of the audio fade below.
@@ -1729,7 +1741,7 @@ def build_ffmpeg_command(
             if segment.transform.is_identity and not free and not any(wipes):
                 filters.append(
                     _base_video_chain(
-                        source.video, i, tin, tout, setpts, width, height, fps,
+                        picture, i, tin, tout, setpts, width, height, fps,
                         f"{preset}{video_fades}{exact}", plan.output.fill_mode, background=background,
                         start_time=skip,
                     )
@@ -1739,13 +1751,13 @@ def build_ffmpeg_command(
                 # 画幅的填充模式** —— contain / blur 下元素是「装进画幅」的大小,blur 的背景是同一段素材铺满再模糊;
                 # 和预览 scenePaint 的 followsBaseFill 同一条。此前这里一律铺满再裁到画幅:contain / blur 的片子一打
                 # 关键帧,画面就从留边跳成裁满。
-                head = f"{source.video}trim=start={tin}:end={tout},setpts={setpts}{_onto_frame_grid(fps, skip)}"
+                head = f"{picture}trim=start={tin}:end={tout},setpts={setpts}{_onto_frame_grid(fps, skip)}"
                 tail = f"{preset}{video_fades},setsar=1"
                 if not free and plan.output.fill_mode == "blur":
                     filters.append(f"{head},split=2[eltsrc{i}][bgsrc{i}]")
                     filters.append(
                         f"[bgsrc{i}]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},"
-                        f"gblur=sigma={BACKGROUND_BLUR_SIGMA}{tail},format=yuv420p[bg{i}]"
+                        f"gblur=sigma={BACKGROUND_BLUR_SIGMA}{tail},{FILM}[bg{i}]"
                     )
                     head = f"[eltsrc{i}]"
                 else:
@@ -1753,7 +1765,7 @@ def build_ffmpeg_command(
                         # 背景必须给时长:无 :d 的 color 是无限流,concat 会永远停在这一段推不动,
                         # 整条 filtergraph 疯狂缓冲——带动画的图片幻灯片导出因此慢到 0.0x(见回归测试)。
                         f"color={background}:s={width}x{height}:r={fps}:d={round(span - skip, 6)}"
-                        f"{_shift_pts(skip)}[bg{i}]"
+                        f"{_shift_pts(skip)},{CANVAS}[bg{i}]"
                     )
                     head += ","
                 fit = "increase" if free or plan.output.fill_mode == "cover" else "decrease"
@@ -1787,7 +1799,7 @@ def build_ffmpeg_command(
         else:
             #: 空档:正好这么多帧的画布底色(从段内 skip 起的那截已经挪回 0 起)。
             filters.append(
-                f"color={background}:s={width}x{height}:r={fps},trim=0:{round(span - skip, 6)},format=yuv420p,setsar=1[v{i}]"
+                f"color={background}:s={width}x{height}:r={fps},trim=0:{round(span - skip, 6)},{CANVAS},setsar=1[v{i}]"
             )
             if not still:
                 filters.append(f"anullsrc=r={AUDIO_RATE}:cl=stereo,atrim=0:{span:.6f}[a{i}]")
@@ -1834,7 +1846,7 @@ def build_ffmpeg_command(
         # 画中画就是竖的,和预览一样。此前先裁成画幅的比例:竖的人像画中画在成片里成了一条横的。
         size = sized(overlay, "increase")
         filters.append(
-            f"[{input_index}:v]trim=start={tin}:end={tout},setpts={_video_from(zero, overlay.speed)}"
+            f"[{input_index}:v]{marked(path)}trim=start={tin}:end={tout},setpts={_video_from(zero, overlay.speed)}"
             f"{_onto_frame_grid(fps, skip)},{fit_filter(overlay.appearance, 'increase', (width, height), size)}"
             f"{preset}{video_fades},setsar=1{_shift_pts(overlay.start)}[oelt{i}]"
         )
@@ -1947,11 +1959,13 @@ def build_ffmpeg_command(
         #: 只取一帧:输出换成单帧图片,音频整条不建(一张图没有声音)。
         #: -ss 放在 filter_complex **之后** —— 输出侧 seek,各层照常按时间线时间算,
         #: 那些跟时间走的东西(关键帧、淡入淡出、字幕的出入点)才会落在正确的位置上。
+        #: 图片的颜色编码和成片不是同一套(见 picture_color)。
+        filters.append(f"{video_label}{picture_file_color(output_path)}[vstill]")
         args += [
             "-filter_complex",
-            ";".join(filters),
+            _filter_graph(filters),
             "-map",
-            video_label,
+            "[vstill]",
             "-ss",
             f"{window.start:.3f}",
             "-frames:v",
@@ -2032,7 +2046,7 @@ def build_ffmpeg_command(
         assert audio_path is not None, "分块渲染要给声音那一截的去处"
         last = window.end >= plan.timeline_duration
         args += [
-            "-filter_complex", ";".join(filters),
+            "-filter_complex", _filter_graph(filters),
             "-map", video_label, "-ss", f"{window.start:.6f}",
             #: 最后一块和整条渲一样按 -t 截在片长上;其余按帧数,块与块之间不多不少。
             *(["-t", str(round(plan.timeline_duration - window.start, 6))] if last
@@ -2053,14 +2067,14 @@ def build_ffmpeg_command(
 
     if audio_only:
         args += [
-            "-filter_complex", ";".join(filters), "-map", audio_label, "-t", str(plan.timeline_duration),
+            "-filter_complex", _filter_graph(filters), "-map", audio_label, "-t", str(plan.timeline_duration),
             *_container_tail(plan.output), str(output_path),
         ]
         return args
 
     args += [
         "-filter_complex",
-        ";".join(filters),
+        _filter_graph(filters),
         "-map",
         video_label,
         "-map",
@@ -2080,6 +2094,11 @@ def build_ffmpeg_command(
 
 
 _FILTER_SCRIPT_FLAGS: dict[str, str] = {}
+
+
+def _filter_graph(filters: list[str]) -> str:
+    """整张滤镜图。开头那一句管住图里**每一个**缩放 —— 写出来的和 ffmpeg 自己为了对齐格式插进去的(见 SCALER_FLAGS)。"""
+    return ";".join([f"sws_flags={SCALER_FLAGS}", *filters])
 
 
 def _filter_script_flag(ffmpeg: str) -> str:

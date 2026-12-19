@@ -40,6 +40,7 @@ from app.domain.scenes.types import SceneContent, SceneObject, SceneShot
 from app.core.child_process import run_logged
 from app.core.config import settings
 from app.core.text import blame_line
+from app.media.picture_color import FILM
 
 #: 镜头比例 → 参考帧尺寸。短边 540:图像模型的参考图、视频模型的参考视频都收得下,
 #: 又不至于让后端一帧渲上好几秒。
@@ -292,8 +293,8 @@ def render_shot_video(content: SceneContent, shot_id: str, target: Path,
             [
                 settings.ffmpeg, "-y", "-v", "error",
                 "-framerate", str(VIDEO_RENDER_FPS), "-i", str(Path(folder) / "%05d.png"),
-                "-vf", f"fps={VIDEO_OUTPUT_FPS}", "-t", f"{shot.duration:.3f}",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(target),
+                "-vf", f"fps={VIDEO_OUTPUT_FPS},{FILM}", "-t", f"{shot.duration:.3f}",
+                "-c:v", "libx264", "-movflags", "+faststart", str(target),
             ],
             what="编码白模运镜视频",
             capture_output=True,

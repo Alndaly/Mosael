@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw, ImageFont
 from app.core.child_process import run_logged
 from app.core.config import settings
 from app.core.i18n import LocalizedError
+from app.media.picture_color import frame_filter
 
 #: 一镜两帧落在镜内的哪儿。
 FRAME_POINTS = {"a": 0.15, "b": 0.85}
@@ -56,7 +57,7 @@ def _grab(source: Path, at: float, target: Path) -> None:
     #: 比放在后面从头解快得多 —— 一条片子要取上百帧。
     run_logged(
         [settings.ffmpeg, "-y", "-v", "error", "-ss", f"{at:.3f}", "-i", str(source), "-frames:v", "1",
-         "-vf", f"scale='min({FRAME_WIDTH},iw)':-2", "-q:v", "4", str(target)],
+         "-vf", frame_filter(source, target, f"scale='min({FRAME_WIDTH},iw)':-2"), "-q:v", "4", str(target)],
         check=True, capture_output=True, timeout=120, what="取镜头帧",
     )
 
