@@ -26,7 +26,7 @@ const stub = join(outDir, "node_modules", "@earendil-works");
 for (const name of ["pi-agent-core", "pi-ai"]) {
   mkdirSync(join(stub, name), { recursive: true });
   writeFileSync(join(stub, name, "package.json"), JSON.stringify({ name: `@earendil-works/${name}`, main: "index.js" }));
-  writeFileSync(join(stub, name, "index.js"), "export {};\nexport class Agent {}\n");
+  writeFileSync(join(stub, name, "index.js"), "export {};\nexport class Agent {}\nexport const isRetryableAssistantError = () => false;\n");
 }
 const { SubagentManager } = await import(pathToFileURL(outFile).href);
 

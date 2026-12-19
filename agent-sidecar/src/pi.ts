@@ -22,6 +22,7 @@ import {
 import { invokedTool } from "./capabilityCalls.js";
 import { BackendCredentialStore } from "./credentials.js";
 import type { RunTurnRequest, ThinkingLevel } from "./protocol.js";
+import { runThroughInterruptions } from "./interruptions.js";
 import { collectUsage, mergeUsage } from "./usage.js";
 import { dsmlStream } from "./dsml.js";
 import { keepWhatWasSaid } from "./stopped.js";
@@ -999,6 +1000,11 @@ export async function runPiTurn(input: PiTurnInput, handlers: PiTurnHandlers): P
   // 所以是循环)才算真正结束。丢报告是不可接受的:sidecar 是回合级进程,这轮不送,永远没了。
   const stopped = () =>
     Boolean(input.wasStopped?.()) || Boolean(agent.signal?.aborted) || stoppedByUser(agent.state.messages.slice(turnStartIndex));
+  // 供应商中途断开就接着跑(见 interruptions.ts);断掉的那几次请求不在消息里了,它们的用量记在这里。
+  let interruptedUsage: Record<string, number> = {};
+  const ask = async (run: () => Promise<void>) => {
+    interruptedUsage = mergeUsage(interruptedUsage, await runThroughInterruptions(agent, run, stopped));
+  };
   const settleSubagents = async () => {
     for (;;) {
       if (stopped()) {
@@ -1017,18 +1023,17 @@ export async function runPiTurn(input: PiTurnInput, handlers: PiTurnHandlers): P
           return outcome.error ? `${head}\n结果:失败 —— ${outcome.error}` : `${head}\n报告:\n${outcome.report}`;
         })
         .join("\n\n");
-      await agent.prompt(`${notice}\n\n请基于以上报告继续:该转述的转述,该行动的行动。`);
+      await ask(() => agent.prompt(`${notice}\n\n请基于以上报告继续:该转述的转述,该行动的行动。`));
     }
   };
   try {
-    if (images.length > 0) await agent.prompt(input.prompt, images);
-    else await agent.prompt(input.prompt);
+    await ask(() => (images.length > 0 ? agent.prompt(input.prompt, images) : agent.prompt(input.prompt)));
     await settleSubagents();
     // 没说完就停下的(截断 / 工具调用丢了 / 供应商暂停,见 stallOf):**续一次**,让它从断处接着做。
     // 只续一次:输出额度本身太小的话续多少次都一样,那时该说清楚,而不是替用户一遍遍花钱。
     const stall = stopped() ? null : stallOf(lastAssistant(agent.state.messages));
     if (stall) {
-      await agent.prompt(stall.nudge);
+      await ask(() => agent.prompt(stall.nudge));
       await settleSubagents();
     }
   } catch (err) {
@@ -1058,7 +1063,7 @@ export async function runPiTurn(input: PiTurnInput, handlers: PiTurnHandlers): P
   const stallText = stalled ? stallMessage(stalled, full, Number(model?.maxTokens) || FALLBACK_MAX_TOKENS) : undefined;
   return {
     text: full,
-    usage: mergeUsage(compactionUsage, collectUsage(messages, turnStartIndex)),
+    usage: mergeUsage(compactionUsage, interruptedUsage, collectUsage(messages, turnStartIndex)),
     sessionState: messages,
     errorMessage: aborted ? undefined : failed?.errorMessage ?? stallText,
     errorCode: aborted ? undefined : contextFull ? "context_full" : stalled ? stalled.code : undefined,

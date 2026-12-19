@@ -20,8 +20,9 @@ import { Agent, type AgentMessage, type AgentTool } from "@earendil-works/pi-age
 import type { Api, Model } from "@earendil-works/pi-ai";
 
 import { invokedTool } from "./capabilityCalls.js";
+import { runThroughInterruptions } from "./interruptions.js";
 import { log, type ThinkingLevel } from "./protocol.js";
-import { spentIn } from "./usage.js";
+import { mergeUsage, spentIn } from "./usage.js";
 
 /** 子智能体最多跑多少轮工具循环。跑不完就带着已有的发现回来 —— 无声地转下去更糟。 */
 const MAX_STEPS = 24;
@@ -167,11 +168,12 @@ export async function runSubagent(input: {
   // 四层俱全、最后一环没接上,而 TypeScript 不会说什么,因为它是可选的。
   if (input.signal?.aborted) return { report: "", steps, trace, usage: {}, error: "父轮已中止" };
   // 花掉的照实报,成败都一样:失败前那几次调用是真的(账记在它实际用的那个模型上,见后端 host._bill_subagents)。
-  const spent = () => spentIn((agent.state?.messages ?? []) as AgentMessage[]);
+  let interruptedUsage: Record<string, number> = {};
+  const spent = () => mergeUsage(interruptedUsage, spentIn((agent.state?.messages ?? []) as AgentMessage[]));
   const stop = () => agent.abort();
   input.signal?.addEventListener("abort", stop, { once: true });
   try {
-    await agent.prompt(input.task);
+    interruptedUsage = await runThroughInterruptions(agent, () => agent.prompt(input.task), () => Boolean(input.signal?.aborted));
   } catch (err) {
     const message = String(err);
     log("subagent failed:", message);
@@ -182,6 +184,9 @@ export async function runSubagent(input: {
   // AgentMessage 是个联合类型(assistant / toolResult / bash 执行…),不是每一支都有 content。
   // 取最后一条**带文本正文**的 assistant 消息 —— 那就是它写给主智能体的结论。
   const messages = (agent.state?.messages ?? []) as AgentMessage[];
+  // 断到接不上了:这时最后那段文字是中途的话,不能当成结论交回去。
+  const failure = messages.at(-1) as { stopReason?: string; errorMessage?: string } | undefined;
+  if (failure?.stopReason === "error") return { report: "", steps, trace, usage: spent(), error: failure.errorMessage || "模型请求失败" };
   const report = [...messages]
     .reverse()
     .map((message) => ((message as { role?: string }).role === "assistant" ? assistantText(message) : ""))

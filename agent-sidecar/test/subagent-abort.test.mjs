@@ -34,7 +34,7 @@ for (const name of ["pi-agent-core", "pi-ai"]) {
   mkdirSync(join(stub, name), { recursive: true });
   writeFileSync(join(stub, name, "package.json"), JSON.stringify({ name: `@earendil-works/${name}`, main: "index.js" }));
 }
-writeFileSync(join(stub, "pi-ai", "index.js"), "export {};\n");
+writeFileSync(join(stub, "pi-ai", "index.js"), "export const isRetryableAssistantError = () => false;\n");
 writeFileSync(
   join(stub, "pi-agent-core", "index.js"),
   `export const aborts = { count: 0 };

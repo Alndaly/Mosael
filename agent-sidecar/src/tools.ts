@@ -35,11 +35,12 @@ import { spillLargeResults, type SpilledResult, type StoreResult } from "./spill
  * 真机上模型读到这句话得出的结论是「可能是临时网络问题,我重试一次」—— 然后第二次撞进同一
  * 堵墙。后端就在回环地址上,这里几乎不可能是网络;把这一点说清楚,重试才不会被当成办法。
  *
- * 180s 的来历:最长的**合法**单次调用是 sleep(封顶 60s,见 backend/app/agent_tools/conversation.SLEEP_CAP_SECONDS),
- * 浏览器等待默认 15s。留足余量,同时**必须低于** undici 的 300s —— 要由我们先超时,否则抛
- * 出来的还是那句没有信息的 fetch failed。
+ * 290s 的来历:最长的**合法**单次调用是看一整支片子(analyze_asset:几十帧一次交给会先想再答的模型,真机量到
+ * 85–170 秒以上,后端等到 270 秒,见 domain/analysis/service.REQUEST_TIMEOUT_SECONDS)。装得下它,同时**必须低于**
+ * undici 的 300s —— 要由我们先超时,否则抛出来的还是那句没有信息的 fetch failed。哪些后端预算要装进来,由
+ * contracts/shared-constants.json 的 budgets 钉着。
  */
-const TOOL_CALL_TIMEOUT_MS = 180_000;
+const TOOL_CALL_TIMEOUT_MS = 290_000;
 
 /** 这些工具不进主工具表;由 capability_search 找到、run_capability 执行。名单由后端 ToolSpec.on_demand 唯一决定。 */
 

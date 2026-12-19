@@ -47,6 +47,7 @@ child.stdin.write(
   }) + "\n",
 );
 
+// 连不上会先重试三次(1 + 2 + 4 秒,见 src/interruptions.ts)才报错,等的时间要装得下它。
 setTimeout(() => {
   child.kill();
 
@@ -68,7 +69,7 @@ setTimeout(() => {
   }
   console.log("PASS  打包产物完整跑到发起请求(失败原因是连不上,符合预期)");
   void smokeGemini();
-}, 9000);
+}, 12000);
 
 /**
  * 第二段:Gemini(API Key 连接,pi 的原生 Gemini Provider)走得到发请求这一步。
@@ -107,7 +108,7 @@ function smokeGemini() {
     }
     console.log("PASS  打包产物里的 Gemini 原生 Provider 跑到发起请求(失败原因是连不上,符合预期)");
     void smokeAuthLogin();
-  }, 6000);
+  }, 12000);
 }
 
 /**

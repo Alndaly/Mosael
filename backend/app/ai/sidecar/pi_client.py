@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 #: 每次工具调用(开始与结束)、子智能体的每一步都会把它往后推。600 这个数字没变。
 #: 手动压缩那条旁路仍拿它当总时长 —— 那是一次有界操作,不是智能体运行循环。
 TURN_TIMEOUT_SECONDS = 600
-#: 防跑飞的硬上限:有进展也算,只有它才该说"运行超过 N 小时"。单次工具调用最长 180 秒
+#: 防跑飞的硬上限:有进展也算,只有它才该说"运行超过 N 小时"。单次工具调用最长不到五分钟
 #: (agent-sidecar/src/tools.ts 的 TOOL_CALL_TIMEOUT_MS),等人批卡另有停表,所以正常的轮次
 #: 不该接近这个数;两小时留给"真的在连续干活"的长任务,再长就是在跑飞。
 TURN_HARD_CAP_HOURS = 2
@@ -533,7 +533,7 @@ def _is_progress(event: dict) -> bool:
     """这条 sidecar 事件算不算「智能体还在干活」。
 
     正文 / 思考的空分片不算;工具调用(含子智能体内部的 subtool)的开始与结束都算 —— 一次
-    工具调用最长 180 秒(TOOL_CALL_TIMEOUT_MS),所以有工具在跑时,真实事件间隔远小于 600 秒。
+    工具调用最长不到五分钟(TOOL_CALL_TIMEOUT_MS),所以有工具在跑时,真实事件间隔远小于 600 秒。
     """
     kind = event.get("type")
     if kind in ("text_delta", "thinking_delta"):

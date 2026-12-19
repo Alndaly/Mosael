@@ -54,7 +54,10 @@ FALLBACK_MIN_FRAMES = 4
 FALLBACK_MAX_FRAMES = 16
 FALLBACK_SECONDS_PER_FRAME = 6.0
 FRAME_WIDTH = 512
-REQUEST_TIMEOUT_SECONDS = 120
+#: 一次看片最多等多久。全片的画面一次交出去,会先想再答的模型要看一两分钟,同一份内容快慢能差一倍(真机:19 帧
+#: 85 秒到 170 秒以上)。必须装得进 sidecar 等一次工具调用的预算(contracts/shared-constants.json 的 budgets):
+#: 到点时说的是「看片超时」,而不是「后端没反应」。
+REQUEST_TIMEOUT_SECONDS = 270
 # 转写文本喂进分析时的字符上限(控 token)。
 TRANSCRIPT_MAX_CHARS = 6000
 

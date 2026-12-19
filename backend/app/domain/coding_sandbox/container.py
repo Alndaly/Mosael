@@ -29,7 +29,7 @@ from app.core.child_process import popen_text, run_logged
 from app.core.text import blame_line
 from app.domain.coding_sandbox.errors import CodingSandboxError, ContainerUnavailable
 
-#: 一条命令最多跑多久。智能体的一次工具调用在 sidecar 那边 180 秒到点(`TOOL_CALL_TIMEOUT_MS`),这里留出收尾的余量。
+#: 一条命令最多跑多久。智能体的一次工具调用在 sidecar 那边 290 秒到点(`TOOL_CALL_TIMEOUT_MS`),这里留出收尾的余量。
 MAX_TIMEOUT_SECONDS = 150
 MEMORY = "2g"
 CPUS = "2"
