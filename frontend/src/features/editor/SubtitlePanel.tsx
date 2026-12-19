@@ -18,7 +18,7 @@ import { readSubtitleStyle, subtitleLook, SUBTITLE_FONTS, SUBTITLE_DEFAULT_LOOK,
 import { TextAnimationFields } from "@/features/editor/TextAnimationSection";
 import { TextPresetGrid } from "@/features/editor/TextPresetGrid";
 import { strokeSliderMax } from "@/features/editor/textStyle";
-import { uploadedFontStack } from "@/features/editor/FontFaces";
+import { FONT_FILE_ACCEPT, uploadedFontStack } from "@/features/editor/FontFaces";
 import type { Font } from "@/api/client";
 
 import {
@@ -1010,7 +1010,7 @@ function SubtitleStyleSettings({
               <input
                 ref={fileRef}
                 type="file"
-                accept=".ttf,.otf,.ttc,.otc"
+                accept={FONT_FILE_ACCEPT}
                 hidden
                 onChange={(event) => {
                   const file = event.target.files?.[0];

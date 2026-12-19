@@ -87,7 +87,10 @@ vi.mock("@/features/editor/timeline/Timeline", () => ({
   },
   trackAcceptsAsset: () => true,
 }));
-vi.mock("@/features/editor/FontFaces", () => ({ FontFaces: () => null }));
+vi.mock("@/features/editor/FontFaces", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/editor/FontFaces")>()),
+  FontFaces: () => null,
+}));
 vi.mock("@/features/editor/TranscriptPanel", () => ({
   TranscriptPanel: (props: Record<string, unknown>) => {
     mocks.transcriptProps = props;

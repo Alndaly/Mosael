@@ -141,19 +141,22 @@ def test_read_text_style_keeps_font_id() -> None:
     assert _read_text_style({}).font_id == ""
 
 
-def test_fontsdir_falls_back_to_title_font(tmp_path: Path) -> None:
-    """字幕无上传字体、花字有 → subtitles 的 fontsdir 用花字解析出的 workspace 字体根目录。"""
+def test_fontsdir_holds_the_title_font(tmp_path: Path) -> None:
+    """字幕无上传字体、花字有 → fontsdir 那一层里就是花字用的字体文件(libass 不进子目录)。"""
+    (tmp_path / "ws" / "f1").mkdir(parents=True)
+    (tmp_path / "ws" / "f1" / "Foo.ttf").write_bytes(b"font")
     plan = build_render_plan(
         sequence_id="s", revision=1, width=640, height=360, fps=30,
         clips=[{"id": "b", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 2}],
         assets={"a": {"file_key": "a"}},
         text_overlays=[{
             "id": "t", "asset_id": None, "timeline_start": 0, "src_in": 0, "src_out": 2,
-            "text_override": "x", "effects": {"text_style": {"font_family": "Foo", "font_dir": str(tmp_path)}},
+            "text_override": "x", "effects": {"text_style": {"font_family": "Foo", "font_id": "f1", "font_dir": str(tmp_path / "ws")}},
         }],
     )
-    graph = " ".join(build_ffmpeg_command(plan, lambda k: tmp_path / k, tmp_path / "o.mp4"))
-    assert ":fontsdir='" in graph  # 花字上传字体让 fontsdir 出现(字幕本身没有字体)
+    graph = " ".join(build_ffmpeg_command(plan, lambda k: tmp_path / k, tmp_path / "o.mp4", workdir=tmp_path / "work"))
+    assert ":fontsdir='" in graph
+    assert [file.read_bytes() for file in (tmp_path / "work" / "fonts").iterdir()] == [b"font"]
 
 
 class TestHuaziBoxNotInheritedFromSubtitle:

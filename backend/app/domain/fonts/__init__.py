@@ -1,14 +1,16 @@
-"""Subtitle font upload.
+"""Font upload.
 
 A font is stored per workspace and identified by the family name read out of its own `name`
-table — not by its filename. That matters because the two consumers look it up differently:
-the preview injects an @font-face whose `font-family` we choose, while export hands libass a
-directory and a family name to match. Deriving both from the file's real family keeps the
-burn-in identical to what you previewed."""
+table — not by its filename. The libass fallback matches on a different name from the same file;
+see `app.media.font_names`.
+
+A web font (woff / woff2) is the same font in a compressed wrapper that libass/fontconfig cannot
+open. It is unwrapped to a plain .ttf / .otf on upload, so everything downstream — preview, export,
+the libass fallback — reads one kind of file and has no idea it ever was a web font."""
 
 from __future__ import annotations
 
-import logging
+import io
 import shutil
 from pathlib import Path
 
@@ -17,52 +19,41 @@ from sqlalchemy.orm import Session
 
 from app.core.i18n import LocalizedError
 from app.db.models import Font, new_id
+from app.media.font_names import display_family
 from app.media.paths import font_dir, font_key, resolve_key
 
-logger = logging.getLogger(__name__)
-
 MAX_FONT_BYTES = 32 * 1024 * 1024
-# woff/woff2 are deliberately absent: the browser reads them but libass/fontconfig does not,
-# so accepting one would preview correctly and then silently export in a fallback face.
-ALLOWED_FONT_SUFFIXES = (".ttf", ".otf", ".ttc", ".otc")
+#: 网页字体解包之后最大多少:压得很小、解开却巨大的文件不收。
+MAX_UNWRAPPED_BYTES = 4 * MAX_FONT_BYTES
+PLAIN_FONT_SUFFIXES = (".ttf", ".otf", ".ttc", ".otc")
+WEB_FONT_SUFFIXES = (".woff", ".woff2")
 
 
 class FontError(LocalizedError, ValueError):
     """Raised when an uploaded file is not a usable font. 带文案 key(`fontErr_*`)。"""
 
 
-def read_font_family(path: Path, fallback: str) -> str:
-    """The font's own family name, or `fallback` (the filename stem) if it can't be read.
+def unwrap_web_font(raw: bytes) -> tuple[bytes, str]:
+    """woff / woff2 → (解包后的字体, 后缀)。字形、字距、可变轴都原样留着,只去掉那层压缩。"""
+    from fontTools.ttLib import TTFont
 
-    Prefers the typographic family (nameID 16) over the legacy family (1), since for a weighted
-    family the legacy record says "Foo Light" where libass wants "Foo"."""
+    #: 两种格式的文件头在同一个位置写着解开之后多大(totalSfntSize)。
+    if int.from_bytes(raw[16:20], "big") > MAX_UNWRAPPED_BYTES:
+        raise FontError("fontErr_tooLarge")
+    plain = io.BytesIO()
     try:
-        from fontTools.ttLib import TTFont
-
-        # Open the file here rather than handing TTFont a path: a mid-constructor failure on a
-        # bogus upload otherwise leaves TTFont's own handle to the GC, and on Windows the still
-        # open file blocks deletion. The with-block closes it either way.
-        with open(path, "rb") as fh:
-            font = TTFont(fh, fontNumber=0, lazy=True)
-            try:
-                names = font["name"].names
-                for name_id in (16, 1, 4):
-                    for record in names:
-                        if record.nameID != name_id:
-                            continue
-                        value = record.toUnicode().strip()
-                        if value:
-                            return value
-            finally:
-                font.close()
-    except Exception as exc:  # noqa: BLE001 — any malformed font falls back to the filename
-        logger.warning("Could not read family name from %s: %s", path, exc)
-    return fallback.rsplit(".", 1)[0] or "Custom Font"
+        with TTFont(io.BytesIO(raw)) as font:
+            suffix = ".otf" if font.sfntVersion == "OTTO" else ".ttf"
+            font.flavor = None
+            font.save(plain)
+    except Exception as exc:  # noqa: BLE001 — 坏文件在 fontTools 里什么错都可能抛
+        raise FontError("fontErr_unreadable") from exc
+    return plain.getvalue(), suffix
 
 
 def import_uploaded_font(db: Session, *, workspace_id: str, upload: UploadedFile) -> Font:
     original = Path(upload.filename or "font.ttf").name
-    if not original.lower().endswith(ALLOWED_FONT_SUFFIXES):
+    if not original.lower().endswith(PLAIN_FONT_SUFFIXES + WEB_FONT_SUFFIXES):
         raise FontError("fontErr_badType")
     # Bounded read: reading the whole body and THEN checking the cap means an oversized
     # upload exhausts memory before the limit meant to prevent that ever runs. One byte
@@ -72,14 +63,18 @@ def import_uploaded_font(db: Session, *, workspace_id: str, upload: UploadedFile
         raise FontError("fontErr_tooLarge")
     if not raw:
         raise FontError("fontErr_empty")
+    stored = original
+    if original.lower().endswith(WEB_FONT_SUFFIXES):
+        raw, suffix = unwrap_web_font(raw)
+        stored = Path(original).stem + suffix
 
     font_id = new_id()
     target_dir = font_dir(workspace_id, font_id)
     target_dir.mkdir(parents=True, exist_ok=True)
-    target = target_dir / original
+    target = target_dir / stored
     target.write_bytes(raw)
 
-    family = read_font_family(target, original)
+    family = display_family(target) or Path(original).stem or "Custom Font"
     if not _is_readable_font(target):
         shutil.rmtree(target_dir, ignore_errors=True)
         raise FontError("fontErr_unreadable")
@@ -89,7 +84,7 @@ def import_uploaded_font(db: Session, *, workspace_id: str, upload: UploadedFile
         workspace_id=workspace_id,
         family=family,
         original_filename=original,
-        file_key=font_key(workspace_id, font_id, original),
+        file_key=font_key(workspace_id, font_id, stored),
         size=len(raw),
     )
     db.add(font)

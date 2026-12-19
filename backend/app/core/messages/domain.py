@@ -48,8 +48,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "You can only delete your own comments.",
     },
     "fontErr_badType": {
-        "zh": "只支持 .ttf / .otf / .ttc 字体文件(woff 无法用于导出)",
-        "en": "Only .ttf, .otf, or .ttc font files are supported (woff can't be used for export).",
+        "zh": "只支持 .ttf / .otf / .ttc / .woff / .woff2 字体文件",
+        "en": "Only .ttf, .otf, .ttc, .woff, or .woff2 font files are supported.",
     },
     "fontErr_tooLarge": {
         "zh": "字体文件过大(上限 32MB)",

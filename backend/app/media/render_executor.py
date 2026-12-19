@@ -23,6 +23,7 @@ from app.core.text import blame_line
 from app.media.clip_shape import element_size, fills_frame, fit_filter, is_free_element, shape_filters
 from app.media.element_placement import keyframe_expression, place_element, resting_corner
 from app.media.filter_paths import escape_filter_path
+from app.media.font_names import libass_family
 from app.media.frame_grid import nearest_frame, on_grid, shown_during
 from app.media.picture_color import CANVAS, FILM, SCALER_FLAGS, UNMARKED, picture_file_color
 from app.media.probe import displayed_size_many, guess_kind, names_its_color_many, probe_has_audio_many
@@ -34,6 +35,7 @@ from app.media.render_plan import (
     Segment,
     ShadowSpec,
     TextOverlayItem,
+    TextStyleSpec,
     Transform,
     bake_transform,
     emphasis_segments,
@@ -487,6 +489,31 @@ def _resolve_font_stack(font_family: str | None) -> str:
     return "Sans"
 
 
+def _gather_fonts(plan: RenderPlan, folder: Path) -> Path | None:
+    """把这次用到的上传字体放进同一个文件夹,给 libass 当 `fontsdir`;没用到就回 None。
+
+    libass 只看 `fontsdir` 这一层,不进子目录,而上传的字体一个一个放在自己的子目录里:直接把上一层给它,它一个都找不到,
+    不报错,悄悄换系统字体。"""
+    files = text_render.uploaded_fonts([plan.subtitle_style.look, *(item.style for item in plan.text_overlays)]).values()
+    if not files:
+        return None
+    folder.mkdir(parents=True, exist_ok=True)
+    for file in files:
+        #: 字体的目录名就是它的 id:两款字体的文件重名也不会互相盖掉。
+        target = folder / f"{file.parent.name}{file.suffix}"
+        if not target.exists():
+            shutil.copyfile(file, target)
+    return folder
+
+
+def _ass_font_name(style: TextStyleSpec) -> str:
+    """这种样式的字体在 ASS 里叫什么。上传的字体按文件里 libass 认的那个族名,不是界面上显示的那个(见 font_names)。"""
+    for file in text_render.uploaded_fonts([style]).values():
+        if name := libass_family(file):
+            return _resolve_font_stack(name)
+    return _resolve_font_stack(style.font_family)
+
+
 def _ass_bgr(hex_color: str) -> str:
     """#RRGGBB → ASS 覆盖标签用的 &HBBGGRR&(\\1c/\\3c 等,无 alpha)。"""
     h = hex_color.lstrip("#")
@@ -525,7 +552,7 @@ def _text_style_tags(st, scale: float = 1.0) -> list[str]:
     if st.italic:
         tags.append("\\i1")
     if st.font_family:
-        tags.append(f"\\fn{_resolve_font_stack(st.font_family)}")
+        tags.append(f"\\fn{_ass_font_name(st)}")
     return tags
 
 
@@ -628,7 +655,7 @@ def _build_ass(plan: RenderPlan) -> str:
     primary = _ass_color(look.fill_color)
     bold = -1 if look.bold else 0
     italic = -1 if look.italic else 0
-    fontname = _resolve_font_stack(look.font_family)
+    fontname = _ass_font_name(look)
     #: 锚点(和浏览器那条路同一个点):框的水平中心、`anchor` 那条边;有底框时框比字多出 outline,锚点往里收这么多。
     anchor_x = (0.5 + style.x * 0.5) * w
     box_edge = outline if has_box else 0
@@ -1787,13 +1814,8 @@ def build_ffmpeg_command(
         ass_path.parent.mkdir(parents=True, exist_ok=True)
         ass_path.write_text(_build_ass(plan), encoding="utf-8")
         out_label = "[vsub]"
-        # fontsdir lets libass find a font that is uploaded rather than installed; without it the
-        # family in the Style: line resolves to nothing and the burn silently uses a default face.
-        # 字幕或任一花字用了上传字体都要给 fontsdir(都指向同一个 workspace 字体根,libass 递归扫描)。
-        fonts_dir = plan.subtitle_style.look.font_dir or next(
-            (item.style.font_dir for item in plan.text_overlays if item.style.font_dir), ""
-        )
-        fonts_arg = f":fontsdir='{escape_filter_path(Path(fonts_dir))}'" if fonts_dir else ""
+        fonts_dir = _gather_fonts(plan, ass_path.parent / "fonts")
+        fonts_arg = f":fontsdir='{escape_filter_path(fonts_dir)}'" if fonts_dir else ""
         filters.append(
             f"{video_label}subtitles=filename='{escape_filter_path(ass_path)}'{fonts_arg}{out_label}"
         )

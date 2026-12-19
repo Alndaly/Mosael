@@ -14,7 +14,8 @@ dependencies = [
   "mcp>=1.28.1",
   "httpx>=0.28.1",
   "lark-oapi>=1.7.1",
-  "fonttools>=4.50", # 读取上传字体的 name 表,取真实族名供 libass 匹配
+  "fonttools>=4.50", # 读取上传字体的 name 表,取真实族名供 libass 匹配;把 woff / woff2 解包成 ttf / otf
+  "brotli>=1.2", # woff2 的压缩格式,fonttools 解包时要它
   # HEIC/HEIF 预览不能依赖系统 ffmpeg 的可选 codec 矩阵。pillow-heif 自带跨平台 libheif wheel，
   # Pillow 是 image_preview 的直接 import，因此两项都显式声明，不借用传递依赖。
   "pillow>=11.3",

@@ -168,7 +168,7 @@ def test_uploaded_font_resolves_for_title_export() -> None:
         assert len(plan.text_overlays) == 1
         style = plan.text_overlays[0].style
         assert style.font_family == "MyBrandFont"  # 解析成真实字族名,而非前端占位栈
-        assert style.font_dir.endswith(f"fonts/{seq.workspace_id}")  # workspace 字体根(fontsdir 递归)
+        assert style.font_dir.endswith(f"fonts/{seq.workspace_id}")  # workspace 字体根
 
 
 def test_set_clip_transform_and_undo() -> None:

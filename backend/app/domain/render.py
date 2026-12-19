@@ -206,7 +206,7 @@ def build_plan_for_sequence(db: Session, sequence_id: str, export_params: dict |
     shown_text = text_layers(track_views)
     # 花字按各自 transform 定位烧录。
     text_overlays = [clip_dict(clip_by_id[view["id"]]) for view in shown_text.titles]
-    # 花字若选了上传字体,把 font_id 解析成真实字族名(给 ASS \fn)+ workspace 字体根(fontsdir),
+    # 花字若选了上传字体,把 font_id 解析成真实字族名(给 ASS \fn)+ workspace 字体根,
     # 使成片与预览用同一字体;内置字体栈无 font_id、走系统 fontconfig,不受影响。
     for clip in text_overlays:
         style = dict((clip.get("effects") or {}).get("text_style") or {})
@@ -335,8 +335,7 @@ def aigc_metadata(sequence: Sequence) -> tuple[tuple[str, str], ...]:
 
 def _resolve_font(db: Session, workspace_id: str, font_id: str) -> tuple[str, str] | None:
     """上传字体 id → (真实字族名, workspace 字体根目录)。字体存在 media/fonts/{ws}/{font_id}/,
-    返回根目录 media/fonts/{ws}/——libass 对 fontsdir 递归扫描,一个目录即可覆盖字幕与所有花字
-    用到的上传字体。跨工作区或文件缺失则返回 None。"""
+    返回根目录 media/fonts/{ws}/;文件由 `text_render.uploaded_fonts` 按 font_id 找。跨工作区或文件缺失则返回 None。"""
     if not font_id:
         return None
     font = db.get(Font, font_id)

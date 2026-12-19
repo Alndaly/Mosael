@@ -67,22 +67,45 @@ def test_upload_rejects_non_font_and_wrong_extension() -> None:
     client = fresh_client()
     ws = _workspace(client)
 
-    woff = client.post(
-        "/api/fonts",
-        data={"workspace_id": ws},
-        files={"file": ("x.woff2", b"whatever", "font/woff2")},
-    )
-    # woff renders in the browser but not in libass — accepting it would preview correctly
-    # and then export in a fallback face.
-    assert woff.status_code == 422
-
-    junk = client.post(
-        "/api/fonts",
-        data={"workspace_id": ws},
-        files={"file": ("fake.ttf", b"not a font at all", "font/ttf")},
-    )
-    assert junk.status_code == 422
+    for name in ("x.svg", "fake.ttf", "fake.woff", "fake.woff2"):
+        junk = client.post("/api/fonts", data={"workspace_id": ws}, files={"file": (name, b"not a font at all", "font/ttf")})
+        assert junk.status_code == 422, name
     assert client.get("/api/fonts", params={"workspace_id": ws}).json() == []
+
+
+def _as_web_font(plain: bytes, flavor: str) -> bytes:
+    from fontTools.ttLib import TTFont
+
+    font, out = TTFont(io.BytesIO(plain)), io.BytesIO()
+    font.flavor = flavor
+    font.save(out)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("flavor", ["woff", "woff2"])
+def test_a_web_font_is_unwrapped_so_export_can_open_it(flavor: str) -> None:
+    """libass 打不开 woff / woff2:存下来的必须是解包后的普通字体,族名、字形和原来一样。"""
+    from fontTools.ttLib import TTFont
+
+    client = fresh_client()
+    ws = _workspace(client)
+    res = client.post("/api/fonts", data={"workspace_id": ws},
+                      files={"file": (f"Studio.{flavor}", _as_web_font(_build_font("Studio Web"), flavor), f"font/{flavor}")})
+    assert res.status_code == 200, res.text
+    font = res.json()
+    assert (font["family"], font["original_filename"]) == ("Studio Web", f"Studio.{flavor}")
+    served = client.get(f"/api/fonts/{font['id']}/file")
+    assert served.headers["content-type"] == "font/ttf"
+    stored = TTFont(io.BytesIO(served.content))
+    assert stored.flavor is None and stored.getGlyphOrder() == [".notdef", "A"]
+
+
+def test_a_web_font_that_unpacks_to_something_huge_is_refused(monkeypatch) -> None:
+    monkeypatch.setattr("app.domain.fonts.MAX_UNWRAPPED_BYTES", 100)
+    client = fresh_client()
+    res = client.post("/api/fonts", data={"workspace_id": _workspace(client)},
+                      files={"file": ("Big.woff2", _as_web_font(_build_font("Big"), "woff2"), "font/woff2")})
+    assert res.status_code == 422
 
 
 def test_font_is_scoped_to_its_workspace() -> None:
@@ -186,3 +209,60 @@ def test_the_export_page_draws_text_in_the_uploaded_font(tmp_path, monkeypatch) 
         triangle = uploaded.render_huazi("A", style).png
     with TextRasterizer(400, 300) as plain:
         assert plain.render_huazi("A", style).png != triangle
+
+
+def _block_font(family: str, subfamily: str) -> bytes:
+    """只有一个实心方块「A」的字体。一家字体的一种粗细:1 号名带粗细,16 号名不带。"""
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+
+    builder = FontBuilder(1000, isTTF=True)
+    builder.setupGlyphOrder([".notdef", "A"])
+    builder.setupCharacterMap({ord("A"): "A"})
+    pen = TTGlyphPen(None)
+    for step, corner in enumerate(((0, 0), (0, 700), (600, 700), (600, 0))):
+        (pen.lineTo if step else pen.moveTo)(corner)
+    pen.closePath()
+    glyph = pen.glyph()
+    builder.setupGlyf({".notdef": glyph, "A": glyph})
+    builder.setupHorizontalMetrics({".notdef": (600, 0), "A": (600, 0)})
+    builder.setupHorizontalHeader(ascent=800, descent=-200)
+    builder.setupNameTable({"familyName": f"{family} {subfamily}", "styleName": "Regular", "typographicFamily": family,
+                            "typographicSubfamily": subfamily, "psName": f"{family}-{subfamily}"})
+    builder.setupOS2()
+    builder.setupPost()
+    buffer = io.BytesIO()
+    builder.save(buffer)
+    return buffer.getvalue()
+
+
+def test_the_fallback_burn_finds_an_uploaded_weight(monkeypatch, tmp_path) -> None:
+    """没有 Chromium 时由 libass 烧字:界面上的族名是「Studio」,libass 只认「Studio Oblique」。给错名字它不报错,悄悄换系统字体。"""
+    import subprocess
+
+    import numpy as np
+    from PIL import Image
+
+    from app.core.config import settings
+    from app.media.render_executor import execute_render
+    from app.media.render_plan import build_render_plan
+    from tests.render_text_paths import use_libass
+
+    use_libass(monkeypatch)
+    home = tmp_path / "fonts" / "f1"
+    home.mkdir(parents=True)
+    (home / "any.ttf").write_bytes(_block_font("Studio", "Oblique"))
+    Image.new("RGB", (320, 180), "black").save(tmp_path / "bg.png")
+    plan = build_render_plan(
+        sequence_id="s", revision=1, width=320, height=180, fps=10,
+        clips=[{"id": "c", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 1}], assets={"a": {"file_key": "bg.png"}},
+        text_overlays=[{"id": "t", "timeline_start": 0, "src_in": 0, "src_out": 1, "text_override": "AAA", "transform": {},
+                        "effects": {"text_style": {"font_family": '"Studio", sans-serif', "font_id": "f1", "font_dir": str(home.parent),
+                                                   "font_size": 80, "color": "#ffffff", "bold": False}}}],
+    )
+    execute_render(plan, lambda key: tmp_path / key, tmp_path / "out.mp4")
+    raw = subprocess.run([settings.ffmpeg, "-v", "error", "-i", str(tmp_path / "out.mp4"), "-frames:v", "1", "-f", "rawvideo",
+                          "-pix_fmt", "gray", "-"], capture_output=True, check=True, timeout=60).stdout
+    ink = np.frombuffer(raw, np.uint8).reshape(180, 320) > 128
+    rows, columns = np.where(ink.any(1))[0], np.where(ink.any(0))[0]
+    assert ink[rows[0]: rows[-1] + 1, columns[0]: columns[-1] + 1].mean() > 0.95, "烧出来的不是上传的那款字体(该是一整块实心方块)"

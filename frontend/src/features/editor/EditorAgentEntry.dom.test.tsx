@@ -67,7 +67,10 @@ vi.mock("@/features/editor/timeline/Timeline", () => ({
   Timeline: () => <div data-testid="timeline" />,
   trackAcceptsAsset: () => true,
 }));
-vi.mock("@/features/editor/FontFaces", () => ({ FontFaces: () => null }));
+vi.mock("@/features/editor/FontFaces", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/editor/FontFaces")>()),
+  FontFaces: () => null,
+}));
 
 import type { Project, Sequence, Workspace } from "@/api/client";
 import { EditorView } from "@/features/editor/EditorView";

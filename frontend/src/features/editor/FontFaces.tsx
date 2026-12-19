@@ -18,6 +18,9 @@ export function FontFaces({ fonts }: { fonts: Font[] }) {
   return <style>{css}</style>;
 }
 
+/** 上传字体的文件选择框收哪些(和后端 `app/domain/fonts` 收的一致;woff / woff2 上传后会解包成普通字体)。 */
+export const FONT_FILE_ACCEPT = ".ttf,.otf,.ttc,.otc,.woff,.woff2";
+
 /** The CSS stack to store for an uploaded font: its own family, then a generic so text still
     renders while the file loads (or if it later goes missing). */
 export function uploadedFontStack(family: string): string {
