@@ -167,6 +167,7 @@ def test_preview_frames_renders_a_timeline(tmp_path: Path) -> None:
     assert result["kind"] == "sequence"
     assert result["sequence_id"] == sequence["id"]
     assert result["count"] == 2
+    assert len(result["layout"]) == 2 and result["beats"] == []
     assert len(payload["images"]) == 1
     assert base64.b64decode(payload["images"][0]["data"])[:2] == b"\xff\xd8"
 

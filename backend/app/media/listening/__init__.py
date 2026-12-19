@@ -27,7 +27,7 @@ from app.media.listening.timbre import timbre
 from app.media.loudness import measure_loudness
 
 #: 测量的算法或阈值一变就加一:缓存按它失效。
-MEASURE_VERSION = 1
+MEASURE_VERSION = 2
 
 
 def listen(path: Path, *, start: float = 0.0, end: float | None = None, expect: Expect = "any") -> dict[str, Any]:

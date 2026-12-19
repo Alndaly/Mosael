@@ -665,7 +665,8 @@ def listen_to_audio(
       - findings: concrete problems with timestamps, worst first — clipping, true peak above −1,
         dropouts, choppy stutter, clicks, hard-cut ending, too quiet / too loud, phase, noise.
         Each has a ready-made message; quote the times when you report them;
-      - rhythm: bpm (None = no steady beat) and steadiness 0–1 — check it against the edit's pace;
+      - rhythm: bpm (None = no steady beat), steadiness 0–1, where beat n falls (first_beat + n × beat_seconds)
+        and `accents`, the strongest hits with their times — plan cuts and entrances on these;
       - timbre: brightness_hz (higher = brighter), noisiness 0–1, energy share in low/mid/high,
         pitch_hz with its 10–90% range (a single voice or solo instrument; ignore when
         voiced_ratio < 0.3) — e.g. male voices ≈ 85–180 Hz, female ≈ 165–300 Hz;
@@ -784,9 +785,9 @@ def preview_frames(
     Pass exactly one id: asset_id, or sequence_id for the composed timeline (same renderer as export).
     `times` in seconds, else `count` (1–12) even samples. grid=true draws the x/y coordinates
     (-1..1, half-frame units). Returns a labeled contact sheet.
-    A timeline also returns `layout` per frame: each element's MEASURED edges x1/y1/x2/y2 (same units
-    as x/y), real text height, faces, and `issues` (cut off, covering a face, overlapping, too small,
-    hard to read, almost aligned, enlarged…): fix them or keep them on purpose.
+    A timeline also returns `layout` per frame: each element's MEASURED edges x1/y1/x2/y2 (units of
+    x/y), text height, faces, and `issues` (cut off, over a face, hard to read, misaligned…): fix or
+    keep on purpose; and `beats` per music track: which cuts/titles miss the beat and by how much.
     Look after every generate/import/edit_timeline and before render_sequence. For audio use
     listen_to_audio; for questions about content analyze_asset (costs AI).
     """

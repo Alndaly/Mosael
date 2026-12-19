@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Asset, User
 from app.domain import render
 from app.domain.permissions import require_asset, require_sequence_access
+from app.media.beat_sync import beat_sync
 from app.media.export_checks import check_export
 from app.media.frame_layout import (
     SMALLEST_FACE,
@@ -148,6 +149,7 @@ def _preview_sequence(
             sequence.id, sequence.name, "sequence", duration, frames, width=_clamped_width(width), grid=grid
         ),
         "layout": [_frame_layout(plan, at, still, text_size) for at, still in frames],
+        "beats": beat_sync(plan, resolve_key),
     }
 
 

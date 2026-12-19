@@ -18,6 +18,7 @@ import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from functools import reduce
 from typing import Any, NamedTuple
 
 from PIL import Image, ImageChops, ImageFilter
@@ -50,6 +51,10 @@ BLURRY_ZOOM = 1.25
 LOWEST_CONTRAST = 2.0
 #: 字的周围有多大一部分对比不够,算读不清。真片子里量过:看得清的都在 0.02 以下,白字压在黑白网点画上是 0.21–0.23。
 UNREADABLE_SHARE = 0.15
+#: 图片四边都有这么宽的一圈纯色,算自带底色(占图片边长)。
+OWN_MARGIN = 0.02
+#: 颜色差多少以内算同一种(0–255)。
+SAME_COLOR = 10
 #: 比画面高的这个比例还矮的脸不算(界面截图里的头像、缩略图)。
 SMALLEST_FACE = 0.08
 #: 重叠的面积占较小那一块的多少才算叠上了。字的框带着行高的空白,擦个边不算。
@@ -87,6 +92,10 @@ class Element:
     zoom: float = 0.0
     #: 字直接压在画面上时(没有底框、没有描边):字色和笔画的形状,用来看它和底图分不分得开。
     ink: TextInk | None = None
+    #: 图片自带的一圈不透明纯色底(图标、Logo、截图常有);没有、或者已经被蒙版剪掉的是空串。
+    plate: str = ""
+    #: 加了投影或描边:它们沿着整张图的外框画,会把自带的底色显成一块方框。
+    outlined: bool = False
 
 
 class TextInk(NamedTuple):
@@ -141,7 +150,7 @@ def elements_at(plan: RenderPlan, at: float, resolve: Callable[[str], Path], tex
         start += segment.duration
     pictures += [(item, item.start, False) for item in _present(plan.overlays, at)]
     media = displayed_size_many(resolve(item.source.file_key) for item, _, _ in pictures if item.source is not None)
-    found = [_picture(plan, item, media[resolve(item.source.file_key)], begin, at, is_base)
+    found = [_picture(plan, item, resolve(item.source.file_key), media[resolve(item.source.file_key)], begin, at, is_base)
              for item, begin, is_base in pictures if item.source is not None]
 
     frame = (plan.output.width, plan.output.height)
@@ -229,7 +238,7 @@ def _placed(size: tuple[float, float], transform: Transform, frame: tuple[int, i
 
 
 def _picture(
-    plan: RenderPlan, item: Segment | OverlayItem, media: tuple[int, int] | None, start: float, at: float, is_base: bool,
+    plan: RenderPlan, item: Segment | OverlayItem, path: Path, media: tuple[int, int] | None, start: float, at: float, is_base: bool,
 ) -> Element:
     """一段画面。大小和导出同一条规则(clip_shape.element_size);多边形蒙版只算剪下来的那一块,圆只算中间的正方形。"""
     frame = (plan.output.width, plan.output.height)
@@ -247,7 +256,37 @@ def _picture(
     if media is not None:
         ratios = (frame[0] / media[0], frame[1] / media[1])
         zoom = (max(ratios) if covers or fills_frame(item.appearance) else min(ratios)) * now.scale
-    return Element("picture", item.clip_id, _placed(size, now, frame, part), zoom=zoom)
+    return Element("picture", item.clip_id, _placed(size, now, frame, part), zoom=zoom,
+                   plate=own_plate(path) if mask.shape == "none" else "",
+                   outlined=item.appearance.shadow.enabled or item.appearance.border.enabled)
+
+
+def own_plate(path: Path) -> str:
+    """图片四边是不是都有一圈不透明的纯色底;是就回它的颜色。视频和读不了的文件是空串。"""
+    try:
+        with Image.open(path) as opened:
+            opened.thumbnail((400, 400))
+            image = opened.convert("RGBA")
+    except (OSError, ValueError):
+        return ""
+    if image.getchannel("A").getextrema()[0] < 255:
+        return ""
+    solid = image.convert("RGB")
+    color = solid.getpixel((0, 0))
+    difference = ImageChops.difference(solid, Image.new("RGB", solid.size, color))
+    strongest = reduce(ImageChops.lighter, difference.split()).point(lambda value: 255 if value > SAME_COLOR else 0)
+    inner = strongest.getbbox()
+    if inner is None:
+        return ""  # 整张一个颜色:那是色块,不是带底的图
+    width, height = solid.size
+    margins = (inner[0] / width, inner[1] / height, 1 - inner[2] / width, 1 - inner[3] / height)
+    return "#{:02x}{:02x}{:02x}".format(*color) if min(margins) >= OWN_MARGIN else ""
+
+
+def _around(box: Box, picture: Image.Image) -> tuple[int, int, int] | None:
+    """这一块紧外面的底色(左上角外面一点);在画面外就没有。"""
+    x, y = round(box.left) - 4, round(box.top) - 4
+    return picture.getpixel((x, y)) if 0 <= x < picture.width and 0 <= y < picture.height else None
 
 
 def find_issues(elements: list[Element], faces: list[Box], picture: Image.Image) -> list[dict[str, Any]]:
@@ -302,6 +341,14 @@ def find_issues(elements: list[Element], faces: list[Box], picture: Image.Image)
             out = max(0.0, -min(margins.values()))
             add("picture_touches_edge", f"一块没铺满的画面顶到了{'、'.join(touching)}边"
                 + (f",有 {out:.0f} 像素在画面外" if out >= 1 else ""), card)
+        if plate := card.plate:
+            own = tuple(int(plate[at : at + 2], 16) for at in (1, 3, 5))
+            behind = _around(card.box, picture)
+            stands_out = behind is not None and max(abs(a - b) for a, b in zip(own, behind, strict=True)) > SAME_COLOR
+            if card.outlined or stands_out:
+                why = "投影 / 描边沿着这圈底的外框画" if card.outlined else "和画面底色不一样"
+                add("picture_shows_its_plate", f"这张图自带一圈 {plate} 的纯色底,{why},看上去是一块方板托着里面的东西。"
+                    "图标、Logo 通常要去掉投影并让画面底色和它一致,或者把这圈剪掉、抠掉;本来就该是一张卡片的留着", card)
     for one in elements:
         if one.kind == "picture" and one.zoom > BLURRY_ZOOM:
             add("picture_enlarged", f"素材放大到了自己像素的 {one.zoom:.2f} 倍,会发虚", one)

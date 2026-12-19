@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from app.media import frame_layout
 from PIL import Image, ImageDraw
 
-from app.media.frame_layout import Box, Element, MeasuredText, TextInk, describe, elements_at, find_issues
+from app.media import frame_layout
+from app.media.frame_layout import Box, Element, MeasuredText, TextInk, describe, elements_at, find_issues, own_plate
 from app.media.render_plan import build_render_plan
 
 FRAME = (1920, 1080)
@@ -84,6 +84,33 @@ def test_text_is_hard_to_read_only_where_the_picture_behind_it_matches_its_colou
     for y in range(0, 1080, 8):
         ImageDraw.Draw(halftone).rectangle((0, y, 1920, y + 3), fill="#ffffff")
     assert issues(halftone) == ["text_hard_to_read"]
+
+
+def _icon(tmp_path: Path, plate: str | None) -> Path:
+    """一个圆角图标;`plate` 是它自带的那圈底色,None 是透明底。"""
+    image = Image.new("RGBA", (200, 200), plate or (0, 0, 0, 0))
+    ImageDraw.Draw(image).rounded_rectangle((20, 20, 180, 180), 40, fill="#3b4cf0")
+    path = tmp_path / "icon.png"
+    image.save(path)
+    return path
+
+
+def test_an_icon_that_brings_its_own_background_is_recognised(tmp_path: Path) -> None:
+    assert own_plate(_icon(tmp_path, "#f0f2f6")) == "#f0f2f6"
+    assert own_plate(_icon(tmp_path, None)) == "", "透明底的图标没有方板"
+    Image.new("RGB", (200, 200), "#f0f2f6").save(tmp_path / "flat.png")
+    assert own_plate(tmp_path / "flat.png") == "", "一整块颜色是色块"
+    assert own_plate(tmp_path / "missing.mp4") == ""
+
+
+def test_a_plate_is_reported_only_where_it_shows() -> None:
+    def issues(background: str, *, outlined: bool) -> list[str]:
+        icon = Element("picture", "i", Box(800, 300, 1100, 600), zoom=0.5, plate="#f0f2f6", outlined=outlined)
+        return [one["kind"] for one in find_issues([icon], [], Image.new("RGB", FRAME, background))]
+
+    assert issues("#f0f2f6", outlined=False) == []
+    assert issues("#f0f2f6", outlined=True) == ["picture_shows_its_plate"]
+    assert issues("#101014", outlined=False) == ["picture_shows_its_plate"]
 
 
 def _plan(clips=(), overlays=(), texts=(), **output):
