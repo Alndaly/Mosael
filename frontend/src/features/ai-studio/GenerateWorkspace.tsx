@@ -35,7 +35,7 @@ import {
   createPodcast,
   createSpeech,
   assetPreviewUrl,
-  assetThumbnailUrl,
+  assetLargeThumbnailUrl,
   cancelJob,
   entityReceipt,
   entityKeys,
@@ -2057,10 +2057,12 @@ const TURN_RESULT_ROW_CLASS = "grid min-h-7 justify-items-start gap-2 pb-2 pt-0.
  */
 const TURN_META_ROW_CLASS = "justify-self-start";
 const TURN_META_CLASS = "flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-ui-xs text-muted-foreground";
-/** 结果卡的框:图一行几张(画的是缩略图,320px 宽、最高 360px)、视频一格(最宽 560px、最高 420px、贴着片子的比例，元数据回来之前按 16:9)。 */
+/** 结果卡的框:图一行几张(单张最宽 320px、最高 360px;图源是大缩略图,高分屏上也清楚)、视频一格(最宽 560px、最高 420px、贴着片子的比例，元数据回来之前按 16:9)。 */
 const IMAGE_ROW_CLASS = "flex max-w-[min(720px,100%)] flex-wrap gap-1.5";
 const IMAGE_FRAME_CLASS = "block rounded-lg border border-border";
 const IMAGE_SINGLE_CLASS = "max-h-[360px] w-auto max-w-full";
+/** 宽的上限放在图外面那颗按钮上:图按自己的比例缩进来,按钮(点击区、焦点框)也正好和图一样大。 */
+const IMAGE_SINGLE_BUTTON_CLASS = "max-w-[min(320px,100%)]";
 const VIDEO_FRAME_CLASS = "overflow-hidden rounded-lg border border-border";
 const VIDEO_FRAME_MAX_WIDTH = 560;
 const VIDEO_FRAME_MAX_HEIGHT = 420;
@@ -2107,7 +2109,7 @@ function GenerationTurnSkeleton({ kind, bubble }: { kind: string; bubble: string
           </div>
         ) : (
           <div className={IMAGE_ROW_CLASS}>
-            {/* 真的那张画的是缩略图(宽 320,后端 media/thumbnails.THUMBNAIL_WIDTH)加一圈边框;比例要等记录到了才知道,先按方图 */}
+            {/* 真的那张最宽 320(IMAGE_SINGLE_BUTTON_CLASS)、带一圈边框;比例要等记录到了才知道,先按方图 */}
             <div className={cn(IMAGE_FRAME_CLASS, "max-w-full overflow-hidden")} data-skeleton-frame="image">
               <Skeleton surface className="aspect-square w-[320px] max-w-full rounded-none" />
             </div>
@@ -2312,7 +2314,8 @@ function GenerationTurn({
                 label={t("imagePreviewTitle")}
                 className={cn(
                   "cursor-zoom-in border-0 bg-transparent p-0 focus-visible:rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-ring",
-                  "inline-block max-w-full shrink-0",
+                  "inline-block shrink-0",
+                  outputs.length > 1 ? "max-w-full" : IMAGE_SINGLE_BUTTON_CLASS,
                 )}
                 onClick={() =>
                   openImagePreview({
@@ -2328,7 +2331,7 @@ function GenerationTurn({
                     IMAGE_FRAME_CLASS,
                     outputs.length > 1 ? "h-[220px] w-auto max-w-full object-contain" : IMAGE_SINGLE_CLASS,
                   )}
-                  src={assetThumbnailUrl(assetId)}
+                  src={assetLargeThumbnailUrl(assetId)}
                   alt=""
                   loading="lazy"
                 />

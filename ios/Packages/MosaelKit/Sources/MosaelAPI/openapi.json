@@ -4391,6 +4391,20 @@
               "type": "string",
               "title": "Asset Id"
             }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "card",
+                "large"
+              ],
+              "type": "string",
+              "default": "card",
+              "title": "Size"
+            }
           }
         ],
         "responses": {

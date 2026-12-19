@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import io
+
+from PIL import Image
+
 from tests.media_fixtures import TINY_HEIC
 from tests.util import board_revision, make_video_asset
 from tests.util import fresh_client
@@ -48,6 +52,28 @@ def test_heic_has_a_browser_compatible_full_size_preview() -> None:
     assert original.status_code == 200
     assert original.headers["content-type"].startswith("image/heic")
     assert original.content == TINY_HEIC
+
+
+def test_the_large_thumbnail_is_made_on_first_request() -> None:
+    """列表用 320 宽那一档;单独摆着看的那张要 960 的,老素材没有就当场补一份。"""
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()
+    buffer = io.BytesIO()
+    Image.new("RGB", (2560, 1440), (10, 20, 30)).save(buffer, "PNG")
+    asset = client.post(
+        "/api/assets/import",
+        data={"workspace_id": ws["id"]},
+        files={"file": ("still.png", buffer.getvalue(), "image/png")},
+    ).json()
+
+    def width(query: str) -> int:
+        got = client.get(f"/api/assets/{asset['id']}/thumbnail{query}")
+        assert got.status_code == 200, got.text
+        assert got.headers["content-type"] == "image/webp"
+        return Image.open(io.BytesIO(got.content)).width
+
+    assert [width(""), width("?size=large"), width("")] == [320, 960, 320]
+    assert client.get(f"/api/assets/{asset['id']}/thumbnail?size=huge").status_code == 422
 
 
 def test_heic_preview_does_not_depend_on_the_installed_ffmpeg_codec_matrix(monkeypatch) -> None:

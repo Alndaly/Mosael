@@ -24,7 +24,7 @@ from app.media.image_preview import browser_compatible_image
 from app.media.paths import resolve_key
 from app.media.probe import DOCUMENT_EXTENSIONS
 from app.media.proxy import audio_proxy_path, proxy_path
-from app.media.thumbnails import THUMBNAIL_MEDIA_TYPE, generate_thumbnail, thumbnail_path
+from app.media.thumbnails import THUMBNAIL_MEDIA_TYPE, ThumbnailSize, generate_thumbnail, thumbnail_path
 from app.media.waveform import waveform_path
 from app.domain.assets.from_url import import_image_url, probe_url as probe
 from app.domain.assets.web_capture import WebCaptureError
@@ -537,7 +537,9 @@ def get_asset_spectrogram(
 
 
 @router.get("/assets/{asset_id}/thumbnail")
-def get_asset_thumbnail(asset_id: str, db: DbSession, user: CurrentUser) -> FileResponse:
+def get_asset_thumbnail(
+    asset_id: str, db: DbSession, user: CurrentUser, size: ThumbnailSize = "card"
+) -> FileResponse:
     asset = use_cases.readable_file(db, user, asset_id)
     source = resolve_key(asset.file_key)
     #: **原文件没了就别再给缩略图**:缩略图是生成时留在同一个目录里的 jpg,它比源文件活得久,
@@ -545,9 +547,9 @@ def get_asset_thumbnail(asset_id: str, db: DbSession, user: CurrentUser) -> File
     #: 由列表里的 `file_missing` 告诉界面怎么画。文案走 i18n(路由里的 details 不写死英文)。
     if not source.is_file():
         raise HTTPException(status_code=404, detail=tr("analysisErr_fileMissing"))
-    thumb = thumbnail_path(source.parent)
+    thumb = thumbnail_path(source.parent, size)
     if not thumb.is_file():
-        generate_thumbnail(source, asset.kind, source.parent)  # backfill for pre-thumbnail imports
+        generate_thumbnail(source, asset.kind, source.parent, size)  # 大图那一档、以及有缩略图之前导入的素材
     if not thumb.is_file():
         raise HTTPException(status_code=404, detail="Thumbnail not available")
     return file_response(db, thumb, media_type=THUMBNAIL_MEDIA_TYPE)

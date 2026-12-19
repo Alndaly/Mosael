@@ -12,7 +12,9 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from app.media.thumbnails import THUMBNAIL_WIDTH, generate_thumbnail, migrate_jpeg_thumbnail, thumbnail_path
+from app.media.thumbnails import THUMBNAIL_WIDTHS, generate_thumbnail, migrate_jpeg_thumbnail, thumbnail_path
+
+THUMBNAIL_WIDTH = THUMBNAIL_WIDTHS["card"]
 
 
 def _transparent_icon(path: Path) -> None:
@@ -50,6 +52,18 @@ def test_a_video_thumbnail_is_webp_too(tmp_path: Path) -> None:
                     "-pix_fmt", "yuv420p", str(source)], check=True, timeout=60)
     with Image.open(generate_thumbnail(source, "video", tmp_path)) as image:
         assert image.format == "WEBP" and image.size == (THUMBNAIL_WIDTH, 180)
+
+
+def test_the_large_size_is_its_own_file_and_leaves_the_card_alone(tmp_path: Path) -> None:
+    source = tmp_path / "still.png"
+    Image.new("RGB", (2560, 1440), (10, 20, 30)).save(source)
+    card = generate_thumbnail(source, "image", tmp_path)
+    large = generate_thumbnail(source, "image", tmp_path, "large")
+    assert card == thumbnail_path(tmp_path) and large == thumbnail_path(tmp_path, "large")
+    with Image.open(card) as small, Image.open(large) as big:
+        assert small.size == (320, 180) and big.size == (960, 540)
+    # 先写临时文件再换上去,不留垃圾
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["still.png", "thumbnail-large.webp", "thumbnail.webp"]
 
 
 def test_old_jpeg_thumbnails_are_replaced(tmp_path: Path) -> None:

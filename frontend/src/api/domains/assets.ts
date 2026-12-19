@@ -127,6 +127,12 @@ export function assetThumbnailUrl(assetId: string): string {
   return assetUrl(assetId, "thumbnail");
 }
 
+/** 单独摆着看的那一张用的大缩略图(宽 960):列表那一档只有 320 宽,画到三百来像素的格子里,高分屏上发糊。 */
+export function assetLargeThumbnailUrl(assetId: string): string {
+  const base = assetUrl(assetId, "thumbnail");
+  return `${base}${base.includes("?") ? "&" : "?"}size=large`;
+}
+
 /** 一段声音的频谱图(智能体「听」的结果卡用,ADR 0103)。`end` 为 null = 到结尾。 */
 export function assetSpectrogramUrl(assetId: string, start = 0, end: number | null = null): string {
   const base = assetUrl(assetId, "spectrogram");

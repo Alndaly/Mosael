@@ -148,7 +148,8 @@ describe("创作页:骨架按会话的种类画,外壳和真的那一轮同一�
       expect(img.className).toContain("max-h-[360px]");
       const frameBox = skeletons[0].querySelector("[data-skeleton-frame='image']")!;
       for (const cls of ["block", "rounded-lg", "border", "border-border"]) expect(frameBox.className.split(" ")).toContain(cls);
-      //: 缩略图的宽(320)
+      //: 单张图最宽 320
+      expect(img.parentElement!.className).toContain("max-w-[min(320px,100%)]");
       expect(frameBox.firstElementChild!.className).toContain("w-[320px]");
     }
   });

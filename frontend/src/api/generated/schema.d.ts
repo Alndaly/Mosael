@@ -27891,7 +27891,9 @@ export interface operations {
     };
     get_asset_thumbnail_api_assets__asset_id__thumbnail_get: {
         parameters: {
-            query?: never;
+            query?: {
+                size?: "card" | "large";
+            };
             header?: never;
             path: {
                 asset_id: string;

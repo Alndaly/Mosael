@@ -572,10 +572,19 @@ describe("出图按高度定尺寸,不铺满", () => {
     expect(frame.className).not.toMatch(/max-h-/);
   });
 
-  it("一张:最高 360px,宽跟着比例走", async () => {
+  it("一张:最宽 320px、最高 360px,宽跟着比例走", async () => {
     renderStudio({ generations: [done(["a1"])] });
     const [button] = await screen.findAllByRole("button", { name: "imagePreviewTitle" });
+    expect(button.className.split(" ")).toContain("max-w-[min(320px,100%)]");
     expect(button.querySelector("img")!.className.split(" ")).toEqual(expect.arrayContaining(["max-h-[360px]", "w-auto"]));
+  });
+
+  //: 列表那一档缩略图只有 320 宽,画到这么大的格子里,高分屏上发糊。
+  it.each([[["a1"]], [["a1", "a2"]]])("出图结果用大缩略图,不用列表那一档:%j", async (ids) => {
+    renderStudio({ generations: [done(ids)] });
+    const buttons = await screen.findAllByRole("button", { name: "imagePreviewTitle" });
+    expect(buttons).toHaveLength(ids.length);
+    for (const button of buttons) expect(button.querySelector("img")!.getAttribute("src")).toMatch(/\/thumbnail\?(.*&)?size=large$/);
   });
 });
 
