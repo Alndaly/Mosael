@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+from bisect import bisect_left
+
+import pytest
+
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.db.models import Asset, Clip, Font, Project, Sequence, Track, Workspace
 from app.domain.render import build_plan_for_sequence
+from app.media.easing import EASES
 from app.media.paths import font_key
 from app.domain.sequences.history import undo
 from app.domain.sequences.clip_properties import (
@@ -65,10 +70,26 @@ def test_clean_transform_bakes_easing_into_linear_keyframes() -> None:
     points = out["keyframes"]
     assert points[0] == {"t": 0.0, "scale": 1.0}
     assert points[-1] == {"t": 1.0, "scale": 2.0}
-    assert len(points) == 17  # 一段缓动烘成 16 截直线
     assert all("ease" not in point for point in points)
     middle = next(point for point in points if abs(point["t"] - 0.5) < 1e-6)
     assert middle["scale"] == 1.25  # quadratic ease-in at half way: 1 + 0.25
+
+
+@pytest.mark.parametrize("ease", sorted(EASES))
+def test_baked_easing_stays_on_its_curve(ease: str) -> None:
+    """折线离曲线处处不到行程的千分之一:此前一律 16 段,甩镜头最陡处偏 1.6%,两千像素的一甩差三十多像素。"""
+    points = clean_transform({"keyframes": [{"t": 0, "x": 0, "ease": ease}, {"t": 1, "x": 1}]})["keyframes"]
+    times, values = zip(*((point["t"], point["x"]) for point in points))
+    for step in range(1001):
+        at = step / 1000
+        assert abs(_between(times, values, at) - EASES[ease](at)) < 1e-3
+    assert len(points) < 80
+
+
+def _between(times: tuple[float, ...], values: tuple[float, ...], at: float) -> float:
+    right = max(1, bisect_left(times, at))
+    t0, t1 = times[right - 1], times[right]
+    return values[right - 1] + (values[right] - values[right - 1]) * (at - t0) / (t1 - t0)
 
 
 def test_stronger_easings_reach_past_the_quadratic_one() -> None:

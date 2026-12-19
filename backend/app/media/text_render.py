@@ -97,6 +97,17 @@ class _PageHandler(http.server.SimpleHTTPRequestHandler):
         """不往后端日志里写每一次取文件。"""
 
 
+class _PageServer(socketserver.ThreadingTCPServer):
+    """一条连接一个线程:Chromium 会先开几条空闲连接备着,单线程的服务接到它就一直等它说话,页面 30 秒加载不出来,
+    导出悄悄回落到 ASS 烧字 —— 字体、描边、底框都变了样。"""
+
+    daemon_threads = True
+    #: 默认只让 5 条连接排队,Chromium 一下开 6 条:挤掉的那条是哪个脚本,页面就缺哪个(实测五次里坏一次)。
+    request_queue_size = 128
+    #: 收场时不等空闲连接的线程(它们可能永远不说话)。
+    block_on_close = False
+
+
 class Raster(NamedTuple):
     """渲好的一张字:PNG,和四周留给描边 / 投影的那圈边有多宽(像素,四边相等;按框定位的字幕要减掉它)。"""
 
@@ -117,7 +128,7 @@ class TextRasterizer:
         self.frame_h = frame_h
         self._fonts = fonts or {}
         self._dist = find_frontend_dist()
-        self._httpd: socketserver.TCPServer | None = None
+        self._httpd: _PageServer | None = None
         self._thread: threading.Thread | None = None
         self._pw = None
         self._browser = None
@@ -141,7 +152,7 @@ class TextRasterizer:
     def _start(self) -> "TextRasterizer":
         # 静态服务 dist,让 @font-face 的相对 URL(assets/*.woff2)解析得到
         handler = functools.partial(_PageHandler, directory=str(self._dist), font_files=tuple(self._fonts.values()))
-        self._httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+        self._httpd = _PageServer(("127.0.0.1", 0), handler)
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
         self._thread.start()
         port = self._httpd.server_address[1]

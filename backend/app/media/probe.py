@@ -320,19 +320,23 @@ def names_its_color_many(paths: Iterable[Path]) -> dict[Path, bool]:
     return _probe_many(names_its_color, paths)
 
 
-def displayed_size(path: Path) -> tuple[int, int]:
-    """画面**看上去**多大(像素):手机竖拍的视频存的是横的画面加一个旋转标记,ffmpeg 解码时会转过来。"""
-    proc = run_logged(
-        [settings.ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
-         "stream=width,height:stream_side_data=rotation", "-of", "json", str(path)],
-        check=True, capture_output=True, text=True, timeout=20, what="画面尺寸探测", level=logging.DEBUG)
-    stream = json.loads(proc.stdout)["streams"][0]
+def displayed_size(path: Path) -> tuple[int, int] | None:
+    """画面**看上去**多大(像素):手机竖拍的视频存的是横的画面加一个旋转标记,ffmpeg 解码时会转过来。
+    探不出来(文件坏了、不在)是 None:为什么读不了由接着解码它的 ffmpeg 去说,那句话用户看得到。"""
+    try:
+        proc = run_logged(
+            [settings.ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "stream=width,height:stream_side_data=rotation", "-of", "json", str(path)],
+            check=True, capture_output=True, text=True, timeout=20, what="画面尺寸探测", level=logging.DEBUG)
+        stream = json.loads(proc.stdout)["streams"][0]
+    except (subprocess.SubprocessError, OSError, ValueError, LookupError):
+        return None
     turned = any(round(float(data.get("rotation") or 0)) % 180 for data in stream.get("side_data_list") or [])
     width, height = int(stream["width"]), int(stream["height"])
     return (height, width) if turned else (width, height)
 
 
-def displayed_size_many(paths: Iterable[Path]) -> dict[Path, tuple[int, int]]:
+def displayed_size_many(paths: Iterable[Path]) -> dict[Path, tuple[int, int] | None]:
     return _probe_many(displayed_size, paths)
 
 

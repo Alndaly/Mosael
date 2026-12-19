@@ -27,9 +27,11 @@ import pytest
 from PIL import Image
 
 from app.core.config import settings
-from app.media.render_executor import _build_ass, _text_style_tags
+from app.media.render_executor import _build_ass, _text_style_tags, execute_render
 from app.media.render_plan import TEXT_STROKE_MAX_OUTER_RATIO, TextStyleSpec, build_render_plan
+from app.media.text_looks import GlyphPhase, GlyphPose
 from app.media.text_render import TextRasterizer, find_frontend_dist
+from tests.render_text_paths import use_browser, use_libass
 
 _REPO = Path(__file__).resolve().parents[2]
 _CONTRACT = _REPO / "contracts" / "text-stroke-cases.json"
@@ -312,3 +314,57 @@ def test_libass_ring_follows_scale_keyframes(tmp_path: Path) -> None:
     keyframes = {"keyframes": [{"t": 0, "scale": 1}, {"t": 1, "scale": 2}]}
     ring = _libass_ring(tmp_path, _SMALL_BLOCK, keyframes, at=1.9)
     assert all(abs(side - 1.95 * _BLOCK_OUTER) <= 1 for side in ring), ring
+
+
+@pytest.mark.parametrize("style", [
+    {"line_height": 1.0}, {"line_height": 1.0, "italic": True}, {"line_height": 0.8, "stroke_width": 8},
+], ids=["紧行高", "紧行高斜体", "更紧带描边"])
+def test_ink_outside_the_line_box_is_not_cut_off(rasterizer: TextRasterizer, style: dict) -> None:
+    """行高压紧后,逗号和 g / y 的下半截在行框外面:截图照样框得住,四周最外一圈没有墨迹。"""
+    alpha = _rgba(rasterizer.render_huazi("gyj,霞Qf", _wenkai(font_size=176.0, **style)).png)[..., 3]
+    assert alpha.max() > 200
+    edges = max(alpha[0].max(), alpha[-1].max(), alpha[:, 0].max(), alpha[:, -1].max())
+    assert edges == 0, "字顶到了图边,被切掉了"
+
+
+@pytest.mark.parametrize("style", [
+    {}, {"bold": True, "line_height": 1.0}, {"stroke_width": 12.0}, {"gradient": ("#ff7a59", "#ffd166", 90.0)},
+], ids=["原样", "粗体压紧行高", "带描边", "渐变"])
+@pytest.mark.parametrize("family", [_WENKAI_FAMILY, '"Inter Variable"'], ids=["文楷", "Inter"])
+def test_letters_on_their_way_do_not_push_the_line_around(rasterizer: TextRasterizer, family: str, style: dict) -> None:
+    """姿势已经到位、还算在路上的字,画出来和落定的整行一模一样:字距不变,上下也不挪。"""
+    text, look = "或你的 AVA,To", _wenkai(**{"font_size": 120.0, "font_family": family, **style})
+    whole = _rgba(rasterizer.render_huazi(text, look).png).astype(int)
+    for moving in (1, 3, len(text)):
+        phase = GlyphPhase(None, tuple(GlyphPose(1) for _ in range(moving)))
+        coming = _rgba(rasterizer.render_huazi(text, look, phase).png).astype(int)
+        assert coming.shape == whole.shape, "截图大小变了"
+        #: 行从哪里断开,浏览器给后半截字取的 1/4 像素可能差一格(差 64 级);字距断了差一两个像素(差近 200 级)。
+        assert np.abs(coming[..., 3] - whole[..., 3]).max() <= 100, f"末 {moving} 个字在路上时,整行挪了"
+
+
+@pytest.mark.parametrize("keyframes", [[], [{"t": 0.5, "x": 0.1}, {"t": 1, "x": 0.5}]], ids=["一直不动", "出完字跟着镜头动"])
+@pytest.mark.parametrize("burn", [use_browser, use_libass], ids=["浏览器", "libass"])
+def test_settled_letters_stand_still_in_the_film(monkeypatch, tmp_path: Path, burn, keyframes: list) -> None:
+    """整条导出来看:后面的字还在落下时,第一个字一个像素都不挪 —— 缩放过的、待会儿要动的也一样。"""
+    burn(monkeypatch)
+    Image.new("RGB", (640, 360), "black").save(tmp_path / "bg.png")
+    plan = build_render_plan(
+        sequence_id="s", revision=1, width=640, height=360, fps=30,
+        clips=[{"id": "c", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 2}],
+        assets={"a": {"file_key": "bg.png"}},
+        text_overlays=[{"id": "t", "timeline_start": 0, "src_in": 0, "src_out": 2, "text_override": "口你的画面",
+                        "transform": {"x": 0.1, "scale": 0.83, "keyframes": keyframes},
+                        "effects": {"text_style": {"font_family": _WENKAI_FAMILY, "font_size": 90, "color": "#ffffff", "bold": True},
+                                    "text_animation": {"in": {"id": "stamp", "duration": 0.9}}}}],
+    )
+    out = tmp_path / "out.mp4"
+    execute_render(plan, lambda key: tmp_path / key, out)
+    raw = subprocess.run([settings.ffmpeg, "-v", "error", "-i", str(out), "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                         capture_output=True, check=True, timeout=60).stdout
+    film = np.frombuffer(raw, np.uint8).reshape(-1, 360, 640).astype(int)
+    ink = np.argwhere(film[29] > 128)
+    left = int(ink[:, 1].min())
+    first = film[8:30, :, max(0, left - 6): left + 40]
+    assert film[29].max() > 200, "没渲出字"
+    assert np.abs(first - first[-1]).max() <= 40, "第一个字落定之后还在挪"

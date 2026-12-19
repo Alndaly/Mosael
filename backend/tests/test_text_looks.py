@@ -247,12 +247,11 @@ def test_animate_group_moves_two_titles_around_their_shared_center(timeline) -> 
 def test_opacity_is_applied_before_an_animated_scale() -> None:
     """缩放与透明度同时打关键帧(「弹出」「放大出现」的烘焙结果):geq 不接受中途变尺寸的帧,透明度要排在
     scale=eval=frame 之前 —— 此前顺序反了,这样的花字导出时一帧都出不来。"""
-    from app.media.render_executor import _element_transform
+    from app.media.element_placement import place_element
     from app.media.render_plan import Transform
 
     tf = Transform(keyframes=((0.0, "opacity", 0.0), (0.0, "scale", 0.4), (1.0, "opacity", 1.0), (1.0, "scale", 1.0)))
-    filters, *_ = _element_transform("in", tf, 640, 360, "t0", element_sized=True)
-    chain = ";".join(filters)
+    chain = ";".join(place_element("in", tf, (640, 360), "t0", fps=30, size=(200, 80)).filters)
     assert chain.index("geq=") < chain.index("eval=frame")
 
 
@@ -270,7 +269,7 @@ def test_a_group_move_keeps_only_the_keyframes_its_shape_needs(timeline) -> None
     points = _titles(seq)[0].transform["keyframes"]
     assert [one["t"] for one in points if one["t"] < 0.5] == [0.0]
     assert [one["t"] for one in points if one["t"] > 0.6] == [1.0]
-    assert 5 < len(points) < 25
+    assert 5 < len(points) < 80
 
 
 def test_the_canvas_background_is_kept_until_it_is_changed(timeline) -> None:

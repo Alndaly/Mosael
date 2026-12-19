@@ -17,6 +17,7 @@ import math
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from app.media.element_placement import even
 from app.media.filter_paths import escape_filter_path
 from app.media.render_plan import ClipAppearance, MaskSpec, WipeSpec
 
@@ -42,30 +43,22 @@ def fills_frame(appearance: ClipAppearance) -> bool:
 
 
 def element_size(
-    appearance: ClipAppearance, media: tuple[int, int], fit: str, frame: tuple[int, int],
+    appearance: ClipAppearance, media: tuple[int, int] | None, fit: str, frame: tuple[int, int],
 ) -> tuple[int, int]:
-    """素材放进画幅之后,元素多大(像素,偶数)。fit: increase 铺满 / decrease 装进。"""
-    if fills_frame(appearance):
+    """素材放进画幅之后,元素多大(像素,偶数)。fit: increase 铺满 / decrease 装进。
+    `media` 是素材的画面尺寸(探不出来是 None,按画幅算);先裁成画幅那么大的(fills_frame)不看它。"""
+    if media is None or fills_frame(appearance):
         return frame
     ratios = (frame[0] / media[0], frame[1] / media[1])
     scale = max(ratios) if fit == "increase" else min(ratios)
-    return _even(media[0] * scale), _even(media[1] * scale)
+    return max(2, even(media[0] * scale)), max(2, even(media[1] * scale))
 
 
-def needs_media_size(appearance: ClipAppearance, wipes: tuple[WipeSpec | None, WipeSpec | None]) -> bool:
-    """要不要先探素材的画面尺寸:形状要画成和元素一样大的图,元素大小随素材的宽高比走时才用得上。"""
-    shaped = appearance.mask.shape == "polygon" or appearance.border.enabled or any(wipes)
-    return shaped and not fills_frame(appearance)
-
-
-def fit_filter(appearance: ClipAppearance, fit: str, frame: tuple[int, int], size: tuple[int, int] | None) -> str:
-    """素材 → 元素的那一步缩放(不带前后逗号)。`size` 给了就正好缩到那么大(形状图要和它一个像素不差)。"""
-    width, height = frame
+def fit_filter(appearance: ClipAppearance, size: tuple[int, int]) -> str:
+    """素材 → 元素的那一步缩放(不带前后逗号):正好缩到 `size`(element_size 算的),形状图和摆位都按它来。"""
     if fills_frame(appearance):
-        return f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
-    if size is not None:
-        return f"scale={size[0]}:{size[1]}"
-    return f"scale={width}:{height}:force_original_aspect_ratio={fit}:force_divisible_by=2"
+        return f"scale={size[0]}:{size[1]}:force_original_aspect_ratio=increase,crop={size[0]}:{size[1]}"
+    return f"scale={size[0]}:{size[1]}"
 
 
 def shape_filters(
@@ -80,17 +73,16 @@ def shape_filters(
     duration: float,
     fps: float,
     skip: float = 0.0,
-) -> tuple[list[str], str, bool]:
+) -> tuple[list[str], str, tuple[int, int]]:
     """在元素自己的坐标里(摆位之前)画上描边、套上蒙版和擦除。
 
     `start` / `duration` 是片段在这一路的时间上的起点和长短;`skip` 是从片段内第几秒开始有画面(只渲一截时)。
-    返回 (滤镜, 输出标签, 元素是不是另有尺寸 —— 圆要先裁成正方形)。投影**不在这里**:它按画面像素画,
+    返回 (滤镜, 输出标签, 元素现在多大 —— 圆先裁成了正方形)。投影**不在这里**:它按画面像素画,
     要等元素摆好之后(见 render_executor._with_shadow)。"""
     filters: list[str] = []
     label = in_label
     width, height = size
-    circle = appearance.mask.shape == "circle"
-    if circle:
+    if appearance.mask.shape == "circle":
         width = height = min(size)
         filters.append(f"[{label}]crop={width}:{height}:(iw-{width})/2:(ih-{height})/2[{prefix}crop]")
         label = f"{prefix}crop"
@@ -126,7 +118,7 @@ def shape_filters(
             f"[{p}src][{p}cut]alphamerge[{p}]",
         ]
         label = p
-    return filters, label, circle
+    return filters, label, (width, height)
 
 
 def wipe_threshold(angle: float, corners: Sequence[tuple[float, float]], progress: float) -> float:
@@ -186,11 +178,6 @@ def _wipe_chain(
 def _still(image: Path) -> str:
     """一张图当一帧读进来。时间基取 1 秒:不去改变和它对齐的那一路的时间戳(framesync 取两边的公约数)。"""
     return f"movie=filename='{escape_filter_path(image)}',settb=1,setpts=0"
-
-
-def _even(value: float) -> int:
-    rounded = max(2, int(round(value)))
-    return rounded if rounded % 2 == 0 else rounded + 1
 
 
 def _cached(workdir: Path, kind: str, key: tuple, draw: Callable[[], object]) -> Path:

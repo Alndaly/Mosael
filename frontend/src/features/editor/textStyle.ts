@@ -316,12 +316,16 @@ export function textLookCss(style: TextStyle, frameWidth: number, layout?: TextL
   return { box, fill, under };
 }
 
+/** 推斜的字比字宽多伸出多少(em):倾角 20°,从基线推到字顶。 */
+const SLANT_OVERHANG_EM = 0.35;
+
 /**
  * 导出 PNG 四周要留的边(帧像素):字外的描边、投影都画在排版盒子外面,截图要把它们框进来。
- * 四边相等,文字中心仍在图片中心(导出按中心对位)。
+ * 四边相等,文字中心仍在图片中心(导出按中心对位)。倾斜是浏览器把字推斜的,推出去的那一截不算进字宽,也留出来。
  */
 export function rasterPadding(style: TextStyle): number {
-  return Math.max(Math.round(style.shadow * 3), Math.round(outerStrokePx(style) * 2), 6);
+  const slant = style.italic ? Math.ceil(style.font_size * SLANT_OVERHANG_EM) : 0;
+  return Math.max(Math.round(style.shadow * 3), Math.round(outerStrokePx(style) * 2), 6) + slant;
 }
 
 type MeasureWidth = (text: string, fontSize: number) => number | null;

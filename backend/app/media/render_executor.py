@@ -20,8 +20,10 @@ from app.core.child_process import ChildProcess, popen_text, run_logged
 
 from app.core.config import FFMPEG_FIELDS_FROM_ENVIRONMENT, settings
 from app.core.text import blame_line
-from app.media.clip_shape import element_size, fills_frame, fit_filter, is_free_element, needs_media_size, shape_filters
+from app.media.clip_shape import element_size, fills_frame, fit_filter, is_free_element, shape_filters
+from app.media.element_placement import keyframe_expression, place_element, resting_corner
 from app.media.filter_paths import escape_filter_path
+from app.media.frame_grid import nearest_frame, on_grid, shown_during
 from app.media.picture_color import CANVAS, FILM, SCALER_FLAGS, UNMARKED, picture_file_color
 from app.media.probe import displayed_size_many, guess_kind, names_its_color_many, probe_has_audio_many
 from app.media.tempo import atempo_filters
@@ -262,169 +264,21 @@ def _look_filter(grade: tuple[tuple[str, float], ...], curves: tuple[tuple[str, 
     return chain
 
 
-def _even(value: float) -> int:
-    """Round to the nearest even int — H.264 needs even dimensions."""
-    rounded = int(round(value))
-    return rounded if rounded % 2 == 0 else rounded + 1
-
-
-def _kf_expr(points: tuple[tuple[float, float], ...], prog: str) -> str:
-    """Piecewise-linear FFmpeg expression for a property's keyframes over normalized progress.
-
-    `points` are sorted (t, value) with t∈[0,1]; `prog` is an expression giving the current
-    normalized progress (e.g. "(t)/3.2"). Outside the first/last keyframe the value holds
-    (no extrapolation), matching the frontend's sampleProp. One point → a constant.
-
-    各段按**二分**套 if(lt(prog,t),左半,右半),嵌套深度是 log2(段数)。ffmpeg 的表达式解析器只认 100 层:
-    一段一层地往里套的话,一百来个关键帧(整组镜头动画、烘开的缓动,几个动作就到)的片段取帧、导出都会
-    报 Invalid argument。"""
-    if not points:
-        return "0"
-    if len(points) == 1:
-        return f"{points[0][1]:.5f}"
-
-    def segment(index: int) -> str:
-        (t0, v0), (t1, v1) = points[index], points[index + 1]
-        span = t1 - t0
-        if span <= 1e-6:
-            return f"{v1:.5f}"
-        # clip 把进度夹在这一段里:头一段之前、末一段之后自然停在端点值。
-        return f"({v0:.5f}+({v1 - v0:.5f})*(clip(({prog})-{t0:.6f},0,{span:.6f}))/{span:.6f})"
-
-    def between(first: int, last: int) -> str:
-        """第 first 段到第 last-1 段。"""
-        if last - first == 1:
-            return segment(first)
-        middle = (first + last) // 2
-        return f"if(lt(({prog}),{points[middle][0]:.6f}),{between(first, middle)},{between(middle, last)})"
-
-    return between(0, len(points) - 1)
-
-
-def _element_transform(
-    in_label: str, tf: Transform, width: int, height: int, prefix: str, *, start: float = 0.0,
-    duration: float = 1.0, element_sized: bool = False,
-) -> tuple[list[str], str, str, str]:
-    """Turn a frame-sized (WxH, cover-filled) element [in_label] into a scaled/rotated/faded
-    element ready to overlay, matching the preview's ``translate(x·50%,y·50%) scale rotate`` +
-    opacity. Returns (filters, out_label, overlay_x, overlay_y) — x/y are FFmpeg overlay-position
-    strings (plain integers when the whole transform is static, time expressions when anything is
-    keyframed).
-
-    Every keyframable property compiles to a per-frame FFmpeg expression so the export tracks the
-    preview's sampleTransform exactly: scale via ``scale=eval=frame`` (element size follows the
-    curve), opacity via a ``geq`` on the alpha plane, rotation via a ``rotate`` angle expression,
-    and position via the overlay offset. Filters that expose frame time as ``t`` (scale/rotate/
-    overlay) use progress over ``t``; ``geq`` exposes it as ``T``, so opacity uses progress over
-    ``T``. ``start``/``duration`` place that progress: the base element is reset to t=0 (start=0),
-    an upper-track element keeps timeline time (start=its timeline start).
-
-    When the element's size is animated (scale keyframes), centring can't use a fixed pixel size,
-    so the overlay offset is written with overlay's own ``W/H`` (canvas) and ``w/h`` (element)
-    variables — the element stays centred on its target as it grows/shrinks. The static, un-keyed
-    case keeps the old fast path: a plain-integer overlay offset, no per-frame expression."""
-
-    def prog(var: str) -> str:
-        d = max(duration, 1e-6)
-        return f"({var}-{start:.6f})/{d:.6f}" if start else f"({var})/{d:.6f}"
-
-    prog_t = prog("t")  # scale / rotate / overlay expose frame time as `t`
-    prog_T = prog("T")  # geq exposes it as `T`
-
-    filters: list[str] = []
-    label = in_label
-    op_pts = tf.keyed("opacity")
-    animate_op = len(op_pts) >= 2
-    rot_pts = tf.keyed("rotation")
-    animate_rot = len(rot_pts) >= 2
-    scale_pts = tf.keyed("scale")
-    animate_scale = len(scale_pts) >= 2
-
-    # 透明度**先于缩放**:geq 不接受中途变尺寸的帧,而缩放打了关键帧时(scale=eval=frame)每一帧尺寸都在变 ——
-    # 缩放与透明度同时打关键帧(入场「弹出」「放大出现」就是这样)时整条链一帧都出不来。alpha 乘一个系数和重采样
-    # 可交换,先乘后缩画出来一样。
-    needs_alpha = tf.opacity < 1.0 or animate_op or tf.rotation != 0 or animate_rot
-    if needs_alpha:
-        filters.append(f"[{label}]format=yuva420p[{prefix}a]")
-        label = f"{prefix}a"
-    if animate_op:
-        # Scale the source alpha by the opacity curve; luma/chroma pass through untouched.
-        o_expr = _kf_expr(op_pts, prog_T)
-        filters.append(
-            f"[{label}]geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='alpha(X,Y)*clip(({o_expr}),0,1)'[{prefix}o]"
-        )
-        label = f"{prefix}o"
-    elif tf.opacity < 1.0:
-        filters.append(f"[{label}]colorchannelmixer=aa={tf.opacity:.4f}[{prefix}o]")
-        label = f"{prefix}o"
-
-    if animate_scale:
-        s_expr = _kf_expr(scale_pts, prog_t)
-        # eval=frame re-evaluates w/h each frame; iw/ih are the cover-filled frame (WxH).
-        filters.append(f"[{label}]scale=w='iw*({s_expr})':h='ih*({s_expr})':eval=frame[{prefix}s]")
-    elif element_sized:
-        # element_sized(如花字 PNG):元素本就是自然尺寸,按 iw/ih 缩放,而不是套画幅尺寸。
-        filters.append(f"[{label}]scale=w='iw*{tf.scale:.5f}':h='ih*{tf.scale:.5f}'[{prefix}s]")
-    else:
-        scaled_w, scaled_h = max(2, _even(width * tf.scale)), max(2, _even(height * tf.scale))
-        filters.append(f"[{label}]scale={scaled_w}:{scaled_h}[{prefix}s]")
-    label = f"{prefix}s"
-
-    if tf.rotation != 0 or animate_rot:
-        angle = f"(({_kf_expr(rot_pts, prog_t)})*PI/180)" if animate_rot else f"{math.radians(tf.rotation):.6f}"
-        if animate_scale or element_sized:
-            # Element size varies per frame (or is input-sized) → rotate onto a per-frame diagonal
-            # square from iw/ih (rotate centres the input in the larger ow×oh canvas), no corner clip.
-            filters.append(f"[{label}]rotate='{angle}':ow='hypot(iw,ih)':oh='hypot(iw,ih)':c=none[{prefix}r]")
-        else:
-            # Fixed size → pad to the diagonal square before rotating; box is angle-independent, so an
-            # animated angle is just a time expression over the same box.
-            scaled_w, scaled_h = max(2, _even(width * tf.scale)), max(2, _even(height * tf.scale))
-            box = max(2, _even(math.hypot(scaled_w, scaled_h)))
-            pad_x, pad_y = (box - scaled_w) // 2, (box - scaled_h) // 2
-            filters.append(f"[{label}]pad={box}:{box}:{pad_x}:{pad_y}:color=black@0[{prefix}p]")
-            filters.append(f"[{prefix}p]rotate='{angle}':ow={box}:oh={box}:c=none[{prefix}r]")
-        label = f"{prefix}r"
-
-    x_pts, y_pts = tf.keyed("x"), tf.keyed("y")
-    animate_pos = len(x_pts) >= 2 or len(y_pts) >= 2
-    if animate_pos or animate_scale or element_sized:
-        # Centre in output px = frame centre + offset·half-frame; overlay origin = centre − element/2.
-        # W/H are the canvas, w/h the (possibly animated) element size — so centring holds as it scales.
-        x_expr = _kf_expr(x_pts, prog_t) if x_pts else f"{tf.x:.5f}"
-        y_expr = _kf_expr(y_pts, prog_t) if y_pts else f"{tf.y:.5f}"
-        ox = f"(0.5+({x_expr})*0.5)*W-w/2"
-        oy = f"(0.5+({y_expr})*0.5)*H-h/2"
-        return filters, label, ox, oy
-
-    # Fully static position and size → plain-integer overlay offset (no per-frame expression).
-    if tf.rotation != 0:
-        scaled_w, scaled_h = max(2, _even(width * tf.scale)), max(2, _even(height * tf.scale))
-        ow = oh = max(2, _even(math.hypot(scaled_w, scaled_h)))
-    else:
-        ow, oh = max(2, _even(width * tf.scale)), max(2, _even(height * tf.scale))
-    cx = (0.5 + tf.x * 0.5) * width
-    cy = (0.5 + tf.y * 0.5) * height
-    return filters, label, str(int(round(cx - ow / 2))), str(int(round(cy - oh / 2)))
-
-
 def _moving_png_overlay(
     png: Path, start: float, duration: float, transform: Transform, *, index: int, below: str,
-    labels: tuple[str, str, str], width: int, height: int, fps: float,
+    labels: tuple[str, str, str], size: tuple[int, int], frame: tuple[int, int], fps: float,
 ) -> tuple[list[str], list[str], str]:
     """一张文字 PNG(花字、带动效的字幕框)当作一个自由元素叠上去:移到时间线上它的起点,再走元素变换管线施加动画,
-    以 PNG 中心对齐变换的 (x, y)。`element_sized` 让缩放 / 定位按 PNG 自然尺寸而不是画幅尺寸。
+    以 PNG 中心对齐变换的 (x, y)。缩放 / 定位按 PNG 的自然尺寸 `size`,不按画幅尺寸。
     回 (输入参数, 滤镜, 叠完之后的画面标签);`labels` 是 (输入标签, 变换前缀, 输出标签)。"""
     in_label, prefix, out_label = labels
     args = ["-loop", "1", "-framerate", f"{fps:g}", "-t", f"{duration + 0.2:.6f}", "-i", str(png)]
-    filters = [f"[{index}:v]setpts=PTS-STARTPTS+{start}/TB[{in_label}]"]
-    tfilters, tlabel, tox, toy = _element_transform(
-        in_label, transform, width, height, prefix, start=start, duration=duration, element_sized=True,
-    )
-    filters += tfilters
+    filters = [f"[{index}:v]setpts=PTS-STARTPTS{_shift_pts(on_grid(start, fps))}[{in_label}]"]
+    placed = place_element(in_label, transform, frame, prefix, fps=fps, size=size, start=start, duration=duration)
+    filters += placed.filters
     filters.append(
-        f"{below}[{tlabel}]overlay=x='{tox}':y='{toy}':eof_action=repeat:"
-        f"enable='{_shown_during(start, start + duration, fps)}'{out_label}"
+        f"{below}[{placed.label}]overlay=x='{placed.x}':y='{placed.y}':eof_action=repeat:"
+        f"enable='{shown_during(start, start + duration, fps)}'{out_label}"
     )
     return args, filters, out_label
 
@@ -484,21 +338,10 @@ def _volume_expr(gain: float, keyframes: tuple[tuple[float, float], ...], durati
     t/duration。"""
     if len(keyframes) >= 2:
         prog = f"(t)/{max(duration, 1e-6):.6f}"
-        return f"volume='{_kf_expr(keyframes, prog)}':eval=frame,"
+        return f"volume='{keyframe_expression(keyframes, prog)}':eval=frame,"
     if abs(gain - 1.0) > 0.001:
         return f"volume={gain},"
     return ""
-
-
-def _shown_during(start: float, end: float, fps: float) -> str:
-    """一个叠层在时间线 [start, end) 里画 —— overlay 的 enable 表达式,**右开**。
-
-    此前是 `between(t,start,end)`,两端都闭:相邻两段的交界帧(上一段的 end == 下一段的 start)两段都画,
-    交界那一帧叠着两条字幕;上层视频那一路还带 eof_action=repeat,上一段在交界帧把自己的末帧再画一遍。
-    边界往前挪半帧:帧时间是 k/fps 的浮点数,恰好落在边界上的那一帧不该因为 1e-9 的误差两边倒 ——
-    挪半帧等于「离哪个边界近就归哪段」,边界在帧格上时结果和精确的 [start, end) 一样。"""
-    half = 0.5 / max(fps, 1e-6)
-    return f"gte(t,{start - half:.6f})*lt(t,{end - half:.6f})"
 
 
 #: 总线限幅的天花板:−1 dBFS。AAC 编码会让峰值再冒一点,留 1 dB 给它。
@@ -575,25 +418,37 @@ def _ass_coloured_runs(text: str, flags: list[bool], emphasis_color: str, base_c
     return "".join(out)
 
 
-def _ass_emphasis(text: str, emphasis_color: str, base_color: str, shown: int | None = None) -> str:
-    """一段(可能带换行的)文字 → ASS 文本:重点标记不出现,重点段带颜色标签。打字机 `shown` 按可见字算。"""
+#: 还没轮到的字占着位置、整个透明(字身、描边、阴影):一行字的宽从头到尾不变,出一个字不会整行重新居中一次。
+_ASS_UNSEEN = "{\\alpha&HFF&}"
+
+
+def _ass_revealed(text: str, flags: list[bool], shown: int, emphasis_color: str, base_color: str) -> str:
+    """一行文字 → ASS 文本:前 `shown` 个字照画,后面的占位不画。"""
+    seen = _ass_coloured_runs(text[:shown], flags[:shown], emphasis_color, base_color)
+    if shown >= len(text):
+        return seen
+    return seen + _ASS_UNSEEN + _ass_coloured_runs(text[shown:], flags[shown:], emphasis_color, base_color)
+
+
+def _visible_flags(text: str) -> tuple[str, list[bool]]:
+    """去掉重点标记的文字,和每个字是不是重点。"""
     segments = emphasis_segments(text)
-    visible = "".join(chunk for chunk, _ in segments)
-    flags = [emphasis for chunk, emphasis in segments for _ in chunk]
-    if shown is not None:
-        visible, flags = visible[:shown], flags[:shown]
-    return _ass_coloured_runs(visible, flags, emphasis_color, base_color)
+    return "".join(chunk for chunk, _ in segments), [emphasis for chunk, emphasis in segments for _ in chunk]
+
+
+def _ass_emphasis(text: str, emphasis_color: str, base_color: str, shown: int | None = None) -> str:
+    """一段(可能带换行的)文字 → ASS 文本:重点标记不出现,重点段带颜色标签。逐字入场的 `shown` 按可见字算。"""
+    visible, flags = _visible_flags(text)
+    return _ass_revealed(visible, flags, len(visible) if shown is None else shown, emphasis_color, base_color)
 
 
 def _ass_subtitle_line(text: str, width: int, emphasis_color: str, base_color: str, shown: int | None = None) -> str:
     """字幕的一框 → 插好 `\\N` 的 ASS 文本。断行按**可见文字**量宽(标记不占栏),重点段再按位置套颜色。
 
-    `line_breaks.wrap` 会去掉行首尾空格,所以每行按顺序在可见文字里找它的起点,再把重点标记的布尔数组切给这一行。"""
-    segments = emphasis_segments(text)
-    visible = "".join(chunk for chunk, _ in segments)
-    flags = [emphasis for chunk, emphasis in segments for _ in chunk]
-    if shown is not None:
-        visible, flags = visible[:shown], flags[:shown]
+    `line_breaks.wrap` 会去掉行首尾空格,所以每行按顺序在可见文字里找它的起点,再把重点标记的布尔数组切给这一行。
+    逐字入场时按**整句**断行:只按出来了的字断,后面的字一来就会换行。"""
+    visible, flags = _visible_flags(text)
+    shown = len(visible) if shown is None else shown
     lines: list[str] = []
     cursor = 0
     for line in line_breaks.wrap(visible, width):
@@ -604,7 +459,7 @@ def _ass_subtitle_line(text: str, width: int, emphasis_color: str, base_color: s
         if start < 0:
             start = cursor
         cursor = start + len(line)
-        lines.append(_ass_coloured_runs(line, flags[start:start + len(line)], emphasis_color, base_color))
+        lines.append(_ass_revealed(line, flags[start:start + len(line)], max(0, shown - start), emphasis_color, base_color))
     return "\\N".join(lines)
 
 
@@ -699,7 +554,6 @@ def _text_overlay_dialogues(item: "TextOverlayItem", w: int, h: int) -> list[str
     tf, st = item.transform, item.style
     x_pts, y_pts = tf.keyed("x"), tf.keyed("y")
     s_pts, r_pts, o_pts = tf.keyed("scale"), tf.keyed("rotation"), tf.keyed("opacity")
-    # 打字机在 libass 回落里只画已经出来的那几个字(占位不画的那半截 ASS 表达不了;PNG 路径是对齐的)。
     # 重点词 `**…**` 在这里换成行内颜色标签,标记本身不进成片(ADR 0117 §6)。
     text = _ass_emphasis(item.text, st.emphasis_color, st.fill_color, item.glyphs.shown)
 
@@ -878,8 +732,8 @@ class BurnedText(NamedTuple):
     text_overlays: tuple[tuple[int, Path, int, int], ...]
     ai_labels: tuple[tuple[Path, int, int], ...]
     #: 带入场 / 出场动效的字幕框(ADR 0117 §3):不能并进静止的字幕轨,一框一路、走元素变换管线,叠在字幕轨下面。
-    #: (plan.subtitles 里的下标、PNG、变换 —— 变换的中心就是这一框按字幕样式摆好的位置)
-    subtitle_overlays: tuple[tuple[int, Path, Transform], ...] = ()
+    #: (plan.subtitles 里的下标、PNG、它的尺寸、变换 —— 变换的中心就是这一框按字幕样式摆好的位置)
+    subtitle_overlays: tuple[tuple[int, Path, tuple[int, int], Transform], ...] = ()
 
 
 class _TrackLayer(NamedTuple):
@@ -894,20 +748,13 @@ class _TrackLayer(NamedTuple):
     h: int
 
 
-def _overlay_xy(value: float) -> int:
-    """overlay 滤镜落位置的取法:截断成整数,再按 4:2:0 的色度对齐往下取偶数(vf_overlay 的
-    normalize_xy)。并进轨的字要落在和单独叠时**同一个**像素上。"""
-    return int(value) & ~1
-
-
 def _still_text_xy(item: TextOverlayItem, pw: int, ph: int, width: int, height: int) -> tuple[int, int] | None:
     """一条花字能不能并进字幕轨:不动(没有关键帧)、不缩放不旋转、不透明 —— 这样它就是一张原样贴上去的
-    PNG,贴在哪和单独叠时(_element_transform 的元素尺寸那条路)算得一模一样。能就返回左上角。"""
+    PNG,和单独叠时落在同一个像素上。能就返回左上角。"""
     tf = item.transform
     if tf.keyframes or tf.scale != 1.0 or tf.rotation != 0 or tf.opacity < 1.0:
         return None
-    x, y = float(f"{tf.x:.5f}"), float(f"{tf.y:.5f}")
-    return _overlay_xy((0.5 + x * 0.5) * width - pw / 2), _overlay_xy((0.5 + y * 0.5) * height - ph / 2)
+    return resting_corner(tf, (width, height), (pw, ph))
 
 
 def compose_text_layers(plan: RenderPlan, pngs: dict, workdir: Path) -> BurnedText:
@@ -922,27 +769,25 @@ def compose_text_layers(plan: RenderPlan, pngs: dict, workdir: Path) -> BurnedTe
     width, height, fps = plan.output.width, plan.output.height, plan.output.fps
 
     def switch_ms(at: float) -> int:
-        # _shown_during 的式子 gte(t, at − 半帧) 按**精确**算术求:先算出第一个到了的帧(k/fps ≥ at − 半帧),
-        # 再把切换点放在它和前一帧**正中间**(毫秒,ffconcat 的精度),离两边的帧都有半帧远,不会被时间戳的取整
-        # 带偏。边界恰好压在某一帧上时(片段起止不在帧格上,挪半帧正好挪到帧上),那一帧归后一段 —— 逐条 enable
-        # 时这一帧归哪边取决于浮点误差(同一条时间线里实测两边都有),这里定下来。
-        first = math.ceil(at * fps - 0.5 - 1e-6)
+        # 切换点放在第一个到了的帧和它前一帧**正中间**(毫秒,ffconcat 的精度):离两边的帧都有半帧远,不会被
+        # 时间戳的取整带偏。归哪一帧和逐条 enable 时同一条规则。
+        first = nearest_frame(at, fps)
         return max(0, round((first - 0.5) / fps * 1000))
 
     def window(start: float, duration: float) -> tuple[int, int]:
         return switch_ms(start), switch_ms(start + duration)
 
     layers: list[_TrackLayer] = []
-    moving_subtitles: list[tuple[int, Path, Transform]] = []
+    moving_subtitles: list[tuple[int, Path, tuple[int, int], Transform]] = []
     for index, (item, (png, pw, ph, pad)) in enumerate(zip(plan.subtitles, pngs.get("subtitles", []))):
         bx, by = subtitle_box_origin(plan.subtitle_style, pw - 2 * pad, ph - 2 * pad, width, height)
         sx, sy = bx - pad, by - pad
         if item.animation is not None:
             #: 动效的偏移加在「摆好的那个位置」上:中心换成半帧单位,交给和花字同一套烘焙。
             center = Transform(x=round((sx + pw / 2) / width * 2 - 1, 6), y=round((sy + ph / 2) / height * 2 - 1, 6))
-            moving_subtitles.append((index, png, bake_transform(center, item.animation, item.duration)))
+            moving_subtitles.append((index, png, (pw, ph), bake_transform(center, item.animation, item.duration)))
             continue
-        layers.append(_TrackLayer(*window(item.start, item.duration), png, _overlay_xy(sx), _overlay_xy(sy), pw, ph))
+        layers.append(_TrackLayer(*window(item.start, item.duration), png, int(sx) & ~1, int(sy) & ~1, pw, ph))
     loose: list[tuple[int, Path, int, int]] = []
     for k, (item, (png, pw, ph)) in enumerate(zip(plan.text_overlays, pngs.get("text_overlays", []))):
         xy = _still_text_xy(item, pw, ph, width, height)
@@ -1358,6 +1203,9 @@ def _video_encode_args(output, *, force_software: bool = False) -> list[str]:
         str(output.crf),
         "-pix_fmt",
         "yuv420p",
+        #: 不写的话照第一段素材的来(JPEG 是 center,视频是 left),分块渲的几块就各写各的:播放器走到接缝要重置一次解码。
+        "-chroma_sample_location",
+        "left",
     ]
 
 
@@ -1407,21 +1255,18 @@ def _segment_frames(plan: RenderPlan) -> list[tuple[int, int]]:
     at = 0.0
     count = len(plan.video_segments)
     for index, segment in enumerate(plan.video_segments):
-        begin = _nearest_frame(at, fps)
+        begin = nearest_frame(at, fps)
         at = round(at + segment.duration, 9)
         #: 最后一段收在「片长之前的最后一整帧」之后 —— 和成片的 -t 片长一样:k/fps < 片长的帧都在。
-        end = math.ceil(at * fps - 1e-6) if index == count - 1 else _nearest_frame(at, fps)
+        end = math.ceil(at * fps - 1e-6) if index == count - 1 else nearest_frame(at, fps)
         frames.append((begin, end - begin))
     return frames
 
 
-def _nearest_frame(at: float, fps: float) -> int:
-    """时间线上的一刻落在第几帧:四舍五入,正好半帧时往后(浮点误差不让它两边倒)。"""
-    return math.floor(at * fps + 0.5 + 1e-6)
-
-
-def _exact_span(frames: int, fps: float, *, audio: bool) -> str:
-    """一段补齐 / 截到正好 frames 帧那么长(带前导逗号;本段自己的时间,从 0 起)。画面不够就重复最后一帧
+def _exact_span(frames: int, fps: float, *, audio: bool, skip: float = 0.0) -> str:
+    """一段补齐 / 截到正好 frames 帧那么长(带前导逗号;本段自己的时间,从 0 起)。只渲一截时,画面第 skip 秒之前的
+    帧扔掉、剩下的挪回 0 起 —— 图片不认快进,总是从头出帧;留着那些负时刻的帧,concat 就把这一段估短,后面的每一帧
+    都晚一帧。画面不够就重复最后一帧
     (素材比片段短时,此前那里是一段空档,成片按恒定帧率补的也是最后一帧),声音不够就补静音。
 
     画面这边 tpad 之后、trim 之前再过一道 fps:tpad 补的第一帧落在上游报的**结束时刻**上,而这一段的末尾常常是
@@ -1432,7 +1277,10 @@ def _exact_span(frames: int, fps: float, *, audio: bool) -> str:
     span = f"{frames / fps:.6f}"
     if audio:
         return f",apad=whole_dur={span},atrim=end={span}"
-    return f",tpad=stop_mode=clone:stop_duration={span},fps={fps},trim=end={span}"
+    return (
+        f",tpad=stop_mode=clone:stop_duration={span},fps={fps},"
+        f"trim={f'start={skip:.6f}:' if skip else ''}end={span}{_shift_pts(-skip)}"
+    )
 
 
 def _window(plan: RenderPlan, start: float, end: float) -> _Window:
@@ -1456,11 +1304,11 @@ def _window(plan: RenderPlan, start: float, end: float) -> _Window:
     return _Window(start, end, first, last, base / fps, skip_frames / fps)
 
 
-def _layer_skip(window: _Window | None, item_start: float, path: Path) -> float:
-    """上层片段跨进这一截时,段内跳过的秒数;整条渲、图片(-loop 的流不认快进)是 0。"""
+def _layer_skip(window: _Window | None, item_start: float, path: Path, fps: float) -> float:
+    """上层片段跨进这一截时,段内跳过的秒数(整帧);整条渲、图片(-loop 的流不认快进)是 0。"""
     if window is None or guess_kind(path) == "image":
         return 0.0
-    return round(max(0.0, window.start - _WINDOW_PREROLL - item_start), 6)
+    return max(0, nearest_frame(window.start - _WINDOW_PREROLL, fps) - nearest_frame(item_start, fps)) / fps
 
 
 def _frame_clock(fps: float) -> str:
@@ -1486,7 +1334,7 @@ def still_plan(plan: RenderPlan, at: float) -> RenderPlan:
 
     基底轨上 `at` 之前的段并成一段空白(只为保住那一段在时间线上的位置),之后的段扔掉;上层、
     字幕、花字、AI 标识只留时间窗盖住这一刻的(闭区间,宁多勿少 —— 真正显不显示仍由各自的
-    enable 决定,见 _shown_during);声音整条不要。字幕和花字因此也只光栅化这一刻的那几条 ——
+    enable 决定,见 shown_during);声音整条不要。字幕和花字因此也只光栅化这一刻的那几条 ——
     200 条字幕的片子取一帧,此前要先起浏览器把 200 张 PNG 全画一遍,再把它们全挂进滤镜图。
     """
     segments: list[Segment] = []
@@ -1499,7 +1347,7 @@ def still_plan(plan: RenderPlan, at: float) -> RenderPlan:
             break
         start += segment.duration
 
-    #: 两边各放宽半帧:叠层的显示窗按「离哪个边界近就归哪段」算(_shown_during 把边界往前挪半帧),`at` 落在边界前
+    #: 两边各放宽半帧:叠层的显示窗按「离哪个边界近就归哪段」算(shown_during 把边界往前挪半帧),`at` 落在边界前
     #: 半帧之内时,这一帧归的是**后一条** —— 只按闭区间挑,后一条会被筛掉,这一帧上什么字都没有(打字机一步才零点几秒,碰得上)。
     half = 0.5 / max(plan.output.fps, 1e-6)
 
@@ -1633,6 +1481,14 @@ def _base_segment_sound(
     )
 
 
+def _is_element(segment: Segment) -> bool:
+    """底轨片段要不要先成一个元素、再摆到背景上:有变换、蒙版 / 描边 / 投影,或者擦除。别的直接铺成画面。"""
+    return (
+        not segment.transform.is_identity or is_free_element(segment.appearance)
+        or segment.wipe_in is not None or segment.wipe_out is not None
+    )
+
+
 def build_ffmpeg_command(
     plan: RenderPlan,
     resolve: Callable[[str], Path],
@@ -1677,10 +1533,11 @@ def build_ffmpeg_command(
     )
     background = plan.output.background.replace("#", "0x")
     shapes_dir = workdir or output_path.parent
-    #: 形状(多边形、描边、擦除)要画成和元素一样大的图,而元素多大看素材的宽高比:用得上的几份先一起探好。
-    shaped = {} if audio_only else displayed_size_many(
-        [resolve(item.source.file_key) for item in (*plan.video_segments, *plan.overlays)
-         if item.source is not None and needs_media_size(item.appearance, (item.wipe_in, item.wipe_out))]
+    #: 元素多大看素材的宽高比:形状图要画成和它一样大,摆位也按它算。要成元素的几份先一起探好。
+    media_sizes = {} if audio_only else displayed_size_many(
+        resolve(item.source.file_key)
+        for item in (*(one for one in plan.video_segments if _is_element(one)), *plan.overlays)
+        if item.source is not None and not fills_frame(item.appearance)
     )
 
     names_color = {} if audio_only else names_its_color_many(
@@ -1692,11 +1549,10 @@ def build_ffmpeg_command(
         """接在这份素材的画面标签后面的一段(带尾逗号):没写颜色标记的先声明,写了的不用管(见 picture_color)。"""
         return "" if names_color.get(path, True) else f"{UNMARKED},"
 
-    def sized(item: Segment | OverlayItem, fit: str) -> tuple[int, int] | None:
-        """这一段的元素正好多大;不画形状的片段不问(None),由 ffmpeg 自己按宽高比缩。"""
-        if not needs_media_size(item.appearance, (item.wipe_in, item.wipe_out)):
-            return None
-        return element_size(item.appearance, shaped[resolve(item.source.file_key)], fit, (width, height))
+    def sized(item: Segment | OverlayItem, fit: str) -> tuple[int, int]:
+        """这一段的元素正好多大。"""
+        media = None if fills_frame(item.appearance) else media_sizes[resolve(item.source.file_key)]
+        return element_size(item.appearance, media, fit, (width, height))
 
     args: list[str] = [settings.ffmpeg, "-y", "-v", "error", "-progress", "pipe:1", "-nostats"]
     frames = _segment_frames(plan)
@@ -1725,7 +1581,7 @@ def build_ffmpeg_command(
             audio_labels.append(f"[a{i}]")
             continue
         #: 画面补齐 / 截到整帧;从段内第 skip 秒开始的那段再挪回 0 起 —— concat 按「这段从 0 开始」估长短。
-        exact = _exact_span(frames[i][1], fps, audio=False) + _shift_pts(-skip)
+        exact = _exact_span(frames[i][1], fps, audio=False, skip=skip)
         if segment.kind == "clip" and segment.source is not None:
             source = sources[i]
             picture = f"{source.video}{marked(resolve(segment.source.file_key))}"
@@ -1738,7 +1594,7 @@ def build_ffmpeg_command(
             preset += _grade_filter(dict(segment.grade), segment.curves, lut_path)
             free = is_free_element(segment.appearance)
             wipes = (segment.wipe_in, segment.wipe_out)
-            if segment.transform.is_identity and not free and not any(wipes):
+            if not _is_element(segment):
                 filters.append(
                     _base_video_chain(
                         picture, i, tin, tout, setpts, width, height, fps,
@@ -1770,26 +1626,20 @@ def build_ffmpeg_command(
                     head += ","
                 fit = "increase" if free or plan.output.fill_mode == "cover" else "decrease"
                 size = sized(segment, fit)
-                filters.append(f"{head}{fit_filter(segment.appearance, fit, (width, height), size)}{tail}[elt{i}]")
-                shape, shape_label, own_size = shape_filters(
-                    f"elt{i}", segment.appearance, wipes, size or (width, height), f"ba{i}", shapes_dir,
+                filters.append(f"{head}{fit_filter(segment.appearance, size)}{tail}[elt{i}]")
+                shape, shape_label, shape_size = shape_filters(
+                    f"elt{i}", segment.appearance, wipes, size, f"ba{i}", shapes_dir,
                     start=0.0, duration=segment.duration, fps=fps, skip=skip,
                 )
                 filters += shape
                 # setpts reset the segment to t=0, so progress runs over start=0..duration.
-                tfilters, tlabel, ox, oy = _element_transform(
-                    shape_label,
-                    segment.transform,
-                    width,
-                    height,
-                    f"bt{i}",
-                    start=0.0,
-                    duration=segment.duration,
-                    element_sized=own_size or not fills_frame(segment.appearance),
+                placed = place_element(
+                    shape_label, segment.transform, (width, height), f"bt{i}", fps=fps, size=shape_size,
+                    start=0.0, duration=segment.duration, skip=skip,
                 )
-                filters += tfilters
+                filters += placed.filters
                 shadow_filters, tlabel, ox, oy = _with_shadow(
-                    tlabel, ox, oy, segment.appearance.shadow, width, height, fps, f"bs{i}",
+                    placed.label, placed.x, placed.y, segment.appearance.shadow, width, height, fps, f"bs{i}",
                     start=skip, duration=round(span - skip, 6),
                 )
                 filters += shadow_filters
@@ -1832,7 +1682,7 @@ def build_ffmpeg_command(
             continue
         path = resolve(overlay.source.file_key)
         src = overlay.source
-        skip = _layer_skip(window, overlay.start, path)
+        skip = _layer_skip(window, overlay.start, path, fps)
         seek, tin, tout = _seek_and_trim(src.src_in + skip * overlay.speed, src.src_out)
         zero = round(tin - skip * overlay.speed, 6)  # 这一段自己的 0 点在这一路输入里的位置
         args += _image_loop_args(path, tout) + seek + ["-i", str(path)]
@@ -1847,28 +1697,22 @@ def build_ffmpeg_command(
         size = sized(overlay, "increase")
         filters.append(
             f"[{input_index}:v]{marked(path)}trim=start={tin}:end={tout},setpts={_video_from(zero, overlay.speed)}"
-            f"{_onto_frame_grid(fps, skip)},{fit_filter(overlay.appearance, 'increase', (width, height), size)}"
-            f"{preset}{video_fades},setsar=1{_shift_pts(overlay.start)}[oelt{i}]"
+            f"{_onto_frame_grid(fps, skip)},{fit_filter(overlay.appearance, size)}"
+            f"{preset}{video_fades},setsar=1{_shift_pts(on_grid(overlay.start, fps))}[oelt{i}]"
         )
-        shape, shape_label, own_size = shape_filters(
-            f"oelt{i}", overlay.appearance, (overlay.wipe_in, overlay.wipe_out), size or (width, height), f"oa{i}",
+        shape, shape_label, shape_size = shape_filters(
+            f"oelt{i}", overlay.appearance, (overlay.wipe_in, overlay.wipe_out), size, f"oa{i}",
             shapes_dir, start=overlay.start, duration=overlay.duration, fps=fps, skip=skip,
         )
         filters += shape
         # Overlay lives on the main timeline; progress runs over its start..start+duration.
-        tfilters, tlabel, ox, oy = _element_transform(
-            shape_label,
-            overlay.transform,
-            width,
-            height,
-            f"ot{i}",
-            start=overlay.start,
-            duration=overlay.duration,
-            element_sized=own_size or not fills_frame(overlay.appearance),
+        placed = place_element(
+            shape_label, overlay.transform, (width, height), f"ot{i}", fps=fps, size=shape_size,
+            start=overlay.start, duration=overlay.duration, skip=skip,
         )
-        filters += tfilters
+        filters += placed.filters
         shadow_filters, tlabel, ox, oy = _with_shadow(
-            tlabel, ox, oy, overlay.appearance.shadow, width, height, fps, f"os{i}",
+            placed.label, placed.x, placed.y, overlay.appearance.shadow, width, height, fps, f"os{i}",
             start=overlay.start + skip, duration=round(overlay.duration - skip, 6),
         )
         filters += shadow_filters
@@ -1878,10 +1722,10 @@ def build_ffmpeg_command(
             # 输入级 -ss 快进后,解码从 src_in 之后的第一帧开始,尾巴就少了不到一帧。pass 会在
             # 流结束的瞬间把底层放出来,于是**每个叠加片段的最后 1~2 帧变黑**,连续片段之间
             # 看起来就是"切换处闪一下黑"(blackdetect 在真实工程里逐个边界都抓到了)。
-            # repeat 保持最后一帧,窗口由 enable 关闭 —— 前提是 enable 右开(见 _shown_during),
+            # repeat 保持最后一帧,窗口由 enable 关闭 —— 前提是 enable 右开(见 shown_during),
             # 否则窗口末端那一帧还开着,repeat 出来的末帧就多露一帧。
             f"{video_label}[{tlabel}]overlay=x='{ox}':y='{oy}':eof_action=repeat:"
-            f"enable='{_shown_during(overlay.start, overlay.start + overlay.duration, fps)}'{out_label}"
+            f"enable='{shown_during(overlay.start, overlay.start + overlay.duration, fps)}'{out_label}"
         )
         video_label = out_label
         input_index += 1
@@ -1892,13 +1736,13 @@ def build_ffmpeg_command(
     # 带动画的花字和 AI 标识各 -loop 成时间线上的一段,再叠加。
     if text_layers is not None:
         #: 带动效的字幕框在字幕轨下面(字幕轨里同一时刻不会有另一框字幕,只有并进来的静止花字)。
-        for k, png, transform in text_layers.subtitle_overlays:
+        for k, png, size, transform in text_layers.subtitle_overlays:
             item = plan.subtitles[k]
             if window is not None and not window.covers(item.start, item.duration):
                 continue
             more_args, more_filters, video_label = _moving_png_overlay(
                 png, item.start, item.duration, transform, index=input_index, below=video_label,
-                labels=(f"stin{k}", f"st{k}", f"[vst{k}]"), width=width, height=height, fps=fps,
+                labels=(f"stin{k}", f"st{k}", f"[vst{k}]"), size=size, frame=(width, height), fps=fps,
             )
             args += more_args
             filters += more_filters
@@ -1911,13 +1755,13 @@ def build_ffmpeg_command(
             )
             video_label = out_label
             input_index += 1
-        for k, png, _pw, _ph in text_layers.text_overlays:
+        for k, png, pw, ph in text_layers.text_overlays:
             item = plan.text_overlays[k]
             if window is not None and not window.covers(item.start, item.duration):
                 continue
             more_args, more_filters, video_label = _moving_png_overlay(
                 png, item.start, item.duration, item.transform, index=input_index, below=video_label,
-                labels=(f"htin{k}", f"ht{k}", f"[vtx{k}]"), width=width, height=height, fps=fps,
+                labels=(f"htin{k}", f"ht{k}", f"[vtx{k}]"), size=(pw, ph), frame=(width, height), fps=fps,
             )
             args += more_args
             filters += more_filters
@@ -1930,11 +1774,11 @@ def build_ffmpeg_command(
             span = label.start + label.duration - begin
             args += ["-loop", "1", "-framerate", f"{fps:g}", "-t", f"{span + 0.2:.6f}", "-i", str(png)]
             lx, ly = _ai_label_position(label, pw, ph, width, height)
-            filters.append(f"[{input_index}:v]setpts=PTS-STARTPTS+{begin}/TB[lbin{k}]")
+            filters.append(f"[{input_index}:v]setpts=PTS-STARTPTS{_shift_pts(on_grid(begin, fps))}[lbin{k}]")
             out_label = f"[vlb{k}]"
             filters.append(
                 f"{video_label}[lbin{k}]overlay=x={lx}:y={ly}:eof_action=repeat:"
-                f"enable='{_shown_during(label.start, label.start + label.duration, fps)}'{out_label}"
+                f"enable='{shown_during(label.start, label.start + label.duration, fps)}'{out_label}"
             )
             video_label = out_label
             input_index += 1
@@ -2198,6 +2042,7 @@ def _rasterize_text(plan: RenderPlan, workdir: Path) -> dict | None:
                     ("huazi", item.text, item.style, item.glyphs), f"txt{i}.png",
                     lambda item=item: tr.render_huazi(item.text, item.style, item.glyphs),
                 )[:3])
+            result["text_overlays"] = _same_size_for_every_step(plan.text_overlays, result["text_overlays"], workdir)
             for i, label in enumerate(plan.ai_labels):
                 result["ai_labels"].append(once(
                     ("label", label.text, label.font_size), f"label{i}.png",
@@ -2207,6 +2052,33 @@ def _rasterize_text(plan: RenderPlan, workdir: Path) -> dict | None:
     except Exception:
         logger.exception("text rasterization failed; falling back to ASS burn")
         return None
+
+
+def _same_size_for_every_step(
+    items: tuple[TextOverlayItem, ...], pngs: list[tuple[Path, int, int]], workdir: Path,
+) -> list[tuple[Path, int, int]]:
+    """逐字入场的每一步截出来的图大小不一(正在落下的字放大着,四周留的边更宽),四周补透明边补到一样大。
+
+    不动的元素按偶数尺寸、偶数位置摆(ADR 0130);同一行字的图一步大一步小,每一步就各取各的整,落定的字跟着隔帧挪一两个像素。"""
+    from PIL import Image
+
+    biggest: dict[tuple, tuple[int, int]] = {}
+    for item, (_path, width, height) in zip(items, pngs):
+        known = biggest.get((item.text, item.style), (0, 0))
+        biggest[item.text, item.style] = (max(known[0], width), max(known[1], height))
+    padded: dict[Path, tuple[Path, int, int]] = {}
+    for item, (path, width, height) in zip(items, pngs):
+        size = biggest[item.text, item.style]
+        if path in padded or size == (width, height):
+            padded.setdefault(path, (path, width, height))
+            continue
+        with Image.open(path) as step:
+            sheet = Image.new("RGBA", size, (0, 0, 0, 0))
+            sheet.paste(step, ((size[0] - width) // 2, (size[1] - height) // 2))
+        target = workdir / f"{path.stem}-padded.png"
+        sheet.save(target)
+        padded[path] = (target, *size)
+    return [padded[path] for path, _width, _height in pngs]
 
 
 _STILL_TIMEOUT = 180  # 秒;一帧通常几百毫秒到两三秒
@@ -2312,18 +2184,23 @@ def _chunk_progress(block: dict[str, str], done_frames: int, total_frames: int, 
     return RenderProgress(fraction=fraction, speed=speed, fps=None, eta_seconds=eta)
 
 
-def _chunk_mux_command(plan: RenderPlan, workdir: Path, videos: list[Path], audios: list[Path], output_path: Path) -> list[str]:
+def _chunk_mux_command(
+    plan: RenderPlan, workdir: Path, windows: list[tuple[float, float]], videos: list[Path], audios: list[Path], output_path: Path,
+) -> list[str]:
     """把各块接起来:画面原样拷贝(各块同一套编码参数,开头都是关键帧),声音的 PCM 按采样接上以后**整条**过
     一遍总线(限幅 / 响度标准化跨整条才对),再按格式编码(见 _container_tail)。"""
-    def listing(name: str, files: list[Path]) -> Path:
+    def listing(name: str, entries: list[str]) -> Path:
         script = workdir / name
-        script.write_text("ffconcat version 1.0\n" + "".join(f"file '{file.name}'\n" for file in files), encoding="utf-8")
+        script.write_text("ffconcat version 1.0\n" + "".join(f"{entry}\n" for entry in entries), encoding="utf-8")
         return script
 
+    #: 画面每块多长写明白:不写就照文件头里记的,那只精确到毫秒,接缝上的两帧会靠近或拉开一点。
+    pictures = [f"file '{file.name}'\nduration {end - start:.6f}" for file, (start, end) in zip(videos, windows)]
+    sounds = [f"file '{file.name}'" for file in audios]
     return [
         settings.ffmpeg, "-y", "-v", "error", "-progress", "pipe:1", "-nostats",
-        "-f", "concat", "-safe", "0", "-i", str(listing("video.ffconcat", videos)),
-        "-f", "concat", "-safe", "0", "-i", str(listing("audio.ffconcat", audios)),
+        "-f", "concat", "-safe", "0", "-i", str(listing("video.ffconcat", pictures)),
+        "-f", "concat", "-safe", "0", "-i", str(listing("audio.ffconcat", sounds)),
         "-filter_complex", f"[1:a]{_master_bus(plan.output.loudnorm)}[amaster]",
         "-map", "0:v", "-map", "[amaster]", "-c:v", "copy",
         "-t", str(plan.timeline_duration),
@@ -2443,7 +2320,7 @@ def execute_render(
                     return result
             logger.info("render: %d chunks done, joining → %s", len(windows), output_path.name)
             return spawn(
-                _chunk_mux_command(plan, workdir, videos, audios, output_path),
+                _chunk_mux_command(plan, workdir, windows, videos, audios, output_path),
                 lambda block: RenderProgress(fraction=1.0, speed=None, fps=None, eta_seconds=0.0),
             )
 

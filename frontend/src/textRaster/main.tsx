@@ -31,7 +31,7 @@ declare global {
     mosaelText?: {
       /** 登记这次渲染用到的上传字体(主窗口里是 FontFaces 在做),等它们都加载完。读不了的字体直接报错,不悄悄换一种字。 */
       loadFonts(fonts: Array<{ family: string; url: string }>): Promise<void>;
-      /** 回截图四周留给描边 / 投影的那圈边宽(像素):按框定位的字幕要减掉它。 */
+      /** 回截图四周那圈边宽(像素,留给描边、投影和伸出行框的字):按框定位的字幕要减掉它。 */
       render(spec: TextRasterSpec): Promise<number>;
       /** 不是 TextLook 的那一种(「AI 生成」标识):后端给一段现成的 CSS。 */
       renderCss(text: string, css: string): Promise<void>;
@@ -52,6 +52,26 @@ async function settle(): Promise<void> {
   await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 
+/**
+ * 字伸出排版盒子多远(帧像素,四边取最大)。行高压到 1 时,逗号和 g / y 的下半截落在行框外面;
+ * 正在落下的字还放大着。截图按盒子裁,不量出来就把它们切掉了。
+ */
+function glyphReach(look: Element): number {
+  const box = look.getBoundingClientRect();
+  const range = document.createRange();
+  const texts = document.createTreeWalker(look, NodeFilter.SHOW_TEXT);
+  let reach = 0;
+  while (texts.nextNode()) {
+    // 占着位置不画的字不算:逐字入场时,每个在动的字都是放大着的一整行,只露出它自己。
+    if (getComputedStyle(texts.currentNode.parentElement!).visibility === "hidden") continue;
+    range.selectNodeContents(texts.currentNode);
+    for (const glyphs of range.getClientRects()) {
+      reach = Math.max(reach, box.left - glyphs.left, box.top - glyphs.top, glyphs.right - box.right, glyphs.bottom - box.bottom);
+    }
+  }
+  return Math.ceil(reach);
+}
+
 window.mosaelText = {
   async loadFonts(fonts) {
     await Promise.all(
@@ -60,18 +80,20 @@ window.mosaelText = {
   },
   async render(spec) {
     const style = readTextStyle(spec.style);
-    const padding = rasterPadding(style);
     frame.style.width = `${spec.frameWidth}px`;
     flushSync(() =>
       root.render(
         // 两种画法各用各的 key:否则 React 复用同一个 #el,renderCss 留下的 cssText(连同会继承的
         // -webkit-text-stroke)会漏进下一条花字 —— 导出时字幕和花字正是交替着画的。
-        <div key="look" id="el" style={{ display: "inline-block", padding }}>
+        <div key="look" id="el" style={{ display: "inline-block" }}>
           <TextLook style={style} frameWidth={spec.frameWidth} text={spec.text} glyphs={spec.glyphs} layout={spec.layout ?? undefined} />
         </div>,
       ),
     );
     await settle();
+    const el = document.getElementById("el")!;
+    const padding = rasterPadding(style) + glyphReach(el.firstElementChild!);
+    el.style.padding = `${padding}px`;
     return padding;
   },
   async renderCss(text, css) {

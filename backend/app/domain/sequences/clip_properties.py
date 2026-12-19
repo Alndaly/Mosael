@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
@@ -27,6 +26,7 @@ from app.domain.sequences.links import new_link_group, with_links
 from app.domain.sequences.text_fonts import effects_with_font_family
 from app.domain.sequences.tracks import next_track_name
 from app.media import looks, motion_presets, text_looks
+from app.media.easing import EASES, ease_name, ease_steps
 from app.media.looks import GRADE_FIELDS
 from app.media.render_plan import DEFAULT_BACKGROUND, TRANSFORM_BOUNDS, TRANSFORM_DEFAULTS, WIPE_SECONDS, read_color
 
@@ -457,31 +457,6 @@ def patch_clip_effects(db: Session, sequence_id: str, op: PatchClipEffects) -> S
     return sequence
 
 
-#: 缓动名 → 曲线(0..1 → 0..1;back-out 会冲过头再回来)。名字和写法的别名都在这一张表里。
-#: 越往下越猛:in / out 是二次的,strong-* 四次,whip 五次 —— 甩镜头就要几帧里走完大半程。
-EASES: dict[str, Callable[[float], float]] = {
-    "in": lambda f: f**2,
-    "out": lambda f: 1 - (1 - f) ** 2,
-    "in-out": lambda f: 2 * f**2 if f < 0.5 else 1 - 2 * (1 - f) ** 2,
-    "smooth": lambda f: f * f * (3 - 2 * f),
-    "strong-in": lambda f: f**4,
-    "strong-out": lambda f: 1 - (1 - f) ** 4,
-    "strong-in-out": lambda f: 8 * f**4 if f < 0.5 else 1 - 8 * (1 - f) ** 4,
-    "whip": lambda f: 16 * f**5 if f < 0.5 else 1 - 16 * (1 - f) ** 5,
-    "back-out": lambda f: 1 + 2.70158 * (f - 1) ** 3 + 1.70158 * (f - 1) ** 2,
-}
-_EASE_ALIASES = {"ease-in": "in", "ease-out": "out", "ease-in-out": "in-out"}
-#: 一段缓动烘成多少段直线。曲线越陡,折线越要密。
-EASE_STEPS = 16
-
-
-def ease_name(raw: str) -> str | None:
-    """写进来的缓动名 → 表里的名字;linear 和不认得的都是 None(直线)。"""
-    name = raw.strip().lower()
-    name = _EASE_ALIASES.get(name, name)
-    return name if name in EASES else None
-
-
 def _bake_easing(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """把每个关键帧点上的 ease 烘进中间线性关键帧。
 
@@ -502,8 +477,7 @@ def _bake_easing(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
             t1, v1, _next_ease = track[index + 1]
             if ease == "linear" or t1 - t0 <= 1e-4:
                 continue
-            for step in range(1, EASE_STEPS):
-                f = step / EASE_STEPS
+            for f in ease_steps(ease):
                 at = round(t0 + (t1 - t0) * f, 6)
                 by_time.setdefault(at, {})[prop] = v0 + (v1 - v0) * EASES[ease](f)
     return [{"t": t, **props} for t, props in sorted(by_time.items())]

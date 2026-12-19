@@ -87,6 +87,23 @@ describe("艺术字(ADR 0117 §2)", () => {
     expect(fill.textContent).toBe("你好世界");
     expect(fill.querySelector(".invisible")?.textContent).toBe("世界");
   });
+
+  it("还在路上的字:原来那一行一个字不少,动的是叠在上面的整行拷贝,只露出它自己", () => {
+    const pose = { chars: 1, x: 0, y: 0, rotation: 0, scale: 1.6, opacity: 0.4 };
+    const { container } = render(
+      <TextLook data-testid="moving" style={DEFAULT_TEXT_STYLE} frameWidth={1920} text="你好世界" glyphs={{ shown: 3, settling: [pose, pose] }} />,
+    );
+    const lines = [...container.querySelectorAll<HTMLElement>("[data-testid=moving] > span > span")];
+    const visible = (line: HTMLElement) => {
+      const copy = line.cloneNode(true) as HTMLElement;
+      for (const hidden of copy.querySelectorAll(".invisible")) hidden.remove();
+      return copy.textContent;
+    };
+    expect(lines.map((line) => line.textContent)).toEqual(["你好世界", "你好世界", "你好世界"]);
+    expect(lines.map(visible)).toEqual(["你", "好", "世"]);
+    expect(lines[0].style.transform).toBe("");
+    expect(lines.slice(1).every((line) => line.style.transform.includes("scale(1.6)") && line.ariaHidden === "true")).toBe(true);
+  });
 });
 
 function renderTitleInspector(textStyle: Record<string, unknown>) {

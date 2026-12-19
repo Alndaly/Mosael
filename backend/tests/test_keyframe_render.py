@@ -1,27 +1,28 @@
 """关键帧导出编译:预览里 clip 的 transform 随时间插值,导出的成片也要一致。
 
-这里断言的是「关键帧 → FFmpeg 时间表达式」的编译(位置/旋转本批),不跑真实渲染:表达式对了,
-ffmpeg 自会逐帧求值。scale/opacity 关键帧仍走静态值(下一批),此处不覆盖其动画。"""
+这里断言的是「关键帧 → FFmpeg 时间表达式」的编译,不跑真实渲染;动的元素在成片里落在哪,由
+test_moving_elements_glide 真渲着量。"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from app.media.render_executor import _kf_expr, build_ffmpeg_command
+from app.media.element_placement import keyframe_expression
+from app.media.render_executor import build_ffmpeg_command
 from app.media.render_plan import Transform, _read_keyframes, build_render_plan
 
 
 class TestKfExpr:
     def test_single_point_is_a_constant(self) -> None:
-        assert _kf_expr(((0.5, 1.3),), "(t)/4") == "1.30000"
+        assert keyframe_expression(((0.5, 1.3),), "(t)/4") == "1.300000"
 
     def test_two_points_are_piecewise_linear_with_end_hold(self) -> None:
-        expr = _kf_expr(((0.0, -1.0), (1.0, 1.0)), "(t)/4")
-        # 一段直线,两头由 clip 停住:片段外面保持首 / 末值
-        assert expr == "(-1.00000+(2.00000)*(clip(((t)/4)-0.000000,0,1.000000))/1.000000)"
+        expr = keyframe_expression(((0.0, -1.0), (1.0, 1.0)), "(t)/4")
+        # 一段直线,两头停住:片段外面保持首 / 末值
+        assert expr == "if(lt((t)/4,1.000000),if(lt((t)/4,0.000000),-1.000000,-1.000000+2.000000*((t)/4-0.000000)),1.000000)"
 
     def test_empty_is_zero(self) -> None:
-        assert _kf_expr((), "(t)/4") == "0"
+        assert keyframe_expression((), "(t)/4") == "0"
 
 
 class TestReadKeyframes:
@@ -49,34 +50,26 @@ def _graph(clips=None, overlay_clips=None, tmp: str | Path = "/nonexistent") -> 
     return " ".join(build_ffmpeg_command(plan, lambda k: Path(tmp) / k, Path(tmp) / "o.mp4"))
 
 
-def test_position_keyframes_compile_to_an_overlay_expression() -> None:
-    """A base clip animating x becomes a composited element whose overlay x is a time expr."""
-    graph = _graph(clips=[{
+def _moving(**tracks: tuple[float, float]) -> dict:
+    """底轨上一段 4 秒的片段,这几个属性从头到尾各走一段直线。"""
+    return {
         "id": "c1", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 4,
-        "transform": {"keyframes": [{"t": 0, "x": -1}, {"t": 1, "x": 1}]},
-    }])
-    assert "overlay=x='(0.5+((-1.00000+" in graph  # expression, not a fixed integer
-    assert "(t)/4" in graph  # normalized progress over the 4s clip
+        "transform": {"keyframes": [{"t": t, **{prop: pair[t] for prop, pair in tracks.items()}} for t in (0, 1)]},
+    }
+
+
+def test_moving_elements_are_placed_between_pixels() -> None:
+    """位置、缩放、旋转任一在动,就走亚像素那条路(落得准不准由 test_moving_elements_glide 真渲着量)。"""
+    for tracks in ({"x": (-1, 1)}, {"scale": (1, 2)}, {"rotation": (0, 90)}):
+        graph = _graph(clips=[_moving(**tracks)])
+        assert "perspective=" in graph and "eval=frame" in graph, tracks
+        assert "(t)/4" in graph, tracks  # 进度是片段内的 0..1,片段长 4 秒
 
 
 def test_overlay_track_progress_is_offset_by_start() -> None:
     """An upper-track element keys against (t − start)/duration, not the base's t/duration."""
-    graph = _graph(overlay_clips=[{
-        "id": "c2", "asset_id": "b", "timeline_start": 2, "src_in": 0, "src_out": 4,
-        "transform": {"keyframes": [{"t": 0, "y": -1}, {"t": 1, "y": 1}]},
-    }])
+    graph = _graph(overlay_clips=[{**_moving(y=(-1, 1)), "id": "c2", "asset_id": "b", "timeline_start": 2}])
     assert "(t-2.000000)/4" in graph
-
-
-def test_scale_keyframes_compile_to_an_eval_frame_scale() -> None:
-    """Animating scale re-evaluates the element size per frame, and centring switches to overlay
-    W/H/w/h so the growing element stays put."""
-    graph = _graph(clips=[{
-        "id": "c1", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 4,
-        "transform": {"keyframes": [{"t": 0, "scale": 1}, {"t": 1, "scale": 2}]},
-    }])
-    assert "scale=w='iw*(" in graph and "eval=frame" in graph
-    assert "overlay=x='(0.5+(0.00000)*0.5)*W-w/2'" in graph  # centred via element w/h, not a fixed px
 
 
 def test_opacity_keyframes_compile_to_a_geq_alpha_expression() -> None:
@@ -89,21 +82,14 @@ def test_opacity_keyframes_compile_to_a_geq_alpha_expression() -> None:
     assert "(T)/4" in graph  # geq exposes frame time as T, not t
 
 
-def test_rotation_keyframes_compile_to_a_rotate_expression() -> None:
-    graph = _graph(clips=[{
-        "id": "c1", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 4,
-        "transform": {"keyframes": [{"t": 0, "rotation": 0}, {"t": 1, "rotation": 90}]},
-    }])
-    assert "rotate='((" in graph and "*PI/180)'" in graph
-
-
 def test_static_transform_still_uses_fixed_integer_position() -> None:
-    """No keyframes → the old fast path: a plain-integer overlay offset, no time expression."""
+    """没有关键帧:整数像素摆,不重采样第二遍,也没有随时间走的表达式。"""
     graph = _graph(clips=[{
         "id": "c1", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 4,
         "transform": {"x": 0.5, "scale": 1.2},
     }])
-    assert "if(lt(" not in graph  # nothing animates
+    assert "perspective" not in graph and "if(lt(" not in graph
+    assert "scale=384:216[bt0s]" in graph and "overlay=x='48':y='-18'" in graph
 
 
 def test_circle_mask_centre_crops_and_multiplies_a_drawn_mask(tmp_path: Path) -> None:
@@ -138,12 +124,12 @@ def test_base_clip_appearance_uses_the_same_compositing_pipeline(tmp_path: Path)
         "id": "c1", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 4,
         "effects": {"appearance": {"mask": {"shape": "circle"}}},
     }], tmp=tmp_path)
-    assert "[ba0m0]scale=w='iw*1.00000':h='ih*1.00000'[bt0s]" in graph
+    assert "[ba0m0]scale=180:180[bt0s]" in graph
     assert "[bg0][bt0s]overlay=" in graph
 
 
 class TestKfExprMultiKeyframe:
-    """回归:_kf_expr 生成的 ffmpeg 表达式必须和参考插值 _kf_sample 逐点吻合,尤其 3+ 关键帧。
+    """回归:keyframe_expression 生成的 ffmpeg 表达式必须和参考插值 _kf_sample 逐点吻合,尤其 3+ 关键帧。
     历史 bug 是嵌套 if 顺序反了 → 任何早期 prog 都命中最后一段、恒取末值(如缩放全程卡在
     1.7,导出看不到放大)。"""
 
@@ -161,9 +147,9 @@ class TestKfExprMultiKeyframe:
         return eval(expr.replace("if(", "iff("), {"iff": iff, "lt": lt, "clip": clip, "t": t})
 
     def _check(self, points):
-        from app.media.render_executor import _kf_expr, _kf_sample
+        from app.media.render_executor import _kf_sample
 
-        expr = _kf_expr(points, "t")
+        expr = keyframe_expression(points, "t")
         for i in range(0, 101):
             t = i / 100.0
             got = self._eval(expr, t)
@@ -181,8 +167,6 @@ class TestKfExprMultiKeyframe:
         self._check(((0.0, 1.0), (1.0, 2.0)))
 
     def test_early_progress_uses_first_segment(self):
-        from app.media.render_executor import _kf_expr
-
-        expr = _kf_expr(((0.0, 0.168), (0.5, 1.5), (1.0, 1.7)), "t")
+        expr = keyframe_expression(((0.0, 0.168), (0.5, 1.5), (1.0, 1.7)), "t")
         # 进度 0.1 落在第一段(0→0.5),应在 0.168 与 1.5 之间线性插值,绝不是末值 1.7
         assert 0.168 < self._eval(expr, 0.1) < 1.5

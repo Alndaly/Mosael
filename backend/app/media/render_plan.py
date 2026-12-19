@@ -945,7 +945,10 @@ def bake_transform(transform: Transform, plan: text_looks.AnimationPlan, duratio
 
 
 def _slice_transform(transform: Transform, t0: float, t1: float) -> Transform:
-    """关键帧轨的一段 [t0, t1] 重新归一化成 [0, 1](打字机每一条只占片段的一段时间)。这一段里不动的属性收回成静态值。"""
+    """关键帧轨的一段 [t0, t1] 重新归一化成 [0, 1](逐字入场每一条只占片段的一小段时间)。
+
+    这一段里正好没动的属性也留着头尾两个点:不动的元素按偶数像素摆,动的按小数摆(ADR 0130)。同一条字这一步不动、
+    下一步跟着镜头动,换一种摆法就会跳一两个像素。透明度不挪地方,不变就收回成静态值。"""
     if not transform.keyframes or t1 - t0 <= 1e-9:
         return transform
     statics: dict[str, float] = {}
@@ -957,10 +960,12 @@ def _slice_transform(transform: Transform, t0: float, t1: float) -> Transform:
         inner = [((t - t0) / (t1 - t0), value) for t, value in points if t0 < t < t1]
         edges = [(0.0, text_looks.sample_track(points, t0, 0.0)), *inner, (1.0, text_looks.sample_track(points, t1, 0.0))]
         sliced = [(round(t, 6), prop, round(value, 6)) for t, value in edges]
-        if len({value for _t, _p, value in sliced}) == 1:
+        if len({value for _t, _p, value in sliced}) > 1:
+            keyframes += sliced
+        elif prop == "opacity":
             statics[prop] = sliced[0][2]
         else:
-            keyframes += sliced
+            keyframes += [sliced[0], sliced[-1]]
     return replace(transform, keyframes=tuple(sorted(keyframes)), **statics)
 
 

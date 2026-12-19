@@ -86,8 +86,9 @@ def _combine(clip_tf: dict[str, Any], group_tf: dict[str, Any], pivot: tuple[flo
     }
 
 
-#: 合出来的点里,去掉之后直线仍然落在原曲线上(误差不超过这么多)的就不留。半帧单位 0.0005 ≈ 1080p 上半个像素。
-_THIN_TOLERANCE = 5e-4
+#: 合出来的点里,去掉之后直线仍然落在原曲线上(误差不超过这么多)的就不留。半帧单位 0.0001 ≈ 1080p 上十分之一个像素:
+#: 一组里每个片段各留各的点,容许的误差大了,推拉时它们就会彼此错开。
+_THIN_TOLERANCE = 1e-4
 
 
 def _thin(samples: list[tuple[float, dict[str, float]]]) -> list[tuple[float, dict[str, float]]]:

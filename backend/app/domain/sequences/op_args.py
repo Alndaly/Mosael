@@ -22,7 +22,6 @@ from typing import Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.domain.sequences.clip_properties import (
-    EASES,
     ApplyMotionPreset,
     DetachClipAudio,
     PatchClipEffects,
@@ -58,6 +57,7 @@ from app.domain.sequences.text import (
 )
 from app.domain.sequences.tracks import AddTrack, RemoveTrack, SetTrackState
 from app.media import motion_presets, text_looks
+from app.media.easing import EASES
 from app.media.looks import catalog
 from app.media.render_plan import HEX_COLOR, TRANSFORM_BOUNDS
 

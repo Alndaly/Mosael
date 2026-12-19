@@ -44,7 +44,7 @@ def test_export_element_size_matches_the_shared_contract(tmp_path: Path) -> None
         media = (case["source"]["width"], case["source"]["height"])
         size = element_size(appearance, media, "increase", frame)
         want = (case["expected"]["element"]["width"], case["expected"]["element"]["height"])
-        fit = fit_filter(appearance, "increase", frame, size)
+        fit = fit_filter(appearance, size)
         if case["style"] in ("polygon", "border"):
             # 视频编码要偶数边长:导出四舍五入到偶数,和语料最多差一个像素。
             assert all(abs(got - expected) <= 1 for got, expected in zip(size, want)), case["name"]
@@ -52,13 +52,13 @@ def test_export_element_size_matches_the_shared_contract(tmp_path: Path) -> None
             continue
         # 圆、只有阴影:先裁成画幅那么大,圆再中心裁成正方。
         assert size == frame and fit.endswith(f"crop={frame[0]}:{frame[1]}"), case["name"]
-        filters, _label, own_size = shape_filters(
+        filters, _label, shape_size = shape_filters(
             "in", appearance, (None, None), size, "p", tmp_path, start=0, duration=1, fps=30)
-        assert own_size is (case["style"] == "circle"), case["name"]
-        if own_size:
+        assert shape_size == want, case["name"]
+        if case["style"] == "circle":
             assert f"crop={want[0]}:{want[1]}:" in filters[0], case["name"]
         else:
-            assert filters == [] and size == want, case["name"]
+            assert filters == [], case["name"]
 
 
 def test_source_rect_is_element_over_cover_scale() -> None:

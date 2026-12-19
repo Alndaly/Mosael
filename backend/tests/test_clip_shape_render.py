@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 
 from app.core.config import settings
-from app.media.render_executor import build_ffmpeg_command
+from app.media.render_executor import _with_filter_script, build_ffmpeg_command
 from app.media.render_plan import RenderPlan, build_render_plan
 
 PAPER = "#f1f2f6"
@@ -34,7 +34,7 @@ def _red_clip_plan(tmp_path: Path, effects: dict, size: tuple[int, int] = (320, 
 def _frame(tmp_path: Path, effects: dict, at: float = 0.0, **clip) -> Image.Image:
     """导出整条,取 `at` 秒那一帧。"""
     film, still = tmp_path / "out.mp4", tmp_path / "frame.png"
-    command = build_ffmpeg_command(_red_clip_plan(tmp_path, effects, **clip), Path, film)
+    command = _with_filter_script(build_ffmpeg_command(_red_clip_plan(tmp_path, effects, **clip), Path, film), tmp_path)
     done = subprocess.run(command, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-2000:]
     subprocess.run([settings.ffmpeg, "-y", "-v", "error", "-i", str(film), "-vf", f"select=gte(t\\,{at - 0.001})", "-frames:v", "1", str(still)], check=True)

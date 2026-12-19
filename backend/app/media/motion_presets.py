@@ -15,6 +15,8 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from app.media.easing import EASES, ease_steps
+
 CATALOG_DIR = Path(__file__).resolve().parent / "catalog"
 PROPS = ("scale", "x", "y", "rotation", "opacity")
 DEFAULTS = {"scale": 1.0, "opacity": 1.0, "x": 0.0, "y": 0.0, "rotation": 0.0}
@@ -63,19 +65,6 @@ def catalog_note() -> str:
     return "presets: " + ", ".join(one.id for one in presets())
 
 
-def _ease_fraction(name: object, fraction: float) -> float:
-    f = max(0.0, min(1.0, fraction))
-    if name == "in":
-        return f * f
-    if name == "out":
-        return 1.0 - (1.0 - f) ** 2
-    if name == "in-out":
-        return 2.0 * f * f if f < 0.5 else 1.0 - 2.0 * (1.0 - f) ** 2
-    if name == "smooth":
-        return f * f * (3.0 - 2.0 * f)
-    return f
-
-
 def _sample(points: list[tuple[float, float, object]], at: float, fallback: float) -> float:
     if not points:
         return fallback
@@ -87,7 +76,7 @@ def _sample(points: list[tuple[float, float, object]], at: float, fallback: floa
         if t0 <= at <= t1:
             span = t1 - t0
             raw = (at - t0) / span if span > 1e-9 else 0.0
-            return v0 + (v1 - v0) * _ease_fraction(ease0, raw)
+            return v0 + (v1 - v0) * (EASES[ease0](raw) if ease0 in EASES else raw)
     return fallback
 
 
@@ -133,6 +122,9 @@ def _sample_times(transform: dict[str, Any], spec: MotionPreset) -> list[float]:
             breaks.add(max(0.0, min(1.0, float(point["t"]))))
     ordered = sorted(breaks)
     times: set[float] = set(ordered)
+    for points in _tracks(list(spec.keyframes)).values():
+        for (t0, _v0, ease), (t1, _v1, _next) in zip(points, points[1:]):
+            times.update(round(t0 + (t1 - t0) * f, 6) for f in (ease_steps(str(ease)) if ease in EASES else ()))
     for t0, t1 in zip(ordered, ordered[1:]):
         if t1 - t0 > 1e-6:
             for step in range(1, 4):

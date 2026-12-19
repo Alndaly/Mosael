@@ -101,9 +101,10 @@ def test_animated_subtitles_leave_the_merged_track(tmp_path: Path) -> None:
     Image.new("RGBA", (100, 40), (255, 255, 255, 255)).save(png)
     layers = compose_text_layers(plan, {"subtitles": [(png, 100, 40, 6)] * 2, "text_overlays": [], "ai_labels": []}, tmp_path)
     assert layers.track is None and [k for k, *_ in layers.subtitle_overlays] == [0, 1]
-    _k, _png, transform = layers.subtitle_overlays[0]
+    _k, _png, size, transform = layers.subtitle_overlays[0]
     #: 变换的中心是按样式摆好的那个位置:框(去掉四周 6px 的边是 88×28)水平居中、下沿在画面 92% 处 → 框左上角 (276, 303),
     #: PNG 左上角再往外 6px 是 (270, 297),中心 (320, 317) → 半帧单位
+    assert size == (100, 40)
     assert (transform.x, transform.y) == (0.0, round(317 / 360 * 2 - 1, 6))
     assert {prop for _t, prop, _v in transform.keyframes} == {"scale", "opacity"}
 

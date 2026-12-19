@@ -185,7 +185,7 @@ def test_起止不在帧格上_每一帧都按右开的边界出现消失(tmp_pa
     frames = np.frombuffer(raw, np.uint8).reshape(-1, h, w)
     x, y = subtitle_box_origin(plan.subtitle_style, 40, 10, w, h)
     seen = [bool(frame[y + 5, x + 20] > 128) for frame in frames]
-    #: _shown_during 的 [start − 半帧, end − 半帧):第 k 帧在 start·fps − ½ ≤ k < end·fps − ½ 时出现。
+    #: frame_grid 的规则:第 k 帧在 start·fps − ½ ≤ k < end·fps − ½ 时出现。
     expected = [any(start * fps - 0.5 <= k < (start + length) * fps - 0.5 for start, length in windows)
                 for k in range(len(frames))]
     assert seen == expected, [k for k, (a, b) in enumerate(zip(seen, expected)) if a != b]

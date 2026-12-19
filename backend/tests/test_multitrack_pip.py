@@ -207,9 +207,8 @@ def test_transform_geometry_in_command() -> None:
     )
     fc = build_ffmpeg_command(plan, lambda key: Path(f"/x/{key}"), Path("/tmp/o.mp4"))
     graph = fc[fc.index("-filter_complex") + 1]
-    assert "scale=320:180:force_original_aspect_ratio=increase:force_divisible_by=2" in graph  # 不裁到画幅
-    assert "scale=w='iw*0.50000':h='ih*0.50000'" in graph
-    assert "overlay=x='(0.5+(0.00000)*0.5)*W-w/2':y='(0.5+(0.00000)*0.5)*H-h/2'" in graph  # centred
+    assert "scale=160:90[ot0s]" in graph
+    assert "overlay=x='80':y='44'" in graph  # 居中;4:2:0 的画面上位置取偶数
 
 
 def test_offset_transform_geometry() -> None:
@@ -225,7 +224,7 @@ def test_offset_transform_geometry() -> None:
     )
     fc = build_ffmpeg_command(plan, lambda key: Path(f"/x/{key}"), Path("/tmp/o.mp4"))
     graph = fc[fc.index("-filter_complex") + 1]
-    assert "overlay=x='(0.5+(1.00000)*0.5)*W-w/2'" in graph  # cx=(0.5+0.5)·W
+    assert "overlay=x='240':y='44'" in graph  # cx=(0.5+0.5)·W
 
 
 def setup_project(client: TestClient) -> tuple[dict, dict, dict]:
