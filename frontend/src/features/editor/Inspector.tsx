@@ -19,7 +19,7 @@ import { readTextStyle, strokeSliderMax, type TextStyle } from "@/features/edito
 import { TextAnimationSection } from "@/features/editor/TextAnimationSection";
 import { TextPresetGrid } from "@/features/editor/TextPresetGrid";
 import { SUBTITLE_FONTS } from "@/features/editor/subtitleStyle";
-import { FONT_FILE_ACCEPT, uploadedFontStack } from "@/features/editor/FontFaces";
+import { FONT_FILE_ACCEPT, pickUploadedFont, uploadedFontStack } from "@/features/editor/FontFaces";
 import { useEditorStore } from "@/features/editor/editorStore";
 import { CurveEditor } from "@/features/editor/CurveEditor";
 import type { ColorCurves } from "@/features/editor/colorCurves";
@@ -694,7 +694,7 @@ function TextStylePanel({
             }
             const id = value.slice(FONT_UPLOAD_PREFIX.length);
             const picked = fonts.find((font) => font.id === id);
-            if (picked) set({ font_id: id, font_family: uploadedFontStack(picked.family) });
+            if (picked) set(pickUploadedFont(picked));
           }}
           options={[
             ...SUBTITLE_FONTS.map((font) => ({

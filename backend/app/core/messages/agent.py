@@ -451,6 +451,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Subtitle-track text follows the sequence's subtitle style; to style or place text freely, put it on a video track as a title.",
     },
     "seqErr_unknownTextPreset": {"zh": "花字模板里没有「{preset}」;可用的有:{available}", "en": "No text preset named “{preset}”; available: {available}"},
+    "seqErr_textStyleRange_px": {"zh": "文字样式 {field} = {value} 超出范围:它是序列画幅上的像素,{low}–{high}", "en": "Text style {field} = {value} is out of range: it is in sequence pixels, {low}–{high}"},
+    "seqErr_textStyleRange_em": {"zh": "文字样式 {field} = {value} 超出范围:它是字号的倍数,不是像素(0.05 就是字号的 5%),{low}–{high}", "en": "Text style {field} = {value} is out of range: it is a multiple of the font size, not pixels (0.05 = 5% of it), {low}–{high}"},
+    "seqErr_textStyleRange_line": {"zh": "文字样式 {field} = {value} 超出范围:它是行高的倍数,{low}–{high}", "en": "Text style {field} = {value} is out of range: it is a line-height multiple, {low}–{high}"},
+    "seqErr_textStyleRange_frame": {"zh": "文字样式 {field} = {value} 超出范围:它是画面宽度的比例,{low}–{high}", "en": "Text style {field} = {value} is out of range: it is a fraction of the frame width, {low}–{high}"},
     "seqErr_unknownMotionPreset": {"zh": "动效预设库里没有「{preset}」;可用的有:{available}", "en": "No motion preset named “{preset}”; available: {available}"},
     "seqErr_trimNoRoom": {
         "zh": "这里没有地方放下这一段:修剪会让它短到没有,或者两边都贴着别的片段",

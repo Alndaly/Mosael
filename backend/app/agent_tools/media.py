@@ -781,15 +781,14 @@ def preview_frames(
 ) -> list[TextContent | ImageContent]:
     """Read-only: SEE an existing image/video asset or a VIDEO TIMELINE — local, free, no card.
 
-    Returns a labeled JPEG contact sheet (or the image as-is) plus the sampled timestamps.
-    Pass asset_id for a video/image asset, or sequence_id to render the timeline's composed
-    frames at each time (same renderer as export, audio ignored). Omit times to sample `count`
-    frames evenly (1–12, default 6); pass exact times in seconds to inspect specific cuts.
-    grid=true overlays normalized x/y coordinates (-1..1, half-frame units) for focus/zoom
-    targeting and layout safe-zones.
-    Use after generate/import/edit_timeline and before render_sequence to catch wrong clips,
-    black frames or bad cuts. For audio use listen_to_audio; for semantic questions use
-    analyze_asset (costs AI). Do NOT use for documents.
+    Pass exactly one id: asset_id, or sequence_id for the composed timeline (same renderer as export).
+    `times` in seconds, else `count` (1–12) even samples. grid=true draws the x/y coordinates
+    (-1..1, half-frame units). Returns a labeled contact sheet.
+    A timeline also returns `layout` per frame: each element's MEASURED edges x1/y1/x2/y2 (same units
+    as x/y), real text height, faces, and `issues` (cut off, covering a face, overlapping, too small,
+    hard to read, almost aligned, enlarged…): fix them or keep them on purpose.
+    Look after every generate/import/edit_timeline and before render_sequence. For audio use
+    listen_to_audio; for questions about content analyze_asset (costs AI).
     """
     if bool(asset_id) == bool(sequence_id):
         raise ToolInputError("Pass exactly one of asset_id or sequence_id")

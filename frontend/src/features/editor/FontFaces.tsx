@@ -26,3 +26,11 @@ export const FONT_FILE_ACCEPT = ".ttf,.otf,.ttc,.otc,.woff,.woff2";
 export function uploadedFontStack(family: string): string {
   return `${JSON.stringify(family)}, sans-serif`;
 }
+
+/**
+ * 换上一个上传的字体时,样式里一起改的几项。默认不加粗:一个文件只有它自己那一种字重,再加粗是浏览器把笔画硬描粗,
+ * 小字会糊;想要描粗的,选完再按「粗体」。后端 `op_args._text_style_patch` 同一条规则。
+ */
+export function pickUploadedFont(font: Font): { font_id: string; font_family: string; bold: false } {
+  return { font_id: font.id, font_family: uploadedFontStack(font.family), bold: false };
+}

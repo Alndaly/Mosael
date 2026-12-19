@@ -195,6 +195,28 @@ def test_choosing_an_uploaded_font_by_id_also_stores_its_family() -> None:
         assert title.effects["text_style"]["font_family"] == '"Studio Display", sans-serif'
 
 
+def test_choosing_an_uploaded_font_keeps_its_own_weight() -> None:
+    """上传的字体只有一种字重:换上它默认不加粗(模板带的粗体也不算数),明写 `bold` 的照写的来;内置字体不受影响。"""
+    from app.domain.sequences.op_args import _text_style_patch
+
+    assert _text_style_patch(None, {"font_id": "f1"})["bold"] is False
+    assert _text_style_patch("plain", {"font_id": "f1", "bold": None})["bold"] is False
+    assert _text_style_patch("plain", {"font_id": "f1", "bold": True})["bold"] is True
+    assert _text_style_patch("plain", {"font_size": 90})["bold"] is True
+    assert "bold" not in _text_style_patch(None, {"font_size": 90})
+
+
+def test_a_number_out_of_range_is_refused_with_its_unit() -> None:
+    """字距按字号的倍数算。写成 2(当成像素)此前被悄悄钳到 0.5,成片里每个字隔开半个字宽。"""
+    from app.domain.sequences.errors import SequenceDomainError
+    from app.domain.sequences.op_args import _text_style_patch
+
+    with pytest.raises(SequenceDomainError) as refused:
+        _text_style_patch(None, {"letter_spacing": 2})
+    assert "字号的倍数" in str(refused.value) or "multiple of the font size" in str(refused.value)
+    assert _text_style_patch(None, {"letter_spacing": 0.08, "font_size": 120}) == {"letter_spacing": 0.08, "font_size": 120}
+
+
 def test_the_export_page_draws_text_in_the_uploaded_font(tmp_path, monkeypatch) -> None:
     """真起导出用的那一页:上传的字体(里面只有一个三角形的 A)画出来的 A,和同一套样式不带这个字体时不是一张图。"""
     from app.media.render_plan import TextStyleSpec

@@ -34,7 +34,7 @@ class Transform:
     """A video clip's free-element placement, mirroring the preview compositor's
     ``translate(x·50%, y·50%) scale(s) rotate(r)`` + opacity. The element is the source fitted to the
     frame at its own aspect ratio (cover; contain for a base clip in a contain/blur sequence), or the
-    frame-sized box for a rounded / circular / shadow-only clip — see clip_shape.element_size.
+    centred square of the frame for a circular clip — see clip_shape.element_size.
     x/y are center offsets in half-frame units (x=1 → center shifted right by half the frame);
     scale multiplies the frame-sized element; rotation is degrees; opacity is 0..1.
 
@@ -157,6 +157,8 @@ class Segment:
     kind: str  # "clip" | "gap"
     duration: float
     source: ClipSource | None = None
+    #: 时间线上的哪一段(版面测量按它指给人看);空档是空串。
+    clip_id: str = ""
     #: 这一段在成片里有没有声音(图片 / 静音片段不算);剪口微淡变只加在有声的相邻段上。
     has_audio: bool = False
     speed: float = 1.0
@@ -232,6 +234,7 @@ class OverlayItem:
     start: float
     duration: float
     source: ClipSource
+    clip_id: str = ""
     transform: Transform = IDENTITY_TRANSFORM
     appearance: ClipAppearance = DEFAULT_APPEARANCE
     speed: float = 1.0
@@ -490,6 +493,7 @@ class TextOverlayItem:
     transform: Transform = field(default_factory=Transform)
     #: 逐字入场(ADR 0117 §2、0128)的这一步:画哪几个字、各是什么姿势。一条逐字入场的花字展开成几条相邻的条目。
     glyphs: text_looks.GlyphPhase = text_looks.WHOLE_TEXT
+    clip_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -639,6 +643,7 @@ def build_render_plan(
         segments.append(
             Segment(
                 kind="clip",
+                clip_id=str(clip["id"]),
                 duration=round(duration, 6),
                 source=ClipSource(
                     asset_id=clip["asset_id"],
@@ -679,6 +684,7 @@ def build_render_plan(
                 start=float(clip["timeline_start"]),
                 duration=round(clip_duration, 6),
                 source=source,
+                clip_id=str(clip["id"]),
                 speed=speed,
                 **_visual_effects(clip, clip_duration, luts),
                 transform=_read_transform(clip),
@@ -906,15 +912,18 @@ def _text_overlay_items(clip: dict, text: str, clip_duration: float, pixel_scale
     """一条花字片段 → 渲染条目。文字动效(ADR 0117 §2)在这里烘焙进 transform 的关键帧(和预览 textAnimation 同一套);
     逐字入场按先后切成几条相邻的条目,每条画当时在场的那几个字,关键帧按各自的时间窗切开。"""
     effects = clip.get("effects") or {}
+    clip_id = str(clip.get("id") or "")
     start = float(clip["timeline_start"])
     style = _scale_text_style(_read_text_style(effects.get("text_style")), pixel_scale)
     plan = text_looks.read_animation(effects.get("text_animation"), clip_duration)
     transform = bake_transform(_read_transform(clip), plan, clip_duration)
     if not plan.by_glyph:
-        return [TextOverlayItem(start=start, duration=round(clip_duration, 6), text=text, style=style, transform=transform)]
+        return [TextOverlayItem(start=start, duration=round(clip_duration, 6), text=text, style=style, transform=transform,
+                                clip_id=clip_id)]
     visible = emphasis_visible_text(text)
     return [
         TextOverlayItem(
+            clip_id=clip_id,
             start=round(start + begin, 6), duration=round(end - begin, 6), text=text, style=style,
             transform=_slice_transform(transform, begin / clip_duration, end / clip_duration),
             glyphs=phase,
@@ -1022,6 +1031,19 @@ def read_subtitle_style(raw: dict | None) -> SubtitleStyleSpec:
     )
 
 
+#: 样式里每个数的范围,和它按什么算:px 是序列画幅上的像素,em 是字号的倍数,line 是行高倍数,frame 是画幅宽的比例。
+#: 读取时超出的钳回来(旧数据照样画得出);智能体新写的在 op_args 里直接拒 —— 悄悄钳掉的话,它写了 2 像素的字距,
+#: 成片里变成半个字宽,还以为写对了。
+TEXT_STYLE_BOUNDS: dict[str, tuple[float, float, str]] = {
+    "font_size": (4.0, 800.0, "px"),
+    "stroke_width": (0.0, 40.0, "px"),
+    "shadow": (0.0, 40.0, "px"),
+    "letter_spacing": (-0.1, 0.5, "em"),
+    "line_height": (0.8, 3.0, "line"),
+    "max_width": (0.0, 1.0, "frame"),
+}
+
+
 def _read_text_style(raw: dict | None, defaults: TextStyleSpec = DEFAULT_TEXT_STYLE) -> TextStyleSpec:
     """clip.effects.text_style → 校验过的花字样式,逐字段回落 `defaults`(字幕传它自己的默认:32 号、底框、系统黑体)。
     缺的、读不了的都回落;`gradient` / `box` 写成 null 是「不要」,不回落。"""
@@ -1029,7 +1051,8 @@ def _read_text_style(raw: dict | None, defaults: TextStyleSpec = DEFAULT_TEXT_ST
         return defaults
     d = defaults
 
-    def num(key: str, default: float, lo: float, hi: float) -> float:
+    def num(key: str, default: float) -> float:
+        lo, hi, _unit = TEXT_STYLE_BOUNDS[key]
         #: 非数字、布尔、非有限的都回落默认(NaN 过 min/max 会被「钳」成上限;前端 clampNumber 同一条)
         got = raw.get(key, default)
         try:
@@ -1078,12 +1101,12 @@ def _read_text_style(raw: dict | None, defaults: TextStyleSpec = DEFAULT_TEXT_ST
 
     align = str(raw.get("align", d.align))
     return TextStyleSpec(
-        font_size=num("font_size", d.font_size, 4.0, 800.0),
+        font_size=num("font_size", d.font_size),
         color=color("color", d.color),
         emphasis_color=color("emphasis_color", d.emphasis_color),
         stroke_color=color("stroke_color", d.stroke_color),
-        stroke_width=num("stroke_width", d.stroke_width, 0.0, 40.0),
-        shadow=num("shadow", d.shadow, 0.0, 40.0),
+        stroke_width=num("stroke_width", d.stroke_width),
+        shadow=num("shadow", d.shadow),
         bold=d.bold if raw.get("bold") is None else bool(raw["bold"]),
         italic=d.italic if raw.get("italic") is None else bool(raw["italic"]),
         align=align if align in ("left", "center", "right") else d.align,
@@ -1091,9 +1114,9 @@ def _read_text_style(raw: dict | None, defaults: TextStyleSpec = DEFAULT_TEXT_ST
         font_id=str(raw.get("font_id", d.font_id) or "")[:64],
         font_dir=str(raw.get("font_dir", d.font_dir) or "")[:500],
         shadow_color=color("shadow_color", d.shadow_color),
-        letter_spacing=num("letter_spacing", d.letter_spacing, -0.1, 0.5),
-        line_height=num("line_height", d.line_height, 0.8, 3.0),
-        max_width=num("max_width", d.max_width, 0.0, 1.0),
+        letter_spacing=num("letter_spacing", d.letter_spacing),
+        line_height=num("line_height", d.line_height),
+        max_width=num("max_width", d.max_width),
         auto_shrink=bool(raw["auto_shrink"]) if raw.get("auto_shrink") is not None else d.auto_shrink,
         gradient=gradient(),
         box=box(),

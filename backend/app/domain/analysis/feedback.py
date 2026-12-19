@@ -22,6 +22,16 @@ from app.db.models import Asset, User
 from app.domain import render
 from app.domain.permissions import require_asset, require_sequence_access
 from app.media.export_checks import check_export
+from app.media.frame_layout import (
+    SMALLEST_FACE,
+    Box,
+    TextSizes,
+    describe,
+    describe_box,
+    elements_at,
+    find_issues,
+    measure_texts,
+)
 from app.media.inspection import (
     MediaInspectError,
     extract_preview_frames,
@@ -32,6 +42,8 @@ from app.media.inspection import (
 )
 from app.media.paths import resolve_key
 from app.media.probe import probe_media, probe_picture_seconds
+from app.media.render_plan import RenderPlan
+from app.media.subjects import face_boxes
 
 MAX_PREVIEW_FRAMES = 12
 DEFAULT_PREVIEW_FRAMES = 6
@@ -130,9 +142,28 @@ def _preview_sequence(
                 frames.append((at, target.read_bytes()))
     if not frames:
         raise MediaInspectError("mediaFeedbackErr_noFrames", name=sequence.name)
-    return _preview_result(
-        sequence.id, sequence.name, "sequence", duration, frames, width=_clamped_width(width), grid=grid
-    )
+    text_size = measure_texts(plan, chosen)
+    return {
+        **_preview_result(
+            sequence.id, sequence.name, "sequence", duration, frames, width=_clamped_width(width), grid=grid
+        ),
+        "layout": [_frame_layout(plan, at, still, text_size) for at, still in frames],
+    }
+
+
+def _frame_layout(plan: RenderPlan, at: float, still: bytes, text_size: TextSizes) -> dict[str, Any]:
+    """这一帧上每一块实际在哪儿、脸在哪儿、哪里不对劲(见 media/frame_layout)。"""
+    frame = (plan.output.width, plan.output.height)
+    elements = elements_at(plan, at, resolve_key, text_size)
+    with Image.open(BytesIO(still)) as image:
+        picture = image.convert("RGB").resize(frame)
+    faces = [Box(x, y, x + w, y + h) for x, y, w, h in face_boxes(still) if h >= SMALLEST_FACE * frame[1]]
+    return {
+        "time": round(at, 3),
+        "elements": [describe(one, frame) for one in elements],
+        "faces": [describe_box(one, frame) for one in faces],
+        "issues": find_issues(elements, faces, picture),
+    }
 
 
 def _preview_result(

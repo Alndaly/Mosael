@@ -59,7 +59,7 @@ from app.domain.sequences.tracks import AddTrack, RemoveTrack, SetTrackState
 from app.media import motion_presets, text_looks
 from app.media.easing import EASES
 from app.media.looks import catalog
-from app.media.render_plan import HEX_COLOR, TRANSFORM_BOUNDS
+from app.media.render_plan import HEX_COLOR, TEXT_STYLE_BOUNDS, TRANSFORM_BOUNDS
 
 
 class _Args(BaseModel):
@@ -409,7 +409,14 @@ def _text_preset_note() -> str:
 
 
 def _text_style_patch(preset: str | None, style: dict[str, Any] | None) -> dict[str, Any]:
-    """模板(外观各键整组换掉)+ 单独改的几项(覆盖在模板上)→ 合并进 text_style 的那一份。"""
+    """模板(外观各键整组换掉)+ 单独改的几项(覆盖在模板上)→ 合并进 text_style 的那一份。
+
+    换上上传的字体时默认不加粗:一个文件只有它自己那一种字重,再加粗是把笔画硬描粗,小字会糊。要描粗就明写 `bold`。
+    前端选字体同一条规则(FontFaces.pickUploadedFont)。"""
+    for field, (low, high, unit) in TEXT_STYLE_BOUNDS.items():
+        value = (style or {}).get(field)
+        if isinstance(value, (int, float)) and not low <= value <= high:
+            raise SequenceDomainError(f"seqErr_textStyleRange_{unit}", field=field, value=f"{value:g}", low=f"{low:g}", high=f"{high:g}")
     patch: dict[str, Any] = {}
     if preset is not None:
         found = text_looks.preset_patch(preset)
@@ -418,6 +425,8 @@ def _text_style_patch(preset: str | None, style: dict[str, Any] | None) -> dict[
                                       available=", ".join(one.id for one in text_looks.presets()))
         patch.update(found)
     patch.update(style or {})
+    if style and style.get("font_id") and style.get("bold") is None:
+        patch["bold"] = False
     return patch
 
 
@@ -458,7 +467,11 @@ class InsertTitleArgs(_TextAnimationFields, OpArgs):
 
     @classmethod
     def note_text(cls) -> str:
-        return "an artistic title on a video track, placed anywhere; titles shown together need a track each; " + _text_preset_note()
+        return (
+            "an artistic title on a video track; x/y = centre of the text block, align = lines inside it; titles shown together "
+            "need a track each; style px = sequence pixels, letter_spacing in em (0.05 = 5% of the font size), max_width 0..1 of the "
+            "frame wraps; " + _text_preset_note()
+        )
 
     def to_request(self, actor_id: str | None) -> InsertTextClip:
         effects: dict[str, Any] = {}

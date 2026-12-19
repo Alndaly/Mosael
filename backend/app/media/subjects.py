@@ -42,6 +42,11 @@ def _normalize_box(x: float, y: float, w: float, h: float, width: int, height: i
     }
 
 
+def face_boxes(data: bytes) -> list[tuple[int, int, int, int]]:
+    """一张图里的正脸,`(x, y, w, h)` 像素。"""
+    return [box for box in detect_faces(_decode(data)) if box[2] > 0 and box[3] > 0]
+
+
 def _faces(frame: np.ndarray) -> list[dict[str, Any]]:
     height, width = int(frame.shape[0]), int(frame.shape[1])
     found = detect_faces(frame)
