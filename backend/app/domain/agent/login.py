@@ -25,7 +25,7 @@ from app.core.i18n import LocalizedError, get_current_locale, t
 
 logger = logging.getLogger(__name__)
 
-#: 授权流程的上限。设备码通常 10 分钟过期;超时就当用户放弃了,别把进程永远挂着。
+#: 授权流程的上限:超时就当用户放弃了,别把进程永远挂着。供应商给的设备码活得更久时听它的(见 `LoginSession.deadline`)。
 LOGIN_TIMEOUT_SECONDS = 15 * 60
 #: 完成后保留状态多久,给前端最后一次轮询取结果的机会。
 RETAIN_SECONDS = 120
@@ -51,6 +51,12 @@ class LoginSession:
     finished_at: float | None = None
     process: subprocess.Popen | None = None
     lock: threading.Lock = field(default_factory=threading.Lock)
+
+    @property
+    def deadline(self) -> float:
+        """等到什么时候(`time.monotonic`)。设备码还有效就不能先不等了:用户照着界面上那串码去点,授权成功却没人接。"""
+        codes = [event.get("expiresInSeconds") or 0 for event in self.events if event.get("type") == "device_code"]
+        return self.started_at + max([LOGIN_TIMEOUT_SECONDS, *codes])
 
     @property
     def error(self) -> str:
@@ -146,11 +152,12 @@ def _reader(session: LoginSession) -> None:
 
 
 def _watchdog(session: LoginSession) -> None:
-    deadline = session.started_at + LOGIN_TIMEOUT_SECONDS
-    while time.monotonic() < deadline:
+    while True:
         with session.lock:
             if session.status != "running":
                 return
+            if time.monotonic() >= session.deadline:
+                break
         time.sleep(1.0)
     _terminate(session)
     _finish(session, "error", "agentErr_loginTimeout")

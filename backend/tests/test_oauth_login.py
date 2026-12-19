@@ -209,3 +209,13 @@ def test_logout_clears_both_the_credential_and_the_catalog(fake_sidecar, client_
     rows = client.get(f"/api/settings/providers/{profile_id}/models").json()
     assert [row["id"] for row in rows] == ["k3"]
     assert rows[0]["in_catalog"] is False
+
+
+def test_login_waits_as_long_as_the_device_code_lives() -> None:
+    """供应商说码 30 分钟有效,就等 30 分钟;没说、或者说得更短,照自己的上限等。"""
+    def waits(*events: dict) -> float:
+        session = login_mod.LoginSession(login_id="l", profile_id="p", events=list(events), started_at=100.0)
+        return session.deadline - 100.0
+
+    assert waits({"type": "device_code", "expiresInSeconds": 1800}) == 1800
+    assert waits() == waits({"type": "device_code"}) == waits({"type": "device_code", "expiresInSeconds": 60}) == login_mod.LOGIN_TIMEOUT_SECONDS
