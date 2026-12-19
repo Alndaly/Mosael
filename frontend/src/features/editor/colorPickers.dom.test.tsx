@@ -82,7 +82,7 @@ describe("各处的取色器", () => {
       gain: 1, muted: false, text_override: null, transform: {},
       effects: { appearance: { shadow: { enabled: true, color: "#000000" } } },
     } as never;
-    render(<ClipAppearancePanel clip={clip} onSetEffects={onSetEffects} />);
+    render(<ClipAppearancePanel clip={clip} thumbnailUrl={null} onSetEffects={onSetEffects} />);
     dragColor(screen.getByLabelText("shadowColor"), ["#000011", "#000022"]);
     expect(onSetEffects).toHaveBeenCalledTimes(1);
   });

@@ -242,7 +242,7 @@ export function setClipTransform(
 
 export function setSequenceReframe(
   sequence: SequenceRef,
-  reframe: { width: number; height: number; fill_mode: string },
+  reframe: { width: number; height: number; fill_mode: string; background: string },
 ): Promise<Sequence> {
   return edit(sequence, "/reframe", { method: "PATCH", body: JSON.stringify(reframe) });
 }

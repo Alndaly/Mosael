@@ -631,7 +631,7 @@ def set_clip_transform(
 def set_sequence_reframe(
     sequence_id: str, body: SetSequenceReframeRequest, db: Tx, user: CurrentUser, base_revision: BaseRevision = None
 ) -> Response:
-    op = SetSequenceReframe(width=body.width, height=body.height, fill_mode=body.fill_mode)
+    op = SetSequenceReframe(width=body.width, height=body.height, fill_mode=body.fill_mode, background=body.background)
     return _edit(db, user, sequence_id, base_revision, set_sequence_reframe_operation, op, perm="edit")
 
 

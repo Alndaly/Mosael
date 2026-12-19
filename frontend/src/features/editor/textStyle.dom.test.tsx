@@ -11,6 +11,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { TextLook } from "@/features/editor/TextLook";
+import { WHOLE_TEXT, type GlyphPhase } from "@/features/editor/textAnimation";
 import { DEFAULT_TEXT_STYLE, type TextStyle } from "@/features/editor/textStyle";
 
 vi.mock("@/app/preferences", () => ({ useI18n: () => (key: string) => key, usePreferences: () => ({ locale: "zh-CN" }) }));
@@ -28,8 +29,8 @@ import { Inspector } from "./Inspector";
 import { hoverHint } from "@/test/hint";
 
 /** 渲一条花字,返回 [描边层, 填充层](没有描边层时第一个是 null)。 */
-function layers(style: TextStyle, text = "花字", shown: number | null = null) {
-  const { container } = render(<TextLook data-testid="title" style={style} frameWidth={1920} text={text} shown={shown} />);
+function layers(style: TextStyle, text = "花字", glyphs: GlyphPhase = WHOLE_TEXT) {
+  const { container } = render(<TextLook data-testid="title" style={style} frameWidth={1920} text={text} glyphs={glyphs} />);
   const spans = container.querySelectorAll<HTMLSpanElement>("[data-testid=title] > span > span");
   return (spans.length === 2 ? [spans[0], spans[1]] : [null, spans[0]]) as [HTMLSpanElement | null, HTMLSpanElement];
 }
@@ -82,7 +83,7 @@ describe("艺术字(ADR 0117 §2)", () => {
   });
 
   it("打字机:没出来的字照样占位但看不见", () => {
-    const [, fill] = layers(DEFAULT_TEXT_STYLE, "你好世界", 2);
+    const [, fill] = layers(DEFAULT_TEXT_STYLE, "你好世界", { shown: 2, settling: [] });
     expect(fill.textContent).toBe("你好世界");
     expect(fill.querySelector(".invisible")?.textContent).toBe("世界");
   });
@@ -141,7 +142,7 @@ describe("检查器的描边滑杆", () => {
 describe("预览里的重点词(ADR 0117 §6)", () => {
   it("**词** 只换高亮色,标记不画;打字机按可见字计数,没到的那截仍占位", () => {
     const { container } = render(
-      <TextLook data-testid="title" style={DEFAULT_TEXT_STYLE} frameWidth={1920} text="好**的**" shown={1} />,
+      <TextLook data-testid="title" style={DEFAULT_TEXT_STYLE} frameWidth={1920} text="好**的**" glyphs={{ shown: 1, settling: [] }} />,
     );
     const fill = container.querySelector<HTMLElement>("[data-testid=title] > span > span")!;
     expect(fill.textContent).toBe("好的");

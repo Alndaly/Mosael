@@ -800,7 +800,7 @@ function Editor({ workspace, project }: { workspace: Workspace; project: Project
             <SequenceSettings
               sequence={sequence}
               pending={reframeMutation.isPending}
-              onReframe={(width, height, fillMode) => reframeMutation.mutate({ width, height, fillMode })}
+              onReframe={(canvas) => reframeMutation.mutate(canvas)}
             />
           }
         />

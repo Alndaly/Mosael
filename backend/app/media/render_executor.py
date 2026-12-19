@@ -20,11 +20,13 @@ from app.core.child_process import ChildProcess, popen_text, run_logged
 
 from app.core.config import FFMPEG_FIELDS_FROM_ENVIRONMENT, settings
 from app.core.text import blame_line
-from app.media.probe import guess_kind, probe_has_audio_many
+from app.media.clip_shape import element_size, fills_frame, fit_filter, is_free_element, needs_media_size, shape_filters
+from app.media.filter_paths import escape_filter_path
+from app.media.probe import displayed_size_many, guess_kind, probe_has_audio_many
 from app.media.tempo import atempo_filters
 from app.media.render_plan import (
     AiLabelItem,
-    ClipAppearance,
+    OverlayItem,
     RenderPlan,
     Segment,
     ShadowSpec,
@@ -270,23 +272,32 @@ def _kf_expr(points: tuple[tuple[float, float], ...], prog: str) -> str:
 
     `points` are sorted (t, value) with t∈[0,1]; `prog` is an expression giving the current
     normalized progress (e.g. "(t)/3.2"). Outside the first/last keyframe the value holds
-    (no extrapolation), matching the frontend's sampleProp. One point → a constant."""
+    (no extrapolation), matching the frontend's sampleProp. One point → a constant.
+
+    各段按**二分**套 if(lt(prog,t),左半,右半),嵌套深度是 log2(段数)。ffmpeg 的表达式解析器只认 100 层:
+    一段一层地往里套的话,一百来个关键帧(整组镜头动画、烘开的缓动,几个动作就到)的片段取帧、导出都会
+    报 Invalid argument。"""
     if not points:
         return "0"
     if len(points) == 1:
         return f"{points[0][1]:.5f}"
-    # 从最后一段往前包,让 if(lt(prog,t1),...) 的**最小边界在最外层**:prog 落进哪一段就用哪一段。
-    # 若正序包,最外层会变成最大的 t1,任何早期 prog 都先命中最后一段(clip 夹成 0 → 恒取末值),
-    # 3 个及以上关键帧的动画会整体卡死在末值(如缩放恒为 1.7,画面全程满屏、看不到放大)。
-    expr = f"{points[-1][1]:.5f}"  # progress ≥ last t → last value
-    for (t0, v0), (t1, v1) in reversed(list(zip(points, points[1:]))):
+
+    def segment(index: int) -> str:
+        (t0, v0), (t1, v1) = points[index], points[index + 1]
         span = t1 - t0
-        if span > 1e-6:
-            seg = f"({v0:.5f}+({v1 - v0:.5f})*(clip(({prog})-{t0:.6f},0,{span:.6f}))/{span:.6f})"
-        else:
-            seg = f"{v1:.5f}"
-        expr = f"if(lt(({prog}),{t1:.6f}),{seg},{expr})"
-    return f"if(lt(({prog}),{points[0][0]:.6f}),{points[0][1]:.5f},{expr})"
+        if span <= 1e-6:
+            return f"{v1:.5f}"
+        # clip 把进度夹在这一段里:头一段之前、末一段之后自然停在端点值。
+        return f"({v0:.5f}+({v1 - v0:.5f})*(clip(({prog})-{t0:.6f},0,{span:.6f}))/{span:.6f})"
+
+    def between(first: int, last: int) -> str:
+        """第 first 段到第 last-1 段。"""
+        if last - first == 1:
+            return segment(first)
+        middle = (first + last) // 2
+        return f"if(lt(({prog}),{points[middle][0]:.6f}),{between(first, middle)},{between(middle, last)})"
+
+    return between(0, len(points) - 1)
 
 
 def _element_transform(
@@ -415,64 +426,6 @@ def _moving_png_overlay(
         f"enable='{_shown_during(start, start + duration, fps)}'{out_label}"
     )
     return args, filters, out_label
-
-
-def _is_free_element(appearance: ClipAppearance) -> bool:
-    """有蒙版或投影的片段是「自由元素」:画幅那么大(铺满再裁到画幅),蒙版和投影画在这一块上 ——
-    契约 contracts/clip-free-element-geometry.json。和预览 scenePaint 的 freeElement 同一条判据:
-    看**开没开**,不看外观字典和默认值是否逐字段相等(关着的投影改过颜色,也还是没有投影)。"""
-    return appearance.mask.shape != "none" or appearance.shadow.enabled
-
-
-def _element_fit(appearance: ClipAppearance, fit: str, width: int, height: int) -> str:
-    """素材 → 元素的那一步缩放(不带前后逗号)。
-
-    自由元素:铺满画幅再裁成画幅大小。其余:按 fit(increase 铺满 / decrease 装进)缩到画幅,**保持素材自己的
-    宽高比、不裁** —— 预览 scenePaint 里就是 mw×fit、mh×fit 那么大的一块。"""
-    if _is_free_element(appearance):
-        return f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
-    return f"scale={width}:{height}:force_original_aspect_ratio={fit}:force_divisible_by=2"
-
-
-def _appearance_filters(
-    in_label: str,
-    appearance: ClipAppearance,
-    width: int,
-    height: int,
-    prefix: str,
-) -> tuple[list[str], str, bool]:
-    """Apply the mask in local element space before transform.
-
-    Returns filters, output label, and whether the resulting element must be scaled from its own
-    dimensions (circle centre-crops to a square). The drop shadow is **not** drawn here — it lives
-    in frame pixels and is composited after placement (see _with_shadow).
-    """
-    filters: list[str] = []
-    label = in_label
-    element_width, element_height = width, height
-    if appearance.mask.shape == "circle":
-        side = min(width, height)
-        filters.append(f"[{label}]crop={side}:{side}:(iw-{side})/2:(ih-{side})/2[{prefix}crop]")
-        label = f"{prefix}crop"
-        element_width = element_height = side
-
-    if appearance.mask.shape != "none":
-        if appearance.mask.shape == "circle":
-            alpha = "if(lte(pow(X-W/2,2)+pow(Y-H/2,2),pow(min(W,H)/2,2)),alpha(X,Y),0)"
-        else:
-            radius = min(element_width, element_height) * appearance.mask.radius
-            alpha = (
-                "if(lte("
-                f"pow(max({radius:.4f}-min(X,W-1-X),0),2)+"
-                f"pow(max({radius:.4f}-min(Y,H-1-Y),0),2),"
-                f"pow({radius:.4f},2)),alpha(X,Y),0)"
-            )
-        filters.append(
-            f"[{label}]format=yuva420p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='{alpha}'[{prefix}mask]"
-        )
-        label = f"{prefix}mask"
-
-    return filters, label, appearance.mask.shape == "circle"
 
 
 def _with_shadow(
@@ -747,7 +700,7 @@ def _text_overlay_dialogues(item: "TextOverlayItem", w: int, h: int) -> list[str
     s_pts, r_pts, o_pts = tf.keyed("scale"), tf.keyed("rotation"), tf.keyed("opacity")
     # 打字机在 libass 回落里只画已经出来的那几个字(占位不画的那半截 ASS 表达不了;PNG 路径是对齐的)。
     # 重点词 `**…**` 在这里换成行内颜色标签,标记本身不进成片(ADR 0117 §6)。
-    text = _ass_emphasis(item.text, st.emphasis_color, st.fill_color, item.shown)
+    text = _ass_emphasis(item.text, st.emphasis_color, st.fill_color, item.glyphs.shown)
 
     if not any(len(p) >= 2 for p in (x_pts, y_pts, s_pts, r_pts, o_pts)):
         cx, cy = (0.5 + tf.x * 0.5) * w, (0.5 + tf.y * 0.5) * h
@@ -860,7 +813,7 @@ def _build_ass(plan: RenderPlan) -> str:
     lines = [
         f"Dialogue: 0,{_ass_timestamp(item.start)},{_ass_timestamp(item.start + item.duration)},"
         #: 打字机在回落里只画已经出来的那几个字;重点词的标记在这里换成行内颜色标签(ADR 0117 §6)。
-        f"Default,,0,0,0,,{place}{_ass_subtitle_line(item.text, width, look.emphasis_color, look.fill_color, item.shown)}"
+        f"Default,,0,0,0,,{place}{_ass_subtitle_line(item.text, width, look.emphasis_color, look.fill_color, item.glyphs.shown)}"
         for item in plan.subtitles
     ]
     lines += [line for item in plan.text_overlays for line in _text_overlay_dialogues(item, w, h)]
@@ -898,11 +851,6 @@ def _ai_label_dialogue(item: AiLabelItem, w: int, h: int) -> str:
     override = "{" + anchor + f"\\fs{size:g}\\bord{pad}\\shad0" + "}"
     return (f"Dialogue: 1,{_ass_timestamp(item.start)},{_ass_timestamp(item.start + item.duration)},"
             f"Label,,0,0,0,,{override}{_ass_text(item.text)}")
-
-
-def _escape_filter_path(path: Path) -> str:
-    # Inside filter_complex, colons separate options and backslashes escape.
-    return str(path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
 
 
 def _ai_label_position(label: AiLabelItem, pw: int, ph: int, w: int, h: int) -> tuple[int, int]:
@@ -1171,9 +1119,9 @@ def _onto_frame_grid(fps: float, start_time: float) -> str:
     return f",fps={fps}:start_time={start_time:g}"
 
 
-def _base_video_chain(source: str, i: int, src_in: float, src_out: float, setpts: str, width: int, height: int, fps: float, tail: str, fill_mode: str, *, start_time: float = 0.0) -> str:
+def _base_video_chain(source: str, i: int, src_in: float, src_out: float, setpts: str, width: int, height: int, fps: float, tail: str, fill_mode: str, *, background: str, start_time: float = 0.0) -> str:
     """source(如 [3:v],或共用输入分出来的一支,见 _base_sources)→ [vi] 的完整视频链;按画幅填充模式
-    选择裁剪/留黑边/模糊背景。start_time 是这一路画面从段内第几秒开始(只有只渲一截时不是 0,见 _Window)。"""
+    选择裁剪/留边(画布底色)/模糊背景。start_time 是这一路画面从段内第几秒开始(只有只渲一截时不是 0,见 _Window)。"""
     head = f"{source}trim=start={src_in}:end={src_out},setpts={setpts}{_onto_frame_grid(fps, start_time)}"
     end = f",format=yuv420p,setsar=1{tail}[v{i}]"
     if fill_mode == "cover":
@@ -1186,8 +1134,11 @@ def _base_video_chain(source: str, i: int, src_in: float, src_out: float, setpts
             f"[fg{i}]scale={width}:{height}:force_original_aspect_ratio=decrease[fgc{i}];"
             f"[bgb{i}][fgc{i}]overlay=(W-w)/2:(H-h)/2{end}"
         )
-    # contain(留黑边)
-    return f"{head},scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2{end}"
+    # contain(留边)
+    return (
+        f"{head},scale={width}:{height}:force_original_aspect_ratio=decrease,"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={background}{end}"
+    )
 
 
 # 硬件 H.264 编码器,顺序即优先级。VideoToolbox 是 macOS 系统媒体引擎(Apple Silicon 与
@@ -1722,6 +1673,20 @@ def build_ffmpeg_command(
          if segment.kind == "clip" and segment.source is not None]
         + [resolve(item.source.file_key) for item in plan.audio_overlays if item.optional]
     )
+    background = plan.output.background.replace("#", "0x")
+    shapes_dir = workdir or output_path.parent
+    #: 形状(多边形、描边、擦除)要画成和元素一样大的图,而元素多大看素材的宽高比:用得上的几份先一起探好。
+    shaped = {} if audio_only else displayed_size_many(
+        [resolve(item.source.file_key) for item in (*plan.video_segments, *plan.overlays)
+         if item.source is not None and needs_media_size(item.appearance, (item.wipe_in, item.wipe_out))]
+    )
+
+    def sized(item: Segment | OverlayItem, fit: str) -> tuple[int, int] | None:
+        """这一段的元素正好多大;不画形状的片段不问(None),由 ffmpeg 自己按宽高比缩。"""
+        if not needs_media_size(item.appearance, (item.wipe_in, item.wipe_out)):
+            return None
+        return element_size(item.appearance, shaped[resolve(item.source.file_key)], fit, (width, height))
+
     args: list[str] = [settings.ffmpeg, "-y", "-v", "error", "-progress", "pipe:1", "-nostats"]
     frames = _segment_frames(plan)
     base_args, filters, sources = _base_sources(
@@ -1757,18 +1722,20 @@ def build_ffmpeg_command(
             # Picture fade (画面淡变, fade to/from black) is independent of the audio fade below.
             video_fades = _fade_filters(segment.video_fade_in, segment.video_fade_out, segment.duration, audio=False)
             preset = _look_filter(segment.look_grade, segment.look_curves, segment.grain)
-            lut_path = _escape_filter_path(resolve(segment.lut)) if segment.lut else ""
+            lut_path = escape_filter_path(resolve(segment.lut)) if segment.lut else ""
             preset += _grade_filter(dict(segment.grade), segment.curves, lut_path)
-            free = _is_free_element(segment.appearance)
-            if segment.transform.is_identity and not free:
+            free = is_free_element(segment.appearance)
+            wipes = (segment.wipe_in, segment.wipe_out)
+            if segment.transform.is_identity and not free and not any(wipes):
                 filters.append(
                     _base_video_chain(
                         source.video, i, tin, tout, setpts, width, height, fps,
-                        f"{preset}{video_fades}{exact}", plan.output.fill_mode, start_time=skip,
+                        f"{preset}{video_fades}{exact}", plan.output.fill_mode, background=background,
+                        start_time=skip,
                     )
                 )
             else:
-                # 带变换(或蒙版 / 投影)的底轨片段:先成一个元素,再按变换叠到背景上。**没有蒙版 / 投影时它仍跟着
+                # 带变换(或蒙版 / 描边 / 投影 / 擦除)的底轨片段:先成一个元素,再按变换叠到背景上。**不是自由元素时它仍跟着
                 # 画幅的填充模式** —— contain / blur 下元素是「装进画幅」的大小,blur 的背景是同一段素材铺满再模糊;
                 # 和预览 scenePaint 的 followsBaseFill 同一条。此前这里一律铺满再裁到画幅:contain / blur 的片子一打
                 # 关键帧,画面就从留边跳成裁满。
@@ -1785,26 +1752,28 @@ def build_ffmpeg_command(
                     filters.append(
                         # 背景必须给时长:无 :d 的 color 是无限流,concat 会永远停在这一段推不动,
                         # 整条 filtergraph 疯狂缓冲——带动画的图片幻灯片导出因此慢到 0.0x(见回归测试)。
-                        f"color=black:s={width}x{height}:r={fps}:d={round(span - skip, 6)}"
+                        f"color={background}:s={width}x{height}:r={fps}:d={round(span - skip, 6)}"
                         f"{_shift_pts(skip)}[bg{i}]"
                     )
                     head += ","
                 fit = "increase" if free or plan.output.fill_mode == "cover" else "decrease"
-                filters.append(f"{head}{_element_fit(segment.appearance, fit, width, height)}{tail}[elt{i}]")
-                appearance_filters, appearance_label, appearance_sized = _appearance_filters(
-                    f"elt{i}", segment.appearance, width, height, f"ba{i}"
+                size = sized(segment, fit)
+                filters.append(f"{head}{fit_filter(segment.appearance, fit, (width, height), size)}{tail}[elt{i}]")
+                shape, shape_label, own_size = shape_filters(
+                    f"elt{i}", segment.appearance, wipes, size or (width, height), f"ba{i}", shapes_dir,
+                    start=0.0, duration=segment.duration, fps=fps, skip=skip,
                 )
-                filters += appearance_filters
+                filters += shape
                 # setpts reset the segment to t=0, so progress runs over start=0..duration.
                 tfilters, tlabel, ox, oy = _element_transform(
-                    appearance_label,
+                    shape_label,
                     segment.transform,
                     width,
                     height,
                     f"bt{i}",
                     start=0.0,
                     duration=segment.duration,
-                    element_sized=appearance_sized or not free,
+                    element_sized=own_size or not fills_frame(segment.appearance),
                 )
                 filters += tfilters
                 shadow_filters, tlabel, ox, oy = _with_shadow(
@@ -1816,9 +1785,9 @@ def build_ffmpeg_command(
             if not still:  # 一张图没有声音:音频那一路整条不建
                 filters.append(_base_segment_sound(i, segment, source, frames[i][1], fps, span))
         else:
-            #: 空档:正好这么多帧的黑(从段内 skip 起的那截已经挪回 0 起)。
+            #: 空档:正好这么多帧的画布底色(从段内 skip 起的那截已经挪回 0 起)。
             filters.append(
-                f"color=black:s={width}x{height}:r={fps},trim=0:{round(span - skip, 6)},format=yuv420p,setsar=1[v{i}]"
+                f"color={background}:s={width}x{height}:r={fps},trim=0:{round(span - skip, 6)},format=yuv420p,setsar=1[v{i}]"
             )
             if not still:
                 filters.append(f"anullsrc=r={AUDIO_RATE}:cl=stereo,atrim=0:{span:.6f}[a{i}]")
@@ -1844,7 +1813,7 @@ def build_ffmpeg_command(
         filters.append(f"[vjoined]{_frame_clock(fps)}[vbase]")
 
     # Upper-video-track clips composited over the base, each an element at its transform
-    # (cover-fitted at the source's own aspect ratio, then scaled/rotated/faded — see _element_fit).
+    # (cover-fitted at the source's own aspect ratio, then scaled/rotated/faded — see clip_shape).
     video_label = "[vbase]"
     for i, overlay in enumerate(() if audio_only else plan.overlays):
         if window is not None and not window.covers(overlay.start, overlay.duration):
@@ -1856,30 +1825,34 @@ def build_ffmpeg_command(
         zero = round(tin - skip * overlay.speed, 6)  # 这一段自己的 0 点在这一路输入里的位置
         args += _image_loop_args(path, tout) + seek + ["-i", str(path)]
         preset = _look_filter(overlay.look_grade, overlay.look_curves, overlay.grain)
-        lut_path = _escape_filter_path(resolve(overlay.lut)) if overlay.lut else ""
+        lut_path = escape_filter_path(resolve(overlay.lut)) if overlay.lut else ""
         preset += _grade_filter(dict(overlay.grade), overlay.curves, lut_path)
         video_fades = _fade_filters(overlay.video_fade_in, overlay.video_fade_out, overlay.duration, audio=False)
+        # 和底轨一样先落到成片的帧格上:缩放、旋转、淡变按**这一路自己的帧**求值,位置按底下的帧求值 —— 素材帧率低
+        # (放慢的视频、-loop 出来的 25fps 图片)时大小会晚好几帧才跟上位置,一组片段一起推拉就彼此错开。
         # 上层片段按素材**自己的宽高比**成元素(铺满画幅的那个大小,不裁),再按变换缩放 —— 竖素材做横画幅的
         # 画中画就是竖的,和预览一样。此前先裁成画幅的比例:竖的人像画中画在成片里成了一条横的。
+        size = sized(overlay, "increase")
         filters.append(
-            f"[{input_index}:v]trim=start={tin}:end={tout},setpts={_video_from(zero, overlay.speed)},"
-            f"{_element_fit(overlay.appearance, 'increase', width, height)}"
-            f"{preset}{video_fades},setpts=PTS+{overlay.start}/TB[oelt{i}]"
+            f"[{input_index}:v]trim=start={tin}:end={tout},setpts={_video_from(zero, overlay.speed)}"
+            f"{_onto_frame_grid(fps, skip)},{fit_filter(overlay.appearance, 'increase', (width, height), size)}"
+            f"{preset}{video_fades},setsar=1{_shift_pts(overlay.start)}[oelt{i}]"
         )
-        appearance_filters, appearance_label, appearance_sized = _appearance_filters(
-            f"oelt{i}", overlay.appearance, width, height, f"oa{i}"
+        shape, shape_label, own_size = shape_filters(
+            f"oelt{i}", overlay.appearance, (overlay.wipe_in, overlay.wipe_out), size or (width, height), f"oa{i}",
+            shapes_dir, start=overlay.start, duration=overlay.duration, fps=fps, skip=skip,
         )
-        filters += appearance_filters
+        filters += shape
         # Overlay lives on the main timeline; progress runs over its start..start+duration.
         tfilters, tlabel, ox, oy = _element_transform(
-            appearance_label,
+            shape_label,
             overlay.transform,
             width,
             height,
             f"ot{i}",
             start=overlay.start,
             duration=overlay.duration,
-            element_sized=appearance_sized or not _is_free_element(overlay.appearance),
+            element_sized=own_size or not fills_frame(overlay.appearance),
         )
         filters += tfilters
         shadow_filters, tlabel, ox, oy = _with_shadow(
@@ -1964,9 +1937,9 @@ def build_ffmpeg_command(
         fonts_dir = plan.subtitle_style.look.font_dir or next(
             (item.style.font_dir for item in plan.text_overlays if item.style.font_dir), ""
         )
-        fonts_arg = f":fontsdir='{_escape_filter_path(Path(fonts_dir))}'" if fonts_dir else ""
+        fonts_arg = f":fontsdir='{escape_filter_path(Path(fonts_dir))}'" if fonts_dir else ""
         filters.append(
-            f"{video_label}subtitles=filename='{_escape_filter_path(ass_path)}'{fonts_arg}{out_label}"
+            f"{video_label}subtitles=filename='{escape_filter_path(ass_path)}'{fonts_arg}{out_label}"
         )
         video_label = out_label
 
@@ -2176,7 +2149,8 @@ def _rasterize_text(plan: RenderPlan, workdir: Path) -> dict | None:
     try:
         from app.media.text_render import Raster, TextRasterizer
 
-        tr = TextRasterizer(plan.output.width, plan.output.height)
+        looks = [plan.subtitle_style.look, *(item.style for item in plan.text_overlays)]
+        tr = TextRasterizer(plan.output.width, plan.output.height, fonts=text_render.uploaded_fonts(looks))
         if not tr.available():
             logger.warning("frontend dist not found; text burn falls back to ASS")
             return None
@@ -2196,14 +2170,14 @@ def _rasterize_text(plan: RenderPlan, workdir: Path) -> dict | None:
             for i, item in enumerate(plan.subtitles):
                 #: 字幕的 PNG 四周留了一圈给描边投影的边(宽度由渲染页按样式算):定位按框算,要知道这圈多宽。
                 result["subtitles"].append(once(
-                    ("subtitle", item.text, item.shown), f"sub{i}.png",
-                    lambda item=item: tr.render_subtitle(item.text, plan.subtitle_style, item.shown),
+                    ("subtitle", item.text, item.glyphs), f"sub{i}.png",
+                    lambda item=item: tr.render_subtitle(item.text, plan.subtitle_style, item.glyphs),
                 ))
             #: 花字和标识按中心 / 外沿定位,四周那圈边对称,不用知道它多宽。
             for i, item in enumerate(plan.text_overlays):
                 result["text_overlays"].append(once(
-                    ("huazi", item.text, item.style, item.shown), f"txt{i}.png",
-                    lambda item=item: tr.render_huazi(item.text, item.style, item.shown),
+                    ("huazi", item.text, item.style, item.glyphs), f"txt{i}.png",
+                    lambda item=item: tr.render_huazi(item.text, item.style, item.glyphs),
                 )[:3])
             for i, label in enumerate(plan.ai_labels):
                 result["ai_labels"].append(once(

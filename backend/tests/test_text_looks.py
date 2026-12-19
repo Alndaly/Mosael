@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,8 @@ STYLE_CASES = json.loads((_CONTRACTS / "text-style-cases.json").read_text("utf-8
 def test_catalog_has_every_kind_and_only_appearance_keys_in_presets() -> None:
     kinds = {one.kind for one in text_looks.animations()}
     assert kinds == {"in", "out", "loop"}
-    assert text_looks.animation("typewriter").reveal and not text_looks.animation("typewriter").keys
+    typewriter = text_looks.animation("typewriter")
+    assert typewriter.unit == "char" and typewriter.unit_duration == 0 and not typewriter.keys
     assert all(set(one.style) <= set(text_looks.PRESET_KEYS) for one in text_looks.presets())
     assert len(text_looks.presets()) >= 15 and len(text_looks.animations()) >= 20
 
@@ -42,10 +44,19 @@ def test_bake_matches_the_shared_cases(case: dict) -> None:
     assert text_looks.bake(case["base"], case["keyframes"], plan, case["duration"]) == case["expect"]
 
 
-@pytest.mark.parametrize("case", ANIMATION_CASES["reveal"], ids=lambda case: f"{case.get('unit', 'char')}:{len(case['text'])}chars")
-def test_reveal_steps_match_the_shared_cases(case: dict) -> None:
-    got = text_looks.reveal_steps(case["text"], case["entry_duration"], case["duration"], case.get("unit", "char"))
-    assert [list(step) for step in got] == case["expect"]
+@pytest.mark.parametrize("case", ANIMATION_CASES["glyphs"], ids=lambda case: f"{case['animation']['id']}:{len(case['text'])}chars")
+def test_glyph_phases_match_the_shared_cases(case: dict) -> None:
+    plan = text_looks.read_animation({"in": case["animation"]}, case["duration"])
+    got = [[start, end, {"shown": phase.shown, "settling": [asdict(pose) for pose in phase.settling]}]
+           for start, end, phase in text_looks.glyph_phases(case["text"], plan, case["duration"])]
+    assert got == case["expect"]
+
+
+def test_glyph_phases_cover_the_whole_clip_without_gaps() -> None:
+    plan = text_looks.read_animation({"in": {"id": "stamp"}}, 3)
+    phases = text_looks.glyph_phases("逐字盖印,一个接一个", plan, 3)
+    assert phases[0][0] == 0 and phases[-1][1] == 3 and phases[-1][2] == text_looks.WHOLE_TEXT
+    assert all(one[1] == following[0] for one, following in zip(phases, phases[1:]))
 
 
 @pytest.mark.parametrize("case", STYLE_CASES["cases"], ids=[case["name"] for case in STYLE_CASES["cases"]])
@@ -81,14 +92,14 @@ def test_without_animation_the_transform_is_untouched() -> None:
 
 def test_word_reveal_expands_at_word_boundaries() -> None:
     items = _plan({"text_animation": {"in": {"id": "word-reveal", "duration": 1.0}}}, text="Hi 你好").text_overlays
-    assert [item.shown for item in items] == [2, 4, None]
+    assert [item.glyphs.shown for item in items] == [2, 4, None]
     assert [round(item.start, 6) for item in items] == [1.0, 1.333333, 1.666667]
     assert round(items[-1].start + items[-1].duration, 6) == 5.0
 
 
-def test_typewriter_expands_into_adjacent_reveal_steps() -> None:
+def test_typewriter_expands_into_adjacent_still_items() -> None:
     items = _plan({"text_animation": {"in": {"id": "typewriter", "duration": 1.0}, "out": {"id": "fade-out"}}}).text_overlays
-    assert [item.shown for item in items] == [1, 2, 3, None]
+    assert [item.glyphs.shown for item in items] == [1, 2, 3, None]
     assert [round(item.start, 6) for item in items] == [1.0, 1.25, 1.5, 1.75]
     assert round(items[-1].start + items[-1].duration, 6) == 5.0
     # 出场渐隐只落在最后一条里,并按它自己的时间窗重新归一化
@@ -243,3 +254,28 @@ def test_opacity_is_applied_before_an_animated_scale() -> None:
     filters, *_ = _element_transform("in", tf, 640, 360, "t0", element_sized=True)
     chain = ";".join(filters)
     assert chain.index("geq=") < chain.index("eval=frame")
+
+
+def test_a_group_move_keeps_only_the_keyframes_its_shape_needs(timeline) -> None:
+    """镜头 = 组变换烘进每个片段:停着不动的几秒、匀速的一段只留两头,甩过去的那一下照旧是密的。"""
+    _client, seq, track = timeline
+    with SessionLocal() as db:
+        apply_edit_operations(db, seq, [{"kind": "insert_title", "track_id": track, "text": "A", "timeline_start": 0, "duration": 4, "x": 0.5}])
+        db.commit()
+        title = _titles(seq)[0].id
+        apply_edit_operations(db, seq, [{"kind": "animate_group", "clip_ids": [title], "transform": {"keyframes": [
+            {"t": 0, "x": 0, "scale": 1}, {"t": 0.5, "x": 0, "scale": 1, "ease": "whip"}, {"t": 0.6, "x": -1, "scale": 1}, {"t": 1, "x": -1, "scale": 1},
+        ]}}])
+        db.commit()
+    points = _titles(seq)[0].transform["keyframes"]
+    assert [one["t"] for one in points if one["t"] < 0.5] == [0.0]
+    assert [one["t"] for one in points if one["t"] > 0.6] == [1.0]
+    assert 5 < len(points) < 25
+
+
+def test_the_canvas_background_is_kept_until_it_is_changed(timeline) -> None:
+    client, seq, _track = timeline
+    reframe = lambda **body: client.patch(f"/api/sequences/{seq}/reframe", json={"width": 1920, "height": 1080, "fill_mode": "contain", **body})  # noqa: E731
+    assert reframe(background="#F1F2F6").json()["reframe"]["background"] == "#f1f2f6"
+    assert reframe(width=1080, height=1920).json()["reframe"]["background"] == "#f1f2f6"
+    assert reframe(background="beige").status_code == 422

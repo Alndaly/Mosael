@@ -11,6 +11,7 @@ from sqlalchemy import inspect as sqlalchemy_inspect
 from app.api.schemas.base import ApiModel, OrmModel
 from app.domain.sequences._timeline import CANVAS_SIZE_RANGE, DEFAULT_CANVAS, FPS_RANGE
 from app.domain.assets.lineage import ai_generated_assets
+from app.media.render_plan import HEX_COLOR
 
 class SequenceCreate(ApiModel):
     workspace_id: str
@@ -85,6 +86,8 @@ class SetSequenceReframeRequest(ApiModel):
     width: int = Field(ge=CANVAS_SIZE_RANGE[0], le=CANVAS_SIZE_RANGE[1])
     height: int = Field(ge=CANVAS_SIZE_RANGE[0], le=CANVAS_SIZE_RANGE[1])
     fill_mode: str = Field(default="cover", pattern="^(cover|contain|blur)$")
+    #: 画布底色;不给 = 留着原来的。
+    background: str | None = Field(default=None, pattern=HEX_COLOR)
 
 
 class SequenceOut(OrmModel):

@@ -12,9 +12,11 @@ CONTRACT = json.loads((Path(__file__).parents[2] / "contracts" / "clip-appearanc
 
 def test_clip_appearance_contract_is_versioned() -> None:
     assert CONTRACT["contract"] == "clip-appearance"
-    assert CONTRACT["version"] == 1
+    assert CONTRACT["version"] == 2
 
 
 def test_backend_reads_every_clip_appearance_contract_case() -> None:
     for case in CONTRACT["cases"]:
-        assert asdict(_read_appearance(case["effects"])) == case["expected"], case["name"]
+        #: 过一遍 JSON:蒙版的角在后端是元组,契约里是数组。
+        read = json.loads(json.dumps(asdict(_read_appearance(case["effects"]))))
+        assert read == case["expected"], case["name"]

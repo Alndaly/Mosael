@@ -114,7 +114,7 @@ libass 与 PNG 的外圈一不一样宽。只比 CSS 字符串验不出「字芯
 
 ### `text-animation-cases.json` —— 文字动效烘焙契约
 
-「入场 / 出场 / 循环动效烘焙进关键帧轨的采样结果,和打字机按字数切的时间窗」(ADR 0117 §2)。目录取自
+「入场 / 出场 / 循环动效烘焙进关键帧轨的采样结果,和逐字入场切成的时间窗:每一段里哪几个字在场、正在落定的字各是什么姿势」(ADR 0117 §2、0128 §3)。目录取自
 `backend/app/media/catalog/text_animations.json`,改了用到的动效要重新生成语料。
 
 | 实现 | 位置 | 测试 |
@@ -244,7 +244,7 @@ HKDF 的盐、info、AAD、nonce 摆放任何一处不一致,通知就只剩明�
 
 ### `clip-appearance-cases.json` —— 片段外观契约
 
-「一份 `clip.effects` 读出来是什么:圆形蒙版的半径、阴影的开关/颜色/模糊/偏移,缺省与垃圾值怎么退。」
+「一份 `clip.effects` 读出来是什么:蒙版的形状 / 半径 / 多边形的角、描边的开关/颜色/粗细、阴影的开关/颜色/模糊/偏移,缺省与垃圾值怎么退。」
 
 | 实现 | 位置 | 测试 |
 | --- | --- | --- |
@@ -257,16 +257,26 @@ HKDF 的盐、info、AAD、nonce 摆放任何一处不一致,通知就只剩明�
 
 ### `clip-free-element-geometry.json` —— 自由元素几何契约
 
-「带蒙版或阴影的片段(自由元素)在画幅里占哪一块:导出侧先铺满画幅再裁回来,预览侧必须算出同一块。」
+「带蒙版、描边或阴影的片段(自由元素)在画幅里占哪一块:圆角、圆形和只有阴影的先铺满画幅再裁回来,多边形和描边保持素材自己的宽高比;预览侧必须算出同一块。」
 
 | 实现 | 位置 | 测试 |
 | --- | --- | --- |
 | 预览 | `frontend/src/features/editor/playback/scenePaint.ts` | `freeElementGeometry.parity.test.ts` |
-| 导出 | `backend/app/media/render_executor.py` 的 `_appearance_filters` | `backend/tests/test_free_element_geometry_parity.py` |
+| 导出 | `backend/app/media/clip_shape.py`(`element_size`、`fit_filter`、`shape_filters`) | `backend/tests/test_free_element_geometry_parity.py` |
 
 **这份契约是两次用户可见的事故换来的**:先是成片里的圆比预览小 1.78 倍;修好大小之后,
 圆里装的源又是错的 —— 两侧各写了一遍"铺满再裁"的几何,各自自洽,互不相识。
 语料里的 `why` 字段留着完整的经过,提醒下一个想"就两行几何,各写一遍就好"的人。
+
+### `clip-wipe-cases.json` —— 擦除入场 / 出场契约
+
+「某一刻分界线在哪儿、留下哪一边」(ADR 0128 §2)。分界线只扫过**看得见的那一块**(多边形蒙版的角),不扫被剪掉的部分 ——
+不然斜切的小面板要等很久才开始露出来。
+
+| 实现 | 位置 | 测试 |
+| --- | --- | --- |
+| 预览 | `frontend/src/features/editor/clipWipe.ts` + `playback/scenePaint.ts` 的 `visibleCorners` | `clipWipe.parity.test.ts` |
+| 导出 | `backend/app/media/clip_shape.py`(`wipe_threshold`、`visible_corners`)+ `render_plan.clip_wipes` | `backend/tests/test_clip_wipe_parity.py` |
 
 ### `clip-shadow-cases.json` —— 片段投影契约
 

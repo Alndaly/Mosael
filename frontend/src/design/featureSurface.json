@@ -83,6 +83,7 @@
     "playback/scenePaint",
     "sequenceCache",
     "sequenceEditScope",
+    "textAnimation",
     "textStyle"
   ],
   "entities": [

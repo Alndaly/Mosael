@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
@@ -23,10 +24,11 @@ from app.domain.sequences.coverage import EPS, clip_end, clips_on_track, shift
 from app.domain.sequences.errors import SequenceDomainError, SequenceNotFound
 from app.domain.sequences.journal import Journal
 from app.domain.sequences.links import new_link_group, with_links
+from app.domain.sequences.text_fonts import effects_with_font_family
 from app.domain.sequences.tracks import next_track_name
 from app.media import looks, motion_presets, text_looks
 from app.media.looks import GRADE_FIELDS
-from app.media.render_plan import TRANSFORM_BOUNDS, TRANSFORM_DEFAULTS
+from app.media.render_plan import DEFAULT_BACKGROUND, TRANSFORM_BOUNDS, TRANSFORM_DEFAULTS, WIPE_SECONDS, read_color
 
 
 @dataclass(frozen=True)
@@ -331,8 +333,17 @@ def _clean_gain_keyframes(key: str, value: Any) -> list[dict[str, float]]:
     return sorted(points, key=lambda point: point["t"])
 
 
+def _clean_wipe(key: str, value: Any) -> dict[str, float]:
+    """擦除入场 / 出场 `{duration, angle?}`:时长(秒)和方向(度,0 向右、90 向下),越界的拒。"""
+    raw = _effect_dict(key, value)
+    return {
+        "duration": _effect_number(f"{key}.duration", raw.get("duration"), *WIPE_SECONDS),
+        "angle": _effect_number(f"{key}.angle", raw.get("angle", 0.0), -180.0, 180.0),
+    }
+
+
 def _clean_nested_style(key: str, value: Any) -> dict[str, Any]:
-    """花字样式与外观(遮罩 / 阴影):两端的读取器逐字段回落默认值、各自钳范围(render_plan 的
+    """花字样式与外观(蒙版 / 描边 / 阴影):两端的读取器逐字段回落默认值、各自钳范围(render_plan 的
     _read_text_style / _read_appearance 与前端的同名函数,由契约语料钉住)—— 这里不再抄一份范围,
     只挡住它们读不了的:不是对象、带着非有限的数。"""
     return _finite_leaves(key, _effect_dict(key, value))
@@ -366,6 +377,8 @@ _EFFECT_CLEANERS: dict[str, Any] = {
     "fade_out": _clean_fade,
     "video_fade_in": _clean_fade,
     "video_fade_out": _clean_fade,
+    "wipe_in": _clean_wipe,
+    "wipe_out": _clean_wipe,
     "gain_keyframes": _clean_gain_keyframes,
     #: 环境声:这段声音让音乐垫在下面,但**不触发音乐闪避** —— 雨声、水滴不是说话的人,
     #: 把它们当成闪避的触发源会把配乐压掉约 10.5 dB,整段反而比原来更轻。
@@ -399,7 +412,7 @@ def clean_effects(raw: Any) -> dict[str, Any]:
 def set_clip_effects(db: Session, sequence_id: str, op: SetClipEffects) -> Sequence:
     sequence = _require_sequence(db, sequence_id)
     clip = _require_clip(db, sequence_id, op.clip_id)
-    effects = clean_effects(op.effects)
+    effects = effects_with_font_family(db, sequence.workspace_id, clean_effects(op.effects))
     previous = dict(clip.effects or {})
     clip.effects = effects
     _record_operation(
@@ -428,7 +441,8 @@ def patch_clip_effects(db: Session, sequence_id: str, op: PatchClipEffects) -> S
                 value = {sub: item for sub, item in {**base, **value}.items() if item is not None} or None
             if value is not None:
                 merged[key] = value
-        entries.append({"clip_id": clip.id, "effects": clean_effects(merged), "previous": previous})
+        effects = effects_with_font_family(db, sequence.workspace_id, clean_effects(merged))
+        entries.append({"clip_id": clip.id, "effects": effects, "previous": previous})
     #: 每一段都先清洗通过再落:半路一个坏值不该留下改了一半的一组片段。
     for entry in entries:
         _require_clip(db, sequence_id, entry["clip_id"]).effects = entry["effects"]
@@ -443,29 +457,29 @@ def patch_clip_effects(db: Session, sequence_id: str, op: PatchClipEffects) -> S
     return sequence
 
 
-EASE_NAMES = {
-    "linear": "linear",
-    "in": "in",
-    "ease-in": "in",
-    "out": "out",
-    "ease-out": "out",
-    "in-out": "in-out",
-    "ease-in-out": "in-out",
-    "smooth": "smooth",
+#: 缓动名 → 曲线(0..1 → 0..1;back-out 会冲过头再回来)。名字和写法的别名都在这一张表里。
+#: 越往下越猛:in / out 是二次的,strong-* 四次,whip 五次 —— 甩镜头就要几帧里走完大半程。
+EASES: dict[str, Callable[[float], float]] = {
+    "in": lambda f: f**2,
+    "out": lambda f: 1 - (1 - f) ** 2,
+    "in-out": lambda f: 2 * f**2 if f < 0.5 else 1 - 2 * (1 - f) ** 2,
+    "smooth": lambda f: f * f * (3 - 2 * f),
+    "strong-in": lambda f: f**4,
+    "strong-out": lambda f: 1 - (1 - f) ** 4,
+    "strong-in-out": lambda f: 8 * f**4 if f < 0.5 else 1 - 8 * (1 - f) ** 4,
+    "whip": lambda f: 16 * f**5 if f < 0.5 else 1 - 16 * (1 - f) ** 5,
+    "back-out": lambda f: 1 + 2.70158 * (f - 1) ** 3 + 1.70158 * (f - 1) ** 2,
 }
-EASE_STEPS = 8
+_EASE_ALIASES = {"ease-in": "in", "ease-out": "out", "ease-in-out": "in-out"}
+#: 一段缓动烘成多少段直线。曲线越陡,折线越要密。
+EASE_STEPS = 16
 
 
-def _ease_value(name: str, f: float) -> float:
-    if name == "in":
-        return f * f
-    if name == "out":
-        return 1.0 - (1.0 - f) * (1.0 - f)
-    if name == "in-out":
-        return 2.0 * f * f if f < 0.5 else 1.0 - 2.0 * (1.0 - f) * (1.0 - f)
-    if name == "smooth":
-        return f * f * (3.0 - 2.0 * f)
-    return f
+def ease_name(raw: str) -> str | None:
+    """写进来的缓动名 → 表里的名字;linear 和不认得的都是 None(直线)。"""
+    name = raw.strip().lower()
+    name = _EASE_ALIASES.get(name, name)
+    return name if name in EASES else None
 
 
 def _bake_easing(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -491,7 +505,7 @@ def _bake_easing(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
             for step in range(1, EASE_STEPS):
                 f = step / EASE_STEPS
                 at = round(t0 + (t1 - t0) * f, 6)
-                by_time.setdefault(at, {})[prop] = v0 + (v1 - v0) * _ease_value(ease, f)
+                by_time.setdefault(at, {})[prop] = v0 + (v1 - v0) * EASES[ease](f)
     return [{"t": t, **props} for t, props in sorted(by_time.items())]
 
 
@@ -528,9 +542,9 @@ def _clean_keyframes(raw: Any) -> list[dict[str, Any]]:
             continue
         ease = item.get("ease")
         if isinstance(ease, str):
-            normalized = EASE_NAMES.get(ease.strip().lower())
-            if normalized and normalized != "linear":
-                point["ease"] = normalized
+            known = ease_name(ease)
+            if known:
+                point["ease"] = known
         cleaned.append(point)
     cleaned.sort(key=lambda p: p["t"])
     return _bake_easing(cleaned)
@@ -627,11 +641,13 @@ class SetSequenceReframe:
     width: int
     height: int
     fill_mode: str = "cover"
+    #: 画布底色 `#rrggbb`;None = 留着原来的。
+    background: str | None = None
     actor_id: str | None = None
 
 
 def set_sequence_reframe(db: Session, sequence_id: str, op: SetSequenceReframe) -> Sequence:
-    """改画幅(横转竖等):改序列输出宽高 + 填充模式。"""
+    """改画幅(横转竖等):改序列输出宽高 + 填充模式 + 画布底色。"""
     sequence = _require_sequence(db, sequence_id)
     payload = reframe_sequence(sequence, op)
     _record_operation(
@@ -652,5 +668,6 @@ def reframe_sequence(sequence: Sequence, op: SetSequenceReframe) -> dict[str, An
     previous = {"width": sequence.width, "height": sequence.height, "reframe": dict(sequence.reframe or {})}
     sequence.width = int(op.width)
     sequence.height = int(op.height)
-    sequence.reframe = {"fill_mode": fill_mode}
+    background = read_color(op.background or (sequence.reframe or {}).get("background"), DEFAULT_BACKGROUND)
+    sequence.reframe = {"fill_mode": fill_mode, "background": background}
     return {"width": sequence.width, "height": sequence.height, "reframe": sequence.reframe, "previous": previous}

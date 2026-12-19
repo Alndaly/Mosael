@@ -3,7 +3,7 @@ import type { Keyframe, KfProp } from "@/features/editor/keyframes";
 import type { Transform } from "@/features/editor/TransformOverlay";
 
 /**
- * 文字动效(ADR 0117 §2):入场 / 出场 / 循环,以及打字机。目录住在后端(`backend/app/media/catalog/text_animations.json`),
+ * 文字动效(ADR 0117 §2):入场 / 出场 / 循环,以及一个字一个字来的入场。目录住在后端(`backend/app/media/catalog/text_animations.json`),
  * 经 `GET /api/editing/catalog` 下发。
  *
  * 预览和导出都把动效**烘焙**进片段已有的关键帧轨:在动效窗口里按固定步长采样「用户关键帧 ∘ 动效」得到一条新轨,
@@ -12,7 +12,7 @@ import type { Transform } from "@/features/editor/TransformOverlay";
  */
 
 /** 目录里的一条动效(接口原样);关键帧里没写的属性是 null。 */
-export type TextAnimationSpec = Pick<TextAnimation, "id" | "kind" | "duration" | "reveal"> & {
+export type TextAnimationSpec = Pick<TextAnimation, "id" | "kind" | "duration" | "unit" | "unit_duration"> & {
   keys: ReadonlyArray<{ t: number } & Partial<Record<KfProp, number | null>>>;
 };
 
@@ -33,10 +33,12 @@ const WINDOW_STEPS = 12;
 const LOOP_STEPS = 8;
 const MAX_KEYFRAMES = 400;
 const MAX_REVEAL_STEPS = 60;
+/** 字还在动的时候多久换一次姿势(秒);和导出那一张张 PNG 同一个格子。 */
+const GLYPH_TICK = 1 / 30;
 const BOUNDS: Record<KfProp, [number, number]> = {
-  scale: [0.1, 4],
-  x: [-2, 2],
-  y: [-2, 2],
+  scale: [0.01, 4],
+  x: [-10, 10],
+  y: [-10, 10],
   rotation: [-180, 180],
   opacity: [0, 1],
 };
@@ -102,12 +104,16 @@ function offset(spec: TextAnimationSpec, progress: number): Record<KfProp, numbe
   return Object.fromEntries(PROPS.map((prop) => [prop, sample(tr[prop], progress, IDENTITY[prop])])) as Record<KfProp, number>;
 }
 
+/** 整条一起动的那种(一个字一个字来的,关键帧是每个字自己的,不进片段的关键帧轨)。 */
+const movesWholeText = (spec: TextAnimationSpec | null): spec is TextAnimationSpec =>
+  spec !== null && spec.unit === "text" && spec.keys.length > 0;
+
 /** 静态变换 + 用户关键帧 + 动效 → 一条新关键帧轨(t 归一化到片段)。没有变换类动效时原样交回用户关键帧。 */
 export function bakeAnimation(base: TransformBase, keyframes: Keyframe[], plan: AnimationPlan, duration: number): Keyframe[] {
-  const moving = [plan.entry, plan.exit, plan.loop].filter((spec) => spec && spec.keys.length > 0);
+  const moving = [plan.entry, plan.exit, plan.loop].filter(movesWholeText);
   if (moving.length === 0 || duration <= 0) return [...keyframes];
-  const entryD = plan.entry && plan.entry.keys.length ? plan.entryDuration : 0;
-  const exitD = plan.exit && plan.exit.keys.length ? plan.exitDuration : 0;
+  const entryD = movesWholeText(plan.entry) ? plan.entryDuration : 0;
+  const exitD = movesWholeText(plan.exit) ? plan.exitDuration : 0;
   const exitStart = duration - exitD;
 
   const seconds = new Set<number>([0, duration]);
@@ -145,11 +151,6 @@ export function bakeAnimation(base: TransformBase, keyframes: Keyframe[], plan: 
   });
 }
 
-/** 逐词显示:动画 id 以 -word-reveal 结尾(含 word-reveal 本身)。 */
-export function revealUnit(animationId: string): "char" | "word" {
-  return animationId === "word-reveal" || animationId.endsWith("-word-reveal") ? "word" : "char";
-}
-
 const CJK = /[\u3400-\u4dbf\u4e00-\u9fff]/;
 
 function wordPrefixes(text: string): number[] {
@@ -173,49 +174,61 @@ function wordPrefixes(text: string): number[] {
   return out;
 }
 
-/** 逐字 / 逐词显示:`[开始秒, 结束秒, 显示前几个字符]`,最后一步一直到片段结束。超过 60 步时合并。 */
-export function revealSteps(
-  text: string,
-  entryDuration: number,
-  duration: number,
-  unit: "char" | "word" = "char",
-): Array<[number, number, number]> {
-  const chars = [...text].length;
-  if (chars === 0 || duration <= 0) return [];
-  let shownSteps: number[];
+/** 入场是一个字一个字(或一个词一个词)来的 —— 播放时文字层要逐帧重画。 */
+export const animatesByGlyph = (plan: AnimationPlan): boolean => plan.entry !== null && plan.entry.unit !== "text";
+
+/** 还在路上的一个字(或一个词):占几个字符、此刻的姿势。 */
+export type GlyphPose = { chars: number } & Record<KfProp, number>;
+
+/** 逐字入场的某一刻:前 `shown` 个字符已经开始出来(null = 全部),其中**最后**几个还在路上(`settling`,按先后)。 */
+export type GlyphPhase = { shown: number | null; settling: readonly GlyphPose[] };
+
+export const WHOLE_TEXT: GlyphPhase = { shown: null, settling: [] };
+
+/** 一步一步地出现,每一步之后一共有几个字符在场。超过 60 步时合并。 */
+function glyphGroups(text: string, unit: TextAnimationSpec["unit"]): number[] {
   if (unit === "word") {
-    let prefixes = wordPrefixes(text);
-    if (prefixes.length === 0) return [];
-    if (prefixes.length > MAX_REVEAL_STEPS) {
-      const size = Math.ceil(prefixes.length / MAX_REVEAL_STEPS);
-      prefixes = prefixes.filter((_, index) => (index + 1) % size === 0 || index === prefixes.length - 1);
-    }
-    shownSteps = prefixes;
-  } else {
-    const steps = Math.min(chars, MAX_REVEAL_STEPS);
-    shownSteps = Array.from({ length: steps }, (_, index) => Math.round((chars * (index + 1)) / steps));
+    const prefixes = wordPrefixes(text);
+    if (prefixes.length <= MAX_REVEAL_STEPS) return prefixes;
+    const size = Math.ceil(prefixes.length / MAX_REVEAL_STEPS);
+    return prefixes.filter((_, index) => (index + 1) % size === 0 || index === prefixes.length - 1);
   }
-  const steps = shownSteps.length;
-  const window = Math.min(entryDuration, duration);
-  return shownSteps.map((shown, index) => [
-    round6((window * index) / steps),
-    index < steps - 1 ? round6((window * (index + 1)) / steps) : round6(duration),
-    shown,
-  ]);
+  const chars = [...text].length;
+  const steps = Math.min(chars, MAX_REVEAL_STEPS);
+  return Array.from({ length: steps }, (_, index) => Math.round((chars * (index + 1)) / steps));
 }
 
-/** 预览:片段播到第几秒时打字机显示前几个字(没开打字机 = 全部)。 */
-export function revealedCount(text: string, plan: AnimationPlan, elapsed: number, duration: number): number {
-  const total = [...text].length;
-  if (!plan.entry?.reveal) return total;
-  const steps = revealSteps(text, plan.entryDuration, duration, revealUnit(plan.entry.id));
-  const current = steps.find(([start, end]) => elapsed >= start && elapsed < end) ?? steps[steps.length - 1];
-  return elapsed < 0 ? 0 : (current?.[2] ?? total);
+/**
+ * 片段播到第 `elapsed` 秒时,这串字里哪几个在场、各是什么姿势(`text` 是去掉重点标记之后看得见的字)。
+ * 和后端 `text_looks.glyph_phase` 同一套,由 contracts/text-animation-cases.json 钉住。
+ */
+export function glyphPhase(text: string, plan: AnimationPlan, elapsed: number, duration: number): GlyphPhase {
+  const { entry } = plan;
+  if (!entry || !animatesByGlyph(plan) || !text || duration <= 0) return WHOLE_TEXT;
+  const groups = glyphGroups(text, entry.unit);
+  const window = Math.min(plan.entryDuration, duration);
+  if (groups.length === 0 || elapsed >= window - 1e-9) return WHOLE_TEXT;
+  const own = Math.min(entry.unit_duration, window);
+  const at = own > 0 ? Math.floor(elapsed / GLYPH_TICK + 1e-6) * GLYPH_TICK : elapsed;
+  let shown = 0;
+  const settling: GlyphPose[] = [];
+  for (const [index, end] of groups.entries()) {
+    const begin = ((window - own) * index) / groups.length;
+    if (at < begin - 1e-9) break;
+    if (own > 0 && at < begin + own - 1e-9) {
+      const pose = offset(entry, (at - begin) / own);
+      for (const prop of PROPS) pose[prop] = Math.round(pose[prop] * 1e4) / 1e4;
+      settling.push({ chars: end - shown, ...pose });
+    }
+    shown = end;
+  }
+  const whole = shown >= [...text].length;
+  return whole && settling.length === 0 ? WHOLE_TEXT : { shown: whole ? null : shown, settling };
 }
 
 /** 片段的变换 + 动效 → 预览用的变换(关键帧换成烘焙后的那条轨)。没有变换类动效时原样返回。 */
 export function animateTransform(tf: Transform, plan: AnimationPlan, duration: number): Transform {
-  const moving = [plan.entry, plan.exit, plan.loop].some((spec) => spec && spec.keys.length > 0);
+  const moving = [plan.entry, plan.exit, plan.loop].some(movesWholeText);
   if (!moving) return tf;
   const base: TransformBase = { scale: tf.scale, x: tf.x, y: tf.y, rotation: tf.rotation, opacity: tf.opacity };
   return { ...tf, keyframes: bakeAnimation(base, (tf.keyframes ?? []) as Keyframe[], plan, duration) };

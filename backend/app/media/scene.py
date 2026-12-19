@@ -125,7 +125,8 @@ class TextLayers:
 
     #: 没隐藏的字幕轨上的全部片段。
     subtitles: list[dict[str, Any]]
-    #: video 轨上的花字(没有素材、有文字的片段)。**不看静音** —— 静音只管声音。
+    #: video 轨上的花字(没有素材、有文字的片段),**从下到上**(绘制序):时间线上靠上的轨盖在上面,和画面层同一条规则。
+    #: **不看静音** —— 静音只管声音。
     titles: list[dict[str, Any]]
     #: 每条字幕在字幕框里排第几「道」(clip id → 道)。见 subtitle_lanes。
     subtitle_lanes: dict[str, int]
@@ -144,7 +145,7 @@ def text_layers(tracks: list[dict[str, Any]]) -> TextLayers:
     """
     shown = [track for track in tracks if str(track.get("kind")) == "subtitle" and not bool(track.get("hidden"))]
     subtitles = [clip for track in shown for clip in track.get("clips") or []]
-    titles = [clip for track in video_tracks_sorted(tracks) for clip in track.get("clips") or [] if is_text_clip(clip)]
+    titles = [clip for track in reversed(video_tracks_sorted(tracks)) for clip in track.get("clips") or [] if is_text_clip(clip)]
     return TextLayers(subtitles=subtitles, titles=titles, subtitle_lanes=subtitle_lanes(shown))
 
 

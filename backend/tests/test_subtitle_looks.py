@@ -81,9 +81,9 @@ def _plan(style: dict, cues=(("你好世界", 0.0, 3.0),)):
     )
 
 
-def test_typewriter_subtitles_are_static_reveal_steps() -> None:
+def test_typewriter_subtitles_are_adjacent_still_items() -> None:
     items = _plan({"animation": {"in": {"id": "typewriter", "duration": 1.0}}}).subtitles
-    assert [item.shown for item in items] == [1, 2, 3, None]
+    assert [item.glyphs.shown for item in items] == [1, 2, 3, None]
     assert all(item.animation is None for item in items)
     assert round(items[-1].start + items[-1].duration, 6) == 3.0
 

@@ -733,7 +733,7 @@ export const aiStudio = {
   audioFade: "Audio fade",
   reframeTitle: "Aspect",
   reframeFill: "Fill",
-  reframeFillHint: "How the bottom layer fills the frame when its aspect doesn't match: crop the overflow, letterbox, or pad with a blurred copy of itself.",
+  reframeFillHint: "How the bottom layer fills the frame when its aspect doesn't match: crop the overflow, let the canvas background show, or pad with a blurred copy of itself.",
   sequenceSettings: "Sequence settings",
   fillCover: "Crop",
   fillContain: "Letterbox",

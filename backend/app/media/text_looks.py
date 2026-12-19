@@ -8,13 +8,16 @@
 
 动效关键帧的值是**偏移**:scale、opacity 乘到用户那条轨上,x、y、rotation 加上去(x / y 和 transform 同一个半帧单位)。
 
-**打字机**不是变换表达得了的:它按字数切成 N 个时间窗,第 k 个窗口显示前 k 个字、其余的字占着位置但不画
-(`reveal_steps`),已经出来的字不会随着后面的字出现而挪动。
+**逐字 / 逐词的入场**(打字机、逐词显示、盖印……)不是整条的变换表达得了的:字按先后一个一个开始,每个字自己走一遍
+动效的关键帧(`unit_duration` 秒;打字机是 0 —— 到了就在)。任何一刻的样子是一个 `GlyphPhase`:前几个字已经
+出来、其中最后几个还在路上各是什么姿势;没轮到的字占着位置但不画,已经出来的字不会随着后面的字出现而挪动。
+导出把它切成一条条静止的条目(`glyph_phases`),一条一张 PNG。
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
 from functools import cache
@@ -31,10 +34,12 @@ WINDOW_STEPS = 12
 LOOP_STEPS = 8
 #: 一条片段烘焙后最多这么多个关键帧(很长的片段上的循环会降低每周期的采样数)。
 MAX_KEYFRAMES = 400
-#: 打字机最多分这么多步;字更多时几个字一组出现。
+#: 逐字入场最多分这么多步;字更多时几个字一组出现。
 MAX_REVEAL_STEPS = 60
+#: 字还在动的时候多久换一次姿势(秒)。预览也按这个格子取,和成片里的那一张张 PNG 是同一串姿势。
+GLYPH_TICK = 1 / 30
 #: 和 render_plan.TRANSFORM_BOUNDS 同一组范围(在这里重写一份是为了不 import 渲染计划;两份由测试比对)。
-BOUNDS = {"scale": (0.1, 4.0), "x": (-2.0, 2.0), "y": (-2.0, 2.0), "rotation": (-180.0, 180.0), "opacity": (0.0, 1.0)}
+BOUNDS = {"scale": (0.01, 4.0), "x": (-10.0, 10.0), "y": (-10.0, 10.0), "rotation": (-180.0, 180.0), "opacity": (0.0, 1.0)}
 
 
 @dataclass(frozen=True)
@@ -44,11 +49,19 @@ class TextAnimation:
     name: dict[str, str]
     duration: float
     keys: tuple[dict[str, float], ...]
-    reveal: bool = False
+    #: 动的是什么:text 整条一起;char / word 一个字、一个词地来(只有入场有)。后两种的关键帧是**每个字自己的**,
+    #: x / y 以字号为单位(0.5 = 半个字高)。
+    unit: str = "text"
+    #: 每个字自己走完关键帧要几秒;0 = 到了就在(打字机)。
+    unit_duration: float = 0.0
+
+    @property
+    def moves_whole_text(self) -> bool:
+        return self.unit == "text" and bool(self.keys)
 
     def view(self) -> dict[str, Any]:
         return {"id": self.id, "kind": self.kind, "name": dict(self.name), "duration": self.duration,
-                "keys": [dict(key) for key in self.keys], "reveal": self.reveal}
+                "keys": [dict(key) for key in self.keys], "unit": self.unit, "unit_duration": self.unit_duration}
 
 
 #: 花字模板管的那几项「外观」。字体、字号、对齐、斜体是这条字自己的,换模板时留着(前端 applyTextPreset 同义)。
@@ -87,8 +100,11 @@ def animations() -> tuple[TextAnimation, ...]:
         keys = tuple({key: float(value) for key, value in key_frame.items()} for key_frame in one.get("keys", []))
         if any(set(key) - {"t", *PROPS} or not 0 <= key["t"] <= 1 for key in keys):
             raise ValueError(f"animation {one['id']}: bad keys")
+        unit = one.get("unit", "text")
+        if unit not in ("text", "char", "word") or (unit != "text" and one["kind"] != "in"):
+            raise ValueError(f"animation {one['id']}: bad unit")
         found.append(TextAnimation(id=one["id"], kind=one["kind"], name=dict(one["name"]), duration=float(one["duration"]),
-                                   keys=keys, reveal=bool(one.get("reveal", False))))
+                                   keys=keys, unit=unit, unit_duration=float(one.get("unit_duration", 0.0))))
     if len({one.id for one in found}) != len(found):
         raise ValueError("duplicate animation ids")
     return tuple(found)
@@ -123,8 +139,9 @@ class AnimationPlan:
         return self.entry is None and self.exit is None and self.loop is None
 
     @property
-    def reveals(self) -> bool:
-        return self.entry is not None and self.entry.reveal
+    def by_glyph(self) -> bool:
+        """入场是一个字一个字(或一个词一个词)来的。"""
+        return self.entry is not None and self.entry.unit != "text"
 
 
 def read_animation(raw: object, clip_duration: float) -> AnimationPlan:
@@ -190,10 +207,10 @@ def _offset(spec: TextAnimation, progress: float) -> dict[str, float]:
 
 def bake(base: dict[str, float], keyframes: list[dict[str, float]], plan: AnimationPlan, duration: float) -> list[dict[str, float]]:
     """用户的静态变换 + 关键帧 + 动效 → 一条新关键帧轨(t 归一化到片段)。没有变换类动效时原样交回用户关键帧。"""
-    moving = [spec for spec in (plan.entry, plan.exit, plan.loop) if spec is not None and spec.keys]
+    moving = [spec for spec in (plan.entry, plan.exit, plan.loop) if spec is not None and spec.moves_whole_text]
     if not moving or duration <= 0:
         return list(keyframes)
-    entry_d = plan.entry_duration if plan.entry is not None and plan.entry.keys else 0.0
+    entry_d = plan.entry_duration if plan.entry is not None and plan.entry.moves_whole_text else 0.0
     exit_d = plan.exit_duration if plan.exit is not None and plan.exit.keys else 0.0
     exit_start = duration - exit_d
 
@@ -238,11 +255,6 @@ def bake(base: dict[str, float], keyframes: list[dict[str, float]], plan: Animat
 _WORD_TOKEN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]|[^\s\u3400-\u4dbf\u4e00-\u9fff]+|\s+")
 
 
-def reveal_unit(animation_id: str) -> str:
-    """逐词显示:id 以 -word-reveal 结尾(含 word-reveal 本身)。"""
-    return "word" if animation_id == "word-reveal" or animation_id.endswith("-word-reveal") else "char"
-
-
 def _word_prefixes(text: str) -> list[int]:
     """词级显示的字符前缀长度:空白分词;中文按单字;最后一个词包含尾部空白。"""
     out = [match.end() for match in _WORD_TOKEN.finditer(text) if match.group().strip()]
@@ -251,29 +263,92 @@ def _word_prefixes(text: str) -> list[int]:
     return out
 
 
-def reveal_steps(text: str, entry_duration: float, duration: float, unit: str = "char") -> list[tuple[float, float, int]]:
-    """逐字 / 逐词显示:`[(开始秒, 结束秒, 显示前几个字符)]`,最后一步一直到片段结束。超过 MAX_REVEAL_STEPS 时合并。"""
-    chars = len(text)
-    if chars == 0 or duration <= 0:
-        return []
+@dataclass(frozen=True)
+class GlyphPose:
+    """还在路上的一个字(或一个词):占几个字符、此刻的姿势。"""
+
+    chars: int
+    scale: float = 1.0
+    x: float = 0.0
+    y: float = 0.0
+    rotation: float = 0.0
+    opacity: float = 1.0
+
+
+@dataclass(frozen=True)
+class GlyphPhase:
+    """逐字入场的某一刻:前 `shown` 个字符已经开始出来(None = 全部),其中**最后**几个还在路上(`settling`,按先后)。"""
+
+    shown: int | None = None
+    settling: tuple[GlyphPose, ...] = ()
+
+
+WHOLE_TEXT = GlyphPhase()
+
+
+def _glyph_groups(text: str, unit: str) -> list[int]:
+    """一步一步地出现,每一步之后一共有几个字符在场。超过 MAX_REVEAL_STEPS 时合并。"""
     if unit == "word":
         prefixes = _word_prefixes(text)
-        if not prefixes:
-            return []
         if len(prefixes) > MAX_REVEAL_STEPS:
             size = (len(prefixes) + MAX_REVEAL_STEPS - 1) // MAX_REVEAL_STEPS
             prefixes = [value for index, value in enumerate(prefixes) if (index + 1) % size == 0 or index == len(prefixes) - 1]
-        shown_steps = prefixes
+        return prefixes
+    steps = min(len(text), MAX_REVEAL_STEPS)
+    return [int(len(text) * (index + 1) / steps + 0.5) for index in range(steps)]
+
+
+def glyph_phase(text: str, plan: AnimationPlan, at: float, duration: float) -> GlyphPhase:
+    """片段开始 `at` 秒时的样子。`text` 是去掉重点标记之后看得见的字。和前端 textAnimation.glyphPhase 同一套,
+    由 contracts/text-animation-cases.json 钉住。
+
+    第 i 步在 `(窗口 − 每字时长) × i / 步数` 开始,最后一个字正好在窗口里落定。"""
+    if not plan.by_glyph or not text or duration <= 0:
+        return WHOLE_TEXT
+    entry = plan.entry
+    assert entry is not None
+    groups = _glyph_groups(text, entry.unit)
+    window = min(plan.entry_duration, duration)
+    if not groups or at >= window - 1e-9:
+        return WHOLE_TEXT
+    own = min(entry.unit_duration, window)
+    if own > 0:
+        at = math.floor(at / GLYPH_TICK + 1e-6) * GLYPH_TICK
+    shown, settling = 0, []
+    for index, end in enumerate(groups):
+        begin = (window - own) * index / len(groups)
+        if at < begin - 1e-9:
+            break
+        if own > 0 and at < begin + own - 1e-9:
+            pose = _offset(entry, (at - begin) / own)
+            settling.append(GlyphPose(chars=end - shown, **{prop: round(value, 4) for prop, value in pose.items()}))
+        shown = end
+    if shown >= len(text) and not settling:
+        return WHOLE_TEXT
+    return GlyphPhase(shown if shown < len(text) else None, tuple(settling))
+
+
+def glyph_phases(text: str, plan: AnimationPlan, duration: float) -> list[tuple[float, float, GlyphPhase]]:
+    """整条片段切成 `[(开始秒, 结束秒, 那一刻的样子)]`,首尾相接、样子不变的并成一条,最后一条到片段结束。"""
+    entry = plan.entry
+    if entry is None or not plan.by_glyph or not text or duration <= 0:
+        return [(0.0, round(duration, 6), WHOLE_TEXT)]
+    window = min(plan.entry_duration, duration)
+    groups = _glyph_groups(text, entry.unit)
+    if entry.unit_duration > 0:
+        starts = [tick * GLYPH_TICK for tick in range(math.ceil(window / GLYPH_TICK - 1e-6))]
     else:
-        spaces = min(chars, MAX_REVEAL_STEPS)
-        shown_steps = [int(chars * (index + 1) / spaces + 0.5) for index in range(spaces)]
-    steps = len(shown_steps)
-    window = min(entry_duration, duration)
-    out: list[tuple[float, float, int]] = []
-    for index in range(steps):
-        start = round(window * index / steps, 6)
-        end = round(window * (index + 1) / steps, 6) if index < steps - 1 else round(duration, 6)
-        out.append((start, end, shown_steps[index]))
+        starts = [window * index / len(groups) for index in range(len(groups))]
+    out: list[tuple[float, float, GlyphPhase]] = []
+    for begin in [*starts, window]:
+        if begin >= duration - 1e-9 and out:
+            break
+        phase = glyph_phase(text, plan, begin, duration)
+        if out and out[-1][2] == phase:
+            continue
+        if out:
+            out[-1] = (out[-1][0], round(begin, 6), out[-1][2])
+        out.append((round(begin, 6), round(duration, 6), phase))
     return out
 
 

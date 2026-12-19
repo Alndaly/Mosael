@@ -179,7 +179,7 @@ def test_upper_tracks_keep_speed_and_all_visual_effects(monkeypatch):
     assert "saturation=0.000" in graph and "lut3d=" in graph
     assert graph.index("saturation=0.000") < graph.index("brightness=0.300")
     assert "fade=t=out:st=3.0:d=1.0" in graph
-    assert graph.index("fade=t=out:st=3.0:d=1.0") < graph.index("setpts=PTS+2.0/TB")
+    assert graph.index("fade=t=out:st=3.0:d=1.0") < graph.index("setpts=round(PTS+2.0/TB)")
 
 
 def test_subtitle_tail_extends_picture_and_audio():

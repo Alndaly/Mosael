@@ -277,6 +277,7 @@ def build_plan_for_sequence(db: Session, sequence_id: str, export_params: dict |
         height=height,
         fps=fps,
         fill_mode=str((sequence.reframe or {}).get("fill_mode", "cover")),
+        background=str((sequence.reframe or {}).get("background", "")),
         clips=base_clips,
         assets=assets,
         overlay_clips=overlay_clips,

@@ -9,15 +9,17 @@ import catalog from "../../../../backend/app/media/catalog/text_animations.json"
 import type { Keyframe } from "@/features/editor/keyframes";
 import {
   bakeAnimation,
+  glyphPhase,
   readAnimation,
-  revealedCount,
-  revealSteps,
+  type GlyphPhase,
   type TextAnimationSpec,
   type TransformBase,
 } from "@/features/editor/textAnimation";
 
-const animations: TextAnimationSpec[] = (catalog.animations as unknown as Array<Omit<TextAnimationSpec, "reveal"> & { reveal?: boolean }>).map(
-  (one) => ({ ...one, reveal: one.reveal ?? false }),
+type CatalogEntry = Omit<TextAnimationSpec, "unit" | "unit_duration"> & Partial<Pick<TextAnimationSpec, "unit" | "unit_duration">>;
+//: 缺省值和后端 text_looks._load 一致(接口下发时已经补齐)。
+const animations: TextAnimationSpec[] = (catalog.animations as unknown as CatalogEntry[]).map(
+  (one) => ({ ...one, unit: one.unit ?? "text", unit_duration: one.unit_duration ?? 0 }),
 );
 
 describe("动效烘焙", () => {
@@ -34,23 +36,24 @@ describe("动效烘焙", () => {
   }
 });
 
-describe("打字机与逐词显示", () => {
-  for (const testCase of contract.reveal) {
-    it(`${"unit" in testCase ? testCase.unit : "char"}:${[...testCase.text].length} 个字`, () => {
-      const unit = "unit" in testCase && testCase.unit === "word" ? "word" : "char";
-      expect(revealSteps(testCase.text, testCase.entry_duration, testCase.duration, unit)).toEqual(testCase.expect);
+describe("逐字入场", () => {
+  for (const testCase of contract.glyphs) {
+    it(`${testCase.animation.id}:${testCase.text}`, () => {
+      const plan = readAnimation({ in: testCase.animation }, testCase.duration, animations);
+      // 预览逐时刻取:导出切出来的每一段,开头和中间都得是同一个样子
+      // (契约里的时刻只留六位小数,所以从边界里面一点点开始取)。
+      for (const [start, end, expected] of testCase.expect as Array<[number, number, GlyphPhase]>) {
+        for (const at of [start + 1e-5, (start + end) / 2]) {
+          const phase = glyphPhase(testCase.text, plan, at, testCase.duration);
+          expect(phase.shown).toBe(expected.shown);
+          expect(phase.settling).toHaveLength(expected.settling.length);
+          phase.settling.forEach((pose, index) => {
+            for (const [key, value] of Object.entries(expected.settling[index])) {
+              expect(pose[key as keyof typeof pose]).toBeCloseTo(value, 3);
+            }
+          });
+        }
+      }
     });
   }
-
-  it("预览按播到的秒数显示前几个字", () => {
-    const plan = readAnimation({ in: { id: "typewriter" } }, 3, animations);
-    expect(revealedCount("你好世界", plan, 0.1, 3)).toBe(1);
-    expect(revealedCount("你好世界", plan, 0.6, 3)).toBe(3);
-    expect(revealedCount("你好世界", plan, 2.9, 3)).toBe(4);
-    expect(revealedCount("你好世界", readAnimation({ in: { id: "pop" } }, 3, animations), 0, 3)).toBe(4);
-    const words = readAnimation({ in: { id: "word-reveal", duration: 1 } }, 3, animations);
-    expect(revealedCount("Hi 你好", words, 0.2, 3)).toBe(2);
-    expect(revealedCount("Hi 你好", words, 0.5, 3)).toBe(4);
-    expect(revealedCount("Hi 你好", words, 2.9, 3)).toBe(5);
-  });
 });

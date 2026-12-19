@@ -34,7 +34,7 @@ class Transform:
     """A video clip's free-element placement, mirroring the preview compositor's
     ``translate(x·50%, y·50%) scale(s) rotate(r)`` + opacity. The element is the source fitted to the
     frame at its own aspect ratio (cover; contain for a base clip in a contain/blur sequence), or the
-    frame-sized box for a masked / shadowed clip — see render_executor._element_fit.
+    frame-sized box for a rounded / circular / shadow-only clip — see clip_shape.element_size.
     x/y are center offsets in half-frame units (x=1 → center shifted right by half the frame);
     scale multiplies the frame-sized element; rotation is degrees; opacity is 0..1.
 
@@ -72,9 +72,9 @@ class Transform:
 #: 此前有三份互不相同的:写入 scale≤4、这里 scale≤10、关键帧 rotation±3600,而前端一处都不钳。
 TRANSFORM_DEFAULTS: dict[str, float] = {"scale": 1.0, "x": 0.0, "y": 0.0, "rotation": 0.0, "opacity": 1.0}
 TRANSFORM_BOUNDS: dict[str, tuple[float, float]] = {
-    "scale": (0.1, 4.0),
-    "x": (-2.0, 2.0),
-    "y": (-2.0, 2.0),
+    "scale": (0.01, 4.0),
+    "x": (-10.0, 10.0),
+    "y": (-10.0, 10.0),
     "rotation": (-180.0, 180.0),
     "opacity": (0.0, 1.0),
 }
@@ -88,10 +88,38 @@ class MaskSpec:
 
     ``circle`` is a true centred circle (the renderer centre-crops a square first), while
     ``rounded`` keeps the media rectangle and uses ``radius`` as a fraction of its shorter side.
+    ``polygon`` cuts ``points`` out of the picture: corners in the media's own coordinates
+    (0..1 from its top-left), so a crop, a slanted comic panel and any other straight-edged
+    cut-out are the same thing.
     """
 
-    shape: str = "none"  # none | rounded | circle
+    shape: str = "none"  # none | rounded | circle | polygon
     radius: float = 0.0  # 0..0.5, used by rounded
+    points: tuple[tuple[float, float], ...] = ()  # used by polygon
+
+
+#: 多边形蒙版最少 / 最多几个角。
+MASK_POINTS_RANGE = (3, 32)
+
+
+@dataclass(frozen=True)
+class BorderSpec:
+    """A line drawn **inside** the element's edge (whatever its mask). ``width`` is in frame pixels at
+    scale 1 and grows with the clip — it belongs to the picture, unlike the shadow."""
+
+    enabled: bool = False
+    color: str = "#ffffff"
+    width: float = 8.0
+
+
+@dataclass(frozen=True)
+class WipeSpec:
+    """A straight edge sweeping across the element: what it has passed is revealed (``wipe_in``) or gone
+    (``wipe_out``). ``angle`` is the direction of travel in degrees: 0 → rightwards, 90 → downwards; anything
+    in between sweeps with a slanted edge."""
+
+    duration: float
+    angle: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -110,6 +138,7 @@ class ShadowSpec:
 @dataclass(frozen=True)
 class ClipAppearance:
     mask: MaskSpec = MaskSpec()
+    border: BorderSpec = BorderSpec()
     shadow: ShadowSpec = ShadowSpec()
 
 
@@ -135,6 +164,8 @@ class Segment:
     fade_out: float = 0.0
     video_fade_in: float = 0.0
     video_fade_out: float = 0.0
+    wipe_in: WipeSpec | None = None
+    wipe_out: WipeSpec | None = None
     # A video-track clip carries its own audio (like PR/DaVinci) — gain/mute mix it.
     gain: float = 1.0
     muted: bool = False
@@ -166,12 +197,18 @@ VIDEO_CONTAINERS = ("mp4", "mov", "webm")
 AUDIO_CONTAINERS = ("mp3", "wav", "m4a")
 
 
+#: 没设过画布底色时的黑。
+DEFAULT_BACKGROUND = "#000000"
+
+
 @dataclass(frozen=True)
 class OutputSettings:
     width: int
     height: int
     fps: float
-    fill_mode: str = "cover"  # cover 裁剪 / contain 留黑边 / blur 模糊背景
+    fill_mode: str = "cover"  # cover 裁剪 / contain 留边 / blur 模糊背景
+    #: 画布底色(#rrggbb):没有画面的地方、contain 留的边、底轨片段缩小之后露出来的地方。
+    background: str = DEFAULT_BACKGROUND
     # 编码参数(导出对话框可调):CRF 越小画质越高;preset 是 x264 速度档。
     crf: int = 20
     encode_preset: str = "veryfast"
@@ -206,7 +243,8 @@ class OverlayItem:
     lut: str = ""
     video_fade_in: float = 0.0
     video_fade_out: float = 0.0
-
+    wipe_in: WipeSpec | None = None
+    wipe_out: WipeSpec | None = None
 
 
 @dataclass(frozen=True)
@@ -237,13 +275,13 @@ class SubtitleItem:
     """一框字幕,烧进成片:这段时间里各字幕轨上在场的字合成的那一框(见 scene.subtitle_frames)。
     text 里一道一行;框整体按序列字幕样式定位,和一条字幕自己写了几行没有区别。
 
-    `shown`:打字机(ADR 0117 §3)这一步只画前几个字;`animation`:入场 / 出场动效(按这一框的时长收好),
+    `glyphs`:逐字入场(ADR 0117 §3、0128)这一步画哪几个字、各是什么姿势;`animation`:入场 / 出场动效(按这一框的时长收好),
     有它的那一框不能并进静止的字幕轨,导出时单独一路、走元素变换管线。"""
 
     start: float
     duration: float
     text: str
-    shown: int | None = None
+    glyphs: text_looks.GlyphPhase = text_looks.WHOLE_TEXT
     animation: text_looks.AnimationPlan | None = None
 
 
@@ -450,8 +488,8 @@ class TextOverlayItem:
     text: str
     style: TextStyleSpec = DEFAULT_TEXT_STYLE
     transform: Transform = field(default_factory=Transform)
-    #: 打字机(ADR 0117 §2):只画前几个字,其余的字占位不画;None = 全部。一条打字机花字展开成几条相邻的条目。
-    shown: int | None = None
+    #: 逐字入场(ADR 0117 §2、0128)的这一步:画哪几个字、各是什么姿势。一条逐字入场的花字展开成几条相邻的条目。
+    glyphs: text_looks.GlyphPhase = text_looks.WHOLE_TEXT
 
 
 @dataclass(frozen=True)
@@ -556,6 +594,7 @@ def build_render_plan(
     text_overlays: list[dict] | None = None,
     luts: dict[str, str] | None = None,
     fill_mode: str = "cover",
+    background: str = DEFAULT_BACKGROUND,
     solo_active: bool = False,
     mute_base_audio: bool = False,
     duck_base_audio: bool = False,
@@ -573,7 +612,7 @@ def build_render_plan(
     overlay_clips: clips from upper video tracks (may carry effects.pip {x,y,scale}).
     audio_clips: clips from audio tracks ({..., gain, muted}).
     assets: {asset_id: {file_key}}.
-    Overlaps on the base track are rejected; gaps become black/silent segments.
+    Overlaps on the base track are rejected; gaps become silent segments of the canvas background colour.
     ai_label: 显式标识的那几个字(空 = 不加);见 _ai_label_items。metadata: 写进文件的元数据。
     pixel_scale: 输出画幅 ÷ 序列画幅(降分辨率导出时 < 1)。片段里以序列像素记的量 —— 字幕 / 花字的字号、描边、
         阴影,画面元素投影的模糊和偏移 —— 都乘它;位置、缩放这些按画幅比例记的量不用。
@@ -630,7 +669,9 @@ def build_render_plan(
     # 只有声音的时间线因此导不出来 —— 连导出音频都没有路走。真正什么都没有的,在算完时长之后拒绝。
     duration = cursor
     overlays: list[OverlayItem] = []
-    for clip in sorted(overlay_clips or [], key=lambda c: float(c["timeline_start"])):
+    #: 叠放次序就是传进来的次序(scene.overlay_tracks:下面的轨在前)。**不按开始时间重排** —— 那样一段后开始的
+    #: 下层画面会盖住先开始的上层画面,而预览按轨道叠,成片就不是用户看到的那样。
+    for clip in overlay_clips or []:
         source = _require_source(assets, clip)
         speed, clip_duration = _clip_timing(clip)
         overlays.append(
@@ -698,7 +739,8 @@ def build_render_plan(
 
     # 花字:video 轨上无 asset 的文本元素,每条自带样式,用 transform 定位(与画面元素同一套)。
     text_items: list[TextOverlayItem] = []
-    for clip in sorted(text_overlays or [], key=lambda c: float(c["timeline_start"])):
+    #: 次序同上:scene.text_layers 给的就是从下到上。
+    for clip in text_overlays or []:
         text = str(clip.get("text_override") or "").strip()
         if not text:
             continue
@@ -723,6 +765,7 @@ def build_render_plan(
         video_segments=tuple(segments),
         output=OutputSettings(
             width=width, height=height, fps=fps, fill_mode=fill_mode if fill_mode in ("cover", "contain", "blur") else "cover",
+            background=read_color(background, DEFAULT_BACKGROUND),
             crf=max(0, min(51, int(crf))), encode_preset=encode_preset if encode_preset in X264_PRESETS else "veryfast",
             metadata=tuple(metadata),
             loudnorm=loudness_normalize,
@@ -793,6 +836,7 @@ def _visual_effects(clip: dict, duration: float, luts: dict[str, str] | None) ->
     if lut_id and not lut_key:
         raise RenderPlanError(f"Clip {clip['id']} references an unknown LUT {lut_id!r}")
     fade_in, fade_out = _video_fades(clip, duration)
+    wipe_in, wipe_out = clip_wipes(effects, duration)
     look = dict(
         look_grade=tuple(sorted((name, value) for name, value in applied.grade.items())) if applied else (),
         look_curves=_curve_specs({channel: list(points) for channel, points in applied.curves.items()}) if applied else (),
@@ -800,7 +844,7 @@ def _visual_effects(clip: dict, duration: float, luts: dict[str, str] | None) ->
     )
     return dict(**look, grade=tuple((name, _grade_value(grade, name)) for name in GRADE_FIELDS if _grade_value(grade, name)),
                 curves=_curve_specs(grade.get("curves")), lut=lut_key,
-                video_fade_in=fade_in, video_fade_out=fade_out)
+                video_fade_in=fade_in, video_fade_out=fade_out, wipe_in=wipe_in, wipe_out=wipe_out)
 
 
 def _duck_windows(
@@ -831,29 +875,27 @@ def _scale_subtitle_style(style: SubtitleStyleSpec, k: float) -> SubtitleStyleSp
 
 
 def _subtitle_items(frame: Any, style: SubtitleStyleSpec) -> list[SubtitleItem]:
-    """一框字幕 → 渲染条目。每一框都用序列字幕样式里的入场 / 出场(ADR 0117 §3):打字机切成几条相邻的静止条目
+    """一框字幕 → 渲染条目。每一框都用序列字幕样式里的入场 / 出场(ADR 0117 §3):逐字入场切成几条相邻的静止条目
     (照样并进字幕轨);变换类的动效整框带着 `animation`,导出时单独一路走元素变换管线。"""
     duration = round(frame.end - frame.start, 6)
     plan = text_looks.read_animation(style.animation_raw(), duration)
     visible = emphasis_visible_text(frame.text)
-    if plan.reveals:
-        unit = text_looks.reveal_unit(plan.entry.id if plan.entry else "")
-        steps = text_looks.reveal_steps(visible, plan.entry_duration, duration, unit)
+    if plan.by_glyph:
         moving = replace(plan, entry=None, entry_duration=0.0)
         return [
             SubtitleItem(start=round(frame.start + begin, 6), duration=round(end - begin, 6), text=frame.text,
-                         shown=shown if shown < len(visible) else None,
-                         #: 打字机那几条里只有最后一条带着出场(时间窗按它自己的算)
+                         glyphs=phase,
+                         #: 逐字入场切出来的那几条里只有最后一条带着出场(时间窗按它自己的算)
                          animation=_window_plan(moving, duration, begin, end))
-            for begin, end, shown in steps
+            for begin, end, phase in text_looks.glyph_phases(visible, plan, duration)
             if end - begin > GAP_EPSILON
         ]
-    moving = plan if any(spec is not None and spec.keys for spec in (plan.entry, plan.exit)) else None
+    moving = plan if any(spec is not None and spec.moves_whole_text for spec in (plan.entry, plan.exit)) else None
     return [SubtitleItem(start=frame.start, duration=duration, text=frame.text, animation=moving)]
 
 
 def _window_plan(plan: text_looks.AnimationPlan, total: float, begin: float, end: float) -> text_looks.AnimationPlan | None:
-    """打字机切开之后,出场动效只落在最后一段里:那一段够长就照用,否则按它的长度收。"""
+    """逐字入场切开之后,出场动效只落在最后一段里:那一段够长就照用,否则按它的长度收。"""
     if plan.exit is None or not plan.exit.keys or total - end > GAP_EPSILON:
         return None
     span = end - begin
@@ -862,30 +904,29 @@ def _window_plan(plan: text_looks.AnimationPlan, total: float, begin: float, end
 
 def _text_overlay_items(clip: dict, text: str, clip_duration: float, pixel_scale: float) -> list[TextOverlayItem]:
     """一条花字片段 → 渲染条目。文字动效(ADR 0117 §2)在这里烘焙进 transform 的关键帧(和预览 textAnimation 同一套);
-    打字机按字数切成几条相邻的条目,每条只画前几个字,关键帧按各自的时间窗切开。"""
+    逐字入场按先后切成几条相邻的条目,每条画当时在场的那几个字,关键帧按各自的时间窗切开。"""
     effects = clip.get("effects") or {}
     start = float(clip["timeline_start"])
     style = _scale_text_style(_read_text_style(effects.get("text_style")), pixel_scale)
     plan = text_looks.read_animation(effects.get("text_animation"), clip_duration)
     transform = bake_transform(_read_transform(clip), plan, clip_duration)
-    if not plan.reveals:
+    if not plan.by_glyph:
         return [TextOverlayItem(start=start, duration=round(clip_duration, 6), text=text, style=style, transform=transform)]
     visible = emphasis_visible_text(text)
-    unit = text_looks.reveal_unit(plan.entry.id if plan.entry else "")
     return [
         TextOverlayItem(
             start=round(start + begin, 6), duration=round(end - begin, 6), text=text, style=style,
             transform=_slice_transform(transform, begin / clip_duration, end / clip_duration),
-            shown=shown if shown < len(visible) else None,
+            glyphs=phase,
         )
-        for begin, end, shown in text_looks.reveal_steps(visible, plan.entry_duration, clip_duration, unit)
+        for begin, end, phase in text_looks.glyph_phases(visible, plan, clip_duration)
         if end - begin > GAP_EPSILON
     ]
 
 
 def bake_transform(transform: Transform, plan: text_looks.AnimationPlan, duration: float) -> Transform:
     """把动效烘焙进 transform。烘焙后一直不变的属性收回成静态值,只把真在动的留成关键帧(表达式短、ASS 段少)。"""
-    if not any(spec is not None and spec.keys for spec in (plan.entry, plan.exit, plan.loop)):
+    if not any(spec is not None and spec.moves_whole_text for spec in (plan.entry, plan.exit, plan.loop)):
         return transform
     by_time: dict[float, dict[str, float]] = {}
     for t, prop, value in transform.keyframes:
@@ -931,10 +972,10 @@ def _scale_text_style(style: TextStyleSpec, k: float) -> TextStyleSpec:
 
 
 def _scale_appearance(appearance: ClipAppearance, k: float) -> ClipAppearance:
-    if k == 1.0 or not appearance.shadow.enabled:
+    if k == 1.0:
         return appearance
-    shadow = appearance.shadow
-    return replace(appearance, shadow=replace(shadow, blur=round(shadow.blur * k, 3),
+    shadow, border = appearance.shadow, appearance.border
+    return replace(appearance, border=replace(border, width=round(border.width * k, 3)), shadow=replace(shadow, blur=round(shadow.blur * k, 3),
                                               offset_x=round(shadow.offset_x * k, 3), offset_y=round(shadow.offset_y * k, 3)))
 
 
@@ -1073,6 +1114,55 @@ def _read_gain_keyframes(effects: dict) -> tuple[tuple[float, float], ...]:
     return tuple(sorted(pts))
 
 
+#: 颜色只认 `#rrggbb` 这一种写法。
+HEX_COLOR = r"^#[0-9a-fA-F]{6}$"
+
+
+def read_color(value: object, default: str) -> str:
+    """`#rrggbb`(小写);别的一律当没写。"""
+    return value.lower() if isinstance(value, str) and re.match(HEX_COLOR, value) else default
+
+
+def _read_mask_points(raw: object) -> tuple[tuple[float, float], ...]:
+    """多边形蒙版的角,逐个钳到 0..1。凑不成一个形状(少于三个角、读不出数)就当没有。"""
+    if not isinstance(raw, list) or not MASK_POINTS_RANGE[0] <= len(raw) <= MASK_POINTS_RANGE[1]:
+        return ()
+    points: list[tuple[float, float]] = []
+    for one in raw:
+        if not isinstance(one, list) or len(one) != 2:
+            return ()
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in one):
+            return ()
+        points.append((max(0.0, min(1.0, float(one[0]))), max(0.0, min(1.0, float(one[1])))))
+    return tuple(points)
+
+
+#: 擦除入场 / 出场最短、最长几秒。
+WIPE_SECONDS = (0.05, 10.0)
+
+
+def read_wipe(raw: object) -> WipeSpec | None:
+    """`effects.wipe_in` / `wipe_out` = `{duration, angle?}`;时长不是正数就当没有。"""
+    if not isinstance(raw, dict):
+        return None
+    duration, angle = raw.get("duration"), raw.get("angle", 0.0)
+    if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in (duration, angle)):
+        return None
+    if duration <= 0:
+        return None
+    return WipeSpec(duration=max(WIPE_SECONDS[0], min(WIPE_SECONDS[1], float(duration))), angle=max(-180.0, min(180.0, float(angle))))
+
+
+def clip_wipes(effects: dict, duration: float) -> tuple[WipeSpec | None, WipeSpec | None]:
+    """这一段的擦除入场、出场,时长按片段长短收好(两段加起来比片段长就按比例一起缩,和淡变同一条)。"""
+    entrance, exit_ = read_wipe(effects.get("wipe_in")), read_wipe(effects.get("wipe_out"))
+    total = sum(wipe.duration for wipe in (entrance, exit_) if wipe is not None)
+    if total <= duration:
+        return entrance, exit_
+    ratio = duration / total
+    return tuple(wipe and replace(wipe, duration=round(wipe.duration * ratio, 6)) for wipe in (entrance, exit_))  # type: ignore[return-value]
+
+
 def _read_appearance(effects: object) -> ClipAppearance:
     """Read the versioned-in-place ``effects.appearance`` contract defensively.
 
@@ -1084,7 +1174,8 @@ def _read_appearance(effects: object) -> ClipAppearance:
     raw = effects["appearance"]
     raw_mask = raw.get("mask") if isinstance(raw.get("mask"), dict) else {}
     shape = raw_mask.get("shape")
-    if shape not in {"none", "rounded", "circle"}:
+    points = _read_mask_points(raw_mask.get("points"))
+    if shape not in {"none", "rounded", "circle", "polygon"} or (shape == "polygon" and not points):
         shape = "none"
 
     def number(value: object, default: float, lo: float, hi: float) -> float:
@@ -1097,14 +1188,17 @@ def _read_appearance(effects: object) -> ClipAppearance:
 
     radius = number(raw_mask.get("radius"), 0.0, 0.0, 0.5)
     raw_shadow = raw.get("shadow") if isinstance(raw.get("shadow"), dict) else {}
-    color = str(raw_shadow.get("color") or "#000000")
-    if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
-        color = "#000000"
+    raw_border = raw.get("border") if isinstance(raw.get("border"), dict) else {}
     return ClipAppearance(
-        mask=MaskSpec(shape=shape, radius=radius),
+        mask=MaskSpec(shape=shape, radius=radius, points=points if shape == "polygon" else ()),
+        border=BorderSpec(
+            enabled=raw_border.get("enabled") is True,
+            color=read_color(raw_border.get("color"), "#ffffff"),
+            width=number(raw_border.get("width"), 8.0, 0.0, 200.0),
+        ),
         shadow=ShadowSpec(
             enabled=raw_shadow.get("enabled") is True,
-            color=color.lower(),
+            color=read_color(raw_shadow.get("color"), "#000000"),
             opacity=number(raw_shadow.get("opacity"), 0.4, 0.0, 1.0),
             blur=number(raw_shadow.get("blur"), 24.0, 0.0, 200.0),
             offset_x=number(raw_shadow.get("offset_x"), 0.0, -500.0, 500.0),

@@ -22,6 +22,7 @@ from typing import Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.domain.sequences.clip_properties import (
+    EASES,
     ApplyMotionPreset,
     DetachClipAudio,
     PatchClipEffects,
@@ -58,6 +59,7 @@ from app.domain.sequences.text import (
 from app.domain.sequences.tracks import AddTrack, RemoveTrack, SetTrackState
 from app.media import motion_presets, text_looks
 from app.media.looks import catalog
+from app.media.render_plan import HEX_COLOR, TRANSFORM_BOUNDS
 
 
 class _Args(BaseModel):
@@ -255,6 +257,13 @@ class ReplaceClipMediaArgs(OpArgs):
 
 
 class SetClipEffectsArgs(OpArgs):
+    note = (
+        "REPLACES all effects of the clip (start from its current ones). appearance:{mask:{shape:none|rounded|circle|polygon,"
+        "radius:0..0.5,points:[[x,y]…] 3–32 corners in the picture's own 0..1 coordinates — crop, slanted panel},"
+        "border:{enabled,color,width px},shadow:{enabled,color,opacity,blur,offset_x,offset_y}}; "
+        "wipe_in / wipe_out:{duration s, angle deg: 0 → right, 90 → down, 15 = slanted edge}: reveal / hide by a sweeping edge; "
+        "video_fade_in/out, fade_in/out s"
+    )
     clip_id: str
     effects: dict[str, Any]
 
@@ -299,8 +308,8 @@ class ClearLookArgs(OpArgs):
 class SetClipTransformArgs(OpArgs):
     note = (
         "scale/x/y/rotation/opacity; optional keyframes:[{t,scale,x,y,rotation,opacity,ease}] "
-        "t=0..1 linear; ease on a point shapes the segment leaving it: in|out|in-out|smooth "
-        "(linear if omitted), baked as intermediate points; x/y half-frame (-1 left/top, 1 right/bottom); "
+        f"t=0..1 linear; ease on a point shapes the segment leaving it: {'|'.join(EASES)} "
+        "(linear if omitted; whip = camera whip-pan, back-out overshoots), baked as intermediate points; x/y half-frame (-1 left/top, 1 right/bottom); "
         "zoom to point (px,py): x≈-px*(scale-1), y≈-py*(scale-1)"
     )
     clip_id: str
@@ -377,9 +386,11 @@ class SetClipGainArgs(OpArgs):
 
 
 class SetSequenceReframeArgs(OpArgs):
+    note = "canvas size, how the base track fills it, background colour behind everything (omitted = unchanged)"
     width: int = Field(ge=16, le=8192)
     height: int = Field(ge=16, le=8192)
     fill_mode: Literal["cover", "contain", "blur"] = "cover"
+    background: str | None = Field(default=None, pattern=HEX_COLOR)
 
     def to_request(self, actor_id: str | None) -> SetSequenceReframe:
         return SetSequenceReframe(actor_id=actor_id, **self.model_dump())
@@ -440,9 +451,9 @@ class InsertTitleArgs(_TextAnimationFields, OpArgs):
     #: text_style 的单项(font_size、color、stroke_width、gradient {from,to,angle}、box {color,opacity,radius,padding}…)
     style: dict[str, Any] | None = None
     #: 中心位置,半帧单位:x=-1 左边缘、1 右边缘;y=-1 顶、1 底;0 居中
-    x: float = Field(default=0.0, ge=-2, le=2)
-    y: float = Field(default=0.0, ge=-2, le=2)
-    scale: float = Field(default=1.0, ge=0.1, le=4)
+    x: float = Field(default=0.0, ge=TRANSFORM_BOUNDS["x"][0], le=TRANSFORM_BOUNDS["x"][1])
+    y: float = Field(default=0.0, ge=TRANSFORM_BOUNDS["y"][0], le=TRANSFORM_BOUNDS["y"][1])
+    scale: float = Field(default=1.0, ge=TRANSFORM_BOUNDS["scale"][0], le=TRANSFORM_BOUNDS["scale"][1])
     rotation: float = Field(default=0.0, ge=-180, le=180)
 
     @classmethod

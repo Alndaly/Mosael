@@ -59,8 +59,10 @@ class TextAnimationOut(ApiModel):
     #: 默认时长(秒);循环是一个周期
     duration: float
     keys: list[TextAnimationKeyOut]
-    #: 打字机:逐字出现,不靠关键帧
-    reveal: bool
+    #: 动的是什么:text 整条一起;char / word 一个字、一个词地来(关键帧是每个字自己的,x / y 以字号为单位)
+    unit: Literal["text", "char", "word"]
+    #: 每个字自己走完关键帧要几秒;0 = 到了就在(打字机)
+    unit_duration: float
 
 
 class TextCatalogOut(ApiModel):

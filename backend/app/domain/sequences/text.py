@@ -24,6 +24,7 @@ from app.domain.sequences.clip_properties import clean_effects, clean_text_anima
 from app.domain.sequences.coverage import TrackCover, clear_range, clip_end, clips_on_track
 from app.domain.sequences.errors import SequenceDomainError
 from app.domain.sequences.journal import Journal
+from app.domain.sequences.text_fonts import effects_with_font_family, with_font_family
 from app.media import text_looks
 from app.media.render_plan import (
     SUBTITLE_LINE_HEIGHT,
@@ -185,7 +186,7 @@ def insert_text_clip(db: Session, sequence_id: str, op: InsertTextClip) -> Seque
             src_in=0,
             src_out=op.duration,
             text_override=op.text,
-            **({"effects": clean_effects(op.effects)} if op.effects else {}),
+            **({"effects": effects_with_font_family(db, sequence.workspace_id, clean_effects(op.effects))} if op.effects else {}),
             **({"transform": clean_transform(op.transform)} if op.transform else {}),
         )
     )
@@ -482,7 +483,8 @@ def set_subtitle_style(db: Session, sequence_id: str, op: SetSubtitleStyle) -> S
     """字幕全局样式(外观、位置、动效),存在序列上。"""
     sequence = _require_sequence(db, sequence_id)
     previous = dict(sequence.subtitle_style or {})
-    sequence.subtitle_style = clean_subtitle_style(merge_subtitle_style(previous, op.style))
+    sequence.subtitle_style = with_font_family(
+        db, sequence.workspace_id, clean_subtitle_style(merge_subtitle_style(previous, op.style)))
     _record_operation(
         db,
         sequence,

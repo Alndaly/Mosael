@@ -1,7 +1,7 @@
 import React from "react";
 import { AlignCenter, AlignLeft, AlignRight, Bold, Diamond, Italic, RotateCcw, Tag, Trash2, Type, Upload, X } from "lucide-react";
 
-import type { Asset, Clip, Font } from "@/api/client";
+import { assetThumbnailUrl, type Asset, type Clip, type Font } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +25,7 @@ import { CurveEditor } from "@/features/editor/CurveEditor";
 import type { ColorCurves } from "@/features/editor/colorCurves";
 import { LookLibrary } from "@/features/editor/LookLibrary";
 import { ClipAppearancePanel } from "@/features/editor/ClipAppearancePanel";
+import { ClipWipeSection } from "@/features/editor/ClipWipeSection";
 import { InspectorSection } from "@/features/editor/InspectorSection";
 import { LutPicker } from "@/features/editor/LutPicker";
 import { kindHasSound, kindIsVisual } from "@/lib/assetKinds";
@@ -430,7 +431,10 @@ export function Inspector({
               ))}
             </InspectorSection>
           )}
-          {isVisualClip && <ClipAppearancePanel clip={selectedClip} onSetEffects={onSetEffects} />}
+          {isVisualClip && <ClipWipeSection clip={selectedClip} onSetEffects={onSetEffects} />}
+          {isVisualClip && (
+            <ClipAppearancePanel clip={selectedClip} thumbnailUrl={asset ? assetThumbnailUrl(asset.id) : null} onSetEffects={onSetEffects} />
+          )}
           {(isVisualClip || isTitleText) && onSetTransform && (
             <InspectorSection
               className="gap-1.5"

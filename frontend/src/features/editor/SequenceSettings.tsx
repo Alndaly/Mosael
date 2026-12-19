@@ -6,7 +6,8 @@ import type { MessageKey } from "@/app/messages";
 import { useI18n } from "@/app/preferences";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { FILL_MODES, type FillMode } from "@/features/editor/sequenceEditTypes";
+import { ColorSwatchInput } from "@/features/editor/ColorSwatchInput";
+import { canvasOf, FILL_MODES, type FillMode, type SequenceCanvas } from "@/features/editor/sequenceCanvas";
 import { cn } from "@/lib/utils";
 
 /** 常用画幅。别的尺寸(比如从素材建出来的序列)照样显示,只是没有哪一档亮着。 */
@@ -30,13 +31,8 @@ const OPTIONS = "grid auto-cols-fr grid-flow-col gap-1";
 const option = (active: boolean) =>
   cn("editor-mode-tab gap-1 px-1 disabled:cursor-default disabled:opacity-50", active && "is-active");
 
-export function fillModeOf(sequence: Sequence): FillMode {
-  const raw = (sequence.reframe as { fill_mode?: unknown } | null)?.fill_mode;
-  return FILL_MODES.find((mode) => mode === raw) ?? "cover";
-}
-
 /**
- * 时间线工具栏上的「序列设置」:画幅和填充方式。它们属于整条序列,不属于哪个片段,所以不在
+ * 时间线工具栏上的「序列设置」:画幅、填充方式和画布底色。它们属于整条序列,不属于哪个片段,所以不在
  * 右栏检查器里(检查器只在选中片段时出现)。改一下就提交一次,和轨道头上的开关一样。
  */
 export function SequenceSettings({
@@ -45,14 +41,14 @@ export function SequenceSettings({
   pending = false,
 }: {
   sequence: Sequence;
-  onReframe: (width: number, height: number, fillMode: FillMode) => void;
+  onReframe: (canvas: SequenceCanvas) => void;
   pending?: boolean;
 }) {
   const t = useI18n();
   //: 改的请求在路上时,点的那一档转圈(别的几档点不了):不然一排选项只是一起变灰,看不出点没点上
   const [picked, setPicked] = React.useState("");
   const busy = (key: string) => pending && picked === key;
-  const fill = fillModeOf(sequence);
+  const canvas = canvasOf(sequence);
   const preset = ASPECT_PRESETS.find((one) => one.width === sequence.width && one.height === sequence.height);
   const size = `${sequence.width}×${sequence.height}`;
   return (
@@ -88,7 +84,7 @@ export function SequenceSettings({
                 onClick={() => {
                   if (one === preset) return;
                   setPicked(one.label);
-                  onReframe(one.width, one.height, fill);
+                  onReframe({ ...canvas, width: one.width, height: one.height });
                 }}
               >
                 {busy(one.label) && <Loader2 size={12} className="animate-mosael-spin" />}
@@ -105,14 +101,14 @@ export function SequenceSettings({
                 key={mode}
                 type="button"
                 role="radio"
-                aria-checked={mode === fill}
+                aria-checked={mode === canvas.fillMode}
                 aria-busy={busy(mode) || undefined}
                 disabled={pending}
-                className={option(mode === fill)}
+                className={option(mode === canvas.fillMode)}
                 onClick={() => {
-                  if (mode === fill) return;
+                  if (mode === canvas.fillMode) return;
                   setPicked(mode);
-                  onReframe(sequence.width, sequence.height, mode);
+                  onReframe({ ...canvas, fillMode: mode });
                 }}
               >
                 {busy(mode) && <Loader2 size={12} className="animate-mosael-spin" />}
@@ -122,6 +118,15 @@ export function SequenceSettings({
           </div>
           <p className="m-0 text-ui-xs leading-[1.5] text-muted-foreground">{t("reframeFillHint")}</p>
         </div>
+        <label className="flex items-center justify-between gap-2">
+          <span className={SECTION_LABEL}>{t("canvasBackground")}</span>
+          <ColorSwatchInput
+            className="h-6 w-16 cursor-pointer rounded-md border border-field-border bg-transparent p-0.5 [&::-webkit-color-swatch]:rounded [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
+            value={canvas.background}
+            aria-label={t("canvasBackground")}
+            onCommit={(background) => onReframe({ ...canvas, background })}
+          />
+        </label>
       </PopoverContent>
     </Popover>
   );

@@ -302,6 +302,27 @@ def probe_has_audio_many(paths: "Iterable[Path]") -> dict[Path, bool]:
         return dict(zip(unique, pool.map(probe_has_audio, unique)))
 
 
+def displayed_size(path: Path) -> tuple[int, int]:
+    """画面**看上去**多大(像素):手机竖拍的视频存的是横的画面加一个旋转标记,ffmpeg 解码时会转过来。"""
+    proc = run_logged(
+        [settings.ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+         "stream=width,height:stream_side_data=rotation", "-of", "json", str(path)],
+        check=True, capture_output=True, text=True, timeout=20, what="画面尺寸探测", level=logging.DEBUG)
+    stream = json.loads(proc.stdout)["streams"][0]
+    turned = any(round(float(data.get("rotation") or 0)) % 180 for data in stream.get("side_data_list") or [])
+    width, height = int(stream["width"]), int(stream["height"])
+    return (height, width) if turned else (width, height)
+
+
+def displayed_size_many(paths: "Iterable[Path]") -> dict[Path, tuple[int, int]]:
+    """几份素材一起探;同一份只探一次(理由同 probe_has_audio_many)。"""
+    unique = list(dict.fromkeys(paths))
+    if not unique:
+        return {}
+    with ThreadPoolExecutor(max_workers=min(_MAX_PARALLEL_PROBES, len(unique))) as pool:
+        return dict(zip(unique, pool.map(displayed_size, unique)))
+
+
 def _parse_rate(value: str | None) -> float | None:
     if not value or value == "0/0":
         return None

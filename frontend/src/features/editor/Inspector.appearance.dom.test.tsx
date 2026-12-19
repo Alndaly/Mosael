@@ -32,15 +32,15 @@ describe("Inspector clip appearance", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "maskShapeCircle" }));
+    await user.click(screen.getByRole("radio", { name: "maskShapeCircle" }));
     expect(onSetEffects).toHaveBeenLastCalledWith("clip-1", expect.objectContaining({
-      appearance: expect.objectContaining({ mask: { shape: "circle", radius: 0 } }),
+      appearance: expect.objectContaining({ mask: { shape: "circle", radius: 0, points: [] } }),
     }));
 
     await user.click(screen.getByRole("button", { name: "clipShadowEnable" }));
     expect(onSetEffects).toHaveBeenLastCalledWith("clip-1", expect.objectContaining({
       appearance: expect.objectContaining({
-        mask: { shape: "circle", radius: 0 },
+        mask: { shape: "circle", radius: 0, points: [] },
         shadow: expect.objectContaining({ enabled: true }),
       }),
     }));

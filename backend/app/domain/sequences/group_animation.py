@@ -86,6 +86,26 @@ def _combine(clip_tf: dict[str, Any], group_tf: dict[str, Any], pivot: tuple[flo
     }
 
 
+#: 合出来的点里,去掉之后直线仍然落在原曲线上(误差不超过这么多)的就不留。半帧单位 0.0005 ≈ 1080p 上半个像素。
+_THIN_TOLERANCE = 5e-4
+
+
+def _thin(samples: list[tuple[float, dict[str, float]]]) -> list[tuple[float, dict[str, float]]]:
+    """去掉多余的点(Ramer–Douglas–Peucker,各属性一起看):镜头停着不动的几秒、匀速的一段,两个端点就够了。"""
+    if len(samples) <= 2:
+        return samples
+    (t0, first), (t1, last) = samples[0], samples[-1]
+    worst, at = 0.0, 0
+    for index, (t, point) in enumerate(samples[1:-1], start=1):
+        f = (t - t0) / (t1 - t0) if t1 - t0 > 1e-9 else 0.0
+        off = max(abs(point[prop] - (first[prop] + (last[prop] - first[prop]) * f)) for prop in _PROPS)
+        if off > worst:
+            worst, at = off, index
+    if worst <= _THIN_TOLERANCE:
+        return [samples[0], samples[-1]]
+    return [*_thin(samples[:at + 1])[:-1], *_thin(samples[at:])]
+
+
 def _combined_transform(clip_tf: dict[str, Any], group_tf: dict[str, Any], pivot: tuple[float, float],
                         offset: float, duration: float, span: float) -> dict[str, Any]:
     own_keys = [float(key["t"]) for key in clip_tf.get("keyframes") or []
@@ -111,6 +131,7 @@ def _combined_transform(clip_tf: dict[str, Any], group_tf: dict[str, Any], pivot
     for progress in dense:
         group_progress = max(0.0, min(1.0, (offset + progress * duration) / span))
         samples.append((progress, _combine(clip_tf, group_tf, pivot, progress, group_progress)))
+    samples = _thin(samples)
     statics = {prop: round(samples[0][1][prop], 6) for prop in _PROPS}
     moving = {
         prop for prop in _PROPS

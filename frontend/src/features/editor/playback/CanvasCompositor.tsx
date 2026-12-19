@@ -3,6 +3,7 @@ import React from "react";
 import { assetFileUrl, assetPreviewUrl, assetProxyUrl, type Asset, type Clip } from "@/api/client";
 import { CURVES_FILTER_ID } from "@/features/editor/colorCurves";
 import { readClipAppearance } from "@/features/editor/clipAppearance";
+import { readClipWipes } from "@/features/editor/clipWipe";
 import { computeFilters, type ClipEffects } from "@/features/editor/monitorFilters";
 import { useLookCatalog } from "@/features/editor/looks";
 import type { ProxyVideoSource } from "@/features/editor/playback/ProxyVideoSource";
@@ -40,6 +41,7 @@ export function CanvasCompositor({
   width,
   height,
   fillMode = "cover",
+  background = "#000000",
   className,
   style,
   onSourceFailed,
@@ -53,6 +55,8 @@ export function CanvasCompositor({
   height: number;
   /** Base-layer fit, matching the sequence reframe (overlay layers always cover). */
   fillMode?: "cover" | "contain" | "blur";
+  /** 画布底色(#rrggbb),整条序列一个。 */
+  background?: string;
   className?: string;
   style?: React.CSSProperties;
   /** A proxy that cannot be decoded here. The caller should drop back to element playback —
@@ -86,9 +90,11 @@ export function CanvasCompositor({
   prewarmRef.current = prewarmLayers;
   const fillModeRef = React.useRef(fillMode);
   fillModeRef.current = fillMode;
+  const backgroundRef = React.useRef(background);
+  backgroundRef.current = background;
   React.useEffect(() => {
     dirtyRef.current = true;
-  }, [width, height, fillMode]);
+  }, [width, height, fillMode, background]);
 
   React.useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -309,6 +315,7 @@ export function CanvasCompositor({
         const media = resolved[i];
         if (!media) continue;
         const layer = currentLayers[i];
+        const duration = (layer.clip.src_out - layer.clip.src_in) / (layer.clip.speed || 1);
         // 关键帧:按播放头在片段内的进度插值,画布合成才随预览动起来(拖拽手柄时 override 优先)。
         const tf = layer.transformOverride ?? sampleTransform(readTransform(layer.clip.transform), clipProgress(layer.clip, playhead));
         paintLayers.push({
@@ -319,9 +326,10 @@ export function CanvasCompositor({
           filter: filtersRef.current[i]?.filter || "",
           isBase: layer.isBase,
           appearance: readClipAppearance(layer.clip.effects),
+          wipe: { wipes: readClipWipes(layer.clip.effects, duration), elapsed: playhead - layer.clip.timeline_start, duration },
         });
       }
-      paintScene(ctx, paintLayers, { width, height, fillMode: fillModeRef.current });
+      paintScene(ctx, paintLayers, { width, height, fillMode: fillModeRef.current, background: backgroundRef.current });
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);

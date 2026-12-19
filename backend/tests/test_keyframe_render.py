@@ -17,9 +17,8 @@ class TestKfExpr:
 
     def test_two_points_are_piecewise_linear_with_end_hold(self) -> None:
         expr = _kf_expr(((0.0, -1.0), (1.0, 1.0)), "(t)/4")
-        # before first → first value; the interpolated segment; the progress term appears
-        assert "if(lt(((t)/4),0.000000),-1.00000," in expr
-        assert "(t)/4" in expr and "clip(" in expr
+        # 一段直线,两头由 clip 停住:片段外面保持首 / 末值
+        assert expr == "(-1.00000+(2.00000)*(clip(((t)/4)-0.000000,0,1.000000))/1.000000)"
 
     def test_empty_is_zero(self) -> None:
         assert _kf_expr((), "(t)/4") == "0"
@@ -27,12 +26,11 @@ class TestKfExpr:
 
 class TestReadKeyframes:
     def test_flattens_clamps_and_sorts(self) -> None:
-        raw = [{"t": 1.0, "x": 9.0}, {"t": 0.0, "x": -9.0, "opacity": 2.0}]
+        raw = [{"t": 1.0, "x": 99.0}, {"t": 0.0, "x": -99.0, "opacity": 2.0}]
         kfs = _read_keyframes(raw)
         # 钳制范围是 TRANSFORM_BOUNDS(全项目唯一一份,由 contracts/transform-cases.json 钉住):
-        # x ±2、opacity ≤1。此前这里写的是 ±4 —— 那是导出侧自己那份更宽的表,而写入路径钳的是
-        # ±2,于是这条测试一直在给一个从来没生效过的范围背书。
-        assert kfs == ((0.0, "opacity", 1.0), (0.0, "x", -2.0), (1.0, "x", 2.0))
+        # x ±10、opacity ≤1。
+        assert kfs == ((0.0, "opacity", 1.0), (0.0, "x", -10.0), (1.0, "x", 10.0))
 
     def test_transform_keyed_pulls_one_track(self) -> None:
         tf = Transform(keyframes=((0.0, "x", -1.0), (1.0, "x", 1.0), (0.5, "opacity", 0.3)))
@@ -41,7 +39,7 @@ class TestReadKeyframes:
         assert tf.animates is True  # x has two points that differ
 
 
-def _graph(clips=None, overlay_clips=None, tmp="/nonexistent") -> str:
+def _graph(clips=None, overlay_clips=None, tmp: str | Path = "/nonexistent") -> str:
     plan = build_render_plan(
         sequence_id="s", revision=1, width=320, height=180, fps=30,
         clips=clips or [{"id": "c1", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 4}],
@@ -57,7 +55,7 @@ def test_position_keyframes_compile_to_an_overlay_expression() -> None:
         "id": "c1", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 4,
         "transform": {"keyframes": [{"t": 0, "x": -1}, {"t": 1, "x": 1}]},
     }])
-    assert "overlay=x='(0.5+(if(lt(" in graph  # expression, not a fixed integer
+    assert "overlay=x='(0.5+((-1.00000+" in graph  # expression, not a fixed integer
     assert "(t)/4" in graph  # normalized progress over the 4s clip
 
 
@@ -108,17 +106,17 @@ def test_static_transform_still_uses_fixed_integer_position() -> None:
     assert "if(lt(" not in graph  # nothing animates
 
 
-def test_circle_mask_centre_crops_and_writes_an_alpha_plane() -> None:
+def test_circle_mask_centre_crops_and_multiplies_a_drawn_mask(tmp_path: Path) -> None:
     graph = _graph(overlay_clips=[{
         "id": "c2", "asset_id": "b", "timeline_start": 0, "src_in": 0, "src_out": 4,
         "effects": {"appearance": {"mask": {"shape": "circle"}}},
-    }])
+    }], tmp=tmp_path)
     assert "crop=180:180" in graph
-    assert "pow(X-W/2,2)+pow(Y-H/2,2)" in graph
-    assert "alpha(X,Y)" in graph
+    # 蒙版是一张画好的图,乘到元素自己的透明度上 —— 不再逐像素求值。
+    assert "shapes/mask-" in graph and "blend=all_mode=multiply" in graph and "geq" not in graph
 
 
-def test_shadow_is_built_from_the_placed_element_and_composited_behind_it() -> None:
+def test_shadow_is_built_from_the_placed_element_and_composited_behind_it(tmp_path: Path) -> None:
     """投影从**摆好位置之后**的元素取(按画面像素,契约 clip-shadow-cases.json):蒙版先上、元素再变换,
     然后整块的 alpha 上色、模糊(σ = blur / 2)、平移,垫在元素底下。真渲的对账见 test_clip_shadow_parity。"""
     graph = _graph(overlay_clips=[{
@@ -128,19 +126,19 @@ def test_shadow_is_built_from_the_placed_element_and_composited_behind_it() -> N
             "shadow": {"enabled": True, "color": "#123456", "opacity": 0.6, "blur": 20,
                        "offset_x": 5, "offset_y": 7},
         }},
-    }])
-    assert "[oa0mask]" in graph
+    }], tmp=tmp_path)
+    assert "[oa0m0mask]" in graph
     assert "lutrgb=r=18:g=52:b=86:a='val*0.6000'" in graph
     assert "gblur=sigma=10.0000:steps=4:planes=8" in graph
     assert "[os0sh][os0fg]overlay=0:0" in graph
 
 
-def test_base_clip_appearance_uses_the_same_compositing_pipeline() -> None:
+def test_base_clip_appearance_uses_the_same_compositing_pipeline(tmp_path: Path) -> None:
     graph = _graph(clips=[{
         "id": "c1", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 4,
         "effects": {"appearance": {"mask": {"shape": "circle"}}},
-    }])
-    assert "[ba0mask]scale=w='iw*1.00000':h='ih*1.00000'[bt0s]" in graph
+    }], tmp=tmp_path)
+    assert "[ba0m0]scale=w='iw*1.00000':h='ih*1.00000'[bt0s]" in graph
     assert "[bg0][bt0s]overlay=" in graph
 
 

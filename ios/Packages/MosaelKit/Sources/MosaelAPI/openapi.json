@@ -50428,6 +50428,11 @@
             "pattern": "^(cover|contain|blur)$",
             "title": "Fill Mode",
             "default": "cover"
+          },
+          "background": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Background"
           }
         },
         "type": "object",
@@ -51506,9 +51511,18 @@
             "type": "array",
             "title": "Keys"
           },
-          "reveal": {
-            "type": "boolean",
-            "title": "Reveal"
+          "unit": {
+            "type": "string",
+            "enum": [
+              "text",
+              "char",
+              "word"
+            ],
+            "title": "Unit"
+          },
+          "unit_duration": {
+            "type": "number",
+            "title": "Unit Duration"
           }
         },
         "type": "object",
@@ -51518,7 +51532,8 @@
           "name",
           "duration",
           "keys",
-          "reveal"
+          "unit",
+          "unit_duration"
         ],
         "title": "TextAnimationOut"
       },

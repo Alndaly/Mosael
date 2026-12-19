@@ -1,5 +1,6 @@
 import type { Transform } from "@/features/editor/TransformOverlay";
-import type { ClipAppearance, MaskShape } from "@/features/editor/clipAppearance";
+import { fillsFrame, isFreeElement, type ClipAppearance } from "@/features/editor/clipAppearance";
+import { activeWipes, clipToHalfPlane, type ClipWipes, type HalfPlane } from "@/features/editor/clipWipe";
 import { fillFit } from "@/features/editor/playback/fillFit";
 
 /**
@@ -11,7 +12,7 @@ import { fillFit } from "@/features/editor/playback/fillFit";
  * (`render_plan.py` + `render_executor.py`) and never comes through here — see
  * docs/adr/0004-preview-export-parity-by-contract.md for why the two renderers stay separate.
  * The geometry below therefore has a counterpart in the ffmpeg overlay expressions
- * (`_element_fit` + `_element_transform`): fit the media to the frame at its own aspect ratio (cover;
+ * (`clip_shape.fit_filter` + `_element_transform`): fit the media to the frame at its own aspect ratio (cover;
  * an unstyled base follows the fill mode even when transformed) → scale → rotate → opacity → translate
  * by (x·50%, y·50%). Keep the two in step; what MUST agree literally (which layers are visible, their
  * z-order, which one is the base) is pinned by contracts/scene-cases.json.
@@ -32,27 +33,80 @@ export interface ScenePaintLayer {
       Carried explicitly, NOT inferred from array position, so a base whose media hasn't resolved
       (dropped from the list) never lets an overlay inherit base framing. */
   isBase: boolean;
-  /** Geometry and drop shadow, resolved from clip.effects.appearance. */
+  /** Mask, border and drop shadow, resolved from clip.effects.appearance. */
   appearance: ClipAppearance;
+  /** 擦除入场 / 出场,和此刻片段走到第几秒。 */
+  wipe?: { wipes: ClipWipes; elapsed: number; duration: number };
 }
 
 export interface ScenePaintOptions {
   width: number;
   height: number;
   fillMode: "cover" | "contain" | "blur";
+  /** 画布底色(#rrggbb):没有画面的地方、contain 留的边、底图缩小之后露出来的地方。 */
+  background: string;
 }
 
 type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-function maskPath(ctx: Ctx2D, shape: MaskShape, x: number, y: number, width: number, height: number, radius: number): void {
+type Box = { x: number; y: number; width: number; height: number };
+type Point = [number, number];
+
+/** 元素的外形(蒙版那一圈,没有蒙版就是整个矩形)。 */
+function silhouettePath(ctx: Ctx2D, mask: ClipAppearance["mask"], box: Box): void {
   ctx.beginPath();
-  if (shape === "circle") {
-    ctx.arc(0, 0, width / 2, 0, Math.PI * 2);
-  } else if (shape === "rounded") {
-    ctx.roundRect(x, y, width, height, Math.min(width, height) * radius);
+  if (mask.shape === "circle") {
+    ctx.arc(box.x + box.width / 2, box.y + box.height / 2, box.width / 2, 0, Math.PI * 2);
+  } else if (mask.shape === "rounded") {
+    ctx.roundRect(box.x, box.y, box.width, box.height, Math.min(box.width, box.height) * mask.radius);
+  } else if (mask.shape === "polygon") {
+    tracePoints(ctx, mask.points.map(([x, y]): Point => [box.x + x * box.width, box.y + y * box.height]));
   } else {
-    ctx.rect(x, y, width, height);
+    ctx.rect(box.x, box.y, box.width, box.height);
   }
+}
+
+function tracePoints(ctx: Ctx2D, points: Point[]): void {
+  points.forEach(([x, y], index) => (index === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+  if (points.length > 0) ctx.closePath();
+}
+
+/** 看得见的形状的角(左上角为原点):多边形是它自己的角,别的按整个元素的矩形算。后端 clip_shape.visible_corners 同义。 */
+export function visibleCorners(mask: ClipAppearance["mask"], size: { width: number; height: number }): Point[] {
+  const points: Point[] = mask.shape === "polygon" ? mask.points : [[0, 0], [1, 0], [1, 1], [0, 1]];
+  return points.map(([x, y]): Point => [x * size.width, y * size.height]);
+}
+
+/** 同一圈外形写成一串角(弧线切成小段),左上角为原点 —— 擦除到一半时拿它和半平面求交,给投影当剪影。 */
+function silhouettePoints(mask: ClipAppearance["mask"], box: Box): Point[] {
+  const { width, height } = box;
+  const radius = mask.shape === "circle" ? width / 2 : mask.shape === "rounded" ? Math.min(width, height) * mask.radius : 0;
+  if (radius <= 0) return visibleCorners(mask, box);
+  const centers: Point[] = [[radius, radius], [width - radius, radius], [width - radius, height - radius], [radius, height - radius]];
+  return centers.flatMap(([cx, cy], corner) =>
+    Array.from({ length: ARC_STEPS + 1 }, (_, step): Point => {
+      const angle = Math.PI + (corner + step / ARC_STEPS) * (Math.PI / 2);
+      return [cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius];
+    }),
+  );
+}
+
+/** 四分之一圈切成多少段。 */
+const ARC_STEPS = 24;
+
+/** 半平面写成一块够大的四边形(盖得住整个元素)。 */
+function halfPlanePath(ctx: Ctx2D, plane: HalfPlane, box: Box): void {
+  const { cos, sin, threshold } = plane;
+  const reach = box.width + box.height + Math.abs(threshold);
+  const away = plane.keep === "below" ? -reach : reach;
+  const foot: Point = [box.x + cos * threshold, box.y + sin * threshold];
+  ctx.beginPath();
+  tracePoints(ctx, [
+    [foot[0] - sin * reach, foot[1] + cos * reach],
+    [foot[0] + sin * reach, foot[1] - cos * reach],
+    [foot[0] + sin * reach + cos * away, foot[1] - cos * reach + sin * away],
+    [foot[0] - sin * reach + cos * away, foot[1] + cos * reach + sin * away],
+  ]);
 }
 
 function shadowColor(color: string, opacity: number): string {
@@ -78,7 +132,7 @@ export const BACKGROUND_BLUR_SIGMA = 20;
 /** Clear the frame and draw every layer bottom→top. Pure with respect to `layers`/`opts`; the only
     effect is on `ctx`. Identical output whether `ctx` is an on-screen canvas or an OffscreenCanvas. */
 export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePaintOptions): void {
-  const { width, height, fillMode } = opts;
+  const { width, height, fillMode, background } = opts;
   // Shadow offsets/blur are canvas pixels and deliberately ignore the current
   // transform. The DPR-aware compositor paints sequence coordinates through a
   // scale matrix, so compensate here: otherwise the element gets sharper while
@@ -87,14 +141,15 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
   const matrix = typeof ctx.getTransform === "function" ? ctx.getTransform() : null;
   const shadowScaleX = matrix ? Math.hypot(matrix.a, matrix.b) : 1;
   const shadowScaleY = matrix ? Math.hypot(matrix.c, matrix.d) : 1;
-  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, width, height);
   for (const layer of layers) {
-    const { img, mw, mh, tf, filter, isBase, appearance } = layer;
-    // Only an unstyled base layer follows the sequence fill mode. Once it has a mask/shadow it is
-    // a free visual element over black (the export path makes the same transition); otherwise a
+    const { img, mw, mh, tf, filter, isBase, appearance, wipe } = layer;
+    // Only an unstyled base layer follows the sequence fill mode. Once it has a mask/border/shadow it is
+    // a free visual element over the background (the export path makes the same transition); otherwise a
     // blurred/contained base would leak a full-frame backdrop behind a supposedly circular clip.
     // "blur" paints a full-frame blurred cover backdrop, then the sharp contain-fit picture.
-    const freeElement = appearance.mask.shape !== "none" || appearance.shadow.enabled;
+    const freeElement = isFreeElement(appearance);
     const followsBaseFill = isBase && !freeElement;
     const fit = fillFit(followsBaseFill ? fillMode : "cover", { width, height }, { width: mw, height: mh });
     if (followsBaseFill && fit.backdropScale !== null) {
@@ -120,17 +175,17 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
       ctx.rotate((tf.rotation * Math.PI) / 180);
       ctx.scale(tf.scale, tf.scale);
     };
-    // **自由元素就是画幅那么大,和素材自身的宽高比无关。** 导出那边是
+    // **圆角、圆形、只有投影的元素就是画幅那么大,和素材自身的宽高比无关。** 导出那边是
     // `scale=W:H:force_original_aspect_ratio=increase,crop=W:H` —— 铺满**再裁到画幅**。
-    // 这里此前只铺满、不裁,拿的是 min(dw,dh):素材比例和画幅一致时两者相等(所以一直没露),
-    // 一旦不一致就分叉 —— 竖素材进横画幅差 1.78 倍,成片里的圆比预览小一圈。
-    const elementWidth = freeElement ? width : dw;
-    const elementHeight = freeElement ? height : dh;
+    // 多边形和描边不裁:点记在素材自己的坐标里,线沿着素材的边走。哪种是哪种只问 fillsFrame。
+    const framed = fillsFrame(appearance);
+    const elementWidth = framed ? width : dw;
+    const elementHeight = framed ? height : dh;
     const circle = appearance.mask.shape === "circle";
     const drawWidth = circle ? Math.min(elementWidth, elementHeight) : elementWidth;
     const drawHeight = circle ? drawWidth : elementHeight;
-    const drawX = -drawWidth / 2;
-    const drawY = -drawHeight / 2;
+    const box: Box = { x: -drawWidth / 2, y: -drawHeight / 2, width: drawWidth, height: drawHeight };
+    const planes = wipe ? activeWipes(wipe.wipes, visibleCorners(appearance.mask, box), wipe.elapsed, wipe.duration) : [];
 
     // Shadow first (under the media), from the silhouette so the mask's clip doesn't cut it off.
     //
@@ -151,18 +206,29 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
       ctx.shadowBlur = appearance.shadow.blur * ((shadowScaleX + shadowScaleY) / 2);
       ctx.shadowOffsetX = (appearance.shadow.offsetX + away) * shadowScaleX;
       ctx.shadowOffsetY = appearance.shadow.offsetY * shadowScaleY;
-      maskPath(ctx, appearance.mask.shape, drawX, drawY, drawWidth, drawHeight, appearance.mask.radius);
+      if (planes.length === 0) {
+        silhouettePath(ctx, appearance.mask, box);
+      } else {
+        // 擦到一半时投影的是露出来的那一块。不能用 clip 去切:clip 连影子也一起切掉。
+        const visible = planes.reduce(clipToHalfPlane, silhouettePoints(appearance.mask, box));
+        ctx.beginPath();
+        tracePoints(ctx, visible.map(([x, y]): Point => [box.x + x, box.y + y]));
+      }
       ctx.fill();
       ctx.restore();
     }
 
     place(0);
+    for (const plane of planes) {
+      halfPlanePath(ctx, plane, box);
+      ctx.clip();
+    }
     if (appearance.mask.shape !== "none") {
-      maskPath(ctx, appearance.mask.shape, drawX, drawY, drawWidth, drawHeight, appearance.mask.radius);
+      silhouettePath(ctx, appearance.mask, box);
       ctx.clip();
     }
     ctx.filter = filter || "none";
-    if (freeElement) {
+    if (framed) {
       // **源区域 = 元素的输出尺寸 ÷ 铺满系数。** 导出那边是两次连续裁剪:
       // 源 →(`scale=W:H:force_original_aspect_ratio=increase` 铺满后 `crop=W:H`)→
       // 圆形再 `crop=min(W,H)` 中心裁一次。把最终那块换算回源坐标,就是这一行。
@@ -178,13 +244,23 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
         (mh - sourceHeight) / 2,
         sourceWidth,
         sourceHeight,
-        drawX,
-        drawY,
+        box.x,
+        box.y,
         drawWidth,
         drawHeight,
       );
     } else {
-      ctx.drawImage(img, drawX, drawY, drawWidth, drawHeight);
+      ctx.drawImage(img, box.x, box.y, drawWidth, drawHeight);
+    }
+    if (appearance.border.enabled && appearance.border.width > 0) {
+      // 描边在边的里面:线宽画两倍,外面那一半切掉。不吃片段的调色(导出也是调完色再画线)。
+      ctx.filter = "none";
+      silhouettePath(ctx, appearance.mask, box);
+      ctx.clip();
+      ctx.strokeStyle = appearance.border.color;
+      ctx.lineWidth = appearance.border.width * 2;
+      ctx.lineJoin = "round";
+      ctx.stroke();
     }
     ctx.restore();
   }

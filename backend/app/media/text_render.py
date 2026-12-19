@@ -9,20 +9,24 @@ libass 和浏览器对同一字体的字号/排版解释不同(见 render_execut
 render_executor 的元素变换管线施加,PNG 只承载「静态外观」。字幕也是 TextLook(加上字幕自己的排版:最宽 86%、
 行高 1.45,会折行);只有「AI 生成」标识是这里给的一段固定 CSS。
 
-字体:渲染页和主窗口引同一套 @font-face(Inter Variable + 霞鹜文楷),字体环境与预览完全相同。
+字体:渲染页和主窗口引同一套 @font-face(Inter Variable + 霞鹜文楷)。**上传的字体**主窗口是从后端接口取的
+(FontFaces),渲染页没有登录态、也不连后端,所以由这里的静态服务把字体文件一并端出去、开渲之前登记好。
 """
 
 from __future__ import annotations
 
 import functools
 import http.server
+import json
 import socketserver
 import threading
+from dataclasses import asdict
 from pathlib import Path
-from typing import NamedTuple
+from typing import Iterable, NamedTuple
 
 from app.core.config import settings
-from app.media.render_plan import SUBTITLE_LINE_HEIGHT, SUBTITLE_MAX_WIDTH_RATIO
+from app.media.render_plan import SUBTITLE_LINE_HEIGHT, SUBTITLE_MAX_WIDTH_RATIO, TextStyleSpec
+from app.media.text_looks import WHOLE_TEXT, GlyphPhase
 
 #: 前端构建出的渲染页(vite.config.ts 的第三个入口)。
 RASTER_PAGE = "text-raster.html"
@@ -59,6 +63,40 @@ def _label_css(font_size: float) -> str:
     ])
 
 
+def uploaded_fonts(styles: Iterable[TextStyleSpec]) -> dict[str, Path]:
+    """这几种样式用到的上传字体:字族名 → 字体文件(字体存在 `{工作区字体根}/{font_id}/` 底下,一个目录一个文件)。"""
+    found: dict[str, Path] = {}
+    for style in styles:
+        if not style.font_id or not style.font_dir or style.font_family in found:
+            continue
+        file = next((one for one in sorted((Path(style.font_dir) / style.font_id).glob("*")) if one.is_file()), None)
+        if file is not None:
+            found[style.font_family] = file
+    return found
+
+
+#: 渲染页上取上传字体的路径前缀。
+_FONT_ROUTE = "/uploaded-fonts/"
+
+
+class _PageHandler(http.server.SimpleHTTPRequestHandler):
+    """前端构建产物 + 这次渲染用到的上传字体。"""
+
+    def __init__(self, *args, font_files: tuple[Path, ...] = (), **kwargs) -> None:
+        self._font_files = font_files
+        super().__init__(*args, **kwargs)
+
+    def translate_path(self, path: str) -> str:
+        if path.startswith(_FONT_ROUTE):
+            index = path[len(_FONT_ROUTE):]
+            if index.isdigit() and int(index) < len(self._font_files):
+                return str(self._font_files[int(index)])
+        return super().translate_path(path)
+
+    def log_message(self, *args: object) -> None:
+        """不往后端日志里写每一次取文件。"""
+
+
 class Raster(NamedTuple):
     """渲好的一张字:PNG,和四周留给描边 / 投影的那圈边有多宽(像素,四边相等;按框定位的字幕要减掉它)。"""
 
@@ -74,9 +112,10 @@ class TextRasterizer:
             png_bytes = tr.render_huazi(text, style)
     """
 
-    def __init__(self, frame_w: int, frame_h: int) -> None:
+    def __init__(self, frame_w: int, frame_h: int, *, fonts: dict[str, Path] | None = None) -> None:
         self.frame_w = frame_w
         self.frame_h = frame_h
+        self._fonts = fonts or {}
         self._dist = find_frontend_dist()
         self._httpd: socketserver.TCPServer | None = None
         self._thread: threading.Thread | None = None
@@ -101,8 +140,7 @@ class TextRasterizer:
 
     def _start(self) -> "TextRasterizer":
         # 静态服务 dist,让 @font-face 的相对 URL(assets/*.woff2)解析得到
-        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(self._dist))
-        handler.log_message = lambda *a, **k: None  # 静音
+        handler = functools.partial(_PageHandler, directory=str(self._dist), font_files=tuple(self._fonts.values()))
         self._httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
         self._thread.start()
@@ -117,6 +155,11 @@ class TextRasterizer:
         )
         self._page.goto(f"http://127.0.0.1:{port}/{RASTER_PAGE}", wait_until="load")
         self._page.wait_for_function("() => window.mosaelText !== undefined")
+        if self._fonts:
+            self._page.evaluate(
+                "fonts => window.mosaelText.loadFonts(fonts)",
+                [{"family": family, "url": f"{_FONT_ROUTE}{index}"} for index, family in enumerate(self._fonts)],
+            )
         return self
 
     def __exit__(self, *exc) -> None:
@@ -140,19 +183,25 @@ class TextRasterizer:
     def _capture(self) -> bytes:
         return self._page.query_selector("#el").screenshot(omit_background=True)
 
-    def render_huazi(self, text: str, style, shown: int | None = None) -> Raster:
-        """花字:交给前端 TextLook 画(`style` 是 TextStyleSpec,`shown` 是打字机这一步画几个字)。"""
-        return self._render_look(text, style.view(), shown, layout=None)
+    def render_huazi(self, text: str, style: TextStyleSpec, glyphs: GlyphPhase = WHOLE_TEXT) -> Raster:
+        """花字:交给前端 TextLook 画(`glyphs` 是逐字入场这一步哪几个字在场、各是什么姿势)。"""
+        return self._render_look(text, style, glyphs, layout=None)
 
-    def render_subtitle(self, text: str, style, shown: int | None = None) -> Raster:
+    def render_subtitle(self, text: str, style, glyphs: GlyphPhase = WHOLE_TEXT) -> Raster:
         """一框字幕:同一个 TextLook,带上字幕的排版(最宽占画面的 86%、行高 1.45,会折行)。`style` 是 SubtitleStyleSpec。"""
         layout = {"maxWidth": self.frame_w * SUBTITLE_MAX_WIDTH_RATIO, "lineHeight": SUBTITLE_LINE_HEIGHT}
-        return self._render_look(text, style.look.view(), shown, layout=layout)
+        return self._render_look(text, style.look, glyphs, layout=layout)
 
-    def _render_look(self, text: str, style: dict, shown: int | None, layout: dict | None) -> Raster:
+    def _render_look(self, text: str, style: TextStyleSpec, glyphs: GlyphPhase, layout: dict | None) -> Raster:
+        view = style.view()
+        if style.font_family in self._fonts:
+            view["font_family"] = f"{json.dumps(style.font_family, ensure_ascii=False)}, sans-serif"
         pad = self._page.evaluate(
             "spec => window.mosaelText.render(spec)",
-            {"text": text, "style": style, "shown": shown, "frameWidth": self.frame_w, "layout": layout},
+            {
+                "text": text, "style": view, "frameWidth": self.frame_w, "layout": layout,
+                "glyphs": {"shown": glyphs.shown, "settling": [asdict(pose) for pose in glyphs.settling]},
+            },
         )
         return Raster(self._capture(), int(pad))
 

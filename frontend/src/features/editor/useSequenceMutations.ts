@@ -59,7 +59,8 @@ import { transcriptSourceClips } from "@/domain/timeline/transcriptSources";
 import { linkOptionFor, selectedClipId as selectedClipIdOf, useEditorStore } from "@/features/editor/editorStore";
 import { sequenceEditScope } from "@/features/editor/sequenceEditScope";
 import { clipIdsOf, clipsOf } from "@/features/editor/sequenceClips";
-import type { FillMode, TrimPayload } from "@/features/editor/sequenceEditTypes";
+import type { SequenceCanvas } from "@/features/editor/sequenceCanvas";
+import type { TrimPayload } from "@/features/editor/sequenceEditTypes";
 
 /**
  * 序列编辑 mutation 的组合入口。
@@ -496,8 +497,8 @@ export function useSequenceMutations({
   });
   const reframeMutation = useMutation({
     scope: editScope,
-    mutationFn: ({ width, height, fillMode }: { width: number; height: number; fillMode: FillMode }) =>
-      setSequenceReframe(latestSequence()!, { width, height, fill_mode: fillMode }),
+    mutationFn: ({ width, height, fillMode, background }: SequenceCanvas) =>
+      setSequenceReframe(latestSequence()!, { width, height, fill_mode: fillMode, background }),
     onSuccess: (updated) => applySequence(updated),
     onError: (error: Error) => toast.error(error.message),
   });

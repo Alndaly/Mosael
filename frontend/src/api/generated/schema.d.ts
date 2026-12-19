@@ -21393,6 +21393,8 @@ export interface components {
              * @default cover
              */
             fill_mode: string;
+            /** Background */
+            background?: string | null;
         };
         /** SetSubtitleStyleRequest */
         SetSubtitleStyleRequest: {
@@ -22005,8 +22007,13 @@ export interface components {
             duration: number;
             /** Keys */
             keys: components["schemas"]["TextAnimationKeyOut"][];
-            /** Reveal */
-            reveal: boolean;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "text" | "char" | "word";
+            /** Unit Duration */
+            unit_duration: number;
         };
         /** TextCatalogOut */
         TextCatalogOut: {

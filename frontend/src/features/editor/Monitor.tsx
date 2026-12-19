@@ -19,8 +19,9 @@ import { PreviewUnavailable } from "@/features/editor/playback/PreviewUnavailabl
 import { blockingPreviewState, resolvesOnItsOwn } from "@/features/editor/playback/previewReadiness";
 import { stackedSubtitleText, subtitleFrames, textLayers } from "@/features/editor/playback/textLayers";
 import { readSubtitleStyle, subtitleLayout, subtitleLook, subtitlePlacementCss, subtitleSafeInsets } from "@/features/editor/subtitleStyle";
-import { animateTransform, readAnimation, revealedCount } from "@/features/editor/textAnimation";
+import { animatesByGlyph, animateTransform, glyphPhase, readAnimation, WHOLE_TEXT } from "@/features/editor/textAnimation";
 import { useTextCatalog } from "@/features/editor/textCatalog";
+import { canvasOf } from "@/features/editor/sequenceCanvas";
 import { TextLook } from "@/features/editor/TextLook";
 import { emphasisVisibleText, readTextStyle, textLookCss, textPlacementCss } from "@/features/editor/textStyle";
 import { applyTransformCommit, clipProgress, hasActiveKeyframes, sampleTransform } from "@/features/editor/keyframes";
@@ -182,11 +183,8 @@ export function Monitor({
     [sceneIndex, presentIds],
   );
   
-  // 改画幅:画框宽高比 + 填充模式(cover 裁剪 / contain 留黑边 / blur 模糊背景)。
-  const fillMode = ((sequence.reframe as { fill_mode?: string } | undefined)?.fill_mode ?? "cover") as
-    | "cover"
-    | "contain"
-    | "blur";
+  // 画布:画框宽高比 + 填充模式(cover 裁剪 / contain 留边 / blur 模糊背景)+ 底色。
+  const { fillMode, background } = React.useMemo(() => canvasOf(sequence), [sequence]);
   const frameStyle = React.useMemo<React.CSSProperties>(
     () => ({
       aspectRatio: `${sequence.width} / ${sequence.height}`,
@@ -255,7 +253,7 @@ export function Monitor({
   // 否则这个选择器恒为 0,不触发重渲。
   const animated =
     subtitleAnimated ||
-    animatedTexts.some(({ transform, plan }) => hasActiveKeyframes(transform) || plan.entry?.reveal) ||
+    animatedTexts.some(({ transform, plan }) => hasActiveKeyframes(transform) || animatesByGlyph(plan)) ||
     (selectedActive !== null && hasActiveKeyframes(readTransform(selectedActive.transform)));
   const animationPlayhead = useEditorStore((state) => (animated ? state.playhead : 0));
   // Drop the committed draft only once the fresh sequence has propagated (armed on commit), so the
@@ -414,7 +412,7 @@ export function Monitor({
    */
   function renderSubtitle() {
     const style = subtitleDrag ? { ...subtitleStyle, ...subtitleDrag } : subtitleStyle;
-    let shown: number | null = null;
+    let glyphs = WHOLE_TEXT;
     let extra: Parameters<typeof subtitlePlacementCss>[1];
     const frame = subtitleAnimated
       ? subtitleFrameList.find((one) => one.start <= animationPlayhead && animationPlayhead < one.end)
@@ -434,7 +432,7 @@ export function Monitor({
         rotation: moving.rotation,
         opacity: moving.opacity,
       };
-      if (plan.entry?.reveal) shown = revealedCount(emphasisVisibleText(frame.text), plan, animationPlayhead - frame.start, duration);
+      glyphs = glyphPhase(emphasisVisibleText(frame.text), plan, animationPlayhead - frame.start, duration);
     }
     const draggable = Boolean(onSetSubtitleStyle) && !previewBlock;
     return (
@@ -445,7 +443,7 @@ export function Monitor({
         style={subtitleLook(style)}
         frameWidth={sequence.width}
         text={activeSubtitleText}
-        shown={shown}
+        glyphs={glyphs}
         layout={subtitleLayout(sequence.width)}
         containerStyle={subtitlePlacementCss(style, extra)}
         onPointerDown={(event) => {
@@ -530,7 +528,8 @@ export function Monitor({
             width={sequence.width}
             height={sequence.height}
             fillMode={fillMode}
-            className="absolute inset-0 z-[1] h-full w-full bg-black object-contain"
+            background={background}
+            className="absolute inset-0 z-[1] h-full w-full object-contain"
             style={fitStyle}
           />
           {/* 画不出来时它必须在**最上层**:变换手柄是 z-[4]、文字片段的拖动层是 z-[3] 且排在更后面,
@@ -629,7 +628,7 @@ export function Monitor({
                 style={textStyle}
                 frameWidth={sequence.width}
                 text={text}
-                shown={plan.entry?.reveal ? revealedCount(emphasisVisibleText(text), plan, animationPlayhead - clip.timeline_start, duration) : null}
+                glyphs={glyphPhase(emphasisVisibleText(text), plan, animationPlayhead - clip.timeline_start, duration)}
                 containerStyle={textPlacementCss(tf)}
                 onClick={(event) => {
                   event.stopPropagation();

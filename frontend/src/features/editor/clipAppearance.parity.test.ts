@@ -14,7 +14,7 @@ const contract = JSON.parse(readFileSync(path, "utf8")) as {
 describe("clip appearance contract", () => {
   it("is present and versioned", () => {
     expect(contract.contract).toBe("clip-appearance");
-    expect(contract.version).toBe(1);
+    expect(contract.version).toBe(2);
   });
 
   for (const testCase of contract.cases) {

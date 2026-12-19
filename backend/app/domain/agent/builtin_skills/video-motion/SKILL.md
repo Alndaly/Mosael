@@ -32,7 +32,9 @@ metadata:
 
 - 网格里看到主体中心在 `(px, py)` 时,放大到 `scale=s` 的平移近似为
   `x ≈ -px * (s - 1)`、`y ≈ -py * (s - 1)`。
-- 每个关键帧点可写 `"ease": "in" | "out" | "in-out" | "smooth"`(不写为线性);它只影响从该点出发的那一段,写入时会烘成线性中间点,预览和导出一致。
+- 每个关键帧点可写 `ease`(不写为线性),只影响从该点出发的那一段,预览和导出一致:
+  `in` / `out` / `in-out` / `smooth` 柔和;`strong-in` / `strong-out` / `strong-in-out` 起落分明;
+  `whip` 甩镜头(大半程在中间几帧走完);`back-out` 冲过头再回来(元素弹入)。
 - 常用范围:推近 `s=1.08~1.25`(特写不超过 1.6),推进 0.25~0.45s,停留 0.5~2s,回落 0.25~0.35s。
 
 一次“推近停一下再回来”的例子(先 `inspect_sequence` 拿 clip_id):
@@ -68,11 +70,23 @@ metadata:
 - 逐字出现:在 `insert_title` / `set_text_animation` 里传 `enter: "typewriter"`,并用 `enter_duration` 控制字数展开速度(默认 1.0s;短句 0.4~0.8s)。
 - 逐词出现:传 `enter: "word-reveal"`;英文按空格分词,中文按单字推进。需要逐词错峰节奏时再拆成多个短花字并错开 `timeline_start`。
 - 多元素整体动效(标题 + 副标题 + 装饰一起缩放 / 位移 / 淡入):用 `animate_group`,传同一组 `clip_ids` 和组 `transform`;`pivot` 省略时绕组中心,一步撤销。
+- 每个字自己带动作:`stamp`(逐字盖印,放大着落下)、`char-rise`(逐字上浮)、`char-bounce`(逐字弹出)、`word-rise`(逐词上浮)。标题用它们比整条淡入有力。
 - 不想逐字时用 `fade-in`、`slide-up`、`zoom-in`、`pop`;出场用 `fade-out` / `slide-up-out` 等。
 - 花字模板 id 见 `edit_timeline` 说明里的 presets;常用:`plain` / `outline` / `label-yellow` / `label-dark` / `variety` / `cinema`。
   自定义外观用 `style`: `font_size`、`color`、`stroke_width`、`shadow`、`gradient`、`box`、`letter_spacing`。
 - 字体先用 `list_fonts` 查工作区里真实可用的 `font_id`,别编造;没有上传字体就用默认字体。
 - 一个画面只保留一条主动画文字,持续 1.2s 以上才给观众读完;与字幕同时出现时把花字放在上方或侧边,别压住字幕。
+
+## 一块大画布上的镜头
+
+推广片、发布会开场那种「镜头在一大张版面上甩来甩去」的做法:每个场景的素材照常各占一条轨,再用 `animate_group` 给这一组片段同一套组变换当镜头。
+
+- 镜头移动用 `whip`(0.4~0.7s)或 `strong-in-out`(0.8~1.2s);到位后停住,别一直漂。
+- 先用 `set_sequence_reframe` 的 `background` 定画布底色(比如 `#f1f2f6`),不必垫一张纯色图。
+- 截图只留要讲的那一块:`set_clip_effects` 里 `appearance.mask = {"shape": "polygon", "points": [[0.12,0],[1,0],[0.88,1],[0,1]]}`,
+  点是素材自己的 0..1 坐标;`appearance.border = {"enabled": true, "color": "#16151c", "width": 10}` 勾边。两块斜边面板拼在一起就是分屏。
+- 线稿变彩图、黑屏揭开画面:`effects.wipe_in` / `effects.wipe_out = {"duration": 0.4, "angle": 15}`(0 从左到右,90 从上到下)。
+- 轨道越靠上越盖在上面,和谁先开始无关:要一直看得见的指针、角标放最上面的轨。
 
 ## 排版调整
 

@@ -734,10 +734,10 @@ export const aiStudio = {
   audioFade: "音频淡变",
   reframeTitle: "画幅",
   reframeFill: "填充",
-  reframeFillHint: "素材比例和画幅不一致时,底层画面怎么铺满:裁掉多出的部分、留黑边,或用模糊的自身垫底。",
+  reframeFillHint: "素材比例和画幅不一致时,底层画面怎么铺满:裁掉多出的部分、露出画布底色,或用模糊的自身垫底。",
   sequenceSettings: "序列设置",
   fillCover: "裁剪",
-  fillContain: "留黑边",
+  fillContain: "留边",
   fillBlur: "模糊背景",
   providerDefaultsTitle: "默认模型",
   //: 插件提供的连接(ComfyUI 这类):它的一切跟着插件实例走,在这里只读。

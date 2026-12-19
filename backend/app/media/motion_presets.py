@@ -18,7 +18,7 @@ from typing import Any
 CATALOG_DIR = Path(__file__).resolve().parent / "catalog"
 PROPS = ("scale", "x", "y", "rotation", "opacity")
 DEFAULTS = {"scale": 1.0, "opacity": 1.0, "x": 0.0, "y": 0.0, "rotation": 0.0}
-BOUNDS = {"scale": (0.1, 4.0), "x": (-2.0, 2.0), "y": (-2.0, 2.0), "rotation": (-180.0, 180.0), "opacity": (0.0, 1.0)}
+BOUNDS = {"scale": (0.01, 4.0), "x": (-10.0, 10.0), "y": (-10.0, 10.0), "rotation": (-180.0, 180.0), "opacity": (0.0, 1.0)}
 
 
 @dataclass(frozen=True)

@@ -144,3 +144,45 @@ def test_export_resolves_an_uploaded_font_to_its_family_and_directory() -> None:
 )
 def test_font_stack_resolves_to_one_libass_family(stack, expected) -> None:
     assert _resolve_font_stack(stack) == expected
+
+
+def _upload(client, ws: str, family: str) -> str:
+    files = {"file": ("f.ttf", _build_font(family), "font/ttf")}
+    return client.post("/api/fonts", data={"workspace_id": ws}, files=files).json()["id"]
+
+
+def test_choosing_an_uploaded_font_by_id_also_stores_its_family() -> None:
+    """智能体的 insert_title / set_subtitle_style 只给 font_id;监视器按 font_family 取字体 —— 落库时要补上。"""
+    from app.core.db import SessionLocal
+    from app.db.models import Clip
+    from app.domain.sequences.operations import apply_edit_operations
+
+    client = fresh_client()
+    ws = _workspace(client)
+    font_id = _upload(client, ws, "Studio Display")
+    project = client.post("/api/projects", json={"workspace_id": ws, "name": "P"}).json()["id"]
+    sequence = client.post("/api/sequences", json={"workspace_id": ws, "project_id": project, "name": "S"}).json()
+    track = next(one["id"] for one in sequence["tracks"] if one["kind"] == "video")
+    with SessionLocal() as db:
+        apply_edit_operations(db, sequence["id"], [{
+            "kind": "insert_title", "track_id": track, "text": "A", "timeline_start": 0, "duration": 1, "style": {"font_id": font_id},
+        }])
+        db.commit()
+        title = db.query(Clip).filter(Clip.sequence_id == sequence["id"]).one()
+        assert title.effects["text_style"]["font_family"] == '"Studio Display", sans-serif'
+
+
+def test_the_export_page_draws_text_in_the_uploaded_font(tmp_path, monkeypatch) -> None:
+    """真起导出用的那一页:上传的字体(里面只有一个三角形的 A)画出来的 A,和同一套样式不带这个字体时不是一张图。"""
+    from app.media.render_plan import TextStyleSpec
+    from app.media.text_render import TextRasterizer
+    from tests.render_text_paths import use_browser
+
+    use_browser(monkeypatch)
+    file = tmp_path / "f.ttf"
+    file.write_bytes(_build_font("Studio Display"))
+    style = TextStyleSpec(font_size=120, font_family="Studio Display")
+    with TextRasterizer(400, 300, fonts={"Studio Display": file}) as uploaded:
+        triangle = uploaded.render_huazi("A", style).png
+    with TextRasterizer(400, 300) as plain:
+        assert plain.render_huazi("A", style).png != triangle

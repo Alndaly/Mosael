@@ -87,7 +87,7 @@ const NATIVE_STOCK: Record<string, number> = {
   "features/browser-pool/session-tools/ImagePanel.tsx": 1,
   "features/collaboration/CommentComposer.tsx": 1,
   "features/collaboration/commentDocument.tsx": 1,
-  "features/editor/ClipAppearancePanel.tsx": 2,
+  "features/editor/ClipAppearancePanel.tsx": 1,
   "features/editor/CurveEditor.tsx": 2,
   "features/editor/EditorView.tsx": 1,
   //: 9 → 8:花字模板换成 TextPresetGrid(IconButton 格子,带实际外观预览),那一排手写按钮没了。

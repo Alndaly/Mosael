@@ -11,7 +11,7 @@ import { clipEnd } from "@/domain/timeline/geometry";
 export interface TextLayers {
   /** 没隐藏的字幕轨上的全部片段。 */
   subtitles: Clip[];
-  /** video 轨上的花字:没有素材、有文字的片段。 */
+  /** video 轨上的花字:没有素材、有文字的片段,**从下到上**(绘制序)—— 靠上的轨盖在上面,和画面层同一条规则。 */
   titles: Clip[];
   /** 每条字幕在字幕框里排第几道(clip id → 道)。见 subtitleLanes。 */
   subtitleLanes: Record<string, number>;
@@ -27,7 +27,7 @@ export function textLayers(tracks: Track[]): TextLayers {
   const subtitles = shown.flatMap((track) => track.clips ?? []);
   const titles = tracks
     .filter((track) => track.kind === "video")
-    .sort((a, b) => a.position - b.position)
+    .sort((a, b) => b.position - a.position)
     .flatMap((track) => (track.clips ?? []).filter(isTextClip));
   return { subtitles, titles, subtitleLanes: subtitleLanes(shown) };
 }

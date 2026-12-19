@@ -41,7 +41,7 @@ def test_text_layers_match_contract(case: dict) -> None:
     layers = text_layers(case["tracks"])
     actual = {
         "subtitles": sorted(clip["id"] for clip in layers.subtitles),
-        "titles": sorted(clip["id"] for clip in layers.titles),
+        "titles": [clip["id"] for clip in layers.titles],
         "subtitle_lanes": layers.subtitle_lanes,
         "subtitle_frames": [
             {"start": frame.start, "end": frame.end, "text": frame.text}
@@ -50,7 +50,7 @@ def test_text_layers_match_contract(case: dict) -> None:
     }
     expected = {
         "subtitles": sorted(case["expected"]["subtitles"]),
-        "titles": sorted(case["expected"]["titles"]),
+        "titles": case["expected"]["titles"],
         "subtitle_lanes": case["expected"]["subtitle_lanes"],
         "subtitle_frames": case["expected"]["subtitle_frames"],
     }

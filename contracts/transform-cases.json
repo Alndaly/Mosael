@@ -10,9 +10,9 @@
   ],
   "defaults": { "scale": 1.0, "x": 0.0, "y": 0.0, "rotation": 0.0, "opacity": 1.0 },
   "bounds": {
-    "scale": [0.1, 4.0],
-    "x": [-2.0, 2.0],
-    "y": [-2.0, 2.0],
+    "scale": [0.01, 4.0],
+    "x": [-10.0, 10.0],
+    "y": [-10.0, 10.0],
     "rotation": [-180.0, 180.0],
     "opacity": [0.0, 1.0]
   },
@@ -32,8 +32,8 @@
     {
       "name": "out-of-range-clamps",
       "why": "**这条就是那个分歧**:后端钳、前端不钳时,scale=20 会预览放 20 倍、导出放 4 倍 —— 同一个工程两个画面。",
-      "raw": { "scale": 20, "x": 9, "y": -9, "rotation": 400, "opacity": 3 },
-      "transform": { "scale": 4.0, "x": 2.0, "y": -2.0, "rotation": 180.0, "opacity": 1.0 }
+      "raw": { "scale": 20, "x": 99, "y": -99, "rotation": 400, "opacity": 3 },
+      "transform": { "scale": 4.0, "x": 10.0, "y": -10.0, "rotation": 180.0, "opacity": 1.0 }
     },
     {
       "name": "zero-opacity-is-a-real-value",

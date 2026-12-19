@@ -12,14 +12,15 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
 import { TextLook } from "@/features/editor/TextLook";
+import type { GlyphPhase } from "@/features/editor/textAnimation";
 import { rasterPadding, readTextStyle, type TextLayout } from "@/features/editor/textStyle";
 
 export type TextRasterSpec = {
   text: string;
   /** clip.effects.text_style 的形状(后端 TextStyleSpec.view(),字号等已按导出画幅缩放)。 */
   style: unknown;
-  /** 打字机:只画前几个字;null = 全部。 */
-  shown: number | null;
+  /** 逐字入场的这一步:哪几个字在场、各是什么姿势。 */
+  glyphs: GlyphPhase;
   frameWidth: number;
   /** 字幕的排版(最宽多少帧像素、行高);花字是 null。 */
   layout: TextLayout | null;
@@ -28,6 +29,8 @@ export type TextRasterSpec = {
 declare global {
   interface Window {
     mosaelText?: {
+      /** 登记这次渲染用到的上传字体(主窗口里是 FontFaces 在做),等它们都加载完。读不了的字体直接报错,不悄悄换一种字。 */
+      loadFonts(fonts: Array<{ family: string; url: string }>): Promise<void>;
       /** 回截图四周留给描边 / 投影的那圈边宽(像素):按框定位的字幕要减掉它。 */
       render(spec: TextRasterSpec): Promise<number>;
       /** 不是 TextLook 的那一种(「AI 生成」标识):后端给一段现成的 CSS。 */
@@ -50,6 +53,11 @@ async function settle(): Promise<void> {
 }
 
 window.mosaelText = {
+  async loadFonts(fonts) {
+    await Promise.all(
+      fonts.map(async ({ family, url }) => document.fonts.add(await new FontFace(family, `url(${JSON.stringify(url)})`).load())),
+    );
+  },
   async render(spec) {
     const style = readTextStyle(spec.style);
     const padding = rasterPadding(style);
@@ -59,7 +67,7 @@ window.mosaelText = {
         // 两种画法各用各的 key:否则 React 复用同一个 #el,renderCss 留下的 cssText(连同会继承的
         // -webkit-text-stroke)会漏进下一条花字 —— 导出时字幕和花字正是交替着画的。
         <div key="look" id="el" style={{ display: "inline-block", padding }}>
-          <TextLook style={style} frameWidth={spec.frameWidth} text={spec.text} shown={spec.shown} layout={spec.layout ?? undefined} />
+          <TextLook style={style} frameWidth={spec.frameWidth} text={spec.text} glyphs={spec.glyphs} layout={spec.layout ?? undefined} />
         </div>,
       ),
     );

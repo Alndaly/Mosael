@@ -135,7 +135,7 @@ def test_同一句字幕只渲一次(monkeypatch, tmp_path: Path) -> None:
     drawn: list[str] = []
 
     class FakeRasterizer:
-        def __init__(self, w, h):
+        def __init__(self, w, h, *, fonts=None):
             pass
 
         def available(self):
@@ -147,7 +147,7 @@ def test_同一句字幕只渲一次(monkeypatch, tmp_path: Path) -> None:
         def __exit__(self, *exc):
             return None
 
-        def render_subtitle(self, text, style, shown=None):
+        def render_subtitle(self, text, style, glyphs=None):
             drawn.append(text)
             path = tmp_path / f"draw{len(drawn)}.png"
             Image.new("RGBA", (30, 10), (255, 255, 255, 255)).save(path)

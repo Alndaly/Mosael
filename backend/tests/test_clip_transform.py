@@ -65,10 +65,21 @@ def test_clean_transform_bakes_easing_into_linear_keyframes() -> None:
     points = out["keyframes"]
     assert points[0] == {"t": 0.0, "scale": 1.0}
     assert points[-1] == {"t": 1.0, "scale": 2.0}
-    assert len(points) == 9
+    assert len(points) == 17  # 一段缓动烘成 16 截直线
     assert all("ease" not in point for point in points)
     middle = next(point for point in points if abs(point["t"] - 0.5) < 1e-6)
     assert middle["scale"] == 1.25  # quadratic ease-in at half way: 1 + 0.25
+
+
+def test_stronger_easings_reach_past_the_quadratic_one() -> None:
+    """镜头甩过去(whip)几帧里就要走完大半程;back-out 会冲过头再回来。"""
+    def at(ease: str, t: float) -> float:
+        points = clean_transform({"keyframes": [{"t": 0, "x": 0, "ease": ease}, {"t": 1, "x": 1}]})["keyframes"]
+        return next(point["x"] for point in points if abs(point["t"] - t) < 1e-6)
+
+    assert at("whip", 0.25) < at("strong-in-out", 0.25) < at("in-out", 0.25)
+    assert at("strong-out", 0.25) > at("out", 0.25)
+    assert max(at("back-out", step / 16) for step in range(17)) > 1.05
 
 
 def test_clean_transform_omits_empty_keyframes() -> None:

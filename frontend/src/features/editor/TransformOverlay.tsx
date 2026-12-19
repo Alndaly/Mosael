@@ -19,9 +19,9 @@ export type Transform = {
  *  成片是两个画面。没发作只因为唯一的写入路径先钳过一道,那是上游挡住,不是两侧一致。 */
 export const TRANSFORM_DEFAULTS = { scale: 1, x: 0, y: 0, rotation: 0, opacity: 1 } as const;
 export const TRANSFORM_BOUNDS: Record<keyof typeof TRANSFORM_DEFAULTS, [number, number]> = {
-  scale: [0.1, 4],
-  x: [-2, 2],
-  y: [-2, 2],
+  scale: [0.01, 4],
+  x: [-10, 10],
+  y: [-10, 10],
   rotation: [-180, 180],
   opacity: [0, 1],
 };

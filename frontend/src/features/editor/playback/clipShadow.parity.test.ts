@@ -45,7 +45,7 @@ function recordingContext() {
   const draws: Point[] = [];
   const ctx = {
     globalAlpha: 1, filter: "none", fillStyle: "", shadowColor: "", shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0,
-    clearRect() {},
+    fillRect() {},
     save() { stack.push(matrix); },
     restore() { matrix = stack.pop() ?? [1, 0, 0, 1, 0, 0]; },
     translate(x: number, y: number) { matrix = multiply(matrix, [1, 0, 0, 1, x, y]); },
@@ -99,7 +99,7 @@ describe("片段投影 · 前后端共用语料", () => {
         },
       };
 
-      paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width, height, fillMode: "cover" });
+      paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width, height, fillMode: "cover", background: "#000000" });
 
       expect(fills).toHaveLength(1);
       expect(draws).toHaveLength(1);

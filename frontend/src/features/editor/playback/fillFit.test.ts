@@ -19,7 +19,7 @@ describe("fillFit", () => {
     expect(fillFit("cover", FRAME, LANDSCAPE)).toEqual({ scale: 1, backdropScale: null });
   });
 
-  it("contain:整张放进画幅,取较小的那个缩放(竖素材留左右黑边)", () => {
+  it("contain:整张放进画幅,取较小的那个缩放(竖素材左右留边)", () => {
     expect(fillFit("contain", FRAME, PORTRAIT)).toEqual({ scale: 1080 / 1920, backdropScale: null });
   });
 

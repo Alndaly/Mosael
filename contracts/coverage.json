@@ -1,7 +1,7 @@
 {
   "version": 1,
   "description": "跨运行时契约的覆盖登记。每一份 contracts/*.json 都必须在这里登记:它落在哪几个运行时、每个运行时的实现与跑手、以及语料里有多少条语义单位。由 backend/tests/test_contract_coverage_ratchet.py 守护;新增契约、新增 parity 跑手、删减语料都会红。",
-  "minimum_units": 395,
+  "minimum_units": 418,
   "contracts": {
     "audio-mix": {
       "file": "audio-mix-cases.json",
@@ -61,7 +61,7 @@
     "clip-appearance": {
       "file": "clip-appearance-cases.json",
       "units": {
-        "cases": 3
+        "cases": 9
       },
       "sides": [
         {
@@ -87,7 +87,7 @@
     "clip-free-element-geometry": {
       "file": "clip-free-element-geometry.json",
       "units": {
-        "cases": 5
+        "cases": 8
       },
       "sides": [
         {
@@ -103,7 +103,7 @@
         {
           "runtime": "backend",
           "implementations": [
-            "backend/app/media/render_executor.py"
+            "backend/app/media/clip_shape.py"
           ],
           "tests": [
             "backend/tests/test_free_element_geometry_parity.py"
@@ -134,6 +134,34 @@
           ],
           "tests": [
             "backend/tests/test_clip_shadow_parity.py"
+          ]
+        }
+      ]
+    },
+    "clip-wipe": {
+      "file": "clip-wipe-cases.json",
+      "units": {
+        "cases": 6
+      },
+      "sides": [
+        {
+          "runtime": "frontend",
+          "implementations": [
+            "frontend/src/features/editor/clipWipe.ts",
+            "frontend/src/features/editor/playback/scenePaint.ts"
+          ],
+          "tests": [
+            "frontend/src/features/editor/clipWipe.parity.test.ts"
+          ]
+        },
+        {
+          "runtime": "backend",
+          "implementations": [
+            "backend/app/media/clip_shape.py",
+            "backend/app/media/render_plan.py"
+          ],
+          "tests": [
+            "backend/tests/test_clip_wipe_parity.py"
           ]
         }
       ]
@@ -615,7 +643,7 @@
       "file": "text-animation-cases.json",
       "units": {
         "bake": 6,
-        "reveal": 5
+        "glyphs": 9
       },
       "sides": [
         {
@@ -641,7 +669,7 @@
     "text-layers": {
       "file": "text-layer-cases.json",
       "units": {
-        "cases": 13
+        "cases": 14
       },
       "sides": [
         {

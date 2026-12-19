@@ -55,12 +55,12 @@ describe("text-layer contract", () => {
       const layers = textLayers(testCase.tracks as Track[]);
       const actual = {
         subtitles: layers.subtitles.map((clip) => clip.id).sort(),
-        titles: layers.titles.map((clip) => clip.id).sort(),
+        titles: layers.titles.map((clip) => clip.id),
         subtitle_lanes: layers.subtitleLanes,
       };
       const expected = {
         subtitles: [...testCase.expected.subtitles].sort(),
-        titles: [...testCase.expected.titles].sort(),
+        titles: testCase.expected.titles,
         subtitle_lanes: testCase.expected.subtitle_lanes,
       };
       expect(actual, testCase.why).toEqual(expected);

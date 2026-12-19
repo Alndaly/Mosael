@@ -5,7 +5,7 @@ import { BACKGROUND_BLUR_SIGMA, paintScene, type ScenePaintLayer } from "./scene
 
 function context() {
   return {
-    clearRect: vi.fn(), save: vi.fn(), restore: vi.fn(), translate: vi.fn(), rotate: vi.fn(), scale: vi.fn(),
+    fillRect: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(), stroke: vi.fn(), save: vi.fn(), restore: vi.fn(), translate: vi.fn(), rotate: vi.fn(), scale: vi.fn(),
     drawImage: vi.fn(), beginPath: vi.fn(), rect: vi.fn(), roundRect: vi.fn(), arc: vi.fn(), fill: vi.fn(), clip: vi.fn(),
     globalAlpha: 1, filter: "none", fillStyle: "", shadowColor: "", shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0,
   };
@@ -32,9 +32,9 @@ describe("paintScene clip appearance", () => {
   it("centre-crops a true circle instead of stretching the video into an ellipse", () => {
     const ctx = context();
     const layer = baseLayer();
-    layer.appearance = { ...layer.appearance, mask: { shape: "circle", radius: 0.5 } };
+    layer.appearance = { ...layer.appearance, mask: { shape: "circle", radius: 0.5, points: [] } };
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "cover" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "cover", background: "#000000" });
 
     expect(ctx.arc).toHaveBeenCalledWith(0, 0, 225, 0, Math.PI * 2);
     expect(ctx.clip).toHaveBeenCalledTimes(1);
@@ -45,7 +45,8 @@ describe("paintScene clip appearance", () => {
     const ctx = scaledContext(2);
     const layer = baseLayer();
     layer.appearance = {
-      mask: { shape: "rounded", radius: 0.2 },
+      ...layer.appearance,
+      mask: { shape: "rounded", radius: 0.2, points: [] },
       shadow: { enabled: true, color: "#000000", opacity: 0.5, blur: 20, offsetX: 5, offsetY: 7 },
     };
     ctx.fill.mockImplementationOnce(() => {
@@ -53,7 +54,7 @@ describe("paintScene clip appearance", () => {
       expect(ctx.shadowOffsetY).toBe(14);
     });
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "cover" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "cover", background: "#000000" });
 
     expect(ctx.fill).toHaveBeenCalledTimes(1);
   });
@@ -68,7 +69,7 @@ describe("paintScene clip appearance", () => {
     });
     const layer = { ...baseLayer(), isBase: true };
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "blur" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "blur", background: "#000000" });
 
     expect(backdropFilter).toBe(`blur(${BACKGROUND_BLUR_SIGMA * 2}px)`);
   });
@@ -77,7 +78,8 @@ describe("paintScene clip appearance", () => {
     const ctx = context();
     const layer = baseLayer();
     layer.appearance = {
-      mask: { shape: "rounded", radius: 0.2 },
+      ...layer.appearance,
+      mask: { shape: "rounded", radius: 0.2, points: [] },
       shadow: { enabled: true, color: "#123456", opacity: 0.6, blur: 20, offsetX: 5, offsetY: 7 },
     };
     let offsetX = 0;
@@ -88,7 +90,7 @@ describe("paintScene clip appearance", () => {
       offsetX = ctx.shadowOffsetX;
     });
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "cover" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "cover", background: "#000000" });
 
     expect(ctx.roundRect).toHaveBeenCalled();
     expect(ctx.fill).toHaveBeenCalledTimes(1);
@@ -114,9 +116,9 @@ describe("自由元素的尺寸不跟着素材比例走", () => {
   it("圆形蒙版的直径来自画幅的短边,不是素材铺满之后的短边", () => {
     const ctx = context();
     const layer = portraitIntoLandscape();
-    layer.appearance = { ...layer.appearance, mask: { shape: "circle", radius: 0.5 } };
+    layer.appearance = { ...layer.appearance, mask: { shape: "circle", radius: 0.5, points: [] } };
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1920, height: 1080, fillMode: "cover" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1920, height: 1080, fillMode: "cover", background: "#000000" });
 
     // 画幅短边 1080 → 半径 540。按旧算法是 min(1920, 3413)=1920 → 半径 960。
     expect(ctx.arc).toHaveBeenCalledWith(0, 0, 540, 0, Math.PI * 2);
@@ -130,11 +132,12 @@ describe("自由元素的尺寸不跟着素材比例走", () => {
     const ctx = context();
     const layer = portraitIntoLandscape();
     layer.appearance = {
-      mask: { shape: "none", radius: 0 },
+      ...layer.appearance,
+      mask: { shape: "none", radius: 0, points: [] },
       shadow: { enabled: true, color: "#000000", opacity: 0.5, blur: 10, offsetX: 0, offsetY: 0 },
     };
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1920, height: 1080, fillMode: "cover" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1920, height: 1080, fillMode: "cover", background: "#000000" });
 
     // 16:9 的框从 1080×1920 的源里中心裁 1080×607.5,而不是把整张竖图塞进去(那会压扁)。
     expect(ctx.drawImage).toHaveBeenCalledWith(layer.img, 0, 656.25, 1080, 607.5, -960, -540, 1920, 1080);
@@ -145,7 +148,7 @@ describe("自由元素的尺寸不跟着素材比例走", () => {
     const layer = portraitIntoLandscape();
     layer.isBase = true;
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1920, height: 1080, fillMode: "cover" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1920, height: 1080, fillMode: "cover", background: "#000000" });
 
     // 基础层照旧把整张源铺满画幅(溢出的部分由画布自己裁掉),不走中心裁那条。
     const [img, x, y, w, h] = ctx.drawImage.mock.calls[0] as [unknown, number, number, number, number];

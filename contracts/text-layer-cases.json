@@ -1,10 +1,10 @@
 {
   "contract": "text-layers",
-  "version": 3,
+  "version": 4,
   "readme": "contracts/README.md",
   "description": "预览与导出必须一致的文字层语义:哪些片段作为字幕画出来、哪些作为花字画出来,以及每一刻画面上那一框字幕里是哪几行。轨道的「静音」只管声音,「隐藏」只管字幕显示。后端 backend/tests/test_text_layer_parity.py 与前端 textLayers.parity.test.ts 跑同一份语料。",
   "notes": [
-    "subtitles / titles 比较的是集合,不含叠放顺序。",
+    "subtitles 比较的是集合;titles 带次序:从下到上(绘制序),时间线上靠上的轨(position 小)盖在上面,和画面层同一条规则。",
     "subtitle_lanes 是每条字幕在字幕框里排第几道:显示着、有字幕的字幕轨按 position 升序(= 时间线上从上到下)排,第几条就是第几道,道 0 在框的最上面;空轨和隐藏的轨不占道。字幕轨上没有「原文 / 译文」的标记(role 只用于配音轨,翻译功能把译文写回同一条字幕),所以顺序就是用户在时间线上看到、也能挪动的那个顺序;新建的字幕轨缺省放在最下面(只有视频轨缺省放最上面),先有的原文轨默认在上。",
     "subtitle_frames 是导出烧进成片的那几段:同一时刻各道在场的字幕合成一框,一道一行(一条字幕自己有几行就占几行),每条字幕去掉首尾空白,空白字幕不占行;画面上那一框字不变就是同一段。在场取左闭右开 [start, end)。时间是秒,按微秒取整。框放在画面哪里见 subtitle-cases。",
     "后端直接比 subtitle_frames;预览不切段、逐时刻合成,前端那一侧在每一段的起点、中点、终点前一刻和终点上取样,看此刻合成出来的字和这一段(或段外的空)一致。"
@@ -78,6 +78,15 @@
         }
       ],
       "expected": { "subtitles": [], "titles": ["title1"], "subtitle_lanes": {}, "subtitle_frames": [] }
+    },
+    {
+      "name": "titles-on-an-upper-track-cover-the-lower-ones",
+      "why": "此前预览把靠上的轨先画(垫在底下),导出又按开始时间排 —— 两边不一样,也都和画面的规则相反。开始时间故意和轨道次序相反。",
+      "tracks": [
+        { "id": "v2", "kind": "video", "position": 0, "muted": false, "hidden": false, "clips": [{ "id": "upper", "asset_id": null, "text_override": "上", "timeline_start": 0, "src_in": 0, "src_out": 4 }] },
+        { "id": "v1", "kind": "video", "position": 1, "muted": false, "hidden": false, "clips": [{ "id": "lower", "asset_id": null, "text_override": "下", "timeline_start": 2, "src_in": 0, "src_out": 2 }] }
+      ],
+      "expected": { "subtitles": [], "titles": ["lower", "upper"], "subtitle_lanes": {}, "subtitle_frames": [] }
     },
     {
       "name": "only-text-clips-on-video-tracks-are-titles",
