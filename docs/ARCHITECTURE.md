@@ -587,6 +587,8 @@ OpenRouter 的 id 还带 `厂商/` 前缀),最长前缀赢,数值一律向下取
 却没有工具调用、Anthropic 的 `pause_turn`)时,sidecar 先让模型从断处续一次,续完仍没说完就报错
 (`output_limit` / `tool_call_lost` / `paused`,见 `agent-sidecar/src/pi.ts` 的 `stallOf`)—— 不论正文多长,
 对话里都有一行说清楚,而不是停在一个冒号上。正常结束却停在冒号上的也续一次,续完不论怎样都不报错(那是模型的决定)。
+**会话记忆里只有对话**(`agent-sidecar/src/conversation.ts`)。pi 把系统提示和工具表放在消息列表开头的 `system` 消息里;
+它们每轮由后端重新生成,不进 `adapter_state`,轮内丢早先消息时也一条都不丢 —— 丢了的话模型这一步没有规则、没有一个工具。
 **供应商中途断开**(流断了、过载、限流、网关超时)是另一回事:前面调过的工具都还算数,sidecar 等一两秒接着跑
 (`agent-sidecar/src/interruptions.ts`,子智能体同一份),没说出字来的原样重发,说到一半的让它从断处接着说;连着断三次、
 中间一步都没跑成才报错。鉴权、额度用完这类重试没有用的,一次都不试。

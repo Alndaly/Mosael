@@ -20,6 +20,7 @@ import {
 } from "@earendil-works/pi-ai";
 
 import { invokedTool } from "./capabilityCalls.js";
+import { conversationOf, storedConversation } from "./conversation.js";
 import { BackendCredentialStore } from "./credentials.js";
 import type { RunTurnRequest, ThinkingLevel } from "./protocol.js";
 import { runThroughInterruptions } from "./interruptions.js";
@@ -760,7 +761,7 @@ export async function runCompaction(input: {
   token: string;
 }): Promise<{ sessionState: unknown; context: { tokens: number; window: number }; compaction: CompactionResult["info"]; usage: Record<string, unknown> }> {
   const { models, model } = await resolveModels(input.provider, input.model, input.apiBase, input.token);
-  const prior = Array.isArray(input.sessionState) ? (input.sessionState as AgentMessage[]) : [];
+  const prior = storedConversation<AgentMessage>(input.sessionState);
   const { messages, info, usage } = await prepareContext(prior, model as Model<Api>, streamFnFor(models, promptCacheOf(input.provider)), true);
   return {
     sessionState: messages,
@@ -807,7 +808,7 @@ export interface PiTurnInput {
 export interface PiTurnResult {
   text: string;
   usage: Record<string, unknown>;
-  /** 本轮结束后的完整消息数组,回存给下一轮。 */
+  /** 下一轮的记忆:只有对话(见 conversation.ts)。 */
   sessionState: AgentMessage[];
   /**
    * 模型调用失败时 pi **不抛异常** —— 它把失败记在最后一条 assistant 消息上
@@ -909,7 +910,7 @@ export async function runGatewayCompletion(
 /** Run one turn through pi's Agent; stream text + tool events, return text + new state. */
 export async function runPiTurn(input: PiTurnInput, handlers: PiTurnHandlers): Promise<PiTurnResult> {
   const { models, model } = await resolveModels(input.provider, input.model, input.apiBase, input.token);
-  const prior = Array.isArray(input.sessionState) ? (input.sessionState as AgentMessage[]) : [];
+  const prior = storedConversation<AgentMessage>(input.sessionState);
   const images = model?.input?.includes("image") ? (input.images ?? []) : [];
   let contextFull = false;
   const streamFn = streamFnFor(models, promptCacheOf(input.provider, input.promptCacheKey));
@@ -964,7 +965,8 @@ export async function runPiTurn(input: PiTurnInput, handlers: PiTurnHandlers): P
       }
     },
   });
-  const turnStartIndex = priorMessages.length;
+  // pi 在开头放了这一轮的系统提示和工具表,所以从它手里的列表量起,而不是从交给它的那份量起。
+  const turnStartIndex = agent.state.messages.length;
   // One queued message per turn, in the order they were sent. Draining the whole queue at
   // once merges several questions into a single answer, which reads as the agent ignoring
   // all but the last — a queue the user can see the order of has to be answered in that order.
@@ -1049,6 +1051,7 @@ export async function runPiTurn(input: PiTurnInput, handlers: PiTurnHandlers): P
   const kept = dropToolImages(agent.state.messages);
   const messages = aborted ? keepWhatWasSaid(kept, turnStartIndex) : kept;
   const turnMessages = messages.slice(turnStartIndex);
+  const conversation = conversationOf(messages);
   // 最近一条标记为 error 的消息即本轮的失败原因(如 base_url 不是 OpenAI 兼容端点、
   // 模型不存在、鉴权失败)。
   const failed = [...turnMessages]
@@ -1064,14 +1067,14 @@ export async function runPiTurn(input: PiTurnInput, handlers: PiTurnHandlers): P
   return {
     text: full,
     usage: mergeUsage(compactionUsage, interruptedUsage, collectUsage(messages, turnStartIndex)),
-    sessionState: messages,
+    sessionState: conversation,
     errorMessage: aborted ? undefined : failed?.errorMessage ?? stallText,
     errorCode: aborted ? undefined : contextFull ? "context_full" : stalled ? stalled.code : undefined,
     aborted,
     // 每轮都回报水位:前端据此画进度条。窗口按**当前模型**给 —— 换个模型上限就变了,
     // 用一个全局常量会在小窗口模型上显示成"还早得很"。
     context: {
-      tokens: contextTokens(messages as unknown as CompactionMessage[]),
+      tokens: contextTokens(conversation as unknown as CompactionMessage[]),
       window: Number(model?.contextWindow) || 0,
     },
     compaction,

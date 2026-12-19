@@ -21,6 +21,9 @@
  * 触发阈值写死 80%:留出的两成是给本轮回复和工具结果的余量。这个数用户很难判断该调多少,
  * 暴露成设置项只会变成一个没人动、动了还容易出问题的旋钮。
  */
+import { conversationOf, isSystemMessage } from "./conversation.js";
+
+
 
 export interface Usage {
   input?: number;
@@ -260,14 +263,16 @@ export function fitTurnContext(messages: readonly Message[], targetTokens: numbe
 }
 
 /**
- * 发送副本里丢掉 `start` 之前的消息。锚点若留在后面,它的用量减掉丢掉的那一段(理由同 discountAnchor)。
+ * 发送副本里丢掉 `start` 之前的对话。系统提示和工具表(`system` 消息)不是对话,一条都不丢:丢了它们,模型这一步就没有
+ * 规则、也没有一个工具(见 conversation.ts)。锚点若留在后面,它的用量减掉丢掉的那一段(理由同 discountAnchor)。
  */
 export function dropOlder(messages: readonly Message[], start: number): Message[] {
   if (start <= 0) return messages as Message[];
-  const kept = messages.slice(start);
+  const older = messages.slice(0, start);
+  const kept = [...older.filter(isSystemMessage), ...messages.slice(start)];
   const anchor = anchorIndex(kept);
   if (anchor < 0) return kept;
-  kept[anchor] = discountAnchor(kept[anchor], estimateAll(messages.slice(0, start)));
+  kept[anchor] = discountAnchor(kept[anchor], estimateAll(conversationOf(older)));
   return kept;
 }
 
