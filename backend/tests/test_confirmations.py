@@ -78,6 +78,25 @@ def test_edit_timeline_requires_approval_then_executes() -> None:
     assert state["can_undo"] is True
 
 
+def test_an_edit_that_cuts_into_other_clips_says_so_in_its_result() -> None:
+    client = fresh_client()
+    ws, _, asset, sequence = setup_sequence(client)
+    track = next(t for t in sequence["tracks"] if t["kind"] == "video")["id"]
+    clip = {"kind": "insert_clip", "track_id": track, "asset_id": asset["id"], "src_in": 0}
+
+    def edit(*operations):
+        card = client.post("/api/confirmations", json={
+            "workspace_id": ws["id"], "tool": "edit_timeline", "requested_by": "pi",
+            "payload": {"sequence_id": sequence["id"], "operations": list(operations)},
+        }).json()
+        return client.post(f"/api/confirmations/{card['id']}/approve").json()["result"]
+
+    assert "covered_clips" not in edit({**clip, "timeline_start": 0, "src_out": 5})
+    result = edit({**clip, "timeline_start": 3, "src_out": 2})
+    assert [(one["start"], one["end"], one["left"]) for one in result["covered_clips"]] == [(0, 5, [0, 3])]
+    assert result["covered_count"] == 1 and "another track" in result["covered_note"]
+
+
 def test_render_sequence_confirmation_queues_an_export_owned_by_the_approver(monkeypatch) -> None:
     """智能体导出成片:批卡之后真的建出渲染任务,任务记在批卡的人名下。
 

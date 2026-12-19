@@ -108,12 +108,24 @@ def carve(journal: Journal, clip: Clip, start: float, end: float) -> Clip | None
     return right
 
 
+def cover(journal: Journal, clip: Clip, start: float, end: float) -> Clip | None:
+    """`clip` 被别的片段盖住:和 `carve` 一样挖掉 [start, end),并在改动日志里注明它是**被盖住**的、原来占哪一段 ——
+    做编辑的人点名的是盖上去的那段,没提过它,编辑的结果要说得出顺带切掉了谁(见 operations.EditOutcome)。"""
+    was = {"clip_id": clip.id, "text": clip.text_override or "", "asset_id": clip.asset_id,
+           "start": clip.timeline_start, "end": clip_end(clip)}
+    logged = len(journal.entries)
+    right = carve(journal, clip, start, end)
+    if len(journal.entries) > logged:
+        journal.entries[logged]["covered"] = was
+    return right
+
+
 def clear_range(journal: Journal, track_id: str, start: float, end: float, *, keep: Iterable[str]) -> None:
     """覆盖:把这条轨上 [start, end) 让给 `keep` 里的片段,别的片段被盖住的部分挖掉。"""
     kept = set(keep)
     for other in clips_on_track(journal.db, track_id):
         if other.id not in kept:
-            carve(journal, other, start, end)
+            cover(journal, other, start, end)
 
 
 class TrackCover:
@@ -121,7 +133,7 @@ class TrackCover:
 
     `clear_range` 每放一段就把整条轨重新查一遍、逐段比:放 n 段就是 n² —— 导入两千条字幕 18 秒,而且这一整段
     攥着写锁(实测 500 / 1000 / 2000 条:1.1 / 4.1 / 18.2 秒)。这里只查一次库,按起点排好;放下一段时用二分找出
-    落点附近的那几段,挖掉被盖住的部分(和 clear_range 同一个 `carve`),再把变动的几段在索引里挪好位置。
+    落点附近的那几段,挖掉被盖住的部分(和 clear_range 同一个 `cover`),再把变动的几段在索引里挪好位置。
 
     依赖这条轨的不变量:同一条轨上的片段不重叠(见本模块开头)—— 所以按起点排好后,终点也是递增的,
     从落点往前找到第一段不碰着的就可以停。
@@ -143,7 +155,7 @@ class TrackCover:
             if other is clip:
                 continue
             self._clips.remove(other)
-            right = carve(self.journal, other, start, end)
+            right = cover(self.journal, other, start, end)
             if not inspect(other).deleted:
                 self._insert(other)
             if right is not None:

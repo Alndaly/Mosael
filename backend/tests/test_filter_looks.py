@@ -82,7 +82,7 @@ def _effects(seq: str) -> list[dict]:
 def test_apply_look_to_several_clips_is_one_undo_step_and_keeps_their_own_grade(timeline) -> None:
     client, seq, clips = timeline
     with SessionLocal() as db:
-        assert apply_edit_operations(db, seq, [{"kind": "apply_look", "clip_ids": clips, "look": "film-kodak", "intensity": 0.6}]) == 1
+        assert apply_edit_operations(db, seq, [{"kind": "apply_look", "clip_ids": clips, "look": "film-kodak", "intensity": 0.6}]).applied == 1
         db.commit()
     assert _effects(seq) == [
         {"color": {"brightness": 0.2}, "look": {"id": "film-kodak", "intensity": 0.6}},

@@ -808,7 +808,7 @@ def edit_timeline(db: Session, scope: RunScope, config: dict[str, Any]) -> dict[
     def edit(sequence: Sequence) -> tuple[int, int]:
         # 改动记在跑这条工作流的人头上 —— 和剪辑页、智能体一样,不记成「没有人」(撤销「只撤我自己的」、
         # 冲突时「是谁改的」都靠它)。
-        applied = apply_edit_operations(db, sequence.id, operations, actor_id=current_actor(db))
+        applied = apply_edit_operations(db, sequence.id, operations, actor_id=current_actor(db)).applied
         db.flush()
         db.refresh(sequence)
         return applied, sequence.revision

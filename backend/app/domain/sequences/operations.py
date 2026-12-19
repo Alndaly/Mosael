@@ -6,10 +6,13 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.db.models import Clip, Sequence, SequenceOperation
 from app.domain.sequences.clip_properties import (
     apply_motion_preset,
     detach_clip_audio,
@@ -20,6 +23,7 @@ from app.domain.sequences.clip_properties import (
     set_clip_transform,
     set_sequence_reframe,
 )
+from app.domain.sequences.coverage import clip_end
 from app.domain.sequences.cutting import cut_clip_range, cut_clip_ranges_batch, split_clip
 from app.domain.sequences.group_animation import animate_group
 from app.domain.sequences.errors import SequenceDomainError
@@ -150,10 +154,19 @@ def normalized_edit_operations(operations: Any) -> list[dict[str, Any]]:
     return [{"kind": kind, **args.model_dump()} for kind, args in parse_edit_operations(operations)]
 
 
+@dataclass(frozen=True)
+class EditOutcome:
+    """一组编辑做完了什么。"""
+
+    applied: int
+    #: 没被点名、却被后放上来的片段盖住的几段:原来占哪一段时间(`start`、`end`)、现在还剩哪一段(`left`,整段没了是 None)。
+    covered: tuple[dict[str, Any], ...] = ()
+
+
 def apply_edit_operations(
     db: Session, sequence_id: str, operations: list[dict[str, Any]], *, actor_id: str | None = None
-) -> int:
-    """把一组 `{kind, ...args}` 应用到一条序列上,返回应用了几条。**先整组认完参数再动手** —— 第三条写错了参数名,
+) -> EditOutcome:
+    """把一组 `{kind, ...args}` 应用到一条序列上。**先整组认完参数再动手** —— 第三条写错了参数名,
     前两条不该已经做了一半。`actor_id` 是这些编辑算在谁头上(确认卡是批准的那个人)。
 
     **住在这里而不是某个入口里。** 这段派发此前长在 domain/agent/confirmations 里 ——
@@ -161,7 +174,27 @@ def apply_edit_operations(
     (方向反了),要么抄一份(于是两处会漂)。
     """
     parsed = parse_edit_operations(operations)
+    before = db.scalar(select(Sequence.revision).where(Sequence.id == sequence_id)) or 0
     for kind, args in parsed:
         handler = _EDIT_OPS[kind][1]
         handler(db, sequence_id, args.to_request(actor_id))
-    return len(parsed)
+    return EditOutcome(applied=len(parsed), covered=tuple(_covered_since(db, sequence_id, before)))
+
+
+def _covered_since(db: Session, sequence_id: str, revision: int) -> list[dict[str, Any]]:
+    """这个版本之后的编辑顺带盖住了哪几段(改动日志里注明的,见 coverage.cover),同一段只说一次、从它最初的样子算起。"""
+    payloads = db.scalars(
+        select(SequenceOperation.payload)
+        .where(SequenceOperation.sequence_id == sequence_id, SequenceOperation.revision_after > revision)
+        .order_by(SequenceOperation.revision_after)
+    )
+    first: dict[str, dict[str, Any]] = {}
+    for payload in payloads:
+        for entry in payload.get("changes") or []:
+            if was := entry.get("covered"):
+                first.setdefault(was["clip_id"], was)
+    covered = []
+    for was in first.values():
+        clip = db.get(Clip, was["clip_id"])
+        covered.append({**was, "left": None if clip is None else [clip.timeline_start, clip_end(clip)]})
+    return covered

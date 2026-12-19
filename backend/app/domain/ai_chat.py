@@ -379,16 +379,18 @@ def chat(
 
 
 _GATEWAY_IMAGE = re.compile(r"^data:(image/[A-Za-z0-9.+-]+);base64,(.+)$", re.DOTALL)
-_GATEWAY_MAX_IMAGES = 8
-_GATEWAY_MAX_ENCODED_BYTES = 8 * 1024 * 1024
 
 
 def _gateway_prompt(messages: list[dict[str, Any]]) -> tuple[str, str, list[dict[str, str]]]:
-    """Normalize OpenAI-shaped messages into the sidecar's stateless completion Interface."""
+    """Normalize OpenAI-shaped messages into the sidecar's stateless completion Interface.
+
+    边车的接口里图和字是分开的两份,图在字后面。所以字里原来放图的位置留一个「图 N」,按顺序对上 —— 抽帧的标注
+    (第几镜、几秒)才知道说的是哪一张。图一张都不少发,和直连那条路一样:此前超过 8 张的悄悄丢掉,抽了 19 帧的片子
+    模型只看见前 8 帧,而说明里还写着 19 帧。
+    """
     systems: list[str] = []
     turns: list[tuple[str, str]] = []
     images: list[dict[str, str]] = []
-    encoded = 0
     for message in messages:
         role = str(message.get("role") or "user")
         content = message.get("content")
@@ -401,13 +403,13 @@ def _gateway_prompt(messages: list[dict[str, Any]]) -> tuple[str, str, list[dict
                     continue
                 if part.get("type") == "text":
                     texts.append(str(part.get("text") or ""))
-                elif part.get("type") == "image_url" and len(images) < _GATEWAY_MAX_IMAGES:
+                elif part.get("type") == "image_url":
                     image_url = part.get("image_url")
                     url = image_url.get("url") if isinstance(image_url, dict) else image_url
                     match = _GATEWAY_IMAGE.match(str(url or ""))
-                    if match and encoded + len(match.group(2)) <= _GATEWAY_MAX_ENCODED_BYTES:
-                        encoded += len(match.group(2))
+                    if match:
                         images.append({"mimeType": match.group(1), "data": match.group(2)})
+                        texts.append(f"[图 {len(images)}]")
         text = "\n".join(one for one in texts if one).strip()
         if role == "system":
             if text:

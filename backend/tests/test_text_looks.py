@@ -187,6 +187,20 @@ def test_set_text_style_swaps_the_look_but_keeps_font_and_size(timeline) -> None
     assert "box" not in style and "letter_spacing" not in style  # 上一个模板的底框、字间距不残留
 
 
+def test_an_edit_says_which_clips_it_cut_into(timeline) -> None:
+    """主标题和副标题插在同一条轨上、时间重叠:副标题把主标题切成两截。这是覆盖的规矩,但结果得说出来。"""
+    _client, seq, track = timeline
+    with SessionLocal() as db:
+        outcome = apply_edit_operations(db, seq, [
+            {"kind": "insert_title", "track_id": track, "text": "主标题", "timeline_start": 1, "duration": 4},
+            {"kind": "insert_title", "track_id": track, "text": "副标题", "timeline_start": 2, "duration": 2},
+        ])
+        assert [(one["text"], one["start"], one["end"], one["left"]) for one in outcome.covered] == [("主标题", 1, 5, [1, 2])]
+        gone = apply_edit_operations(db, seq, [{"kind": "insert_title", "track_id": track, "text": "整段盖住", "timeline_start": 0, "duration": 8}])
+        assert {one["text"] for one in gone.covered} == {"主标题", "副标题"} and all(one["left"] is None for one in gone.covered)
+        assert not apply_edit_operations(db, seq, [{"kind": "insert_title", "track_id": track, "text": "挨着", "timeline_start": 8, "duration": 1}]).covered
+
+
 def test_set_text_animation_merges_slots_and_none_removes_one(timeline) -> None:
     _client, seq, track = timeline
     with SessionLocal() as db:

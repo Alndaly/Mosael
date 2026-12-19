@@ -154,12 +154,27 @@ def _summarize_edit_timeline(db: Session, payload: dict[str, Any]) -> Summary:
     }
 
 
+#: 结果里最多逐段列出这么多条被盖住的片段(一整条字幕重铺时可能有上千条),总数另给。
+_COVERED_SHOWN = 20
+
+
 def _execute_edit_timeline(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
     payload = confirmation.payload
     sequence_id = str(payload["sequence_id"])
-    applied = seq_ops.apply_edit_operations(db, sequence_id, payload["operations"], actor_id=actor)
+    outcome = seq_ops.apply_edit_operations(db, sequence_id, payload["operations"], actor_id=actor)
     sequence = db.get(Sequence, sequence_id)
-    return {"applied_operations": applied, "sequence_revision": sequence.revision if sequence else None}
+    result: dict[str, Any] = {
+        "applied_operations": outcome.applied, "sequence_revision": sequence.revision if sequence else None,
+    }
+    if outcome.covered:
+        result["covered_clips"] = list(outcome.covered[:_COVERED_SHOWN])
+        result["covered_count"] = len(outcome.covered)
+        result["covered_note"] = (
+            "A track shows one clip at a time: what you placed cut into these clips on the same track "
+            "(start/end = before, left = what remains, null = gone). If both should be on screen together, "
+            "put one of them on another track."
+        )
+    return result
 
 
 def _validate_render_sequence(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:

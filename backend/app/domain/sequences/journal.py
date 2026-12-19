@@ -12,6 +12,8 @@
   - `update`:改了一个片段的几个字段(记下改之前和改之后);
   - `create_track`:为了放下片段新建了一条轨(分离音频时没有空的音频轨)。
 
+条目上的 `covered`(可选)注明这一段是被后放上来的片段盖住才改的、原来占哪一段(见 coverage.cover),倒放不看它。
+
 **它不提交、不记账** —— 收尾仍是 `_record_operation`,日志作为 payload 的 `changes` 存进去;
 倒放住在 undo/journal.py(撤销那一侧只认数据,不 import 编辑算子)。
 """

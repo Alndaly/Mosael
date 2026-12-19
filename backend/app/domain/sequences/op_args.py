@@ -458,7 +458,7 @@ class InsertTitleArgs(_TextAnimationFields, OpArgs):
 
     @classmethod
     def note_text(cls) -> str:
-        return "an artistic title on a video track, placed anywhere; " + _text_preset_note()
+        return "an artistic title on a video track, placed anywhere; titles shown together need a track each; " + _text_preset_note()
 
     def to_request(self, actor_id: str | None) -> InsertTextClip:
         effects: dict[str, Any] = {}

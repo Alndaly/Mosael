@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import sys
 from pathlib import Path
 
 from app.ai.sidecar import pi_client
 from app.core.db import SessionLocal
+from app.domain import ai_chat
 from app.domain.ai_chat import ChatTarget, chat, target_for
 from app.domain.providers import credentials as provider_credentials
 from tests.util import add_provider, fresh_client
@@ -101,6 +103,19 @@ def test_chat_uses_gateway_adapter_for_an_automation_target(monkeypatch) -> None
     assert "temperature" not in captured["options"]
     assert "top_p" not in captured["options"].get("samplingParams", {})
     assert captured["options"]["maxTokens"] == 64
+
+
+def test_the_gateway_sends_every_picture_and_marks_its_place(monkeypatch) -> None:
+    """抽了 19 帧就发 19 张,说明里每张图的位置都标着号 —— 此前第 9 张起悄悄丢掉。"""
+    pictures = [base64.b64encode(f"frame-{n}".encode()).decode() for n in range(19)]
+    content: list[dict] = [{"type": "text", "text": "看片"}]
+    for n, data in enumerate(pictures):
+        content += [{"type": "text", "text": f"【S{n + 1:02d}】"}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{data}"}}]
+
+    _system, prompt, images = ai_chat._gateway_prompt([{"role": "user", "content": content}])
+
+    assert [one["data"] for one in images] == pictures
+    assert "【S09】\n[图 9]\n【S10】\n[图 10]" in prompt
 
 
 def test_automation_target_resolves_oauth_identity_without_a_base_url(monkeypatch) -> None:
