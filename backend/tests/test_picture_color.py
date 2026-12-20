@@ -151,3 +151,21 @@ def test_shrinking_a_jpeg_to_an_odd_height_does_not_crash(tmp_path: Path) -> Non
         height = round(width * 9 / 16) | 1
         graph = _filter_graph([f"[0:v]scale={width}:{height}:out_color_matrix=bt709:out_range=tv,format=yuv420p[out]"])
         _run("-i", str(grain), "-filter_complex", graph, "-map", "[out]", "-f", "null", "-")
+
+
+@pytest.mark.parametrize("name", ["frame.png", "frame.jpg"])
+def test_a_picture_the_same_colour_as_the_canvas_leaves_no_seam(tmp_path: Path, name: str) -> None:
+    """自带浅灰底的图标放在同色画布上,不管动不动都看不出边界;存成预览图也还是原来那个颜色。
+    换回 RGB 时往小了取,就会差 2–3 级:片子里是一块方板,预览图里两种差 4 级的灰又成了同一种。"""
+    plate = (240, 242, 246)
+    icon = tmp_path / "icon.png"
+    Image.new("RGB", SIZE, plate).save(icon)
+    growing = {"scale": 0.4, "keyframes": [{"t": 0, "scale": 0.4}, {"t": 1, "scale": 0.6}]}
+    plan = build_render_plan(
+        sequence_id="s", revision=1, width=SIZE[0], height=SIZE[1], fps=30, background="#f0f2f6", clips=[], assets={"icon": {"file_key": str(icon)}},
+        overlay_clips=[{"id": "u", "asset_id": "icon", "timeline_start": 0, "src_in": 0, "src_out": 1, "transform": growing}],
+    )
+    with Image.open(render_still(plan, Path, tmp_path / name, 0.5)) as image:
+        canvas, moving = (image.convert("RGB").getpixel(at) for at in ((10, 10), (160, 90)))
+    assert max(abs(a - b) for a, b in zip(canvas, moving, strict=True)) <= 1, (canvas, moving)
+    assert max(abs(a - b) for a, b in zip(canvas, plate, strict=True)) <= 1, canvas

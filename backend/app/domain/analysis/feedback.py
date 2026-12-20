@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import math
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -24,14 +25,20 @@ from app.domain.permissions import require_asset, require_sequence_access
 from app.media.beat_sync import beat_sync
 from app.media.export_checks import check_export
 from app.media.frame_layout import (
+    NEEDS_PICTURE,
     SMALLEST_FACE,
     Box,
+    PictureSizes,
     TextSizes,
+    checkpoints,
     describe,
     describe_box,
     elements_at,
     find_issues,
+    issues_between,
+    measure_pictures,
     measure_texts,
+    unseen_titles,
 )
 from app.media.inspection import (
     MediaInspectError,
@@ -51,6 +58,8 @@ DEFAULT_PREVIEW_FRAMES = 6
 DEFAULT_PREVIEW_WIDTH = 480
 MIN_PREVIEW_WIDTH = 160
 MAX_PREVIEW_WIDTH = 960
+#: 看时间线时同时渲几帧。
+PARALLEL_STILLS = 4
 VISUAL_KINDS = frozenset({"image", "video", "sequence"})
 
 
@@ -133,30 +142,40 @@ def _preview_sequence(
     chosen = _preview_times(duration, times, count, width)
     if not plan.output.audio_only:
         render.ensure_text_can_burn(plan)
-    frames: list[tuple[float, bytes]] = []
-    with tempfile.TemporaryDirectory(prefix="mosael-sequence-preview-") as tmp:
-        root = Path(tmp)
-        for index, at in enumerate(chosen):
-            target = root / f"frame-{index:02d}.jpg"
-            render.render_still(plan, resolve_key, target, at)
-            if target.is_file() and target.stat().st_size > 0:
-                frames.append((at, target.read_bytes()))
-    if not frames:
-        raise MediaInspectError("mediaFeedbackErr_noFrames", name=sequence.name)
-    text_size = measure_texts(plan, chosen)
+    frames = _stills(plan, chosen)
+    pictures, text_size = measure_pictures(plan, resolve_key), measure_texts(plan, [*chosen, *checkpoints(plan)])
+    layout = [_frame_layout(plan, at, still, pictures, text_size) for at, still in frames]
+    told = [issue for one in layout for issue in one["issues"]]
+    elsewhere = issues_between(plan, pictures, text_size, told)
+    #: 看不看得清要有画面才知道:抽查的帧里没露过面的标题,各补看一眼。
+    for at, still in _stills(plan, unseen_titles(plan, chosen)):
+        issues = _frame_layout(plan, at, still, pictures, text_size)["issues"]
+        elsewhere += [{**issue, "from": round(at, 2), "to": round(at, 2)} for issue in issues if issue["kind"] in NEEDS_PICTURE]
     return {
         **_preview_result(
             sequence.id, sequence.name, "sequence", duration, frames, width=_clamped_width(width), grid=grid
         ),
-        "layout": [_frame_layout(plan, at, still, text_size) for at, still in frames],
+        "layout": layout,
+        "layout_elsewhere": elsewhere,
         "beats": beat_sync(plan, resolve_key),
     }
 
 
-def _frame_layout(plan: RenderPlan, at: float, still: bytes, text_size: TextSizes) -> dict[str, Any]:
+def _stills(plan: RenderPlan, times: list[float]) -> list[tuple[float, bytes]]:
+    """这几个时刻的成片画面,几帧同时渲(一帧各起一个 ffmpeg 和排字的页,大半时间在等)。"""
+    with (
+        tempfile.TemporaryDirectory(prefix="mosael-sequence-preview-") as tmp,
+        ThreadPoolExecutor(max_workers=PARALLEL_STILLS) as pool,
+    ):
+        targets = [Path(tmp) / f"frame-{index:02d}.jpg" for index in range(len(times))]
+        rendered = pool.map(lambda target, at: render.render_still(plan, resolve_key, target, at), targets, times)
+        return [(at, still.read_bytes()) for at, still in zip(times, rendered, strict=True)]
+
+
+def _frame_layout(plan: RenderPlan, at: float, still: bytes, pictures: PictureSizes, text_size: TextSizes) -> dict[str, Any]:
     """这一帧上每一块实际在哪儿、脸在哪儿、哪里不对劲(见 media/frame_layout)。"""
     frame = (plan.output.width, plan.output.height)
-    elements = elements_at(plan, at, resolve_key, text_size)
+    elements = elements_at(plan, at, pictures, text_size)
     with Image.open(BytesIO(still)) as image:
         picture = image.convert("RGB").resize(frame)
     faces = [Box(x, y, x + w, y + h) for x, y, w, h in face_boxes(still) if h >= SMALLEST_FACE * frame[1]]

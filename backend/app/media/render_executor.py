@@ -1331,9 +1331,12 @@ def _window(plan: RenderPlan, start: float, end: float) -> _Window:
     return _Window(start, end, first, last, base / fps, skip_frames / fps)
 
 
-def _layer_skip(window: _Window | None, item_start: float, path: Path, fps: float) -> float:
-    """上层片段跨进这一截时,段内跳过的秒数(整帧);整条渲、图片(-loop 的流不认快进)是 0。"""
-    if window is None or guess_kind(path) == "image":
+def _layer_skip(window: _Window | None, item_start: float, fps: float) -> float:
+    """上层片段跨进这一截时,段内跳过的秒数(整帧);整条渲是 0。
+
+    图片也跳:它那一路不认输入侧快进(见调用处),跳过的帧照样要生成,但生成一张静图不花钱,花钱的是后面的缩放和
+    逐像素的透明度 —— 一张很扁的字标先铺满画幅要放到 7399×1080,从片段开头一帧帧算过来,取一帧要 12 秒。"""
+    if window is None:
         return 0.0
     return max(0, nearest_frame(window.start - _WINDOW_PREROLL, fps) - nearest_frame(item_start, fps)) / fps
 
@@ -1709,8 +1712,10 @@ def build_ffmpeg_command(
             continue
         path = resolve(overlay.source.file_key)
         src = overlay.source
-        skip = _layer_skip(window, overlay.start, path, fps)
-        seek, tin, tout = _seek_and_trim(src.src_in + skip * overlay.speed, src.src_out)
+        skip = _layer_skip(window, overlay.start, fps)
+        starts_at = src.src_in + skip * overlay.speed
+        #: 图片是 -loop 出来的流,不认输入侧快进:从头生成,靠 trim 丢掉跳过的那些。
+        seek, tin, tout = ([], starts_at, src.src_out) if guess_kind(path) == "image" else _seek_and_trim(starts_at, src.src_out)
         zero = round(tin - skip * overlay.speed, 6)  # 这一段自己的 0 点在这一路输入里的位置
         args += _image_loop_args(path, tout) + seek + ["-i", str(path)]
         preset = _look_filter(overlay.look_grade, overlay.look_curves, overlay.grain)

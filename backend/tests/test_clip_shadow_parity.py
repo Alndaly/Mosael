@@ -86,10 +86,13 @@ def _offset(rgb: np.ndarray, want: dict) -> tuple[int, int]:
     return dx, dy
 
 
-def _sigma(rgb: np.ndarray) -> float:
-    """红块左右两侧那一圈白,逐行积分。只取远离上下角的行 —— 角上两条边的渐隐叠在一起。"""
-    red = _red(rgb)
-    x0, y0, x1, y1 = _bbox(red)
+def _sigma(rgb: np.ndarray, scale: float) -> float:
+    """元素左右两侧那一圈白,逐行积分。只取远离上下角的行 —— 角上两条边的渐隐叠在一起。
+
+    元素居中、不旋转,边在哪儿按缩放算得出来。不从颜色里找:4:2:0 的色度一个值管两个像素,红色会渗出去一格,
+    边找错一格,σ 就差半个像素。"""
+    x0, y0 = round(WIDTH * (1 - scale) / 2), round(HEIGHT * (1 - scale) / 2)
+    x1, y1 = WIDTH - x0 - 1, HEIGHT - y0 - 1
     margin = (y1 - y0) // 4
     shade = rgb[..., 1] / 255.0  # 投影是白、元素是红:绿通道里只有投影
     estimates = []
@@ -111,7 +114,8 @@ def test_真渲出来的投影和语料一致(case: dict, tmp_path: Path) -> Non
             f"{case['name']}:成片里投影偏了 {got},预览是 {want['offset_px']}"
         )
     else:
-        sigma = _sigma(rgb)
+        assert case["transform"]["rotation"] == 0
+        sigma = _sigma(rgb, case["transform"]["scale"])
         assert sigma == pytest.approx(want["sigma_px"], rel=0.1), (
             f"{case['name']}:成片里投影的 σ 是 {sigma:.2f},预览是 {want['sigma_px']}"
         )

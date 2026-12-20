@@ -16,14 +16,22 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from app.media.render_executor import build_ffmpeg_command, execute_render, render_still, still_plan
 from app.media.render_plan import build_render_plan
 
+#: 一张会动的图。图片另走一路(-loop 出来的流),片段内的时刻照样要对上。
+MOVING_PICTURE = {
+    "id": "logo", "asset_id": "p", "timeline_start": 0.5, "src_in": 0, "src_out": 6.5,
+    "transform": {"keyframes": [{"t": 0, "x": -0.8, "y": 0.6, "scale": 0.1, "opacity": 0.3},
+                                {"t": 1, "x": 0.8, "y": 0.6, "scale": 0.3, "opacity": 1.0}]},
+}
+
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
 
 
-def _timeline(**extra):
+def _timeline(*overlays: dict, **extra):
     #: 每一类按段内时间算的东西都放一份:淡入 + 位置关键帧、变速 + 投影、上层的透明度关键帧、
     #: 段之间的空白。
     return build_render_plan(
@@ -42,8 +50,9 @@ def _timeline(**extra):
             {"id": "o1", "asset_id": "a", "timeline_start": 3.0, "src_in": 2.0, "src_out": 5.0,
              "transform": {"scale": 0.3, "x": 0.6, "y": -0.5,
                            "keyframes": [{"t": 0, "opacity": 0.2}, {"t": 1, "opacity": 1.0}]}},
+            *overlays,
         ],
-        assets={"a": {"file_key": "a.mp4"}},
+        assets={"a": {"file_key": "a.mp4"}, "p": {"file_key": "p.png"}},
         **extra,
     )
 
@@ -68,7 +77,8 @@ def test_取出来的帧和成片同一时刻那一帧是同一帧(tmp_path: Pat
          "-c:v", "libx264", "-g", "30", "-pix_fmt", "yuv420p", str(tmp_path / "a.mp4")],
         check=True,
     )
-    plan = _timeline(fill_mode=fill_mode)
+    Image.new("RGB", (160, 90), "#e2562a").save(tmp_path / "p.png")
+    plan = _timeline(MOVING_PICTURE, fill_mode=fill_mode)
     resolve = lambda key: tmp_path / key  # noqa: E731
     movie = tmp_path / "movie.mp4"
     execute_render(plan, resolve, movie)
@@ -114,3 +124,17 @@ def test_取一帧只开这一刻用得上的输入_也不建声音() -> None:
     graph = command[command.index("-filter_complex") + 1]
     assert ":a]" not in graph and "anullsrc" not in graph and "amix" not in graph, "一张图不该建声音那一路"
     assert command.count("-map") == 1
+
+
+def test_取一帧时图片图层也从附近开始_不从片段开头一帧帧算(tmp_path: Path) -> None:
+    """生成静图不花钱,后面的缩放和逐像素透明度花钱:一张很扁的字标从头算过来,取一帧要 12 秒。"""
+    Image.new("RGB", (160, 90), "#e2562a").save(tmp_path / "p.png")
+    plan = build_render_plan(
+        sequence_id="s", revision=1, width=320, height=180, fps=30, clips=[], assets={"p": {"file_key": "p.png"}},
+        overlay_clips=[{"id": "logo", "asset_id": "p", "timeline_start": 0, "src_in": 0, "src_out": 60}],
+    )
+    command = build_ffmpeg_command(still_plan(plan, 50), lambda key: tmp_path / key, tmp_path / "f.png", still_at=50)
+    graph = command[command.index("-filter_complex") + 1]
+    start = float(re.search(r"\[0:v\]trim=start=([\d.]+)", graph).group(1))
+    assert 48 <= start <= 50
+    assert "-ss" not in command[: command.index("-i")], "-loop 出来的流不认输入侧快进"

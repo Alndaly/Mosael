@@ -786,8 +786,8 @@ def preview_frames(
     `times` in seconds, else `count` (1–12) even samples. grid=true draws the x/y coordinates
     (-1..1, half-frame units). Returns a labeled contact sheet.
     A timeline also returns `layout` per frame: each element's MEASURED edges x1/y1/x2/y2 (units of
-    x/y), text height, faces, and `issues` (cut off, over a face, hard to read, misaligned…): fix or
-    keep on purpose; and `beats` per music track: which cuts/titles miss the beat and by how much.
+    x/y), text height, faces, `issues` (cut off, hard to read, misaligned…) to fix or keep on
+    purpose; `layout_elsewhere`: issues at times you did NOT ask for; `beats`: what misses the beat.
     Look after every generate/import/edit_timeline and before render_sequence. For audio use
     listen_to_audio; for questions about content analyze_asset (costs AI).
     """
