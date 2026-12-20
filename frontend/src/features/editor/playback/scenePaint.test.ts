@@ -160,3 +160,16 @@ describe("自由元素的尺寸不跟着素材比例走", () => {
     expect(y).toBeCloseTo(-1706.667, 2);
   });
 });
+
+describe("画面淡变", () => {
+  it("只调暗画面,排在调色之后;底图的模糊铺底跟着一起暗", () => {
+    const ctx = context();
+    const filters: string[] = [];
+    ctx.drawImage.mockImplementation(() => filters.push(ctx.filter));
+    const layer: ScenePaintLayer = { ...baseLayer(), mw: 900, mh: 1600, filter: "saturate(1.2)", isBase: true, brightness: 0.4 };
+
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1600, height: 900, fillMode: "blur", background: "#000000" });
+
+    expect(filters).toEqual([`blur(${BACKGROUND_BLUR_SIGMA}px) brightness(0.4)`, "saturate(1.2) brightness(0.4)"]);
+  });
+});

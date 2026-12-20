@@ -29,6 +29,8 @@ export interface ScenePaintLayer {
   tf: Transform;
   /** CSS filter string (colour grade), or "" for none. May reference an in-DOM SVG curve filter. */
   filter: string;
+  /** 画面淡变此刻有多亮:1 是原样,0 是全黑(见 clipFade)。缺省 1。 */
+  brightness?: number;
   /** The base layer follows the sequence fill mode (cover/contain/blur); overlays always cover.
       Carried explicitly, NOT inferred from array position, so a base whose media hasn't resolved
       (dropped from the list) never lets an overlay inherit base framing. */
@@ -144,7 +146,10 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, width, height);
   for (const layer of layers) {
-    const { img, mw, mh, tf, filter, isBase, appearance, wipe } = layer;
+    const { img, mw, mh, tf, isBase, appearance, wipe, brightness = 1 } = layer;
+    //: 淡变在调色之后(和滤镜一样只动画面本身,不动描边和投影)。
+    const fading = brightness < 1 ? ` brightness(${brightness})` : "";
+    const filter = `${layer.filter}${fading}`.trim();
     // Only an unstyled base layer follows the sequence fill mode. Once it has a mask/border/shadow it is
     // a free visual element over the background (the export path makes the same transition); otherwise a
     // blurred/contained base would leak a full-frame backdrop behind a supposedly circular clip.
@@ -156,7 +161,7 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
       const bs = fit.backdropScale;
       ctx.save();
       //: 设备像素 = 输出像素 × 当前缩放(canvas filter 不看变换矩阵,见上面的常量)。
-      ctx.filter = `blur(${BACKGROUND_BLUR_SIGMA * shadowScaleX}px)`;
+      ctx.filter = `blur(${BACKGROUND_BLUR_SIGMA * shadowScaleX}px)${fading}`;
       ctx.drawImage(img, (width - mw * bs) / 2, (height - mh * bs) / 2, mw * bs, mh * bs);
       ctx.restore();
     }

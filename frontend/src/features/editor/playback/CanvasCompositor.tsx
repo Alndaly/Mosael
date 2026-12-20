@@ -3,6 +3,7 @@ import React from "react";
 import { assetFileUrl, assetPreviewUrl, assetProxyUrl, type Asset, type Clip } from "@/api/client";
 import { CURVES_FILTER_ID } from "@/features/editor/colorCurves";
 import { readClipAppearance } from "@/features/editor/clipAppearance";
+import { pictureBrightness } from "@/features/editor/clipFade";
 import { readClipWipes } from "@/features/editor/clipWipe";
 import { computeFilters, type ClipEffects } from "@/features/editor/monitorFilters";
 import { useLookCatalog } from "@/features/editor/looks";
@@ -324,6 +325,7 @@ export function CanvasCompositor({
           mh: media.h,
           tf,
           filter: filtersRef.current[i]?.filter || "",
+          brightness: pictureBrightness(layer.clip.effects, playhead - layer.clip.timeline_start, duration),
           isBase: layer.isBase,
           appearance: readClipAppearance(layer.clip.effects),
           wipe: { wipes: readClipWipes(layer.clip.effects, duration), elapsed: playhead - layer.clip.timeline_start, duration },
