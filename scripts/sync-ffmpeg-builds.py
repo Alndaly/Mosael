@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""把「带 libass 的完整版 ffmpeg」在各平台上的钉死构建写进清单(backend/app/domain/media_tool_builds.json)。
+"""把 ffmpeg 在各平台上的钉死构建写进清单(backend/app/domain/media_tool_builds.json)。
 
 ## 为什么两个来源
 
-macOS 与 Linux 用 <https://ffmpeg.martin-riedl.de>(静态、带 libass、amd64 和 arm64 都有,
+macOS 与 Linux 用 <https://ffmpeg.martin-riedl.de>(静态、amd64 和 arm64 都有,
 而且**每个文件按 `<构建号>_<版本>` 归档** —— 路径本身不可变,旁边就是 `.sha256`);
 Windows 用它没有 Windows 构建,改用 <https://github.com/BtbN/FFmpeg-Builds> 的
 **按日期打标签的 release**(`autobuild-YYYY-MM-DD-HH-MM`),同一个 release 里带
@@ -125,7 +125,7 @@ def build_manifest() -> dict:
         "release_asset": name,
     }
     return {
-        "_comment": "由 scripts/sync-ffmpeg-builds.py 生成,不要手改。装的是带 libass 的静态构建,摘要对不上就拒。",
+        "_comment": "由 scripts/sync-ffmpeg-builds.py 生成,不要手改。装的是静态构建,摘要对不上就拒。",
         "targets": dict(sorted(targets.items())),
     }
 

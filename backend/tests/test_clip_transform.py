@@ -120,7 +120,7 @@ def test_set_clip_transform_persists_keyframes_roundtrip() -> None:
 
 
 def test_export_plan_carries_clip_transform() -> None:
-    """回归:导出计划必须带上 clip 的 transform(含关键帧)。clip_dict 曾漏掉 transform,
+    """回归:导出计划必须带上 clip 的 transform(含关键帧)。交给渲染的片段曾漏掉 transform,
     导致导出侧一律回落成恒等变换——画面变换、关键帧动画、花字定位全丢,成片与预览严重不符。"""
     fresh_client()
     with SessionLocal() as db:
@@ -135,13 +135,13 @@ def test_export_plan_carries_clip_transform() -> None:
             SetClipTransform(clip_id=clip.id, transform={"scale": 1.5, "keyframes": [{"t": 0, "x": -1}, {"t": 1, "x": 1}]}),
         )
         plan = build_plan_for_sequence(db, seq.id)
-        segment = plan.video_segments[0]
-        assert segment.transform.scale == 1.5
-        assert segment.transform.keyed("x") == ((0.0, -1.0), (1.0, 1.0))
+        (shown,) = plan.picture.clips()
+        assert shown["transform"]["scale"] == 1.5
+        assert [(point["t"], point["x"]) for point in shown["transform"]["keyframes"]] == [(0.0, -1.0), (1.0, 1.0)]
 
 
 def test_uploaded_font_resolves_for_title_export() -> None:
-    """花字选了上传字体:导出计划把 font_id 解析成真实字族名 + workspace 字体根(给 ASS \\fn/fontsdir)。"""
+    """花字选了上传字体:导出计划把 font_id 带上这款字体的文件。"""
     fresh_client()
     with SessionLocal() as db:
         seq, base_clip = _seq_with_clip(db)
@@ -165,10 +165,9 @@ def test_uploaded_font_resolves_for_title_export() -> None:
         db.commit()
 
         plan = build_plan_for_sequence(db, seq.id)
-        assert len(plan.text_overlays) == 1
-        style = plan.text_overlays[0].style
-        assert style.font_family == "MyBrandFont"  # 解析成真实字族名,而非前端占位栈
-        assert style.font_dir.endswith(f"fonts/{seq.workspace_id}")  # workspace 字体根
+        assert plan.picture.fonts == {"MyBrandFont": font.file_key}
+        path.unlink()
+        assert build_plan_for_sequence(db, seq.id).picture.fonts == {}, "文件不在了:和预览一样换成后备字体,不让导出失败"
 
 
 def test_set_clip_transform_and_undo() -> None:

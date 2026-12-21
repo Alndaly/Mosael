@@ -25,7 +25,7 @@ from app.db.models import Asset, GenerationJob, Job
 from app.domain import render
 from app.domain.assets import importer
 from app.domain.assets.importer import register_file_asset
-from app.media.render_executor import RenderExecutionError
+from app.media.film.work import RenderExecutionError
 from tests.test_export_leaves_no_file_behind import _job, _plan
 from tests.util import fresh_client, user_id
 
@@ -87,7 +87,7 @@ def test_不是自己的文件照旧复制_源不动(tmp_path: Path) -> None:
 def test_盘不够_导出开始前就说清要多少_剩多少_不开始编码(monkeypatch) -> None:
     job_id = _job(_workspace())
     started: list = []
-    monkeypatch.setattr(render, "execute_render", lambda *a, **kw: started.append(1))
+    monkeypatch.setattr(render, "render_film", lambda *a, **kw: started.append(1))
     monkeypatch.setattr(render.shutil, "disk_usage", lambda _path: SimpleNamespace(total=1 << 40, used=0, free=1024))
 
     render._run_export(job_id, _plan())
@@ -102,15 +102,15 @@ def test_盘不够_导出开始前就说清要多少_剩多少_不开始编码(m
 def test_写到一半盘满了_说人话(monkeypatch, where: str) -> None:
     job_id = _job(_workspace())
 
-    def encode(plan, resolve_key, output_path, on_progress, on_child, on_phase):
+    def encode(plan, resolve_key, output_path, watch):
         if where == "编码时":
-            raise RenderExecutionError("FFmpeg exited with code 228", stderr_tail="av_interleaved_write_frame(): No space left on device")
+            raise RenderExecutionError("renderErr_diskFull")
         output_path.write_bytes(b"\x00" * 64)
 
     def register(db, **_kwargs):
         raise OSError(errno.ENOSPC, "No space left on device")
 
-    monkeypatch.setattr(render, "execute_render", encode)
+    monkeypatch.setattr(render, "render_film", encode)
     monkeypatch.setattr(render, "register_file_asset", register)
     render._run_export(job_id, _plan())
 

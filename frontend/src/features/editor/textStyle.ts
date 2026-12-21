@@ -6,8 +6,7 @@ import type { Transform } from "@/features/editor/TransformOverlay";
  * 花字(独立文本元素)的逐条外观(ADR 0117 §2 的 TextLook)。区别于序列级统一、底部的字幕(SubtitleStyle):每条花字自带
  * 一套样式,并用 transform 任意定位/缩放/旋转/打关键帧。
  *
- * **预览和导出画的是同一个组件**:监视器里是 `TextLook`,导出时无头 Chromium 打开 `text-raster.html`,
- * 用同一个组件把每条字渲成透明 PNG(`backend/app/media/text_render.py`)。外观只在这一个文件里写一次。
+ * 监视器和成片画的是同一个组件 `TextLook`,外观只在这一个文件里写一次。
  * 字号 / 描边 / 阴影是原生帧像素;渐变角度是度;底框的圆角、内边距与字间距按字号(em)算,换字号不用重调。
  */
 export type TextGradient = { from: string; to: string; angle: number };
@@ -29,7 +28,7 @@ export type TextStyle = {
   line_height?: number;
   /** 最大宽度占画幅比例(0 = 不限制);>0 时自动折行。 */
   max_width?: number;
-  /** 超出 max_width 时自动缩小字号(导出与预览同一个测量函数)。 */
+  /** 超出 max_width 时自动缩小字号。 */
   auto_shrink?: boolean;
   gradient: TextGradient | null; // 有渐变时填充用它,color 只是兜底
   box: TextBox | null; // 底框(标签 / 气泡);有底框时阴影投在框上
@@ -97,7 +96,7 @@ export type EmphasisSegment = { text: string; emphasis: boolean };
 /**
  * 字幕 / 花字文字里的重点词(ADR 0117 §6):`**词**` 只换颜色,**标记本身不显示**、也不占排版。
  * 没有配对的 `**` 按普通文字原样留着(用户写星号就是星号);`****` 这种空内容同样按普通文字。
- * 后端 libass 回落有同一套切法(render_plan.emphasis_segments)。
+ * 后端数看得见的字用同一套切法(text_style.emphasis_segments)。
  */
 export function emphasisSegments(text: string): EmphasisSegment[] {
   const out: EmphasisSegment[] = [];
@@ -135,14 +134,14 @@ export function emphasisSegments(text: string): EmphasisSegment[] {
   return out;
 }
 
-/** 去掉重点标记之后的可见文字(打字机按可见字计数,导出 ASS 的断行也按它量宽)。 */
+/** 去掉重点标记之后的可见文字(打字机按可见字计数)。 */
 export function emphasisVisibleText(text: string): string {
   return emphasisSegments(text).map((segment) => segment.text).join("");
 }
 
 /**
  * clip.effects.text_style → 归一化后的样式,逐字段回落 `defaults`(字幕传它自己的默认)。
- * 与后端 _read_text_style 由 contracts/text-style-cases.json 钉住。
+ * 与后端 text_style.read_text_style 由 contracts/text-style-cases.json 钉住。
  */
 export function readTextStyle(raw: unknown, defaults: TextStyle = DEFAULT_TEXT_STYLE): TextStyle {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -174,7 +173,7 @@ export function readTextStyle(raw: unknown, defaults: TextStyle = DEFAULT_TEXT_S
 
 /**
  * 套一个花字模板(目录 `text_presets.json`):模板是一整份**外观**,字体、字号、对齐、斜体是这条字自己的,留着;
- * 模板没写到的外观字段回到默认(否则上一个模板的底框、字间距会残留下来)。后端 `text_looks.apply_preset` 同义。
+ * 模板没写到的外观字段回到默认(否则上一个模板的底框、字间距会残留下来)。后端 `text_looks.preset_patch` 同义。
  */
 export function applyTextPreset(style: TextStyle, preset: Record<string, unknown>): TextStyle {
   const { font_size, font_family, font_id, align, italic, line_height, max_width, auto_shrink } = style;
@@ -188,14 +187,11 @@ export function applyTextPreset(style: TextStyle, preset: Record<string, unknown
 /**
  * 外描边的上限:字形轮廓外那一圈最宽是字号的多少。描边画在字外,再粗字芯也还在;过了这条线,
  * 笔画之间的空隙被糊成一整块,尖角处的斜接尖刺也开始比字还显眼(霞鹜文楷实测)。
- * 后端 render_plan.TEXT_STROKE_MAX_OUTER_RATIO 是同一个数,两份都对着
- * contracts/text-stroke-cases.json 的 max_outer_ratio 测。
  */
 export const TEXT_STROKE_MAX_OUTER_RATIO = 0.15;
 
 /**
- * 描边在字形轮廓**外**那一圈的宽度(帧像素)。预览、导出 PNG、libass 回落三条路径都只画这一圈
- * (契约 contracts/text-stroke-cases.json)。
+ * 描边在字形轮廓**外**那一圈的宽度(帧像素)。只画这一圈。
  *
  * stroke_width 是历史上「居中描边」的线宽 —— 一半在字外、一半压进字里,细笔画字体的白芯因此被
  * 吃掉。外圈取它的一半,正好是那时向外伸出的部分:已有花字的外轮廓不动,还回来的只有字芯。
@@ -224,7 +220,7 @@ function rgba(hex: string, alpha: number): string {
 const SHADOW_ALPHA = 0.65;
 
 /**
- * 花字的定位:文字中心放到 transform 位置(与后端 \an5+\pos 一致),再叠加缩放/旋转/透明度。
+ * 花字的定位:文字中心放到 transform 位置,再叠加缩放/旋转/透明度。
  * 定位用 left/top 百分比 + translate(-50%,-50%) 做中心锚点。外观见 textLookCss。
  */
 export function textPlacementCss(tf: Transform): React.CSSProperties {
@@ -314,18 +310,6 @@ export function textLookCss(style: TextStyle, frameWidth: number, layout?: TextL
         }
       : null;
   return { box, fill, under };
-}
-
-/** 推斜的字比字宽多伸出多少(em):倾角 20°,从基线推到字顶。 */
-const SLANT_OVERHANG_EM = 0.35;
-
-/**
- * 导出 PNG 四周要留的边(帧像素):字外的描边、投影都画在排版盒子外面,截图要把它们框进来。
- * 四边相等,文字中心仍在图片中心(导出按中心对位)。倾斜是浏览器把字推斜的,推出去的那一截不算进字宽,也留出来。
- */
-export function rasterPadding(style: TextStyle): number {
-  const slant = style.italic ? Math.ceil(style.font_size * SLANT_OVERHANG_EM) : 0;
-  return Math.max(Math.round(style.shadow * 3), Math.round(outerStrokePx(style) * 2), 6) + slant;
 }
 
 type MeasureWidth = (text: string, fontSize: number) => number | null;

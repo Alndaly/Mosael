@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""导出渲染基准:1080p30 的普通剪辑成片,**经真实的 `execute_render`**(不是另写一条 ffmpeg 命令)。
+"""导出渲染基准:1080p30 的普通剪辑成片,**经真实的 `render_film`**(画面由随包的 Chromium 画,ffmpeg 编码)。
 
 产出 `x realtime`(时间线时长 ÷ 墙钟)和码率,用来回答「这台机器导一分钟片子要多久」以及
 「换编码器 / 降分辨率值不值」。素材现场用 lavfi 生成一次(记时间外),每轮重跑都从同一份素材切。
@@ -8,15 +8,15 @@
     backend/.venv/bin/python scripts/bench/render.py --seconds 60 --runs 1
     backend/.venv/bin/python scripts/bench/render.py --width 1280 --height 720 --preset veryfast
 
-对比的是**同一条时间线在不同设置下**的数字,不是不同机器的绝对值。文本烧录会起无头 Chromium,不在这个
-基准里(见 ADR 0123 之外的字幕链路测试)。
+`--layers` 在每一段上再叠一个画中画和一条花字。对比的是**同一条时间线在不同设置下**的数字,不是不同机器的绝对值。
+要先在 frontend 里 `pnpm build`:画成片的那张页在构建产物里。
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import logging
+import math
 import statistics
 import subprocess
 import sys
@@ -28,18 +28,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.core.config import settings
-from app.media.render_executor import execute_render
-from app.media.render_plan import build_render_plan
+from app.media.film.render import render_film
+from app.media.render_plan import FilmAsset, OutputSettings, PictureSource, RenderPlan, SoundClip, build_render_plan
+from app.media.video_encoding import choose_hardware_encoder
 
-#: 抓 "render start: encoder=…" 那一行,报告实际用的编码器(硬件 / libx264)。
-_ENCODER: list[str] = []
-
-
-class _EncoderCapture(logging.Handler):
-    def emit(self, record: logging.LogRecord) -> None:
-        message = record.getMessage()
-        if message.startswith("render start: encoder="):
-            _ENCODER.append(message.split("encoder=", 1)[1].split(" ", 1)[0])
+#: 片段上没写的都是这些。
+_CUT_SECONDS = 5.0
+_CLIP = {"speed": 1.0, "gain": 1.0, "muted": False, "text_override": None, "effects": {}, "transform": {}}
 
 
 def _source(path: Path, *, width: int, height: int, fps: int, seconds: float) -> None:
@@ -56,23 +51,29 @@ def _source(path: Path, *, width: int, height: int, fps: int, seconds: float) ->
     )
 
 
-def _plan(*, seconds: float, width: int, height: int, fps: int, preset: str, crf: int):
-    #: 每段 5 秒、从素材不同位置切,模拟「一条剪辑好的时间线」而不是一次整段转码。
-    clips, at, offset = [], 0.0, 0.0
-    while at < seconds - 1e-6:
-        length = min(5.0, seconds - at)
-        clips.append({
-            "id": f"c{len(clips)}", "asset_id": "a",
-            "timeline_start": round(at, 6), "src_in": offset, "src_out": offset + length,
-            "speed": 1.0, "has_audio": True,
-        })
-        at += length
-        offset += length
-    return build_render_plan(
-        sequence_id="bench", revision=1, width=width, height=height, fps=fps,
-        clips=clips, assets={"a": {"file_key": "source.mp4"}},
-        crf=crf, encode_preset=preset,
+def _track(track_id: str, position: int, clips: list[dict]) -> dict:
+    return {
+        "id": track_id, "kind": "video", "position": position, "muted": False, "hidden": False, "solo": False, "duck": False, "clips": clips,
+    }
+
+
+def _plan(*, seconds: float, output: OutputSettings, layers: bool) -> RenderPlan:
+    """每段 5 秒、从素材不同位置切,模拟「一条剪辑好的时间线」而不是一次整段转码。"""
+    cuts = []
+    for index in range(math.ceil(seconds / _CUT_SECONDS)):
+        start = index * _CUT_SECONDS
+        cuts.append({**_CLIP, "id": f"cut{index}", "asset_id": "a", "timeline_start": start, "src_in": start, "src_out": min(seconds, start + _CUT_SECONDS)})
+    tracks = [_track("cuts", 2, cuts)]
+    if layers:
+        small = {"scale": 0.3, "x": 0.6, "y": -0.6}
+        tracks.append(_track("pictures", 1, [{**cut, "id": f"pip-{cut['id']}", "transform": small} for cut in cuts]))
+        tracks.append(_track("titles", 0, [{**cut, "id": f"title-{cut['id']}", "asset_id": None, "text_override": "每一段一条标题"} for cut in cuts]))
+    picture = PictureSource(
+        sequence={"width": output.width, "height": output.height, "reframe": {}, "subtitle_style": {}, "tracks": tracks},
+        assets={"a": FilmAsset("video", "source.mp4")}, luts={}, fonts={},
     )
+    heard = [SoundClip(clip=cut, track_id="cuts", file_key="source.mp4", from_video=True) for cut in cuts]
+    return build_render_plan(sequence_id="bench", revision=1, output=output, picture=picture, shown=picture.clips(), heard=heard)
 
 
 def main() -> None:
@@ -83,11 +84,9 @@ def main() -> None:
     parser.add_argument("--fps", type=int, default=30)
     parser.add_argument("--preset", default="veryfast")
     parser.add_argument("--crf", type=int, default=20)
+    parser.add_argument("--layers", action="store_true", help="每一段再叠一个画中画和一条花字")
     parser.add_argument("--runs", type=int, default=2, help="取中位数")
     args = parser.parse_args()
-
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
-    logging.getLogger("app.media.render_executor").addHandler(_EncoderCapture())
 
     with tempfile.TemporaryDirectory(prefix="mosael-bench-render-") as tmp:
         work = Path(tmp)
@@ -95,14 +94,13 @@ def main() -> None:
         print(f"generating source: {args.width}x{args.height}@{args.fps} {args.seconds:.0f}s …", file=sys.stderr)
         _source(source, width=args.width, height=args.height, fps=args.fps, seconds=args.seconds)
 
-        plan = _plan(seconds=args.seconds, width=args.width, height=args.height, fps=args.fps,
-                     preset=args.preset, crf=args.crf)
+        output_settings = OutputSettings(width=args.width, height=args.height, fps=args.fps, crf=args.crf, encode_preset=args.preset)
+        plan = _plan(seconds=args.seconds, output=output_settings, layers=args.layers)
         timings, sizes = [], []
         for run in range(args.runs):
             output = work / f"out-{run}.mp4"
-            _ENCODER.clear()
             started = time.perf_counter()
-            execute_render(plan, lambda key: work / key, output)
+            render_film(plan, lambda key: work / key, output)
             timings.append(time.perf_counter() - started)
             sizes.append(output.stat().st_size)
 
@@ -113,7 +111,7 @@ def main() -> None:
             "height": args.height,
             "fps": args.fps,
             "timeline_seconds": plan.timeline_duration,
-            "encoder": _ENCODER[-1] if _ENCODER else "unknown",
+            "encoder": choose_hardware_encoder(plan.output, plan.timeline_duration) or "libx264",
             "preset": args.preset,
             "crf": args.crf,
             "wall_seconds": round(wall, 3),

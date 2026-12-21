@@ -1,7 +1,7 @@
 {
   "version": 1,
   "description": "跨运行时契约的覆盖登记。每一份 contracts/*.json 都必须在这里登记:它落在哪几个运行时、每个运行时的实现与跑手、以及语料里有多少条语义单位。由 backend/tests/test_contract_coverage_ratchet.py 守护;新增契约、新增 parity 跑手、删减语料都会红。",
-  "minimum_units": 423,
+  "minimum_units": 348,
   "contracts": {
     "audio-mix": {
       "file": "audio-mix-cases.json",
@@ -21,10 +21,11 @@
         {
           "runtime": "backend",
           "implementations": [
-            "backend/app/media/render_executor.py"
+            "backend/app/media/sound_mix.py",
+            "backend/app/media/render_plan.py"
           ],
           "tests": [
-            "backend/tests/test_audio_mix_parity.py"
+            "backend/tests/test_film_sound.py"
           ]
         }
       ]
@@ -54,141 +55,6 @@
           ],
           "tests": [
             "backend/tests/test_canvas_edit_contract.py"
-          ]
-        }
-      ]
-    },
-    "clip-appearance": {
-      "file": "clip-appearance-cases.json",
-      "units": {
-        "cases": 9
-      },
-      "sides": [
-        {
-          "runtime": "frontend",
-          "implementations": [
-            "frontend/src/features/editor/clipAppearance.ts"
-          ],
-          "tests": [
-            "frontend/src/features/editor/clipAppearance.parity.test.ts"
-          ]
-        },
-        {
-          "runtime": "backend",
-          "implementations": [
-            "backend/app/media/render_plan.py"
-          ],
-          "tests": [
-            "backend/tests/test_clip_appearance_parity.py"
-          ]
-        }
-      ]
-    },
-    "clip-free-element-geometry": {
-      "file": "clip-free-element-geometry.json",
-      "units": {
-        "cases": 9
-      },
-      "sides": [
-        {
-          "runtime": "frontend",
-          "implementations": [
-            "frontend/src/features/editor/clipAppearance.ts",
-            "frontend/src/features/editor/playback/scenePaint.ts"
-          ],
-          "tests": [
-            "frontend/src/features/editor/playback/freeElementGeometry.parity.test.ts"
-          ]
-        },
-        {
-          "runtime": "backend",
-          "implementations": [
-            "backend/app/media/clip_shape.py"
-          ],
-          "tests": [
-            "backend/tests/test_free_element_geometry_parity.py"
-          ]
-        }
-      ]
-    },
-    "clip-shadow": {
-      "file": "clip-shadow-cases.json",
-      "units": {
-        "cases": 5
-      },
-      "sides": [
-        {
-          "runtime": "frontend",
-          "implementations": [
-            "frontend/src/features/editor/playback/scenePaint.ts"
-          ],
-          "tests": [
-            "frontend/src/features/editor/playback/clipShadow.parity.test.ts"
-          ]
-        },
-        {
-          "runtime": "backend",
-          "implementations": [
-            "backend/app/media/render_plan.py",
-            "backend/app/media/render_executor.py"
-          ],
-          "tests": [
-            "backend/tests/test_clip_shadow_parity.py"
-          ]
-        }
-      ]
-    },
-    "clip-fade": {
-      "file": "clip-fade-cases.json",
-      "units": {
-        "cases": 5
-      },
-      "sides": [
-        {
-          "runtime": "frontend",
-          "implementations": [
-            "frontend/src/features/editor/clipFade.ts"
-          ],
-          "tests": [
-            "frontend/src/features/editor/clipFade.parity.test.ts"
-          ]
-        },
-        {
-          "runtime": "backend",
-          "implementations": [
-            "backend/app/media/render_plan.py",
-            "backend/app/media/render_executor.py"
-          ],
-          "tests": [
-            "backend/tests/test_clip_fade_parity.py"
-          ]
-        }
-      ]
-    },
-    "clip-wipe": {
-      "file": "clip-wipe-cases.json",
-      "units": {
-        "cases": 6
-      },
-      "sides": [
-        {
-          "runtime": "frontend",
-          "implementations": [
-            "frontend/src/features/editor/clipWipe.ts",
-            "frontend/src/features/editor/playback/scenePaint.ts"
-          ],
-          "tests": [
-            "frontend/src/features/editor/clipWipe.parity.test.ts"
-          ]
-        },
-        {
-          "runtime": "backend",
-          "implementations": [
-            "backend/app/media/clip_shape.py",
-            "backend/app/media/render_plan.py"
-          ],
-          "tests": [
-            "backend/tests/test_clip_wipe_parity.py"
           ]
         }
       ]
@@ -269,32 +135,6 @@
           ],
           "tests": [
             "backend/tests/test_computer_use.py"
-          ]
-        }
-      ]
-    },
-    "look-intensity-cases": {
-      "file": "look-intensity-cases.json",
-      "units": {
-        "cases": 5
-      },
-      "sides": [
-        {
-          "runtime": "frontend",
-          "implementations": [
-            "frontend/src/features/editor/looks.ts"
-          ],
-          "tests": [
-            "frontend/src/features/editor/looks.parity.test.ts"
-          ]
-        },
-        {
-          "runtime": "backend",
-          "implementations": [
-            "backend/app/media/looks.py"
-          ],
-          "tests": [
-            "backend/tests/test_filter_looks.py"
           ]
         }
       ]
@@ -450,33 +290,6 @@
         }
       ]
     },
-    "scene": {
-      "file": "scene-cases.json",
-      "units": {
-        "cases": 14
-      },
-      "sides": [
-        {
-          "runtime": "frontend",
-          "implementations": [
-            "frontend/src/features/editor/playback/sceneModel.ts",
-            "frontend/src/features/editor/playback/scenePaint.ts"
-          ],
-          "tests": [
-            "frontend/src/features/editor/playback/sceneModel.parity.test.ts"
-          ]
-        },
-        {
-          "runtime": "backend",
-          "implementations": [
-            "backend/app/media/scene.py"
-          ],
-          "tests": [
-            "backend/tests/test_scene_parity.py"
-          ]
-        }
-      ]
-    },
     "scene-3d": {
       "file": "scene-3d-cases.json",
       "units": {
@@ -515,7 +328,7 @@
     "shared-constants": {
       "file": "shared-constants.json",
       "units": {
-        "constants": 9,
+        "constants": 8,
         "protocol": 10,
         "budgets": 5
       },
@@ -658,37 +471,10 @@
         {
           "runtime": "backend",
           "implementations": [
-            "backend/app/media/render_plan.py"
+            "backend/app/media/text_style.py"
           ],
           "tests": [
             "backend/tests/test_subtitle_parity.py"
-          ]
-        }
-      ]
-    },
-    "text-animation-cases": {
-      "file": "text-animation-cases.json",
-      "units": {
-        "bake": 6,
-        "glyphs": 9
-      },
-      "sides": [
-        {
-          "runtime": "frontend",
-          "implementations": [
-            "frontend/src/features/editor/textAnimation.ts"
-          ],
-          "tests": [
-            "frontend/src/features/editor/textAnimation.parity.test.ts"
-          ]
-        },
-        {
-          "runtime": "backend",
-          "implementations": [
-            "backend/app/media/text_looks.py"
-          ],
-          "tests": [
-            "backend/tests/test_text_looks.py"
           ]
         }
       ]
@@ -719,33 +505,6 @@
         }
       ]
     },
-    "text-stroke": {
-      "file": "text-stroke-cases.json",
-      "units": {
-        "cases": 8
-      },
-      "sides": [
-        {
-          "runtime": "frontend",
-          "implementations": [
-            "frontend/src/features/editor/textStyle.ts"
-          ],
-          "tests": [
-            "frontend/src/features/editor/textStroke.parity.test.ts"
-          ]
-        },
-        {
-          "runtime": "backend",
-          "implementations": [
-            "backend/app/media/render_plan.py",
-            "backend/app/media/render_executor.py"
-          ],
-          "tests": [
-            "backend/tests/test_text_stroke_parity.py"
-          ]
-        }
-      ]
-    },
     "text-style": {
       "file": "text-style-cases.json",
       "units": {
@@ -764,7 +523,7 @@
         {
           "runtime": "backend",
           "implementations": [
-            "backend/app/media/render_plan.py"
+            "backend/app/media/text_style.py"
           ],
           "tests": [
             "backend/tests/test_text_looks.py"
@@ -845,8 +604,9 @@
         {
           "runtime": "backend",
           "implementations": [
-            "backend/app/media/render_plan.py",
-            "backend/app/media/render_executor.py"
+            "backend/app/media/clip_limits.py",
+            "backend/app/domain/sequences/clip_properties.py",
+            "backend/app/domain/sequences/_timeline.py"
           ],
           "tests": [
             "backend/tests/test_transform_parity.py"

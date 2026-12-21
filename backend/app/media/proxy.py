@@ -37,6 +37,7 @@ from typing import Any, Callable
 from app.core.child_process import run_logged
 from app.core.config import settings
 from app.core.text import blame_line
+from app.media.transparency import decoder_args, stacked_filter
 
 PROXY_NAME = "proxy.mp4"
 # Height cap for the proxy. The compositor decodes this, not the original. 1080p
@@ -128,11 +129,14 @@ def build_proxy(
     source: Path,
     target: Path,
     *,
+    transparent: dict[str, Any] | None = None,
     timeout: float = PROXY_TIMEOUT_FLOOR_SECONDS,
     on_child: Callable[[subprocess.Popen], Any] | None = None,
     still_wanted: Callable[[], None] | None = None,
 ) -> bool:
     """Transcode the H.264 short-GOP faststart preview proxy. Returns success.
+
+    `transparent`:素材带透明度时它的画面流(见 media/transparency),代理就拆成颜色、透明度上下两半。
 
     超时抛 `ProxyTimedOut`,ffmpeg 自己报错退出时抛 `ProxyFailed`(带着它说明原因的那一行)—— 两种都
     **不会动 `target`**:新的一份先写在别处,成了才换上去(见 `_part_path` / `_publish`)。
@@ -146,8 +150,9 @@ def build_proxy(
     part = _part_path(target)
     args = [
         settings.ffmpeg, "-y", "-v", "error",
+        *(decoder_args(transparent) if transparent else []),
         "-i", str(source),
-        "-vf", scale,
+        "-vf", stacked_filter(scale) if transparent else scale,
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
         # Fixed 30-frame GOP (a keyframe every 30 frames, no scene-cut keyframes)
         # → the compositor can seek to a nearby sync sample cheaply.

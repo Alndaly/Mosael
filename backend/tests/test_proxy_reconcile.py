@@ -118,3 +118,33 @@ def test_好好的现成代理_重启时不重转(monkeypatch) -> None:
         proxies.reconcile_missing_proxies(db)
 
     assert settled_id not in queued
+
+
+def test_没记过透明度的旧代理_带透明的重转一份_不带的记下来(monkeypatch) -> None:
+    """旧代理把透明处压成了黑底。启动时看一次原片:带透明度的重转,不带的记 `proxy_matted: false`,以后不再看。"""
+    client = fresh_client()
+    ready = {"spec_version": PROXY_SPEC_VERSION, "with_proxy": True, "keyed": True}
+    logo = _make_asset(client, "logo", "ready", **ready)
+    plain = _make_asset(client, "plain", "ready", **ready)
+
+    looked: list[str] = []
+    monkeypatch.setattr(proxies, "transparent_stream", lambda file: looked.append(file.stem) or ({} if file.stem == "logo" else None))
+    queued: list[str] = []
+    monkeypatch.setattr(config.settings, "generate_proxies", True)
+    monkeypatch.setattr(
+        proxies, "queue_proxy_job",
+        lambda db, asset, **kw: kw["video"] and (queued.append(asset.id) or object()),
+    )
+    from app.core.db import SessionLocal
+
+    with SessionLocal() as db:
+        proxies.reconcile_missing_proxies(db)
+        db.commit()
+    assert queued == [logo]
+    assert client.get(f"/api/assets/{plain}").json()["media_info"]["proxy_matted"] is False
+
+    looked.clear()
+    with SessionLocal() as db:
+        proxies.reconcile_missing_proxies(db)
+        db.commit()
+    assert looked == ["logo"], "不带透明度的已经记下,不该每次启动都再看一遍"

@@ -257,10 +257,10 @@ class Test配音流程忠实执行用户选择:
 
         def check(db) -> None:
             plan = build_plan_for_sequence(db, seq_id)
-            [base] = [segment for segment in plan.video_segments if segment.kind == "clip"]
-            assert base.source.asset_id == footage_id, "画面还是原片"
-            assert base.muted, "原片自己的声音关掉了"
-            [bed] = [item for item in plan.audio_overlays if item.source.asset_id == background_id]
+            [base] = plan.picture.clips()
+            assert base["asset_id"] == footage_id, "画面还是原片"
+            assert base["muted"] and all(item.source.asset_id != footage_id for item in plan.sounds), "原片自己的声音关掉了"
+            [bed] = [item for item in plan.sounds if item.source.asset_id == background_id]
             # 拆出来的背景音从源的第 2 秒开始:片段的入出点减掉这个偏移,对上的还是同一句话。
             assert (bed.start, bed.source.src_in, bed.source.src_out, bed.speed) == (0, 0, 10, 1.25), "背景音和画面对齐"
             track = db.scalar(select(Clip).where(Clip.asset_id == background_id)).track
@@ -270,8 +270,8 @@ class Test配音流程忠实执行用户选择:
             check(db)
             undo(db, seq_id)
             plan = build_plan_for_sequence(db, seq_id)
-            assert not plan.video_segments[0].muted
-            assert all(item.source.asset_id != background_id for item in plan.audio_overlays)
+            assert not plan.picture.clips()[0]["muted"]
+            assert all(item.source.asset_id != background_id for item in plan.sounds)
             redo(db, seq_id)
             db.commit()
         with SessionLocal() as db:

@@ -40,15 +40,12 @@ class FfmpegSettingsOut(ApiModel):
     pinned_by_environment: bool = False
     found: bool
     version: str = ""
-    libass: bool = False
-    #: 带字幕 / 花字 / AI 标识的导出走哪条路:browser、libass;null = 两条都不通,这类导出会被拒。
-    text_burn_in: str | None = None
-    #: 让 Mosael 自己装一个带 libass 的完整版:「这台机器上装哪个构建、能不能装、装好了在哪」。
+    #: 让 Mosael 自己装一个:「这台机器上装哪个构建、能不能装、装好了在哪」。
     install: "FfmpegInstallOut" = Field(default_factory=lambda: FfmpegInstallOut())
 
 
 class FfmpegInstallOut(ApiModel):
-    """这台机器上能不能让 Mosael 自己把完整版 FFmpeg 装上(清单里有没有对得上的构建)。"""
+    """这台机器上能不能让 Mosael 自己把 FFmpeg 装上(清单里有没有对得上的构建)。"""
 
     available: bool = False
     #: 清单里的平台键(darwin-arm64、win32-x86_64……)。

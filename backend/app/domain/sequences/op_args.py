@@ -59,7 +59,8 @@ from app.domain.sequences.tracks import AddTrack, RemoveTrack, SetTrackState
 from app.media import motion_presets, text_looks
 from app.media.easing import EASES
 from app.media.looks import catalog
-from app.media.render_plan import HEX_COLOR, TEXT_STYLE_BOUNDS, TRANSFORM_BOUNDS
+from app.media.clip_limits import TRANSFORM_BOUNDS
+from app.media.text_style import HEX_COLOR, TEXT_STYLE_BOUNDS
 
 
 class _Args(BaseModel):

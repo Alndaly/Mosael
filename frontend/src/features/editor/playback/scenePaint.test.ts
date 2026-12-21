@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_CLIP_APPEARANCE } from "../clipAppearance";
 import { BACKGROUND_BLUR_SIGMA, paintScene, type ScenePaintLayer } from "./scenePaint";
 
+/** 不调色的画面用不着着色器,也没有颗粒。 */
+const FLAT = { grader: { apply: () => { throw new Error("这一层没有调色"); } }, frame: 0 };
+
 function context() {
   return {
     fillRect: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(), stroke: vi.fn(), save: vi.fn(), restore: vi.fn(), translate: vi.fn(), rotate: vi.fn(), scale: vi.fn(),
@@ -23,7 +26,7 @@ const baseLayer = (): ScenePaintLayer => ({
   mw: 1600,
   mh: 900,
   tf: { scale: 1, x: 0, y: 0, rotation: 0, opacity: 1 },
-  filter: "",
+  grade: null,
   isBase: false,
   appearance: DEFAULT_CLIP_APPEARANCE,
 });
@@ -34,7 +37,7 @@ describe("paintScene clip appearance", () => {
     const layer = baseLayer();
     layer.appearance = { ...layer.appearance, mask: { shape: "circle", radius: 0.5, points: [] } };
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "cover", background: "#000000" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "cover", background: "#000000", ...FLAT });
 
     expect(ctx.arc).toHaveBeenCalledWith(0, 0, 225, 0, Math.PI * 2);
     expect(ctx.clip).toHaveBeenCalledTimes(1);
@@ -54,14 +57,14 @@ describe("paintScene clip appearance", () => {
       expect(ctx.shadowOffsetY).toBe(14);
     });
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "cover", background: "#000000" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "cover", background: "#000000", ...FLAT });
 
     expect(ctx.fill).toHaveBeenCalledTimes(1);
   });
 
-  it("模糊背景:预览按设备像素放大 σ,和导出同一个常量", () => {
+  it("模糊背景:σ 按画布的设备像素放大", () => {
     //: canvas 的 filter 以设备像素计,而画布按 DPR 放大 —— 不乘缩放,Retina 上的预览会比成片
-    //: 清楚一档(导出那边是 gblur=sigma=BACKGROUND_BLUR_SIGMA,单位是输出画幅像素)。
+    //: 清楚一档。
     const ctx = scaledContext(2);
     let backdropFilter = "";
     ctx.drawImage.mockImplementationOnce(() => {
@@ -69,7 +72,7 @@ describe("paintScene clip appearance", () => {
     });
     const layer = { ...baseLayer(), isBase: true };
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "blur", background: "#000000" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "blur", background: "#000000", ...FLAT });
 
     expect(backdropFilter).toBe(`blur(${BACKGROUND_BLUR_SIGMA * 2}px)`);
   });
@@ -90,22 +93,21 @@ describe("paintScene clip appearance", () => {
       offsetX = ctx.shadowOffsetX;
     });
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "cover", background: "#000000" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 800, height: 450, fillMode: "cover", background: "#000000", ...FLAT });
 
     expect(ctx.roundRect).toHaveBeenCalled();
     expect(ctx.fill).toHaveBeenCalledTimes(1);
     // 剪影挪到了画布外面(第一次 translate),横向偏移把影子补回来:落在媒体(第二次 translate)右边 5 像素。
-    // 跟着变换矩阵量的对账见 clipShadow.parity.test.ts。
+    // 跟着变换矩阵量的对账见 clipShadow.cases.test.ts。
     const [[silhouetteX], [mediaX]] = ctx.translate.mock.calls as Array<[number, number]>;
     expect(silhouetteX + offsetX - mediaX).toBe(5);
   });
 });
 
 describe("自由元素的尺寸不跟着素材比例走", () => {
-  // 导出那边是 `scale=W:H:force_original_aspect_ratio=increase,crop=W:H` —— **铺满再裁到画幅**,
-  // 于是带蒙版/阴影的元素就是 W×H,和素材自身的宽高比无关。预览此前只铺满、不裁,拿的是
+  // **铺满再裁到画幅**,圆就是画幅短边那么大,和素材自身的宽高比无关。只铺满、不裁的话拿的是
   // min(dw,dh);素材比例和画幅一致时两者相等(上面那条用例正是 1600×900 进 800×450),
-  // 一旦不一致就分叉 —— 竖素材进横画幅差 1.78 倍,成片里的圆明显比预览小一圈。
+  // 一旦不一致就分叉 —— 竖素材进横画幅差 1.78 倍。
   const portraitIntoLandscape = () => {
     const layer = baseLayer();
     layer.mw = 1080;
@@ -118,7 +120,7 @@ describe("自由元素的尺寸不跟着素材比例走", () => {
     const layer = portraitIntoLandscape();
     layer.appearance = { ...layer.appearance, mask: { shape: "circle", radius: 0.5, points: [] } };
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1920, height: 1080, fillMode: "cover", background: "#000000" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1920, height: 1080, fillMode: "cover", background: "#000000", ...FLAT });
 
     // 画幅短边 1080 → 半径 540。按旧算法是 min(1920, 3413)=1920 → 半径 960。
     expect(ctx.arc).toHaveBeenCalledWith(0, 0, 540, 0, Math.PI * 2);
@@ -137,7 +139,7 @@ describe("自由元素的尺寸不跟着素材比例走", () => {
       shadow: { enabled: true, color: "#000000", opacity: 0.5, blur: 10, offsetX: 0, offsetY: 0 },
     };
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1920, height: 1080, fillMode: "cover", background: "#000000" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1920, height: 1080, fillMode: "cover", background: "#000000", ...FLAT });
 
     // 整张竖图都在,铺满画幅宽 → 1920×3413.3。
     const [, x, y, w, h] = ctx.drawImage.mock.calls.at(-1) as [unknown, number, number, number, number];
@@ -149,7 +151,7 @@ describe("自由元素的尺寸不跟着素材比例走", () => {
     const layer = portraitIntoLandscape();
     layer.isBase = true;
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1920, height: 1080, fillMode: "cover", background: "#000000" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1920, height: 1080, fillMode: "cover", background: "#000000", ...FLAT });
 
     // 基础层照旧把整张源铺满画幅(溢出的部分由画布自己裁掉),不走中心裁那条。
     const [img, x, y, w, h] = ctx.drawImage.mock.calls[0] as [unknown, number, number, number, number];
@@ -162,14 +164,14 @@ describe("自由元素的尺寸不跟着素材比例走", () => {
 });
 
 describe("画面淡变", () => {
-  it("只调暗画面,排在调色之后;底图的模糊铺底跟着一起暗", () => {
+  it("只调暗画面;底图的模糊铺底跟着一起暗", () => {
     const ctx = context();
     const filters: string[] = [];
     ctx.drawImage.mockImplementation(() => filters.push(ctx.filter));
-    const layer: ScenePaintLayer = { ...baseLayer(), mw: 900, mh: 1600, filter: "saturate(1.2)", isBase: true, brightness: 0.4 };
+    const layer: ScenePaintLayer = { ...baseLayer(), mw: 900, mh: 1600, isBase: true, brightness: 0.4 };
 
-    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1600, height: 900, fillMode: "blur", background: "#000000" });
+    paintScene(ctx as unknown as CanvasRenderingContext2D, [layer], { width: 1600, height: 900, fillMode: "blur", background: "#000000", ...FLAT });
 
-    expect(filters).toEqual([`blur(${BACKGROUND_BLUR_SIGMA}px) brightness(0.4)`, "saturate(1.2) brightness(0.4)"]);
+    expect(filters).toEqual([`blur(${BACKGROUND_BLUR_SIGMA}px) brightness(0.4)`, "brightness(0.4)"]);
   });
 });

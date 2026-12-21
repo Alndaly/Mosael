@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  colorCurvesTables,
   curvesAreIdentity,
   evalCurve,
   IDENTITY_CURVES,
@@ -43,27 +42,5 @@ describe("curvesAreIdentity", () => {
   it("false when any channel bends", () => {
     const c: ColorCurves = { ...IDENTITY_CURVES, r: [[0, 0.1], [1, 1]] };
     expect(curvesAreIdentity(c)).toBe(false);
-  });
-});
-
-describe("colorCurvesTables (master∘channel order)", () => {
-  it("returns null when identity", () => {
-    expect(colorCurvesTables(IDENTITY_CURVES)).toBeNull();
-  });
-
-  it("applies channel curve first, then master on the result", () => {
-    // luma ramps to 1 by x=0.5 via [[0,0],[0.5,1],[1,1]]; r is identity.
-    // For x=0.25: channel(r)=0.25 → master(0.25)。FC 切线 m=[2,0,0],段内
-    // Hermite 值 = 0.625(而非线性的 0.5)。表有 33 个样本(N=32),索引 8 即 x=0.25。
-    const c: ColorCurves = {
-      ...IDENTITY_CURVES,
-      luma: [[0, 0], [0.5, 1], [1, 1]],
-    };
-    const tables = colorCurvesTables(c);
-    expect(tables).not.toBeNull();
-    const r = tables!.r.split(" ").map(Number);
-    expect(r.length).toBe(33);
-    expect(r[8]).toBeCloseTo(0.625, 3); // master(0.25) with the fast-ramp luma
-    expect(r[16]).toBeCloseTo(1, 2); // master(0.5)=1 (control point hit exactly)
   });
 });

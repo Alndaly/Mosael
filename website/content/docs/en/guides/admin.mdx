@@ -88,9 +88,9 @@ The things that run locally — transcription, voice cloning, voice separation, 
 of several GB, installed on the computer the backend runs on, so only deployment admins install them. Other members see "installed
 by a deployment admin" where they would need one (the transcript, the denoise dialog, subtitle dubbing).
 
-- **FFmpeg**: export, thumbnails, waveforms and transcription all rely on it. The row shows which one is in use, its version and whether
-  it can burn in subtitles (has libass); enter a full path to use another, or **Let Mosael install a full build** — a static build with
-  libass, checked against its sha256 and verified to burn text before it's switched in (installed in Mosael's data folder, not the system).
+- **FFmpeg**: export, thumbnails, waveforms and transcription all rely on it. The row shows which one is in use and its
+  version; enter a full path to use another, or **Let Mosael install one** — a static build, checked against its sha256 and test-run
+  before it's switched in (installed in Mosael's data folder, not the system).
   When an environment variable pins the path, the row says where to change it.
 - **Download sources**: which mirrors packages come from. **Dependency source (pip index)** serves the local engines' Python
   dependencies — each pulls 2–3 GB, and the official PyPI is often too slow from mainland China; **npm registry** serves plugins that

@@ -26,6 +26,16 @@ function serve(file: Uint8Array, { honourRange = true } = {}) {
   return { ranges, fetchMock };
 }
 
+/** 把编辑列表改成只有一段空的,长 `units` 个电影时间单位(ffmpeg 写的 mp4 里是毫秒)。 */
+function startingLate(file: Uint8Array, units: number): Uint8Array {
+  const changed = file.slice();
+  const at = changed.findIndex((_, i) => String.fromCharCode(...changed.subarray(i, i + 4)) === "elst");
+  const entry = new DataView(changed.buffer, changed.byteOffset + at + 4 + 8);
+  entry.setUint32(0, units);
+  entry.setInt32(4, -1);
+  return changed;
+}
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe("音频代理的样本表", () => {
@@ -58,6 +68,16 @@ describe("画面代理的样本表", () => {
     expect(index.description?.byteLength).toBeGreaterThan(0);
     expect(sampleIndexAt(index.samples, 0.25)).toBe(2);
     expect(sampleIndexAt(index.samples, -1)).toBe(0);
+  });
+
+  it("画面晚开始的轨(编辑列表最前面是一段空的):样本的时间加上晚的那么多", async () => {
+    serve(TINY_VIDEO_PROXY);
+    const onTime = await readTrackIndex(new RangeReader("/v"), "video");
+    serve(startingLate(TINY_VIDEO_PROXY, 500));
+    const late = await readTrackIndex(new RangeReader("/v"), "video");
+    expect(late.samples.map((s) => s.time - onTime.samples[0].time)).toEqual(
+      onTime.samples.map((s) => expect.closeTo(s.time - onTime.samples[0].time + 0.5, 6)),
+    );
   });
 
   it("样本字节按 Range 取到的和整份文件里的一模一样", async () => {

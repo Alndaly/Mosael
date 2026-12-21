@@ -10,8 +10,7 @@ import { useI18n } from "@/app/preferences";
 
 const NONE = "__none__";
 
-/** 3D LUT 选择 + 上传 + 删除。作用于 clip.effects.color.lut(存 LUT id)。
- *  预览无法用 CSS 表达 3D LUT,故仅导出生效 —— UI 明说,避免误解。 */
+/** 3D LUT 选择 + 上传 + 删除。作用于 clip.effects.color.lut(存 LUT id)。 */
 export function LutPicker({
   workspaceId,
   value,

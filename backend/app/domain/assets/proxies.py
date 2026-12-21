@@ -55,6 +55,7 @@ from app.media.proxy import (
     proxy_path,
     proxy_timeout,
 )
+from app.media.transparency import transparent_stream
 
 #: 这些状态下不用(再)转:已经有了、正在转。音频还多一个 silent —— 没有音轨,转不出东西。
 #: 预览代理是没人在等的维护活:走派发器的后台道,一次导入或补齐几百个也压不住工作流(见 jobs.JobRunner)。
@@ -96,8 +97,9 @@ def audio_proxy_status(asset: Asset) -> str:
     return str((asset.media_info or {}).get("audio_proxy_status") or "none")
 
 
-def _set_proxy_meta(db: Session, asset_id: str, status: str, *, key: str | None = None) -> None:
-    """只改代理自己那几个键(proxy_status / proxy_key / proxy_spec_version),别的键不碰。
+def _set_proxy_meta(db: Session, asset_id: str, status: str, *, key: str | None = None, matted: bool = False) -> None:
+    """只改代理自己那几个键(proxy_status / proxy_key / proxy_spec_version / proxy_matted),别的键不碰。
+    `matted`:素材带透明度,代理拆成了颜色、透明度上下两半(见 media/transparency)。
 
     转码线程在转码**之前**就读出了这份素材,转码一跑几十秒,这期间别人往 media_info 里补写的键
     (改口型记的块、配音记的音色)它手上的那份都没有 —— 此前拿它整份写回,把那些键全抹了
@@ -107,12 +109,10 @@ def _set_proxy_meta(db: Session, asset_id: str, status: str, *, key: str | None 
         patch_media_info(
             db,
             asset_id,
-            {"proxy_status": status, "proxy_key": key, "proxy_spec_version": PROXY_SPEC_VERSION},
+            {"proxy_status": status, "proxy_key": key, "proxy_spec_version": PROXY_SPEC_VERSION, "proxy_matted": matted},
         )
-    elif status != "ready":
-        patch_media_info(db, asset_id, {"proxy_status": status}, drop=["proxy_key", "proxy_spec_version"])
     else:
-        patch_media_info(db, asset_id, {"proxy_status": status}, drop=["proxy_key", "proxy_spec_version"])
+        patch_media_info(db, asset_id, {"proxy_status": status}, drop=["proxy_key", "proxy_spec_version", "proxy_matted"])
 
 
 def _set_audio_proxy_meta(db: Session, asset_id: str, status: str, *, key: str | None = None) -> None:
@@ -198,6 +198,7 @@ def queue_proxy_job(db: Session, asset: Asset, *, created_by: str | None, video:
         info["proxy_status"] = "pending"
         info.pop("proxy_key", None)
         info.pop("proxy_spec_version", None)
+        info.pop("proxy_matted", None)
     if audio:
         info["audio_proxy_status"] = "pending"
         info.pop("audio_proxy_key", None)
@@ -275,12 +276,14 @@ def _transcode(job_id: str, asset_id: str) -> None:
                 #: 时限按时长放宽(见 media/proxy.proxy_timeout);超时和转坏分开说 —— 超时的换个时候重试多半转得出来。
                 limit = proxy_timeout((asset.media_info or {}).get("duration"))
                 ffmpeg_said = ""
+                transparent = transparent_stream(source)
                 try:
                     # slot held by _run_proxy。`on_child` 让取消掐得掉 ffmpeg,`still_wanted` 让取消过的
                     # 转码不发布产出、也不被记成「素材转坏了」。
                     built = build_proxy(
                         source,
                         proxy_path(source.parent),
+                        transparent=transparent,
                         timeout=limit,
                         on_child=track,
                         still_wanted=ensure_wanted,
@@ -293,7 +296,7 @@ def _transcode(job_id: str, asset_id: str) -> None:
                     built, timed_out, ffmpeg_said = False, False, exc.reason
                 if built:
                     result["proxy_key"] = proxy_key_for(asset)
-                    _set_proxy_meta(db, asset_id, "ready", key=result["proxy_key"])
+                    _set_proxy_meta(db, asset_id, "ready", key=result["proxy_key"], matted=transparent is not None)
                 else:
                     _set_proxy_meta(db, asset_id, "failed")
                     failures.append(
@@ -375,6 +378,9 @@ def reconcile_missing_proxies(db: Session) -> int:
     `PROXY_SPEC_VERSION` (e.g. the 720p → 1080p change). The version doubles as
     the migration marker, so old rows need no separate schema migration.
 
+    透明度同理:`proxy_matted` 没记过的代理看一次原片带不带透明度,带的重转一份(旧代理把它压成了不透明),
+    不带的记下来,以后不再看。
+
     这也是**音频代理的补建流程**:音频代理是后来加的,之前入库的素材一份都没有,启动扫描替它们
     各排一次(和画面代理当初上线时一样)。字段是新增的、旧素材上没有就是「还没排过」,不需要迁移。
     """
@@ -390,8 +396,11 @@ def reconcile_missing_proxies(db: Session) -> int:
             #: 现成的、当前规格的代理:只补记丢了的路径,**不重转**。此前「路径也记对了」这种最平常的情况
             #: 掉进了下面要重转的那一支,每次重启把库里所有视频重转一遍(一次两三百个任务压住队列)。
             if proxy_path(directory).is_file() and proxy_is_current(asset):
-                if proxy_key_for(asset) != (asset.media_info or {}).get("proxy_key"):
-                    _set_proxy_meta(db, asset.id, "ready", key=proxy_key_for(asset))
+                info = asset.media_info or {}
+                if "proxy_matted" not in info and transparent_stream(resolve_key(asset.file_key)) is not None:
+                    video = True
+                elif "proxy_matted" not in info or proxy_key_for(asset) != info.get("proxy_key"):
+                    _set_proxy_meta(db, asset.id, "ready", key=proxy_key_for(asset), matted=bool(info.get("proxy_matted")))
             # failed 是**判定过的终态**,不是"还没跑":源文件坏的素材每次转必败,启动扫描再替它
             # 排队只会无限重试 —— dev 模式每次热重启跑一轮,两个坏素材曾这样滚出上千条失败任务。
             # 这里只救 pending 孤儿(重启害死的)、从没跑过的,以及规格过期的旧代理。

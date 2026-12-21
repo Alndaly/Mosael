@@ -6,6 +6,8 @@
   `text_render.py`、`frontend/src/features/editor/{monitorFilters,textStyle,subtitleStyle,keyframes}.ts`、
   `backend/app/domain/sequences/{operations,clip_properties}.py`、`backend/app/agent_tools/media.py`
 
+> **2026-12-20**:导出不再用 ffmpeg 重画一遍,滤镜、艺术字、字幕和动效都由预览的同一份代码画进成片,libass 回落已删,见 [ADR 0132](0132-the-film-is-drawn-by-the-preview-painter.md)。下文提到的导出侧文件是当时的实现。
+
 ## 背景
 
 维护者:剪辑能力偏简单 —— 滤镜不够(参考剪映、Fotogear);字幕只能是底部那种固定的,剪映支持艺术字体、放在任意位置、
@@ -37,7 +39,7 @@
   预览端已经会把它们近似成 CSS / SVG。新滤镜只是这些旋钮的一组取值,所以预览和成片天然同源。
 - 分类和剪映对齐:常用、人像、风景、美食、胶片、复古、电影、日系、暗调、黑白;首批 32 条。原来的 5 个字符串预设和前端的
   6 个「风格预设」(`colorPresets.ts`,套用时直接覆盖片段的手动调色)并成目录里的同名条目,不再有 `FILTER_PRESETS` /
-  `FILTER_CSS` / `COLOR_PRESETS` 三份手写表。强度换算由 `contracts/look-intensity-cases.json` 钉住两端。
+  `FILTER_CSS` / `COLOR_PRESETS` 三份手写表。强度换算由 共用用例钉住两端(ADR 0132 之后只剩前端一份,用例随之搬走)。
 - 片段上:`effects.look = {id, intensity}`(强度 0..1,缺省 1)。强度按线性缩放:`grade × k`,曲线点向对角线插值
   `y' = x + (y − x)·k`,颗粒 `× k`。滤镜在片段**自己的手动调色之前**施加(先套风格,再微调),和剪映一致。
 - `effects.filter`(旧的字符串预设)**迁移掉**:`{filter: "warm"}` → `{look: {id: "warm", intensity: 1}}`,不留读旧键的分支。
@@ -67,7 +69,7 @@ libass 回落(机器上没有 Chromium 时)只保留基础字段(颜色、描边
 rotation 的偏移或倍数)+ 默认时长。片段上 `effects.text_animation = {in?: {id, duration}, out?: {id, duration}, loop?: {id}}`。
 - 预览和导出都把动效**烘焙**进片段已有的关键帧轨:在动效窗口里按固定步长采样「用户关键帧 ∘ 动效」得到一条新轨,再交给
   现有的插值 / ffmpeg 表达式编译。不改执行器,不新增第二套动画管线;烘焙函数两端各一份,由
-  `contracts/text-animation-cases.json` 钉住同一组采样值。
+  共用用例钉住同一组采样值。
 - **打字机**(逐字出现)不是变换能表达的:按字数切成 N 个时间窗(字多于 60 个时几个字一组),第 k 个窗口画前 k 个字、
   **其余的字照样占位但不画**(`visibility: hidden`)—— 已经出来的字不会随后面的字出现而挪动,底框一开始就是整句那么宽。
   导出时这一条展开成 N 条相邻的渲染条目(`TextOverlayItem.shown`),关键帧按各自的时间窗切开;预览按播放进度算出画几个字。

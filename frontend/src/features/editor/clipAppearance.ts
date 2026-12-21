@@ -88,13 +88,12 @@ export function clipAppearancePayload(value: ClipAppearance): Record<string, unk
   };
 }
 
-/** 有蒙版、描边或投影的片段是「自由元素」:脱开画幅的填充模式。和后端 clip_shape.is_free_element 同一条判据。 */
+/** 有蒙版、描边或投影的片段是「自由元素」:脱开画幅的填充模式。 */
 export function isFreeElement(appearance: ClipAppearance): boolean {
   return appearance.mask.shape !== "none" || appearance.border.enabled || appearance.shadow.enabled;
 }
 
-/** 这一块是不是先裁成画幅那么大,而不是保持素材自己的宽高比:只有圆是。圆角、描边、投影只是装饰,不改变看得见哪一块画面。
-    和后端 clip_shape.fills_frame 同义(contracts/clip-free-element-geometry.json)。 */
+/** 这一块是不是先裁成画幅那么大,而不是保持素材自己的宽高比:只有圆是。圆角、描边、投影只是装饰,不改变看得见哪一块画面。 */
 export function fillsFrame(appearance: ClipAppearance): boolean {
   return appearance.mask.shape === "circle";
 }

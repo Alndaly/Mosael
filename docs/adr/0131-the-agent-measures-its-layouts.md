@@ -4,6 +4,9 @@
 
 Accepted — 2026-12-20。已实现。
 
+> **2026-12-20**:每一块的位置和大小改由画成片的那张页量(`frontend/src/features/editor/filmExport/filmMeasure.tsx`),
+> `media/frame_layout` 只说哪里不对劲,见 [ADR 0132](0132-the-film-is-drawn-by-the-preview-painter.md)。
+
 ## Context
 
 让智能体从一句话剪一支推广片,排版明显比手工剪的差:标题和副标题左边差几个像素、字小得看不清、白字压在花画面上、
@@ -62,7 +65,7 @@ Accepted — 2026-12-20。已实现。
 
 ### 4. 写错单位要说出来
 
-文字样式的范围集中在 `render_plan.TEXT_STYLE_BOUNDS`,带着各自的单位。智能体写出范围的值直接拒,报错里说清单位
+文字样式的范围集中在 `text_style.TEXT_STYLE_BOUNDS`,带着各自的单位。智能体写出范围的值直接拒,报错里说清单位
 (字距是字号的倍数,不是像素)。此前悄悄钳到上限:它写 2 像素的字距,成片里每个字隔开半个字宽,而它以为写对了。
 读取端照旧钳,旧数据画得出来。
 

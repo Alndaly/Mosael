@@ -227,6 +227,11 @@ jobs:
       - name: Fetch bundled Python for voice cloning
         run: pnpm fetch:tts-python
 
+      # 画成片的无头浏览器(ADR 0132),版本跟着 backend/uv.lock 里的 Playwright。缺了它安装包一条片子也导不出,
+      # 所以打包后的冒烟会真画一帧(test/bundle.smoke.mjs)。
+      - name: Fetch bundled browser that draws the film
+        run: pnpm fetch:film-browser
+
       # esbuild 只打包、不做类型检查:发布执行器的源码在此之前从未被 tsc 看过,
       # 于是攒下了失效的 @ts-expect-error 和没人发现的死参数。放在构建前,坏了就别出包。
       - name: Typecheck publisher

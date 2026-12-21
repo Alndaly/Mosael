@@ -11,7 +11,7 @@ from sqlalchemy import inspect as sqlalchemy_inspect
 from app.api.schemas.base import ApiModel, OrmModel
 from app.domain.sequences._timeline import CANVAS_SIZE_RANGE, DEFAULT_CANVAS, FPS_RANGE
 from app.domain.assets.lineage import ai_generated_assets
-from app.media.render_plan import HEX_COLOR
+from app.media.text_style import HEX_COLOR
 
 class SequenceCreate(ApiModel):
     workspace_id: str
@@ -225,7 +225,7 @@ class ExportRequest(ApiModel):
     #: 开不开都写 AIGC 隐式标识。
     ai_label: bool = False
     #: 响度标准化到 −14 LUFS / −1 dBTP。**默认关**:单遍 loudnorm 会改动混音的起伏、预览里听不到它;
-    #: 平台播放时多半自己归一。限幅不受它影响,总是有(见 render_executor._master_bus)。
+    #: 平台播放时多半自己归一。限幅不受它影响,总是有(见 sound_mix.master_bus)。
     loudness_normalize: bool = False
     #: 成片的格式,就是文件的扩展名。mp4 / mov / webm 是视频;mp3 / wav / m4a 只导出声音(分辨率、帧率、画质、
     #: AI 标识这几项对它不起作用)。取值和 render_plan 的 VIDEO_CONTAINERS + AUDIO_CONTAINERS 是同一份(测试钉着)。

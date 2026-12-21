@@ -7,38 +7,22 @@
 坐标和片段的 `transform` 同一套半帧单位(-1 左 / 上边缘,0 中心,1 右 / 下边缘):要把一条边挪到哪儿,两个数相减就是
 x / y 要加多少。
 
-字的大小来自导出用的那张渲染页(TextRasterizer),不是估的;那张页起不来时只量画面,不量字。
+每一块的位置和大小由画成片的那张页量(前端 `filmExport/filmMeasure`),这里只说哪里不对劲。
 """
 
 from __future__ import annotations
 
+import base64
 import io
-import logging
-import math
-from collections import OrderedDict
-from collections.abc import Callable, Hashable, Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import dataclass
-from pathlib import Path
 from functools import reduce
+from pathlib import Path
 from typing import Any, NamedTuple
 
 from PIL import Image, ImageChops, ImageFilter
 
-from app.media.clip_shape import element_size, fills_frame, is_free_element
-from app.media.probe import displayed_size_many
-from app.media.render_plan import (
-    OverlayItem,
-    RenderPlan,
-    Segment,
-    TextStyleSpec,
-    Transform,
-    emphasis_visible_text,
-    subtitle_box_origin,
-)
-from app.media.text_looks import sample_track
-from app.media.text_render import TextRasterizer, uploaded_fonts
-
-logger = logging.getLogger(__name__)
+from app.media.scene import Span
 
 #: 字比画幅短边的这个比例还小,手机上就读不出来(1080p 约 32 像素)。
 SMALLEST_TEXT = 32 / 1080
@@ -73,7 +57,7 @@ CROWDED = 0.01
 FADING = 0.5
 #: 要有画面才看得出的、关于字的问题。其余的只看摆在哪儿就知道。
 NEEDS_PICTURE = frozenset({"text_hard_to_read", "text_over_detail", "text_over_face"})
-#: 一次预览最多给几条没露过面的标题补看一眼(一眼约两秒,四眼一起看)。
+#: 一次预览最多给几条没露过面的标题补看一眼。
 EXTRA_LOOKS = 24
 #: 补看挑标题在场那一段的后半:入场动画早完了、退场还没开始,推拉的镜头也走得最远 —— 真片子里一条标题中段有 4% 看不清,
 #: 到后段底下换成了浅色信封,是 24%。
@@ -131,125 +115,19 @@ class TextInk(NamedTuple):
     shape: Image.Image
 
 
-class MeasuredText(NamedTuple):
-    """一种字排出来的框有多大,和它的笔画(和框一样大的灰度图,255 = 字芯)。"""
+def read_elements(measured: dict[str, Any], plates: dict[str, str]) -> list[list[Element]]:
+    """导出页量出来的(`FilmPage.measure`)→ 每个时刻画面上的每一块,从下到上。`plates` 见 `own_plate`。"""
+    inks = [Image.open(io.BytesIO(base64.b64decode(one.partition(",")[2]))).convert("L") for one in measured["inks"]]
 
-    width: float
-    height: float
-    ink: Image.Image
+    def element(one: dict[str, Any]) -> Element:
+        return Element(
+            kind=one["kind"], clip_id=one["clip_id"], box=Box(*one["box"]), visible=Box(*one["visible"]), opacity=one["opacity"],
+            text=one["text"], align=one["align"], text_px=one["text_px"], zoom=one["zoom"], outlined=one["outlined"],
+            ink=None if one["ink"] is None else TextInk(one["bare_color"], inks[one["ink"]]),
+            plate="" if one["masked"] else plates.get(one["asset_id"], ""),
+        )
 
-
-class MeasuredPicture(NamedTuple):
-    """一个素材看上去多大(探不出来是 None),和它自带的那圈底色(没有是空串)。"""
-
-    size: tuple[int, int] | None
-    plate: str = ""
-
-
-#: 一种字(文字 + 样式 + 是不是字幕)→ 排出来的样子;没量到是 None。
-TextSizes = Callable[[str, TextStyleSpec, bool], MeasuredText | None]
-#: 素材的 file_key → 量出来的样子。
-PictureSizes = Mapping[str, MeasuredPicture]
-
-
-#: 量过的字。一条要 0.1 秒,而一轮轮预览之间大多数字没变。
-_MEASURED: OrderedDict[Hashable, MeasuredText] = OrderedDict()
-#: 最多记多少条(一条几十 KB)。
-REMEMBERED_TEXTS = 600
-
-
-def measure_texts(plan: RenderPlan, times: Iterable[float]) -> TextSizes:
-    """这几个时刻在场的字各排成什么样(整句都出来之后)。几个时刻一起量,只起一次 Chromium;量过的不再量。"""
-    frame = (plan.output.width, plan.output.height)
-
-    def key(text: str, style: TextStyleSpec, is_subtitle: bool) -> Hashable:
-        return (frame, text, plan.subtitle_style if is_subtitle else style, is_subtitle)
-
-    wanted: dict[tuple[str, TextStyleSpec, bool], None] = {}
-    for at in times:
-        for item in _present(plan.text_overlays, at):
-            wanted[item.text, item.style, False] = None
-        for item in _present(plan.subtitles, at):
-            wanted[item.text, plan.subtitle_style.look, True] = None
-    sizes = {one: measured for one in wanted if (measured := _MEASURED.get(key(*one))) is not None}
-    unknown = [one for one in wanted if one not in sizes]
-    if unknown:
-        try:
-            fonts = uploaded_fonts(style for _, style, _ in unknown)
-            with TextRasterizer(*frame, fonts=fonts) as page:
-                for text, style, is_subtitle in unknown:
-                    raster = page.render_subtitle(text, plan.subtitle_style) if is_subtitle else page.render_huazi(text, style)
-                    with Image.open(io.BytesIO(raster.png)) as png:
-                        inner = (raster.pad, raster.pad, png.width - raster.pad, png.height - raster.pad)
-                        #: 投影是半透明的,不算字芯。
-                        ink = png.convert("RGBA").getchannel("A").crop(inner).point(lambda alpha: 255 if alpha > 240 else 0)
-                    sizes[text, style, is_subtitle] = _MEASURED[key(text, style, is_subtitle)] = MeasuredText(*ink.size, ink)
-        except Exception:  # noqa: BLE001 — 量不到字不该让预览看不成图;烧字那条路自己会说清楚缺什么
-            logger.warning("版面测量:字排不出来,这次只量画面", exc_info=True)
-    while len(_MEASURED) > REMEMBERED_TEXTS:
-        _MEASURED.popitem(last=False)
-    return lambda text, style, is_subtitle: sizes.get((text, style, is_subtitle))
-
-
-def measure_pictures(plan: RenderPlan, resolve: Callable[[str], Path]) -> PictureSizes:
-    """时间线上用到的每个素材各量一次。"""
-    items = [*plan.video_segments, *plan.overlays]
-    paths = {item.source.file_key: resolve(item.source.file_key) for item in items if item.source is not None}
-    sizes = displayed_size_many(paths.values())
-    return {key: MeasuredPicture(sizes[path], own_plate(path)) for key, path in paths.items()}
-
-
-def elements_at(plan: RenderPlan, at: float, pictures: PictureSizes, text_size: TextSizes) -> list[Element]:
-    """`at` 这一刻画面上的每一块,从下到上。"""
-    showing: list[tuple[Segment | OverlayItem, float, bool]] = [
-        (segment, start, True) for segment, start in _segment_starts(plan) if start <= at < start + segment.duration
-    ]
-    showing += [(item, item.start, False) for item in _present(plan.overlays, at)]
-    found = [_picture(plan, item, pictures[item.source.file_key], begin, at, is_base)
-             for item, begin, is_base in showing if item.source is not None]
-
-    frame = (plan.output.width, plan.output.height)
-    for item in _present(plan.subtitles, at):
-        size = text_size(item.text, plan.subtitle_style.look, True)
-        if size:
-            left, top = subtitle_box_origin(plan.subtitle_style, size.width, size.height, *frame)
-            look = plan.subtitle_style.look
-            part = _visible_part(look, size)
-            found.append(Element("subtitle", "", Box(left, top, left + size.width, top + size.height),
-                                 emphasis_visible_text(item.text), look.align, look.font_size, ink=_bare_ink(look, size),
-                                 visible=Box(left + part.left * size.width, top + part.top * size.height,
-                                             left + part.right * size.width, top + part.bottom * size.height)))
-    for item in _present(plan.text_overlays, at):
-        size = text_size(item.text, item.style, False)
-        if size:
-            now = _transform_at(item.transform, (at - item.start) / max(item.duration, 1e-6))
-            ink = _bare_ink(item.style, size) if now.rotation == 0 and now.opacity > 0.9 else None
-            found.append(Element("title", item.clip_id, _placed((size.width, size.height), now, frame),
-                                 emphasis_visible_text(item.text), item.style.align, item.style.font_size * now.scale, ink=ink, opacity=now.opacity,
-                                 visible=_placed((size.width, size.height), now, frame, _visible_part(item.style, size))))
-    return found
-
-
-def _segment_starts(plan: RenderPlan) -> Iterable[tuple[Segment, float]]:
-    """主轨的每一段和它从哪一秒开始(段与段首尾相接,自己不记)。"""
-    start = 0.0
-    for segment in plan.video_segments:
-        yield segment, start
-        start += segment.duration
-
-
-def _visible_part(style: TextStyleSpec, size: MeasuredText) -> Box:
-    """字的框里观众看得见的是哪一截(0..1)。"""
-    strokes = None if style.box else size.ink.getbbox()
-    if strokes is None:
-        return WHOLE
-    left, top, right, bottom = strokes
-    return Box(left / size.ink.width, top / size.ink.height, right / size.ink.width, bottom / size.ink.height)
-
-
-def _bare_ink(style: TextStyleSpec, size: MeasuredText) -> TextInk | None:
-    """有底框、有描边的字自己带着反差,不用看底图。"""
-    return None if style.box or style.stroke_width > 0 else TextInk(style.fill_color, size.ink)
+    return [[element(one) for one in moment] for moment in measured["moments"]]
 
 
 def unreadable_share(one: Element, picture: Image.Image) -> float:
@@ -306,60 +184,6 @@ def _linear(level: float) -> float:
 def _luminance_of(color: str) -> float:
     red, green, blue = (_linear(int(color[at : at + 2], 16)) for at in (1, 3, 5))
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-
-
-def _present(items: Iterable[Any], at: float) -> list[Any]:
-    return [item for item in items if item.start <= at < item.start + item.duration]
-
-
-def _transform_at(transform: Transform, progress: float) -> Transform:
-    def value(prop: str) -> float:
-        return sample_track(list(transform.keyed(prop)), progress, getattr(transform, prop))
-
-    return Transform(**{prop: value(prop) for prop in ("scale", "x", "y", "rotation", "opacity")})
-
-
-#: 一整块,没有剪掉任何一截。
-WHOLE = Box(0, 0, 1, 1)
-
-
-def _placed(size: tuple[float, float], transform: Transform, frame: tuple[int, int], part: Box = WHOLE) -> Box:
-    """`size` 大的一块(或它里面 `part` 那一截,0..1)按变换摆到画面上,取外接框。"""
-    width, height = size[0] * transform.scale, size[1] * transform.scale
-    cx, cy = (0.5 + transform.x * 0.5) * frame[0], (0.5 + transform.y * 0.5) * frame[1]
-    turn = math.radians(transform.rotation)
-    xs, ys = [], []
-    for px in (part.left, part.right):
-        for py in (part.top, part.bottom):
-            dx, dy = (px - 0.5) * width, (py - 0.5) * height
-            xs.append(cx + dx * math.cos(turn) - dy * math.sin(turn))
-            ys.append(cy + dx * math.sin(turn) + dy * math.cos(turn))
-    return Box(min(xs), min(ys), max(xs), max(ys))
-
-
-def _picture(
-    plan: RenderPlan, item: Segment | OverlayItem, measured: MeasuredPicture, start: float, at: float, is_base: bool,
-) -> Element:
-    """一段画面。大小和导出同一条规则(clip_shape.element_size);多边形蒙版只算剪下来的那一块,圆只算中间的正方形。"""
-    frame = (plan.output.width, plan.output.height)
-    media = measured.size
-    covers = not is_base or is_free_element(item.appearance) or plan.output.fill_mode == "cover"
-    size = element_size(item.appearance, media, "increase" if covers else "decrease", frame)
-    now = _transform_at(item.transform, (at - start) / max(item.duration, 1e-6))
-    part = WHOLE
-    mask = item.appearance.mask
-    if mask.shape == "polygon":
-        xs, ys = [x for x, _ in mask.points], [y for _, y in mask.points]
-        part = Box(min(xs), min(ys), max(xs), max(ys))
-    elif mask.shape == "circle":
-        size = (min(size), min(size))
-    zoom = 0.0
-    if media is not None:
-        ratios = (frame[0] / media[0], frame[1] / media[1])
-        zoom = (max(ratios) if covers or fills_frame(item.appearance) else min(ratios)) * now.scale
-    return Element("picture", item.clip_id, _placed(size, now, frame, part), zoom=zoom, opacity=now.opacity,
-                   plate=measured.plate if mask.shape == "none" else "",
-                   outlined=item.appearance.shadow.enabled or item.appearance.border.enabled)
 
 
 def own_plate(path: Path) -> str:
@@ -455,8 +279,6 @@ def placement_issues(elements: list[Element], frame: tuple[int, int]) -> list[di
 
     for index, one in enumerate(texts):
         for other in texts[index + 1:]:
-            if one.kind == other.kind == "title" and one.clip_id == other.clip_id:
-                continue  # 逐字出现的标题在计划里是相接的几小段,接缝上会同时在场
             if one.seen.shared(other.seen) > OVERLAP * min(one.seen.area, other.seen.area):
                 report.add("texts_overlap", f"「{_short(one.text)}」和「{_short(other.text)}」叠在一起", one, other)
             elif one.kind == other.kind == "title" and one.align == other.align:
@@ -497,39 +319,29 @@ def _check_text_beside_picture(report: _Report, text: Element, card: Element, cr
         report.add("text_crowds_picture", f"「{_short(text.text)}」和旁边那块画面只隔 {max(across, down):.0f} 像素", text, card)
 
 
-def _title_spans(plan: RenderPlan) -> dict[str, tuple[float, float]]:
-    """每条标题从哪一秒到哪一秒。逐字出现的在渲染计划里是好几小段,合起来看。"""
-    spans: dict[str, tuple[float, float]] = {}
-    for item in plan.text_overlays:
-        begin, end = spans.get(item.clip_id, (item.start, item.start))
-        spans[item.clip_id] = (min(begin, item.start), max(end, item.start + item.duration))
-    return spans
-
-
-def unseen_titles(plan: RenderPlan, looked: Iterable[float]) -> list[float]:
+def unseen_titles(spans: Iterable[Span], looked: Iterable[float]) -> list[float]:
     """`looked` 这几个时刻里一次都没露过面的标题,各挑一个时刻补看。同时在场的几条共用一眼。"""
     seen = list(looked)
     extra: list[float] = []
-    for begin, end in sorted(_title_spans(plan).values()):
-        if not any(begin <= at < end for at in seen):
-            extra.append(begin + (end - begin) * LATE_LOOK)
+    for title in sorted((span for span in spans if span.kind == "title"), key=lambda span: (span.start, span.end)):
+        if not any(title.start <= at < title.end for at in seen):
+            extra.append(title.start + (title.end - title.start) * LATE_LOOK)
             seen.append(extra[-1])
     return extra[:EXTRA_LOOKS]
 
 
-def checkpoints(plan: RenderPlan) -> list[float]:
-    """整条时间线上值得查位置的时刻:每个元素的头、尾和中间几处。推拉的镜头走到极端、标题快退场时最容易撞上。"""
-    spans: list[tuple[float, float]] = [(start, segment.duration) for segment, start in _segment_starts(plan) if segment.source is not None]
-    spans += [(item.start, item.duration) for item in plan.overlays]
-    spans += [(begin, end - begin) for begin, end in _title_spans(plan).values()]
-    return sorted({round(start + min(share * length, max(length - 0.02, 0.0)), 3) for start, length in spans for share in CHECKPOINTS})
+def checkpoints(spans: Iterable[Span]) -> list[float]:
+    """整条时间线上值得查位置的时刻:每一段的头、尾和中间几处。推拉的镜头走到极端、标题快退场时最容易撞上。"""
+    lengths = [(span.start, span.end - span.start) for span in spans]
+    return sorted({round(start + min(share * length, max(length - 0.02, 0.0)), 3) for start, length in lengths for share in CHECKPOINTS})
 
 
-def issues_between(plan: RenderPlan, pictures: PictureSizes, text_size: TextSizes, told: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """整条时间线上摆放的问题,去掉 `told`(抽查的那几帧已经说过的)。同一件事并成一条,带上从哪一秒到哪一秒。"""
-    frame = (plan.output.width, plan.output.height)
+def issues_between(
+    moments: Iterable[tuple[float, list[Element]]], frame: tuple[int, int], told: Iterable[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """这些时刻里摆放的问题,去掉 `told`(抽查的那几帧已经说过的)。同一件事并成一条,带上从哪一秒到哪一秒。"""
     known = {_identity(issue) for issue in told}
-    moments = [(at, [one for one in elements_at(plan, at, pictures, text_size) if one.opacity >= FADING]) for at in checkpoints(plan)]
+    moments = [(at, [one for one in elements if one.opacity >= FADING]) for at, elements in moments]
     #: 弹入的标题头几帧本来就小;长到过够大,就不算小。
     readable = {one.clip_id for _, elements in moments for one in elements if one.text and one.text_px >= SMALLEST_TEXT * min(frame)}
     found: dict[tuple[str, ...], dict[str, Any]] = {}

@@ -1,4 +1,4 @@
-"""音频变速的 atempo 滤镜。成片渲染(render_executor)、对口型配音(dub_lipsync)和合成之后的变速
+"""音频变速的 atempo 滤镜。成片渲染(sound_mix)、对口型配音(dub_lipsync)和合成之后的变速
 (`stretch_in_place`,给没有语速参数的配音引擎用)共用这一份。"""
 
 from __future__ import annotations

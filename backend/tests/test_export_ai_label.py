@@ -4,6 +4,8 @@
 - 隐式:成片元数据里的 AIGC 字段,**总写**,不随显式开关变,而且 remux / 转码之后还在;
 - 一份 AI 素材都没有的成片一样都不加。
 
+画出来的样子见 test_film_picture,转码之后元数据还在见 test_film_render。
+
 「AI 素材」不只数字人:文生 / 图生视频、AI 图片、AI 音乐、配音(含克隆音色)、播客对话、数字人拼出的整段。
 此前只认数字人,其余的进了成片什么标识都没有。
 """
@@ -11,19 +13,13 @@
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
-from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
-from app.core.config import settings
 from app.core.db import SessionLocal
 from app.db.models import Asset, Clip, GenerationJob, Project, Sequence, Track, Workspace
-from app.domain.render import aigc_metadata, ai_generated_assets, build_plan_for_sequence
-from app.media.render_executor import build_ffmpeg_command, execute_render
-from app.media.render_plan import build_render_plan
+from app.domain.render import ai_generated_assets, build_plan_for_sequence
+from app.media.scene import text_layers
 from tests.util import fresh_client
 
 
@@ -79,36 +75,9 @@ def test_打开标识_数字人成片_片头和角上加_元数据写_AIGC() -> 
     plan = _plan(sequence_id, {"ai_label": True})
     labels = [(item.start, item.duration, item.text, item.placement) for item in plan.ai_labels]
     assert labels == [(0.0, 3.0, "AI 生成", "top_left"), (0.0, 8.0, "AI 生成", "top_right")], "片头 3 秒一块,整片角上一行"
-    assert plan.text_overlays == (), "标识不是花字"
+    assert text_layers(plan.picture.sequence["tracks"]).titles == [], "标识不是花字"
     aigc = json.loads(dict(plan.output.metadata)["comment"])["AIGC"]
     assert aigc["Label"] == "1" and aigc["ProduceID"].startswith(sequence_id)
-    command = build_ffmpeg_command(plan, lambda key: Path("/tmp") / key, Path("/tmp/out.mp4"))
-    assert "-metadata" in command
-    assert "+faststart" in command and "+faststart+use_metadata_tags" not in command, "自定义键 remux 后会丢,只写标准键"
-
-
-@pytest.mark.parametrize(("width", "height"), [(1080, 1920), (1920, 1080), (480, 854)], ids=["竖屏", "横屏", "480p"])
-def test_片头那块标识不压人脸也不压字幕_贴在左上角(width: int, height: int) -> None:
-    """付费实测:数字人出镜的片头,标识大字在画面正中,整整三秒压在主播嘴上。人脸在画面中间、字幕在下方,
-    片头那块要落在两样都不挡的地方 —— 左上角,起始画面上照样显著。"""
-    from app.media.render_executor import _ai_label_dialogue, _ai_label_position
-    from app.media.render_plan import _ai_label_items
-
-    opening, corner = _ai_label_items("AI 生成", 8.0, width, height)
-    assert (opening.placement, corner.placement) == ("top_left", "top_right")
-    assert opening.font_size > corner.font_size, "片头那块仍是大字(显著)"
-    box_w, box_h = round(opening.font_size * 4.5), round(opening.font_size * 1.6)  # 「AI 生成」连底框的大致尺寸
-    x, y = _ai_label_position(opening, box_w, box_h, width, height)
-    assert (x, y) == (opening.margin, opening.margin)
-    face = (width * 0.3, height * 0.15, width * 0.7, height * 0.65)  # 出镜 / 口播时人脸的那一块
-    subtitles = (0, height * 0.75, width, height)  # 字幕默认在下方
-
-    def overlaps(a: tuple, b: tuple) -> bool:
-        return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
-
-    box = (x, y, x + box_w, y + box_h)
-    assert not overlaps(box, face) and not overlaps(box, subtitles), (box, face)
-    assert "\\an7" in _ai_label_dialogue(opening, width, height), "ASS 那条路同一个位置"
 
 
 @pytest.mark.parametrize(("video", "voice"), [("i2v", None), ("plain", "tts")], ids=["图生视频", "AI配音"])
@@ -148,8 +117,6 @@ def test_一份_AI_素材都没有_一样都不加() -> None:
     fresh_client()
     plan = _plan(_sequence(voice="imported"))
     assert plan.ai_labels == () and plan.output.metadata == ()
-    command = build_ffmpeg_command(plan, lambda key: Path("/tmp") / key, Path("/tmp/out.mp4"))
-    assert "-metadata" not in command and "+faststart" in command
 
 
 def test_哪些素材算_AI_生成() -> None:
@@ -171,26 +138,3 @@ def test_哪些素材算_AI_生成() -> None:
         plain = {asset("imported", False), asset("generated", False), asset("exported", False)}
         db.commit()
         assert ai_generated_assets(db, made | plain | {"missing"}) == made
-
-
-@pytest.mark.skipif(shutil.which(settings.ffmpeg) is None, reason="ffmpeg not installed")
-def test_隐式标识_remux_和转码之后还读得出来(tmp_path) -> None:
-    """平台转码、用户自己 `ffmpeg -c copy` 一遍:自定义的 mdta 键会丢(审查实测),标准键的 comment 还在。"""
-    def comment(path: Path) -> dict:
-        tags = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags", "-of", "json", str(path)],
-                                         capture_output=True, text=True, check=True).stdout)["format"].get("tags", {})
-        return json.loads({key.lower(): value for key, value in tags.items()}["comment"])["AIGC"]
-
-    subprocess.run([settings.ffmpeg, "-y", "-v", "error", "-f", "lavfi", "-i", "color=black:s=64x36:r=10:d=1",
-                    "-pix_fmt", "yuv420p", str(tmp_path / "v.mp4")], check=True, timeout=30)
-    metadata = aigc_metadata(SimpleNamespace(id="seq-1", revision=7))
-    plan = build_render_plan(sequence_id="seq-1", revision=7, width=64, height=36, fps=10,
-                             clips=[{"id": "c", "asset_id": "v", "timeline_start": 0, "src_in": 0, "src_out": 1}],
-                             assets={"v": {"file_key": "v.mp4"}}, metadata=metadata)
-    out = tmp_path / "out.mp4"
-    execute_render(plan, lambda key: tmp_path / key, out)
-    assert comment(out)["ProduceID"] == "seq-1:7"
-    for name, codec in (("remux.mp4", ["-c", "copy"]), ("remux.mov", ["-c", "copy"]), ("transcoded.mp4", ["-c:v", "libx264"])):
-        again = tmp_path / name
-        subprocess.run([settings.ffmpeg, "-y", "-v", "error", "-i", str(out), *codec, str(again)], check=True, timeout=60)
-        assert comment(again)["Label"] == "1", f"{name} 之后 AIGC 标识没了"

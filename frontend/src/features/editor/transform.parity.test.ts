@@ -1,14 +1,7 @@
 /**
- * 片段变换契约的前端一侧:跑 contracts/transform-cases.json。
+ * 片段变换契约的前端一侧:跑 contracts/transform-cases.json。后端 `backend/tests/test_transform_parity.py` 跑**同一份文件**。
  *
- * 后端 `backend/tests/test_transform_parity.py` 跑**同一份文件**。
- *
- * 为什么需要契约:后端 `_read_transform` 的原注释写着「Mirrors the frontend readTransform
- * defaults」—— 而它没做到。抓到时是**四份互不相同的答案**:写入钳到 scale≤4、导出钳到
- * scale≤10、关键帧那份 rotation 允许 ±3600,而这里**一处都不钳**、数字字符串还会静默退回默认。
- * 同一个 clip,预览放 20 倍、导出放 4 倍。
- *
- * 没发作只因为唯一的写入路径在写时先钳过一道 —— 那是上游挡住,不是两侧一致。
+ * 画由前端画;后端写入时钳范围,切开、裁剪片段时在切点上算关键帧的值。两边算出不同的数,切一刀画面就跳一下。
  */
 import { describe, expect, it } from "vitest";
 

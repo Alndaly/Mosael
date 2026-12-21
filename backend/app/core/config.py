@@ -105,7 +105,7 @@ class Settings(BaseSettings):
     #: 起 ffmpeg / ffprobe 一律读这两项(tests/test_ffmpeg_comes_from_settings 钉着)。缺省是 PATH 上的程序名。
     #: 它们是**这个进程正在用的那一份**:「管理 → 引擎 → FFmpeg」里填的路径(存库,ADR 0048)由 domain/media_tools
     #: 在启动时、保存后写进来;环境变量 MOSAEL_FFMPEG / MOSAEL_FFPROBE 给了的那项以环境变量为准,填的那格不动它
-    #: (见下面的 FFMPEG_FIELDS_FROM_ENVIRONMENT)。Homebrew 的 core `ffmpeg` 是精简版(没有 libass),烧字幕要完整版。
+    #: (见下面的 FFMPEG_FIELDS_FROM_ENVIRONMENT)。
     ffmpeg: str = "ffmpeg"
     ffprobe: str = "ffprobe"
     #: 媒体脚本沙箱镜像(必须带 python、ffmpeg、ffprobe);留空使用内置自动构建镜像。
@@ -122,10 +122,7 @@ class Settings(BaseSettings):
     # 并避开 CI/VM 里硬件编码器缺失导致的失败。
     hw_encode: bool = True
 
-    # 字幕/花字烧字:True=用无头 Chromium 按预览 CSS 渲染成 PNG 再叠加(逐像素对齐预览);
-    # False 或找不到前端 dist/Chromium 时回落 ASS(libass)烧字。测试里关掉走 ASS 分支
-    # (确定、无需起浏览器)。frontend_dist 为空时从仓库结构自动定位。
-    text_rasterize: bool = True
+    #: 构建好的前端在哪儿(画成片的那张页在里面,见 media/film/page)。空 = 仓库里的构建产物。
     frontend_dist: str = ""
 
     # ASR (逐字稿转写). The heavy funasr/whisperx stack runs in a separate

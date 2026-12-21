@@ -107,6 +107,10 @@ node scripts/verify-mac-signing.cjs /path/to/unpacked/Mosael.app
 node test/bundle.smoke.mjs /path/to/unpacked/Mosael.app/Contents/MacOS/Mosael
 ```
 
+`bundle.smoke.mjs` 还会用包里带的无头浏览器真画一帧成片(`mosael-backend check-film`)。这一步失败就不能发:那份安装包导不出片子。
+浏览器由 `pnpm fetch:film-browser` 在打包前下到 `build/film-browser`,版本跟着 `backend/uv.lock` 里的 Playwright,解开约 200 MB;
+它和 App 里别的可执行文件一起签名、一起公证。
+
 将验证过的应用复制到独立的 DMG staging 目录，加入指向 `/Applications` 的符号链接。可以使用 electron-builder 的既有 DMG 配置，也可以用系统工具生成容器：
 
 ```bash

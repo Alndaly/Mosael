@@ -1,31 +1,18 @@
-"""一个字体文件叫什么 —— 同一个文件有两个族名,两处各认各的。
-
-- **显示用的族名**(name 表 16 号,没有就用 1 号):一家字体的各种粗细共用一个名字。界面上列它,预览和导出的网页用它登记
-  `@font-face`(那里名字是我们自己起的,叫什么都行);
-- **libass 认的族名**(1 号):每种粗细各有一个,如 "Smiley Sans Oblique"。把 16 号的 "Smiley Sans" 给它,它找不到,不报错,
-  悄悄换成系统字体。
-"""
+"""一个字体文件叫什么。界面上列它,预览和导出的网页用它登记 `@font-face`。"""
 
 from __future__ import annotations
 
-import functools
 import logging
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+#: name 表里依次找:一家字体各种粗细共用的族名、单个文件的族名、全名。
+_NAME_IDS = (16, 1, 4)
+
 
 def display_family(path: Path) -> str | None:
-    return _first_name(path, (16, 1, 4))
-
-
-@functools.lru_cache(maxsize=256)
-def libass_family(path: Path) -> str | None:
-    return _first_name(path, (1, 4))
-
-
-def _first_name(path: Path, name_ids: tuple[int, ...]) -> str | None:
-    """name 表里按先后找到的第一个不空的名字;读不了回 None。"""
+    """字族名;读不了回 None。"""
     try:
         from fontTools.ttLib import TTFont
 
@@ -33,7 +20,7 @@ def _first_name(path: Path, name_ids: tuple[int, ...]) -> str | None:
         # bogus upload otherwise leaves TTFont's own handle to the GC, and on Windows the still
         # open file blocks deletion. The with-block closes it either way.
         with open(path, "rb") as fh, TTFont(fh, fontNumber=0, lazy=True) as font:
-            for name_id in name_ids:
+            for name_id in _NAME_IDS:
                 for record in font["name"].names:
                     value = record.toUnicode().strip() if record.nameID == name_id else ""
                     if value:

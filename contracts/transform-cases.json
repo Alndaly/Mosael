@@ -1,12 +1,12 @@
 {
   "contract": "transform",
-  "version": 1,
+  "version": 2,
   "readme": "contracts/README.md",
-  "description": "片段变换:一份 clip.transform 读出来是什么(默认值、钳制范围、垃圾值怎么退),以及关键帧在某个进度处采样成什么。预览用它摆画中画/花字,导出用它生成 ffmpeg 表达式与 ASS 标签 —— 两边算出不同的数,预览和成片就是两个画面。后端 backend/tests/test_transform_parity.py 与前端 transform.parity.test.ts 跑同一份语料。",
+  "description": "片段变换:一份 clip.transform 的默认值和合法范围、越界的怎么钳,以及关键帧在某个进度处取到什么。画由前端画;后端写入时钳范围,切开、裁剪、成组动画时要在切点上算出关键帧的值 —— 两边算出不同的数,切一刀画面就跳。后端 backend/tests/test_transform_parity.py 与前端 transform.parity.test.ts 跑同一份语料。",
   "notes": [
-    "bounds 是**全项目唯一一份**合法范围。写入(domain.sequences.operations.clean_transform)、导出读取(media.render_plan._read_transform)、预览读取(TransformOverlay.readTransform)都用它。此前后端内部就有三份互不相同的,而前端一处都不钳。",
-    "x/y 是相对半个画幅的偏移(预览里 translate(x*50%, y*50%),导出里 (0.5 + x*0.5) * 画幅)。",
-    "数字字符串按数字读:写入路径存的是 float,出现字符串说明数据是别处写进来的,能读回来就别丢。读不出数的退回默认值,而不是抛错 —— 读取路径是防御性的,不是校验器。"
+    "bounds 是**全项目唯一一份**合法范围:后端写入(domain.sequences.clip_properties.clean_transform)和前端读取(TransformOverlay.readTransform)都用它。",
+    "x/y 是相对半个画幅的偏移。",
+    "refused_on_write:读取是防御性的,读不出数就退回默认值;写入是校验,同样的内容直接拒绝并说清是哪个字段。"
   ],
   "defaults": { "scale": 1.0, "x": 0.0, "y": 0.0, "rotation": 0.0, "opacity": 1.0 },
   "bounds": {
@@ -31,7 +31,7 @@
     },
     {
       "name": "out-of-range-clamps",
-      "why": "**这条就是那个分歧**:后端钳、前端不钳时,scale=20 会预览放 20 倍、导出放 4 倍 —— 同一个工程两个画面。",
+      "why": "写入那边钳、读取这边不钳的话,绕过写入进来的 scale=20(插件、导入)会照 20 倍画。",
       "raw": { "scale": 20, "x": 99, "y": -99, "rotation": 400, "opacity": 3 },
       "transform": { "scale": 4.0, "x": 10.0, "y": -10.0, "rotation": 180.0, "opacity": 1.0 }
     },
@@ -50,6 +50,7 @@
     {
       "name": "garbage-falls-back-to-the-default",
       "why": "读不出数的退回默认值,而不是抛错或读成 0:读取路径是防御性的。",
+      "refused_on_write": true,
       "raw": { "scale": "abc", "x": null, "y": true, "opacity": {} },
       "transform": { "scale": 1.0, "x": 0.0, "y": 0.0, "rotation": 0.0, "opacity": 1.0 }
     }

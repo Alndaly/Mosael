@@ -164,41 +164,32 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "视频转 GIF 没有产生有效文件",
         "en": "Converting the video to GIF produced no usable file.",
     },
-    "renderErr_frameFailed": {
-        "zh": "取当前帧失败:{detail}",
-        "en": "Couldn't grab the current frame: {detail}",
+    "renderErr_noFilmPage": {
+        "zh": "找不到用来画成片的页面:这份 Mosael 的界面文件不完整。重新安装 Mosael;从源码跑的话,先在 frontend 目录执行 pnpm build。",
+        "en": "The page that draws the film is missing, so this copy of Mosael is incomplete. Reinstall Mosael, "
+              "or run pnpm build in the frontend folder if you run it from source.",
     },
-    "renderErr_frameTimeout": {
-        "zh": "取当前帧超时({seconds} 秒内没画完)",
-        "en": "Grabbing the current frame timed out (not done within {seconds} s).",
+    "renderErr_noBrowser": {
+        "zh": "画成片要用 Mosael 自带的浏览器,它没装好。重新安装 Mosael;从源码跑的话,在 backend 目录执行 uv run playwright install --only-shell chromium。",
+        "en": "Films are drawn in Mosael's built-in browser, and it isn't installed. Reinstall Mosael, or run "
+              "uv run playwright install --only-shell chromium in the backend folder if you run it from source.",
     },
-    "renderErr_noLibass": {
-        "zh": "带字幕、花字或 AI 标识的导出做不了:这台机器上的 ffmpeg({ffmpeg})没有 libass,烧不了字 —— "
-              "Homebrew 默认装的 ffmpeg 就是这种精简版;在这里用浏览器渲染文字那条路也走不通。"
-              "怎么办:到「管理 → 引擎 → FFmpeg」点「下载并安装」,让 Mosael 自己装一个带 libass 的完整版"
-              "(也可以自己装,比如 brew install ffmpeg-full),"
-              "装完重新导出。",
-        "en": "Exports with subtitles, titles or AI labels can't be made: this machine's ffmpeg ({ffmpeg}) has no libass, "
-              "so it can't burn in text. The ffmpeg Homebrew installs by default is this slimmed-down build, and rendering "
-              "the text in the browser isn't available here either. To fix it, install a full ffmpeg build with libass "
-              "(click “Download and install” under Admin → Engines → FFmpeg, or install one yourself), "
-              "then export again.",
+    "renderErr_drawingFailed": {
+        "zh": "画面没画完:{reason}",
+        "en": "The picture couldn't be drawn: {reason}",
     },
-    "renderErr_noLibassPinnedByEnvironment": {
-        "zh": "带字幕、花字或 AI 标识的导出做不了:环境变量 MOSAEL_FFMPEG 指定的 ffmpeg({ffmpeg})没有 libass,烧不了字;"
-              "在这里用浏览器渲染文字那条路也走不通。怎么办:把 MOSAEL_FFMPEG 改成一个带 libass 的完整版 ffmpeg"
-              "(可以在「管理 → 引擎 → FFmpeg」让 Mosael 装一个,也可以自己装,比如 brew install ffmpeg-full),重启 Mosael。"
-              "设了这个环境变量时,「管理 → 引擎 → FFmpeg」里填的路径不生效。",
-        "en": "Exports with subtitles, titles or AI labels can't be made: the ffmpeg set by the MOSAEL_FFMPEG environment "
-              "variable ({ffmpeg}) has no libass, so it can't burn in text, and rendering the text in the browser isn't "
-              "available here either. To fix it, point MOSAEL_FFMPEG at a full ffmpeg build with libass (let Mosael "
-              "install one under Admin → Engines → FFmpeg, or install one yourself) and restart Mosael. While that "
-              "variable is set, the path under Admin → Engines → FFmpeg has no effect.",
+    "renderErr_unreadableSource": {
+        "zh": "无法读取素材「{name}」——文件可能损坏或未录制完整,请移除或替换该片段后重试。",
+        "en": "Can't read “{name}”. The file may be damaged or incompletely recorded; remove or replace the clip and try again.",
+    },
+    "renderErr_cancelled": {
+        "zh": "导出已取消",
+        "en": "The export was cancelled.",
     },
     "mediaToolErr_noBuild": {
-        "zh": "这个平台({detail})上还没有我们对得上的完整版 FFmpeg 构建。请自行装一个带 libass 的版本,"
+        "zh": "这个平台({detail})上还没有我们对得上的 FFmpeg 构建。请自行装一个,"
               "再把上面的路径填成它。",
-        "en": "There's no full FFmpeg build pinned for this platform ({detail}). Install a build with libass yourself "
+        "en": "There's no FFmpeg build pinned for this platform ({detail}). Install one yourself "
               "and point the path above at it.",
     },
     "mediaToolErr_badUrl": {
@@ -229,11 +220,6 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "下下来的这个跑不起来:{path}",
         "en": "What came down can't be run: {path}",
     },
-    "mediaToolErr_noLibass": {
-        "zh": "装上的是个没有 libass 的 FFmpeg({path}):带字幕、花字或 AI 标识的导出照样做不了,所以没有把它设成在用的那个。",
-        "en": "The build that came down has no libass ({path}), so exports with subtitles or titles still wouldn't work; "
-              "it was not set as the ffmpeg in use.",
-    },
     "ffmpegPath_notAbsolute": {
         "zh": "要填完整路径(以 / 开头,Windows 上带盘符):{path}",
         "en": "Enter the full path (starting with /, or with a drive letter on Windows): {path}",
@@ -253,6 +239,10 @@ MESSAGES: dict[str, dict[str, str]] = {
     "renderErr_ffmpegExit": {
         "zh": "FFmpeg 异常退出,退出码 {code}",
         "en": "FFmpeg exited with code {code}",
+    },
+    "renderErr_diskFull": {
+        "zh": "磁盘空间不够,导出没能写完。腾出空间后再导出。",
+        "en": "The disk is full, so the export couldn't finish. Free up some space and export again.",
     },
     "renderErr_nothingToExport": {
         "zh": "时间线上还没有能导出的东西:先把素材、文字或声音放到轨道上(静音的轨道不算)。",

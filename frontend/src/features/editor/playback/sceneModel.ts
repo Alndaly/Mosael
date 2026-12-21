@@ -3,13 +3,8 @@ import { clipEnd } from "@/domain/timeline/geometry";
 
 /**
  * The visible video/image layers at a given time, bottom→top — the single deterministic authority
- * for "what is on screen at t" on the preview side. Pure: no React, no stores, no decoding.
- *
- * The export side has an equivalent implementation in `backend/app/media/scene.py`. Two
- * implementations are unavoidable: preview must evaluate locally at 60fps over uncommitted drag
- * drafts, export must stay headless, backend-side and claimable by an external worker (ADR-0002).
- * They are kept honest by `contracts/scene-cases.json`, a language-neutral corpus both test suites
- * run (see sceneModel.parity.test.ts) — so a semantic change on one side alone turns both red.
+ * for "what is on screen at t", in the monitor and in the film (ADR 0132). Pure: no React, no
+ * stores, no decoding.
  *
  * Z-order follows PR/DaVinci and Monitor's DOM order: video tracks sorted by position ascending
  * (top row first), so the bottom-most track is the BASE (full-frame, follows fill mode) and tracks
@@ -18,7 +13,7 @@ import { clipEnd } from "@/domain/timeline/geometry";
 export interface SceneLayer {
   clip: Clip;
   asset: Asset;
-  /** Which track it came from — carried so the contract can pin z-order, not just clip identity. */
+  /** Which track it came from — carried so tests can pin z-order, not just clip identity. */
   trackId: string;
   /** The base track's active clip: framed by the sequence fill mode. Overlays always cover. */
   isBase: boolean;

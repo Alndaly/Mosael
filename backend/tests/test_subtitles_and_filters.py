@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 
+import pytest
 from fastapi.testclient import TestClient
 
-from app.media.render_executor import _ASS_FONTSIZE_SCALE, build_ffmpeg_command
-from app.media.render_plan import build_render_plan
-from tests.util import fresh_client
-
-ASSETS = {"a1": {"file_key": "media/a.mp4"}}
+from app.core.db import SessionLocal
+from app.db.models import Clip
+from app.domain.luts import LutError, parse_cube_size
+from app.domain.render import build_plan_for_sequence
+from app.media.render_plan import RenderPlanError
+from tests.util import fresh_client, insert_asset
 
 
 def setup_sequence(client: TestClient) -> dict:
@@ -118,174 +120,7 @@ def test_text_clip_rejected_on_audio_track() -> None:
     assert res.status_code == 422
 
 
-def test_plan_collects_subtitles_and_ass_burnin(tmp_path) -> None:
-    plan = build_render_plan(
-        sequence_id="s", revision=1, width=640, height=360, fps=30,
-        clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 8}],
-        assets=ASSETS,
-        subtitle_clips=[
-            {"id": "t1", "asset_id": None, "timeline_start": 1, "src_in": 0, "src_out": 2, "text_override": "你好"},
-            {"id": "t2", "asset_id": None, "timeline_start": 4, "src_in": 0, "src_out": 1.5, "text_override": "world"},
-        ],
-    )
-    assert [(s.start, s.text) for s in plan.subtitles] == [(1.0, "你好"), (4.0, "world")]
-
-    out = tmp_path / "out.mp4"
-    command = " ".join(build_ffmpeg_command(plan, lambda key: tmp_path / key, out))
-    assert "subtitles=filename=" in command
-    ass = (tmp_path / "subtitles.ass").read_text(encoding="utf-8")  # 不给 workdir 时写在成片旁边
-    assert "Dialogue: 0,0:00:01.00,0:00:03.00,Default" in ass and "你好" in ass
-
-
-def test_subtitle_style_flows_into_ass(tmp_path) -> None:
-    """subtitle_style → libass 回落的 Style 行(字号、不透明底框、加粗)与每一句的锚点(顶部锚点、离上边 10%)。"""
-    plan = build_render_plan(
-        sequence_id="s", revision=1, width=1920, height=1080, fps=30,
-        clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 4}],
-        assets=ASSETS,
-        subtitle_clips=[{"id": "t1", "asset_id": None, "timeline_start": 0, "src_in": 0, "src_out": 2, "text_override": "hi"}],
-        subtitle_style={"font_size": 48, "color": "#ff0000", "box": {"color": "#000000", "opacity": 1.0},
-                        "bold": True, "anchor": "top", "y": -0.8},
-    )
-    build_ffmpeg_command(plan, lambda key: tmp_path / key, tmp_path / "out.mp4")
-    ass = (tmp_path / "subtitles.ass").read_text(encoding="utf-8")  # 不给 workdir 时写在成片旁边
-    style_line = next(line for line in ass.splitlines() if line.startswith("Style: Default"))
-    fields = style_line.split(",")
-    assert fields[2] == f"{48 * _ASS_FONTSIZE_SCALE:g}"  # Fontsize（ASS 回退按此系数放大以对齐浏览器视觉字号)
-    assert fields[3] == "&H000000FF"  # PrimaryColour = red, opaque
-    assert fields[7] == "-1"  # Bold
-    assert fields[15] == "3"  # BorderStyle = 不透明底框(box.opacity 1.0)
-    assert fields[18] == "8"  # Alignment = 顶部居中
-    outline = round(48 * _ASS_FONTSIZE_SCALE * 0.12)
-    #: 锚点:水平居中、框的上沿在 10% 处(字比框往里收一个 outline)
-    assert f"{{\\an8\\pos(960.0,{0.1 * 1080 + outline:.1f})}}hi" in ass
-
-
-def test_look_in_plan_and_command_comes_before_the_manual_grade(tmp_path) -> None:
-    """滤镜库那一级(ADR 0117 §1):按强度换算后进计划,命令里排在片段自己的调色之前;颗粒是一段 noise。"""
-    plan = build_render_plan(
-        sequence_id="s", revision=1, width=640, height=360, fps=30,
-        clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 8,
-                "effects": {"look": {"id": "bw-soft", "intensity": 0.5}, "color": {"brightness": 0.3}}}],
-        assets=ASSETS,
-    )
-    segment = plan.video_segments[0]
-    assert segment.look_grade == (("contrast", -0.075), ("fade", 0.075), ("saturation", -0.5))
-    assert segment.grain == 0.15
-    command = " ".join(build_ffmpeg_command(plan, lambda key: tmp_path / key, tmp_path / "o.mp4"))
-    assert "saturation=0.500" in command and "noise=alls=6:allf=t+u" in command
-    assert command.index("saturation=0.500") < command.index("noise=alls") < command.index("brightness=0.300")
-
-
-def test_zero_intensity_look_adds_nothing(tmp_path) -> None:
-    plan = build_render_plan(
-        sequence_id="s", revision=1, width=640, height=360, fps=30,
-        clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 8,
-                "effects": {"look": {"id": "film-kodak", "intensity": 0}}}],
-        assets=ASSETS,
-    )
-    segment = plan.video_segments[0]
-    assert (segment.look_grade, segment.look_curves, segment.grain) == ((), (), 0.0)
-
-
-def test_unknown_filter_preset_rejected() -> None:
-    import pytest
-
-    from app.media.render_plan import RenderPlanError
-
-    with pytest.raises(RenderPlanError):
-        build_render_plan(
-            sequence_id="s", revision=1, width=640, height=360, fps=30,
-            clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 8,
-                    "effects": {"look": {"id": "nope"}}}],
-            assets=ASSETS,
-        )
-
-
-def grade_command(tmp_path, color: dict) -> str:
-    plan = build_render_plan(
-        sequence_id="s", revision=1, width=640, height=360, fps=30,
-        clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 8,
-                "effects": {"color": color}}],
-        assets=ASSETS,
-    )
-    return " ".join(build_ffmpeg_command(plan, lambda key: tmp_path / key, tmp_path / "o.mp4"))
-
-
-def test_manual_grade_in_plan_and_command(tmp_path) -> None:
-    plan = build_render_plan(
-        sequence_id="s", revision=1, width=640, height=360, fps=30,
-        clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 8,
-                "effects": {"color": {"brightness": 0.5, "contrast": -0.5, "saturation": 2.5}}}],
-        assets=ASSETS,
-    )
-    assert dict(plan.video_segments[0].grade) == {"brightness": 0.5, "contrast": -0.5, "saturation": 1.0}
-    command = " ".join(build_ffmpeg_command(plan, lambda key: tmp_path / key, tmp_path / "o.mp4"))
-    assert "contrast=0.500" in command and "brightness=0.500" in command and "saturation=2.000" in command
-
-
-def test_zero_grade_adds_no_filter(tmp_path) -> None:
-    plan = build_render_plan(
-        sequence_id="s", revision=1, width=640, height=360, fps=30,
-        clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 8}],
-        assets=ASSETS,
-    )
-    command = " ".join(build_ffmpeg_command(plan, lambda key: tmp_path / key, tmp_path / "o.mp4"))
-    assert "eq=" not in command and "curves=" not in command
-
-
-def test_full_grade_field_mapping(tmp_path) -> None:
-    # predecessor-project parity: every field family lands in its FFmpeg filter.
-    command = grade_command(tmp_path, {
-        "exposure": 0.4, "gamma": 0.2, "highlights": 0.5, "blacks": 0.5, "fade": 0.5,
-        "temperature": 0.6, "tint": 0.5, "hue": 0.5, "vibrance": 0.5,
-        "sharpen": 0.5, "vignette": 0.5,
-    })
-    assert "brightness=0.200" in command          # exposure folded into brightness factor
-    assert "gamma=1.200" in command
-    assert "curves=master=" in command            # highlights/blacks/fade tone curve
-    assert "hue=h=90.0" in command
-    assert "colortemperature=temperature=5000" in command
-    assert "vibrance=intensity=1.000" in command
-    assert "colorbalance=gm=-0.100" in command
-    assert "unsharp=5:5:0.750" in command
-    assert "vignette=angle=PI/12.000" in command
-
-
-def test_lut3d_burned_in_after_grade(tmp_path) -> None:
-    plan = build_render_plan(
-        sequence_id="s", revision=1, width=640, height=360, fps=30,
-        clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 8,
-                "effects": {"color": {"contrast": 0.2, "lut": "lut-1"}}}],
-        assets=ASSETS,
-        luts={"lut-1": "media/luts/w/lut-1/look.cube"},
-    )
-    assert plan.video_segments[0].lut == "media/luts/w/lut-1/look.cube"
-    command = " ".join(build_ffmpeg_command(plan, lambda key: tmp_path / key, tmp_path / "o.mp4"))
-    # lut3d appears, and after the eq= grade in the chain (creative LUT on top).
-    assert "lut3d=file=" in command
-    assert command.index("eq=") < command.index("lut3d=")
-
-
-def test_unknown_lut_reference_rejected() -> None:
-    import pytest
-
-    from app.media.render_plan import RenderPlanError
-
-    with pytest.raises(RenderPlanError):
-        build_render_plan(
-            sequence_id="s", revision=1, width=640, height=360, fps=30,
-            clips=[{"id": "c1", "asset_id": "a1", "timeline_start": 0, "src_in": 0, "src_out": 8,
-                    "effects": {"color": {"lut": "ghost"}}}],
-            assets=ASSETS,
-        )
-
-
 def test_cube_parser_validates_size() -> None:
-    import pytest
-
-    from app.domain.luts import LutError, parse_cube_size
-
     good = "TITLE \"x\"\nLUT_3D_SIZE 2\n" + "\n".join(["0 0 0"] * 8)
     assert parse_cube_size(good) == 2
 
@@ -295,3 +130,17 @@ def test_cube_parser_validates_size() -> None:
         parse_cube_size("LUT_1D_SIZE 16\n0 0 0")
     with pytest.raises(LutError):
         parse_cube_size("LUT_3D_SIZE 4\n0 0 0")  # far too few data rows
+
+
+@pytest.mark.parametrize("effects", [{"look": {"id": "nope"}}, {"color": {"lut": "ghost"}}])
+def test_a_look_that_no_longer_exists_stops_the_export(effects: dict) -> None:
+    """调色文件删掉了、滤镜不在目录里:导出前就说,不让片段悄悄以没调过的样子进成片。"""
+    client = fresh_client()
+    sequence = setup_sequence(client)
+    video = next(t for t in sequence["tracks"] if t["kind"] == "video")
+    with SessionLocal() as db:
+        db.add(Clip(workspace_id=sequence["workspace_id"], sequence_id=sequence["id"], track_id=video["id"], timeline_start=0, src_in=0, src_out=1,
+                    asset_id=insert_asset(sequence["workspace_id"], kind="video", name="v", file_key="v.mp4"), effects=effects))
+        db.commit()
+        with pytest.raises(RenderPlanError):
+            build_plan_for_sequence(db, sequence["id"])

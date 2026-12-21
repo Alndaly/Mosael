@@ -4,35 +4,8 @@ import io
 
 import pytest
 
-from app.media.render_executor import _resolve_font_stack
+from tests.font_files import triangle_font
 from tests.util import fresh_client, second_client
-
-
-def _build_font(family: str) -> bytes:
-    """A minimal but genuinely parseable TTF carrying `family` in its name table."""
-    fontTools = pytest.importorskip("fontTools")
-    assert fontTools
-    from fontTools.fontBuilder import FontBuilder
-    from fontTools.pens.ttGlyphPen import TTGlyphPen
-
-    builder = FontBuilder(1000, isTTF=True)
-    builder.setupGlyphOrder([".notdef", "A"])
-    builder.setupCharacterMap({ord("A"): "A"})
-    pen = TTGlyphPen(None)
-    pen.moveTo((0, 0))
-    pen.lineTo((0, 700))
-    pen.lineTo((500, 700))
-    pen.closePath()
-    glyph = pen.glyph()
-    builder.setupGlyf({".notdef": glyph, "A": glyph})
-    builder.setupHorizontalMetrics({".notdef": (500, 0), "A": (500, 0)})
-    builder.setupHorizontalHeader(ascent=800, descent=-200)
-    builder.setupNameTable({"familyName": family, "styleName": "Regular", "psName": family.replace(" ", "")})
-    builder.setupOS2()
-    builder.setupPost()
-    buffer = io.BytesIO()
-    builder.save(buffer)
-    return buffer.getvalue()
 
 
 def _workspace(client) -> str:
@@ -46,12 +19,11 @@ def test_upload_reads_family_from_the_font_not_the_filename() -> None:
     res = client.post(
         "/api/fonts",
         data={"workspace_id": ws},
-        files={"file": ("some-download-name.ttf", _build_font("Studio Display"), "font/ttf")},
+        files={"file": ("some-download-name.ttf", triangle_font("Studio Display"), "font/ttf")},
     )
     assert res.status_code == 200, res.text
     font = res.json()
-    # The filename is deliberately unrelated: libass matches on the family in the name table,
-    # so storing the filename would make export miss a font the preview rendered.
+    # The filename is deliberately unrelated: the family in the name table is what the text asks for.
     assert font["family"] == "Studio Display"
     assert font["original_filename"] == "some-download-name.ttf"
 
@@ -84,13 +56,13 @@ def _as_web_font(plain: bytes, flavor: str) -> bytes:
 
 @pytest.mark.parametrize("flavor", ["woff", "woff2"])
 def test_a_web_font_is_unwrapped_so_export_can_open_it(flavor: str) -> None:
-    """libass 打不开 woff / woff2:存下来的必须是解包后的普通字体,族名、字形和原来一样。"""
+    """存下来的必须是解包后的普通字体,族名、字形和原来一样。"""
     from fontTools.ttLib import TTFont
 
     client = fresh_client()
     ws = _workspace(client)
     res = client.post("/api/fonts", data={"workspace_id": ws},
-                      files={"file": (f"Studio.{flavor}", _as_web_font(_build_font("Studio Web"), flavor), f"font/{flavor}")})
+                      files={"file": (f"Studio.{flavor}", _as_web_font(triangle_font("Studio Web"), flavor), f"font/{flavor}")})
     assert res.status_code == 200, res.text
     font = res.json()
     assert (font["family"], font["original_filename"]) == ("Studio Web", f"Studio.{flavor}")
@@ -104,7 +76,7 @@ def test_a_web_font_that_unpacks_to_something_huge_is_refused(monkeypatch) -> No
     monkeypatch.setattr("app.domain.fonts.MAX_UNWRAPPED_BYTES", 100)
     client = fresh_client()
     res = client.post("/api/fonts", data={"workspace_id": _workspace(client)},
-                      files={"file": ("Big.woff2", _as_web_font(_build_font("Big"), "woff2"), "font/woff2")})
+                      files={"file": ("Big.woff2", _as_web_font(triangle_font("Big"), "woff2"), "font/woff2")})
     assert res.status_code == 422
 
 
@@ -114,17 +86,16 @@ def test_font_is_scoped_to_its_workspace() -> None:
     font_id = client.post(
         "/api/fonts",
         data={"workspace_id": ws},
-        files={"file": ("f.ttf", _build_font("Private Face"), "font/ttf")},
+        files={"file": ("f.ttf", triangle_font("Private Face"), "font/ttf")},
     ).json()["id"]
 
     other = second_client()
     assert other.get(f"/api/fonts/{font_id}/file").status_code in (403, 404)
 
 
-def test_export_resolves_an_uploaded_font_to_its_family_and_directory() -> None:
+def test_the_export_takes_along_the_fonts_the_text_uses() -> None:
     from app.core.db import SessionLocal
-    from app.db.models import Sequence
-    from app.domain.render import _resolve_subtitle_font
+    from app.domain.render import build_plan_for_sequence
 
     client = fresh_client()
     ws = _workspace(client)
@@ -136,7 +107,7 @@ def test_export_resolves_an_uploaded_font_to_its_family_and_directory() -> None:
     font = client.post(
         "/api/fonts",
         data={"workspace_id": ws},
-        files={"file": ("f.ttf", _build_font("Burned In"), "font/ttf")},
+        files={"file": ("f.ttf", triangle_font("Burned In"), "font/ttf")},
     ).json()
 
     saved = client.put(
@@ -144,33 +115,16 @@ def test_export_resolves_an_uploaded_font_to_its_family_and_directory() -> None:
         json={"style": {"font_id": font["id"], "font_family": '"Burned In", sans-serif'}},
     )
     assert saved.status_code == 200, saved.text
+    track = next(one for one in client.post(f"/api/sequences/{sequence['id']}/tracks", json={"kind": "subtitle"}).json()["tracks"] if one["kind"] == "subtitle")
+    client.post(f"/api/sequences/{sequence['id']}/text-clips", json={"track_id": track["id"], "text": "A", "timeline_start": 0, "duration": 1})
 
     with SessionLocal() as db:
-        resolved = _resolve_subtitle_font(db, db.get(Sequence, sequence["id"]))
-    assert resolved["font_family"] == "Burned In"
-    assert resolved["font_dir"], "libass needs a directory or it silently falls back"
-
-
-@pytest.mark.parametrize(
-    ("stack", "expected"),
-    [
-        # Leading generics must be skipped: system-ui resolves to a Latin-only face with no
-        # CJK glyphs, so taking the first entry would break Chinese subtitles on export.
-        ('system-ui, -apple-system, "PingFang SC", sans-serif', "PingFang SC"),
-        ('"Xingkai SC", "STXingkai", "KaiTi", cursive', "Xingkai SC"),
-        ("sans-serif", "Sans"),
-        ("", "Sans"),
-        (None, "Sans"),
-        # A newline in a family name would otherwise inject extra ASS Style:/Dialogue: lines.
-        ("Evil\nStyle: Injected", "Evil Style: Injected"),
-    ],
-)
-def test_font_stack_resolves_to_one_libass_family(stack, expected) -> None:
-    assert _resolve_font_stack(stack) == expected
+        plan = build_plan_for_sequence(db, sequence["id"])
+    assert list(plan.picture.fonts) == ["Burned In"]
 
 
 def _upload(client, ws: str, family: str) -> str:
-    files = {"file": ("f.ttf", _build_font(family), "font/ttf")}
+    files = {"file": ("f.ttf", triangle_font(family), "font/ttf")}
     return client.post("/api/fonts", data={"workspace_id": ws}, files=files).json()["id"]
 
 
@@ -215,76 +169,3 @@ def test_a_number_out_of_range_is_refused_with_its_unit() -> None:
         _text_style_patch(None, {"letter_spacing": 2})
     assert "字号的倍数" in str(refused.value) or "multiple of the font size" in str(refused.value)
     assert _text_style_patch(None, {"letter_spacing": 0.08, "font_size": 120}) == {"letter_spacing": 0.08, "font_size": 120}
-
-
-def test_the_export_page_draws_text_in_the_uploaded_font(tmp_path, monkeypatch) -> None:
-    """真起导出用的那一页:上传的字体(里面只有一个三角形的 A)画出来的 A,和同一套样式不带这个字体时不是一张图。"""
-    from app.media.render_plan import TextStyleSpec
-    from app.media.text_render import TextRasterizer
-    from tests.render_text_paths import use_browser
-
-    use_browser(monkeypatch)
-    file = tmp_path / "f.ttf"
-    file.write_bytes(_build_font("Studio Display"))
-    style = TextStyleSpec(font_size=120, font_family="Studio Display")
-    with TextRasterizer(400, 300, fonts={"Studio Display": file}) as uploaded:
-        triangle = uploaded.render_huazi("A", style).png
-    with TextRasterizer(400, 300) as plain:
-        assert plain.render_huazi("A", style).png != triangle
-
-
-def _block_font(family: str, subfamily: str) -> bytes:
-    """只有一个实心方块「A」的字体。一家字体的一种粗细:1 号名带粗细,16 号名不带。"""
-    from fontTools.fontBuilder import FontBuilder
-    from fontTools.pens.ttGlyphPen import TTGlyphPen
-
-    builder = FontBuilder(1000, isTTF=True)
-    builder.setupGlyphOrder([".notdef", "A"])
-    builder.setupCharacterMap({ord("A"): "A"})
-    pen = TTGlyphPen(None)
-    for step, corner in enumerate(((0, 0), (0, 700), (600, 700), (600, 0))):
-        (pen.lineTo if step else pen.moveTo)(corner)
-    pen.closePath()
-    glyph = pen.glyph()
-    builder.setupGlyf({".notdef": glyph, "A": glyph})
-    builder.setupHorizontalMetrics({".notdef": (600, 0), "A": (600, 0)})
-    builder.setupHorizontalHeader(ascent=800, descent=-200)
-    builder.setupNameTable({"familyName": f"{family} {subfamily}", "styleName": "Regular", "typographicFamily": family,
-                            "typographicSubfamily": subfamily, "psName": f"{family}-{subfamily}"})
-    builder.setupOS2()
-    builder.setupPost()
-    buffer = io.BytesIO()
-    builder.save(buffer)
-    return buffer.getvalue()
-
-
-def test_the_fallback_burn_finds_an_uploaded_weight(monkeypatch, tmp_path) -> None:
-    """没有 Chromium 时由 libass 烧字:界面上的族名是「Studio」,libass 只认「Studio Oblique」。给错名字它不报错,悄悄换系统字体。"""
-    import subprocess
-
-    import numpy as np
-    from PIL import Image
-
-    from app.core.config import settings
-    from app.media.render_executor import execute_render
-    from app.media.render_plan import build_render_plan
-    from tests.render_text_paths import use_libass
-
-    use_libass(monkeypatch)
-    home = tmp_path / "fonts" / "f1"
-    home.mkdir(parents=True)
-    (home / "any.ttf").write_bytes(_block_font("Studio", "Oblique"))
-    Image.new("RGB", (320, 180), "black").save(tmp_path / "bg.png")
-    plan = build_render_plan(
-        sequence_id="s", revision=1, width=320, height=180, fps=10,
-        clips=[{"id": "c", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 1}], assets={"a": {"file_key": "bg.png"}},
-        text_overlays=[{"id": "t", "timeline_start": 0, "src_in": 0, "src_out": 1, "text_override": "AAA", "transform": {},
-                        "effects": {"text_style": {"font_family": '"Studio", sans-serif', "font_id": "f1", "font_dir": str(home.parent),
-                                                   "font_size": 80, "color": "#ffffff", "bold": False}}}],
-    )
-    execute_render(plan, lambda key: tmp_path / key, tmp_path / "out.mp4")
-    raw = subprocess.run([settings.ffmpeg, "-v", "error", "-i", str(tmp_path / "out.mp4"), "-frames:v", "1", "-f", "rawvideo",
-                          "-pix_fmt", "gray", "-"], capture_output=True, check=True, timeout=60).stdout
-    ink = np.frombuffer(raw, np.uint8).reshape(180, 320) > 128
-    rows, columns = np.where(ink.any(1))[0], np.where(ink.any(0))[0]
-    assert ink[rows[0]: rows[-1] + 1, columns[0]: columns[-1] + 1].mean() > 0.95, "烧出来的不是上传的那款字体(该是一整块实心方块)"

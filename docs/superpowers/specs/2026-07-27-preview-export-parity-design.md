@@ -11,7 +11,7 @@
 等于把权威从高保真侧换到低保真侧;②帧由浏览器产出会废掉 `MOSAEL_EXTERNAL_JOB_KINDS=render`
 的外派能力,团队/远程后端不可用;③1080p30 十分钟约 149 GB 原始 RGBA 的传输量。
 
-**取而代之**:可见层/z 序/base 归属由 `contracts/scene-cases.json` 双侧钉死(治掉全部已发生的
+**取而代之**:可见层/z 序/base 归属由共用的场景用例双侧钉死(治掉全部已发生的
 parity bug),调色明确 ffmpeg 权威、预览近似。**未接线的 P2/P3 代码**
 (`OfflineFrameRenderer` / `OfflineVideoSource` / `frame_encoder` / 导出代理及其路由)已于
 2026-07-28 删除——git 历史保留,重启方案 Y 时可从这里取回。

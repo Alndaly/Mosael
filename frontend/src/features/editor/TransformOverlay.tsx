@@ -13,10 +13,7 @@ export type Transform = {
 };
 
 /** 变换的默认值与合法范围 —— **和后端是同一份**,由 contracts/transform-cases.json 钉住
- *  (后端在 domain/sequences/operations.TRANSFORM_BOUNDS)。
- *
- *  此前这里一处都不钳,而后端钳:同一个 clip,预览按 scale=20 放大、导出钳到 4 —— 预览和
- *  成片是两个画面。没发作只因为唯一的写入路径先钳过一道,那是上游挡住,不是两侧一致。 */
+ *  (后端在 media/clip_limits)。 */
 export const TRANSFORM_DEFAULTS = { scale: 1, x: 0, y: 0, rotation: 0, opacity: 1 } as const;
 export const TRANSFORM_BOUNDS: Record<keyof typeof TRANSFORM_DEFAULTS, [number, number]> = {
   scale: [0.01, 4],

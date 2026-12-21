@@ -5,8 +5,7 @@ import { WHOLE_TEXT, type GlyphPhase, type GlyphPose } from "@/features/editor/t
 import { emphasisSegments, fitFontSize, textLookCss, type EmphasisSegment, type TextLayout, type TextStyle } from "@/features/editor/textStyle";
 
 /**
- * 一条花字 / 一框字幕的外观(ADR 0117 §2、§3)。**监视器和导出用的是这同一个组件**:导出时无头 Chromium 打开 `text-raster.html`
- * (`src/textRaster/main.tsx`),用它把每条字渲成透明 PNG —— 外观不会有第二份实现。
+ * 一条花字 / 一框字幕的外观(ADR 0117 §2、§3)。**监视器和成片用的是这同一个组件**(画成片的那张页也挂它,见 filmExport)。
  *
  * 结构:底框(可选) → 一个相对定位的字块,里面「描边 + 投影」那层垫在下面,填充层(纯色或渐变)盖在上面。
  * `glyphs` 给逐字入场用:没轮到的字照样占位(visibility: hidden),还在路上的字各按自己的姿势画,已经出来的字不会随后面的字挪动。

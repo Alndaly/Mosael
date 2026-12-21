@@ -4,6 +4,8 @@
 
 Accepted — 2026-12-19。已实现。
 
+> **2026-12-20**:形状、擦除、逐字入场、画布底色的做法不变,但只剩前端一份画法,见 [ADR 0132](0132-the-film-is-drawn-by-the-preview-painter.md)。下文提到的导出侧文件是当时的实现。
+
 ## Context
 
 用 Mosael 自己剪一条 60 秒的推广片,和同一份脚本用 HTML 渲染(HyperFrames)做的那条逐镜头对照,差距不在剪辑,
@@ -21,16 +23,14 @@ Accepted — 2026-12-19。已实现。
 
 ## Decision
 
-### 1. 形状是画出来的图,不是逐像素的表达式
+### 1. 形状
 
-蒙版、描边、擦除都先在导出侧画成灰度 PNG(`app/media/clip_shape.py`,画在工作目录的 `shapes/` 里,同样的形状只画一次),
-再用 ffmpeg 的 `blend` / `overlay` 乘到元素的透明度上。此前圆角和圆形用 `geq` 逐像素求值,多边形写成表达式会更慢,擦除还要逐帧重算。
-一个形状长什么样只有 `clip_shape` 知道;`render_executor` 只管把它接进滤镜图。
+蒙版、描边、擦除各自读成一条路径(`clipAppearance.ts`、`clipWipe.ts`),由 `paintScene` 画到元素的透明度上。
 
 - `effects.appearance.mask.shape = "polygon"`,`points` 是素材自己的 0..1 坐标(3–32 个)。
 - `effects.appearance.border = {enabled, color, width}`,宽度按画面像素算,贴着形状的**里边**画 —— 不改变元素占的地方。
 - 元素保持素材自己的宽高比:圆角、描边、投影只是装饰,加上它们不改变看得见哪一块画面(方的图标带个投影还是方的,竖拍的人做成
-  圆角小窗还是竖的)。只有圆从画幅里取中间的正方形。哪一种走哪条路由 `fills_frame` 一处决定。
+  圆角小窗还是竖的)。只有圆从画幅里取中间的正方形。
   2026-12-20 之前圆角和只有投影的也先裁成画幅的比例;素材比例和画幅不同的旧片段,由迁移把当时看得见的那一块写成多边形蒙版,画面不变。
 
 ### 2. 擦除是片段的入场 / 出场,不是转场
@@ -43,7 +43,7 @@ Accepted — 2026-12-19。已实现。
 
 动效目录多两个字段:`unit`(`text` / `char` / `word`)和 `unit_duration`(一个字自己的动作多长)。打字机和逐词显示就是
 `unit_duration = 0` 的特例,不再有单独的 `reveal`。渲染只认一种数据 `GlyphPhase{shown, settling}`:前多少个字在场、
-正在落定的字各是什么姿势;预览逐帧取,导出按 1/30 秒切成静止的段。新增 `stamp`、`char-rise`、`char-bounce`、`word-rise`。
+正在落定的字各是什么姿势;逐帧取。新增 `stamp`、`char-rise`、`char-bounce`、`word-rise`。
 
 ### 4. 画布底色是序列的属性
 
@@ -55,20 +55,15 @@ Accepted — 2026-12-19。已实现。
 
 - 缓动加 `strong-in` / `strong-out` / `strong-in-out` / `whip` / `back-out`,写入时烘成直线段(`EASES` 一张表);
 - 合法范围放宽到 `scale` 0.01–4、`x` / `y` ±10(`TRANSFORM_BOUNDS` 仍是唯一一份);
-- 烘出来的轨去掉不影响形状的点(误差 0.0005 以内);导出的表达式写成**平衡**的判断树,层数是关键帧数的对数。
-
-上层画面和底轨一样先落到成片的帧格上,再缩放、旋转、淡变。ffmpeg 的 `scale` / `rotate` 按**这一路自己的帧**求值、
-`overlay` 的位置按底下的帧求值:素材帧率低(放慢的视频、循环成 25fps 的图片)时大小晚好几帧才跟上位置,
-镜头一推拉,同组的画格就彼此错开、互相压住。
+- 烘出来的轨去掉不影响形状的点(误差 0.0005 以内)。
 
 ### 6. 叠放次序只看轨道
 
-靠上的轨盖住靠下的,画面和花字同一条规则,和谁先开始无关。`scene.py` 与 `textLayers.ts` 都按从下到上交出来,
-渲染计划不再按开始时间重排。**这会改变已有工程里「上下两条轨同时有花字」时谁盖住谁**:以前预览是反的、导出看开始时间。
+靠上的轨盖住靠下的,画面和花字同一条规则,和谁先开始无关。`scene.py` 与 `textLayers.ts` 都按从下到上交出来。**这会改变已有工程里「上下两条轨同时有花字」时谁盖住谁**:以前预览是反的、导出看开始时间。
 
 ### 7. 上传的字体随样式走到底
 
-落库时按 `font_id` 补齐 `font_family`(`domain/sequences/text_fonts.py`),导出的渲字页面按字族名加载同一个字体文件;
+落库时按 `font_id` 补齐 `font_family`(`domain/sequences/text_fonts.py`),导出页按字族名加载同一个字体文件;
 文件读不了就报错,不换一种字悄悄出片。
 
 ## 没有做
@@ -76,7 +71,7 @@ Accepted — 2026-12-19。已实现。
 - **运动模糊**:要按子帧多渲几遍再合,甩镜头那几帧会慢好几倍。对照下来观感差别小,先不做。
 - **形状里的渐变描边、虚线、外描边**:没有用到。
 
-## 怎么保证预览和成片一样
+## 测试
 
-五份共用语料:`clip-appearance-cases.json`、`clip-free-element-geometry.json`、`clip-wipe-cases.json`、
-`text-animation-cases.json`、`text-layer-cases.json`。ffmpeg 真渲、逐像素看的在 `backend/tests/test_clip_shape_render.py`。
+形状、擦除、逐字入场的用例在 `frontend/src/features/editor/cases/`;真画出来逐像素看的在 `backend/tests/test_film_picture.py`。
+文字层的归属两端各有一份,由 `contracts/text-layer-cases.json` 钉着。

@@ -33,7 +33,7 @@ Windows installers remain unsigned and may trigger an unknown-publisher SmartScr
 
 The iPhone app is in TestFlight. See [Mobile](/docs/guides/mobile) for connecting to your computer, connection paths and known limits.
 
-- The backend engine is bundled. ffmpeg comes from `PATH`; if it is missing or lacks libass, install a full build under **Admin → Engines → FFmpeg** (subtitles and burned-in titles need libass).
+- The backend engine is bundled. ffmpeg comes from `PATH`; if it is missing, install one under **Admin → Engines → FFmpeg**.
 - Local transcription / voice-clone / voice-separation runtimes are installed by a deployment admin under Admin → Engines (on the desktop app, you are the deployment admin), and some model weights download on first use; together that is hundreds of MB to several GB, so keep **10GB+** of disk free.
 
 ## Run from source (development)

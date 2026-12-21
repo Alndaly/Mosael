@@ -17,6 +17,8 @@ __pycache__/
 # ---------------------------------------------------------------- 构建产物
 # 前端 / sidecar / 文档站的构建输出
 dist/
+# 开发态的导出页(watch:film-page)
+frontend/dist-film/
 .vite/
 
 # esbuild 单文件 bundle:main.cjs 在运行时加载它们,由对应的 build:* 脚本生成。

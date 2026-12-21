@@ -202,14 +202,13 @@ models / schemas / client 三侧按同一领域边界切开。当前三个聚合
 `api/schemas/__init__.py` 50 行、`api/client.ts` 38 行。后端 `test_domain_assembly_entries` 与前端
 `clientAssembly` / `domainShadows` 守住“切片是实现细节、装配入口是唯一公共 Interface”。
 
-## 5. 预览与导出 — ✅ 已按契约收口(2026-07-28)
+## 5. 预览与导出 — ✅ 画面只剩一份实现(2026-12-20)
 
-画面语义曾在两侧各写一份、各自绿测试、断言却相反,产出用户可见的成片不一致。现在可见层 / z 序 /
-base 归属由 [`contracts/scene-cases.json`](../contracts/scene-cases.json) 双侧钉死,单侧改语义会让
-两边 CI 一起红。**改这块必须先改语料**(见 `contracts/README.md`)。
+画面曾在两侧各画一遍,先靠契约对齐,对不齐的总在用例之外。现在成片由预览的画笔在无头 Chromium 里逐帧画,
+理由和取舍见 [ADR-0132](adr/0132-the-film-is-drawn-by-the-preview-painter.md)。仍有两份实现的是声音,由
+[`contracts/audio-mix-cases.json`](../contracts/audio-mix-cases.json) 钉着,**改它先改语料**。
 
-调色是**有意**允许两侧不同的(ffmpeg 权威、预览近似),不要试图把它也拉进契约——那只会逼导出
-放弃色阶曲线与 3D LUT。理由见 [ADR-0004](adr/0004-preview-export-parity-by-contract.md)。
+画文字用的 HTML-in-canvas 是 Chromium 的实验特性:升级 Playwright 后要把 `backend/tests/test_film_*.py` 重跑一遍。
 
 ## 6. `_migrate_*` 会持续堆积
 

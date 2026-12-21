@@ -183,8 +183,8 @@ stateDiagram-v2
     note right of failed: blockingPreviewState 按严重度表只报播放头当前要画的素材;末尾还在转码的片段不挡住开头能放的部分
 ```
 - **场景模型** `sceneModel.ts`:`sceneLayersAt(tracks, assetById, t)`(L55-74)返回 bottom→top 的 `SceneLayer{clip, asset, trackId, isBase}`。规则:video 轨按 position 升序;`videoTracksWithMedia` 滤掉纯文本轨;**base = 最底一条真正带画面的轨**(跳过空轨以免丢 fill_mode);同轨片段不重叠、半开区间 `[start, end)` 让切换帧恰好画一层;静音轨照样出画面(mute 只管音频)。文本/花字无 asset_id,不进画面层,另走 DOM 叠加。
-- **契约语料**:`contracts/scene-cases.json`(803 行)由前端 `sceneModel.parity.test.ts` 与后端 `tests/test_scene_parity.py` 各跑一遍,单侧改语义两边 CI 一起红。改语义**先改语料**(ADR-0004)。
-- **CanvasCompositor**(338 行):rAF 循环直接读 `useEditorStore.getState().playhead`,层/transform/filter 全走 ref,React 重渲染不重启绘制。解码源按 `clip.id::proxy_key:proxy_status` 键控(代理重转自动重建;同一 asset 两层不共享解码器);空闲源池按**字节预算** 96MB 保留(`IDLE_SOURCE_BYTE_BUDGET`),`park()` 关解码器留解析样本;`PREWARM_SEC = 0.8`(Monitor.tsx:32)提前建解码器防跨切闪黑;暂停防抖 signature 比对 + `SETTLE_FRAMES = 3`。最终 `paintScene`(scenePaint.ts:65-155)做 cover/contain/blur fill、opacity/transform、自由元素 mask/shadow,与 ffmpeg 导出表达式对应。
+- **成片用同一份代码画**:`filmExport/` 是后端起的无头 Chromium 打开的那一页,逐帧调 `sceneLayersAt`、`paintScene`、`TextLook`(ADR-0132)。画法的用例在 `features/editor/cases/`,只由前端跑。
+- **CanvasCompositor**(338 行):rAF 循环直接读 `useEditorStore.getState().playhead`,层/transform/filter 全走 ref,React 重渲染不重启绘制。解码源按 `clip.id::proxy_key:proxy_status` 键控(代理重转自动重建;同一 asset 两层不共享解码器);空闲源池按**字节预算** 96MB 保留(`IDLE_SOURCE_BYTE_BUDGET`),`park()` 关解码器留解析样本;`PREWARM_SEC = 0.8`(Monitor.tsx:32)提前建解码器防跨切闪黑;暂停防抖 signature 比对 + `SETTLE_FRAMES = 3`。最终 `paintScene`(scenePaint.ts:65-155)做 cover/contain/blur fill、opacity/transform、自由元素 mask/shadow。
 - **解码** `ProxyVideoSource.ts`(346 行):mp4box 解析短 GOP 无 B 帧代理(解碼序==呈现序),`LOOKAHEAD=12 / MAX_FRAMES=24 / EVICT_BEHIND=0.4s`,`frameAt(sec)` 按需喂样本、跳变 flush + 回退关键帧,留 `held` 兜底帧防 seek 闪黑。音频走 `WebAudioMixer`:每 clip 一条 AudioBufferSourceNode→GainNode,**AudioContext 时钟是唯一主时钟**驱动 playhead。
 
 #### 时间线与几何
@@ -199,7 +199,7 @@ stateDiagram-v2
 - `Monitor.tsx`(580 行):z 序按 DOM 顺序(顶轨最后进 DOM = 最上);fillMode 从 `sequence.reframe.fill_mode`;字幕轨与花字走独立 DOM 层;TransformOverlay 草稿 + `tfSettleRef` 防回弹。
 - `TransformOverlay.tsx`:`TRANSFORM_DEFAULTS/BOUNDS`(scale [0.1,4]、rotation ±180° 等)由 `contracts/transform-cases.json` 钉住,`transform.parity.test.ts` 与后端跑同一份语料(测试头记录「四份互不相同答案」的历史事故)。
 - `keyframes.ts`:clip 内归一化进度 t∈[0,1](裁切/变速不回改关键帧),每属性独立轨线性插值 + 端点 hold;`applyTransformCommit` 已打帧属性写关键帧点、其余改基值。
-- 调色:`monitorFilters.ts` 的 `FILTER_CSS`/`computeFilters` 是 ffmpeg 预设的 **CSS 近似**(函数名与注释即声明了这一点);`colorCurves.ts` 用 Fritsch–Carlson 单调 Hermite,预览走 SVG `feComponentTransfer` 查表,导出由后端烧 `curves=`——**调色 ffmpeg 权威、预览近似,是有意的**(ADR-0004);`clipAppearance.parity.test.ts`、`subtitleStyle.parity.test.ts`、`freeElementGeometry.parity.test.ts`、`audioMix.test.ts` 各跑对应契约语料。
+- 调色:`grade/gradeShader.ts` 一段 WebGL2 着色器管滤镜库、手动调色、曲线、3D LUT、颗粒和暗角,监视器、缩略图、成片用同一段;`colorCurves.ts` 用 Fritsch–Carlson 单调 Hermite 算曲线查找表。
 - `Inspector.tsx`(829 行):变速、调色三组 GRADE_GROUPS、CurveEditor、ClipAppearancePanel、LutPicker、文本样式与关键帧打点。
 
 #### 录制链路
@@ -360,5 +360,5 @@ sequenceDiagram
 - **lint 空缺**:typescript-eslint 不支持 TS 7 导致 eslint 路线封闭(前端与官网同),oxlint 只开 14 条;`react-hooks/exhaustive-deps` 37 处与 React Compiler 规则组约 120 处显式搁置,依赖人工纪律与测试补偿。
 - **hash 路由的局限**:`file://` 兼容的代价是 URL 表达力弱(query 参数自拼),深链靠 `mosael:open-*` 事件三连发兜底挂载竞速——务实但脆弱(80/300/800ms 之外挂载的更慢视图会丢事件)。
 - **WebAuthn hybrid 缺位**:扫码/手机 passkey 是 Electron 未暴露的能力(webauthn.cjs 头注释),只能等平台开放。
-- **预览与导出的有意分歧**:调色预览是 CSS 近似(canvas 做不了 curves/lut3d),UI 已明示;新贡献者容易把「预览和导出不一样」一概当 bug。
+- **HTML-in-canvas 是实验特性**:成片里的字靠它画进画布,只在随包固定的 Chromium 里开着;升级 Playwright 要重跑导出测试。
 

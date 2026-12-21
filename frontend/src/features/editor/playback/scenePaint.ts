@@ -1,23 +1,19 @@
 import type { Transform } from "@/features/editor/TransformOverlay";
 import { fillsFrame, isFreeElement, type ClipAppearance } from "@/features/editor/clipAppearance";
 import { activeWipes, clipToHalfPlane, type ClipWipes, type HalfPlane } from "@/features/editor/clipWipe";
+import { UNTOUCHED, type PictureGrade } from "@/features/editor/grade/pictureGrade";
+import type { PictureGrader } from "@/features/editor/grade/pictureGrader";
 import { fillFit } from "@/features/editor/playback/fillFit";
 
 /**
- * The preview's canvas-drawing step: given already-resolved media + sampled transforms, paint one
- * frame. It does NOT decode, seek, sample keyframes or pick which clips are visible — callers hand
- * it a finished layer list (bottom→top).
+ * The one place a frame's pictures are painted: the monitor and the film (docs/adr/0132-…) both call it, so what
+ * the editor shows is what comes out. Given already-resolved media + sampled transforms, it paints one frame; it
+ * does NOT decode, seek, sample keyframes or pick which clips are visible — callers hand it a finished layer list
+ * (bottom→top).
  *
- * This paints the PREVIEW only. Export does its own compositing in ffmpeg
- * (`render_plan.py` + `render_executor.py`) and never comes through here — see
- * docs/adr/0004-preview-export-parity-by-contract.md for why the two renderers stay separate.
- * The geometry below therefore has a counterpart in the ffmpeg overlay expressions
- * (`clip_shape.fit_filter` + `_element_transform`): fit the media to the frame at its own aspect ratio (cover;
- * an unstyled base follows the fill mode even when transformed) → scale → rotate → opacity → translate
- * by (x·50%, y·50%). Keep the two in step; what MUST agree literally (which layers are visible, their
- * z-order, which one is the base) is pinned by contracts/scene-cases.json.
- *
- * Text/subtitles are a separate layer either way (DOM in preview, ffmpeg CSS→PNG in export).
+ * Geometry: fit the media to the frame at its own aspect ratio (cover; an unstyled base follows the fill mode even
+ * when transformed) → scale → rotate → opacity → translate by (x·50%, y·50%). Text and subtitles go on top
+ * (SceneText).
  */
 export interface ScenePaintLayer {
   /** A decoded VideoFrame, a loaded <img>, or any other drawable source. */
@@ -25,10 +21,12 @@ export interface ScenePaintLayer {
   /** Intrinsic media size (VideoFrame.displayWidth/Height or img.naturalWidth/Height). */
   mw: number;
   mh: number;
+  /** `img` 是上下两半:上半是颜色(乘过透明度),下半是透明度。带透明的视频这么存(后端 media/transparency);`mh` 是一半的高。 */
+  matted?: boolean;
   /** Already-sampled transform at this instant (keyframes/drag resolved by the caller). */
   tf: Transform;
-  /** CSS filter string (colour grade), or "" for none. May reference an in-DOM SVG curve filter. */
-  filter: string;
+  /** 调色;null 是原样画。 */
+  grade: PictureGrade | null;
   /** 画面淡变此刻有多亮:1 是原样,0 是全黑(见 clipFade)。缺省 1。 */
   brightness?: number;
   /** The base layer follows the sequence fill mode (cover/contain/blur); overlays always cover.
@@ -47,6 +45,9 @@ export interface ScenePaintOptions {
   fillMode: "cover" | "contain" | "blur";
   /** 画布底色(#rrggbb):没有画面的地方、contain 留的边、底图缩小之后露出来的地方。 */
   background: string;
+  grader: Pick<PictureGrader, "apply">;
+  /** 第几帧:胶片颗粒按它换。 */
+  frame: number;
 }
 
 type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -73,10 +74,40 @@ function tracePoints(ctx: Ctx2D, points: Point[]): void {
   if (points.length > 0) ctx.closePath();
 }
 
-/** 看得见的形状的角(左上角为原点):多边形是它自己的角,别的按整个元素的矩形算。后端 clip_shape.visible_corners 同义。 */
+/** 看得见的形状的角(左上角为原点):多边形是它自己的角,别的按整个元素的矩形算。 */
 export function visibleCorners(mask: ClipAppearance["mask"], size: { width: number; height: number }): Point[] {
   const points: Point[] = mask.shape === "polygon" ? mask.points : [[0, 0], [1, 0], [1, 1], [0, 1]];
   return points.map(([x, y]): Point => [x * size.width, y * size.height]);
+}
+
+/** 一层画面在变换之前怎么摆进画幅。 */
+export interface LayerFrame {
+  /** 素材按自己的宽高比铺成多大(画幅像素),放大了几倍。 */
+  laidOut: { width: number; height: number };
+  zoom: number;
+  /** 元素本身多大:圆取画幅中间的正方形,别的就是 `laidOut`。 */
+  drawn: { width: number; height: number };
+  /** 模糊填充时,底下那张铺满的图放大几倍;没有是 null。 */
+  backdropScale: number | null;
+  /** 没加蒙版、描边、投影的底图:跟随序列的填充方式。 */
+  followsFill: boolean;
+}
+
+export function layerFrame(
+  layer: Pick<ScenePaintLayer, "mw" | "mh" | "isBase" | "appearance">,
+  canvas: Pick<ScenePaintOptions, "width" | "height" | "fillMode">,
+): LayerFrame {
+  // Only an unstyled base layer follows the sequence fill mode. Once it has a mask/border/shadow it is a free visual
+  // element over the background; otherwise a blurred/contained base would leak a full-frame backdrop behind a
+  // supposedly circular clip.
+  const followsFill = layer.isBase && !isFreeElement(layer.appearance);
+  const fit = fillFit(followsFill ? canvas.fillMode : "cover", canvas, { width: layer.mw, height: layer.mh });
+  const laidOut = { width: layer.mw * fit.scale, height: layer.mh * fit.scale };
+  // **只有圆是从画幅里取的**(铺满、裁到画幅、再取中间的正方形),和素材自身的宽高比无关。
+  // 别的都保持素材自己的宽高比:多边形的点记在素材的坐标里,圆角、描边、投影只是装饰。只问 fillsFrame。
+  const side = Math.min(canvas.width, canvas.height);
+  const drawn = fillsFrame(layer.appearance) ? { width: side, height: side } : laidOut;
+  return { laidOut, zoom: fit.scale, drawn, backdropScale: followsFill ? fit.backdropScale : null, followsFill };
 }
 
 /** 同一圈外形写成一串角(弧线切成小段),左上角为原点 —— 擦除到一半时拿它和半平面求交,给投影当剪影。 */
@@ -121,20 +152,16 @@ function shadowColor(color: string, opacity: number): string {
 /**
  * 模糊背景那道压暗背景的模糊强度:σ(输出画幅像素)。
  *
- * 导出把它直接交给 ffmpeg 的 `gblur=sigma=…`;预览的 `ctx.filter = "blur(…)"` 里那个长度
- * **就是** σ(CSS 滤镜的 `blur()` 以标准差为单位,和 `shadowBlur` 的 2σ 不是一回事)。
- * 预览画布按 DPR 放大,而 canvas filter 以**设备像素**计,所以下面还要乘当前变换的比例 ——
+ * `ctx.filter = "blur(…)"` 里那个长度**就是** σ(CSS 滤镜的 `blur()` 以标准差为单位,和 `shadowBlur` 的 2σ
+ * 不是一回事)。canvas filter 以**设备像素**计,监视器的画布又按 DPR 放大,所以下面还要乘当前变换的比例 ——
  * 否则同一份场景在 Retina 上的预览会比成片清楚一档。
- *
- * 两边必须相等,由 `contracts/shared-constants.json` 钉住;错开时不会报错,只是成片和预览
- * 看起来不一样,而用户没法靠预览判断交付效果。
  */
 export const BACKGROUND_BLUR_SIGMA = 20;
 
 /** Clear the frame and draw every layer bottom→top. Pure with respect to `layers`/`opts`; the only
     effect is on `ctx`. Identical output whether `ctx` is an on-screen canvas or an OffscreenCanvas. */
 export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePaintOptions): void {
-  const { width, height, fillMode, background } = opts;
+  const { width, height, background, grader, frame } = opts;
   // Shadow offsets/blur are canvas pixels and deliberately ignore the current
   // transform. The DPR-aware compositor paints sequence coordinates through a
   // scale matrix, so compensate here: otherwise the element gets sharper while
@@ -146,31 +173,28 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, width, height);
   for (const layer of layers) {
-    const { img, mw, mh, tf, isBase, appearance, wipe, brightness = 1 } = layer;
-    //: 淡变在调色之后(和滤镜一样只动画面本身,不动描边和投影)。
-    const fading = brightness < 1 ? ` brightness(${brightness})` : "";
-    const filter = `${layer.filter}${fading}`.trim();
-    // Only an unstyled base layer follows the sequence fill mode. Once it has a mask/border/shadow it is
-    // a free visual element over the background (the export path makes the same transition); otherwise a
-    // blurred/contained base would leak a full-frame backdrop behind a supposedly circular clip.
+    const { mw, mh, tf, appearance, wipe, brightness = 1 } = layer;
+    //: 淡变在调色之后,只动画面本身,不动描边和投影。
+    const fading = brightness < 1 ? `brightness(${brightness})` : "none";
     // "blur" paints a full-frame blurred cover backdrop, then the sharp contain-fit picture.
-    const freeElement = isFreeElement(appearance);
-    const followsBaseFill = isBase && !freeElement;
-    const fit = fillFit(followsBaseFill ? fillMode : "cover", { width, height }, { width: mw, height: mh });
-    if (followsBaseFill && fit.backdropScale !== null) {
-      const bs = fit.backdropScale;
+    const { laidOut, zoom, drawn, backdropScale, followsFill } = layerFrame(layer, opts);
+    const grade = layer.grade ?? (layer.matted ? UNTOUCHED : null);
+    const img = grade
+      ? grader.apply(layer.img, { width: mw, height: mh }, grade, {
+          laidOut, vignetteOver: followsFill ? { width, height } : laidOut, frame, matted: layer.matted,
+        })
+      : layer.img;
+    if (backdropScale !== null) {
+      const bs = backdropScale;
       ctx.save();
       //: 设备像素 = 输出像素 × 当前缩放(canvas filter 不看变换矩阵,见上面的常量)。
-      ctx.filter = `blur(${BACKGROUND_BLUR_SIGMA * shadowScaleX}px)${fading}`;
+      ctx.filter = `blur(${BACKGROUND_BLUR_SIGMA * shadowScaleX}px)${brightness < 1 ? ` ${fading}` : ""}`;
       ctx.drawImage(img, (width - mw * bs) / 2, (height - mh * bs) / 2, mw * bs, mh * bs);
       ctx.restore();
     }
-    const dw = mw * fit.scale;
-    const dh = mh * fit.scale;
 
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, tf.opacity));
-    ctx.filter = filter || "none";
     // Match Monitor's CSS: translate(x·50%, y·50%) of the frame, scale + rotate about center.
     // `shiftX` moves the element sideways in canvas pixels (the shadow pass below needs that).
     const centerX = width / 2 + tf.x * 0.5 * width;
@@ -180,22 +204,14 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
       ctx.rotate((tf.rotation * Math.PI) / 180);
       ctx.scale(tf.scale, tf.scale);
     };
-    // **只有圆是从画幅里取的**(铺满、裁到画幅、再取中间的正方形),和素材自身的宽高比无关。
-    // 别的都保持素材自己的宽高比:多边形的点记在素材的坐标里,圆角、描边、投影只是装饰。只问 fillsFrame。
-    const framed = fillsFrame(appearance);
-    const elementWidth = framed ? width : dw;
-    const elementHeight = framed ? height : dh;
-    const circle = appearance.mask.shape === "circle";
-    const drawWidth = circle ? Math.min(elementWidth, elementHeight) : elementWidth;
-    const drawHeight = circle ? drawWidth : elementHeight;
+    const { width: drawWidth, height: drawHeight } = drawn;
     const box: Box = { x: -drawWidth / 2, y: -drawHeight / 2, width: drawWidth, height: drawHeight };
     const planes = wipe ? activeWipes(wipe.wipes, visibleCorners(appearance.mask, box), wipe.elapsed, wipe.duration) : [];
 
     // Shadow first (under the media), from the silhouette so the mask's clip doesn't cut it off.
     //
-    // **投影按画面像素**(契约 contracts/clip-shadow-cases.json):canvas 的 shadowOffset / shadowBlur 本来就
-    // 不受当前变换影响,σ = shadowBlur / 2 —— 片段缩放、旋转时投影的偏移和模糊都不变。导出那边是
-    // render_executor._with_shadow,在元素摆好之后、在画幅坐标里画同一个投影。
+    // **投影按画面像素**:canvas 的 shadowOffset / shadowBlur 本来就
+    // 不受当前变换影响,σ = shadowBlur / 2 —— 片段缩放、旋转时投影的偏移和模糊都不变。
     //
     // **只要影子,不要剪影本身。** 剪影整块挪到画布左边外面(画布像素),横向偏移再把影子补回原处。此前剪影
     // 就画在元素底下、靠媒体盖住 —— 片段半透明时,那块实色剪影透上来,预览比成片暗一截(成片里元素底下
@@ -231,17 +247,16 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
       silhouettePath(ctx, appearance.mask, box);
       ctx.clip();
     }
-    ctx.filter = filter || "none";
-    if (framed) {
-      // **源区域 = 元素的输出尺寸 ÷ 铺满系数。** 导出那边是两次连续裁剪:
-      // 源 →(`scale=W:H:force_original_aspect_ratio=increase` 铺满后 `crop=W:H`)→
-      // 圆形再 `crop=min(W,H)` 中心裁一次。把最终那块换算回源坐标,就是这一行。
+    ctx.filter = fading;
+    if (fillsFrame(appearance)) {
+      // **源区域 = 元素的输出尺寸 ÷ 铺满系数。** 先铺满画幅、裁到画幅,圆形再从中间裁一个正方形;
+      // 把最终那块换算回源坐标,就是这一行。
       //
       // 直觉上容易写成"取源的中心正方 min(mw,mh)" —— 那是**多取**:1080×1920 的源进
       // 1920×1080 的画幅,正确的是 607.5 而不是 1080,多取 1.78 倍,于是圆里的内容被缩小
       // 同样的倍数(圆本身一样大,里面的东西小了一圈)。同比例的素材两者相等,所以很难看出来。
-      const sourceWidth = drawWidth / fit.scale;
-      const sourceHeight = drawHeight / fit.scale;
+      const sourceWidth = drawWidth / zoom;
+      const sourceHeight = drawHeight / zoom;
       ctx.drawImage(
         img,
         (mw - sourceWidth) / 2,
@@ -257,7 +272,7 @@ export function paintScene(ctx: Ctx2D, layers: ScenePaintLayer[], opts: ScenePai
       ctx.drawImage(img, box.x, box.y, drawWidth, drawHeight);
     }
     if (appearance.border.enabled && appearance.border.width > 0) {
-      // 描边在边的里面:线宽画两倍,外面那一半切掉。不吃片段的调色(导出也是调完色再画线)。
+      // 描边在边的里面:线宽画两倍,外面那一半切掉。不吃片段的调色。
       ctx.filter = "none";
       silhouettePath(ctx, appearance.mask, box);
       ctx.clip();

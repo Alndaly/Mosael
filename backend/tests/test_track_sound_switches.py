@@ -15,7 +15,7 @@ import json
 from sqlalchemy import text
 
 from app.core.db import engine
-from app.media.render_plan import build_render_plan
+from tests.film_timeline import audio, clip, timeline, video
 from tests.util import fresh_client
 
 
@@ -93,42 +93,29 @@ def _operations(sequence_id: str) -> list[tuple[str, dict]]:
     return [(kind, json.loads(payload) if isinstance(payload, str) else payload) for kind, payload in rows]
 
 
-
-
-
-
-def _plan(*, base: dict, audio: list[dict], mute_base_audio: bool = False, duck_base_audio: bool = False):
-    return build_render_plan(
-        sequence_id="s",
-        revision=1,
-        width=32,
-        height=32,
-        fps=20,
-        clips=[{"id": "base", "asset_id": "v", "timeline_start": 0, "src_in": 0, "src_out": 10, **base}],
-        assets={"v": {"file_key": "v.mp4"}, "m": {"file_key": "m.wav"}},
-        audio_clips=audio,
-        mute_base_audio=mute_base_audio,
-        duck_base_audio=duck_base_audio,
+def _sounds(base: dict, *, base_track: dict | None = None) -> dict[str, object]:
+    """底轨一段 + 一条让路的配乐。返回 片段 id → 它在成片里的那段声音。"""
+    plan = timeline(
+        video(clip("base", 0, base.pop("seconds", 10), **{"asset_id": "v", **base}), **(base_track or {})),
+        audio(clip("music", 0, 10, asset_id="m"), duck=True),
+        assets={"v": "v.mp4", "i": "i.png", "m": "m.wav"},
     )
-
-
-MUSIC = {"id": "music", "asset_id": "m", "timeline_start": 0, "src_in": 0, "src_out": 10, "duck": True}
+    return {item.clip_id: item for item in plan.sounds}
 
 
 def test_ducked_music_yields_to_the_base_video_sound() -> None:
-    plan = _plan(base={"has_audio": True, "src_out": 6}, audio=[MUSIC])
-    assert plan.audio_overlays[0].duck_windows == ((0.0, 6.0),)
+    assert _sounds({"seconds": 6})["music"].duck_windows == ((0.0, 6.0),)
 
 
 def test_an_image_or_silenced_base_does_not_duck_music() -> None:
-    assert _plan(base={"has_audio": False}, audio=[MUSIC]).audio_overlays[0].duck_windows == ()
-    assert _plan(base={"has_audio": True, "muted": True}, audio=[MUSIC]).audio_overlays[0].duck_windows == ()
-    # 基底被静音 / 被独奏关掉
-    assert _plan(base={"has_audio": True}, audio=[MUSIC], mute_base_audio=True).audio_overlays[0].duck_windows == ()
+    assert _sounds({"asset_id": "i"})["music"].duck_windows == ()
+    assert _sounds({"muted": True})["music"].duck_windows == ()
+    # 底轨被静音 / 被独奏关掉
+    assert _sounds({}, base_track={"muted": True})["music"].duck_windows == ()
 
 
 def test_a_ducked_base_is_not_a_trigger_for_other_ducked_tracks() -> None:
-    """基底自己也在让路(译配)时,它不去压同样在让路的音乐 —— 两者都只给配音让路。"""
-    plan = _plan(base={"has_audio": True}, audio=[MUSIC], duck_base_audio=True)
-    assert plan.audio_overlays[0].duck_windows == ()
-    assert plan.base_audio_duck_windows == ()
+    """底轨自己也在让路(译配)时,它不去压同样在让路的音乐 —— 两者都只给配音让路。"""
+    sounds = _sounds({}, base_track={"duck": True})
+    assert sounds["music"].duck_windows == ()
+    assert sounds["base"].duck_windows == ()

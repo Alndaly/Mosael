@@ -1410,7 +1410,7 @@ def dub_subtitles(db: Session, scope: RunScope, config: dict[str, Any]) -> dict[
     和「语音合成」的分工:那个念一段文本、交出一份音频素材,由谁摆到哪一秒是下游的事;这个念
     的是**已经在时间线上、各自带着时间码**的一批字幕,所以它自己知道每一条该落在第几秒,也
     因此才谈得上「把配音压进原段落的长度」—— match_duration 改的是片段的 speed,渲染时由
-    atempo 变速(见 media/render_executor),无损、可撤销、事后还能在检查器里手动微调。
+    atempo 变速(见 media/sound_mix),无损、可撤销、事后还能在检查器里手动微调。
     """
 
     sequence = _sequence_in(db, scope, str(config.get("sequence_id", "")).strip())

@@ -117,8 +117,6 @@
   OpenCV 的 YuNet 人脸检测器(`FaceDetectorYN`,OpenCV 5 移除了 Haar)只在这个进程里加载一份,
   `_DETECT_LOCK` 保护它的检测调用(该调用不是线程安全的)。第二个进程会各自加载一份检测器、各锁各的,不共享用户数据,
   也不影响「能不能起第二个进程」的答案。
-- `app/media/frame_layout.py:_MEASURED` — 预览时间线时量过的字(文字 + 样式 → 排出来多大、笔画的形状,ADR 0131),最多 600 条。
-  一条要 0.1 秒,而一轮轮预览之间大多数字没变。重启或换一个进程就重新量,结果一样。
 - `app/media/resolvers/__init__.py:_resolvers`、`app/media/resolvers/__init__.py:_lock` —
   「页面 → 媒体地址」的站点 resolver 注册表(现在为空),以及登记它时用的那把锁。注册发生在
   import 时(以后每个站点一个模块),重启就按同一份代码重建;多进程下各有一份同样的表。它不存
@@ -170,10 +168,10 @@
 - `app/ai/runtime/workers/asr.py:_QWEN_LOADED` — Qwen3-ASR 加载好的识别器 + 对齐器(ADR 0122),键是
   (识别仓库, 对齐仓库),**只留最近一套**:换档就先清掉再加载,两套一起留着是几个 GB 的显存/内存。
   重启后第一次转写重新加载一次(0.6B 在 Apple 芯片上约十几秒),多进程下各载各的。
-- `app/media/render_executor.py:_FILTER_SCRIPT_FLAGS`(本机 ffmpeg 从文件读滤镜图用哪种写法)、
-  `app/media/render_executor.py:_HW_SELF_TESTED`(硬件编码小样自检通过过的分辨率与参数)——
+- `app/media/sound_mix.py:_FILTER_SCRIPT_FLAGS`(本机 ffmpeg 从文件读滤镜图用哪种写法)、
+  `app/media/video_encoding.py:_HW_SELF_TESTED`(硬件编码小样自检通过过的分辨率与参数)——
   都是"问过 ffmpeg 了"。只记成功的探测,重启后第一次导出再问一遍,多花零点几秒。
-- `app/domain/media_tools.py:_status` — 上次探 ffmpeg 的结果(找不找得到、版本、有没有 libass、带字的导出走哪条路),给管理页显示。
+- `app/domain/media_tools.py:_status` — 上次探 ffmpeg 的结果(找不找得到、在哪、什么版本),给管理页显示。
   启动时在后台探一次、保存路径和点「重新检测」时重探;生效的 ffmpeg 换了就现探。重启后重探,多进程下各探各的。
 - `app/core/db.py:_writers` — 这个进程里谁正攥着 SQLite 的写锁(第一句写在什么时候、哪个线程、从哪一行开始写),只用来在
   database is locked 的报错和「写锁攥太久」的警告里点名,不参与任何判断。重启后是空的,那时也没有在攥锁的事务;多进程下各记各的,

@@ -250,6 +250,7 @@ Install dependencies:
 pnpm install
 pnpm --dir website install   # website/ is its own pnpm workspace
 cd backend && uv sync && cd ..
+(cd backend && uv run playwright install --only-shell chromium)   # the headless browser that draws exported films
 pnpm fetch:tts-python   # the interpreter local engines' environments are built with — same one the app ships
 ```
 
@@ -356,6 +357,7 @@ pnpm dist:mac    # build a macOS DMG
 | `pnpm build:sidecar` | `agent-sidecar/dist/sidecar.cjs` |
 | `pnpm build:extension` | `browser-extension/dist` |
 | `pnpm fetch:tts-python` | Standalone CPython used for voice cloning |
+| `pnpm fetch:film-browser` | Headless Chromium that draws exported films (`build/film-browser`) |
 | `pnpm build:backend` | `backend/dist/mosael-backend` |
 
 A release updates the root `package.json` and tag together:

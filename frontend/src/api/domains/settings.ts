@@ -47,7 +47,7 @@ export function recheckFfmpeg(): Promise<FfmpegSettings> {
   return api<FfmpegSettings>("/api/settings/ffmpeg/recheck", { method: "POST" });
 }
 
-/** 让 Mosael 自己装一个完整版 ffmpeg:返回背后的任务 id(进度、取消都在任务中心)。 */
+/** 让 Mosael 自己装一个 ffmpeg:返回背后的任务 id(进度、取消都在任务中心)。 */
 export function installFfmpeg(workspaceId: string): Promise<{ id: string }> {
   return api<{ id: string }>("/api/settings/ffmpeg/install", {
     method: "POST",

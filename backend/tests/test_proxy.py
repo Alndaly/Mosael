@@ -13,6 +13,7 @@ from app.db.models import Job
 from app.domain.assets import proxies as proxyjobs
 import app.domain.jobs as jobs_bus
 from app.media import proxy as proxymod
+from app.media.paths import resolve_key
 from app.media.probe import probe_media
 from tests.util import fresh_client
 
@@ -239,3 +240,28 @@ def test_代理转码把子进程交给任务取消(tmp_path: Path, monkeypatch:
     assert proxymod.build_proxy(src, target, on_child=seen.append) is True
     assert seen == ["ffmpeg-child"]
     assert target.read_bytes() == b"new-proxy"
+
+
+def test_带透明的视频_代理拆成上下两半并记下来(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """WebCodecs 不给透明度:代理把颜色和透明度叠成上下两半,`proxy_matted` 告诉监视器要合回去。
+    此前代理把透明处压成黑底,监视器里一块黑、成片里却是透的。"""
+    monkeypatch.setattr(settings, "generate_proxies", True)
+    monkeypatch.setattr(jobs_bus.threading, "Thread", _FakeThread)
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()
+    src = tmp_path / "logo.mov"
+    subprocess.run(
+        [settings.ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=red@0.5:s=320x180:r=10:d=1,format=argb",
+         "-c:v", "qtrle", str(src)], check=True,
+    )
+    asset = client.post(
+        "/api/assets/import", data={"workspace_id": ws["id"]}, files={"file": ("logo.mov", src.read_bytes(), "video/quicktime")},
+    ).json()
+    with SessionLocal() as db:
+        job = db.scalars(select(Job).where(Job.kind == "proxy")).first()
+    proxyjobs._run_proxy(job.id, asset["id"])
+
+    info = client.get(f"/api/assets/{asset['id']}").json()["media_info"]
+    assert info["proxy_status"] == "ready" and info["proxy_matted"] is True
+    stream = probe_media(proxymod.proxy_path(resolve_key(asset["file_key"]).parent))
+    assert (stream["width"], stream["height"]) == (320, 360), "高度翻倍:上半颜色、下半透明度"

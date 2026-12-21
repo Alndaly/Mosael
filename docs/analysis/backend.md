@@ -252,11 +252,14 @@ publish 因任务粒度是 `PublishTask` 仍走 `/api/publish/worker/*`(`app/dom
 - 撤销/重做两层分离:`history.py` 只管队列(找该撤销的那条、能不能重做),**怎么撤销**在 `undo/` 注册表按操作类型成对登记(逆向+正向),`UNDOABLE_KINDS` 由注册表派生。注释记录了手写清单的恶性 bug(`history.py:21-26`):"两边不同步时……用户按一次 ⌘Z,消失的是他没打算撤销的东西"。`_latest_undoable` 刻意**不按 kind 过滤**:未登记逆操作的编辑会被选中然后明确报错,"宁可告诉用户「这个操作撤不了」,也不能替他撤掉别的东西"(`history.py:83-89`);
 - 每次操作校验不变量并落 `sequence_operations` + `sequence_revisions`;撤销之后再编辑,重做栈按 revision 顺序失效。
 
-## 8. 导出渲染与场景模型(`app/media/`)
+## 8. 导出(`app/media/`)
 
-- `scene.py`(119 行):"t 时刻画面上有哪些层、按什么 z 序、谁是 base"。与前端 `sceneModel.ts` 是**有且仅有的两份实现**,由 `contracts/scene-cases.json` 契约语料钉死——两侧测试各跑同一份语料,任一侧单方面改语义两边 CI 一起红(ADR-0004)。文件头记录了诞生前的两个方向相反的 bug:上层 video 轨静音导出丢整层("轨道头是喇叭图标,语义是音频,预览对")、最底空轨时导出把上层提为 base。
-- 语义细节:base = 最底"有画面片段"的 video 轨,按 fill_mode 取景;overlay 一律 cover 且**不排除静音轨**;区间取 `[start, end)` 避免切换帧画两层;`audible_tracks` 与画面分开——"静音只关音频,画面照旧"。
-- `render_plan.py`(纯函数 序列→RenderPlan)+ `render_executor.py`(单次 ffmpeg);文字由 `text_render.TextRasterizer` 用无头 Chromium 按 app 自己构建的 CSS 渲成透明 PNG 再由 ffmpeg 叠加(拿不到 Chromium 优雅回落 libass);硬件编码探测优先 VideoToolbox/NVENC 等,回落 libx264(`config.py:94-98`)。
+- `render_plan.py`(纯函数):多长、什么格式、画面照哪份时间线画(原样带着,不解读)、混哪几段声音。
+- `film/`:起无头 Chromium 打开前端的导出页,用预览的画笔逐帧画(ADR-0132)。`footage.py` 备料,`page.py` 管浏览器,`render.py` 分几截
+  同时画再接起来,`stills.py` 只看几个时刻,`work.py` 管取消。
+- `sound_mix.py`:每条轨一路,按采样对齐;语义由 `contracts/audio-mix-cases.json` 和预览钉在一起。
+- `video_encoding.py`:硬件编码探测优先 VideoToolbox/NVENC 等,先用小样试,编到一半坏了换 libx264 从头画。
+- `scene.py`:时间线上有哪些字、每一段几秒在场。给智能体的检查和字体清单用,不参与画。
 
 ## 9. 安全设计
 

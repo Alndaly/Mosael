@@ -52,6 +52,9 @@ if (typeof document !== "undefined") {
   }
   Element.prototype.scrollIntoView ??= () => {};
 
+  // jsdom 不解图片,也就没有 decode()。当作一直没解好:用到它的地方都先画不带图的样子。
+  HTMLImageElement.prototype.decode ??= () => new Promise<void>(() => {});
+
   // jsdom 没有 Range 的版面接口。TipTap 的 focus() 会在下一帧把选区滚进视野(scrollIntoView →
   // ProseMirror coordsAtPos → range.getClientRects),那一帧落在用例结束之后时,报成一条
   // 「unhandled error」让整轮测试失败 —— 本机和 CI 的帧时机不同,于是 CI 上时红时绿。

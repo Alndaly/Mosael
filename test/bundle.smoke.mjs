@@ -129,6 +129,23 @@ try {
     throw new Error(`signed macOS build did not configure Touch ID: ${JSON.stringify(result)}`);
   }
 
+  // 成片由随包的浏览器画(ADR 0132)。让打包的后端真画一帧:浏览器、导出页、Playwright 的驱动少带一样,或者签名之后
+  // 浏览器起不来,都在这里露出来。
+  const resources = resolve(updaterConfig, "..");
+  const backendName = process.platform === "win32" ? "mosael-backend.exe" : "mosael-backend";
+  const film = spawnSync(join(resources, "backend", "mosael-backend", backendName), ["check-film"], {
+    env: {
+      ...process.env,
+      MOSAEL_DATA_DIR: dataDir,
+      PLAYWRIGHT_BROWSERS_PATH: join(resources, "film-browser"),
+      MOSAEL_FRONTEND_DIST: join(resources, "app.asar.unpacked", "frontend", "dist"),
+    },
+    encoding: "utf8",
+    timeout: 90_000,
+  });
+  if (film.status !== 0) throw new Error(`packaged app cannot draw a film:\n${film.stdout}\n${film.stderr}`);
+  console.log(film.stdout.trim());
+
   const verified = spawnSync(python, [fixture, "verify", dataDir], { stdio: "inherit" });
   if (verified.status !== 0) throw new Error("database upgrade verification failed");
   console.log(`bundle smoke passed (${process.platform}, app ${result.version})`);

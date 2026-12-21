@@ -7,9 +7,6 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Slider } from "@/components/ui/slider";
 import { Hint } from "@/components/ui/tooltip";
 import { clipEnd, formatFrameTimecode, frameAt, frameTime, sequenceDuration, snapToFrame } from "@/domain/timeline/geometry";
-import { computeFilters, type ClipEffects } from "@/features/editor/monitorFilters";
-import { useLookCatalog } from "@/features/editor/looks";
-import { FilmGrain } from "@/features/editor/FilmGrain";
 import { CanvasCompositor, type CompositorLayer } from "@/features/editor/playback/CanvasCompositor";
 import { sceneLayersAt } from "@/features/editor/playback/sceneModel";
 import { WebAudioMixer } from "@/features/editor/playback/WebAudioMixer";
@@ -18,12 +15,12 @@ import { compositorSupported } from "@/features/editor/playback/compositorFlag";
 import { PreviewUnavailable } from "@/features/editor/playback/PreviewUnavailable";
 import { blockingPreviewState, resolvesOnItsOwn } from "@/features/editor/playback/previewReadiness";
 import { stackedSubtitleText, subtitleFrames, textLayers } from "@/features/editor/playback/textLayers";
-import { readSubtitleStyle, subtitleLayout, subtitleLook, subtitlePlacementCss, subtitleSafeInsets } from "@/features/editor/subtitleStyle";
-import { animatesByGlyph, animateTransform, glyphPhase, readAnimation, WHOLE_TEXT } from "@/features/editor/textAnimation";
+import { readSubtitleStyle, type SubtitleAnchor } from "@/features/editor/subtitleStyle";
+import { animatesByGlyph } from "@/features/editor/textAnimation";
 import { useTextCatalog } from "@/features/editor/textCatalog";
 import { canvasOf } from "@/features/editor/sequenceCanvas";
-import { TextLook } from "@/features/editor/TextLook";
-import { emphasisVisibleText, readTextStyle, textLookCss, textPlacementCss } from "@/features/editor/textStyle";
+import { SceneSubtitle, SceneTitle, titleMotion } from "@/features/editor/SceneText";
+import { readTextStyle, textLookCss, textPlacementCss } from "@/features/editor/textStyle";
 import { applyTransformCommit, clipProgress, hasActiveKeyframes, sampleTransform } from "@/features/editor/keyframes";
 import { TransformOverlay, readTransform, type Transform } from "@/features/editor/TransformOverlay";
 import { useEditorStore } from "@/features/editor/editorStore";
@@ -103,9 +100,9 @@ export function Monitor({
   // 视频轨上的全部片段:场景键要扫的就是它们(画面层由 sceneLayersAt 在其中挑)。
   const videoTrackClips = React.useMemo(() => videoTracks.flatMap((track) => track.clips ?? []), [videoTracks]);
   
-  // 字幕与花字画哪些由 textLayers 决定(导出侧同一条规则,contracts/text-layer-cases.json):
+  // 字幕与花字画哪些由 textLayers 决定(画成片的那张页也用它):
   // 隐藏的字幕轨不画;静音只管声音,静音视频轨上的花字照旧。花字作为最上层 DOM 叠加渲染(与
-  // compositor/element 视频路径解耦,和字幕同理),用 transform 定位、随关键帧动画,匹配后端 ASS 烧录。
+  // compositor/element 视频路径解耦,和字幕同理),用 transform 定位、随关键帧动画。
   const { subtitles: subtitleClips, titles: textOverlayClips, subtitleLanes } = React.useMemo(
     () => textLayers(sequence.tracks ?? []),
     [sequence],
@@ -153,18 +150,15 @@ export function Monitor({
     () => textOverlayClips.filter((clip) => presentIds.has(clip.id)),
     [textOverlayClips, presentIds],
   );
-  // 文字动效(ADR 0117 §2):烘焙进这条花字的关键帧轨,和导出(render_plan)同一套算法、同一份目录。
   const textAnimations = useTextCatalog()?.animations;
-  const animatedTexts = React.useMemo(
-    () =>
-      activeTextClips.map((clip) => {
-        const duration = (clip.src_out - clip.src_in) / (clip.speed || 1);
-        const plan = readAnimation((clip.effects as { text_animation?: unknown } | undefined)?.text_animation, duration, textAnimations);
-        return { clip, plan, duration, transform: animateTransform(readTransform(clip.transform), plan, duration) };
-      }),
+  const titlesMove = React.useMemo(
+    () => activeTextClips.some((clip) => {
+      const { plan, transform } = titleMotion(clip, textAnimations);
+      return hasActiveKeyframes(transform) || animatesByGlyph(plan);
+    }),
     [activeTextClips, textAnimations],
   );
-  // 此刻画面上有哪些层、哪一层是底图:**只问 sceneLayersAt**(与导出侧 scene.py 跑同一份契约语料)。
+  // 此刻画面上有哪些层、哪一层是底图:**只问 sceneLayersAt**(画成片的那张页也问它)。
   // 监视器此前自己判一遍 —— 把字面上最底下那条视频轨当底图,于是最底下是一条只有花字的轨时,
   // 真正的画面被降成叠加层;底图轨此刻空着时,画中画又被合成器当成底图去吃填充方式。
   // 只在场景键里的「在场片段」变了时重算:哪几段在场一定,层序与底图就一定;此刻的播放头只用来
@@ -174,7 +168,6 @@ export function Monitor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [presentKey, sequence.tracks, assetById],
   );
-  const activeClip = sceneLayers.find((layer) => layer.isBase)?.clip ?? null;
   //: 播放头下有脱机片段(素材被删了)。合成器拿不到源,画出来的是一片黑 —— 而"一片黑"
   //: 和"这里本来就没内容"长得一模一样。达芬奇在这里画一块写着 MEDIA OFFLINE 的红屏,
   //: 就是为了让它不可能被当成正常画面。
@@ -207,8 +200,7 @@ export function Monitor({
   // otherwise clearing the draft on release snaps the box back to the stale saved transform.
   const tfSettleRef = React.useRef(false);
   //: 此刻那一框字幕:各字幕轨上在场的字**合成一框**,一道一行,时间线上靠上的轨在上(textLayers.stackedSubtitleText)。
-  //: 双语分两条轨时两行都在字幕样式指定的位置,和同一条轨里写两行是同一个元素、同一个画面 —— 导出把同一框字
-  //: 渲成一张 PNG(或一条 libass Dialogue),按同一份 subtitleCss 定位。
+  //: 双语分两条轨时两行都在字幕样式指定的位置,和同一条轨里写两行是同一个元素、同一个画面。
   //: 「此刻在场」用场景键(presentKey),不订阅播放头本身(见上面 sceneKey 那段)。
   const activeSubtitleText = React.useMemo(
     () => stackedSubtitleText(subtitleClips.filter((clip) => presentIds.has(clip.id)), subtitleLanes),
@@ -229,18 +221,9 @@ export function Monitor({
     x: number;
     y: number;
     moved: boolean;
-    /** 开始拖时字幕框与画幅的实际矩形(安全区按它们算,不按百分比估)。 */
-    box: { left: number; top: number; right: number; bottom: number } | null;
-    stage: { left: number; top: number; width: number; height: number } | null;
+    stage: DOMRect;
   } | null>(null);
   React.useEffect(() => setSubtitleDrag(null), [sequence.subtitle_style]);
-  //: 画面上面的两层(暗角、胶片颗粒)按当前片段算 —— 调色和曲线本身在合成器里逐片段施加(CanvasCompositor)。
-  const lookCatalog = useLookCatalog();
-  const { vignette, grain } = React.useMemo(
-    () => computeFilters((activeClip?.effects ?? {}) as ClipEffects, lookCatalog),
-    [activeClip?.effects, lookCatalog],
-  );
-  
   // 画面引擎:WebCodecs 解代理 → 一张 canvas 合成全部活跃视频/图片片段。没有第二条路。
   const webCodecsOk = compositorSupported();
   // The selected on-screen element (base or any active overlay) gets the transform handles.
@@ -253,7 +236,7 @@ export function Monitor({
   // 否则这个选择器恒为 0,不触发重渲。
   const animated =
     subtitleAnimated ||
-    animatedTexts.some(({ transform, plan }) => hasActiveKeyframes(transform) || animatesByGlyph(plan)) ||
+    titlesMove ||
     (selectedActive !== null && hasActiveKeyframes(readTransform(selectedActive.transform)));
   const animationPlayhead = useEditorStore((state) => (animated ? state.playhead : 0));
   // Drop the committed draft only once the fresh sequence has propagated (armed on commit), so the
@@ -406,91 +389,40 @@ export function Monitor({
     setPlayhead(Math.max(0, Math.min(totalDuration, at)));
   };
   // Frame click toggles play — but not the click that just ended a transform drag.
-  /**
-   * 此刻那一框字幕:TextLook(和导出同一个组件)+ 字幕的排版,按锚点摆;入场 / 出场动效此刻的偏移叠在定位后面;
-   * 能拖的时候在画面上直接拖(只改 x / y,松手提交)。
-   */
+  /** 此刻那一框字幕;能拖的时候在画面上直接拖(只改 x / y,松手提交)。 */
   function renderSubtitle() {
     const style = subtitleDrag ? { ...subtitleStyle, ...subtitleDrag } : subtitleStyle;
-    let glyphs = WHOLE_TEXT;
-    let extra: Parameters<typeof subtitlePlacementCss>[1];
-    const frame = subtitleAnimated
-      ? subtitleFrameList.find((one) => one.start <= animationPlayhead && animationPlayhead < one.end)
-      : undefined;
-    if (frame) {
-      const duration = frame.end - frame.start;
-      const plan = readAnimation(style.animation, duration, textAnimations);
-      const moving = sampleTransform(
-        animateTransform({ scale: 1, x: 0, y: 0, rotation: 0, opacity: 1 }, plan, duration),
-        (animationPlayhead - frame.start) / duration,
-      );
-      //: 半帧单位换成容器宽的 cqw:x 一个单位是半个画宽(50cqw),y 一个单位是半个画高(画高 = 宽 × 高宽比)。
-      extra = {
-        dx: `${moving.x * 50}cqw`,
-        dy: `${moving.y * 50 * (sequence.height / Math.max(sequence.width, 1))}cqw`,
-        scale: moving.scale,
-        rotation: moving.rotation,
-        opacity: moving.opacity,
-      };
-      glyphs = glyphPhase(emphasisVisibleText(frame.text), plan, animationPlayhead - frame.start, duration);
-    }
     const draggable = Boolean(onSetSubtitleStyle) && !previewBlock;
     return (
-      <TextLook
+      <SceneSubtitle
         data-testid="monitor-subtitle"
-        // 定位 / 几何全部来自 subtitlePlacementCss 与 textLookCss(和导出同一套),类里不写定位类。
         className={cn("absolute z-[3] touch-none", draggable ? "pointer-events-auto cursor-move select-none" : "pointer-events-none")}
-        style={subtitleLook(style)}
-        frameWidth={sequence.width}
         text={activeSubtitleText}
-        glyphs={glyphs}
-        layout={subtitleLayout(sequence.width)}
-        containerStyle={subtitlePlacementCss(style, extra)}
+        style={style}
+        at={animationPlayhead}
+        frame={subtitleAnimated ? subtitleFrameList.find((one) => one.start <= animationPlayhead && animationPlayhead < one.end) : undefined}
+        size={sequence}
+        animations={textAnimations}
         onPointerDown={(event) => {
-          if (!draggable) return;
+          const stage = stageRef.current?.getBoundingClientRect();
+          if (!draggable || !stage) return;
           event.stopPropagation();
           event.currentTarget.setPointerCapture(event.pointerId);
-          const stage = stageRef.current?.getBoundingClientRect();
-          const box = event.currentTarget.getBoundingClientRect();
-          subtitleDragStart.current = {
-            pointerX: event.clientX,
-            pointerY: event.clientY,
-            x: style.x,
-            y: style.y,
-            moved: false,
-            stage: stage ? { left: stage.left, top: stage.top, width: stage.width, height: stage.height } : null,
-            box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
-          };
+          //: 开了安全区时框停在区边上,存下来的位置可能还在外面:从看到的地方拖起。
+          const seen = subtitleStyle.safe_area ? anchorOf(event.currentTarget.getBoundingClientRect(), style.anchor, stage) : style;
+          subtitleDragStart.current = { pointerX: event.clientX, pointerY: event.clientY, x: seen.x, y: seen.y, moved: false, stage };
         }}
         onPointerMove={(event) => {
           const start = subtitleDragStart.current;
-          if (!start?.stage) return;
+          if (!start) return;
           const dx = event.clientX - start.pointerX;
           const dy = event.clientY - start.pointerY;
           if (!start.moved && Math.hypot(dx, dy) < 3) return;
           start.moved = true;
           tfInteractRef.current = performance.now();
-          let movedX = dx;
-          let movedY = dy;
-          //: 开了安全区:按**实际渲出来的框**和画幅矩形钳位移,框整个留在右侧按钮 / 底部说明栏之外。
-          if (subtitleStyle.safe_area && start.box) {
-            const stage = start.stage;
-            const box = start.box;
-            const insets = subtitleSafeInsets(stage.width, stage.height);
-            const safeLeft = stage.left + insets.left * stage.width;
-            const safeRight = stage.left + stage.width - insets.right * stage.width;
-            const safeTop = stage.top + insets.top * stage.height;
-            const safeBottom = stage.top + stage.height - insets.bottom * stage.height;
-            //: 框比安全区还宽 / 高时贴住安全区的左上角,不反向钳。
-            movedX = Math.max(safeLeft - box.left, Math.min(safeRight - box.right, dx));
-            movedY = Math.max(safeTop - box.top, Math.min(safeBottom - box.bottom, dy));
-          }
-          //: 再钳在画面内,存四位小数就够(一万分之一个半帧,不到一个像素)
+          //: 钳在画面内,存四位小数就够(一万分之一个半帧,不到一个像素)。
           const clamp = (value: number) => Math.round(Math.max(-1, Math.min(1, value)) * 1e4) / 1e4;
-          setSubtitleDrag({
-            x: clamp(start.x + (movedX / start.stage.width) * 2),
-            y: clamp(start.y + (movedY / start.stage.height) * 2),
-          });
+          setSubtitleDrag({ x: clamp(start.x + (dx / start.stage.width) * 2), y: clamp(start.y + (dy / start.stage.height) * 2) });
         }}
         onPointerUp={() => {
           const start = subtitleDragStart.current;
@@ -527,6 +459,7 @@ export function Monitor({
             prewarmLayers={prewarmLayers}
             width={sequence.width}
             height={sequence.height}
+            fps={sequence.fps}
             fillMode={fillMode}
             background={background}
             className="absolute inset-0 z-[1] h-full w-full object-contain"
@@ -557,27 +490,17 @@ export function Monitor({
               <span className="px-5 text-center text-ui-sm text-[rgb(255_255_255/0.4)]">{t("monitorBlankHint")}</span>
             </div>
           )}
-          {vignette > 0 && (
-            <div
-              className="pointer-events-none absolute inset-0 z-[2]"
-              style={{ boxShadow: `inset 0 0 ${60 + vignette * 120}px ${vignette * 60}px rgba(0,0,0,${0.35 + vignette * 0.4})` }}
-            />
-          )}
-          {grain > 0 && <FilmGrain amount={grain} />}
           {activeSubtitleText && renderSubtitle()}
-          {/* 花字:每条按自身 transform 定位、随关键帧动画,DOM 叠加在视频之上(与导出的 ASS 一致)。 */}
+          {/* 花字:每条按自身 transform 定位、随关键帧动画,DOM 叠加在视频之上。 */}
           {/* 同上:画不出来时,文字片段的拖动/编辑层也不该在 —— 它是 z-[3] 且排在提示之后,
               正是压住那个按钮的另一层。 */}
           {!previewBlock &&
-            animatedTexts.map(({ clip, plan, duration, transform }) => {
-            // 拖外框(TransformOverlay)时 draft 实时驱动,花字与手柄同步动;否则按(烘焙过动效的)关键帧采样。
-            const tf = draftFor(clip.id) ?? sampleTransform(transform, clipProgress(clip, animationPlayhead));
-            const textStyle = readTextStyle((clip.effects as { text_style?: unknown } | undefined)?.text_style);
-            const text = clip.text_override ?? "";
+            activeTextClips.map((clip) => {
             if (editingTextId === clip.id) {
               // 就地编辑:独立 key 重挂 + ref 一次性写入内容(无 React children),避免每帧重渲染覆盖输入。
               // 只编辑填充那一层(底框照画);描边与投影在退出编辑后回来。
-              const look = textLookCss(textStyle, sequence.width);
+              const look = textLookCss(readTextStyle((clip.effects as { text_style?: unknown } | undefined)?.text_style), sequence.width);
+              const tf = draftFor(clip.id) ?? sampleTransform(titleMotion(clip, textAnimations).transform, clipProgress(clip, animationPlayhead));
               return (
                 <div
                   key={`${clip.id}-edit`}
@@ -622,14 +545,15 @@ export function Monitor({
               );
             }
             return (
-              <TextLook
+              <SceneTitle
                 key={clip.id}
                 className="pointer-events-auto absolute z-[3] cursor-move"
-                style={textStyle}
+                clip={clip}
+                at={animationPlayhead}
                 frameWidth={sequence.width}
-                text={text}
-                glyphs={glyphPhase(emphasisVisibleText(text), plan, animationPlayhead - clip.timeline_start, duration)}
-                containerStyle={textPlacementCss(tf)}
+                animations={textAnimations}
+                // 拖外框(TransformOverlay)时 draft 实时驱动,花字与手柄同步动。
+                heldAt={draftFor(clip.id)}
                 onClick={(event) => {
                   event.stopPropagation();
                   useEditorStore.getState().selectClip(clip.id);
@@ -748,6 +672,12 @@ export function Monitor({
       </div>
     </div>
   );
+}
+
+/** 字幕框在画幅里的锚点位置(半帧单位):横向是框的中心,纵向是 `anchor` 那条边。 */
+function anchorOf(box: DOMRect, anchor: SubtitleAnchor, stage: DOMRect): { x: number; y: number } {
+  const edge = { bottom: box.bottom, center: (box.top + box.bottom) / 2, top: box.top }[anchor];
+  return { x: (((box.left + box.right) / 2 - stage.left) / stage.width) * 2 - 1, y: ((edge - stage.top) / stage.height) * 2 - 1 };
 }
 
 /** 场景键要扫的片段:在场判定用 present,预热判定用 upcoming(视频素材的片段)。 */

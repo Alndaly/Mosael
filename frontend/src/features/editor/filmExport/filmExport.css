@@ -1,0 +1,14 @@
+@layer components {
+  html,
+  body {
+    margin: 0;
+    overflow: hidden;
+  }
+
+  /* 帧宽的 container-query 容器:字号的 cqw 按成片画幅换算,和监视器按预览画框换算是同一套。 */
+  #overlay {
+    position: relative;
+    overflow: hidden;
+    container-type: inline-size;
+  }
+}

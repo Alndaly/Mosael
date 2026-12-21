@@ -394,6 +394,12 @@ metadata 注册，防止“文件移动成功、统一入口漏装配”这种�
 - `notifications` — 每用户一行,`type` 含 `team`(为协作申请预留)
 - `provider_profiles` / `provider_models` / `provider_defaults` — AI 供应商的连接、模型、能力默认(见下)
 
+### 安装包里带着画成片的浏览器
+
+导出的画面由无头 Chromium 画(见「预览与导出」)。安装包带 `chromium-headless-shell`:`pnpm fetch:film-browser` 按后端锁定的
+Playwright 版本下到 `build/film-browser`,打进 `film-browser/`,壳经 `PLAYWRIGHT_BROWSERS_PATH` 指给后端。前端构建用 `asarUnpack` 放在
+asar 外(Python 读不了 asar),经 `MOSAEL_FRONTEND_DIST` 指过去。ffmpeg 不随包,用这台机器上的,或者在管理页点一下装。
+
 ### 声音克隆的运行环境由 App 托管
 
 f5-tts / fish-speech 都要 torch + torchaudio + transformers,**2.5–3.5 GB**。全部预装会把安装包
@@ -630,40 +636,31 @@ qwen 和 GLM 用的不是 `reasoning_effort`(前者 `enable_thinking`、后者 `
 内容后**怎么解析**。思考经 `thinking_start/delta/end` 流式落进同一条 timeline(与工具调用保序),
 前端渲染成默认收起的折叠块。
 
-## 预览与导出:两个渲染器,一份契约
+## 预览与导出:同一支画笔
 
-画面有两套渲染实现,而且**只能有两套**:
+画面只有一份实现,在前端(`frontend/src/features/editor/`)。监视器和成片都调它([ADR 0132](adr/0132-the-film-is-drawn-by-the-preview-painter.md)):
 
 | | 预览 | 导出 |
 | --- | --- | --- |
-| 在哪 | 浏览器,`CanvasCompositor`(播放时 WebCodecs 解 1080p 代理;暂停时原片 `<video>` 提同一 canvas 的高质量静帧)——**画面始终只进一张 canvas,无元素叠层兜底** | 后端,`render_plan.py` + `render_executor.py` → 单次 ffmpeg(层多时分块渲再无损接起来,见 `_chunk_windows`) |
-| 为什么不能挪 | 要本地同步跑到 60fps,要渲染**尚未提交**的拖拽草稿 | 要无头、跨重启存活、可被外部 worker 认领([ADR-0002](adr/0002-claim-report-worker-protocol.md)) |
+| 在哪画 | 用户看着的那一页,`CanvasCompositor` | 后端起的无头 Chromium 打开 `film-export.html`(`backend/app/media/film/`) |
+| 素材 | 1080p 代理,跟着播放头,来不及就先画手里那张 | 原片用到的那一截;要哪一刻就等到哪一刻 |
+| 谁来选层、摆位、调色、画字 | `sceneLayersAt`、`paintScene`、`gradeShader`、`TextLook` | 同左,同一份代码 |
+| 声音 | WebAudio(`playback/audioMix.ts`) | ffmpeg(`media/sound_mix.py`) |
 
-两个约束各自成立,所以合并成一个渲染器不是可选项。一致性按**谁是权威**分层处理
-(理由与被否决的方案见 [ADR-0004](adr/0004-preview-export-parity-by-contract.md)):
+导出分四步:**备料**(浏览器解得开的原样剪出来,解不开的转一遍)→ **混音** → 几张页**分段同时画**,页面里编成高码率 H.264 传出来,
+ffmpeg 按用户选的画质编码 → **接起来封装**。取消就停掉这次起的所有进程。智能体看画面、量版面,「取当前帧」走的也是这张页。
 
-- **可见层 / z 序 / base 归属 —— 必须逐字一致**。这是所有已发生 parity bug 的所在地。
-  两侧实现(`frontend/src/features/editor/playback/sceneModel.ts` 与 `backend/app/media/scene.py`)由
-  [`contracts/scene-cases.json`](../contracts/scene-cases.json) 钉死:同一份语言中立语料,
-  两侧测试各跑一遍,任一侧单方面改语义 → 两边 CI 一起红。**改语义先改语料**。
-- **调色 —— ffmpeg 权威,预览近似**,这是**有意的**而非缺陷。导出用 `eq`/`curves`/`lut3d`
-  做真实色彩运算;预览是 CSS/canvas 近似(`monitorFilters.ts` 的函数名与注释即声明了这一点)。
-  想让 canvas 成为权威就得放弃色阶曲线与 3D LUT——把权威换到低保真的一侧,不是对齐。
-  预览显示不了的效果在 UI 明示(LUT 选择器下方的提示)。
-- **文字 —— 已经同源一致**:导出侧 `text_render.TextRasterizer` 用无头 Chromium 加载
-  **app 自己构建出的 CSS 与 @font-face** 渲成透明 PNG 再由 ffmpeg 叠加,字体环境与预览完全相同。
-  拿不到 Chromium / 前端 dist 时回落 libass;libass 也没有(Homebrew 默认的精简版 ffmpeg)就在建任务之前说清楚。
-  用哪个 ffmpeg 在「管理 → 引擎 → FFmpeg」里填,那一节也显示这台机器上带字的导出走哪条路
-  ([ADR 0048](adr/0048-packaged-text-burn-in.md);打包版带上 Chromium 和前端 dist 是它的后两步)。
+时间线的开发、测试里记住三条:
+
+- **加一种画面效果只改前端。** 后端把时间线原样交过去(`PictureSource`),不解读。
+- **真有两份实现的才进 `contracts/`**:声音、字幕的框、文字层、变换的范围与取样。画法自己的用例在 `features/editor/cases/`。
+- **浏览器起不来就不导出**,在建任务之前说清楚,没有第二条画法可退。`mosael-backend check-film` 能查一台机器画不画得了。
 
 **预览侧不再有第二条画法**。曾经并存一条 `<video>`/`<img>` 元素路作兜底,两条路的取景、层级与
 调色都对不齐,「预览长什么样」于是取决于当时走了哪条。现在画不出来时**明说**而不是降级——
 `previewReadiness.ts` 把状态判定成 转码中 / 生成失败 / 本机解不动 / 环境不支持,由
 `PreviewUnavailable` 铺在监视器上,后两种给「重新生成代理」按钮,转码中按秒轮询自愈。
 判定只看**播放头当前要画的**素材,末尾一个还在转码的片段不会挡住开头能放的部分。
-
-> 想要逐像素精确的画面,行业惯例(PR / DaVinci)是**渲染预览**——走真正的导出管线渲一段来看,
-> 而不是让两套近似互相追。
 
 ## 前端:服务端真相 vs 瞬时状态
 

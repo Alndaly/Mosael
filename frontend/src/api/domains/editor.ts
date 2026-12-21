@@ -642,3 +642,10 @@ export function fontFileUrl(fontId: string): string {
   const suffix = token ? `?token=${token}` : "";
   return `${API_BASE}/api/fonts/${fontId}/file${suffix}`;
 }
+
+/** LUT 文件(.cube)的地址:监视器读它来套色,和字体一样只能把令牌放进地址里。 */
+export function lutFileUrl(lutId: string): string {
+  const token = getAuthToken();
+  const suffix = token ? `?token=${token}` : "";
+  return `${API_BASE}/api/luts/${lutId}/file${suffix}`;
+}

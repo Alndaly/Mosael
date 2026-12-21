@@ -27,9 +27,8 @@ export class OriginalVideoSource {
     video.preload = "metadata";
     video.muted = true;
     video.playsInline = true;
-    // No crossOrigin: Electron's file:// origin is rejected by strict CORS on
-    // some shells, and preview readback is not required. A tainted canvas is
-    // still valid for display; exports render on the backend.
+    // 调色在 WebGL 里做,浏览器只让它读带了 CORS 的画面。
+    video.crossOrigin = "anonymous";
     video.addEventListener("loadedmetadata", () => {
       this.metadataReady = true;
       if (this.pendingTarget !== null) this.seek(this.pendingTarget);

@@ -146,7 +146,7 @@ from app.domain.voices.clip_audio import start_clip_audio_job
 from app.domain.voices.errors import VoiceError
 from app.domain.voices.subtitle_dub import DubError, dub_targets
 from app.domain.workflows.file_export import ascii_file_stem
-from app.media.render_executor import RenderExecutionError
+from app.media.film.work import RenderExecutionError
 
 router = APIRouter(tags=["sequences"])
 

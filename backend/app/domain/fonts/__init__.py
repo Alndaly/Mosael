@@ -1,12 +1,10 @@
 """Font upload.
 
 A font is stored per workspace and identified by the family name read out of its own `name`
-table — not by its filename. The libass fallback matches on a different name from the same file;
-see `app.media.font_names`.
+table — not by its filename. Preview and export register the file under that name.
 
-A web font (woff / woff2) is the same font in a compressed wrapper that libass/fontconfig cannot
-open. It is unwrapped to a plain .ttf / .otf on upload, so everything downstream — preview, export,
-the libass fallback — reads one kind of file and has no idea it ever was a web font."""
+A web font (woff / woff2) is the same font in a compressed wrapper. It is unwrapped to a plain
+.ttf / .otf on upload, so everything downstream reads one kind of file."""
 
 from __future__ import annotations
 

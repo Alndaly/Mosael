@@ -2,6 +2,10 @@
 
 ## Status
 
+> **2026-12-20**:D12、D13 随 [ADR 0132](0132-the-film-is-drawn-by-the-preview-painter.md) 落地 —— 安装包带无头 Chromium 和放在 asar 外的
+> 前端构建,而且它画的不只是字,是整张画面。libass 那条回落、`renderErr_noLibass`、管理页上「带字的导出走哪条路」随之删除;
+> 「管理 → 引擎 → FFmpeg」这一格(D14)还在。以下是当时的记录。
+
 Accepted — 2026-10-09。草稿 2026-10-08(全项目体检 MED-4);四个待拍板点由**维护者 2026-10-09 按推荐拍板**(体检编号 D12–D15),
 落成下面「拍板」一节。第一步(D14:ffmpeg 路径存进设置、改文案、启动探测上界面)与本篇同一次提交,见文末「实现记录」;
 D12(随包带 chromium-headless-shell)、D13(前端 dist 用 asarUnpack 外置)**发版时和桌面壳那一路一起做**,这次不动打包;
@@ -21,7 +25,7 @@ D15(libass 字号对齐)不在本篇处理。
 两条在打包版上都走不通:
 
 - **第一条走不到。** 渲 PNG 要两样东西:前端构建产物(`frontend/dist`,里面的 `index-*.css` 带 `@font-face`),和一个能起的 Chromium。
-  - `find_frontend_dist()` 在没有 `MOSAEL_FRONTEND_DIST` 时按 `backend/app/media/text_render.py` 相对仓库结构找
+  - `find_frontend_dist()` 在没有 `MOSAEL_FRONTEND_DIST` 时按渲字模块自己的位置相对仓库结构找
     `parents[3]/frontend/dist`。打包后后端是 PyInstaller 的 onedir,那个相对路径不存在;前端 dist 被打进了 `app.asar`
     (`package.json` 的 `files` 列了 `frontend/dist/**`,没有 asarUnpack),Python 读不到 asar 里的文件;`MOSAEL_FRONTEND_DIST`
     全仓只有后端在读,`electron/main.cjs` 起后端时没有注入它(只经 `loginShellPath()` 合并了 PATH)。所以 `_text_rasterizer_available()`

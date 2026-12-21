@@ -1,0 +1,345 @@
+{
+  "description": "擦除入场 / 出场(ADR 0128):effects.wipe_in / wipe_out 怎么读、每一刻分界线在哪。阈值是元素自己的像素坐标(左上角为原点)里 x·cos + y·sin 的值;keep = below 时小于它的一侧看得见,above 反过来。",
+  "cases": [
+    {
+      "name": "left to right",
+      "why": "最基本形态:从左边扫到右边,四分之一时走了八分之一(二次缓动)。",
+      "effects": {
+        "wipe_in": {
+          "duration": 0.4
+        }
+      },
+      "duration": 2,
+      "size": [
+        1920,
+        1080
+      ],
+      "mask_points": [],
+      "expected": {
+        "entrance": {
+          "duration": 0.4,
+          "angle": 0.0
+        },
+        "exit": null,
+        "at": [
+          {
+            "elapsed": 0,
+            "planes": [
+              {
+                "angle": 0.0,
+                "threshold": 0.0,
+                "keep": "below"
+              }
+            ]
+          },
+          {
+            "elapsed": 0.1,
+            "planes": [
+              {
+                "angle": 0.0,
+                "threshold": 240.0,
+                "keep": "below"
+              }
+            ]
+          },
+          {
+            "elapsed": 0.2,
+            "planes": [
+              {
+                "angle": 0.0,
+                "threshold": 960.0,
+                "keep": "below"
+              }
+            ]
+          },
+          {
+            "elapsed": 0.4,
+            "planes": []
+          },
+          {
+            "elapsed": 1.0,
+            "planes": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "slanted entrance and exit",
+      "why": "斜边:起点是四个角里投影最小的,终点是最大的;出场反过来擦。",
+      "effects": {
+        "wipe_in": {
+          "duration": 0.5,
+          "angle": 15
+        },
+        "wipe_out": {
+          "duration": 0.5,
+          "angle": -165
+        }
+      },
+      "duration": 3,
+      "size": [
+        1920,
+        1080
+      ],
+      "mask_points": [],
+      "expected": {
+        "entrance": {
+          "duration": 0.5,
+          "angle": 15.0
+        },
+        "exit": {
+          "duration": 0.5,
+          "angle": -165.0
+        },
+        "at": [
+          {
+            "elapsed": 0.1,
+            "planes": [
+              {
+                "angle": 15.0,
+                "threshold": 170.7282,
+                "keep": "below"
+              }
+            ]
+          },
+          {
+            "elapsed": 0.25,
+            "planes": [
+              {
+                "angle": 15.0,
+                "threshold": 1067.0511,
+                "keep": "below"
+              }
+            ]
+          },
+          {
+            "elapsed": 1.5,
+            "planes": []
+          },
+          {
+            "elapsed": 2.6,
+            "planes": [
+              {
+                "angle": -165.0,
+                "threshold": -1963.374,
+                "keep": "above"
+              }
+            ]
+          },
+          {
+            "elapsed": 2.75,
+            "planes": [
+              {
+                "angle": -165.0,
+                "threshold": -1067.0511,
+                "keep": "above"
+              }
+            ]
+          },
+          {
+            "elapsed": 3.0,
+            "planes": [
+              {
+                "angle": -165.0,
+                "threshold": 0.0,
+                "keep": "above"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "sweep follows the polygon, not the picture",
+      "why": "裁掉一半的画:擦除从看得见的那块的左缘起步。",
+      "effects": {
+        "wipe_in": {
+          "duration": 1,
+          "angle": 0
+        }
+      },
+      "duration": 4,
+      "size": [
+        2000,
+        1000
+      ],
+      "mask_points": [
+        [
+          0.5,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0.9,
+          1
+        ],
+        [
+          0.4,
+          1
+        ]
+      ],
+      "expected": {
+        "entrance": {
+          "duration": 1.0,
+          "angle": 0.0
+        },
+        "exit": null,
+        "at": [
+          {
+            "elapsed": 0,
+            "planes": [
+              {
+                "angle": 0.0,
+                "threshold": 800.0,
+                "keep": "below"
+              }
+            ]
+          },
+          {
+            "elapsed": 0.5,
+            "planes": [
+              {
+                "angle": 0.0,
+                "threshold": 1400.0,
+                "keep": "below"
+              }
+            ]
+          },
+          {
+            "elapsed": 0.9,
+            "planes": [
+              {
+                "angle": 0.0,
+                "threshold": 1976.0,
+                "keep": "below"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "too long for the clip shrinks both",
+      "why": "两段加起来比片段长:按比例一起缩。",
+      "effects": {
+        "wipe_in": {
+          "duration": 2,
+          "angle": 90
+        },
+        "wipe_out": {
+          "duration": 1,
+          "angle": 90
+        }
+      },
+      "duration": 1.5,
+      "size": [
+        800,
+        600
+      ],
+      "mask_points": [],
+      "expected": {
+        "entrance": {
+          "duration": 1.0,
+          "angle": 90.0
+        },
+        "exit": {
+          "duration": 0.5,
+          "angle": 90.0
+        },
+        "at": [
+          {
+            "elapsed": 0.5,
+            "planes": [
+              {
+                "angle": 90.0,
+                "threshold": 300.0,
+                "keep": "below"
+              }
+            ]
+          },
+          {
+            "elapsed": 1.25,
+            "planes": [
+              {
+                "angle": 90.0,
+                "threshold": 300.0,
+                "keep": "above"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "unreadable values are no wipe",
+      "why": "时长不是正数、读不出数:当没有。",
+      "effects": {
+        "wipe_in": {
+          "duration": 0
+        },
+        "wipe_out": {
+          "duration": "1",
+          "angle": 0
+        }
+      },
+      "duration": 2,
+      "size": [
+        800,
+        600
+      ],
+      "mask_points": [],
+      "expected": {
+        "entrance": null,
+        "exit": null,
+        "at": [
+          {
+            "elapsed": 0,
+            "planes": []
+          },
+          {
+            "elapsed": 1.9,
+            "planes": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "values clamp",
+      "why": "时长 0.05–10 秒,角度 ±180。",
+      "effects": {
+        "wipe_in": {
+          "duration": 0.001,
+          "angle": 720
+        }
+      },
+      "duration": 2,
+      "size": [
+        800,
+        600
+      ],
+      "mask_points": [],
+      "expected": {
+        "entrance": {
+          "duration": 0.05,
+          "angle": 180.0
+        },
+        "exit": null,
+        "at": [
+          {
+            "elapsed": 0.02,
+            "planes": [
+              {
+                "angle": 180.0,
+                "threshold": -544.0,
+                "keep": "below"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

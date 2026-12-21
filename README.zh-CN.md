@@ -221,6 +221,7 @@ ComfyUI、对象存储、MinerU 文档解析和 PoseAtlas 参考库随应用内�
 pnpm install
 pnpm --dir website install   # website/ 是独立 pnpm 工作区
 cd backend && uv sync && cd ..
+(cd backend && uv run playwright install --only-shell chromium)   # 导出时画成片用的无头浏览器
 pnpm fetch:tts-python   # 本机引擎(声音克隆、转写、分离)建环境用的解释器,和安装包里带的是同一个
 ```
 
@@ -264,7 +265,7 @@ cd frontend && VITE_MOSAEL_API_URL=http://127.0.0.1:8833 pnpm exec vite --host 1
 
 ```bash
 pnpm lint                                   # 没收拾干净的合并冲突标记 + oxlint(frontend、website)+ ruff(backend、cloud、packages/mosael-formats)
-pnpm --dir frontend build                   # tsc --noEmit + vite build;后端的烧字测试要用这份 dist 真渲
+pnpm --dir frontend build                   # tsc --noEmit + vite build;后端的导出测试要用这份 dist 真画
 (cd backend && uv run --frozen python -m pytest -q)
 (cd cloud && uv run --frozen python -m pytest -q)  # MosaelCloud:账号服务,自己一个 uv 工程
 pnpm --dir frontend exec vitest run
@@ -320,6 +321,7 @@ pnpm dist:mac    # 构建 macOS DMG
 | `pnpm build:sidecar` | `agent-sidecar/dist/sidecar.cjs` |
 | `pnpm build:extension` | `browser-extension/dist` |
 | `pnpm fetch:tts-python` | 声音克隆使用的独立 CPython |
+| `pnpm fetch:film-browser` | 导出时画成片用的无头 Chromium(`build/film-browser`) |
 | `pnpm build:backend` | `backend/dist/mosael-backend` |
 
 发版时同时更新根 `package.json` 与 tag：

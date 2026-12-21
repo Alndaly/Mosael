@@ -2,9 +2,8 @@ import { fontFileUrl, type Font } from "@/api/client";
 
 /**
  * Registers every uploaded workspace font with the document as an @font-face, keyed by the
- * family name the backend read out of the file. That name is the contract between the two
- * renderers: the preview resolves it through CSS here, and export resolves the same name
- * through libass against the same file — so what you see is what gets burned in.
+ * family name the backend read out of the file. The editor and the page
+ * that draws the film both mount this, so what you see is what ends up in the film.
  */
 export function FontFaces({ fonts }: { fonts: Font[] }) {
   if (fonts.length === 0) return null;

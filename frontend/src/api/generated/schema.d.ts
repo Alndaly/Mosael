@@ -2941,6 +2941,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/luts/{lut_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Lut File
+         * @description `.cube` 原文,监视器拿去套色。
+         */
+        get: operations["get_lut_file_api_luts__lut_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/luts/{lut_id}": {
         parameters: {
             query?: never;
@@ -6764,9 +6784,9 @@ export interface paths {
         put?: never;
         /**
          * Install Ffmpeg
-         * @description 让 Mosael 自己装一个**带 libass 的完整版 FFmpeg**(清单里钉死的构建,按 sha256 核对)。
+         * @description 让 Mosael 自己装一个 FFmpeg(清单里钉死的构建,按 sha256 核对)。
          *
-         *     这是一个后台任务(任务中心里看得见、能停):下载、核对、解包、验一遍(跑得起来 + 能烧字),
+         *     这是一个后台任务(任务中心里看得见、能停):下载、核对、解包、验一遍跑得起来,
          *     验过了才把路径写进「管理 → 引擎 → FFmpeg」那一格。这个平台没有对得上的构建就在起任务之前说。
          */
         post: operations["install_ffmpeg_api_settings_ffmpeg_install_post"];
@@ -15422,7 +15442,7 @@ export interface components {
         };
         /**
          * FfmpegInstallOut
-         * @description 这台机器上能不能让 Mosael 自己把完整版 FFmpeg 装上(清单里有没有对得上的构建)。
+         * @description 这台机器上能不能让 Mosael 自己把 FFmpeg 装上(清单里有没有对得上的构建)。
          */
         FfmpegInstallOut: {
             /**
@@ -15493,13 +15513,6 @@ export interface components {
              * @default
              */
             version: string;
-            /**
-             * Libass
-             * @default false
-             */
-            libass: boolean;
-            /** Text Burn In */
-            text_burn_in?: string | null;
             install?: components["schemas"]["FfmpegInstallOut"];
         };
         /** FfmpegSettingsUpdate */
@@ -30028,6 +30041,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LutOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_lut_file_api_luts__lut_id__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lut_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

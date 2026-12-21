@@ -11,11 +11,11 @@ export interface SequenceCanvas {
   background: string;
 }
 
-/** 没设过画布底色时的黑(后端 render_plan.DEFAULT_BACKGROUND)。 */
+/** 没设过画布底色时的黑(后端 clip_limits.DEFAULT_BACKGROUND)。 */
 const DEFAULT_BACKGROUND = "#000000";
 
 /** 序列存着的画布设置;没设过的回落到和后端一样的默认。 */
-export function canvasOf(sequence: Sequence): SequenceCanvas {
+export function canvasOf(sequence: Pick<Sequence, "width" | "height" | "reframe">): SequenceCanvas {
   const raw = (sequence.reframe ?? {}) as { fill_mode?: unknown; background?: unknown };
   return {
     width: sequence.width,

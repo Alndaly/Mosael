@@ -15,6 +15,14 @@ from app.domain.luts import delete_lut_files, import_uploaded_lut
 from app.domain.permissions import NotVisible, ensure_workspace_access, ensure_workspace_perm
 
 
+def readable_lut(db: Session, user: User, lut_id: str) -> Lut:
+    lut = db.get(Lut, lut_id)
+    if lut is None:
+        raise NotVisible("LUT not found")
+    ensure_workspace_access(db, user, lut.workspace_id)
+    return lut
+
+
 def editable_lut(db: Session, user: User, lut_id: str) -> Lut:
     lut = db.get(Lut, lut_id)
     if lut is None:

@@ -1,0 +1,104 @@
+{
+  "description": "片段投影:偏移(画面像素)= offset_x / offset_y,高斯 σ(画面像素)= blur / 2。两者都不随片段的 scale / rotation 变 —— 投影像一盏固定的灯打下来的影子。",
+  "frame": {
+    "width": 640,
+    "height": 360
+  },
+  "cases": [
+    {
+      "name": "缩到一半:偏移照写成画面像素",
+      "transform": {
+        "scale": 0.5,
+        "rotation": 0
+      },
+      "shadow": {
+        "blur": 0,
+        "offset_x": 24,
+        "offset_y": 16
+      },
+      "expected": {
+        "offset_px": {
+          "x": 24,
+          "y": 16
+        },
+        "sigma_px": 0
+      }
+    },
+    {
+      "name": "缩到四分之一:负方向的偏移也不跟着缩",
+      "transform": {
+        "scale": 0.25,
+        "rotation": 0
+      },
+      "shadow": {
+        "blur": 0,
+        "offset_x": -20,
+        "offset_y": 30
+      },
+      "expected": {
+        "offset_px": {
+          "x": -20,
+          "y": 30
+        },
+        "sigma_px": 0
+      }
+    },
+    {
+      "name": "转 90°:偏移的方向不跟着转",
+      "transform": {
+        "scale": 0.4,
+        "rotation": 90
+      },
+      "shadow": {
+        "blur": 0,
+        "offset_x": 30,
+        "offset_y": 0
+      },
+      "expected": {
+        "offset_px": {
+          "x": 30,
+          "y": 0
+        },
+        "sigma_px": 0
+      }
+    },
+    {
+      "name": "缩小:模糊的 σ 是 blur 的一半,不跟着缩",
+      "transform": {
+        "scale": 0.3,
+        "rotation": 0
+      },
+      "shadow": {
+        "blur": 20,
+        "offset_x": 0,
+        "offset_y": 0
+      },
+      "expected": {
+        "offset_px": {
+          "x": 0,
+          "y": 0
+        },
+        "sigma_px": 10
+      }
+    },
+    {
+      "name": "接近原大小:模糊也不是 blur 本身",
+      "transform": {
+        "scale": 0.8,
+        "rotation": 0
+      },
+      "shadow": {
+        "blur": 12,
+        "offset_x": 0,
+        "offset_y": 0
+      },
+      "expected": {
+        "offset_px": {
+          "x": 0,
+          "y": 0
+        },
+        "sigma_px": 6
+      }
+    }
+  ]
+}

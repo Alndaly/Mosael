@@ -28,7 +28,8 @@ from app.domain.sequences.tracks import next_track_name
 from app.media import looks, motion_presets, text_looks
 from app.media.easing import EASES, ease_name, ease_steps
 from app.media.looks import GRADE_FIELDS
-from app.media.render_plan import DEFAULT_BACKGROUND, TRANSFORM_BOUNDS, TRANSFORM_DEFAULTS, WIPE_SECONDS, read_color
+from app.media.clip_limits import DEFAULT_BACKGROUND, TRANSFORM_BOUNDS, TRANSFORM_DEFAULTS, WIPE_SECONDS
+from app.media.text_style import read_color
 
 
 @dataclass(frozen=True)
@@ -268,7 +269,7 @@ def _finite_leaves(key: str, value: Any) -> Any:
 
 
 def _clean_fade(key: str, value: Any) -> float:
-    #: 淡变长度(秒)。超过片段长度的由渲染端按比例收(render_plan._fades),这里只挡负数和非数。
+    #: 淡变长度(秒)。超过片段长度的由画和混的那一端按比例收(声音在 render_plan,画面在前端 clipFade),这里只挡负数和非数。
     return _effect_number(key, value, 0.0, 3600.0)
 
 
@@ -300,7 +301,7 @@ def _clean_curve(key: str, points: Any) -> list[list[float]]:
 
 
 def _clean_color(key: str, value: Any) -> dict[str, Any]:
-    """调色:滑杆值归一化到 [-1, 1](与 render_plan._grade_value 同一范围),LUT 是 id,曲线每通道一串 [x, y]。"""
+    """调色:滑杆值归一化到 [-1, 1],LUT 是 id,曲线每通道一串 [x, y]。"""
     raw = _effect_dict(key, value)
     out: dict[str, Any] = {}
     for name in GRADE_FIELDS:
@@ -343,8 +344,7 @@ def _clean_wipe(key: str, value: Any) -> dict[str, float]:
 
 
 def _clean_nested_style(key: str, value: Any) -> dict[str, Any]:
-    """花字样式与外观(蒙版 / 描边 / 阴影):两端的读取器逐字段回落默认值、各自钳范围(render_plan 的
-    _read_text_style / _read_appearance 与前端的同名函数,由契约语料钉住)—— 这里不再抄一份范围,
+    """花字样式与外观(蒙版 / 描边 / 阴影):画它的那一端(前端 readTextStyle / readClipAppearance)逐字段回落默认值、钳范围 —— 这里不再抄一份范围,
     只挡住它们读不了的:不是对象、带着非有限的数。"""
     return _finite_leaves(key, _effect_dict(key, value))
 
@@ -369,7 +369,7 @@ def clean_text_animation(key: str, value: Any, slots: tuple[str, ...] = ("in", "
     return out
 
 
-#: effects 里**认得的键** → 怎么清洗。渲染端(render_plan)和预览读的就是这些。
+#: effects 里**认得的键** → 怎么清洗。前端的画笔读的就是这些,声音那几个由 render_plan 读。
 _EFFECT_CLEANERS: dict[str, Any] = {
     "look": _clean_look,
     "color": _clean_color,
@@ -390,7 +390,7 @@ _EFFECT_CLEANERS: dict[str, Any] = {
 
 
 def clean_effects(raw: Any) -> dict[str, Any]:
-    """收进来的 effects 清洗成渲染端读得了的样子;读不了的值**拒**,而不是存下来。
+    """收进来的 effects 清洗成画笔读得了的样子;读不了的值**拒**,而不是存下来。
 
     此前 set_clip_effects 原样存:`{"fade_in": "abc"}`、`{"color": [1, 2]}`、嵌套的 NaN 全都收,
     而它们要到**导出**时才炸 —— 渲染计划里 float("abc") / list.get 抛出来,是一个 500,
@@ -488,7 +488,7 @@ def _clean_keyframes(raw: Any) -> list[dict[str, Any]]:
 
     每个属性独立成轨——一个点只携带它打了的属性,缺的属性从静态基值取。非 dict 的点、t 缺失
     或非数字的点直接剔除;某属性值非数字则跳过该属性。ease 是这一点的出段缓动名,写入侧会把它
-    烘成线性中间点;存下来的形态与 render_plan 侧的读取语义一致。"""
+    烘成线性中间点;存下来的形态就是画的时候读的形态。"""
     if not isinstance(raw, list):
         return []
     cleaned: list[dict[str, Any]] = []

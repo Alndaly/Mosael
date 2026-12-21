@@ -23,6 +23,8 @@ const dataDir = process.env.MOSAEL_DATA_DIR
 const env = {
   ...process.env,
   MOSAEL_LOCAL_DESKTOP: process.env.MOSAEL_LOCAL_DESKTOP || "1",
+  //: 导出页跟着源码重建的那一份(`watch:film-page`):监视器画的是改过的代码,导出来的也得是。
+  MOSAEL_FRONTEND_DIST: process.env.MOSAEL_FRONTEND_DIST || join(root, "frontend", "dist-film"),
 };
 
 //: 父 shell 里的 MOSAEL_CLOUD_URL 会覆盖 backend/.env。它必须带 `/api/cloud/v1` 后缀；

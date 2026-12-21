@@ -1,11 +1,11 @@
 {
   "contract": "subtitle",
-  "version": 5,
+  "version": 6,
   "readme": "contracts/README.md",
-  "description": "字幕(ADR 0117 §3):同一份 subtitle_style 读出来是什么(外观 = TextLook,加锚点与动效),以及一个多大的框放在画面的哪个像素上。后端 backend/tests/test_subtitle_parity.py 与前端 subtitleStyle.parity.test.ts 跑同一份语料。",
+  "description": "字幕(ADR 0117 §3):同一份 subtitle_style 读出来是什么(外观 = TextLook,加锚点与动效),以及一个多大的框放在画面的哪个像素上。字幕由前端画;后端写入时用同一套读法存,字幕转花字时要算出框原来在哪。后端 backend/tests/test_subtitle_parity.py 与前端 subtitleStyle.parity.test.ts 跑同一份语料。",
   "notes": [
     "expect_style 是两侧读取器的结果(后端 read_subtitle_style(...).view() / 前端 readSubtitleStyle)。缺的键先补字幕自己的默认值,显式写了 box: null 的不补。",
-    "placement 是字幕**框**左上角的像素位置(导出时 PNG 四周还有一圈留给描边投影的边,另减)。x 是框的水平中心,y 是 anchor 那条边;坐标是半帧单位。",
+    "placement 是字幕**框**左上角的像素位置。x 是框的水平中心,y 是 anchor 那条边;坐标是半帧单位。",
     "box 是浏览器排出来的框的尺寸(几行、多宽由排版决定),语料把它当输入。",
     "外观字段的细节(渐变、底框、字间距)由 contracts/text-style-cases.json 钉住,这里只保证字幕走的是同一套。"
   ],

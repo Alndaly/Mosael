@@ -1,5 +1,5 @@
 {
-  "_comment": "由 scripts/sync-ffmpeg-builds.py 生成,不要手改。装的是带 libass 的静态构建,摘要对不上就拒。",
+  "_comment": "由 scripts/sync-ffmpeg-builds.py 生成,不要手改。装的是静态构建,摘要对不上就拒。",
   "targets": {
     "darwin-arm64": {
       "version": "9.1",

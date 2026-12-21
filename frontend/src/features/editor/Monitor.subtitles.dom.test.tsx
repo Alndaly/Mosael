@@ -2,9 +2,7 @@
 /**
  * 预览里的双语字幕:分两条字幕轨时,两行合成**一个**字幕元素,按序列字幕样式定位,原文(时间线上靠上的那条轨)
  * 在上、译文在下 —— 和同一条轨里写两行是同一个元素。此前第二条轨换到画面另一头(底部样式下译文画在顶上)。
- *
- * 导出那一侧把同一框字渲成一张 PNG / 一条 libass Dialogue(backend/tests/test_bilingual_subtitle_lanes.py
- * 真渲量像素);合成规则两侧由 contracts/text-layer-cases.json 钉住。
+ * 怎么合成见 playback/subtitleStack.cases.test.ts。
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";

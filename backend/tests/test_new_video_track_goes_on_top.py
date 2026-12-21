@@ -46,8 +46,10 @@ def test_新轨上的画面盖在原片上_原片仍是底图() -> None:
         "track_id": v2, "asset_id": asset, "timeline_start": 0, "src_in": 0, "src_out": 3})
     with SessionLocal() as db:
         plan = build_plan_for_sequence(db, seq)
-    assert [segment.duration for segment in plan.video_segments if segment.kind == "clip"] == [10.0]
-    assert len(plan.overlays) == 1
+    #: 导出页按轨道从下往上画:位置靠后的(原片 V1)先画、垫在底下,新轨 V2 盖在上面。
+    painted = sorted((track for track in plan.picture.sequence["tracks"] if track["kind"] == "video"), key=lambda t: -t["position"])
+    assert [track["id"] for track in painted] == [v1, v2]
+    assert [clip["src_out"] for clip in painted[0]["clips"]] == [10]
 
 
 def test_指定位置插在中间_撤销还回原来的行_重做再让一次() -> None:

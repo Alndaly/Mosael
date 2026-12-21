@@ -22,7 +22,7 @@ from app.core.db import SessionLocal
 from app.db.models import Job
 from app.domain import render
 from app.domain.jobs import cancel_job
-from app.media.render_executor import RenderExecutionError
+from app.media.film.work import RenderExecutionError
 from app.media.scratch import EXPORT, scratch_root
 from tests.util import fresh_client
 
@@ -36,9 +36,9 @@ def _job(workspace_id: str) -> str:
 
 
 def _plan() -> SimpleNamespace:
-    # 成片登记时要记出处(计划里用到的素材,见 render._export_sources):这里一份都没有。
+    # 成片登记时要记出处(计划里用到的素材):这里一份都没有。
     return SimpleNamespace(render_plan_hash="test", sequence_id="seq-1", sequence_revision=1,
-                           video_segments=(), overlays=(), audio_overlays=(), timeline_duration=1.0,
+                           asset_ids=lambda: [], timeline_duration=1.0,
                            output=SimpleNamespace(width=320, height=180, fps=30.0, crf=20, container="mp4", audio_only=False))
 
 
@@ -51,13 +51,13 @@ def test_取消之后不留半截文件(monkeypatch) -> None:
     job_id = _job(_workspace())
     written: list = []
 
-    def half_written(plan, resolve_key, output_path, on_progress, on_child, on_phase):
+    def half_written(plan, resolve_key, output_path, watch):
         written.append(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_bytes(b"\x00" * 1024)  # ffmpeg 已经写了一截
-        raise RenderExecutionError("已取消", stderr_tail="")
+        raise RenderExecutionError("renderErr_cancelled")
 
-    monkeypatch.setattr(render, "execute_render", half_written)
+    monkeypatch.setattr(render, "render_film", half_written)
     render._run_export(job_id, _plan())
 
     [out] = written
@@ -71,7 +71,7 @@ def test_成功之后也不留_它已经拷进素材库了(monkeypatch) -> None:
     written: list = []
     registered: list = []
 
-    def wrote_it(plan, resolve_key, output_path, on_progress, on_child, on_phase):
+    def wrote_it(plan, resolve_key, output_path, watch):
         written.append(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_bytes(b"\x00" * 2048)
@@ -81,7 +81,7 @@ def test_成功之后也不留_它已经拷进素材库了(monkeypatch) -> None:
         registered.append(kwargs["source_path"].read_bytes())
         return SimpleNamespace(id="asset-1", media_info={"size": 2048})
 
-    monkeypatch.setattr(render, "execute_render", wrote_it)
+    monkeypatch.setattr(render, "render_film", wrote_it)
     monkeypatch.setattr(render, "register_file_asset", fake_register)
     render._run_export(job_id, _plan())
 
@@ -110,7 +110,7 @@ def test_没开始就结束的导出_不建中转目录(monkeypatch, before_it_s
         db.commit()
     exports = scratch_root() / EXPORT
     before = set(exports.glob("*"))
-    monkeypatch.setattr(render, "execute_render", lambda *a, **kw: pytest.fail("没开始的导出不该编码"))
+    monkeypatch.setattr(render, "render_film", lambda *a, **kw: pytest.fail("没开始的导出不该编码"))
 
     render._run_export(job_id, _plan())
 

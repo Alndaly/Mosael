@@ -37,35 +37,33 @@ CI 注释自述："三千多条测试"（`.github/workflows/ci.yml` 第 5 行）
 
 > "这里放**必须在多个实现之间字面一致的语义**，以语言中立的语料形式表达，由各侧的测试套件分别执行。不是文档，是可执行的规约：任何一侧改了语义而其它侧没跟上，**所有侧的 CI 都会红**。"
 
-9 份语料，每份带 `contract`/`version`/`description` 元信息和 `cases` 数组，case 内含 `why` 字段记录历史事故（实测：scene 14 条、transform 9 条、context-meter / audio-mix / marker-shortcut 各 7 条、subtitle / shared-constants 各 6 条、free-element-geometry 5 条、clip-appearance 3 条）。例如 `contracts/scene-cases.json` 第一条：
+每份语料带 `contract`/`version`/`description` 元信息和 `cases` 数组，case 内含 `why` 字段记录历史事故（条数登记在 `contracts/coverage.json`）。例如 `contracts/transform-cases.json` 第一条：
 
 ```json
-{"name": "empty-timeline", "why": "没有任何轨:两侧都必须给空层列表,而不是抛错或造一个空 base。", ...}
+{"name": "empty", "why": "没写 transform 就是恒等变换 —— 不是缺字段、也不是 0。", ...}
 ```
 
 ### 1.2 消费者矩阵（语料 → 双侧实现 → 双侧测试）
 
 | 语料 | 预览侧（TS） | 导出/后端侧（Py） | 前端测试 | 后端测试 |
 | --- | --- | --- | --- | --- |
-| scene-cases | `frontend/src/features/editor/playback/sceneModel.ts` | `backend/app/media/scene.py` | `sceneModel.parity.test.ts` | `test_scene_parity.py` |
-| subtitle-cases | `subtitleStyle.ts` | `media/text_render.py` + `render_plan.subtitle_box_origin` | `subtitleStyle.parity.test.ts` | `test_subtitle_parity.py` |
+| text-layer-cases | `playback/textLayers.ts` | `media/scene.py` | `textLayers.parity.test.ts` | `test_text_layer_parity.py` |
+| subtitle-cases | `subtitleStyle.ts` | `media/text_style.py` | `subtitleStyle.parity.test.ts` | `test_subtitle_parity.py` |
 | context-meter-cases | `agent-sidecar/src/compaction.ts` | `domain/context_meter.py` | `agent-sidecar/test/context-meter.parity.test.mjs` | `test_context_meter_parity.py` |
-| transform-cases | `TransformOverlay.ts` + `keyframes.ts` | `render_plan.py` + `render_executor._kf_sample` | `transform.parity.test.ts` | `test_transform_parity.py` |
-| clip-appearance-cases | `clipAppearance.ts` | `render_plan.py._read_appearance` | `clipAppearance.parity.test.ts` | `test_clip_appearance_parity.py` |
-| clip-free-element-geometry | `playback/freeElementGeometry.ts` | `render_executor._appearance_filters` | `freeElementGeometry.parity.test.ts` | `test_free_element_geometry_parity.py` |
-| audio-mix-cases | `playback/audioMix.ts`（WebAudio） | `render_executor.py`（FFmpeg 滤镜） | `audioMix.test.ts` | `test_audio_mix_parity.py` |
+| transform-cases | `TransformOverlay.ts` + `keyframes.ts` | `clip_properties.clean_transform` + `_timeline._sample_keyframe_track` | `transform.parity.test.ts` | `test_transform_parity.py` |
+| audio-mix-cases | `playback/audioMix.ts`（WebAudio） | `render_plan.py` + `sound_mix.py`（FFmpeg 滤镜） | `audioMix.test.ts` | `test_film_sound.py` |
 | marker-shortcut-cases | `lib/shortcuts.ts` | `domain/markers.py` | `markerShortcut.parity.test.ts` | `test_marker_shortcut_parity.py` |
 | shared-constants | （双侧字面量） | 同左 | — | `test_shared_constants_parity.py` |
 
-以上 6 个前端 parity 测试文件与 9 个后端 parity 测试文件均已实测存在。同一份语料钉住双侧的 parity 结构：
+同一份语料钉住双侧的 parity 结构：
 
 ```mermaid
 flowchart TD
-    C["contracts/*.json(9 份语料,64 条 case)<br/>每条 case 带 why 事故字段"]
-    FE["预览侧实现(TS)<br/>如 sceneModel.ts / audioMix.ts"]
-    BE["导出与后端侧实现(Py)<br/>如 app/media/scene.py / render_executor.py"]
-    FT["前端 parity 测试(6 个)<br/>如 sceneModel.parity.test.ts"]
-    BT["后端 parity 测试(9 个)<br/>如 test_scene_parity.py"]
+    C["contracts/*.json<br/>每条 case 带 why 事故字段"]
+    FE["预览侧实现(TS)<br/>如 audioMix.ts / textLayers.ts"]
+    BE["导出与后端侧实现(Py)<br/>如 sound_mix.py / scene.py"]
+    FT["前端 parity 测试<br/>如 textLayers.parity.test.ts"]
+    BT["后端 parity 测试<br/>如 test_text_layer_parity.py"]
     RED["任一侧单方面改语义 → 两侧 CI 一起红(ADR-0004)"]
     C --> FE --> FT
     C --> BE --> BT
@@ -73,16 +71,16 @@ flowchart TD
     BT --> RED
 ```
 
-### 1.3 如何钉死预览/导出双实现
+### 1.3 预览与导出
 
-`CONTEXT.md` 渲染一节说得很直白：场景模型"有且只有两份实现——预览（`playback/sceneModel.ts`）与导出（`app/media/scene.py`）……两者由**契约语料**钉死"（ADR-0004）。不合并成一份的理由是硬约束：预览要本地同步跑 60fps 且渲染未提交草稿，导出要无头、可被 external worker 跨机认领（ADR-0002）。
+画面只有一份实现：预览和成片由同一份前端代码画（ADR-0132）。契约管的是仍有两份实现的：声音、字幕的框、文字层、变换。
 
 值得强调的四个机制细节：
 
 1. **语料记录的是"解析后的结果"而非写法**。字幕契约里预览用 `cqw`/百分比交浏览器解析，导出用 px 与 overlay 坐标，语料只记"在画幅原生宽度上解析到同一个像素值"——这是契约能跨语言成立的关键设计。
-2. **后端音频 parity 跑真 FFmpeg**。`test_audio_mix_parity.py` "直接跑真 FFmpeg 出声再逐采样读回增益——滤镜图写错一个参数，拿假的求值器是验不出来的"（README 第 121-123 行）。
+2. **后端音频 parity 跑真 FFmpeg**。`test_film_sound.py` "直接跑真 FFmpeg 出声再逐采样读回增益——滤镜图写错一个参数，拿假的求值器是验不出来的"（README 第 121-123 行）。
 3. **"先改语料，看两侧一起红，再改实现"是明文纪律**（README 第 158-164 行），反过来做"就把语料降级成了实现的复读机"。
-4. **刻意允许的分歧不进契约**。调色是"ffmpeg 权威、预览近似"（canvas 做不了 `curves`/`lut3d`），写进契约"只会逼两边互相迁就到都变差"。
+4. **只剩一份实现的不进契约**。画法的用例在 `frontend/src/features/editor/cases/`，由前端自己测。
 
 ### 1.4 两道配套的"元机制"测试
 

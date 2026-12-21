@@ -7,6 +7,14 @@ from __future__ import annotations
 
 MESSAGES: dict[str, dict[str, str]] = {
     # ---- B1 · 02_routes ----
+    "routeErr_lutFileMissing": {
+        "zh": "这个调色文件在磁盘上找不到了,重新上传一次。",
+        "en": "This LUT file is missing on disk. Upload it again.",
+    },
+    "routeErr_fontFileMissing": {
+        "zh": "这个字体文件在磁盘上找不到了,重新上传一次。",
+        "en": "This font file is missing on disk. Upload it again.",
+    },
     "routeErr_internal": {
         "zh": "后端出错了,这次操作没有完成。错误已记进后端日志;重试一次,还不行就把日志发给开发者。",
         "en": "The backend hit an error and this action didn't complete. It's in the backend log — try again, and if it keeps failing, send the log to the developers.",

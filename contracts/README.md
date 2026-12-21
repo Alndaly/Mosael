@@ -11,29 +11,6 @@
 
 有些语义天生只能有一份定义,却必然有多份实现。
 
-### `scene-cases.json` —— 场景契约
-
-「t 时刻画面上有哪些层、什么 z 序、谁是 base、画面播多久。」
-
-| 实现 | 位置 | 测试 |
-| --- | --- | --- |
-| 预览 | `frontend/src/features/editor/playback/sceneModel.ts` | `sceneModel.parity.test.ts` |
-| 导出 | `backend/app/media/scene.py` | `backend/tests/test_scene_parity.py` |
-
-**为什么不共用一份实现**:预览要在浏览器里本地同步跑到 60fps,还要处理尚未提交到后端的拖拽草稿;
-导出要无头、在后端、并且可以被外部 worker 认领跑在别的机器上(见 [ADR-0002](../docs/adr/0002-claim-report-worker-protocol.md))。
-这两个约束各自成立,合起来决定了模型必然存在于两种语言里。**"只有一份实现"不是可选项**,所以一致性
-只能靠契约。
-
-**这是有代价换来的教训**。契约诞生之前两侧各自手写、各自有绿测试、语义却相反,产生了用户可见的成片不一致:
-
-- **上层 video 轨静音** —— 预览显示画面,导出把整层丢掉。给画中画轨点一下静音,成片里那层画面就没了。
-  (轨道头是**喇叭**图标,语义只关音频,所以预览是对的。)
-- **最底 video 轨为空** —— 预览把上层片段当 overlay(cover 取景),导出把它提为 base(遵 fill_mode)。
-  同一条时间线两种取景。
-
-两个 bug 都不是谁写错了代码,是**两份实现各自自洽而互不相识**。
-
 ### `studio-views.json` —— 界面上能去的页面
 
 前端的 StudioView 和 `mosael://` 深链白名单(`electron/system/deepLink.ts`)必须是同一组。此前各自手写:深链还认
@@ -47,21 +24,11 @@
 
 | 实现 | 位置 | 测试 |
 | --- | --- | --- |
-| 预览 | `frontend/src/features/editor/playback/textLayers.ts` | `textLayers.parity.test.ts` |
-| 导出 | `backend/app/media/scene.py` 的 `text_layers` | `backend/tests/test_text_layer_parity.py` |
+| 画(预览和成片) | `frontend/src/features/editor/playback/textLayers.ts` | `textLayers.parity.test.ts` |
+| 后端查时间线(标题几秒在场、有没有看不清的字) | `backend/app/media/scene.py` 的 `text_layers` | `backend/tests/test_text_layer_parity.py` |
 
 **建立契约之前**:轨道只有一个 `muted`,字幕轨借它表示「不显示字幕」,视频轨上它又顺带把花字藏掉 ——
-预览和导出各写了一遍这条筛选,两边碰巧一致,但都和轨道头上那个喇叭图标的意思相反:给一条轨关声音,
-字从成片里消失了。现在字幕轨用 `hidden`(眼睛图标),`muted` 只管声音;场景契约管的是素材画面层,
-这份管的是画在它们上面的文字。
-
-**几条字幕轨同时有字(双语分两条轨)**:同一时刻各轨在场的字合成**一框**,一道一行(一条字幕自己有几行
-就占几行),框整体按字幕样式定位(见下面的字幕契约)。道的顺序 `subtitle_lanes` 就是字幕轨在时间线上的
-上下顺序(position 升序),道 0 在框的最上面 —— 字幕轨上没有「原文 / 译文」的标记,新建的字幕轨缺省放在
-最下面,所以先有的原文轨默认在上;要换顺序就在时间线上挪轨道。`subtitle_frames` 是导出烧进成片的那几段(在场取
-左闭右开,那一框字不变就是同一段);预览不切段,逐时刻用同一条规则合成(`textLayers.stackedSubtitleText`
-⇄ `scene.stacked_subtitle_text` / `subtitle_frames`),前端那一侧按段取样比对。于是「分两条轨」和「同一条
-轨里写两行」是同一框字、同一个画面。上一版(v2)让第二道换到画面另一头,底部样式下译文跑到了画面顶上。
+和轨道头上那个喇叭图标的意思相反:给一条轨关声音,字从成片里消失了。
 
 ### `subtitle-cases.json` —— 字幕契约
 
@@ -69,67 +36,24 @@
 
 | 实现 | 位置 | 测试 |
 | --- | --- | --- |
-| 预览 | `frontend/src/features/editor/subtitleStyle.ts`(`readSubtitleStyle`、`subtitleBoxOrigin`、`subtitlePlacementCss`) | `subtitleStyle.parity.test.ts` |
-| 导出 | `backend/app/media/render_plan.py`(`read_subtitle_style`、`subtitle_box_origin`) | `backend/tests/test_subtitle_parity.py` |
+| 画(预览和成片) | `frontend/src/features/editor/subtitleStyle.ts`(`readSubtitleStyle`、`subtitleBoxOrigin`、`subtitlePlacementCss`) | `subtitleStyle.parity.test.ts` |
+| 写入、字幕转花字 | `backend/app/media/text_style.py`(`read_subtitle_style`、`subtitle_box_origin`) | `backend/tests/test_subtitle_parity.py` |
 
-**外观不再是两份**(ADR 0117 §3):字幕和花字一样由 `TextLook` 组件画,导出时无头 Chromium 打开 `text-raster.html` 用同一个组件
-渲 PNG —— 圆角、内边距、行高、最大宽这些数字只在前端写一次(外观字段的读取由 `text-style-cases.json` 钉住)。
-两侧仍各写一份的是**读样式**(补默认、钳范围、认锚点与动效)和**定位**:预览用 `left / top` 百分比加按锚点平移(交给浏览器解析),
-导出直接算 overlay 坐标。语料记两者在画幅原生尺寸上的共同结果;框的尺寸(几行、多宽)由浏览器排版决定,当作输入。
+后端存样式之前用同一套读法归一;字幕转成花字时要算出这条字幕原来在画面哪里,花字才落在同一个位置。框的尺寸(几行、多宽)
+由浏览器排版决定,语料把它当输入。
 
 `style.safe_area`(ADR 0117 §6)是平台安全区开关:开着时 `subtitleBoxOrigin` / `subtitle_box_origin` 把框拉进避让
 区以内(竖屏 top 8% / right 15% / bottom 20% / left 5%,横屏 8% / 8% / 12% / 8%,两侧同一组数);关着时位置一字不改。
-语料里开了的用例另记 `placement_raw` —— 预览照存下来的位置画(框可以停在安全区外),拖动 / 导出时才吸回去。
-
-**改语义时**:先改语料,看着两侧一起红,再改两侧实现。
-
-### `text-stroke-cases.json` —— 花字描边契约
-
-「描边画在哪、外圈多宽。」同一条花字有三条路径画描边:预览(DOM 上的 `-webkit-text-stroke`)、
-导出 PNG(无头 Chromium 跑同一套 CSS)、libass 回落(`\bord`)。
-
-| 实现 | 位置 | 测试 |
-| --- | --- | --- |
-| 预览 | `frontend/src/features/editor/textStyle.ts` 的 `outerStrokePx` / `textStyleCss` | `textStroke.parity.test.ts`、`textStyle.dom.test.tsx` |
-| 导出 PNG + libass 回落 | `backend/app/media/render_plan.py` 的 `TextStyleSpec.outer_stroke_px`、`text_render._huazi_style_css`、`render_executor._text_style_tags` | `backend/tests/test_text_stroke_parity.py` |
-
-后端那条 parity 除了跑语料,还**真渲**两条导出路径量像素:白芯在不在、外轮廓和修复前差没差、
-libass 与 PNG 的外圈一不一样宽。只比 CSS 字符串验不出「字芯被吃掉」—— 那是浏览器画出来才有的事。
-
-**建立契约之前它是这样的**:CSS 是**居中**描边,一半压进字里,霞鹜文楷这类细笔画字体白字黑描边时
-白芯只剩不到 1%,字整个变黑;libass 的 `\bord` 是**纯外**描边,同一个存储值画出来的外圈是 PNG
-路径的两倍。三份实现各自自洽,互不相识。现在统一成外描边,外圈取存储值的一半(正是居中描边向外
-伸出的那部分,已有花字的外轮廓不变,不用迁移),按字号封顶。
 
 ### `text-style-cases.json` —— 文字外观(TextLook)契约
 
 「`clip.effects.text_style`(以及字幕样式的外观部分)读出来是什么」:渐变、底框、字间距、阴影颜色这些艺术字字段的补默认与钳范围
-(ADR 0117 §2)。`emphasis_color`(默认 `#ffd166`)是文字里 `**词**` 标出的重点词的颜色;标记本身不显示,
-预览 / 导出 PNG 由 `TextLook` 上色,libass 回落换成行内 `\1c` 标签(ADR 0117 §6)。
+(ADR 0117 §2)。`emphasis_color`(默认 `#ffd166`)是文字里 `**词**` 标出的重点词的颜色;标记本身不显示。
 
 | 实现 | 位置 | 测试 |
 | --- | --- | --- |
-| 预览 / 导出 PNG | `frontend/src/features/editor/textStyle.ts`(`readTextStyle`;导出时 `text-raster.html` 用同一个) | `textStyle.parity.test.ts` |
-| 导出计划 / libass 回落 | `backend/app/media/render_plan.py`(`_read_text_style(...).view()`) | `backend/tests/test_text_looks.py` |
-
-### `text-animation-cases.json` —— 文字动效烘焙契约
-
-「入场 / 出场 / 循环动效烘焙进关键帧轨的采样结果,和逐字入场切成的时间窗:每一段里哪几个字在场、正在落定的字各是什么姿势」(ADR 0117 §2、0128 §3)。目录取自
-`backend/app/media/catalog/text_animations.json`,改了用到的动效要重新生成语料。
-
-| 实现 | 位置 | 测试 |
-| --- | --- | --- |
-| 预览 | `frontend/src/features/editor/textAnimation.ts` | `textAnimation.parity.test.ts` |
-| 导出 | `backend/app/media/text_looks.py` | `backend/tests/test_text_looks.py` |
-
-### `look-intensity-cases.json` —— 滤镜强度契约
-
-「滤镜库的一条滤镜在某个强度下换算成的调色滑杆、曲线与颗粒」(ADR 0117 §1)。
-
-| 实现 | 位置 | 测试 |
-| --- | --- | --- |
-| 预览 | `frontend/src/features/editor/looks.ts` | `looks.parity.test.ts` |
-| 导出 | `backend/app/media/looks.py` | `backend/tests/test_filter_looks.py` |
+| 画(预览和成片) | `frontend/src/features/editor/textStyle.ts`(`readTextStyle`) | `textStyle.parity.test.ts` |
+| 写入 | `backend/app/media/text_style.py`(`read_text_style(...).view()`) | `backend/tests/test_text_looks.py` |
 
 ### `transcript-sentence-cases.json` —— 断句契约
 
@@ -230,70 +154,15 @@ HKDF 的盐、info、AAD、nonce 摆放任何一处不一致,通知就只剩明�
 
 ### `transform-cases.json` —— 片段变换契约
 
-「一份 `clip.transform` 读出来是什么(默认、钳制、垃圾值怎么退),关键帧在某进度处采样成什么。」
+「一份 `clip.transform` 的默认值、合法范围、越界怎么钳,关键帧在某进度处取到什么。」
 
 | 实现 | 位置 | 测试 |
 | --- | --- | --- |
-| 预览 | `frontend/src/features/editor/TransformOverlay.tsx` + `keyframes.ts` | `transform.parity.test.ts` |
-| 导出 | `backend/app/media/render_plan.py` + `render_executor._kf_sample` | `backend/tests/test_transform_parity.py` |
+| 画(预览和成片) | `frontend/src/features/editor/TransformOverlay.tsx` + `keyframes.ts` | `transform.parity.test.ts` |
+| 写入、切开和裁剪时在切点上取值 | `backend/app/media/clip_limits.py` + `backend/app/domain/sequences/clip_properties.py`、`_timeline.py` | `backend/tests/test_transform_parity.py` |
 
-**建立契约时它已经是四份互不相同的答案**:写入钳到 `scale≤4`、导出读取钳到 `scale≤10`、
-关键帧那份 `rotation` 允许 ±3600,而预览**一处都不钳**、数字字符串还会静默退回默认值。
-写入那份最严,所以另外几份从来没咬到过 —— 但那是「上游恰好挡住」,不是两侧一致。合法范围
-现在只有一份(`app/media/render_plan.py` 的 `TRANSFORM_BOUNDS`,`domain/sequences/clip_properties.py` 从这里引用),两侧跑同一份语料。
-
-### `clip-appearance-cases.json` —— 片段外观契约
-
-「一份 `clip.effects` 读出来是什么:蒙版的形状 / 半径 / 多边形的角、描边的开关/颜色/粗细、阴影的开关/颜色/模糊/偏移,缺省与垃圾值怎么退。」
-
-| 实现 | 位置 | 测试 |
-| --- | --- | --- |
-| 预览 | `frontend/src/features/editor/clipAppearance.ts` | `clipAppearance.parity.test.ts` |
-| 导出 | `backend/app/media/render_plan.py` 的 `_read_appearance` | `backend/tests/test_clip_appearance_parity.py` |
-
-外观是「画板上拖出来的那组参数」逐帧生效的前提:预览里圆的半径是 `cqw`、导出里是像素,
-两边必须解析到同一个默认值表 —— 阴影默认开不开、模糊 24 还是 0,差一点都不只是样式问题,
-而是"预览里不是这样"的成片。
-
-### `clip-free-element-geometry.json` —— 自由元素几何契约
-
-「带蒙版、描边或阴影的片段(自由元素)在画幅里占哪一块:圆角、圆形和只有阴影的先铺满画幅再裁回来,多边形和描边保持素材自己的宽高比;预览侧必须算出同一块。」
-
-| 实现 | 位置 | 测试 |
-| --- | --- | --- |
-| 预览 | `frontend/src/features/editor/playback/scenePaint.ts` | `freeElementGeometry.parity.test.ts` |
-| 导出 | `backend/app/media/clip_shape.py`(`element_size`、`fit_filter`、`shape_filters`) | `backend/tests/test_free_element_geometry_parity.py` |
-
-**这份契约是两次用户可见的事故换来的**:先是成片里的圆比预览小 1.78 倍;修好大小之后,
-圆里装的源又是错的 —— 两侧各写了一遍"铺满再裁"的几何,各自自洽,互不相识。
-语料里的 `why` 字段留着完整的经过,提醒下一个想"就两行几何,各写一遍就好"的人。
-
-### `clip-fade-cases.json` —— 画面淡变契约
-
-片段开头从黑里亮起来、结尾暗到黑:「某一秒画面有多亮」「两段加起来比片段还长时怎么收短」。后端真跑 ffmpeg 量亮度。
-
-### `clip-wipe-cases.json` —— 擦除入场 / 出场契约
-
-「某一刻分界线在哪儿、留下哪一边」(ADR 0128 §2)。分界线只扫过**看得见的那一块**(多边形蒙版的角),不扫被剪掉的部分 ——
-不然斜切的小面板要等很久才开始露出来。
-
-| 实现 | 位置 | 测试 |
-| --- | --- | --- |
-| 预览 | `frontend/src/features/editor/clipWipe.ts` + `playback/scenePaint.ts` 的 `visibleCorners` | `clipWipe.parity.test.ts` |
-| 导出 | `backend/app/media/clip_shape.py`(`wipe_threshold`、`visible_corners`)+ `render_plan.clip_wipes` | `backend/tests/test_clip_wipe_parity.py` |
-
-### `clip-shadow-cases.json` —— 片段投影契约
-
-「投影在画面上偏多少、糊多少:偏移按画面像素,σ = blur / 2,都不随片段的缩放、旋转变。」
-
-| 实现 | 位置 | 测试 |
-| --- | --- | --- |
-| 预览 | `frontend/src/features/editor/playback/scenePaint.ts`(canvas shadowOffset / shadowBlur) | `clipShadow.parity.test.ts` |
-| 导出 | `backend/app/media/render_executor.py` 的 `_with_shadow` | `backend/tests/test_clip_shadow_parity.py`(真渲一帧量像素) |
-
-**建立契约之前**:预览的 canvas 投影本来就不受变换影响,导出却把投影画在元素自己的坐标里、再连同元素
-一起缩放旋转 —— 缩到 0.4 的画中画,成片里的投影偏移只有预览的四成,转 90° 还换了方向;模糊还差一倍
-(canvas 的 shadowBlur 是 2σ,导出直接拿它当 σ)。两侧的单元测试各自是绿的,因为没有一条同时看两边。
+**建立契约时它已经是四份互不相同的答案**,前端一处都不钳、数字字符串还会静默退回默认值。写入那份最严,所以另外几份
+从来没咬到过 —— 但那是「上游恰好挡住」,不是两侧一致。读取是防御性的(读不出数退回默认),写入是校验(同样的内容直接拒)。
 
 ### `audio-mix-cases.json` —— 混音契约
 
@@ -308,7 +177,7 @@ HKDF 的盐、info、AAD、nonce 摆放任何一处不一致,通知就只剩明�
 | 实现 | 位置 | 测试 |
 | --- | --- | --- |
 | 预览 | `frontend/src/features/editor/playback/audioMix.ts`(WebAudio 增益曲线) | `audioMix.test.ts` |
-| 导出 | `backend/app/media/render_executor.py` + `render_plan.py`(FFmpeg 滤镜) | `backend/tests/test_audio_mix_parity.py` |
+| 导出 | `backend/app/media/sound_mix.py` + `render_plan.py`(FFmpeg 滤镜) | `backend/tests/test_audio_mix_parity.py` |
 
 后端那条 parity 直接跑真 FFmpeg 出声再逐采样读回增益 —— 滤镜图写错一个参数,
 拿假的求值器是验不出来的。变速 2x 的片段,淡入 1 秒到底占源素材的 1 秒还是成片的
@@ -612,11 +481,12 @@ float32。「斑驳」那份小样就是照着这一格挑的:羽化后的值紧
 
 **该进**:多个实现必须逐字一致、且不一致会被用户看见的语义。
 
-**不该进**:只有一份实现的东西(直接单测就好);以及**刻意允许两侧不同**的东西——
-典型是**调色**:导出走 ffmpeg 的 `eq`/`curves`/`lut3d`,预览是 CSS/canvas 近似。
-这是有意的取舍而非缺陷(见 `frontend/src/features/editor/monitorFilters.ts` 的说明与
-[docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) 的「预览与导出」一节),把它写进契约只会逼两边
-互相迁就到都变差。
+**不该进**:只有一份实现的东西,直接单测就好。画面怎么画就是这样 —— 预览和成片是同一支画笔
+(`frontend/src/features/editor/playback/scenePaint.ts`,见 [ADR 0132](../docs/adr/0132-the-film-is-drawn-by-the-preview-painter.md)),
+图层顺序、片段外观、几何、淡变、擦除、投影、描边、逐字动效、滤镜强度的用例都放在 `frontend/src/features/editor/cases/`,
+只由前端的 `*.cases.test.ts` 跑。它们曾经是这里的九份契约,两份实现合成一份之后就不再是跨运行时的事了。
+
+能把两份实现合成一份时,**先合并,不要先写契约**。
 
 ## 契约钉不住什么:同一个实现,两个调用方
 

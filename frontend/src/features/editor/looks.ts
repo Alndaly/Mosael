@@ -22,8 +22,7 @@ export type AppliedLook = {
 
 const round6 = (value: number) => Math.round(value * 1e6) / 1e6;
 
-/** 强度换算:滑杆值 × k,曲线点向对角线插值 y' = x + (y − x)·k,颗粒 × k。
- *  和后端 `app/media/looks.apply` 同一套,由 `contracts/look-intensity-cases.json` 钉住。 */
+/** 强度换算:滑杆值 × k,曲线点向对角线插值 y' = x + (y − x)·k,颗粒 × k。 */
 export function applyLook(look: Pick<Look, "grade" | "curves" | "grain">, intensity: number): AppliedLook {
   const k = Math.max(0, Math.min(1, intensity));
   const grade: Record<string, number> = {};

@@ -14,7 +14,7 @@ import pytest
 from app.core.db import SessionLocal
 from app.db.models import Job
 from app.domain import render
-from app.media import render_executor
+from app.media.film.work import RenderExecutionError
 from tests.test_export_flow import make_test_video
 from tests.util import fresh_client
 
@@ -55,7 +55,7 @@ def test_排队时素材被删了_说清是删了_不开始编码(monkeypatch, t
     job_id = _queued_job(workspace)
     assert client.delete(f"/api/assets/{asset_id}").status_code == 204  # 排队期间删掉
     encoded: list = []
-    monkeypatch.setattr(render, "execute_render", lambda *a, **kw: encoded.append(1))
+    monkeypatch.setattr(render, "render_film", lambda *a, **kw: encoded.append(1))
 
     render._run_export(job_id, plan)
 
@@ -76,11 +76,11 @@ def test_素材都在_照常编码(monkeypatch, tmp_path: Path) -> None:
     job_id = _queued_job(workspace)
     encoded: list = []
 
-    def encode(plan, resolve_key, output_path, on_progress, on_child, on_phase):
+    def encode(plan, resolve_key, output_path, watch):
         encoded.append(1)
-        raise render_executor.RenderExecutionError("stop here", stderr_tail="")
+        raise RenderExecutionError("renderErr_cancelled")
 
-    monkeypatch.setattr(render, "execute_render", encode)
+    monkeypatch.setattr(render, "render_film", encode)
     render._run_export(job_id, plan)
 
     assert encoded == [1]

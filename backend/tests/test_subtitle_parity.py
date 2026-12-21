@@ -2,9 +2,8 @@
 
 前端 `subtitleStyle.parity.test.ts` 跑**同一份文件**。
 
-字幕(ADR 0117 §3)的外观是一份 TextLook:预览和导出画的是同一个组件(导出由无头 Chromium 打开 text-raster.html),
-所以框的几何不再是两侧各写一遍的 CSS。两侧仍各自实现的是:**读样式**(补默认、钳范围、认锚点与动效)和
-**一个多大的框放在哪个像素上**(预览用百分比 + 平移让浏览器解析,导出直接算 overlay 坐标)。语料记两者共同的结果。
+字幕由前端画(预览和成片是同一支画笔);后端要读同一份样式、算同一个框,是因为「字幕转花字」要把框的位置换成
+花字的位置、智能体要知道字落在哪儿。语料记两者共同的结果。
 
 **改语义时**:先改 contracts/subtitle-cases.json,看着两侧一起红,再改两侧实现。
 """
@@ -16,9 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from app.media.render_executor import _build_ass
-from app.media.render_plan import subtitle_box_origin
-from app.media.render_plan import DEFAULT_SUBTITLE_STYLE, build_render_plan, emphasis_segments, read_subtitle_style
+from app.media.text_style import DEFAULT_SUBTITLE_STYLE, emphasis_segments, read_subtitle_style, subtitle_box_origin
 
 _CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "subtitle-cases.json"
 _CASES = json.loads(_CONTRACT.read_text(encoding="utf-8"))["cases"]
@@ -62,16 +59,6 @@ def test_disabled_safe_area_leaves_a_saved_position_outside_it() -> None:
     assert subtitle_box_origin(style, 220, 56, 1920, 1080) == (850, 938)
 
 
-def test_ass_fallback_strips_emphasis_markers_and_colours_the_run() -> None:
-    plan = build_render_plan(
-        sequence_id="s", revision=1, width=1920, height=1080, fps=30,
-        clips=[{"id": "c", "asset_id": "a", "timeline_start": 0, "src_in": 0, "src_out": 2}],
-        assets={"a": {"file_key": "/x.png"}},
-        subtitle_clips=[{"id": "s1", "asset_id": None, "timeline_start": 0, "src_in": 0, "src_out": 2,
-                         "text_override": "今天**真的**很好"}],
-    )
-    ass = _build_ass(plan)
-    assert "**" not in ass
-    #: 默认字幕填充白(#ffffff → &HFFFFFF&),重点词暖金(#ffd166 → &H66D1FF&),段尾切回白色。
-    assert "{\\1c&H66D1FF&}真的{\\1c&HFFFFFF&}" in ass
-    assert emphasis_segments("2**3=6") == [("2**3=6", False)]
+def test_emphasis_marks_split_the_text() -> None:
+    assert emphasis_segments("今天**真的**很好") == [("今天", False), ("真的", True), ("很好", False)]
+    assert emphasis_segments("2**3=6") == [("2**3=6", False)], "没配成对的就是普通的星号"

@@ -74,11 +74,11 @@ export function buildAudioSources(tracks: Track[], assets: Map<string, Asset>): 
 }
 
 /**
- * Mirrors render_plan's fades/solo/duck windows and render_executor's linear gain.
+ * Mirrors the export mix (backend `render_plan` fades/solo/duck windows, `sound_mix` linear gain); pinned by contracts/audio-mix-cases.json.
  *
  * 闪避:标了闪避的轨,在**任何**一条没标闪避、此刻有声的轨同时发声时压到 0.3。基底视频轨两头都算 ——
  * 它的声音会让音乐轨让路(人声在原片里、音乐在音频轨上,最常见的就是这个形状),它自己标了闪避
- * 也会给配音让路(译配)。此前这里把基底轨两头都排除了,而导出那边已经会压基底轨:预览和成片不一样。
+ * 也会给配音让路(译配)。此前这里把基底轨两头都排除了,和导出的混音不一样。
  * 标了 `ambience` 的段是环境声(雨、水滴),照常出声,但不算「有人在说话」,不触发闪避。
  */
 export function audioGainAt(s: AudioSourceSpec, sources: AudioSourceSpec[], time: number, volume = 1, masterMuted = false): number {

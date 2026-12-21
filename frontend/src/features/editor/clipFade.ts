@@ -1,6 +1,6 @@
 /**
  * 画面淡变:片段开头从黑里亮起来、结尾暗到黑(`effects.video_fade_in` / `video_fade_out`,秒)。
- * 声音的淡入淡出是另一对字段,归混音管。和后端 `render_plan._video_fades` 跑同一份 contracts/clip-fade-cases.json。
+ * 声音的淡入淡出是另一对字段,归混音管。
  */
 export interface PictureFades {
   fadeIn: number;

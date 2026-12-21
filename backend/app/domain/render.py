@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import errno
 import logging
-import os
-import re
 import shutil
 import tempfile
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable
 
@@ -33,21 +32,31 @@ from app.media.paths import resolve_key
 from app.media.scratch import EXPORT as EXPORT_SCRATCH, scratch_dir
 from app.media.credits import stock_credits
 from app.media.export_checks import check_export
-from app.media.render_executor import (
+from app.media import looks
+from app.media.film.page import ensure_film_can_be_drawn
+from app.media.film.render import (
     PHASE_ENCODE,
     PHASE_FALLBACK,
     PHASE_FINALIZE,
     PHASE_PREPARE,
-    RenderExecutionError,
     RenderProgress,
-    audio_bitrate_kbps,
-    ensure_text_can_burn,
-    execute_render,
-    target_bitrate_kbps,
-    render_still,
+    RenderWatch,
+    render_film,
 )
-from app.media.render_plan import RenderPlan, RenderPlanError, build_render_plan
-from app.media.scene import assign_base_and_overlays, is_visual_clip, text_layers
+from app.media.film.stills import render_still
+from app.media.film.work import RenderExecutionError
+from app.media.render_plan import (
+    FilmAsset,
+    OutputSettings,
+    PictureSource,
+    RenderPlan,
+    RenderPlanError,
+    build_render_plan,
+    clip_end,
+    heard_clips,
+)
+from app.media.scene import is_visual_clip, text_layers
+from app.media.video_encoding import audio_bitrate_kbps, target_bitrate_kbps
 from app.domain.assets import lineage
 
 
@@ -74,229 +83,130 @@ def _run_export_review(db: Session, asset: Asset, actor: str | None) -> dict[str
     return None
 
 
-def _asset_kinds(db: Session, sequence: Sequence) -> dict[str, dict[str, str]]:
-    """本序列引用到的素材 → {id: {"kind": ...}},喂给场景契约实现。
-
-    画面层判定要看素材种类(音频素材放在 video 轨上也不该进画面),所以在分配 base/overlay
-    之前就得知道 kind——比原来「先分层、后查素材」的顺序提前一步。
-    """
-    ids = {clip.asset_id for track in sequence.tracks for clip in track.clips if clip.asset_id}
-    if not ids:
-        return {}
-    return {
-        asset.id: {"kind": asset.kind}
-        for asset in db.scalars(select(Asset).where(Asset.id.in_(ids)))
-    }
-
-# 导出参数(对话框可调,全部可省略 → 维持原有行为)的几档见 export_presets。
-
-
-def resolve_export_output(
-    width: int, height: int, fps: float, export_params: dict | None
-) -> tuple[int, int, float, float, int, str]:
-    """把导出参数落成输出设置:(width, height, fps, pixel_scale, crf, preset)。
-
-    pixel_scale 是输出 ÷ 序列的比例:字幕 / 花字字号、描边、阴影这些以序列像素记的量都要乘它,
-    交给 build_render_plan 一处做(此前只在这里改了字幕字号)。"""
-    crf, encode_preset = QUALITY_PRESETS["standard"]
-    pixel_scale = 1.0
-    if not export_params:
-        return width, height, fps, pixel_scale, crf, encode_preset
-    target_short = RESOLUTION_PRESETS.get(str(export_params.get("resolution") or ""))
+def resolve_export_output(sequence: Sequence, export_params: dict | None) -> OutputSettings:
+    """把导出参数(对话框可调,全部可省略,几档见 export_presets)落成输出设置。"""
+    chosen = export_params or {}
+    width, height, fps = sequence.width, sequence.height, sequence.fps
     short_side = min(width, height)
+    target_short = RESOLUTION_PRESETS.get(str(chosen.get("resolution") or ""))
     if target_short and target_short < short_side:
         # 等比缩放到目标短边(偶数对齐)。
-        pixel_scale = target_short / short_side
-        width = max(2, round(width * pixel_scale / 2) * 2)
-        height = max(2, round(height * pixel_scale / 2) * 2)
-    fps_override = export_params.get("fps")
-    if fps_override:
-        fps = max(1.0, min(120.0, float(fps_override)))
-    quality = QUALITY_PRESETS.get(str(export_params.get("quality") or ""))
-    if quality:
-        crf, encode_preset = quality
-    return width, height, fps, pixel_scale, crf, encode_preset
+        scale = target_short / short_side
+        width, height = (max(2, round(side * scale / 2) * 2) for side in (width, height))
+    if chosen.get("fps"):
+        fps = max(1.0, min(120.0, float(chosen["fps"])))
+    crf, encode_preset = QUALITY_PRESETS.get(str(chosen.get("quality") or ""), QUALITY_PRESETS["standard"])
+    return OutputSettings(
+        width=width, height=height, fps=fps, crf=crf, encode_preset=encode_preset,
+        loudnorm=bool(chosen.get("loudness_normalize")), container=str(chosen.get("format") or "mp4"),
+    )
 
 
 def build_plan_for_sequence(db: Session, sequence_id: str, export_params: dict | None = None) -> RenderPlan:
-    stmt = (
-        select(Sequence)
-        .where(Sequence.id == sequence_id)
-        .options(selectinload(Sequence.tracks).selectinload(Track.clips))
+    """时间线 → 一次导出要做什么。做不了的(素材没了、调色文件没了、时间线是空的)在这里抛,不等任务跑起来。"""
+    sequence = db.scalar(
+        select(Sequence).where(Sequence.id == sequence_id).options(selectinload(Sequence.tracks).selectinload(Track.clips))
     )
-    sequence = db.scalar(stmt)
     if sequence is None:
         raise LookupError("Sequence not found")
-
-    # **脱机片段挡在导出之前。** 素材被删掉之后,引用它的片段既不是画面片段(查不到 kind)
-    # 也不是文字片段(没有 text_override),下面每一条筛选都会把它漏掉 —— 于是导出静默地
-    # 少一段,成片短了一截而没有任何提示,等发出去才发现。时间线上它是看得见的红色占位,
-    # 导出时也必须看得见。
-    offline = [clip for track in sequence.tracks for clip in track.clips if clip.offline]
-    if offline:
-        names = sorted({str((clip.offline_asset or {}).get("name") or "?") for clip in offline})
-        raise RenderPlanError(
-            f"有 {len(offline)} 个片段的素材已被删除({'、'.join(names[:3])}"
-            f"{' 等' if len(names) > 3 else ''}):请先把这些片段从时间线上删掉,或换上别的素材。"
-        )
-
-    def clip_dict(clip) -> dict:
-        return {
-            "id": clip.id,
-            "asset_id": clip.asset_id,
-            "timeline_start": clip.timeline_start,
-            "src_in": clip.src_in,
-            "src_out": clip.src_out,
-            "speed": clip.speed,
-            "gain": clip.gain,
-            "muted": clip.muted,
-            "effects": clip.effects,
-            "text_override": clip.text_override,
-            # transform(缩放/位置/旋转/透明度 + 关键帧)必须带上,否则导出侧一律回落成恒等变换——
-            # 画面变换、关键帧动画、花字定位全部丢失,成片与预览严重不一致。
-            "transform": clip.transform,
-        }
-
-    audio_tracks = [track for track in sequence.tracks if track.kind == "audio" and not track.muted]
-
-    # 画面的 base/overlay 归属由 app/media/scene.py 决定——它是**契约实现**,前端
-    # sceneModel.ts 是它的对侧,两者由 contracts/scene-cases.json 钉死(见 test_scene_parity.py)。
-    # 这里绝不要就地重写这段判定:曾经就是两侧各写一份、各自绿测试、语义却相反。
-    kind_by_asset = _asset_kinds(db, sequence)
-    track_views = [
-        {
-            "id": track.id,
-            "kind": track.kind,
-            "position": track.position,
-            "muted": track.muted,
-            "hidden": track.hidden,
-            "clips": [
-                {"id": c.id, "asset_id": c.asset_id, "timeline_start": c.timeline_start,
-                 "src_in": c.src_in, "src_out": c.src_out, "speed": c.speed, "text_override": c.text_override}
-                for c in track.clips
-            ],
-        }
-        for track in sequence.tracks
-    ]
-    base_view, overlay_views = assign_base_and_overlays(track_views, kind_by_asset)
-    track_by_id = {track.id: track for track in sequence.tracks}
-    base_track = track_by_id.get(str(base_view["id"])) if base_view else None
-    overlay_tracks = [track_by_id[str(v["id"])] for v in overlay_views]
-
-    def media_clips(track: Track) -> list:
-        return [clip for clip in track.clips if is_visual_clip({"asset_id": clip.asset_id}, kind_by_asset)]
-
-    def carries_sound(clip) -> bool:
-        """视频素材带声音,图片不带。和预览(playback/audioMix)用同一条判据 —— 这里不探文件:
-        无声视频两边都当有声处理,好过两边各猜各的。"""
-        return (kind_by_asset.get(str(clip.asset_id)) or {}).get("kind") == "video"
-
-    # has_audio:基底轨的这一段算不算「别的声音」—— 闪避轨要给它让路(见 build_render_plan)。
-    base_clips = [
-        {**clip_dict(clip), "has_audio": carries_sound(clip)}
-        for clip in (media_clips(base_track) if base_track else [])
-    ]
-    # overlay_views 已是 bottom→top(绘制序),直接展开即可——不要再 reversed 一次。
-    # **静音轨的画面保留**:轨道头静音是喇叭图标,只关音频;把画面一并去掉会让「给画中画轨静音」
-    # 变成「这层画面从成片里消失」,而预览里它还好好地显示着。音频侧的排除在下面 audible。
-    overlay_clips = [clip_dict(clip) for track in overlay_tracks for clip in media_clips(track)]
-    # 字幕与花字画哪些,同样由契约实现决定(scene.text_layers ⇄ 前端 textLayers,
-    # contracts/text-layer-cases.json):隐藏只管字幕,静音只管声音 —— 静音视频轨上的花字照旧烧录。
-    clip_by_id = {clip.id: clip for track in sequence.tracks for clip in track.clips}
-    shown_text = text_layers(track_views)
-    # 花字按各自 transform 定位烧录。
-    text_overlays = [clip_dict(clip_by_id[view["id"]]) for view in shown_text.titles]
-    # 花字若选了上传字体,把 font_id 解析成真实字族名(给 ASS \fn)+ workspace 字体根,
-    # 使成片与预览用同一字体;内置字体栈无 font_id、走系统 fontconfig,不受影响。
-    for clip in text_overlays:
-        style = dict((clip.get("effects") or {}).get("text_style") or {})
-        resolved = _resolve_font(db, sequence.workspace_id, str(style.get("font_id") or "").strip())
-        if resolved:
-            style["font_family"], style["font_dir"] = resolved
-            clip["effects"] = {**(clip.get("effects") or {}), "text_style": style}
-    # Audio to mix over the base: every audio-track clip PLUS every overlay video-track clip's
-    # own audio (so a video on an upper track sounds, not just the base track — matching the
-    # preview). Attach each clip's track solo/duck so the plan can mix (solo silences non-soloed
-    # tracks; duck lowers a ducked track under overlapping non-ducked audio). The executor probes
-    # and skips overlay sources that have no audio stream (silent videos / images).
-    # 静音在**音频侧**才生效(画面侧见上)。overlay_tracks 已是 bottom→top,不要再反转。
-    audible_overlay_tracks = [track for track in overlay_tracks if not track.muted]
-    audio_clips = [
-        {**clip_dict(clip), "solo": track.solo, "duck": track.duck, "track_id": track.id}
-        for track in audio_tracks
-        for clip in track.clips
-    ] + [
-        # 只有视频片段有声音可混。图片片段此前也进了这张表:执行时探不到音轨会跳过它,但在那之前
-        # 它已经被算成闪避的触发源 —— 成片里音乐在一张静图底下被压低,预览里却没有。
-        {**clip_dict(clip), "solo": track.solo, "duck": track.duck, "optional": True, "track_id": track.id}
-        for track in audible_overlay_tracks
-        for clip in media_clips(track)
-        if carries_sound(clip)
-    ]
-    # lane:这条字幕在字幕框里排第几道(时间线上靠上的字幕轨在上)。同一时刻各道的字由计划合成一框。
-    subtitle_clips = [
-        {**clip_dict(clip_by_id[view["id"]]), "lane": shown_text.subtitle_lanes[view["id"]]} for view in shown_text.subtitles
-    ]
-
-    solo_active = any(track.solo for track in sequence.tracks)
-    base_video_soloed = bool(base_track and base_track.solo)
-    # base 轨自己被静音时也要闭嘴——画面留着,声音去掉,与 overlay 轨同一条规则。
-    mute_base_audio = (solo_active and not base_video_soloed) or bool(base_track and base_track.muted)
-    # 基底轨也可以标闪避(轨道右键·闪避)。它的声音不走 audio_overlays,所以要单独告诉计划一声 ——
-    # 不然界面上按下去了、渲染侧什么都不做。译配就是这个形状:原片在基底轨,配音在音频轨。
-    duck_base_audio = bool(base_track and base_track.duck)
-
-    asset_ids = {clip["asset_id"] for clip in base_clips + overlay_clips + audio_clips if clip["asset_id"]}
-    assets = {
-        asset.id: {"file_key": asset.file_key}
-        for asset in db.scalars(select(Asset).where(Asset.id.in_(asset_ids)))
-    }
-    lut_ids = {
-        str((clip.get("effects") or {}).get("color", {}).get("lut") or "")
-        for clip in base_clips + overlay_clips
-    }
-    lut_ids.discard("")
-    luts = {
-        lut.id: lut.file_key
-        for lut in (db.scalars(select(Lut).where(Lut.id.in_(lut_ids))) if lut_ids else [])
-    }
-    width, height, fps, pixel_scale, crf, encode_preset = resolve_export_output(
-        sequence.width, sequence.height, sequence.fps, export_params
-    )
+    _refuse_offline_clips(sequence)
+    assets = _timeline_assets(db, sequence)
+    tracks = [_track_view(track) for track in sequence.tracks]
+    picture = _picture_source(db, sequence, tracks, assets)
+    texts = text_layers(tracks)
+    heard = heard_clips(tracks, assets)
+    output = resolve_export_output(sequence, export_params)
     #: 成片里用了 AI 生成 / 合成的素材就加标识(ADR 0028 §5):**隐式的总写**(不影响画面,没有关掉的理由),
-    #: 画面上的「AI 生成」**只在导出时明确打开才烧**(默认关,见 ADR 0028 后续修正 2026-10-06)。听得见的才算:静音的音频片段不进成片。
-    used = {clip["asset_id"] for clip in base_clips + overlay_clips if clip["asset_id"]}
-    used |= {clip["asset_id"] for clip in audio_clips if clip["asset_id"] and not clip.get("muted")}
-    generated = ai_generated_assets(db, used)
-    ai_label = tr("exportAiLabelText") if generated and (export_params or {}).get("ai_label") is True else ""
-    metadata = aigc_metadata(sequence) if generated else ()
+    #: 画面上的「AI 生成」**只在导出时明确打开才画**(默认关,见 ADR 0028 后续修正 2026-10-06)。听得见的才算:静音的音频片段不进成片。
+    generated = ai_generated_assets(db, {*picture.assets, *(one.clip["asset_id"] for one in heard)})
     return build_render_plan(
         sequence_id=sequence.id,
         revision=sequence.revision,
-        width=width,
-        height=height,
-        fps=fps,
-        fill_mode=str((sequence.reframe or {}).get("fill_mode", "cover")),
-        background=str((sequence.reframe or {}).get("background", "")),
-        clips=base_clips,
-        assets=assets,
-        overlay_clips=overlay_clips,
-        audio_clips=audio_clips,
-        subtitle_clips=subtitle_clips,
-        subtitle_style=_resolve_subtitle_font(db, sequence),
-        text_overlays=text_overlays,
-        luts=luts,
-        solo_active=solo_active,
-        mute_base_audio=mute_base_audio,
-        duck_base_audio=duck_base_audio,
-        crf=crf,
-        encode_preset=encode_preset,
-        ai_label=ai_label,
-        metadata=metadata,
-        loudness_normalize=bool((export_params or {}).get("loudness_normalize", False)),
-        pixel_scale=pixel_scale,
-        container=str((export_params or {}).get("format") or "mp4"),
+        output=replace(output, metadata=aigc_metadata(sequence)) if generated else output,
+        picture=picture,
+        shown=[*picture.clips(), *(clip for clip in [*texts.titles, *texts.subtitles] if (clip["text_override"] or "").strip())],
+        heard=heard,
+        ai_label=tr("exportAiLabelText") if generated and (export_params or {}).get("ai_label") is True else "",
     )
+
+
+def _refuse_offline_clips(sequence: Sequence) -> None:
+    """**脱机片段挡在导出之前。** 素材被删掉之后,引用它的片段既不是画面片段(查不到 kind)也不是文字片段(没有
+    text_override),后面每一条筛选都会把它漏掉 —— 于是导出静默地少一段,等发出去才发现。时间线上它是看得见的
+    红色占位,导出时也必须看得见。"""
+    offline = [clip for track in sequence.tracks for clip in track.clips if clip.offline]
+    if not offline:
+        return
+    names = sorted({str((clip.offline_asset or {}).get("name") or "?") for clip in offline})
+    raise RenderPlanError(
+        f"有 {len(offline)} 个片段的素材已被删除({'、'.join(names[:3])}"
+        f"{' 等' if len(names) > 3 else ''}):请先把这些片段从时间线上删掉,或换上别的素材。"
+    )
+
+
+def _timeline_assets(db: Session, sequence: Sequence) -> dict[str, FilmAsset]:
+    """时间线上引用到的每一份素材。"""
+    used = {clip.asset_id for track in sequence.tracks for clip in track.clips if clip.asset_id}
+    found = {asset.id: asset for asset in db.scalars(select(Asset).where(Asset.id.in_(used)))} if used else {}
+    for track in sequence.tracks:
+        for clip in track.clips:
+            if clip.asset_id and (clip.asset_id not in found or not found[clip.asset_id].file_key):
+                raise RenderPlanError(f"Clip {clip.id} references an asset without a file")
+    return {asset.id: FilmAsset(kind=asset.kind, file_key=asset.file_key) for asset in found.values()}
+
+
+#: 画法要看片段的这几项。和接口的 ClipOut 同名同义。
+_CLIP_FIELDS = (
+    "id", "asset_id", "timeline_start", "src_in", "src_out", "speed", "gain", "muted", "text_override", "effects", "transform",
+)
+_TRACK_FIELDS = ("id", "kind", "position", "muted", "hidden", "solo", "duck")
+
+
+def _track_view(track: Track) -> dict[str, Any]:
+    """轨道和它的片段,形状和剪辑台从接口读到的一样 —— 导出页拿到的就是它。"""
+    clips = [{field: getattr(clip, field) for field in _CLIP_FIELDS} for clip in track.clips]
+    return {**{field: getattr(track, field) for field in _TRACK_FIELDS}, "clips": clips}
+
+
+def _picture_source(db: Session, sequence: Sequence, tracks: list[dict[str, Any]], assets: dict[str, FilmAsset]) -> PictureSource:
+    kinds = {asset_id: asset.kind for asset_id, asset in assets.items()}
+    pictures = [clip for track in tracks if track["kind"] == "video" for clip in track["clips"] if is_visual_clip(clip, kinds)]
+    _refuse_unknown_looks(pictures)
+    styles = [sequence.subtitle_style or {}, *((clip["effects"] or {}).get("text_style") or {} for clip in text_layers(tracks).titles)]
+    return PictureSource(
+        sequence={
+            "width": sequence.width, "height": sequence.height, "reframe": sequence.reframe or {},
+            "subtitle_style": sequence.subtitle_style or {}, "tracks": tracks,
+        },
+        assets={clip["asset_id"]: assets[clip["asset_id"]] for clip in pictures},
+        luts=_used_luts(db, pictures),
+        fonts=_used_fonts(db, sequence.workspace_id, styles),
+    )
+
+
+def _refuse_unknown_looks(pictures: list[dict[str, Any]]) -> None:
+    for clip in pictures:
+        look = str(((clip["effects"] or {}).get("look") or {}).get("id") or "")
+        if look and looks.catalog().get(look) is None:
+            raise RenderPlanError(f"Clip {clip['id']} uses an unknown look {look!r}")
+
+
+def _used_luts(db: Session, pictures: list[dict[str, Any]]) -> dict[str, str]:
+    """这些片段用到的调色文件:id → file_key。找不到的在这里说,不让片段悄悄以没调过的样子进成片。"""
+    asked = {str((clip["effects"] or {}).get("color", {}).get("lut") or ""): clip["id"] for clip in pictures}
+    asked.pop("", None)
+    found = {lut.id: lut.file_key for lut in db.scalars(select(Lut).where(Lut.id.in_(asked)))} if asked else {}
+    for lut, clip_id in asked.items():
+        if lut not in found:
+            raise RenderPlanError(f"Clip {clip_id} references an unknown LUT {lut!r}")
+    return found
+
+
+def _used_fonts(db: Session, workspace_id: str, styles: list[dict[str, Any]]) -> dict[str, str]:
+    """这几种样式用到的上传字体:字族名 → file_key。文件不在的不算 —— 预览里它也是换成后备字体。"""
+    ids = {str(style.get("font_id") or "") for style in styles} - {""}
+    fonts = db.scalars(select(Font).where(Font.id.in_(ids), Font.workspace_id == workspace_id)) if ids else []
+    return {font.family: font.file_key for font in fonts if resolve_key(font.file_key).is_file()}
 
 
 #: 由数字人片段拼接出来的素材(如「译配对口型」把几块改口型结果接成的整段):它不是任何一条生成记录的产出,
@@ -333,44 +243,18 @@ def aigc_metadata(sequence: Sequence) -> tuple[tuple[str, str], ...]:
             ("description", "Contains AI-generated content (AIGC) · Mosael"))
 
 
-def _resolve_font(db: Session, workspace_id: str, font_id: str) -> tuple[str, str] | None:
-    """上传字体 id → (真实字族名, workspace 字体根目录)。字体存在 media/fonts/{ws}/{font_id}/,
-    返回根目录 media/fonts/{ws}/;文件由 `text_render.uploaded_fonts` 按 font_id 找。跨工作区或文件缺失则返回 None。"""
-    if not font_id:
-        return None
-    font = db.get(Font, font_id)
-    if font is None or font.workspace_id != workspace_id:
-        return None
-    path = resolve_key(font.file_key)
-    if not path.is_file():
-        return None
-    return font.family, str(path.parent.parent)
-
-
-def _resolve_subtitle_font(db: Session, sequence: Sequence) -> dict:
-    """Turn a subtitle_style referencing an uploaded font into one the renderer can use: the
-    preview picks the font by id over HTTP, libass matches a family name inside a directory."""
-    style = dict(sequence.subtitle_style or {})
-    resolved = _resolve_font(db, sequence.workspace_id, str(style.get("font_id") or "").strip())
-    if resolved:
-        style["font_family"], style["font_dir"] = resolved
-    return style
-
-
 def grab_sequence_frame(db: Session, sequence_id: str, at: float, *, created_by: str | None) -> Asset:
     """把时间线在 `at` 处的合成画面存成一份新素材。
 
-    **同步返回** —— 一帧就是一次 ffmpeg,几百毫秒到两三秒;为它铺一套任务/进度,用户看到的
-    只是一个多余的转圈。而**导出成片是任务**,因为那要几十秒到几分钟。
+    **同步返回** —— 画一帧只要两三秒;为它铺一套任务/进度,用户看到的只是一个多余的转圈。而**导出成片是任务**,因为那要几十秒到几分钟。
 
     产出走 register_file_asset(和渲染成片、AI 生成、配音同一条入库路),所以缩略图、探测、
     代理这些一样也不会少。
     """
 
-    #: 取出来的这一帧是**素材**,不是要发布的成片:不烧「AI 生成」标识 —— 片头 3 秒里取一帧,正中就是一块大字。
+    #: 取出来的这一帧是**素材**,不是要发布的成片:不画「AI 生成」标识 —— 片头 3 秒里取一帧,左上角就是一块大字。
     #: 它含不含 AI 由出处记着(lineage,登记时继承),拿它再导出的时候标识照加。
     plan = build_plan_for_sequence(db, sequence_id, {"ai_label": False})
-    ensure_text_can_burn(plan)
     sequence = db.get(Sequence, sequence_id)
     assert sequence is not None
     with tempfile.TemporaryDirectory(prefix="mosael-still-") as tmp:
@@ -389,32 +273,15 @@ def grab_sequence_frame(db: Session, sequence_id: str, at: float, *, created_by:
 
 
 def _sources_at(plan: RenderPlan, at: float) -> list[str]:
-    """`at` 这一刻画面上看得见的素材:那一刻的底轨片段和盖在上面的叠层(取当前帧的出处)。"""
-    found: list[str] = []
-    cursor = 0.0
-    for segment in plan.video_segments:
-        if segment.source is not None and cursor <= at < cursor + segment.duration:
-            found.append(segment.source.asset_id)
-        cursor += segment.duration
-    found += [item.source.asset_id for item in plan.overlays if item.start <= at < item.start + item.duration]
-    return found
-
-
-def _export_sources(plan: RenderPlan) -> list[str]:
-    """成片用到的素材:底轨的每一段、上层的每一段、混进去的每一段声音(静音的不在计划里)。导出成片的出处。"""
-    return [
-        *(segment.source.asset_id for segment in plan.video_segments if segment.source is not None),
-        *(item.source.asset_id for item in plan.overlays),
-        *(item.source.asset_id for item in plan.audio_overlays),
-    ]
+    """`at` 这一刻画面上看得见的素材(取当前帧的出处)。"""
+    return list(dict.fromkeys(clip["asset_id"] for clip in plan.picture.clips() if clip["timeline_start"] <= at < clip_end(clip)))
 
 
 def start_export(db: Session, sequence_id: str, export_params: dict | None = None, *, created_by: str | None) -> Job:
-    """Validate the plan, create the render job, and run FFmpeg off-thread."""
-    plan = build_plan_for_sequence(db, sequence_id, export_params)  # raises before job creation
-    #: 字烧不了(没有 libass、浏览器那条路也不通)在建任务之前就说,别等跑起来才失败。只导出声音时不烧字。
+    """做不了的在建任务之前就说;能做就建一条导出任务,在后台线程里画。"""
+    plan = build_plan_for_sequence(db, sequence_id, export_params)
     if not plan.output.audio_only:
-        ensure_text_can_burn(plan)
+        ensure_film_can_be_drawn()
     sequence = db.get(Sequence, sequence_id)
     assert sequence is not None
     job = create_job(
@@ -477,7 +344,7 @@ def _export_message(phase: str, prog: RenderProgress | None) -> str:
 def _deleted_since_queued(db: Session, plan: RenderPlan) -> list[str]:
     """计划里用到、而此刻库里已经没有的素材的名字。素材删了,时间线上那几段留着脱机占位,名字记在占位上
     (见 assets.deletion、sequences.offline);找不到就用 id 的头几位。"""
-    ids = list(dict.fromkeys(_export_sources(plan)))
+    ids = plan.asset_ids()
     if not ids:
         return []
     present = set(db.scalars(select(Asset.id).where(Asset.id.in_(ids))))
@@ -567,8 +434,6 @@ def _run_export_body(job_id: str, plan: RenderPlan) -> None:
                         say(fb_job, _export_message(name, None))
                         emit_job_event(fb_db, job_id, "job.encode_fallback", {})
             elif name == PHASE_FINALIZE:
-                # ffmpeg 逐帧进度到不了 100%(末块 out_time ≈ 时长−1帧),封装阶段再顶到 99%,
-                # 让进度条贴近满、配合"封装文件…"文案,避免观感上"卡在 96%"。
                 write_progress(0.99, _export_message(name, None))
             else:
                 write_progress(None, _export_message(name, None))
@@ -596,15 +461,10 @@ def _run_export_body(job_id: str, plan: RenderPlan) -> None:
                 if finish_job(db, job, status="failed", message="jobMsg_renderFailed", error=shortage):
                     emit_job_event(db, job.id, "job.failed", {"reason": "disk_full"})
                 return
-            execute_render(
-                plan,
-                resolve_key,
-                output_path,
-                on_progress,
-                on_child=lambda child: register_job_child(job_id, child),
-                on_phase=on_phase,
-            )
-            # Cancelling kills ffmpeg, which makes it exit non-zero and raise below — but a
+            render_film(plan, resolve_key, output_path, RenderWatch(
+                on_phase=on_phase, on_progress=on_progress, on_start=lambda work: register_job_child(job_id, work),
+            ))
+            # Cancelling kills the render, which makes it raise below — but a
             # cancellation landing just as it finished would otherwise be overwritten here, and
             # the export the user stopped would appear in their library as a succeeded job.
             if not finish_job(db, job, status="running"):
@@ -619,7 +479,7 @@ def _run_export_body(job_id: str, plan: RenderPlan) -> None:
                 check = {"decode_ok": False, "summary": "自检没跑起来", "error": str(exc)[:300]}
                 logger.warning("export self-check failed for %s: %s", output_path, exc)
             credit_assets = db.scalars(
-                select(Asset).where(Asset.id.in_(list(dict.fromkeys(_export_sources(plan)))))
+                select(Asset).where(Asset.id.in_(plan.asset_ids()))
             )
             credits = stock_credits(credit_assets)
             asset = register_file_asset(
@@ -629,7 +489,7 @@ def _run_export_body(job_id: str, plan: RenderPlan) -> None:
                 source_path=output_path,
                 name=f"{sequence.name if sequence else 'Sequence'} · Export r{plan.sequence_revision}",
                 #: 成片的出处是它用到的每一份素材 —— 其中有 AI 内容的,成片也含 AI 内容(导出再拿去剪、再导出,照样认得出)。
-                derived_from=derived(EXPORT, *_export_sources(plan)),
+                derived_from=derived(EXPORT, *plan.asset_ids()),
                 move=True,
                 #: 用户选的就是 mov:别再像导入录屏那样原样换成 mp4,不然下载回来的又是 mp4。
                 repackage=False,
@@ -665,12 +525,13 @@ def _run_export_body(job_id: str, plan: RenderPlan) -> None:
         except RenderExecutionError as exc:
             # A cancelled render fails because we killed ffmpeg; finish_job keeps the
             # cancellation's own message rather than relabelling it "导出失败".
-            if not finish_job(db, job, status="failed", message="jobMsg_renderFailed", error=_friendly_render_error(exc)):
+            if not finish_job(db, job, status="failed", message="jobMsg_renderFailed", error=_export_failure(db, job.workspace_id, exc)):
                 unregister_job_child(job_id)
                 return
             emit_job_event(db, job.id, "job.failed", {"stderr_tail": exc.stderr_tail, "render_plan_hash": plan.render_plan_hash})
         except Exception as exc:  # defensive: a worker thread must never die silently
-            error = _DISK_FULL if _is_disk_full(exc) else str(exc)[:500]
+            out_of_space = isinstance(exc, OSError) and exc.errno == errno.ENOSPC
+            error = tr("renderErr_diskFull") if out_of_space else str(exc)[:500]
             if finish_job(db, job, status="failed", message="jobMsg_renderFailed", error=error):
                 emit_job_event(db, job.id, "job.failed", {})
         finally:
@@ -681,30 +542,13 @@ def _run_export_body(job_id: str, plan: RenderPlan) -> None:
             shutil.rmtree(workdir, ignore_errors=True)
 
 
-#: 写到一半盘满了(编码时 ffmpeg 报的,或者搬进素材库时 OSError 28):说人话,而不是「[Errno 28]」或「退出码 N」。
-_DISK_FULL = "磁盘空间不够,导出没能写完。腾出空间后再导出。"
-
-
-def _is_disk_full(exc: BaseException) -> bool:
-    if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
-        return True
-    return isinstance(exc, RenderExecutionError) and "No space left on device" in (exc.stderr_tail or "")
-
-
-def _friendly_render_error(exc: RenderExecutionError) -> str:
-    """把 ffmpeg 失败翻成可操作的中文。能从 stderr 认出「某个输入文件打不开」时点名是哪个素材
-    —— 最常见就是录制未完整 / 损坏的 webm(无效 EBML / End of file),让用户知道该换哪段,
-    而不是只看到无意义的「FFmpeg exited with code 187」。认不出就退回原始错误。"""
-    tail = exc.stderr_tail or ""
-    if _is_disk_full(exc):
-        return _DISK_FULL
-    match = re.search(r"Error opening input file (.+)", tail)
-    if match:
-        name = os.path.basename(match.group(1).strip().rstrip(".")) or match.group(1).strip()
-        return f"无法读取素材「{name}」——文件可能损坏或未录制完整,请移除或替换该片段后重试。"
-    if re.search(r"Invalid data found|invalid as first byte of an EBML|moov atom not found|End of file", tail):
-        return "有素材文件损坏或未录制完整,导出中止;请检查时间线上的片段(尤其是录制的 webm)。"
-    return f"导出失败:{exc}"
+def _export_failure(db: Session, workspace_id: str, exc: RenderExecutionError) -> str:
+    """导出没成时给用户看的那句话。素材读不了的话,说它在素材库里叫什么 —— 渲染那边只知道存盘的文件名。"""
+    name = str(exc.params.get("name", ""))
+    if exc.key != "renderErr_unreadableSource" or not name:
+        return str(exc)
+    title = db.scalar(select(Asset.name).where(Asset.workspace_id == workspace_id, Asset.file_key.endswith(name, autoescape=True)).limit(1))
+    return tr(exc.key, name=title or name)
 
 
 __all__ = [

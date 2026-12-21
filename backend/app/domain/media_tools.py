@@ -1,4 +1,4 @@
-"""这台机器用哪个 ffmpeg,以及带字的导出烧得了字没有(ADR 0048 第一步)。
+"""这台机器用哪个 ffmpeg(ADR 0048)。
 
 - **存**:「管理 → 引擎 → FFmpeg」里填的路径存在单例 MediaToolsConfig(空 = PATH 上的 `ffmpeg`)。发布版的后端从 Finder 起,
   读不到 shell rc 里的环境变量,「设 MOSAEL_FFMPEG」在那里做不到 —— 这一格就是给它的。填的是这台机器上要执行的程序,
@@ -8,8 +8,7 @@
   环境变量 MOSAEL_FFMPEG 给了的话以它为准,这一格整个不生效 —— 开发、测试、容器部署靠它钉死 ffmpeg;界面上照实说。
 - **ffprobe 跟着走**:填的 ffmpeg 旁边有 ffprobe 就一起用(各家发行版都把两个放在同一个目录);没有就还用 PATH 上的。
   MOSAEL_FFPROBE 给了的话 ffprobe 听它的。
-- **探**:找不找得到、什么版本、有没有 libass、带字的导出走哪条路。启动时在后台探一次,保存后、点「重新检测」时再探,
-  结果给管理页显示。此前只记一行日志,用户看不见,要等带字幕的导出被拒才知道。
+- **探**:找不找得到、什么版本。启动时在后台探一次,保存后、点「重新检测」时再探,结果给管理页显示。
 """
 
 from __future__ import annotations
@@ -29,7 +28,6 @@ from app.core.config import FFMPEG_FIELDS_FROM_ENVIRONMENT, Settings, settings
 from app.core.i18n import LocalizedError
 from app.core.unit_of_work import after_commit
 from app.db.models import MediaToolsConfig
-from app.media.render_executor import ffmpeg_has_libass, text_burn_path
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +49,6 @@ class FfmpegStatus:
     found: bool
     #: 「9.0.2」这类;没找到为空。
     version: str
-    libass: bool
-    #: 带字幕 / 花字 / AI 标识的导出走哪条路:'browser'、'libass';None = 两条都不通,这类导出在建任务之前就会被拒。
-    text_burn_in: str | None
 
 
 def pinned_by_environment() -> bool:
@@ -117,23 +112,16 @@ def status() -> FfmpegStatus:
 
 
 def recheck() -> FfmpegStatus:
-    """重探一次(装了 / 换了 ffmpeg 之后)。libass 的探测按路径缓存着,同一个路径上换了程序也要重探,所以先清掉。"""
+    """重探一次(装了 / 换了 ffmpeg 之后)。"""
     global _status
 
     with _status_lock:
         ffmpeg = settings.ffmpeg
-        ffmpeg_has_libass.cache_clear()
         version = _version(ffmpeg)
-        found = version is not None
-        libass = found and ffmpeg_has_libass(ffmpeg)
-        result = FfmpegStatus(ffmpeg=ffmpeg, location=shutil.which(ffmpeg) or ffmpeg, found=found,
-                              version=version or "", libass=libass, text_burn_in=text_burn_path())
+        result = FfmpegStatus(ffmpeg=ffmpeg, location=shutil.which(ffmpeg) or ffmpeg, found=version is not None, version=version or "")
         _status = result
     if not result.found:
         logger.warning("ffmpeg %s not found: export, thumbnails and transcription need it", ffmpeg)
-    elif result.text_burn_in is None:
-        logger.warning("ffmpeg %s has no libass and the browser text path is unavailable: "
-                       "exports with subtitles or titles will be refused", ffmpeg)
     return result
 
 

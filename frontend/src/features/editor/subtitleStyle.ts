@@ -1,16 +1,17 @@
 import type React from "react";
 
 import { DEFAULT_TEXT_STYLE, readTextStyle, type TextLayout, type TextStyle } from "@/features/editor/textStyle";
+import type { Transform } from "@/features/editor/TransformOverlay";
 
 const SYSTEM_FONT_STACK =
   'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif';
 
 /**
- * 序列级字幕样式(ADR 0117 §3):外观是一份 TextLook(和花字同一个组件画,导出也是),位置是锚点,每一框同一套入场 / 出场。
+ * 序列级字幕样式(ADR 0117 §3):外观是一份 TextLook(和花字同一个组件画),位置是锚点,每一框同一套入场 / 出场。
  *
  * - `x / y` 和 transform 同一套半帧单位(x=0 水平居中,y=1 画面底边);`anchor` 说这个点是框的哪条边 ——
  *   底部字幕折成两行时要往上长、顶部的往下长,只给一个中心点做不到。在监视器上直接拖字幕改的就是这两个数。
- * - 读取和后端 `render_plan.read_subtitle_style(...).view()` 由 contracts/subtitle-cases.json 钉住。
+ * - 读取和后端 `text_style.read_subtitle_style(...).view()` 由 contracts/subtitle-cases.json 钉住。
  */
 export type SubtitleAnchor = "bottom" | "center" | "top";
 export type SubtitleAnimationSlot = { id: string; duration?: number };
@@ -56,7 +57,7 @@ export const SUBTITLE_PLACES: Record<SubtitleAnchor, Pick<SubtitleStyle, "x" | "
   top: { x: 0, y: -0.84, anchor: "top" },
 };
 
-/** 字幕框的排版:最宽占画面宽的 86%、行高 1.45(会折行;花字不折行)。和后端 SUBTITLE_MAX_WIDTH_RATIO / LINE_HEIGHT 同值。 */
+/** 字幕框的排版:最宽占画面宽的 86%、行高 1.45(会折行;花字不折行)。 */
 export const SUBTITLE_MAX_WIDTH_RATIO = 0.86;
 export const SUBTITLE_LINE_HEIGHT = 1.45;
 
@@ -66,8 +67,7 @@ export function subtitleLayout(frameWidth: number): TextLayout {
 
 /**
  * 平台安全区(ADR 0117 §6):右侧按钮、底部说明栏压住画面的那一圈。按画幅朝向给两组比例
- * (竖屏右侧按钮更宽、底部说明栏更高),导出 `subtitle_box_origin` 是同一组数 / 同一个式子,
- * 由 contracts/subtitle-cases.json 钉住。
+ * (竖屏右侧按钮更宽、底部说明栏更高)。
  */
 export type SafeInsets = { top: number; right: number; bottom: number; left: number };
 
@@ -119,47 +119,36 @@ export function subtitleLook(style: SubtitleStyle): TextStyle {
   return readTextStyle(style, SUBTITLE_DEFAULT_LOOK);
 }
 
-/**
- * 字幕框左上角在画面里的像素位置:`x` 是框的水平中心,`y` 是 `anchor` 那条边。和导出侧
- * `render_plan.subtitle_box_origin` 同一个式子(contracts/subtitle-cases.json)。
- * 开了安全区时再把框整体拉进避让区以内(先算、后钳,再按 .5 进位取整,两侧同一顺序)。
- */
-export function subtitleBoxOrigin(style: Pick<SubtitleStyle, "x" | "y" | "anchor" | "safe_area">, boxWidth: number, boxHeight: number,
-  frameWidth: number, frameHeight: number): { x: number; y: number } {
-  const cx = (0.5 + style.x * 0.5) * frameWidth;
-  const ay = (0.5 + style.y * 0.5) * frameHeight;
-  let left = cx - boxWidth / 2;
-  let top = style.anchor === "bottom" ? ay - boxHeight : style.anchor === "center" ? ay - boxHeight / 2 : ay;
-  if (style.safe_area) {
-    const insets = subtitleSafeInsets(frameWidth, frameHeight);
-    //: 框比安全区还宽 / 高时贴住安全区的左上角,不反向钳。
-    left = Math.max(insets.left * frameWidth, Math.min(frameWidth - insets.right * frameWidth - boxWidth, left));
-    top = Math.max(insets.top * frameHeight, Math.min(frameHeight - insets.bottom * frameHeight - boxHeight, top));
-  }
-  return { x: Math.round(left), y: Math.round(top) };
-}
-
 /** 锚点那条边换成元素自己的平移:底部锚点往上挪一个框高,居中挪半个,顶部不挪。 */
-export const SUBTITLE_ANCHOR_SHIFT: Record<SubtitleAnchor, string> = { bottom: "-100%", center: "-50%", top: "0%" };
+const ANCHOR_SHIFT: Record<SubtitleAnchor, string> = { bottom: "-100%", center: "-50%", top: "0%" };
 
 /**
- * 预览里字幕框的定位(和 subtitleBoxOrigin 同一件事的 CSS 写法):left / top 是锚点,再按锚点那条边平移自己。
- * `extra` 是动效此刻的变换(位移已换成 cqw、缩放 / 旋转 / 透明度),叠在定位后面。
+ * 字幕框摆在哪儿:left / top 是锚点,再按锚点那条边平移自己。开了安全区时整框拉进避让区 —— 框有多大排出来才知道,所以
+ * 写成 CSS 的 max / min,由浏览器拿框自己的宽高(百分比)去算;框比安全区还宽 / 高时贴住左上角。
+ * `moving` 是动效此刻的变换(位移是半帧单位),叠在定位后面。
  */
 export function subtitlePlacementCss(
-  style: Pick<SubtitleStyle, "x" | "y" | "anchor">,
-  extra: { dx: string; dy: string; scale: number; rotation: number; opacity: number } = { dx: "0cqw", dy: "0cqw", scale: 1, rotation: 0, opacity: 1 },
+  style: Pick<SubtitleStyle, "x" | "y" | "anchor" | "safe_area">,
+  size: { width: number; height: number },
+  moving: Pick<Transform, "x" | "y" | "scale" | "rotation" | "opacity"> = { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 },
 ): React.CSSProperties {
+  const [left, top] = [0.5 + style.x * 0.5, 0.5 + style.y * 0.5];
+  //: 横竖都用 cqw(画幅宽的百分之一)记长度:画幅怎么缩放都对。
+  const across = (share: number) => `${share * 100}cqw`;
+  const down = (share: number) => across((share * size.height) / Math.max(size.width, 1));
+  const insets = subtitleSafeInsets(size.width, size.height);
+  const kept = (shift: string, low: string, high: string) => (style.safe_area ? `max(${low}, min(calc(${high} - 100%), ${shift}))` : shift);
+  const x = kept("-50%", across(insets.left - left), across(1 - insets.right - left));
+  const y = kept(ANCHOR_SHIFT[style.anchor], down(insets.top - top), down(1 - insets.bottom - top));
   return {
     position: "absolute",
-    left: `${(0.5 + style.x * 0.5) * 100}%`,
-    top: `${(0.5 + style.y * 0.5) * 100}%`,
-    transform: `translate(calc(-50% + ${extra.dx}), calc(${SUBTITLE_ANCHOR_SHIFT[style.anchor]} + ${extra.dy})) scale(${extra.scale}) rotate(${extra.rotation}deg)`,
+    left: `${left * 100}%`,
+    top: `${top * 100}%`,
+    transform: `translate(calc(${x} + ${across(moving.x * 0.5)}), calc(${y} + ${down(moving.y * 0.5)})) scale(${moving.scale}) rotate(${moving.rotation}deg)`,
     transformOrigin: "center",
-    opacity: extra.opacity,
+    opacity: moving.opacity,
   };
 }
-
 
 /** Target languages offered wherever translation appears (Google codes; the AI path takes the
     same codes as hints). Shared so the transcript and subtitle panels cannot drift apart. */

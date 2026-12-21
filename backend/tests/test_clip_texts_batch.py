@@ -74,16 +74,6 @@ def test_a_bad_clip_id_writes_nothing() -> None:
     assert _subtitle_texts(current) == ["原文 0", "原文 1", "原文 2"]
 
 
-def test_bilingual_newline_survives_to_ass_as_a_line_break() -> None:
-    from app.media.render_executor import _ass_text
-
-    # Bilingual stores "original\ntranslation". A literal newline inside a Dialogue: line would
-    # corrupt the ASS file, so it has to become the \N escape.
-    rendered = _ass_text("原文\nTranslation")
-    assert rendered == "原文\\NTranslation"
-    assert "\n" not in rendered
-
-
 def _subtitle_texts(sequence: dict) -> list[str]:
     clips = [c for t in sequence["tracks"] if t["kind"] == "subtitle" for c in (t["clips"] or [])]
     return [c["text_override"] for c in sorted(clips, key=lambda c: c["timeline_start"])]

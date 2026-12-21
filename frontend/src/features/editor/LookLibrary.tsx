@@ -3,11 +3,11 @@ import React from "react";
 import { assetThumbnailUrl, type Clip, type Look } from "@/api/client";
 import { useI18n, usePreferences } from "@/app/preferences";
 import { Chip } from "@/components/ui/chip";
-import { FallbackImage } from "@/components/ui/fallback-image";
 import { IconButton } from "@/components/ui/icon-button";
 import { Slider } from "@/components/ui/slider";
 import { Truncate } from "@/components/ui/truncate";
-import { computeFilters } from "@/features/editor/monitorFilters";
+import { readPictureGrade, type PictureGrade } from "@/features/editor/grade/pictureGrade";
+import { PictureGrader } from "@/features/editor/grade/pictureGrader";
 import { readLookRef, useLookCatalog } from "@/features/editor/looks";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +28,9 @@ export function LookLibrary({
   const catalog = useLookCatalog();
   const current = readLookRef((clip.effects as { look?: unknown } | undefined)?.look);
   const currentLook = catalog?.looks.find((look) => look.id === current?.id);
+  const picture = useThumbnail(clip.asset_id);
+  const grader = React.useMemo(() => new PictureGrader(), []);
+  React.useEffect(() => () => grader.dispose(), [grader]);
   const [category, setCategory] = React.useState<string>(() => currentLook?.category ?? "basic");
 
   if (!catalog) return null;
@@ -39,7 +42,6 @@ export function LookLibrary({
     onSetEffects(clip.id, next);
   };
   const shown = catalog.looks.filter((look) => look.category === category);
-  const thumbnail = clip.asset_id ? assetThumbnailUrl(clip.asset_id) : "";
 
   return (
     <div className="grid gap-2">
@@ -51,14 +53,15 @@ export function LookLibrary({
         ))}
       </div>
       <div className="grid grid-cols-3 gap-2">
-        <LookTile label={t("lookNone")} selected={!current} thumbnail={thumbnail} filter="" onClick={() => choose(null)} />
+        <LookTile label={t("lookNone")} selected={!current} picture={picture} grader={grader} grade={null} onClick={() => choose(null)} />
         {shown.map((look) => (
           <LookTile
             key={look.id}
             label={name(look)}
             selected={current?.id === look.id}
-            thumbnail={thumbnail}
-            filter={computeFilters({ look: { id: look.id, intensity: 1 } }, catalog).cssFilter}
+            picture={picture}
+            grader={grader}
+            grade={readPictureGrade({ look: { id: look.id, intensity: 1 } }, catalog)}
             onClick={() => choose(look)}
           />
         ))}
@@ -84,20 +87,48 @@ export function LookLibrary({
   );
 }
 
-/** 一格滤镜:这一段画面的缩略图套上滤镜的 CSS 近似(曲线和颗粒在缩略图里不画,监视器里看得到全部)。 */
+/** 这一段的缩略图,解好了才有;读不出来就一直是 null(格子只剩底色和名字)。 */
+function useThumbnail(assetId: string | null | undefined): HTMLImageElement | null {
+  const [picture, setPicture] = React.useState<HTMLImageElement | null>(null);
+  React.useEffect(() => {
+    setPicture(null);
+    if (!assetId) return;
+    let wanted = true;
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.src = assetThumbnailUrl(assetId);
+    image.decode().then(() => wanted && setPicture(image), () => undefined);
+    return () => {
+      wanted = false;
+    };
+  }, [assetId]);
+  return picture;
+}
+
+/** 一格滤镜:这一段画面的缩略图,套上这条滤镜(和监视器、成片同一个着色器)。 */
 function LookTile({
   label,
   selected,
-  thumbnail,
-  filter,
+  picture,
+  grader,
+  grade,
   onClick,
 }: {
   label: string;
   selected: boolean;
-  thumbnail: string;
-  filter: string;
+  picture: HTMLImageElement | null;
+  grader: PictureGrader;
+  grade: PictureGrade | null;
   onClick: () => void;
 }) {
+  const canvas = React.useRef<HTMLCanvasElement>(null);
+  React.useEffect(() => {
+    if (!canvas.current || !picture) return;
+    const size = { width: picture.naturalWidth, height: picture.naturalHeight };
+    Object.assign(canvas.current, size);
+    const shown = grade ? grader.apply(picture, size, grade, { laidOut: size, vignetteOver: size, frame: 0 }) : picture;
+    canvas.current.getContext("2d")?.drawImage(shown, 0, 0);
+  }, [picture, grader, grade]);
   return (
     <IconButton unstyled label={label} aria-pressed={selected} className="group grid min-w-0 cursor-pointer gap-1 text-left" onClick={onClick}>
       <span
@@ -106,9 +137,7 @@ function LookTile({
           selected ? "outline-primary" : "group-hover:outline-border-strong",
         )}
       >
-        {thumbnail && (
-          <FallbackImage src={thumbnail} draggable={false} className="h-full w-full object-cover" style={{ filter }} />
-        )}
+        {picture && <canvas ref={canvas} className="h-full w-full object-cover" />}
       </span>
       <Truncate className={cn("text-ui-2xs text-muted-foreground", selected && "font-medium text-foreground")}>{label}</Truncate>
     </IconButton>

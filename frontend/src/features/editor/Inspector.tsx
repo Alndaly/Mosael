@@ -642,7 +642,7 @@ const FONT_UPLOAD_PREFIX = "upload:";
 
 /**
  * 花字文字样式面板:字体(内置栈 + 上传字体,shadcn Select)、字号、颜色/描边、阴影、粗斜、对齐,
- * 以及花字模板(TextPresetGrid)。写入 clip.effects.text_style;预览与导出 PNG 都由 TextLook 画(ADR 0117 §2)。
+ * 以及花字模板(TextPresetGrid)。写入 clip.effects.text_style;预览和成片都由 TextLook 画(ADR 0117 §2)。
  * 字体机制复用字幕:内置 SUBTITLE_FONTS + 工作区上传字体(font_id),预览由 FontFaces 注入 @font-face。
  */
 function TextStylePanel({

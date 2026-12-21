@@ -82,9 +82,9 @@ def test_静音原声只静原片_只静配音占着的那一段_BGM不动(monke
         sequence = db.get(Sequence, sid)
         assert not any(track.muted for track in sequence.tracks), "没有哪条轨被整条静音"
         plan = build_plan_for_sequence(db, sid)
-        [music] = [item for item in plan.audio_overlays if item.source.asset_id == music_id]
+        [music] = [item for item in plan.sounds if item.source.asset_id == music_id]
         assert not music.gain_keyframes and music.gain == 1, "BGM 原样(静音的片段不会出现在混音里)"
-        [footage] = [segment for segment in plan.video_segments if segment.kind == "clip"]
+        [footage] = [item for item in plan.sounds if item.optional]  # 视频自带的那一路
         curve = dict(footage.gain_keyframes)
         # 原片 0–10 秒,配音 1–3 秒:进度 0.1–0.3 是 0,两头是原音量。
         assert curve[0.1] == 0 and curve[0.3] == 0 and curve[0.0] == 1 and curve[1.0] == 1
@@ -147,7 +147,7 @@ def test_只去人声_只拆原片_第二次配音用缓存_不再叠背景音�
         sequence = db.get(Sequence, sid)
         assert len(sequence.tracks) == tracks_after_first, "没有再叠一条背景音轨"
         plan = build_plan_for_sequence(db, sid)
-        [music] = [item for item in plan.audio_overlays if item.source.asset_id == music_id]
+        [music] = [item for item in plan.sounds if item.source.asset_id == music_id]
         assert music.gain == 1, "BGM 还在响(静音的片段不会出现在混音里)"
 
 
@@ -175,7 +175,7 @@ def test_转写过的口播录音也算原声_没转写过的音频不算(monkey
     _dub(monkeypatch, ws, sid, line, "mute")
     with SessionLocal() as db:
         plan = build_plan_for_sequence(db, sid)
-        [voiceover] = [item for item in plan.audio_overlays if item.source.asset_id == music_id]
+        [voiceover] = [item for item in plan.sounds if item.source.asset_id == music_id]
         assert dict(voiceover.gain_keyframes)[0.1] == 0, "有逐字稿的音频是口播,一起静"
 
 

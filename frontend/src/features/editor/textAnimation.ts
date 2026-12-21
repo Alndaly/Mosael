@@ -6,9 +6,8 @@ import type { Transform } from "@/features/editor/TransformOverlay";
  * 文字动效(ADR 0117 §2):入场 / 出场 / 循环,以及一个字一个字来的入场。目录住在后端(`backend/app/media/catalog/text_animations.json`),
  * 经 `GET /api/editing/catalog` 下发。
  *
- * 预览和导出都把动效**烘焙**进片段已有的关键帧轨:在动效窗口里按固定步长采样「用户关键帧 ∘ 动效」得到一条新轨,
- * 再交给现有的插值(这里)/ ffmpeg 表达式编译(导出)。和后端 `app/media/text_looks.bake` 同一套,
- * 由 `contracts/text-animation-cases.json` 钉住。动效关键帧的值是偏移:scale、opacity 相乘,x、y、rotation 相加。
+ * 动效**烘焙**进片段已有的关键帧轨:在动效窗口里按固定步长采样「用户关键帧 ∘ 动效」得到一条新轨,再交给现有的插值。
+ * 动效关键帧的值是偏移:scale、opacity 相乘,x、y、rotation 相加。
  */
 
 /** 目录里的一条动效(接口原样);关键帧里没写的属性是 null。 */
@@ -33,7 +32,7 @@ const WINDOW_STEPS = 12;
 const LOOP_STEPS = 8;
 const MAX_KEYFRAMES = 400;
 const MAX_REVEAL_STEPS = 60;
-/** 字还在动的时候多久换一次姿势(秒);和导出那一张张 PNG 同一个格子。 */
+/** 字还在动的时候多久换一次姿势(秒)。 */
 const GLYPH_TICK = 1 / 30;
 const BOUNDS: Record<KfProp, [number, number]> = {
   scale: [0.01, 4],
@@ -200,7 +199,6 @@ function glyphGroups(text: string, unit: TextAnimationSpec["unit"]): number[] {
 
 /**
  * 片段播到第 `elapsed` 秒时,这串字里哪几个在场、各是什么姿势(`text` 是去掉重点标记之后看得见的字)。
- * 和后端 `text_looks.glyph_phase` 同一套,由 contracts/text-animation-cases.json 钉住。
  */
 export function glyphPhase(text: string, plan: AnimationPlan, elapsed: number, duration: number): GlyphPhase {
   const { entry } = plan;

@@ -1,6 +1,6 @@
 /**
- * 花字外观读取的前端一侧(ADR 0117 §2):和后端 render_plan._read_text_style(...).view() 跑同一份 contracts/text-style-cases.json。
- * 两侧读出一样的样式,导出时交给 text-raster.html 的那份才和监视器里画的是同一个东西。
+ * 花字外观读取的前端一侧(ADR 0117 §2):和后端 text_style.read_text_style(...).view() 跑同一份 contracts/text-style-cases.json:
+ * 后端存下来的样式,和这里画出来的是同一个东西。
  */
 import { describe, expect, it } from "vitest";
 

@@ -1,4 +1,4 @@
-"""把「带 libass 的完整版 ffmpeg」装到 Mosael 自己的目录里。
+"""把 ffmpeg 装到 Mosael 自己的目录里。
 
 维护者:「Mosael 不具备主动下载 ffmpeg-full 的能力,应该补充这部分能力,否则用户必须自行在别处下载」。
 
@@ -16,8 +16,7 @@
 
 两边都先核对 sha256(**对不上一个字节都不落地**),再确认那个可执行文件真的在、真的跑得起来 ——
 而"真的跑得起来"在两边不是一件事:macOS / Linux 上还要有**可执行位**(`zipfile` 不还原权限位,
-得自己 chmod),Windows 上看的是 `.exe` 在不在。最后一关是**能不能烧字**(`ffmpeg_has_libass`):
-装上一个没有 libass 的 ffmpeg 等于没装 —— 带字幕的导出照样被拒。三者缺一都不算装上,也不写配置。
+得自己 chmod),Windows 上看的是 `.exe` 在不在。缺一样都不算装上,也不写配置。
 
 ## 装到哪儿、怎么生效
 
@@ -55,7 +54,6 @@ from app.domain import media_tools
 from app.domain.jobs import blame, create_job, dispatch_job, emit_job_event, finish_job, say
 from app.domain.plugins.registry import secure_url
 from app.media.scratch import scratch_dir
-from app.media.render_executor import ffmpeg_has_libass
 
 logger = logging.getLogger(__name__)
 
@@ -209,7 +207,7 @@ def _body(job_id: str, target: str) -> None:
         job = db.get(Job, job_id)
         if job is None or not finish_job(db, job, status="running", progress=0.95):
             return  # 取消:不写配置
-        #: 走到这里已经验过「跑得起来、能烧字」,写的就是那一刻验过的那条路径;
+        #: 走到这里已经验过「跑得起来」,写的就是那一刻验过的那条路径;
         #: 写进配置之后本进程立刻生效并重探(media_tools.save_path 的 after_commit)。
         media_tools.save_path(db, str(where))
         say(job, "jobMsg_mediaToolDone", params={"version": version})
@@ -325,7 +323,7 @@ def _shared_prefix(names: list[str]) -> str:
 
 
 def _verify(staging: Path, entry: dict[str, Any]) -> tuple[str, str]:
-    """装上了没有、装对没有:两个可执行文件都在、ffmpeg 跑得起来、而且**能烧字**。"""
+    """装上了没有、装对没有:两个可执行文件都在、ffmpeg 跑得起来。"""
     wanted = {name: str((entry.get("binaries") or {}).get(name) or name) for name in ("ffmpeg", "ffprobe")}
     for label, relative in wanted.items():
         found = staging / relative
@@ -337,10 +335,6 @@ def _verify(staging: Path, entry: dict[str, Any]) -> tuple[str, str]:
     if media_tools.version_of(str(ffmpeg)) is None:
         raise MediaToolError("mediaToolErr_notRunnable", path=str(ffmpeg))
 
-    ffmpeg_has_libass.cache_clear()
-    if not ffmpeg_has_libass(str(ffmpeg)):
-        #: 装上了却没有 libass = 带字幕的导出照样被拒。宁可说没装成,也不写进配置让人以为好了。
-        raise MediaToolError("mediaToolErr_noLibass", path=str(ffmpeg))
     return wanted["ffmpeg"], wanted["ffprobe"]
 
 

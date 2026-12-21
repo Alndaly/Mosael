@@ -47,7 +47,7 @@
     { "id": "sqlite", "type": "database", "label": "SQLite (WAL)", "sublabel": "本机数据目录", "pos": [300, 460], "size": [150, 60],
       "sources": [{ "path": "backend/app/core/db.py", "line": 79, "label": "create_engine" }, { "path": "backend/app/core/db.py", "line": 128, "label": "journal_mode=WAL" }] },
     { "id": "media", "type": "backend", "label": "媒体引擎", "sublabel": "ffmpeg · ASR/TTS", "pos": [800, 460], "size": [150, 60],
-      "sources": [{ "path": "backend/app/media/render_executor.py", "line": 2260, "end_line": 2262, "label": "ffmpeg 子进程" }] },
+      "sources": [{ "path": "backend/app/media/film/render.py", "line": 1, "label": "画成片" }] },
 
     { "id": "platforms", "type": "external", "label": "发布平台", "sublabel": "抖音 · 小红书 · B 站", "pos": [40, 600], "size": [150, 60],
       "sources": [{ "path": "electron/publish/pageDriver.ts", "line": 119, "label": "PageDriver" }] },

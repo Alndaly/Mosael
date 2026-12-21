@@ -114,7 +114,7 @@ _KEYFRAME_PROPS = ("scale", "x", "y", "opacity", "rotation")
 
 
 def _sample_keyframe_track(points: list[tuple[float, float]], t: float) -> float:
-    """分段线性 + 端点保持 —— 与前端 sampleProp、导出端 _kf_sample 同语义。"""
+    """分段线性 + 端点保持 —— 与前端 sampleProp 同语义,由 contracts/transform-cases.json 钉住。"""
     if t <= points[0][0]:
         return points[0][1]
     if t >= points[-1][0]:

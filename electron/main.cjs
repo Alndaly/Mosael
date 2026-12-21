@@ -864,6 +864,10 @@ async function spawnBackendProcess() {
       process.platform === "win32" ? "python.exe" : path.join("bin", "python3"),
     );
     if (fs.existsSync(ttsPython)) backendEnv.MOSAEL_TTS_BASE_PYTHON = ttsPython;
+    // 成片由后端起一个无头浏览器、打开前端构建出的导出页来画(ADR 0132)。浏览器随包带;前端不打进 asar(package.json 的
+    // asarUnpack),后端才读得到它的文件。
+    backendEnv.PLAYWRIGHT_BROWSERS_PATH = path.join(process.resourcesPath, "film-browser");
+    backendEnv.MOSAEL_FRONTEND_DIST = path.join(process.resourcesPath, "app.asar.unpacked", "frontend", "dist");
   }
   if (masterKey) {
     backendEnv.MOSAEL_SECRET_KEY_STDIN = "1";

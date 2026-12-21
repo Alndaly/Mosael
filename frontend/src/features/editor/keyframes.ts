@@ -9,8 +9,8 @@ import type { Transform } from "@/features/editor/TransformOverlay";
  * 变速/移动后动画依然贴合,不必回改每个关键帧。每个属性独立成轨:一个关键帧只需携带它要
  * 打点的属性,缺的属性从静态基值取,所以"只给 opacity 打两个点做淡入"不必同时写死 x/y/scale。
  *
- * 插值内核是纯函数,前端预览(Monitor)与后端导出(ffmpeg 表达式编译)锁步同一语义,
- * 保证所见即所得。
+ * 插值内核是纯函数,监视器和画成片的那张页都用它。后端只在切开、裁剪片段时在切点上取一次值,由
+ * contracts/transform-cases.json 钉住。
  */
 
 export type KfProp = "scale" | "x" | "y" | "opacity" | "rotation";

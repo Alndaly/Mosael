@@ -85,8 +85,6 @@ def _ffmpeg_out(db: Session, status: media_tools.FfmpegStatus) -> FfmpegSettings
         pinned_by_environment=media_tools.pinned_by_environment(),
         found=status.found,
         version=status.version,
-        libass=status.libass,
-        text_burn_in=status.text_burn_in,
         install=_ffmpeg_install_out(),
     )
 
@@ -131,9 +129,9 @@ def recheck_ffmpeg(db: DbSession, user: CurrentUser) -> FfmpegSettingsOut:
 
 @router.post("/settings/ffmpeg/install", response_model=JobOut)
 def install_ffmpeg(body: FfmpegInstallRequest, db: Tx, user: CurrentUser) -> Job:
-    """让 Mosael 自己装一个**带 libass 的完整版 FFmpeg**(清单里钉死的构建,按 sha256 核对)。
+    """让 Mosael 自己装一个 FFmpeg(清单里钉死的构建,按 sha256 核对)。
 
-    这是一个后台任务(任务中心里看得见、能停):下载、核对、解包、验一遍(跑得起来 + 能烧字),
+    这是一个后台任务(任务中心里看得见、能停):下载、核对、解包、验一遍跑得起来,
     验过了才把路径写进「管理 → 引擎 → FFmpeg」那一格。这个平台没有对得上的构建就在起任务之前说。
     """
     ensure_deployment_admin(db, user)

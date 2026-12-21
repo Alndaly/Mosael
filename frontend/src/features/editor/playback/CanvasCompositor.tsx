@@ -1,13 +1,16 @@
 import React from "react";
 
-import { assetFileUrl, assetPreviewUrl, assetProxyUrl, type Asset, type Clip } from "@/api/client";
-import { CURVES_FILTER_ID } from "@/features/editor/colorCurves";
+import { assetFileUrl, assetPreviewUrl, assetProxyUrl, lutFileUrl, type Asset, type Clip } from "@/api/client";
+import { frameAt } from "@/domain/timeline/geometry";
 import { readClipAppearance } from "@/features/editor/clipAppearance";
 import { pictureBrightness } from "@/features/editor/clipFade";
 import { readClipWipes } from "@/features/editor/clipWipe";
-import { computeFilters, type ClipEffects } from "@/features/editor/monitorFilters";
+import { fetchCubeLut } from "@/features/editor/grade/cubeLut";
+import { readPictureGrade, type ClipEffects } from "@/features/editor/grade/pictureGrade";
+import { PictureGrader } from "@/features/editor/grade/pictureGrader";
 import { useLookCatalog } from "@/features/editor/looks";
 import type { ProxyVideoSource } from "@/features/editor/playback/ProxyVideoSource";
+import { AnimatedImage } from "@/features/editor/playback/animatedImage";
 import { paintScene, type ScenePaintLayer } from "@/features/editor/playback/scenePaint";
 import { VideoSourcePool, type WantedSource } from "@/features/editor/playback/videoSourcePool";
 import { OriginalVideoSource } from "@/features/editor/playback/OriginalVideoSource";
@@ -41,6 +44,7 @@ export function CanvasCompositor({
   prewarmLayers,
   width,
   height,
+  fps,
   fillMode = "cover",
   background = "#000000",
   className,
@@ -54,6 +58,7 @@ export function CanvasCompositor({
   prewarmLayers?: CompositorLayer[];
   width: number;
   height: number;
+  fps: number;
   /** Base-layer fit, matching the sequence reframe (overlay layers always cover). */
   fillMode?: "cover" | "contain" | "blur";
   /** 画布底色(#rrggbb),整条序列一个。 */
@@ -81,6 +86,8 @@ export function CanvasCompositor({
   // frame it produced has settled.
   const dirtyRef = React.useRef(true);
   const imagesRef = React.useRef<Map<string, HTMLImageElement>>(new Map());
+  /** 会动的图,素材 id → 它的帧。没解好、或者其实不会动,就先画(一直画)上面那张。 */
+  const movingRef = React.useRef<Map<string, AnimatedImage>>(new Map());
   // Paused only: one original-file decoder per visible clip. Keyed like the
   // proxy cursor so two cuts of the same asset at different times don't fight
   // over one seek position.
@@ -125,21 +132,27 @@ export function CanvasCompositor({
     };
   }, []);
 
-  // Per-clip filter strings; curve LUTs need an SVG feComponentTransfer rendered in the DOM.
-  //: 滤镜库那一级(ADR 0117)也要目录:还没到时先按没有滤镜画,到了重算一遍。
+  // 每个片段的调色。滤镜目录还没到时先按没有滤镜画,到了重算一遍。
   const lookCatalog = useLookCatalog();
-  const filters = React.useMemo(
-    () =>
-      layers.map((layer) => {
-        const info = computeFilters((layer.clip.effects ?? {}) as ClipEffects, lookCatalog);
-        const id = `${CURVES_FILTER_ID}-cmp-${layer.clip.id}`;
-        const filter = [info.cssFilter, info.curveStages.length ? `url(#${id})` : ""].filter(Boolean).join(" ");
-        return { clipId: layer.clip.id, id, filter, curveStages: info.curveStages };
-      }),
+  const grades = React.useMemo(
+    () => layers.map((layer) => readPictureGrade((layer.clip.effects ?? {}) as ClipEffects, lookCatalog)),
     [layers, lookCatalog],
   );
-  const filtersRef = React.useRef(filters);
-  filtersRef.current = filters;
+  const gradesRef = React.useRef(grades);
+  gradesRef.current = grades;
+  const graderRef = React.useRef<PictureGrader | null>(null);
+  if (!graderRef.current) graderRef.current = new PictureGrader();
+  // LUT 取来之前先按没有 LUT 画,到了再补上。
+  React.useEffect(() => {
+    dirtyRef.current = true;
+    for (const { lut } of grades.filter((grade) => grade !== null)) {
+      if (!lut || graderRef.current?.hasLut(lut)) continue;
+      void fetchCubeLut(lutFileUrl(lut)).then((cube) => {
+        graderRef.current?.setLut(lut, cube);
+        dirtyRef.current = true;
+      });
+    }
+  }, [grades]);
 
   // Keep the decoder/image pools in step with the active asset set.
   React.useEffect(() => {
@@ -148,10 +161,10 @@ export function CanvasCompositor({
     // seek、谁也攒不下一帧,双双黑屏。样本表和样本数据则按素材共享(那是只读的)。
     // Images stay keyed by asset — an <img> has no position, so sharing one is correct.
     const wantVideo: WantedSource[] = [];
-    const wantImage = new Set<string>();
+    const wantImage = new Map<string, Asset>();
     const playhead = useEditorStore.getState().playhead;
     for (const layer of layers) {
-      if (layer.asset.kind === "image") wantImage.add(layer.asset.id);
+      if (layer.asset.kind === "image") wantImage.set(layer.asset.id, layer.asset);
       else wantVideo.push(wanted(layer, layer.clip.src_in + (playhead - layer.clip.timeline_start) * (layer.clip.speed || 1)));
     }
     // Upcoming clips keep their cursor too — assigned here so the fetch/decode starts ahead of the
@@ -161,33 +174,33 @@ export function CanvasCompositor({
     }
     poolRef.current?.sync(wantVideo);
     dirtyRef.current = true;
-    for (const id of wantImage) {
+    for (const [id, asset] of wantImage) {
       if (!imagesRef.current.has(id)) {
         const img = new Image();
-        // crossOrigin keeps the canvas readable (scopes/capture). But a crossOrigin load enforces
-        // strict CORS, and some shells (Electron file:// → Origin "null") fail it even though the
-        // video path's fetch() succeeds — leaving the base image permanently black with no fallback
-        // (unlike video sources, which report failure and drop to element playback). So on error,
-        // retry ONCE without crossOrigin: the picture paints (canvas becomes tainted → only readback
-        // /scopes degrade, never the image itself). onload marks dirty so a late image repaints even
-        // if the paused canvas had already settled on black.
-        const url = assetPreviewUrl(id);
+        // 调色在 WebGL 里做,浏览器只让它读带了 CORS 的图。onload 标脏:暂停着的画布已经停在黑场上时,
+        // 晚到的图也要补画。
         img.crossOrigin = "anonymous";
         img.onload = () => {
           dirtyRef.current = true;
         };
-        img.onerror = () => {
-          if (img.crossOrigin != null) {
-            img.crossOrigin = null;
-            img.src = url;
-          }
-        };
-        img.src = url;
+        img.src = assetPreviewUrl(id);
         imagesRef.current.set(id, img);
+        if (MAY_MOVE.test(asset.file_key)) {
+          void openMoving(id).then((moving) => {
+            if (!moving) return;
+            //: 打开要一会儿,这期间片段可能已经离场。
+            if (imagesRef.current.get(id) !== img) return moving.close();
+            movingRef.current.set(id, moving);
+            dirtyRef.current = true;
+          });
+        }
       }
     }
     imagesRef.current.forEach((_img, id) => {
-      if (!wantImage.has(id)) imagesRef.current.delete(id);
+      if (wantImage.has(id)) return;
+      imagesRef.current.delete(id);
+      movingRef.current.get(id)?.close();
+      movingRef.current.delete(id);
     });
   }, [layers, prewarmLayers]);
 
@@ -222,7 +235,11 @@ export function CanvasCompositor({
     return () => {
       poolRef.current?.close();
       poolRef.current = null;
+      graderRef.current?.dispose();
+      graderRef.current = null;
       imagesRef.current.clear();
+      movingRef.current.forEach((moving) => moving.close());
+      movingRef.current.clear();
       originalsRef.current.forEach((source) => source.dispose());
       originalsRef.current.clear();
     };
@@ -257,9 +274,12 @@ export function CanvasCompositor({
       // the clear/draw entirely. Note mediaFor is still called — it is what drives decoding, so
       // skipping it would stall the frame we are waiting to settle on.
       const pool = poolRef.current;
-      if (!pool) return;
+      const grader = graderRef.current;
+      if (!pool || !grader) return;
       const resolved = currentLayers.map((layer) =>
-        mediaFor(layer, playhead, pool, imagesRef.current, originalsRef.current, isPlaying),
+        mediaFor(layer, playhead, { pool, images: imagesRef.current, moving: movingRef.current, originals: originalsRef.current }, isPlaying, () => {
+          dirtyRef.current = true;
+        }),
       );
       const signature = resolved
         .map((m, i) => `${currentLayers[i].clip.id}:${m ? mediaKey(m.source) : "-"}`)
@@ -308,7 +328,7 @@ export function CanvasCompositor({
       if (baseIndex >= 0 && !resolved[baseIndex]) return;
 
       // Resolve each visible layer to a finished paint spec, then hand the whole frame to the ONE
-      // shared draw routine (also used by the offline export renderer, so preview == export pixels).
+      // shared draw routine (the film is painted by it too, so preview == export pixels).
       // isBase comes from the scene model, never from array position: a base whose frame hasn't
       // decoded yet (or a base track that is empty right now) must not let an overlay inherit base framing.
       const paintLayers: ScenePaintLayer[] = [];
@@ -323,44 +343,24 @@ export function CanvasCompositor({
           img: media.source,
           mw: media.w,
           mh: media.h,
+          matted: media.matted,
           tf,
-          filter: filtersRef.current[i]?.filter || "",
+          grade: gradesRef.current[i] ?? null,
           brightness: pictureBrightness(layer.clip.effects, playhead - layer.clip.timeline_start, duration),
           isBase: layer.isBase,
           appearance: readClipAppearance(layer.clip.effects),
           wipe: { wipes: readClipWipes(layer.clip.effects, duration), elapsed: playhead - layer.clip.timeline_start, duration },
         });
       }
-      paintScene(ctx, paintLayers, { width, height, fillMode: fillModeRef.current, background: backgroundRef.current });
+      paintScene(ctx, paintLayers, {
+        width, height, fillMode: fillModeRef.current, background: backgroundRef.current, grader, frame: frameAt(playhead, fps),
+      });
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [width, height]);
+  }, [width, height, fps]);
 
-  return (
-    <>
-      {filters.some((f) => f.curveStages.length) && (
-        <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden>
-          {filters.map(
-            (f) =>
-              f.curveStages.length > 0 && (
-                //: 一级一张查表,先滤镜后手动曲线(和导出同一个顺序)。
-                <filter key={f.id} id={f.id} colorInterpolationFilters="sRGB">
-                  {f.curveStages.map((stage, index) => (
-                    <feComponentTransfer key={index}>
-                      <feFuncR type="table" tableValues={stage.r} />
-                      <feFuncG type="table" tableValues={stage.g} />
-                      <feFuncB type="table" tableValues={stage.b} />
-                    </feComponentTransfer>
-                  ))}
-                </filter>
-              ),
-          )}
-        </svg>
-      )}
-      <canvas ref={canvasRef} className={className} style={style} />
-    </>
-  );
+  return <canvas ref={canvasRef} className={className} style={style} />;
 }
 
 /** 不在场的素材最多停放这么多字节(样本表 + 缓存的样本数据)。按 Range 取之后每份素材只留几十秒
@@ -370,7 +370,7 @@ const IDLE_SOURCE_BYTE_BUDGET = 96 * 1024 * 1024;
     arriving for a moment after a seek, so one identical pass is not enough to call it settled. */
 const SETTLE_FRAMES = 3;
 
-type Media = { source: CanvasImageSource; w: number; h: number };
+type Media = { source: CanvasImageSource; w: number; h: number; matted?: boolean };
 
 /** Identifies WHICH picture a layer resolved to, so two passes can be compared without
     re-drawing. A VideoFrame's timestamp is exact; an <img> only changes when it finishes
@@ -405,21 +405,42 @@ function wanted(layer: CompositorLayer, target: number): WantedSource {
   return { clipKey: sourceKey(layer), mediaKey: proxyMediaKey(layer), url: assetProxyUrl(layer.asset.id), target };
 }
 
+/** 扩展名是这几种的图才值得再下一遍、看它会不会动。 */
+const MAY_MOVE = /\.(gif|webp|avif)$/i;
+
+/** 取不到、解不了就当它不会动。 */
+async function openMoving(assetId: string): Promise<AnimatedImage | null> {
+  try {
+    const answer = await fetch(assetPreviewUrl(assetId));
+    return answer.ok ? await AnimatedImage.open(await answer.blob()) : null;
+  } catch {
+    return null;
+  }
+}
+
+interface Sources {
+  pool: VideoSourcePool;
+  images: Map<string, HTMLImageElement>;
+  moving: Map<string, AnimatedImage>;
+  originals: Map<string, OriginalVideoSource>;
+}
+
 function mediaFor(
   layer: CompositorLayer,
   playhead: number,
-  pool: VideoSourcePool,
-  images: Map<string, HTMLImageElement>,
-  originals: Map<string, OriginalVideoSource>,
+  { pool, images, moving, originals }: Sources,
   playing: boolean,
+  onReady: () => void,
 ): Media | null {
+  const speed = layer.clip.speed || 1;
+  const mediaSec = layer.clip.src_in + (playhead - layer.clip.timeline_start) * speed;
   if (layer.asset.kind === "image") {
+    const frame = moving.get(layer.asset.id)?.frameNow(mediaSec, onReady);
+    if (frame) return { source: frame, w: frame.displayWidth, h: frame.displayHeight };
     const img = images.get(layer.asset.id);
     if (!img || !img.complete || img.naturalWidth === 0) return null;
     return { source: img, w: img.naturalWidth, h: img.naturalHeight };
   }
-  const speed = layer.clip.speed || 1;
-  const mediaSec = layer.clip.src_in + (playhead - layer.clip.timeline_start) * speed;
   // Parked: original file first, proxy as the immediate fallback while the
   // native seek is in flight. Playing: proxy only (see OriginalVideoSource).
   if (!playing) {
@@ -430,5 +451,6 @@ function mediaFor(
   if (!source) return null;
   const frame = source.frameAt(mediaSec);
   if (!frame) return null;
-  return { source: frame, w: frame.displayWidth, h: frame.displayHeight };
+  const matted = (layer.asset.media_info as { proxy_matted?: boolean } | null)?.proxy_matted === true;
+  return { source: frame, w: frame.displayWidth, h: matted ? frame.displayHeight / 2 : frame.displayHeight, matted };
 }

@@ -11,9 +11,7 @@ import { ADMIN_CARD } from "./adminLayout";
 /**
  * 管理 → 引擎 → FFmpeg(ADR 0048):启动时探出来的结论摆在界面上,填的路径交给后端判。
  *
- * - Homebrew 默认的 ffmpeg(没有 libass)、浏览器那条路又不通:说带字的导出会被拒,和怎么办(装完整版、填路径);
- * - 浏览器那条路通:没有 libass 也只是一句平静的说明;
- * - 找不到 ffmpeg:说找不到;
+ * - 找不到 ffmpeg:说找不到,并给一颗「让 Mosael 装一个」;
  * - 环境变量钉住了:那一格不能填,说为什么;
  * - 填的路径被后端挡下:那句话贴着输入框留着,一改就消失;存下之后显示新探出来的样子。
  *
@@ -31,8 +29,6 @@ type Settings = {
   pinned_by_environment: boolean;
   found: boolean;
   version: string;
-  libass: boolean;
-  text_burn_in: string | null;
   install?: {
     available: boolean;
     target: string;
@@ -50,10 +46,9 @@ const BREW: Settings = {
   pinned_by_environment: false,
   found: true,
   version: "9.0.2",
-  libass: false,
-  text_burn_in: null,
   install: { available: true, target: "darwin-arm64", version: "9.0.2", archives: 2, reason: "", detail: "", installed: "" },
 };
+const MISSING: Settings = { ...BREW, found: false, version: "" };
 const FULL = "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg";
 
 let stored: Settings = BREW;
@@ -68,7 +63,7 @@ vi.mock("@/api/transport", async (original) => ({ ...await original<typeof impor
       const { path } = JSON.parse(init.body ?? "{}") as { path: string };
       puts.push(path);
       if (!path.startsWith("/")) return Promise.reject(new Error(`要填完整路径:${path}`));
-      stored = { ...stored, path, in_use: path, version: "8.0", libass: true, text_burn_in: "libass" };
+      stored = { ...stored, path, in_use: path, found: true, version: "8.0" };
       return Promise.resolve(stored);
     }
     if (url === "/api/settings/ffmpeg/recheck") {
@@ -108,7 +103,8 @@ beforeEach(() => {
 });
 
 //: 维护者:「Mosael 不具备主动下载 ffmpeg-full 的能力,应该补充这部分能力,否则用户必须自行在别处下载」。
-it("现在这个烧不了字、清单里又有构建:摆「让 Mosael 装一个完整版」,按下之后跟着那颗任务走", async () => {
+it("找不到 ffmpeg、清单里又有构建:摆「让 Mosael 装一个」,按下之后跟着那颗任务走", async () => {
+  stored = MISSING;
   show();
   const button = await screen.findByRole("button", { name: "ffmpegInstallAction" });
   //: 这一行的说明与「装的是哪个构建」两处文案都在(文案里的 {version} / {target} 由真文案渲染)
@@ -124,42 +120,27 @@ it("现在这个烧不了字、清单里又有构建:摆「让 Mosael 装一个�
   expect(await screen.findByText(/摘要对不上/, {}, { timeout: 4000 })).toBeInTheDocument();
 });
 
-it("现在这个就能烧字:不摆那一行 —— 能用的时候摆一颗按钮只会让人以为要手动做点什么", async () => {
-  stored = { ...BREW, libass: true, text_burn_in: "libass" };
+it("找得到就不摆那一行 —— 能用的时候摆一颗按钮只会让人以为要手动做点什么", async () => {
   show();
-  await screen.findByText("ffmpegHasLibass");
+  await screen.findByText("ffmpegFoundState");
+  expect(screen.getByText("ffmpeg")).toBeInTheDocument();
+  expect(screen.getByText(/ffmpegVersion/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "ffmpegInstallAction" })).toBeNull();
 });
 
 it("这个平台没有对得上的构建:也不摆(后端那句话留给手填路径那条路)", async () => {
-  stored = { ...BREW, install: { available: false, target: "freebsd-x86_64", version: "", archives: 0, reason: "mediaToolErr_noBuild", detail: "freebsd", installed: "" } };
+  stored = { ...MISSING, install: { available: false, target: "freebsd-x86_64", version: "", archives: 0, reason: "mediaToolErr_noBuild", detail: "freebsd", installed: "" } };
   show();
-  await screen.findByText("ffmpegNoTextBurnIn");
+  await screen.findByText("ffmpegMissingState");
   expect(screen.queryByRole("button", { name: "ffmpegInstallAction" })).toBeNull();
 });
 
-it("Homebrew 的精简版、浏览器那条路又不通:说带字的导出会被拒,和怎么办", async () => {
-  show();
-  expect(await screen.findByText("ffmpegNoTextBurnIn")).toBeInTheDocument();
-  expect(screen.getByText("ffmpegNoLibass")).toBeInTheDocument();
-  expect(screen.getByText("ffmpeg")).toBeInTheDocument();
-  expect(screen.getByText(/ffmpegVersion/)).toBeInTheDocument();
-  expect(screen.queryByText("ffmpegTextByBrowser")).not.toBeInTheDocument();
-});
-
-it("浏览器那条路通:没有 libass 也只是说明一句,不报警", async () => {
-  stored = { ...BREW, text_burn_in: "browser" };
-  show();
-  expect(await screen.findByText("ffmpegTextByBrowser")).toBeInTheDocument();
-  expect(screen.queryByText("ffmpegNoTextBurnIn")).not.toBeInTheDocument();
-});
-
 it("找不到 ffmpeg:说找不到", async () => {
-  stored = { ...BREW, found: false, version: "" };
+  stored = MISSING;
   show();
   expect(await screen.findByText("ffmpegNotFound")).toBeInTheDocument();
   expect(screen.getByText("ffmpegMissingState")).toBeInTheDocument();
-  expect(screen.queryByText("ffmpegNoTextBurnIn")).not.toBeInTheDocument();
+  expect(screen.queryByText("ffmpegFoundState")).not.toBeInTheDocument();
 });
 
 //: 维护者:「这个 ffmpeg 这里的相关 UI 和配置是否有点问题」。**有问题**:
@@ -172,7 +153,6 @@ it("环境变量钉住了:那一格不能填、说明为什么、说清去哪改
   // 说明:为什么(原文)+ 去哪改(改环境变量,不是这页)
   expect(await screen.findByText("ffmpegPathPinned")).toBeInTheDocument();
   expect(screen.getByText("ffmpegPathPinnedWhere")).toBeInTheDocument();
-  expect(screen.getByText("ffmpegNoTextBurnInPinned")).toBeInTheDocument();
 
   const input = screen.getByLabelText("ffmpegPathLabel");
   // ① 打不了字 —— 打不了字就不会骗人
@@ -216,6 +196,7 @@ it("没钉住时行为一点不变:能填、placeholder 还是「留空:用 PATH
 });
 
 it("填的路径被挡下:那句话贴着输入框,一改就消失;存下之后显示新探出来的样子", async () => {
+  stored = MISSING;
   show();
   const input = await screen.findByLabelText("ffmpegPathLabel");
   await waitFor(() => expect(input).not.toBeDisabled());
@@ -228,18 +209,19 @@ it("填的路径被挡下:那句话贴着输入框,一改就消失;存下之后�
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "save" }));
-  expect(await screen.findByText("ffmpegHasLibass")).toBeInTheDocument();
+  expect(await screen.findByText("ffmpegFoundState")).toBeInTheDocument();
   expect(puts).toEqual(["bin/ffmpeg", FULL]);
-  expect(screen.queryByText("ffmpegNoTextBurnIn")).not.toBeInTheDocument();
+  expect(screen.queryByText("ffmpegMissingState")).not.toBeInTheDocument();
   expect(screen.getByText(FULL, { selector: "code" })).toBeInTheDocument();
 });
 
 it("重新检测:问后端再探一次", async () => {
+  stored = MISSING;
   show();
-  await screen.findByText("ffmpegNoTextBurnIn");
-  stored = { ...BREW, libass: true, text_burn_in: "libass" };
+  await screen.findByText("ffmpegMissingState");
+  stored = BREW;
   fireEvent.click(screen.getByRole("button", { name: /ffmpegRecheck/ }));
-  expect(await screen.findByText("ffmpegHasLibass")).toBeInTheDocument();
+  expect(await screen.findByText("ffmpegFoundState")).toBeInTheDocument();
   expect(rechecks).toBe(1);
 });
 
@@ -254,7 +236,7 @@ function inUseRow(): HTMLElement {
 //: 此前却挂在节头的 actions 里 —— 按钮和它管的东西分家。挪进那一行的右格,和保存那颗同一套语法。
 it("重新检测在「正在用的 ffmpeg」那一行的右格,不独立挂在节头", async () => {
   show();
-  await screen.findByText("ffmpegNoTextBurnIn");
+  await screen.findByText("ffmpegFoundState");
   const button = screen.getByRole("button", { name: /ffmpegRecheck/ });
   const row = inUseRow();
   const control = row.querySelector<HTMLElement>("[data-admin-row-control]");
@@ -282,7 +264,6 @@ it.each([false, true])("重新检测两种形态都在那一行、都能按(pinn
   expect(button).not.toBeDisabled();
   //: 这一节只有这一颗;按下去仍然问后端再探一次。
   expect(screen.getAllByRole("button", { name: /ffmpegRecheck/ })).toHaveLength(1);
-  stored = { ...stored, libass: true, text_burn_in: "libass" };
   fireEvent.click(button);
   await waitFor(() => expect(rechecks).toBe(1));
 });

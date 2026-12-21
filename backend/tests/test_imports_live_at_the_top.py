@@ -34,6 +34,7 @@ FROZEN = {
     "api/routes/workflows.py": 1,
     "cli/admin.py": 4,
     "cli/feishu.py": 1,
+    "cli/film.py": 2,
     "core/interpreter.py": 1,
     "core/secrets_at_rest.py": 1,
     "core/security.py": 5,
@@ -66,7 +67,6 @@ FROZEN = {
     "domain/workflows/use_cases.py": 1,
     "integrations/feishu/approvals.py": 2,
     "main.py": 70,
-    "media/render_executor.py": 1,
 }
 
 

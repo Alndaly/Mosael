@@ -1,0 +1,102 @@
+{
+  "description": "花字描边只画在字形轮廓**外**,外圈有多宽。stroke_width 是存储值,外圈取它的一半;按字号封顶(max_outer_ratio × font_size),再粗笔画之间的空隙就糊成一整块。css_stroke_width_px 是写给 -webkit-text-stroke 的线宽(向内那一半被填充盖回),记的是画幅原生宽度上的像素。",
+  "max_outer_ratio": 0.15,
+  "cases": [
+    {
+      "name": "no-stroke",
+      "why": "描边为 0:不画描边,也不该留下 paint-order 之类的残余声明。",
+      "style": {
+        "font_size": 48,
+        "stroke_width": 0
+      },
+      "expected": {
+        "outer_px": 0,
+        "css_stroke_width_px": 0
+      }
+    },
+    {
+      "name": "outline-preset",
+      "why": "「描边」预设(4)。外圈取存储值的一半。",
+      "style": {
+        "font_size": 48,
+        "stroke_width": 4
+      },
+      "expected": {
+        "outer_px": 2,
+        "css_stroke_width_px": 4
+      }
+    },
+    {
+      "name": "variety-preset",
+      "why": "「综艺」预设(6)。",
+      "style": {
+        "font_size": 48,
+        "stroke_width": 6
+      },
+      "expected": {
+        "outer_px": 3,
+        "css_stroke_width_px": 6
+      }
+    },
+    {
+      "name": "odd-width-keeps-half-pixel",
+      "why": "奇数线宽:外圈 1.5px 原样保留,不取整。",
+      "style": {
+        "font_size": 64,
+        "stroke_width": 3
+      },
+      "expected": {
+        "outer_px": 1.5,
+        "css_stroke_width_px": 3
+      }
+    },
+    {
+      "name": "exactly-at-cap",
+      "why": "外圈恰好等于字号的 15%:不算超,原样画。",
+      "style": {
+        "font_size": 40,
+        "stroke_width": 12
+      },
+      "expected": {
+        "outer_px": 6,
+        "css_stroke_width_px": 12
+      }
+    },
+    {
+      "name": "slider-max-on-default-font-is-capped",
+      "why": "旧滑杆的最大值 20 配默认字号 48:外圈 10px 超过上限 7.2px,按上限画。",
+      "style": {
+        "font_size": 48,
+        "stroke_width": 20
+      },
+      "expected": {
+        "outer_px": 7.2,
+        "css_stroke_width_px": 14.4
+      }
+    },
+    {
+      "name": "small-font-capped",
+      "why": "字号很小、描边照常:外圈封顶在 12×15% = 1.8px,否则 12px 的字整个埋进描边里。",
+      "style": {
+        "font_size": 12,
+        "stroke_width": 6
+      },
+      "expected": {
+        "outer_px": 1.8,
+        "css_stroke_width_px": 3.6
+      }
+    },
+    {
+      "name": "large-font-not-capped",
+      "why": "大字号下存储上限 40 也到不了封顶线(200×15% = 30):照常取一半。",
+      "style": {
+        "font_size": 200,
+        "stroke_width": 40
+      },
+      "expected": {
+        "outer_px": 20,
+        "css_stroke_width_px": 40
+      }
+    }
+  ]
+}

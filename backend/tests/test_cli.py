@@ -203,7 +203,7 @@ def test_stdio桥_两种协议都通_确认卡穿过桥问到宿主(live_backend
 
 
 def test_打包版入口认得这几条命令() -> None:
-    assert {"agent", "mcp", "reset-password", "feishu-worker"} <= cli.COMMANDS
+    assert {"agent", "mcp", "reset-password", "feishu-worker", "check-film"} <= cli.COMMANDS
     out = subprocess.run([sys.executable, "-m", "app.cli", "agent", "run", "--help"], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0 and "MOSAEL_TOKEN" in out.stdout
 

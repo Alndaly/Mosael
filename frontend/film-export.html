@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Mosael film export</title>
+  </head>
+  <body>
+    <!-- 文字层放在画布里面(HTML-in-canvas):浏览器照常给它排版,再由 drawElementImage 画进同一张画布。
+         画布要写 content="drawable"、被画的那一块要写 drawable,浏览器才给它排版、才肯画它(Chromium 159 的写法)。 -->
+    <canvas id="film" content="drawable"><div id="overlay" drawable></div></canvas>
+    <script type="module" src="/src/features/editor/filmExport/main.tsx"></script>
+  </body>
+</html>

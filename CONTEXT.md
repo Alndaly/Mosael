@@ -165,21 +165,24 @@ _Avoid_: 把评论塞进画布 JSON；把通知当审计历史；仅在前端判
 
 ### 渲染
 
-**场景模型**:
-「t 时刻画面上有哪些层、按什么 z 序、谁是 base」。有且只有两份实现——预览
-(`playback/sceneModel.ts`)与导出(`app/media/scene.py`)——因为预览要本地同步跑到 60fps 且
-渲染未提交的草稿,导出要无头可外派。两者由**契约语料**钉死。
+**画笔**:
+把时间线在某一刻画成一张画面的那份代码:选层(`sceneLayersAt`)、摆位和调色(`paintScene`、`gradeShader`)、画字(`TextLook`)。
+只有一份,在前端;监视器和成片都用它。
+_Avoid_: 在后端再画一遍画面(见 [ADR-0132](docs/adr/0132-the-film-is-drawn-by-the-preview-painter.md))
+
+**导出页**:
+`film-export.html`:后端起的无头 Chromium 打开它,用画笔逐帧画成片。取当前帧、智能体看画面和量版面也走它。
+
+**备料**:
+导出前给导出页准备素材:每段只搬用到的那一截,浏览器解得开的原样搬,解不开的转一遍(`backend/app/media/film/footage.py`)。
+
+**契约语料**钉死。
 _Avoid_: 说「合并成一个渲染器」(见 [ADR-0004](docs/adr/0004-preview-export-parity-by-contract.md))
 
 **契约语料**:
 `contracts/*.json`:语言中立、由多侧测试各跑一遍的可执行规约。改语义**先改语料**,看两侧一起红,
 再改实现——反过来做就把语料降级成实现的复读机。
 _Avoid_: 当成文档、当成 fixture、先改实现后补语料
-
-**权威侧**:
-某项语义以哪一侧为准。可见层/z 序/base **两侧必须逐字一致**;调色**ffmpeg 权威、预览近似**
-(canvas 做不了 `curves`/`lut3d`,让它当权威等于把导出拉平到预览的保真度);文字**两侧同源 CSS**。
-_Avoid_: 把「预览和导出不一样」一概当 bug——调色的不一样是设计
 
 ### 数据
 

@@ -8,7 +8,7 @@ from app.core.db import SessionLocal
 from app.db.models import Clip
 from app.domain.sequences.operations import apply_edit_operations
 from app.domain.sequences.text import subtitle_title_transform
-from app.media.render_plan import read_subtitle_style, subtitle_box_origin
+from app.media.text_style import read_subtitle_style, subtitle_box_origin
 from tests.util import fresh_client, insert_asset
 
 

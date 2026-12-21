@@ -204,7 +204,7 @@ def _warm_engine_probes() -> None:
     def probe() -> None:
         from app.domain import media_tools
 
-        #: ffmpeg 找不找得到、有没有 libass、带字的导出走哪条路:结果显示在「管理 → 引擎 → FFmpeg」(ADR 0048),
+        #: ffmpeg 找不找得到、什么版本:结果显示在「管理 → 引擎 → FFmpeg」(ADR 0048),
         #: 不只记日志。真导出时 ensure_text_can_burn 照样在建任务之前把话说清楚。
         media_tools.recheck()
         for engine in LOCAL_ENGINES:

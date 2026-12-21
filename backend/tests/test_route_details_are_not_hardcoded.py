@@ -28,7 +28,6 @@ FROZEN = {
     "routes/browser_worker.py": 1,
     "routes/confirmations.py": 1,
     "routes/documents.py": 1,
-    "routes/fonts.py": 1,
     "routes/publish_worker.py": 2,
     "routes/settings/provider_pricing.py": 1,
 }

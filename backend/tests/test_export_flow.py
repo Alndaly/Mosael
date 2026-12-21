@@ -7,8 +7,12 @@ from pathlib import Path
 
 import pytest
 
+from app.core.db import SessionLocal
+from app.domain.render import _export_failure
+from app.media.film.work import RenderExecutionError, _ffmpeg_failure
 from app.media.scratch import scratch_root
-from tests.util import fresh_client
+from tests.film_timeline import draws_film
+from tests.util import fresh_client, insert_asset
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
 
@@ -41,6 +45,7 @@ def _exported_file(client, workspace_id: str, tmp_path: Path) -> Path:
     return path
 
 
+@draws_film
 def test_export_renders_mp4_with_gap_black(tmp_path: Path) -> None:
     client = fresh_client()
 
@@ -89,6 +94,7 @@ def test_export_renders_mp4_with_gap_black(tmp_path: Path) -> None:
     assert abs(exported["media_info"]["duration"] - 2.5) < 0.2
 
 
+@draws_film
 def test_export_video_on_overlay_track_renders_with_audio(tmp_path: Path) -> None:
     """Regression: after the z-order flip, a video on an upper track with an empty bottom track
     used to fail export ("no clips to render") and drop its audio. The base must be the
@@ -145,28 +151,6 @@ def test_export_empty_sequence_rejected() -> None:
     assert res.status_code == 422
 
 
-def test_friendly_render_error_names_corrupt_input() -> None:
-    """导出失败时把 ffmpeg「打不开输入文件」翻成点名素材的中文(修复 code 187 无信息问题)。"""
-    from app.domain.render import _friendly_render_error
-    from app.media.render_executor import RenderExecutionError
-
-    tail = (
-        "[in#4] 0x00 at pos 36 invalid as first byte of an EBML number\n"
-        "Error opening input file /Users/x/.mosael/media/assets/w/a/摄像头-1784712022145.webm.\n"
-        "Error opening input files: End of file\n"
-    )
-    msg = _friendly_render_error(RenderExecutionError("FFmpeg exited with code 187", stderr_tail=tail))
-    assert "摄像头-1784712022145.webm" in msg and "损坏或未录制完整" in msg
-
-    # 认不出具体文件但有损坏迹象 → 泛化提示
-    msg2 = _friendly_render_error(RenderExecutionError("FFmpeg exited with code 1", stderr_tail="moov atom not found"))
-    assert "损坏或未录制完整" in msg2
-
-    # 完全认不出 → 退回原始错误
-    msg3 = _friendly_render_error(RenderExecutionError("FFmpeg exited with code 8", stderr_tail="weird"))
-    assert "code 8" in msg3
-
-
 def _audio_only_sequence(client, tmp_path: Path, seconds: float = 1.5) -> tuple[dict, dict]:
     """只有音频轨上有一段声音、视频轨空着的时间线(用户:「视频轨为空时导出报错」)。返回 (工作区, 序列)。"""
     ws = client.post("/api/workspaces", json={"name": "W"}).json()
@@ -210,6 +194,7 @@ def _streams(path: Path) -> list[str]:
     ).stdout.split()
 
 
+@draws_film
 def test_只有声音的时间线导出视频_画面是黑场(tmp_path: Path) -> None:
     """此前视频轨一空,导出就 422「Sequence has no clips to render」—— 那是渲染计划内部的话。
     底下没有画面时整条就是黑场(和中间的空档、尾巴上的空档同一种黑),声音照常混进去。"""
@@ -223,7 +208,7 @@ def test_只有声音的时间线导出视频_画面是黑场(tmp_path: Path) ->
 
 
 def test_只有声音的时间线导出声音(tmp_path: Path) -> None:
-    """只有声音的时间线直接导出 mp3:没有画面那一路,也不起无头浏览器、不烧字。"""
+    """只有声音的时间线直接导出 mp3:没有画面那一路,也不起无头浏览器。"""
     client = fresh_client()
     ws, sequence = _audio_only_sequence(client, tmp_path)
     response = client.post(f"/api/sequences/{sequence['id']}/export", json={"format": "mp3"})
@@ -263,6 +248,7 @@ def _codecs(path: Path) -> list[str]:
     ).stdout.split()
 
 
+@draws_film
 @pytest.mark.parametrize(
     "fmt,kind,codecs,media_type",
     [
@@ -293,3 +279,24 @@ def test_导出的格式就是选的格式(tmp_path: Path, fmt: str, kind: str, 
     path.write_bytes(download.content)
     assert sorted(_codecs(path)) == codecs
     assert abs(exported["media_info"]["duration"] - 1.0) < 0.15
+
+
+def test_a_file_that_cannot_be_read_is_called_what_the_library_calls_it(tmp_path: Path) -> None:
+    """渲染那边只知道存盘的文件名(一串 id);给用户看的是素材库里的名字。"""
+    client = fresh_client()
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    insert_asset(workspace, kind="video", name="摄像头", file_key="media/assets/w/a1b2.webm")
+    with SessionLocal() as db:
+        said = _export_failure(db, workspace, RenderExecutionError("renderErr_unreadableSource", name="a1b2.webm"))
+        unknown = _export_failure(db, workspace, RenderExecutionError("renderErr_unreadableSource", name="gone.mp4"))
+        other = _export_failure(db, workspace, RenderExecutionError("renderErr_ffmpegExit", code=8))
+    assert "摄像头" in said and "a1b2" not in said
+    assert "gone.mp4" in unknown and "8" in other
+
+
+def test_what_ffmpeg_said_is_turned_into_something_to_act_on() -> None:
+    broken = _ffmpeg_failure(187, "[in#4] invalid\nError opening input file /Users/x/media/assets/w/a/摄像头-17.webm.\nError opening input files")
+    assert (broken.key, broken.params["name"]) == ("renderErr_unreadableSource", "摄像头-17.webm")
+    assert _ffmpeg_failure(228, "av_interleaved_write_frame(): No space left on device").key == "renderErr_diskFull"
+    unknown = _ffmpeg_failure(8, "weird")
+    assert unknown.key == "renderErr_ffmpegExit" and unknown.stderr_tail == "weird"

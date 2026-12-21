@@ -6,6 +6,7 @@ from app.api.responses import file_response
 
 from app.api.deps import CurrentUser, DbSession, Tx
 from app.api.schemas import FontOut
+from app.core.i18n import tr
 from app.db.models import Font
 from app.domain.fonts import use_cases as fonts
 from app.media.paths import resolve_key
@@ -42,7 +43,7 @@ def get_font_file(font_id: str, db: DbSession, user: CurrentUser) -> FileRespons
     font = fonts.readable_font(db, user, font_id)
     path = resolve_key(font.file_key)
     if not path.is_file():
-        raise HTTPException(status_code=404, detail="Font file is missing")
+        raise HTTPException(status_code=404, detail=tr("routeErr_fontFileMissing"))
     suffix = path.suffix.lower()
     return file_response(db, path, media_type=_MEDIA_TYPES.get(suffix, "application/octet-stream"))
 

@@ -319,37 +319,32 @@ graph TD
 
 ---
 
-## 6. 核心机制五:双渲染器与契约语料(ADR-0004)
+## 6. 核心机制五:一支画笔与契约语料(ADR-0004、ADR-0132)
 
-### 6.1 为什么必然是两套
+### 6.1 画面只有一份实现
 
-| | 预览 | 导出 |
-| --- | --- | --- |
-| 位置 | 浏览器 `CanvasCompositor`(WebCodecs 解 720p 代理 → canvas 2D,**唯一路径,无 `<video>` 兜底**) | 后端 `render_plan.py`(纯函数)+ `render_executor.py` → 单次 ffmpeg |
-| 硬约束 | 本地同步 60fps;渲染**未提交**的拖拽草稿 | 无头、跨重启存活、可 external 外派 |
+预览和成片由同一份前端代码画:预览在用户看着的那一页(`CanvasCompositor`),成片在后端起的无头 Chromium 里逐帧画
+(`backend/app/media/film/` 打开 `film-export.html`)。ffmpeg 只转码解不开的素材、混音、编码。2026-12-20 之前导出用 ffmpeg 滤镜图
+重画一遍,靠契约对齐;对不齐的总在用例之外,所以换掉了(ADR-0132)。
 
-两个约束各自成立 ⇒ "合并成一个渲染器"在结构上不可能。ADR-0004 还记录了对被否方案 Y(canvas 合成导出帧)的完整核算:丢 ffmpeg 独有的 curves/lut3d(OffscreenCanvas 不解析 SVG filter,canvas 2D 无 3D LUT 等价物)、外派能力失效、1080p30 十分钟约 149GB 原始 RGBA 跨进程传输。
+### 6.2 仍有两份实现的,靠契约
 
-### 6.2 一致性按"谁是权威"分层
+声音(预览 WebAudio、导出 ffmpeg)、字幕的框(后端把字幕转成花字时要算)、文字层的归属、变换的范围与取样、文字样式的读法。
 
-- **可见层/z 序/base 归属:两侧必须逐字一致**——所有已发生 parity bug 的所在地。`contracts/scene-cases.json` 同时驱动 `frontend/src/features/editor/playback/sceneModel.parity.test.ts` 与 `backend/tests/test_scene_parity.py`。`contracts/README.md` 记录了契约诞生前的两个用户可见事故:上层 video 轨静音导致导出丢整层画面;最底 video 轨为空时两侧对同一片段一个当 overlay 一个提为 base。**"两份实现各自自洽而互不相识"**——这句话是契约机制存在的全部理由。
-- **调色:ffmpeg 权威、预览近似**,有意而非缺陷;UI 明示(LUT 选择器下的提示)。
-- **文字:两侧同源 CSS**——导出侧 `text_render.TextRasterizer` 用无头 Chromium 加载 app 自己构建的 CSS 与 @font-face 渲成透明 PNG 交给 ffmpeg 叠加;拿不到 Chromium 优雅回落 libass。
+### 6.3 契约语料作为机制(contracts/)
 
-### 6.3 契约语料作为机制(contracts/,9 份)
-
-不只是场景:字幕几何与用色、transform、clip 外观、自由元素几何、音频混音、marker 快捷键、**上下文计量**、共享常量——凡"语义只能有一份定义却必然有多份实现"的地方都有一份语料。规约是**改语义先改语料**,看两侧一起红,再改实现;反过来做语料就降级为实现的复读机。`test_scene_parity.py:37` 甚至有一条专门测试断言语料文件存在——"语料找不到就静默跳过是最坏的结果:那样两侧都通过,而契约根本没跑"。
+字幕几何、transform、音频混音、marker 快捷键、**上下文计量**、共享常量——凡"语义只能有一份定义却必然有多份实现"的地方都有一份语料。规约是**改语义先改语料**,看两侧一起红,再改实现;反过来做语料就降级为实现的复读机。`test_text_layer_parity.py` 甚至有一条专门测试断言语料文件存在——"语料找不到就静默跳过是最坏的结果:那样两侧都通过,而契约根本没跑"。
 
 ```mermaid
 graph LR
-    CASES["contracts/*.json 9 份语料<br/>语言中立,记解析后的结果<br/>每条 case 带 why 记录历史事故"]
+    CASES["contracts/*.json 语料<br/>语言中立,记解析后的结果<br/>每条 case 带 why 记录历史事故"]
     subgraph PREV["预览侧(浏览器)"]
-        FT["sceneModel.parity.test.ts"]
-        FE["sceneModel.ts → CanvasCompositor<br/>WebCodecs 解 720p 代理 → canvas 2D"]
+        FT["audioMix.test.ts"]
+        FE["audioMix.ts → WebAudio"]
     end
     subgraph EXP["导出侧(后端)"]
-        BT["test_scene_parity.py"]
-        BE["scene.py + render_plan.py(纯函数)<br/>→ render_executor.py → 单次 ffmpeg"]
+        BT["test_film_sound.py"]
+        BE["render_plan.py(纯函数)<br/>→ sound_mix.py → ffmpeg"]
     end
     CASES --> FT --> FE
     CASES --> BT --> BE
@@ -358,7 +353,7 @@ graph LR
 
 ### 6.4 预览失败的处理哲学
 
-预览画不出来时**明说而不是降级**:`previewReadiness.ts` 判定 转码中/生成失败/本机解不动/环境不支持,`PreviewUnavailable` 铺在监视器上;判定只看播放头当前要画的素材。行业惯例(PR/DaVinci)是要精确帧就走真正的导出管线渲一段来看,而不是让两套近似互相追。
+预览画不出来时**明说而不是降级**:`previewReadiness.ts` 判定 转码中/生成失败/本机解不动/环境不支持,`PreviewUnavailable` 铺在监视器上;判定只看播放头当前要画的素材。要看原片的精确一帧,「取当前帧」走的是画成片的那张页。
 
 ---
 
@@ -618,7 +613,7 @@ flowchart TD
 | 任务总线 | `backend/app/domain/jobs/__init__.py`、`backend/app/api/routes/job_worker.py`、`backend/app/domain/jobs/catalog.py` |
 | 工作流 | `backend/app/domain/workflows/{__init__,engine,revisions,binding,field_options}.py`、`executors/` |
 | 剪辑内核 | `backend/app/domain/sequences/{operations,history}.py`、`undo/` |
-| 渲染双实现 | `backend/app/media/{scene,render_plan,render_executor,text_render}.py`、`frontend/src/features/editor/playback/` |
+| 画面与导出 | `frontend/src/features/editor/{playback,grade,filmExport}/`、`backend/app/media/film/`、`backend/app/media/{render_plan,sound_mix,video_encoding}.py` |
 | 契约语料 | `contracts/*.json` + `backend/tests/test_*_parity.py` + `frontend/src/**/*.parity.test.ts` |
 | 组装根 | `backend/app/main.py`(`_wire_seams`、`lifespan`、CORS、异常翻译) |
 | Electron 壳 | `electron/main.cjs`、`electron/system/*.ts`、`electron/browser/` |

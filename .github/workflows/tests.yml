@@ -159,7 +159,7 @@ jobs:
             pnpm vitest run
           fi
 
-  # 后端整套。最慢的一组,所以它自己一个 job、工具链之外只装它要的:ffmpeg、沙箱的 Docker 镜像、烧字用的前端 dist 和 Chromium。
+  # 后端整套。最慢的一组,所以它自己一个 job、工具链之外只装它要的:ffmpeg、沙箱的 Docker 镜像、画成片用的前端 dist 和无头 Chromium。
   backend:
     runs-on: ubuntu-latest
     # 正常十几分钟。上限是给「挂住」的:没有它,一条死锁的测试要占着 runner 等满默认的 6 小时。
@@ -214,20 +214,19 @@ jobs:
           pnpm install --frozen-lockfile
           cd backend && uv sync --frozen --python 3.14
 
-      # 后端的烧字测试要真渲一遍产品默认的那条路(无头 Chromium 按预览 CSS 出 PNG),要找得到构建好的
-      # frontend/dist(app/media/text_render.find_frontend_dist 从仓库结构里找)。没有它,那几条在 CI 上整片跳过。
+      # 成片由前端的导出页在无头 Chromium 里逐帧画(ADR 0132),后端的导出测试要真画一遍:得有构建好的 frontend/dist
+      # 和浏览器。少了哪样,那些用例会跳过 —— `test_film_page_is_built_on_ci` 会红,不让它们安静地跳。
       # 这里只要产物:类型检查在 frontend 那组跑。
-      - name: Frontend dist for burned-in text
+      - name: Frontend dist that draws the film
         run: pnpm --dir frontend exec vite build
 
-      # 烧字的浏览器那条路用 Playwright 自带的 Chromium。取舍:装它多花一两分钟(浏览器本体按 uv.lock 缓存,
-      # 系统依赖每次 apt 装),换来字幕 / 花字 / AI 标识的默认导出路径在 CI 上真渲一遍 —— 此前没有任何自动门禁渲过它。
+      # 浏览器本体按 uv.lock 缓存,系统依赖每次 apt 装。只装无头壳,和安装包里带的是同一个。
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ hashFiles('backend/uv.lock') }}
-      - name: Headless Chromium for burned-in text
-        run: cd backend && uv run playwright install --with-deps chromium
+          key: ms-playwright-shell-${{ runner.os }}-${{ hashFiles('backend/uv.lock') }}
+      - name: Headless Chromium that draws the film
+        run: cd backend && uv run playwright install --with-deps --only-shell chromium
 
       # 并行跑(pytest-xdist):`-n auto` 按核数开 worker,ubuntu-latest(公开仓库)是 4 核,就是 4 个。
       # pyproject 的 addopts 里本来就带着它,这里写出来是让读这一步的人知道日志里那几个 [gwN] 是怎么来的。

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from tests.util import fresh_client
+from tests.util import fresh_client, second_client
 
 CUBE = ("TITLE \"Test\"\nLUT_3D_SIZE 2\n" + "\n".join(["0.0 0.0 0.0"] * 8)).encode("utf-8")
 
@@ -30,6 +30,19 @@ def test_lut_upload_list_delete() -> None:
 
     assert client.delete(f"/api/luts/{lut['id']}").status_code == 204
     assert client.get("/api/luts", params={"workspace_id": ws}).json() == []
+
+
+def test_the_monitor_can_read_a_lut_and_outsiders_cannot() -> None:
+    """监视器要拿到 `.cube` 原文才套得上色;别的工作区的人拿不到。"""
+    client = fresh_client()
+    lut = client.post(
+        "/api/luts", data={"workspace_id": _workspace(client)}, files={"file": ("look.cube", CUBE, "application/octet-stream")},
+    ).json()
+    served = client.get(f"/api/luts/{lut['id']}/file")
+    assert served.status_code == 200 and served.content == CUBE
+
+    outsider = second_client()
+    assert outsider.get(f"/api/luts/{lut['id']}/file").status_code in (403, 404)
 
 
 def test_lut_rejects_non_cube() -> None:

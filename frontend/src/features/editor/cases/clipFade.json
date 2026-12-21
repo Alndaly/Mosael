@@ -1,0 +1,127 @@
+{
+  "description": "画面淡变:effects.video_fade_in / video_fade_out(秒)怎么读、片段播到某一秒时画面有多亮(1 原样,0 全黑)。",
+  "cases": [
+    {
+      "name": "no fade",
+      "why": "没写淡变的片段从头到尾原样。",
+      "effects": {},
+      "duration": 2,
+      "expected": {
+        "fade_in": 0,
+        "fade_out": 0,
+        "at": [
+          {
+            "elapsed": 0,
+            "brightness": 1
+          },
+          {
+            "elapsed": 1.9,
+            "brightness": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "fade in only",
+      "why": "从全黑线性亮起来,到点之后原样。",
+      "effects": {
+        "video_fade_in": 0.5
+      },
+      "duration": 2,
+      "expected": {
+        "fade_in": 0.5,
+        "fade_out": 0,
+        "at": [
+          {
+            "elapsed": 0,
+            "brightness": 0
+          },
+          {
+            "elapsed": 0.2,
+            "brightness": 0.4
+          },
+          {
+            "elapsed": 0.5,
+            "brightness": 1
+          },
+          {
+            "elapsed": 1.9,
+            "brightness": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "fade out only",
+      "why": "按片段的结尾倒着算,不是按开头。",
+      "effects": {
+        "video_fade_out": 1
+      },
+      "duration": 2,
+      "expected": {
+        "fade_in": 0,
+        "fade_out": 1,
+        "at": [
+          {
+            "elapsed": 0.9,
+            "brightness": 1
+          },
+          {
+            "elapsed": 1.4,
+            "brightness": 0.6
+          },
+          {
+            "elapsed": 1.9,
+            "brightness": 0.1
+          }
+        ]
+      }
+    },
+    {
+      "name": "both longer than the clip",
+      "why": "加起来超过片段长度时按比例一起收短:3 秒加 1 秒放进 2 秒,变成 1.5 秒加 0.5 秒。",
+      "effects": {
+        "video_fade_in": 3,
+        "video_fade_out": 1
+      },
+      "duration": 2,
+      "expected": {
+        "fade_in": 1.5,
+        "fade_out": 0.5,
+        "at": [
+          {
+            "elapsed": 0.6,
+            "brightness": 0.4
+          },
+          {
+            "elapsed": 1.5,
+            "brightness": 1
+          },
+          {
+            "elapsed": 1.8,
+            "brightness": 0.4
+          }
+        ]
+      }
+    },
+    {
+      "name": "audio fades leave the picture alone",
+      "why": "fade_in / fade_out 是声音的淡变。",
+      "effects": {
+        "fade_in": 1,
+        "fade_out": 1
+      },
+      "duration": 2,
+      "expected": {
+        "fade_in": 0,
+        "fade_out": 0,
+        "at": [
+          {
+            "elapsed": 0,
+            "brightness": 1
+          }
+        ]
+      }
+    }
+  ]
+}

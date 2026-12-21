@@ -26,7 +26,7 @@ from app.domain.sequences.errors import SequenceDomainError
 from app.domain.sequences.journal import Journal
 from app.domain.sequences.text_fonts import effects_with_font_family, with_font_family
 from app.media import text_looks
-from app.media.render_plan import (
+from app.media.text_style import (
     SUBTITLE_LINE_HEIGHT,
     SUBTITLE_MAX_WIDTH_RATIO,
     SubtitleStyleSpec,
@@ -279,8 +279,7 @@ def _line_width(line: str, font_size: float, letter_spacing: float) -> float:
 
 
 def subtitle_title_transform(style: SubtitleStyleSpec, text: str, width: int, height: int) -> dict[str, float]:
-    """这条字幕转成花字后的 transform:中心落在字幕框的中心(锚点、平台安全区都算进去,和导出同一个
-    `subtitle_box_origin`)。
+    """这条字幕转成花字后的 transform:中心落在字幕框的中心(锚点、平台安全区都算进去)。
 
     字幕会折行、花字不会:按行估出的单行宽度超过字幕框的最宽(画面宽的 86%)就把花字整体缩到那么宽,
     折成两行的长句转过去不至于冲出画面。框的大小是估的 —— 中心点不受估差影响太多,用户之后照样能拖。"""
@@ -453,7 +452,7 @@ def set_clip_texts_batch(db: Session, sequence_id: str, op: SetClipTextsBatch) -
 
 
 def clean_subtitle_style(raw: dict[str, Any]) -> dict[str, Any]:
-    """归一化字幕样式(ADR 0117 §3):外观 + 锚点 + 动效,**就是渲染端读出来的那一份**(`read_subtitle_style(...).view()`)——
+    """归一化字幕样式(ADR 0117 §3):外观 + 锚点 + 动效,**就是画笔读出来的那一份**(`read_subtitle_style(...).view()`)——
     存下来的和预览、导出读到的一模一样,不另写一套范围。动效 id 写错的**拒**(和花字的 `text_animation` 同一条清洗,
     只有入场 / 出场)。"""
     raw = raw or {}

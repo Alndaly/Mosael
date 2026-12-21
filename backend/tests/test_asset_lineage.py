@@ -19,6 +19,7 @@ from app.core.db import SessionLocal
 from app.db.models import Asset, PluginInstance, PluginPackage
 from app.domain.assets.importer import register_file_asset
 from app.domain.assets.lineage import EXPORT, TRIM, Derivation, ai_generated_assets, derived
+from tests.film_timeline import draws_film
 from tests.util import fresh_client, insert_asset, user_id
 
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
@@ -108,6 +109,7 @@ def test_不是AI的素材加工出来也不是AI(tmp_path) -> None:
 
 
 @needs_ffmpeg
+@draws_film
 def test_导出成片的出处是用到的素材_含AI的成片拿去再剪再导出照样认得出(tmp_path) -> None:
     client = fresh_client()
     ws, project = _space(client)
@@ -121,9 +123,7 @@ def test_导出成片的出处是用到的素材_含AI的成片拿去再剪再�
         for asset_id, start in clips:
             client.post(f"/api/sequences/{sequence['id']}/clips",
                         json={"track_id": track["id"], "asset_id": asset_id, "timeline_start": start, "src_in": 0, "src_out": 1})
-        #: 不要画面上的「AI 生成」标识:这条看的是出处,而烧标识要 libass 或浏览器那条路 —— 精简版 ffmpeg 的机器上
-        #: 含 AI 的那几次会在建任务之前就被拒(见 render_executor.ensure_text_can_burn)。隐式标识照写。
-        job = _done(client, client.post(f"/api/sequences/{sequence['id']}/export", json={"ai_label": False}).json()["id"])
+        job = _done(client, client.post(f"/api/sequences/{sequence['id']}/export").json()["id"])
         return client.get(f"/api/assets/{job['result']['asset_id']}").json() | {"sequence_id": sequence["id"]}
 
     mixed = export((shot, 0.0), (ai_clip, 1.0))

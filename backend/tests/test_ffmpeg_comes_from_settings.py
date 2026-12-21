@@ -1,7 +1,6 @@
 """起 ffmpeg / ffprobe 一律用 `settings.ffmpeg` / `settings.ffprobe`,不写死程序名。
 
-`core/config` 允许用 MOSAEL_FFMPEG / MOSAEL_FFPROBE 指到完整版(Homebrew 的 core ffmpeg 是精简版,
-没有 libass,烧字幕就靠它)。有 11 处命令行直接写 `["ffmpeg", …]`:设了之后,缩略图、帧条、波形、
+`core/config` 允许用 MOSAEL_FFMPEG / MOSAEL_FFPROBE 指到另一份(比如编译进了更多编码器的)。有 11 处命令行直接写 `["ffmpeg", …]`:设了之后,缩略图、帧条、波形、
 取帧、转写抽音轨、克隆参考音频、截取、口播拼接照样去跑 PATH 上那一个 —— 同一台机器上两个 ffmpeg,
 哪条路用哪个全看写代码的人记没记得。
 """

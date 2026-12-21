@@ -19,10 +19,9 @@ from app.media.probe import names_its_color
 
 #: 缩放和换颜色一律用精确取整。除了更准,它还绕开 ffmpeg 一条会崩的快路:换系数时中间要过一道 RGB24,而「RGB24 转
 #: YUV420」的 ARM 汇编两行一组地读,**高度是奇数时多读一整行**,缓冲区恰好停在页边界就段错误(9.1 上实测)。
-#: JPEG 叠在视频上打缩放关键帧,逐帧的高度必然扫过奇数 —— 同一条时间线导出时好时坏。
 #:
-#: `full_chroma_int` 不能省:只写 `accurate_rnd` 时,从 YUV 换回 RGB 的那条路一律往小了取,每种颜色暗 2–3 级。打了
-#: 关键帧的元素在 RGB 里合成、抽帧和预览图也存 RGB,都会暗一截 —— `#f4f6fa` 的底色在预览图里成了 `#f2f4f7`。
+#: `full_chroma_int` 不能省:只写 `accurate_rnd` 时,从 YUV 换回 RGB 的那条路一律往小了取,每种颜色暗 2–3 级,抽帧和
+#: 成片的画面(都以 RGB 进出)就都暗一截。
 SCALER_FLAGS = "bicubic+accurate_rnd+full_chroma_int"
 
 #: 接在一段没写标记的素材后面:声明它是 BT.709。
@@ -30,9 +29,6 @@ UNMARKED = "setparams=colorspace=bt709"
 
 #: 去处一:视频(成片、参考视频)。BT.709、有限范围。`scale` 不给尺寸就只换颜色,已经是这一套时原样放行。
 FILM = f"scale=out_color_matrix=bt709:out_range=tv:flags={SCALER_FLAGS},format=yuv420p"
-
-#: 纯色的画布。先按 RGB 画再换:直接用 YUV 画的话,它先按 BT.601 取一次整、再换到 BT.709 取一次,底色就差几个数。
-CANVAS = f"format=gbrp,{FILM}"
 
 #: 去处二:JPEG 图片。BT.601、全范围 —— JFIF 规定的那一套。
 _JPEG = f"scale=out_color_matrix=bt601:out_range=pc:flags={SCALER_FLAGS},format=yuvj420p"

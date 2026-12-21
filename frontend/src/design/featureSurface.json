@@ -77,14 +77,10 @@
   ],
   "editor": [
     "MediaPool",
-    "TextLook",
     "VoicePanel",
     "editorStore",
-    "playback/scenePaint",
     "sequenceCache",
-    "sequenceEditScope",
-    "textAnimation",
-    "textStyle"
+    "sequenceEditScope"
   ],
   "entities": [
     "AssetEntities",

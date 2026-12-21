@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Sequence
 from app.domain.sequences._timeline import _record_operation, _require_clip, _require_sequence, timeline_span
 from app.domain.sequences.clip_properties import clean_transform
-from app.media.render_plan import TRANSFORM_BOUNDS, TRANSFORM_DEFAULTS
+from app.media.clip_limits import TRANSFORM_BOUNDS, TRANSFORM_DEFAULTS
 from app.domain.sequences.errors import SequenceDomainError
 
 _PROPS = ("scale", "x", "y", "rotation", "opacity")

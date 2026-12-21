@@ -1,31 +1,27 @@
-"""版面测量(app/media/frame_layout):每一块在哪儿按导出的规则算,不对劲的地方只说量得出来的事实。"""
+"""版面测量:每一块在哪儿由画成片的那张页量(前端 filmExport/filmMeasure),不对劲的地方只说量得出来的事实(media/frame_layout)。"""
 
 from __future__ import annotations
 
-import io
-from collections import OrderedDict
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
-
 from PIL import Image, ImageDraw
 
-from app.media import frame_layout
+from app.media.film.stills import open_film
 from app.media.frame_layout import (
     Box,
     Element,
-    MeasuredPicture,
-    MeasuredText,
     TextInk,
+    checkpoints,
     describe,
-    elements_at,
     find_issues,
     issues_between,
     own_plate,
+    read_elements,
     unseen_titles,
 )
-from app.media.render_plan import build_render_plan
+from app.media.scene import Span
+from tests.film_timeline import clip, draws_film, picture, subtitles, timeline, video
 
 FRAME = (1920, 1080)
 
@@ -70,7 +66,6 @@ def test_text_is_checked_against_faces_pictures_and_other_text() -> None:
     assert _kinds([_card((600, 100, 1500, 800)), line]) == ["text_crosses_picture_edge"]
     assert _kinds([_card((200, 100, 1500, 800)), line]) == []
     assert _kinds([line, _title("另一行", (400, 340, 800, 420))]) == ["texts_overlap"]
-    assert _kinds([line, line]) == [], "逐字标题的两小段在接缝上同时在场,不是两行字"
 
 
 def test_text_meets_a_picture_by_its_strokes_not_by_its_line_box() -> None:
@@ -163,108 +158,102 @@ def test_a_plate_is_reported_only_where_it_shows() -> None:
     assert issues("#101014", outlined=False) == ["picture_shows_its_plate"]
 
 
-#: 测试里的素材都是一张正方形的图。
-SQUARE = {"a": MeasuredPicture((1080, 1080))}
+#: 量的时候画幅就是序列原尺寸。
+CANVAS = (1920, 1080)
 
 
-def _plan(clips=(), overlays=(), texts=(), **output):
-    return build_render_plan(
-        sequence_id="s", revision=1, width=1920, height=1080, fps=30, clips=list(clips), overlay_clips=list(overlays),
-        text_overlays=list(texts), assets={"a": {"file_key": "a"}}, **output,
-    )
+def _measured(folder: Path, *tracks: dict, times: list[float], **sequence) -> list[list[Element]]:
+    """素材都是一张正方形的图。"""
+    picture(folder / "square.png", "#3b4cf0", (1080, 1080))
+    plan = timeline(*tracks, assets={"a": "square.png"}, size=CANVAS, **sequence)
+    with open_film(plan, lambda key: folder / key, times) as page:
+        return read_elements(page.measure(times, {"a": (1080, 1080)}), {})
 
 
-def _clip(clip_id: str, **more) -> dict:
-    return {"id": clip_id, "asset_id": "a", "timeline_start": 0.0, "src_in": 0.0, "src_out": 4.0, **more}
+def _words(at: float = 0, seconds: float = 4, text: str = "两个字", size: int = 50, **fields) -> dict:
+    return clip("t", at, seconds, text_override=text, effects={"text_style": {"font_size": size, "align": "left"}}, **fields)
 
 
-def test_boxes_follow_the_export_rules() -> None:
-    """铺满 / 装进、自己的宽高比、多边形剪下来的那块、关键帧走到一半,都和导出一样算。"""
+def _placed(elements: list[Element]) -> list[tuple]:
+    return [(one.clip_id, tuple(round(edge) for edge in one.box), round(one.zoom, 2)) for one in elements]
 
-    def boxes(plan, at=2.0):
-        return [(one.clip_id, tuple(round(v) for v in one.box), round(one.zoom, 2))
-                for one in elements_at(plan, at, SQUARE, lambda *_: None)]
 
-    assert boxes(_plan([_clip("base")])) == [("base", (0, -420, 1920, 1500), 1.78)]
-    assert boxes(_plan([_clip("base")], fill_mode="contain")) == [("base", (420, 0, 1500, 1080), 1.0)]
+@draws_film
+def test_boxes_are_where_the_film_draws_them(tmp_path: Path) -> None:
+    """铺满 / 装进、自己的宽高比、多边形剪下来的那块、关键帧走到一半。"""
+    base = clip("base", 0, 4, asset_id="a")
+    assert _placed(_measured(tmp_path, video(base), times=[2])[0]) == [("base", (0, -420, 1920, 1500), 1.78)]
+    assert _placed(_measured(tmp_path, video(base), times=[2], reframe={"fill_mode": "contain"})[0]) == [("base", (420, 0, 1500, 1080), 1.0)]
     half = {"mask": {"shape": "polygon", "points": [[0, 0], [0.5, 0], [0.5, 1], [0, 1]]}}
     moving = {"scale": 0.5, "keyframes": [{"t": 0, "x": 0}, {"t": 1, "x": 1}]}
-    assert boxes(_plan([_clip("base")], [_clip("top", transform=moving, effects={"appearance": half})]))[1] == (
-        "top", (960, 60, 1440, 1020), 0.89)
+    top = clip("top", 0, 4, asset_id="a", transform=moving, effects={"appearance": half})
+    (_, (who, box, zoom)) = _placed(_measured(tmp_path, video(top), video(base), times=[2])[0])
+    assert (who, zoom) == ("top", 0.89)
+    assert box == pytest.approx((960, 60, 1440, 1020), abs=9), "第 2 秒落在哪一帧上,最多差半帧的移动"
 
 
-def test_a_title_is_measured_not_guessed() -> None:
-    text = {"id": "t", "timeline_start": 0.0, "src_in": 0.0, "src_out": 4.0, "text_override": "**两个**字",
-            "transform": {"x": -0.5, "scale": 2}, "effects": {"text_style": {"font_size": 50, "align": "left"}}}
-    (_, title) = elements_at(_plan([_clip("base")], texts=[text]), 2.0, SQUARE, lambda *_: MeasuredText(150, 60, Image.new("L", (150, 60))))
-    assert (title.text, title.text_px, tuple(title.box)) == ("两个字", 100, (330, 480, 630, 600))
-    assert describe(title, FRAME)["x1"] == pytest.approx(330 / 960 - 1, abs=1e-3)
-    assert [one.kind for one in elements_at(_plan([_clip("base")], texts=[text]), 2.0, SQUARE, lambda *_: None)] == ["picture"]
+@draws_film
+def test_a_title_is_measured_not_guessed(tmp_path: Path) -> None:
+    """放大两倍、靠左的字:框跟着真排出来的宽走;花字的强调记号不算字。"""
+    ((plain,), (doubled,)) = (
+        _measured(tmp_path, video(_words(text="**两个**字", transform={"x": -0.5, "scale": scale})), times=[2])[0] for scale in (1, 2)
+    )
+    assert (plain.kind, plain.text, plain.text_px, doubled.text_px) == ("title", "两个字", 50, 100)
+    width, height = plain.box.right - plain.box.left, plain.box.bottom - plain.box.top
+    assert 140 < width < 190 and 50 < height < 100
+    assert doubled.box.right - doubled.box.left == pytest.approx(width * 2, abs=1)
+    assert (plain.box.left + plain.box.right) / 2 == pytest.approx(480, abs=1)
+    assert describe(plain, CANVAS)["x1"] == pytest.approx(plain.box.left / 960 - 1, abs=1e-3)
+    assert plain.box.top < plain.visible.top < plain.visible.bottom < plain.box.bottom, "看得见的是笔画,不带行高的空白"
+    assert plain.ink is not None and plain.ink.shape.size == (round(width), round(height))
 
 
-def test_a_push_in_that_reaches_the_title_later_is_found_without_looking_there() -> None:
+@draws_film
+def test_a_backing_makes_the_whole_block_visible(tmp_path: Path) -> None:
+    """有底框,看得见的就是整块,也不用再看字色和底图分不分得开;字幕没有片段 id。"""
+    boxed = clip("t", 0, 4, text_override="带底框", effects={"text_style": {"font_size": 50, "box": {"color": "#000000", "opacity": 1}}})
+    below = subtitles(clip("s", 0, 4, text_override="一句字幕"))
+    subtitle, title = _measured(tmp_path, video(boxed), below, times=[2])[0]
+    assert title.visible == title.box and title.ink is None
+    assert (subtitle.kind, subtitle.clip_id, subtitle.text) == ("subtitle", "", "一句字幕")
+
+
+def _checked(folder: Path, *tracks: dict, told: list[dict] | None = None, **sequence) -> list[dict]:
+    """整条时间线查一遍:在哪些时刻、哪里不对劲。"""
+    times = checkpoints([Span("title", one["id"], one["timeline_start"], one["timeline_start"] + one["src_out"] - one["src_in"])
+                         for track in tracks for one in track["clips"]])
+    return issues_between(zip(times, _measured(folder, *tracks, times=times, **sequence), strict=True), CANVAS, told or [])
+
+
+@draws_film
+def test_a_push_in_that_reaches_the_title_later_is_found_without_looking_there(tmp_path: Path) -> None:
     """右边的画面慢慢推近,到后半段才压住标题;抽查的那一帧干干净净,也要说出来是哪几秒。"""
-    text = {"id": "t", "timeline_start": 0.0, "src_in": 0.0, "src_out": 4.0, "text_override": "标题",
-            "transform": {"x": -0.7}, "effects": {"text_style": {"font_size": 50, "align": "left"}}}
-    pushing = {"x": 0.3, "keyframes": [{"t": 0, "scale": 0.4}, {"t": 1, "scale": 1.0}]}
-    plan = _plan([_clip("base")], [_clip("ui", transform=pushing)], [text])
-    ink = Image.new("L", (300, 60), 255)
-
-    def measured(*_) -> MeasuredText:
-        return MeasuredText(300, 60, ink)
-
-    crossing = [one for one in issues_between(plan, SQUARE, measured, []) if one["kind"] == "text_crosses_picture_edge"]
-    assert [(one["clip_ids"], one["from"], one["to"]) for one in crossing] == [(["t", "ui"], 3.0, 3.98)]
-    assert all(one["kind"] != "text_crosses_picture_edge" for one in issues_between(plan, SQUARE, measured, crossing)), "说过的不再说"
+    pushing = clip("ui", 0, 4, asset_id="a", transform={"x": 0.3, "keyframes": [{"t": 0, "scale": 0.4}, {"t": 1, "scale": 1.0}]})
+    tracks = (video(_words(text="一句标题字", size=90, transform={"x": -0.7})), video(pushing), video(clip("base", 0, 4, asset_id="a")))
+    crossing = [one for one in _checked(tmp_path, *tracks) if one["kind"] == "text_crosses_picture_edge"]
+    assert [(one["clip_ids"], one["to"]) for one in crossing] == [(["t", "ui"], 3.98)]
+    assert 2 <= crossing[0]["from"] < 3.98
+    again = _checked(tmp_path, *tracks, told=crossing)
+    assert all(one["kind"] != "text_crosses_picture_edge" for one in again), "说过的不再说"
 
 
-def test_a_title_caught_mid_entrance_or_fading_out_is_not_a_problem() -> None:
+@draws_film
+def test_a_title_caught_mid_entrance_or_fading_out_is_not_a_problem(tmp_path: Path) -> None:
     """弹入的头一帧本来就小,淡出的尾巴碰到谁也没人看见;停住之后还小的才是真的小。"""
     def said(transform: dict, size: int = 50) -> list[str]:
-        text = {"id": "t", "timeline_start": 0.0, "src_in": 0.0, "src_out": 4.0, "text_override": "标题",
-                "transform": transform, "effects": {"text_style": {"font_size": size, "align": "left"}}}
-        plan = _plan([_clip("base")], texts=[text], fill_mode="contain")
-        return [one["kind"] for one in issues_between(plan, SQUARE, lambda *_: MeasuredText(300, 60, Image.new("L", (300, 60), 255)), [])]
+        base = clip("base", 0, 4, asset_id="a")
+        return [one["kind"] for one in _checked(tmp_path, video(_words(size=size, transform=transform)), video(base), reframe={"fill_mode": "contain"})]
 
     assert said({"keyframes": [{"t": 0, "scale": 0.4}, {"t": 0.2, "scale": 1}]}) == []
     assert said({}, size=20) == ["text_too_small"]
-    leaving = [{"t": 0.8, "x": 0, "opacity": 1}, {"t": 1, "x": 1, "opacity": 0}]
-    assert said({"keyframes": leaving}) == []
-
-
-def test_a_text_already_measured_is_not_rendered_again(monkeypatch) -> None:
-    """一轮轮预览之间大多数字没变,长片的字幕不能每次从头量;改了样式的要重新量。"""
-    rendered: list[str] = []
-
-    class Page:
-        def __init__(self, *_, **__) -> None: ...
-        def __enter__(self) -> Page: return self
-        def __exit__(self, *_) -> None: ...
-
-        def render_huazi(self, text, style):
-            rendered.append(text)
-            png = io.BytesIO()
-            Image.new("RGBA", (40, 20), "#ffffff").save(png, "PNG")
-            return SimpleNamespace(png=png.getvalue(), pad=0)
-
-    monkeypatch.setattr(frame_layout, "TextRasterizer", Page)
-    monkeypatch.setattr(frame_layout, "_MEASURED", OrderedDict())
-
-    def measure(size: int) -> MeasuredText | None:
-        text = {"id": "t", "timeline_start": 0.0, "src_in": 0.0, "src_out": 4.0, "text_override": "标题",
-                "effects": {"text_style": {"font_size": size}}}
-        plan = _plan([_clip("base")], texts=[text])
-        return frame_layout.measure_texts(plan, [1.0])("标题", plan.text_overlays[0].style, False)
-
-    assert measure(50) == measure(50) and rendered == ["标题"]
-    assert measure(60) and rendered == ["标题", "标题"]
+    assert said({"keyframes": [{"t": 0.8, "x": 0, "opacity": 1}, {"t": 1, "x": 1, "opacity": 0}]}) == []
 
 
 def test_every_title_gets_looked_at_once() -> None:
     """抽查没碰到的标题各补一眼;同时在场的共用,已经看过的不再看。"""
-    def title(clip_id: str, start: float, seconds: float = 2) -> dict:
-        return {"id": clip_id, "timeline_start": start, "src_in": 0.0, "src_out": seconds, "text_override": clip_id,
-                "effects": {"text_style": {"font_size": 50}}}
+    titles = [Span("title", name, start, start + 2) for name, start in (("seen", 0), ("main", 5), ("sub", 5.5), ("last", 12))]
+    assert unseen_titles([Span("cut", "base", 0, 20), *titles], [1.0]) == [6.6, 13.6]
 
-    plan = _plan([_clip("base", src_out=20.0)], texts=[title("seen", 0), title("main", 5), title("sub", 5.5), title("last", 12)])
-    assert unseen_titles(plan, [1.0]) == [6.6, 13.6]
+
+def test_every_span_is_checked_at_its_ends_and_in_between() -> None:
+    assert checkpoints([Span("title", "t", 1, 5)]) == [1, 2, 3, 4, 4.98]

@@ -1,9 +1,6 @@
 /**
  * 擦除入场 / 出场(ADR 0128):一条直边扫过画面,扫过的地方露出来(入场)或消失(出场)。存在
  * `effects.wipe_in` / `effects.wipe_out` = `{duration, angle}`;角度是扫的方向(度):0 向右、90 向下,别的就是斜边。
- *
- * 导出那一侧是后端 `app/media/clip_shape.py`(`wipe_threshold`)和 `render_plan.clip_wipes`,两边由
- * `contracts/clip-wipe-cases.json` 钉住。
  */
 export type ClipWipe = { duration: number; angle: number };
 export type ClipWipes = { entrance: ClipWipe | null; exit: ClipWipe | null };

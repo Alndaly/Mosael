@@ -1,15 +1,14 @@
-"""让 Mosael 自己把带 libass 的完整版 ffmpeg 装上(维护者:「不该让用户必须自行在别处下载」)。
+"""让 Mosael 自己把ffmpeg 装上(维护者:「不该让用户必须自行在别处下载」)。
 
 这一组钉的是**装上的判据**,不是下载本身:
 
 - 清单里这台机器对应哪一条(macOS / Linux 是两个包、Windows 一个包;架构名归一:`AMD64`/`aarch64`);
 - 摘要对不上:一个字节都不落地、不写配置;
-- 装上了却没有 libass:照样算没装成(带字幕的导出仍旧做不了),不写配置;
-- 装成了:两个可执行文件都在、真的跑得起来(`ffmpeg -version`)、`-filters` 里有 subtitles,
-  最后把路径写进「管理 → 引擎 → FFmpeg」那一格(media_tools 的同一个接缝,不另开一套);
+- 装上了却跑不起来:照样算没装成,不写配置;
+- 装成了:两个可执行文件都在、真的跑得起来(`ffmpeg -version`),最后把路径写进「管理 → 引擎 → FFmpeg」那一格(media_tools 的同一个接缝,不另开一套);
 - 这个平台没有对得上的构建:起任务之前就说,不留一个注定失败的任务。
 
-假的可执行文件是真的 shell 脚本,校验走的是真的 `-version` / `-filters` 探测(见 test_ffmpeg_path_is_a_setting),
+假的可执行文件是真的 shell 脚本,校验走的是真的 `-version` 探测(见 test_ffmpeg_path_is_a_setting),
 不把探测本身换成桩 —— 否则"装上了"这件事就没人验了。
 """
 
@@ -27,21 +26,17 @@ from app.core.db import SessionLocal
 from app.db.models import Job, MediaToolsConfig
 from app.domain import media_tools, media_tools_install
 from app.domain.jobs import wait_for_idle_jobs
-from app.media import render_executor
 from tests.util import fresh_client
 
-LIBASS_LINE = " ..C subtitles         V->V       Render text subtitles onto input video using the libass library."
-PLAIN_LINE = " ..C scale             V->V       Scale the input video size."
 TARGET = "linux-x86_64"
 
 
-def _fake_binary(path: Path, *, filters: str = LIBASS_LINE, version: str = "9.9.9-test") -> bytes:
-    """一个真的能跑的可执行文件:只回答 `-version` 和 `-filters` 两问。"""
+def _fake_binary(path: Path, *, version: str = "9.9.9-test") -> bytes:
+    """一个真的能跑的可执行文件:只回答 `-version`。"""
     path.write_text(
         "#!/bin/sh\n"
         'case "$*" in\n'
         f'  *-version*) printf %s {json.dumps(f"ffmpeg version {version} Copyright (c) 2000-2026 the FFmpeg developers\\n")} ;;\n'
-        f'  *-filters*) printf %s {json.dumps(filters + chr(10))} ;;\n'
         "esac\n"
         "exit 0\n",
         encoding="utf-8",
@@ -80,7 +75,6 @@ def rig(monkeypatch, tmp_path: Path):
                 media_tools_install._progress(job_id, 0.4, "jobMsg_mediaToolDownloading")  # noqa: SLF001
 
             monkeypatch.setattr(media_tools_install, "_download", download)
-        render_executor.ffmpeg_has_libass.cache_clear()
 
     return use
 
@@ -120,7 +114,7 @@ def test_清单按平台认_架构名归一() -> None:
     assert chosen.available is False and chosen.reason == "mediaToolErr_noBuild" and chosen.detail
 
 
-def test_装成了_路径写进那一格而且真的能烧字(rig, tmp_path: Path) -> None:
+def test_装成了_路径写进那一格而且跑得起来(rig, tmp_path: Path) -> None:
     ffmpeg_zip, ffmpeg_sha = _archive(tmp_path / "ffmpeg.zip", {"ffmpeg": _fake_binary(tmp_path / "src-ffmpeg")})
     ffprobe_zip, ffprobe_sha = _archive(tmp_path / "ffprobe.zip", {"ffprobe": _fake_binary(tmp_path / "src-ffprobe")})
     rig({TARGET: {"version": "9.9.9", "archives": [{"url": "https://example.test/f.zip", "sha256": ffmpeg_sha},
@@ -141,7 +135,6 @@ def test_装成了_路径写进那一格而且真的能烧字(rig, tmp_path: Pat
     assert installed.stat().st_mode & stat.S_IXUSR, "解出来的可执行文件要自己补上可执行位"
     assert (installed.parent / "ffprobe").is_file(), "ffprobe 也一起装上(旁边那个才认)"
     assert media_tools.version_of(str(installed)) == "9.9.9-test", "跑得起来才算装上"
-    assert render_executor.ffmpeg_has_libass(str(installed)) is True, "能烧字才算装上"
     #: 界面上那一格也该照着说(同一个接缝,没有第二份真相)。
     assert Path(client.get("/api/settings/ffmpeg").json()["path"]) == installed
 
@@ -163,9 +156,9 @@ def test_摘要对不上_一个字节都不落地也不写配置(rig, tmp_path: 
     assert not list((tmp_path / "tools").rglob("ffmpeg")), "一个字节都不落地"
 
 
-def test_装上了却没有libass_照样算没装成(rig, tmp_path: Path) -> None:
+def test_装上了却跑不起来_照样算没装成(rig, tmp_path: Path) -> None:
     ffmpeg_zip, ffmpeg_sha = _archive(tmp_path / "f.zip",
-                                      {"ffmpeg": _fake_binary(tmp_path / "plain-ffmpeg", filters=PLAIN_LINE)})
+                                      {"ffmpeg": b"#!/bin/sh\nexit 1\n"})
     ffprobe_zip, ffprobe_sha = _archive(tmp_path / "p.zip", {"ffprobe": _fake_binary(tmp_path / "plain-ffprobe")})
     rig({TARGET: {"version": "2.0.0", "archives": [{"url": "https://example.test/f.zip", "sha256": ffmpeg_sha},
                                                    {"url": "https://example.test/p.zip", "sha256": ffprobe_sha}],
@@ -177,9 +170,9 @@ def test_装上了却没有libass_照样算没装成(rig, tmp_path: Path) -> Non
     job = _finished(job_id)
 
     assert job.status == "failed"
-    assert "libass" in (job.error or ""), job.error
+    assert str(tmp_path) in (job.error or ""), job.error
     with SessionLocal() as db:
-        assert db.get(MediaToolsConfig, media_tools.SINGLETON_ID) is None, "不能烧字的那个不该被设成在用的"
+        assert db.get(MediaToolsConfig, media_tools.SINGLETON_ID) is None, "跑不起来的那个不该被设成在用的"
 
 
 def test_一个包里两个可执行文件且多一层目录_windows的形状(rig, tmp_path: Path) -> None:

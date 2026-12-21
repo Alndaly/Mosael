@@ -24,14 +24,8 @@ import { ADMIN_CARD, AdminRow, AdminRowNote, AdminRowState, AdminSection } from 
 const QUERY_KEY = ["settings-ffmpeg"] as const;
 
 /**
- * 管理 → 引擎 → FFmpeg(ADR 0048 第一步)。
- *
- * 导出、缩略图、波形、转写都要 ffmpeg;带字幕 / 花字 / AI 标识的导出还要两条路之一:浏览器渲染文字,或者 ffmpeg 带 libass。
- * Homebrew 默认装的 ffmpeg 是精简版、没有 libass,而发布版上浏览器那条路还没随包带 —— 这类导出就在建任务之前被拒。
- * 此前那句报错让人设环境变量,从 Finder 起的应用做不到;探测的结论也只进了日志。这一节把两件事摆出来:
- * 正在用的那个 ffmpeg 探出来是什么样,和填路径的那一格(存在库里,保存即生效)。
- *
- * 找没找到、有没有 libass、带字的导出走哪条路,都是后端探的(domain/media_tools),这里只照着说。
+ * 管理 → 引擎 → FFmpeg(ADR 0048)。导出、缩略图、波形、转写都要它。正在用的那个是什么样由后端探
+ * (domain/media_tools),填的路径存在库里,保存即生效。
  */
 export function FfmpegSection({ workspaceId }: { workspaceId: string }) {
   const t = useI18n();
@@ -82,7 +76,7 @@ export function FfmpegSection({ workspaceId }: { workspaceId: string }) {
         ) : (
           <AdminRow label={t("connecting")} />
         )}
-        {data?.install?.available && !data.libass && <InstallRow workspaceId={workspaceId} install={data.install} onDone={() => qc.invalidateQueries({ queryKey: QUERY_KEY })} />}
+        {data?.install?.available && !data.found && <InstallRow workspaceId={workspaceId} install={data.install} onDone={() => qc.invalidateQueries({ queryKey: QUERY_KEY })} />}
         {/* 和「TTS 解释器」同一套行语法:左边标题 + 说明,右边控件格(输入框 + 保存)。此前控件堆在
             字下面、占满整行 —— 同一页两套行,看着像两个页面拼起来的。宽度取 SETTINGS_FIELD_WIDTH,
             和那一格一样。 */}
@@ -144,13 +138,11 @@ export function FfmpegSection({ workspaceId }: { workspaceId: string }) {
   );
 }
 
-/** 正在用的那个 ffmpeg:在哪、什么版本、带字的导出能不能做。做不了的时候说原因和怎么办。 */
 /**
- * 「让 Mosael 装一个完整版」。**只在现在这个烧不了字、而清单里又有对得上的构建时才摆**:
- * 能用的时候摆一颗按钮只会让人以为要手动做点什么。
+ * 「让 Mosael 装一个」。**只在找不到 ffmpeg、而清单里又有对得上的构建时才摆**:能用的时候摆一颗按钮只会让人以为要手动做点什么。
  *
- * 装是一次后台任务(后端 domain/media_tools_install):下载、核对 sha256、解包、验一遍(跑得起来 +
- * 能烧字),验过了才写进上面那一格。这里只跟着那颗任务的进度说话 —— 进度、取消都在任务中心。
+ * 装是一次后台任务(后端 domain/media_tools_install):下载、核对 sha256、解包、验一遍跑得起来,验过了才写进上面那一格。
+ * 这里只跟着那颗任务的进度说话 —— 进度、取消都在任务中心。
  */
 function InstallRow({ workspaceId, install, onDone }: {
   workspaceId: string;
@@ -205,10 +197,9 @@ function InstallRow({ workspaceId, install, onDone }: {
   );
 }
 
-/** 「重新检测」跟着这一行走:它重探的就是这一行说的那个 ffmpeg,所以放在右格里,不挂节头。 */
+/** 正在用的那个 ffmpeg:在哪、什么版本。「重新检测」重探的就是它,所以放在这一行的右格里,不挂节头。 */
 function InUseRow({ data, action }: { data: FfmpegSettings; action?: React.ReactNode }) {
   const t = useI18n();
-  const refused = data.found && data.text_burn_in == null;
   return (
     <AdminRow
       label={t("ffmpegInUse")}
@@ -217,25 +208,17 @@ function InUseRow({ data, action }: { data: FfmpegSettings; action?: React.React
       notes={
         <>
           {!data.found && <AdminRowNote tone="destructive">{t("ffmpegNotFound")}</AdminRowNote>}
-          {refused && (
-            <AdminRowNote tone="destructive">
-              {t(data.pinned_by_environment ? "ffmpegNoTextBurnInPinned" : "ffmpegNoTextBurnIn")}
-            </AdminRowNote>
-          )}
-          {data.found && !data.libass && data.text_burn_in === "browser" && <AdminRowNote>{t("ffmpegTextByBrowser")}</AdminRowNote>}
           {/* 正在用的这一份就是 Mosael 装的那个:说清楚,免得下次升级时以为是系统里那个。 */}
           {data.install?.installed && data.in_use === data.install.installed && <AdminRowNote>{t("ffmpegInstalledByMosael")}</AdminRowNote>}
         </>
       }
     >
-      {!data.found ? (
-        <AdminRowState>{t("ffmpegMissingState")}</AdminRowState>
-      ) : data.libass ? (
+      {data.found ? (
         <AdminRowState tone="success" icon={<CheckCircle2 size={14} />}>
-          {t("ffmpegHasLibass")}
+          {t("ffmpegFoundState")}
         </AdminRowState>
       ) : (
-        <AdminRowState>{t("ffmpegNoLibass")}</AdminRowState>
+        <AdminRowState>{t("ffmpegMissingState")}</AdminRowState>
       )}
       {action}
     </AdminRow>

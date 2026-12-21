@@ -102,9 +102,7 @@ export async function readTrackIndex(reader: RangeReader, kind: "video" | "audio
   if (!track) throw new Error(`proxy has no ${kind} track`);
   const trak = file.getTrackById(track.id);
   const mediaTimescale = trak.mdia?.mdhd?.timescale || track.timescale;
-  // 编辑列表的起点:AAC 编码器在开头垫了 1024 个样本的预延迟,不扣掉的话整段声音晚 21ms。
-  const mediaTime = Number(trak.edts?.elst?.entries?.[0]?.media_time ?? 0);
-  const shift = mediaTime > 0 ? mediaTime / mediaTimescale : 0;
+  const shift = editShift(trak, mediaTimescale, movie.timescale);
   const samples = file.getTrackSamplesInfo(track.id).map((s) => ({
     offset: s.offset,
     size: s.size,
@@ -121,6 +119,21 @@ export async function readTrackIndex(reader: RangeReader, kind: "video" | "audio
     sampleRate: track.audio?.sample_rate ?? 0,
     channels: track.audio?.channel_count ?? 0,
   };
+}
+
+/**
+ * 编辑列表说的起点:样本自己的时间减掉这么多秒,才是它在这份文件里的时刻。
+ *
+ * 两种都会有:`media_time` 大于 0 是跳过开头一截(AAC 编码器垫的 1024 个样本,不扣掉整段声音晚 21ms);最前面的空编辑
+ * (`media_time` 是 -1)是这条轨晚开始(录屏的画面常比声音晚几百毫秒),不加上的话画面就提前了那么多。
+ */
+function editShift(trak: ReturnType<ISOFile["getTrackById"]>, mediaTimescale: number, movieTimescale: number): number {
+  let late = 0;
+  for (const edit of trak.edts?.elst?.entries ?? []) {
+    if (Number(edit.media_time) >= 0) return Number(edit.media_time) / mediaTimescale - late;
+    late += Number(edit.segment_duration) / movieTimescale;
+  }
+  return -late;
 }
 
 /** avcC/hvcC 等盒子的字节(去掉 8 字节盒头),VideoDecoder.configure 要它。 */

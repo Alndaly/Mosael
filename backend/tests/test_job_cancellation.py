@@ -116,7 +116,7 @@ def test_cancelled_queued_export_never_starts_renderer(monkeypatch):
         cancel_job(db, db.get(Job, job_id), by=None)
         db.commit()  # 测试是入口:cancel_job 不提交
     renderer = Mock(side_effect=RuntimeError("renderer must not start"))
-    monkeypatch.setattr(render, "execute_render", renderer)
+    monkeypatch.setattr(render, "render_film", renderer)
     render._run_export(job_id, SimpleNamespace(render_plan_hash="test"))
     renderer.assert_not_called()
     with SessionLocal() as db:

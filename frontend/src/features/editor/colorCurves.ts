@@ -1,7 +1,6 @@
 /** 调色曲线(纯函数域,达芬奇式 Luma/R/G/B)。移植自前身项目的 color-grade。
  *
- *  - 预览:SVG feComponentTransfer 逐通道查表近似(见 colorCurvesTables)。
- *  - 导出:后端把同样的点烧成 ffmpeg `curves=master:r:g:b`。
+ *  画到画面上由 grade/pictureGrade 查表:先过各通道自己的曲线,再在结果上叠主(luma)曲线。
  *
  *  存储:clip.effects.color.curves = { luma, r, g, b: [[x,y], ...] },x/y 均 0..1,
  *  identity = [[0,0],[1,1]]。零运行时依赖,便于单测。 */
@@ -36,7 +35,7 @@ export function curvesAreIdentity(c: ColorCurves | undefined): boolean {
 
 /** 在 x∈[0,1] 处求曲线值:单调三次 Hermite(Fritsch–Carlson)。
  *  共线点(含 identity)精确还原直线、其余平滑且不过冲 —— 编辑器画的曲线、
- *  预览查表、导出近似三者共用同一条函数。 */
+ *  画面查表用的是同一条函数。 */
 export function evalCurve(points: CurvePoint[], x: number): number {
   const pts = [...(points ?? IDENTITY_CURVE)].sort((a, b) => a[0] - b[0]);
   if (pts.length === 0) return x;
@@ -72,28 +71,4 @@ export function evalCurve(points: CurvePoint[], x: number): number {
     );
   }
   return pts[n - 1][1];
-}
-
-export const CURVES_FILTER_ID = "mosael-color-curves";
-
-/** 每通道的 feComponentTransfer tableValues,identity 时返回 null。
- *
- *  关键(用真实探测换来的知识):**先应用通道曲线,再在结果上叠主(luma)曲线** —— 即
- *  master_lut[channel_lut[x]],这正是 ffmpeg `curves=master:r:g:b` 的实际求值顺序。
- *  按文档字面的"先 luma"去写,当 luma 与某通道曲线同时非 identity 时,预览会与导出明显不一致。 */
-export function colorCurvesTables(
-  curves: ColorCurves | undefined,
-): { r: string; g: string; b: string } | null {
-  if (curvesAreIdentity(curves)) return null;
-  const c = curves!;
-  const N = 32;
-  const sample = (channel: CurvePoint[]) => {
-    const out: string[] = [];
-    for (let i = 0; i <= N; i++) {
-      const x = i / N;
-      out.push(Math.max(0, Math.min(1, evalCurve(c.luma, evalCurve(channel, x)))).toFixed(4));
-    }
-    return out.join(" ");
-  };
-  return { r: sample(c.r), g: sample(c.g), b: sample(c.b) };
 }
