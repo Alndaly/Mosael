@@ -396,7 +396,7 @@ def test_令牌过期时先刷新再查(monkeypatch):
     assert seen["credential"]["access"] == "new"
 
 
-def test_探活把_凭据不对_和_服务没起_分开() -> None:
+def test_探活把_凭据不对_和_服务没起_分开(monkeypatch) -> None:
     """401/403 说明**端点是通的**,只是凭据不对 —— 这与"服务没起"是两回事。
     混成一个"离线"会让用户去重启一个根本没问题的服务。"""
     import httpx
@@ -417,9 +417,9 @@ def test_探活把_凭据不对_和_服务没起_分开() -> None:
 
     import app.domain.providers.health as mod
 
-    mod.RetryingClient = lambda **kw: _Stub(401)  # type: ignore[assignment]
+    monkeypatch.setattr(mod, "RetryingClient", lambda **kw: _Stub(401))
     assert mod.probe(profile).online is True
-    mod.RetryingClient = lambda **kw: _Stub(500)  # type: ignore[assignment]
+    monkeypatch.setattr(mod, "RetryingClient", lambda **kw: _Stub(500))
     assert mod.probe(profile).online is False
 
 

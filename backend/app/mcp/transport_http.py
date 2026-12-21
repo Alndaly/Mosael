@@ -69,8 +69,16 @@ class McpEndpoint:
         running, self._running = self._running, None
         if running is None or running.task is None:
             return
+        # 会话管理器必须跟着服务它的那个事件循环收。测试里每个 live_backend 各自一个循环,上一个循环
+        # 关闭时留下的任务已经取消;跨循环 await 会抛 CancelledError,把后面本机服务等收尾整段跳过。
+        if running.loop is not asyncio.get_running_loop():
+            return
         running.stop.set()
-        await running.task
+        try:
+            await running.task
+        except asyncio.CancelledError:
+            if not running.task.cancelled():
+                raise
 
     async def _manager(self) -> StreamableHTTPSessionManager:
         loop = asyncio.get_running_loop()

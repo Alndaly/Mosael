@@ -70,6 +70,19 @@ def _workflow_card(ws: str) -> ToolConfirmation:
 # ---------- 认人 ----------
 
 
+def test_旧事件循环留下的会话管理器不挡关机() -> None:
+    """每个 live_backend 是一个事件循环;它关掉后留下的 MCP 任务不能让下一次关机收尾失败。"""
+    from app.mcp.transport_http import McpEndpoint
+
+    endpoint = McpEndpoint()
+
+    async def start() -> None:
+        await endpoint._manager()
+
+    _run(start)
+    _run(endpoint.aclose)
+
+
 def test_只认外部应用的令牌_吊销了下一次就不认(live_backend) -> None:
     client = fresh_client()
     login = client.headers["Authorization"]
