@@ -1,10 +1,8 @@
-/**
- * 画好的画布 → 后端的 ffmpeg。发的是**中间产物**:后端收下之后按用户选的格式和画质再编一次。
- *
- * 一般发高码率的 H.264:直接传像素的话,一帧 1080p 是 8 MB,过一次浏览器的进程边界要两百多毫秒,而画这一帧只要几毫秒。
- * 这台机器的浏览器编不了 H.264、或者画幅大过它的上限(长边 4096)时才逐帧发像素:慢,但画面一样。
- */
-export type FrameFormat = "h264" | "rgba";
+/** 画布到成片。协商一次,开编时使用同一配置。只有后端指定了量化参数才直接交付成片码流。 */
+export type FrameEncoding =
+  | { format: "final-h264"; config: VideoEncoderConfig; quantizer: number }
+  | { format: "h264"; config: VideoEncoderConfig; quantizer: null }
+  | { format: "rgba" };
 
 /** 每个像素每帧给多少比特:1080p30 约 125 Mbps,比任何一档成片都高出一截,再编一次看不出来。 */
 const BITS_PER_PIXEL = 2;
@@ -13,24 +11,29 @@ const KEYFRAME_EVERY = 30;
 /** 编码器里最多压几帧。 */
 const MAX_QUEUED = 8;
 /** 攒够这么多字节发一次。 */
-const SEND_BYTES = 8 * 1024 * 1024;
+const SEND_BYTES = 1024 * 1024;
 /** H.264 的档位,小的在前:画幅和帧率装得下的第一个。 */
 const LEVELS = ["avc1.640033", "avc1.640034"];
 
-export type Picture = { width: number; height: number; fps: number };
+type Picture = { width: number; height: number; fps: number };
 
-/** 浏览器能编的那一种配置;有硬件编码就用硬件,没有显卡的机器(服务器、虚拟机)退到软件。都不行是 null。 */
-export async function h264Config({ width, height, fps }: Picture): Promise<VideoEncoderConfig | null> {
+export async function chooseEncoding({ width, height, fps }: Picture, quantizer: number | null): Promise<FrameEncoding> {
+  const modes: HardwareAcceleration[] = quantizer === null ? ["prefer-hardware", "prefer-software"] : ["prefer-hardware"];
   for (const codec of LEVELS) {
-    for (const hardwareAcceleration of ["prefer-hardware", "prefer-software"] as const) {
-      const wanted: VideoEncoderConfig = {
-        codec, width, height, framerate: fps, bitrate: Math.round(width * height * fps * BITS_PER_PIXEL),
-        latencyMode: "quality", hardwareAcceleration, avc: { format: "annexb" },
+    for (const hardwareAcceleration of modes) {
+      const config: VideoEncoderConfig = {
+        codec, width, height, framerate: fps, latencyMode: "quality", hardwareAcceleration, avc: { format: "annexb" },
+        ...(quantizer === null ? { bitrate: Math.round(width * height * fps * BITS_PER_PIXEL) } : { bitrateMode: "quantizer" }),
       };
-      if ((await VideoEncoder.isConfigSupported(wanted)).supported) return wanted;
+      const answer = await VideoEncoder.isConfigSupported(config);
+      if (!answer.supported) continue;
+      if (quantizer === null) return { format: "h264", config, quantizer };
+      if (answer.config?.bitrateMode === "quantizer") return { format: "final-h264", config, quantizer };
     }
   }
-  return null;
+  // 不能让不同分段悄悄使用不同的质量策略。后端会统一改用常规编码。
+  if (quantizer !== null) throw new Error("Hardware AVC quantizer unavailable");
+  return { format: "rgba" };
 }
 
 export interface FrameSink {
@@ -39,26 +42,33 @@ export interface FrameSink {
   finish(): Promise<void>;
 }
 
-export async function openSink(canvas: HTMLCanvasElement, fps: number, address: string): Promise<FrameSink> {
-  const config = await h264Config({ width: canvas.width, height: canvas.height, fps });
+export function openSink(canvas: HTMLCanvasElement, fps: number, address: string, encoding: FrameEncoding): FrameSink {
   const outlet = new Outlet(address);
-  return config ? new EncodedFrames(canvas, fps, config, outlet) : new RawFrames(canvas, outlet);
+  return encoding.format === "rgba" ? new RawFrames(canvas, outlet) : new EncodedFrames(canvas, fps, encoding, outlet);
 }
 
 /** 按顺序发:上一批收下了才发下一批。每一批都带上发到第几帧,后端据此报进度。 */
 class Outlet {
+  private pending = 0;
   private sent: Promise<void> = Promise.resolve();
   private failure: unknown = null;
 
   constructor(private readonly address: string) {}
 
   send(body: BodyInit, frames: number): void {
+    this.pending += 1;
     this.sent = this.sent.then(async () => {
       const answer = await fetch(this.address, { method: "POST", body, headers: { "X-Frames": String(frames) } });
       if (!answer.ok) throw new Error(`sink refused the pictures: ${answer.status}`);
     }).catch((error: unknown) => {
       this.failure ??= error;
-    });
+    }).finally(() => { this.pending -= 1; });
+  }
+
+  /** 允许绘制和传输重叠。后端跟不上时先等它,不能把长片的所有 Blob 都排在内存里。 */
+  async ready(): Promise<void> {
+    if (this.pending >= 2) await this.sent;
+    this.check();
   }
 
   /** 后端不收了(取消、编码器退出)就别再画下去。 */
@@ -77,11 +87,28 @@ class EncodedFrames implements FrameSink {
   private waiting: Uint8Array[] = [];
   private waitingBytes = 0;
   private encoded = 0;
+  private submitted = 0;
   private failure: Error | null = null;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly fps: number, config: VideoEncoderConfig, private readonly outlet: Outlet) {
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly fps: number,
+    private readonly encoding: Exclude<FrameEncoding, { format: "rgba" }>,
+    private readonly outlet: Outlet,
+  ) {
     this.encoder = new VideoEncoder({
-      output: (chunk) => {
+      output: (chunk, metadata) => {
+        if (encoding.format === "final-h264") {
+          // 后端用帧号恢复容器时钟,只接受按显示顺序输出且颜色与画布一致的码流。
+          if (chunk.timestamp !== this.timestamp(this.encoded)) this.failure = new Error("Out-of-order AVC frame");
+          if (this.encoded === 0 || metadata?.decoderConfig) {
+            const color = metadata?.decoderConfig?.colorSpace;
+            if (color?.matrix !== "bt709" || color.fullRange !== false || color.primaries !== "bt709" || color.transfer !== "iec61966-2-1") {
+              this.failure = new Error("Unexpected AVC color space");
+            }
+          }
+          if (this.failure) return;
+        }
         const bytes = new Uint8Array(chunk.byteLength);
         chunk.copyTo(bytes);
         this.waiting.push(bytes);
@@ -93,13 +120,27 @@ class EncodedFrames implements FrameSink {
         this.failure = error;
       },
     });
-    this.encoder.configure(config);
+    this.encoder.configure(encoding.config);
+  }
+
+  private timestamp(index: number): number {
+    return Math.round((index * 1_000_000) / this.fps);
   }
 
   async add(index: number): Promise<void> {
-    const frame = new VideoFrame(this.canvas, { timestamp: Math.round((index * 1_000_000) / this.fps), alpha: "discard" });
-    this.encoder.encode(frame, { keyFrame: index % KEYFRAME_EVERY === 0 });
-    frame.close();
+    await this.outlet.ready();
+    if (this.failure) throw this.failure;
+    const frame = new VideoFrame(this.canvas, { timestamp: this.timestamp(index), alpha: "discard" });
+    const { quantizer } = this.encoding;
+    try {
+      this.encoder.encode(frame, {
+        keyFrame: index % KEYFRAME_EVERY === 0,
+        ...(quantizer === null ? {} : { avc: { quantizer } }),
+      });
+      this.submitted += 1;
+    } finally {
+      frame.close();
+    }
     while (this.encoder.encodeQueueSize > MAX_QUEUED) {
       await new Promise((resolve) => this.encoder.addEventListener("dequeue", resolve, { once: true }));
     }
@@ -108,14 +149,19 @@ class EncodedFrames implements FrameSink {
   }
 
   async finish(): Promise<void> {
-    await this.encoder.flush();
-    this.send();
-    await this.outlet.drained();
-    this.encoder.close();
-    if (this.failure) throw this.failure;
+    try {
+      await this.encoder.flush();
+      if (this.failure) throw this.failure;
+      if (this.encoded !== this.submitted) throw new Error("Missing AVC frames");
+      this.send();
+      await this.outlet.drained();
+    } finally {
+      if (this.encoder.state !== "closed") this.encoder.close();
+    }
   }
 
   private send(): void {
+    if (!this.waiting.length) return;
     const body = new Blob(this.waiting as BlobPart[]);
     this.waiting = [];
     this.waitingBytes = 0;

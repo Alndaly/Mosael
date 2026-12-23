@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import itertools
-import math
 import os
 import shutil
 import tempfile
@@ -16,19 +15,21 @@ from pathlib import Path
 from typing import IO, NamedTuple
 
 from app.core.config import settings
+from app.media.film.cuts import Cut, direct_cuts, encode_cuts
 from app.media.film.footage import Footage, prepare_footage
 from app.media.film.page import decodable_codecs, open_film_page
 from app.media.film.work import FilmWork, RenderExecutionError
 from app.media.picture_color import FILM
-from app.media.render_plan import RenderPlan
+from app.media.render_plan import RenderPlan, frame_count
 from app.media.sound_mix import mix_command
-from app.media.video_encoding import choose_hardware_encoder, container_tail, video_encode_args
+from app.media.video_encoding import choose_hardware_encoder, container_tail, final_avc_quantizer, video_encode_args
 
 #: 渲染的阶段:备料和混音(进度停在 0)→ 一帧帧画和编码(有速度、有剩余时间)→ 封装。
 #: fallback:硬件编码器跑到一半不行了,画面改用软件编码从头再画一遍。
 PHASE_PREPARE = "prepare"
 PHASE_ENCODE = "encode"
 PHASE_FINALIZE = "finalize"
+PHASE_REENCODE = "reencode"
 PHASE_FALLBACK = "fallback"
 
 #: 同时开几张页画。再多就轮流等显卡,不再变快。
@@ -68,39 +69,60 @@ def render_film(plan: RenderPlan, resolve: Callable[[str], Path], target: Path, 
             work.run(mix_command(plan, resolve, target, work.workdir, container_tail(plan.output)))
             return
         sound = work.workdir / "sound.wav"
-        footage = _prepare(plan, resolve, sound, work)
+        prepared = _prepare(plan, resolve, sound, work)
         watch.on_phase(PHASE_ENCODE)
-        pictures = _draw(plan, footage, resolve, work, watch)
+        pictures = _draw(plan, prepared, resolve, work, watch)
         watch.on_phase(PHASE_FINALIZE)
         _join(plan, pictures, sound, target, work)
 
 
-def _prepare(plan: RenderPlan, resolve: Callable[[str], Path], sound: Path, work: FilmWork) -> dict[str, Footage]:
+type Prepared = tuple[Cut, ...] | dict[str, Footage]
+
+
+def _prepare(plan: RenderPlan, resolve: Callable[[str], Path], sound: Path, work: FilmWork) -> Prepared:
     """画面备料和混音互不相干,同时做。"""
     with ThreadPoolExecutor(max_workers=1) as pool:
         mixing = pool.submit(work.run, mix_command(plan, resolve, sound, work.workdir, ["-c:a", "pcm_f32le"]))
         try:
-            footage = prepare_footage(plan.picture, resolve, work, decodable_codecs())
+            prepared = direct_cuts(plan, resolve, work) or prepare_footage(plan.picture, resolve, work, decodable_codecs())
         except BaseException:
             work.kill()
             raise
         mixing.result()
-    return footage
+    return prepared
 
 
-def _draw(plan: RenderPlan, footage: dict[str, Footage], resolve: Callable[[str], Path], work: FilmWork, watch: RenderWatch) -> list[Path]:
+def _draw(plan: RenderPlan, prepared: Prepared, resolve: Callable[[str], Path], work: FilmWork, watch: RenderWatch) -> list[Path]:
     hardware = choose_hardware_encoder(plan.output, plan.timeline_duration)
+    if isinstance(prepared, dict):
+        quantizer = final_avc_quantizer(plan.output, hardware)
+        if quantizer is not None:
+            try:
+                return _draw_parts(plan, prepared, resolve, work, watch, hardware, quantizer)
+            except RenderExecutionError as error:
+                if work.killed or error.key not in ("renderErr_drawingFailed", "renderErr_ffmpegExit"):
+                    raise
+                # 所有分段用同一编码策略。任一页不能按约定出帧时,整条改由 ffmpeg 编码。
+                watch.on_phase(PHASE_REENCODE)
+
+    def encode(encoder: str | None) -> list[Path]:
+        if isinstance(prepared, tuple):
+            meter = _Meter(frame_count(plan), plan.output.fps, watch.on_progress)
+            return encode_cuts(prepared, plan.output, work, encoder, lambda frames: meter.drawn(0, frames))
+        return _draw_parts(plan, prepared, resolve, work, watch, encoder)
+
     try:
-        return _draw_parts(plan, footage, resolve, work, watch, hardware)
+        return encode(hardware)
     except RenderExecutionError as error:
         if hardware is None or work.killed or error.key != "renderErr_ffmpegExit":
             raise
     watch.on_phase(PHASE_FALLBACK)
-    return _draw_parts(plan, footage, resolve, work, watch, None)
+    return encode(None)
 
 
 def _draw_parts(
-    plan: RenderPlan, footage: dict[str, Footage], resolve: Callable[[str], Path], work: FilmWork, watch: RenderWatch, hardware: str | None,
+    plan: RenderPlan, footage: dict[str, Footage], resolve: Callable[[str], Path], work: FilmWork, watch: RenderWatch,
+    hardware: str | None, quantizer: int | None = None,
 ) -> list[Path]:
     total = frame_count(plan)
     parts = split_frames(total, min(_MOST_PAGES, max(1, (os.cpu_count() or 2) // 2)))
@@ -114,7 +136,9 @@ def _draw_parts(
         with open_film_page() as page:
             work.check()
             page.load(plan, footage, resolve)
-            incoming = page.frame_format(plan)
+            incoming = page.frame_format(quantizer)
+            if (incoming == "final-h264") != (quantizer is not None):
+                raise RenderExecutionError("renderErr_drawingFailed", reason="Unexpected frame encoding")
             with work.encoder(_encode_command(plan, incoming, hardware, pictures[part])) as encoder:
 
                 def receive(body: IO[bytes], length: int, drawn: int) -> None:
@@ -135,10 +159,6 @@ def _draw_parts(
     return pictures
 
 
-def frame_count(plan: RenderPlan) -> int:
-    return max(1, math.ceil(plan.timeline_duration * plan.output.fps - 1e-6))
-
-
 def split_frames(total: int, most: int) -> list[tuple[int, int]]:
     """把 [0, total) 平均切成几截,最多 `most` 截。"""
     count = max(1, min(most, total // _SHORTEST_PART))
@@ -148,11 +168,20 @@ def split_frames(total: int, most: int) -> list[tuple[int, int]]:
 
 def _encode_command(plan: RenderPlan, incoming: str, hardware: str | None, target: Path) -> list[str]:
     output = plan.output
+    # MP4 默认按毫秒取整片长。在非整秒剪口保持整帧时钟,避免拼接后出现额外的帧间隔。
+    timescale = ["-movie_timescale", str(int(output.fps))] if target.suffix == ".mp4" and float(output.fps).is_integer() else []
+    if incoming == "final-h264":
+        # 裸 Annex B 没有逐帧容器时间戳。显式指定每一帧的 PTS / DTS 和时长,避免用码流猜出的帧率。
+        clock = f"setts=ts=round(N/({output.fps}*TB)):duration=round(1/({output.fps}*TB))"
+        return [
+            settings.ffmpeg, "-y", "-v", "error", "-f", "h264", "-framerate", str(output.fps), "-i", "pipe:0",
+            "-c:v", "copy", "-bsf:v", clock, *timescale, str(target),
+        ]
     size = f"{output.width}x{output.height}"
     reading = ["-f", "h264", "-framerate", str(output.fps)] if incoming == "h264" else [
         "-f", "rawvideo", "-pix_fmt", "rgba", "-s", size, "-framerate", str(output.fps),
     ]
-    return [settings.ffmpeg, "-y", "-v", "error", *reading, "-i", "pipe:0", "-vf", FILM, *video_encode_args(output, hardware), str(target)]
+    return [settings.ffmpeg, "-y", "-v", "error", *reading, "-i", "pipe:0", "-vf", FILM, *video_encode_args(output, hardware), *timescale, str(target)]
 
 
 def _pour(body: IO[bytes], length: int, encoder: IO[bytes]) -> None:

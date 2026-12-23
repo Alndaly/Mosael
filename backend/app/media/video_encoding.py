@@ -184,6 +184,17 @@ def choose_hardware_encoder(output: OutputSettings, seconds: float) -> str | Non
     return encoder if _hw_encoder_works(encoder, output) else None
 
 
+def final_avc_quantizer(output: OutputSettings, hardware: str | None) -> int | None:
+    """只有校验过画质的硬件和档位才允许 WebCodecs 直接编成片。QP 越小越清晰。
+
+    硬件开关、短片、自检等条件已由 choose_hardware_encoder 决定。其余档位仍由 ffmpeg 控制质量。
+    """
+    if hardware != "h264_videotoolbox" or output.container not in ("mp4", "mov"):
+        return None
+    # 「体积小」在带颗粒的画面上用固定 QP 容易超出预期大小,仍交给原编码器。
+    return 24 if output.crf == 20 else None
+
+
 def video_encode_args(output: OutputSettings, hardware: str | None) -> list[str]:
     """画面的编码参数:`hardware` 是 choose_hardware_encoder 挑的那个。webm 装不了 H.264,走 VP9。"""
     if output.container == "webm":

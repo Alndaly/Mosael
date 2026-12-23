@@ -39,6 +39,7 @@ from app.media.film.render import (
     PHASE_FALLBACK,
     PHASE_FINALIZE,
     PHASE_PREPARE,
+    PHASE_REENCODE,
     RenderProgress,
     RenderWatch,
     render_film,
@@ -327,6 +328,8 @@ def _export_message(phase: str, prog: RenderProgress | None) -> str:
     """按阶段(+编码时的速度/ETA)组织用户可感知的中文进度文案。"""
     if phase == PHASE_PREPARE:
         return "准备导出…"
+    if phase == PHASE_REENCODE:
+        return "浏览器直接编码不可用,已转常规编码…"
     if phase == PHASE_FALLBACK:
         return "硬件编码不可用,已转软件编码…"
     if phase == PHASE_FINALIZE:
@@ -424,8 +427,8 @@ def _run_export_body(job_id: str, plan: RenderPlan) -> None:
         def on_phase(name: str) -> None:
             nonlocal phase, last_fraction
             phase = name
-            if name == PHASE_FALLBACK:
-                # 软件编码从头再来:进度条明确回退到 0 并说明原因,而不是无声归零让人以为卡死。
+            if name in (PHASE_FALLBACK, PHASE_REENCODE):
+                # 切换编码方式后从头再来:进度条明确回退到 0 并说明原因,而不是无声归零让人以为卡死。
                 last_fraction = -1.0
                 with unit_of_work() as fb_db:
                     fb_job = fb_db.get(Job, job_id)

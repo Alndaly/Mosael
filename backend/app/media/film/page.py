@@ -12,7 +12,7 @@ import re
 import socketserver
 import threading
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import asdict
 from http import HTTPStatus
 from pathlib import Path
@@ -121,9 +121,9 @@ class FilmPage:
     def decodable(self, codecs: list[str]) -> list[str]:
         return self._ask("codecs => window.mosaelFilm.decodable(codecs)", codecs)
 
-    def frame_format(self, plan: RenderPlan) -> str:
-        """画面会以什么格式发回来:h264(一般)或 rgba(这台机器的浏览器编不了 H.264)。"""
-        return self._ask("picture => window.mosaelFilm.frameFormat(picture)", _film_size(plan))
+    def frame_format(self, quantizer: int | None) -> str:
+        """协商并锁定这一段的传输方式。有 QP 时要求可直接封装的 H.264,否则传中间码流或像素。"""
+        return self._ask("qp => window.mosaelFilm.frameFormat(qp)", quantizer)
 
     def render(self, first: int, last: int, sink: Sink) -> None:
         """画 [first, last) 这些帧,一批批交给 `sink`。"""
@@ -175,7 +175,8 @@ def serve_film(dist: Path, files: list[Path], receive: list[Sink]) -> Generator[
     """给导出页开的本机服务,交出它的地址。`files`、`receive` 可以边用边加。"""
     handler = functools.partial(_FilmHandler, directory=str(dist), files=files, receive=receive)
     with _FilmServer(("127.0.0.1", 0), handler) as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        # 浏览器关闭后尽快结束服务,避免每一段都要等默认的半秒轮询。
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         try:
             yield f"http://127.0.0.1:{server.server_address[1]}"
         finally:
@@ -218,6 +219,11 @@ class _FilmHandler(http.server.SimpleHTTPRequestHandler):
         self._receive = receive
         super().__init__(*args, **kwargs)
 
+    def handle(self) -> None:
+        # 跳剪或关页会断开正在取素材、或等待下一次 Range 的连接。
+        with suppress(BrokenPipeError, ConnectionResetError):
+            super().handle()
+
     def do_POST(self) -> None:
         try:
             self._receive[-1](self.rfile, int(self.headers["Content-Length"]), int(self.headers["X-Frames"]))
@@ -232,9 +238,10 @@ class _FilmHandler(http.server.SimpleHTTPRequestHandler):
             return super().do_GET()
         file = self._files[int(self.path.removeprefix(_FILES))]
         size = file.stat().st_size
-        asked = re.fullmatch(r"bytes=(\d+)-(\d+)", self.headers.get("Range", ""))
-        first, last = (int(asked[1]), min(int(asked[2]), size - 1)) if asked else (0, size - 1)
-        if asked and first >= size:
+        asked = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+        first = int(asked[1]) if asked else 0
+        last = min(int(asked[2]), size - 1) if asked and asked[2] else size - 1
+        if asked and first > last:
             return self._answer(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE, {"Content-Length": "0"})
         ranged = {"Content-Range": f"bytes {first}-{last}/{size}"} if asked else {}
         self._answer(HTTPStatus.PARTIAL_CONTENT if asked else HTTPStatus.OK, {

@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+import math
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
@@ -149,6 +150,11 @@ class RenderPlan:
     def asset_ids(self) -> list[str]:
         """成片用到的素材,不重复:看得见的、听得见的。"""
         return list(dict.fromkeys([*self.picture.assets, *(item.source.asset_id for item in self.sounds)]))
+
+
+def frame_count(plan: RenderPlan) -> int:
+    """片长在建计划时取整到微秒。先在秒上扣掉半个微秒的舍入误差,再向上取整到帧。"""
+    return max(1, math.ceil((plan.timeline_duration - 0.5e-6) * plan.output.fps))
 
 
 @dataclass(frozen=True)

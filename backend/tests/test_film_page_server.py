@@ -88,3 +88,11 @@ def test_the_page_is_told_when_nobody_wants_pictures_any_more(served: _Served) -
 
     served.receive.append(gone)
     assert served.ask("POST", "/", b"picture", **{"X-Frames": "1"})[0] == 410
+
+
+def test_browser_can_seek_to_an_open_ended_range(served: _Served) -> None:
+    """原生 video 在拖拽时会只给出起点。"""
+    status, body, headers = served.ask("GET", _file(0), Range="bytes=10000-")
+    assert (status, body) == (206, FOOTAGE[10000:])
+    assert headers["Content-Range"] == f"bytes 10000-{len(FOOTAGE)-1}/{len(FOOTAGE)}"
+    assert served.ask("GET", _file(0), Range="bytes=200-100")[:2] == (416, b"")

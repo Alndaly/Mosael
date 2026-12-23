@@ -10,7 +10,7 @@ import "./filmExport.css";
 import { momentAt, momentOfFrame, type Film } from "@/features/editor/filmExport/film";
 import { dataUrl, FilmMeasurer, type FilmLayout, type MediaSizes } from "@/features/editor/filmExport/filmMeasure";
 import { FilmPainter, type LayoutCanvas } from "@/features/editor/filmExport/filmPainter";
-import { h264Config, openSink, type FrameFormat, type Picture } from "@/features/editor/filmExport/frameEncoder";
+import { chooseEncoding, openSink, type FrameEncoding } from "@/features/editor/filmExport/frameEncoder";
 
 declare global {
   interface Window {
@@ -18,7 +18,7 @@ declare global {
       /** 这几种画面编码里,这个浏览器解得开的。 */
       decodable(codecs: string[]): Promise<string[]>;
       /** `render` 会发来什么:接在另一头的 ffmpeg 要先知道。 */
-      frameFormat(picture: Picture): Promise<FrameFormat>;
+      frameFormat(quantizer: number | null): Promise<FrameEncoding["format"]>;
       load(film: Film): Promise<void>;
       /** 画 [first, last) 这些帧,发到 `sink`。 */
       render(first: number, last: number, sink: string): Promise<void>;
@@ -36,14 +36,16 @@ const FRAME_DEADLINE = 60_000;
 const canvas = document.getElementById("film") as LayoutCanvas;
 let painter: FilmPainter;
 let measurer: FilmMeasurer;
+let encoding: FrameEncoding;
 
 window.mosaelFilm = {
   async decodable(codecs) {
     const answers = await Promise.all(codecs.map((codec) => VideoDecoder.isConfigSupported({ codec, codedWidth: 1920, codedHeight: 1080 })));
     return codecs.filter((_, index) => answers[index].supported);
   },
-  async frameFormat(picture) {
-    return (await h264Config(picture)) ? "h264" : "rgba";
+  async frameFormat(quantizer) {
+    encoding = await chooseEncoding(painter.film.output, quantizer);
+    return encoding.format;
   },
   async load(film) {
     painter = new FilmPainter(film, canvas, document.getElementById("overlay")!);
@@ -52,7 +54,7 @@ window.mosaelFilm = {
   },
   async render(first, last, address) {
     const { fps } = painter.film.output;
-    const sink = await openSink(canvas, fps, address);
+    const sink = openSink(canvas, fps, address, encoding);
     for (let frame = first; frame < last; frame += 1) {
       await inTime(painter.paint(momentOfFrame(frame, fps), frame), frame);
       await sink.add(frame - first);

@@ -20,15 +20,15 @@ from app.media.film.render import (
     PHASE_FALLBACK,
     PHASE_FINALIZE,
     PHASE_PREPARE,
+    PHASE_REENCODE,
     RenderProgress,
     RenderWatch,
-    frame_count,
     render_film,
     split_frames,
 )
 from app.media.film.work import FilmWork, RenderExecutionError
-from app.media.render_plan import OutputSettings, RenderPlan
-from tests.film_timeline import audio, clip, draws_film, film, frames, make, picture, probe, sound, subtitles, timeline, video
+from app.media.render_plan import OutputSettings, RenderPlan, frame_count
+from tests.film_timeline import audio, clip, draws_film, film, frame_times, frames, make, picture, probe, sound, subtitles, timeline, video
 
 
 def _plan(folder: Path, seconds: float = 1.0, **output) -> RenderPlan:
@@ -54,6 +54,15 @@ def test_the_last_bit_of_a_frame_gets_a_frame() -> None:
     plan = timeline(video(clip("t", 0, 1.01, text_override="字")), fps=10)
     assert frame_count(plan) == 11
     assert frame_count(timeline(video(clip("t", 0, 1.0, text_override="字")), fps=10)) == 10
+
+
+@pytest.mark.parametrize("fps", [24, 25, 29.97, 30, 50, 59.94, 60])
+def test_rounding_duration_to_microseconds_never_adds_a_frame(fps: float) -> None:
+    for count in range(180, 191):
+        exact = timeline(video(clip("t", 0, count / fps, text_override="字")), fps=fps)
+        partial = timeline(video(clip("t", 0, count / fps + 0.000002, text_override="字")), fps=fps)
+        assert frame_count(exact) == count
+        assert frame_count(partial) == count + 1
 
 
 # ---- 过程 ----
@@ -239,3 +248,71 @@ def test_the_ai_mark_in_the_metadata_survives_remuxing(tmp_path: Path) -> None:
     for name, codec in (("remux.mp4", ["-c", "copy"]), ("remux.mov", ["-c", "copy"]), ("again.mp4", ["-c:v", "libx264"])):
         make(tmp_path / name, "-i", str(made), *codec)
         assert mark(tmp_path / name)["Label"] == "1"
+
+
+def test_single_pass_is_only_for_calibrated_hardware_and_quality() -> None:
+    def qp(crf: int = 20, hardware: str | None = "h264_videotoolbox", container: str = "mp4") -> int | None:
+        output = OutputSettings(width=1920, height=1080, fps=30, crf=crf, container=container)
+        return video_encoding.final_avc_quantizer(output, hardware)
+
+    assert qp() == qp(container="mov") == 24
+    assert qp(18) is qp(26) is qp(21) is qp(hardware=None) is qp(hardware="h264_nvenc") is qp(container="webm") is None
+
+
+def test_final_avc_uses_the_timeline_clock_and_never_reencodes(tmp_path: Path) -> None:
+    """Annex B 里的帧率不能决定播放速度,逐包指定时间。"""
+    plan = timeline(video(clip("t", 0, 1, text_override="字")), fps=30)
+    stream = tmp_path / "page.h264"
+    make(stream, "-f", "lavfi", "-i", "testsrc2=s=320x180:r=24", "-frames:v", "30", "-c:v", "libx264", "-bf", "0")
+    target = tmp_path / "part.mp4"
+    command = film_render._encode_command(plan, "final-h264", "h264_videotoolbox", target)
+    assert _value(command, "-c:v") == "copy" and "-vf" not in command
+    subprocess.run(command, input=stream.read_bytes(), check=True)
+    assert probe(target, "stream=nb_frames,duration") == ["1.000000", "30"]
+
+
+@draws_film
+def test_failed_single_pass_retries_all_parts_with_the_regular_encoder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.media.film.page import FilmPage
+
+    original = FilmPage.frame_format
+    asked = []
+
+    def unavailable(self: FilmPage, quantizer: int | None) -> str:
+        asked.append(quantizer)
+        if quantizer is not None:
+            raise RenderExecutionError("renderErr_drawingFailed", reason="Unavailable")
+        return original(self, quantizer)
+
+    monkeypatch.setattr(FilmPage, "frame_format", unavailable)
+    monkeypatch.setattr(film_render, "final_avc_quantizer", lambda output, hardware: 22)
+    phases: list[str] = []
+    target = tmp_path / "o.mp4"
+    render_film(_plan(tmp_path), lambda key: tmp_path / key, target, RenderWatch(on_phase=phases.append))
+    assert asked == [22, None]
+    assert phases == [PHASE_PREPARE, PHASE_ENCODE, PHASE_REENCODE, PHASE_FINALIZE]
+    assert len(frames(target)) == 10
+
+
+@draws_film
+def test_webcodecs_parts_play_at_the_project_rate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """单次编码、非整秒分段、MOV 封装。真浏览器出帧,检查所有剪口的时钟和画面标记。"""
+    plan = _plan(tmp_path, 181 / 24, fps=24, container="mov")
+    if not video_encoding._hw_encoder_works("h264_videotoolbox", plan.output):
+        pytest.skip("需要 VideoToolbox")
+    with film_render.open_film_page() as page:
+        page.load(plan, {}, tmp_path.joinpath)
+        try:
+            page.frame_format(24)
+        except RenderExecutionError as error:
+            if "Hardware AVC quantizer unavailable" in error.stderr_tail:
+                pytest.skip("此浏览器不能按量化参数编码")
+            raise
+    monkeypatch.setattr(film_render, "choose_hardware_encoder", lambda *_: "h264_videotoolbox")
+    target = tmp_path / "clock.mov"
+    phases = []
+    render_film(plan, tmp_path.joinpath, target, RenderWatch(on_phase=phases.append))
+    assert phases == [PHASE_PREPARE, PHASE_ENCODE, PHASE_FINALIZE]
+    assert frame_times(target) == pytest.approx([frame / 24 for frame in range(181)], abs=1e-6)
+    assert probe(target, "stream=codec_name") == ["h264", "aac"]
+    assert probe(target, "stream=color_space,color_range")[:2] == ["tv", "bt709"]
