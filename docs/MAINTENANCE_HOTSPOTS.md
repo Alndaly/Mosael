@@ -219,6 +219,7 @@ models / schemas / client 三侧按同一领域边界切开。当前三个聚合
 2026-12-14 随 v3.0.0 推进到 v2.16.1(v2.16.1 与 v2.16.0 schema 相同，只改了迁移计划的注释,`schema_baseline.json` 不变);
 2026-12-15 随 v3.0.1 推进到 v2.16.2(v2.16.2 与 v2.16.1 schema 相同,`schema_baseline.json` 不变);
 2026-12-16 随 v3.0.2 推进到 v2.16.3(v2.16.3 与 v2.16.2 schema 相同,`schema_baseline.json` 不变);
+2026-12-23 随 v3.3.0 推进到 v2.17.4。用 v2.17.4 新建数据库核对了 108 张表，列名与顺序均与 `schema_baseline.json` 一致。
 2026-12-19 随 v3.2.0 推进到 v2.17.3(v2.17.3 的 schema_baseline 已含实体 keywords/palette 与实体素材 label,无需再重建);
 2026-12-17 随 v3.1.2 推进到 v2.17.2(v2.17.2 与 v2.17.1 schema 相同,`schema_baseline.json` 不变);
 2026-12-17 随 v3.1.1 推进到 v2.17.1(v2.17.1 与 v2.17.0 schema 相同,`schema_baseline.json` 不变);
