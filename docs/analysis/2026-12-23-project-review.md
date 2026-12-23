@@ -55,6 +55,8 @@ flowchart TB
 
 ## 三个可复现的问题，按建议处理顺序排列
 
+> 后续进展（2026-12-23）　这三项已修复。下面保留基线版本的复现记录，当前行为见[确认卡超时测试](../../agent-sidecar/test/card-lifecycle.test.mjs)、[工作区加载测试](../../frontend/src/app/WorkspaceGate.dom.test.tsx)和[冷启动导航测试](../../frontend/src/lib/deepLink.startup.dom.test.ts)。
+
 ### 1. 智能体可能把已执行的操作报告为未执行
 
 **优先处理。** [后端批准操作](../../backend/app/domain/agent/confirmations.py#L369)时先提交 `approved`，再执行。若确认卡在最后一次查询和作废请求之间被批准，[作废接口](../../backend/app/domain/agent/card_expiry.py#L97)只更新仍为 `pending` 的记录，并返回真实状态。[Node 侧](../../agent-sidecar/src/tools.ts#L186)忽略了作废响应，遇到通信错误也只记日志，随后[统一报告没有执行](../../agent-sidecar/src/tools.ts#L234)。

@@ -15,6 +15,16 @@
 
 后端是**唯一事实源**。前端和发布执行器都只是它的客户端——这也是为什么发布执行器能在 App 重启后接着干活。
 
+### 从窗口加载到工作区就绪
+
+Electron 在 `did-finish-load` 后即可交付系统请求，此时用户可能还没登录。
+[前端入口](../frontend/src/app/main.tsx) 在渲染前调用 [installDesktopInbox](../frontend/src/lib/deepLink.ts)，
+按到达顺序暂存文件和普通导航链接。工作台挂载后取走待处理请求，此后直接接收新请求。已取走的请求不会随工作台重新挂载而再次投递。
+邀请链接由 [inviteLinks](../frontend/src/lib/inviteLinks.ts) 单独处理，避免加入工作区后又被同一条链接导航一次。
+
+[WorkspaceGate](../frontend/src/app/App.tsx) 等待工作区查询和待兑现的邀请。首次查询失败时显示错误和重试入口，
+刷新失败时保留已有的工作区。只有成功读到空列表且没有正在处理的邀请时，才引导用户创建第一个工作区。
+
 ## Chrome Side Panel 扩展：受认证的外部客户端
 
 `browser-extension/` 是独立分发的 Chrome MV3 客户端，不进 Electron 安装包。点击工具栏图标由
