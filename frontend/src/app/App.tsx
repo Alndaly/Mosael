@@ -15,6 +15,7 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  FolderOpen,
   Loader2,
   RotateCw,
   X,
@@ -40,6 +41,7 @@ import { LoginView } from "@/features/auth/LoginView";
 import { AppShell, type StudioView } from "@/components/layout/AppShell";
 import { PageBoundary } from "@/app/PageBoundary";
 import { PAGE_RENDERERS } from "@/app/pages";
+import { PageLoadError } from "@/components/layout/EmptyState";
 import { LoadingState } from "@/components/layout/LoadingState";
 import { SidebarShortcutButtons } from "@/features/shell/SidebarShortcutButtons";
 import { projectAfterHashChange, readHash, writeHash } from "@/app/hashRoute";
@@ -475,7 +477,7 @@ function persistWorkspaceId(id: string) {
   }
 }
 
-function WorkspaceGate() {
+export function WorkspaceGate() {
   const t = useI18n();
   const workspaces = useWorkspaces();
   // The active workspace is persisted so a refresh — or a newer workspace appearing at
@@ -502,7 +504,7 @@ function WorkspaceGate() {
     }
   }, [workspace, activeId]);
 
-  if (workspaces.isLoading || (joining && !workspace))
+  if (workspaces.isPending || (joining && !workspace))
     return (
       <PreShellScreen>
         <StartupLoading
@@ -511,6 +513,20 @@ function WorkspaceGate() {
         />
       </PreShellScreen>
     );
+  // 刷新失败时保留可用的工作区。只有成功读到空列表，才引导用户创建第一个工作区。
+  if (!workspace && workspaces.isError) {
+    return (
+      <PreShellScreen>
+        <PageLoadError
+          icon={<FolderOpen />}
+          title={t("workspaceLoadError")}
+          error={workspaces.error}
+          retrying={workspaces.isFetching}
+          onRetry={() => void workspaces.refetch()}
+        />
+      </PreShellScreen>
+    );
+  }
   if (!workspace) {
     return (
       <PreShellScreen>

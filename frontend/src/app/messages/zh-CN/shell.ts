@@ -79,6 +79,7 @@ export const shell = {
   connectingHint: "正在等待服务响应，请稍候",
   workspaceLoading: "正在载入工作区",
   workspaceLoadingHint: "正在恢复上次的创作现场",
+  workspaceLoadError: "暂时无法加载工作区",
   offlineTitle: "连不上后端",
   offlineBody: "你还是登录状态 —— 只是这会儿够不着服务端。它可能正在启动,或者地址填的不是这一个。",
   welcomeText: "先创建一个工作区，开始搭建新的 AI 视频创作工作台。",

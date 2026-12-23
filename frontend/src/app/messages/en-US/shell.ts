@@ -77,6 +77,7 @@ export const shell = {
   connectingHint: "Waiting for the service to respond",
   workspaceLoading: "Loading workspace",
   workspaceLoadingHint: "Restoring your last creative session",
+  workspaceLoadError: "Couldn’t load your workspaces",
   offlineTitle: "Can't reach the backend",
   offlineBody: "You are still signed in — the server just isn't answering right now. It may still be starting up, or the address may point somewhere else.",
   welcomeText: "Create a workspace to start building the new AI video studio.",
