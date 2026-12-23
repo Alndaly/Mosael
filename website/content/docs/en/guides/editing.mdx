@@ -4,8 +4,8 @@ description: Cut video on a multi-track timeline, edit from transcripts, work wi
 seo_title: AI video editor with subtitles and voice cloning
 keywords: AI video editor, transcript editing, bilingual subtitles, voice cloning, AI dubbing, F5-TTS, CosyVoice, LUT color grading
 order: 2
-updated: 2026-11-01
-version: 3.2.0
+updated: 2026-12-23
+version: 3.3.0
 ---
 
 The **Editor** page centers on one monitor and a bottom timeline. The left panel switches between **Media / Transcript / Subtitles / Voice**; selecting a clip brings up the inspector on the right. On the right of the command bar sit the AI assistant, Undo / Redo, **Add subtitle at playhead**, **Add title text at playhead** and **Export**.
@@ -116,10 +116,10 @@ With a clip selected, the inspector's **Properties** shows, in order: asset and 
 
 ![The inspector for a selected clip: asset and timing, speed, audio, picture fades](/media/screens/en/editor-inspector.png)
 
-- **Appearance** (video and image clips): **Shape mask** (None / Rounded / Circle / Polygon, with a radius for rounded), **Border** (off by default; color and width, drawn along the inside of the shape) and **Shadow** (off by default; color, opacity, blur, horizontal / vertical offset). Drag a polygon's corners on the thumbnail, or start from one of the presets — that is how you keep a single panel of a screenshot or build a slanted split screen. The shadow is computed in frame pixels, so a scaled or rotated clip casts the same size and direction of shadow in preview and export, and a lower-resolution export scales it down.
+- **Appearance** (video and image clips): **Shape mask** (None / Rounded / Circle / Polygon, with a radius for rounded), **Border** (off by default; color and width, drawn along the inside of the shape) and **Shadow** (off by default; color, opacity, blur, horizontal / vertical offset). Drag a polygon's corners on the thumbnail, or start from one of the presets — that is how you keep a single panel of a screenshot or build a slanted split screen. Rounded corners and shadows preserve the original aspect ratio. If an older project cropped a clip to the canvas when you applied either effect, the upgrade saves that crop as a polygon mask. The shadow is computed in frame pixels, so a scaled or rotated clip casts the same size and direction of shadow in preview and export, and a lower-resolution export scales it down.
 - **Wipe** (video and image clips): a straight edge sweeps the picture in and / or out, each with its own direction (up, down, left, right or slanted) and duration. Put two versions of one picture on neighbouring tracks and wipe the upper one in to turn line art into color.
 - **Picture-in-picture**: add a video track to lay the picture over the base, shrink it into a corner with Transform or on the monitor, then add a circle mask and a shadow. Export keeps each asset's own aspect ratio.
-- **Titles**: **Add title text at playhead** puts a text clip on the timeline. **Text style** offers five presets (Plain, Outline, Variety, Drop shadow, Candy) and controls for font, size, fill color, stroke color, **Stroke** (capped at 15% of the font size), shadow, bold, italic and alignment. The stroke is drawn outside the letters, so white text keeps its full shape, and preview and export draw the same outline.
+- **Titles**: **Add title text at playhead** puts a text clip on the timeline. **Text style** offers five presets (Plain, Outline, Variety, Drop shadow, Candy) and controls for font, size, fill color, stroke color, **Stroke** (capped at 15% of the font size), shadow, bold, italic and alignment. The stroke is drawn outside the letters, so white text keeps its full shape, and preview and export draw the same outline. Animate a title one character or word at a time, for example by bouncing each character in or raising each word in turn.
 
 ## Transcript-driven editing
 
@@ -141,6 +141,8 @@ The robot button opens the same assistant panel as AI Studio, workflows and boar
 
 The agent edits with the same operations you have: create a timeline, add clips, duplicate clips, replace media, add a track at a given row, caption, dub… Changes go through a confirmation card, and its edits follow the same "undo only your own" rule as yours.
 
+Try asking, “Do any titles cover faces? Which cuts miss the beat?” The assistant checks text and image placement for overlaps, clipped edges, low contrast and covered faces. If the music has a steady pulse, it can also measure how early or late cuts and title entrances are relative to the beat and flag unused accents.
+
 ## Color grading
 
 Select a video or image clip and switch the inspector to **Color**. A grade applies only to the selected clip; **Reset** is in the corner:
@@ -150,7 +152,7 @@ Select a video or image clip and switch the inspector to **Color**. A grade appl
 - **Curves**: Luma / R / G / B channels — press the curve to add a point and drag it, double-click or right-click to remove one; it has its own undo stack (each drag is one step).
 - **3D LUT**: upload a `.cube`; it sits on top of the grade and shows in the preview.
 
-Preview and export share one grading pipeline: what the monitor shows is what the film looks like.
+Preview and export use the same grading algorithm. If you used Vibrance in an earlier project, a new export may differ slightly from the old file. Check the monitor before exporting again.
 
 ## Subtitles
 
@@ -175,7 +177,7 @@ Preview and export share one grading pipeline: what the monitor shows is what th
 
 To translate just one cue, use the 🌐 button in that cue's header: it translates only that one, and a second click cancels.
 
-**Bilingual subtitles can also live on two tracks**: the original on one subtitle track and the translation on another (for example, import a second `.srt`). When several subtitle tracks have text at the same moment they are drawn in one box at the bottom, the higher track's text on top — identical, pixel for pixel, in preview and export.
+**Bilingual subtitles can also live on two tracks**: the original on one subtitle track and the translation on another (for example, import a second `.srt`). When several subtitle tracks have text at the same moment they are drawn in one box at the bottom, the higher track’s text on top. Preview and export use the same layout rules.
 
 ![Chinese and English subtitle tracks with cues at the same moment: the monitor stacks them in one box at the bottom, the upper track’s line first](/media/screens/en/subtitle-bilingual.png)
 
@@ -257,8 +259,9 @@ would be all black and offers to switch to audio in one click. The video options
 The first four are remembered. **Leaving loudness off won't clip**: the mix is always limited.
 
 - **AI label**: when the export uses AI-generated or synthesized media (including anything trimmed, denoised or separated from it), the file always gets the standard implicit-label metadata. The on-screen label is off by default; tick it to show "AI-generated" in the top-left corner for the first 3 seconds and a small line in the top-right corner throughout — see "AI-generated label" in [Digital humans](/docs/guides/digital-humans).
-- **Faster**: subtitles and static titles are composited into one transparent layer and each line is rendered once; consecutive pieces of the same asset share one input; heavily layered timelines render in chunks that are joined losslessly. A 270-second timeline with 150 jump cuts and 200 subtitles went from 106 seconds to about 17, using less than half the memory, and asset-heavy timelines no longer fail with "too many open files".
-- **More accurate**: each export uses its own working folder, so two exports of one timeline don't collide; segment boundaries land on whole frames; assets whose sound starts late stay in sync; in-points that fall exactly on a keyframe keep their first syllable; if hardware encoding can't start, software encoding takes over before the render begins.
+- **Preview and export** share compositing and text layout code. Check picture-in-picture, layer order, fades and subtitle placement in the monitor. Compression, color conversion and playback can still cause small pixel differences.
+- **Cuts-only timelines** can skip compositing when the source matches the output size and frame rate and meets the other export requirements. If the background and a picture-in-picture overlay use the same source frame, the editor can decode it once for both layers.
+- **Hardware encoding** is checked before export. Software encoding is available if the hardware cannot be used. Each export has its own temporary directory.
 - A timeline with an "asset deleted" placeholder refuses to export and names the missing asset, rather than quietly leaving a gap.
 
 Once done you can head to [Publishing](/docs/guides/publishing).

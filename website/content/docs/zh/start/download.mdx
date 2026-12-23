@@ -4,8 +4,8 @@ description: 下载 macOS(Apple 芯片)与 Windows 10/11 安装包，国内可�
 seo_title: 下载 Mosael：Mac(Apple 芯片)与 Windows 版
 keywords: Mosael 下载, AI 视频软件 Mac 版, AI 视频软件 Windows 版, Apple 芯片, 百度网盘
 order: 2
-updated: 2026-12-09
-version: 3.2.0
+updated: 2026-12-23
+version: 3.3.0
 ---
 
 Mosael 是本地优先的桌面应用：本地素材剪辑与导出可离线。工作流是否需要联网取决于节点；远端 AI 需配置服务商或授权登录，本地转写和本机声音克隆需先下载模型(克隆的音色也能交给百炼 CosyVoice 念，不用下载)。
@@ -26,7 +26,7 @@ Mosael 是本地优先的桌面应用：本地素材剪辑与导出可离线。�
 
 <Aside type="note" title="安装包签名">
 
-3.2.0 已正式发布。macOS 应用与 DMG 均已完成 Developer ID 签名、安全时间戳和 Apple 公证，并附加公证票据。兼容且已录入指纹的 Mac 可在浏览器池使用设备绑定的 Touch ID passkey。
+本指南适用于 3.3.0。请在上方下载区核对当前可用版本，并查看对应的发布说明，确认 macOS 应用和 DMG 的 Developer ID 签名及 Apple 公证状态。兼容且已录入指纹的 Mac 可在浏览器池使用设备绑定的 Touch ID passkey。
 
 Windows 安装包暂未签名，SmartScreen 可能提示未知发布者；继续安装前请确认下载来源。
 
@@ -34,7 +34,7 @@ Windows 安装包暂未签名，SmartScreen 可能提示未知发布者；继续
 
 iPhone 客户端正在通过 TestFlight 测试。连接电脑、连接路径与移动端边界见[移动端文档](/docs/guides/mobile)。
 
-- 内置后端引擎。ffmpeg 取自系统 `PATH`；没有的话，在「管理 → 引擎 → FFmpeg」点一下就装上。
+- 桌面版自带后端和导出视频用的 Chromium。混音、编码和封装仍会用到 FFmpeg。系统 `PATH` 里找不到它时，可在「管理 → 引擎 → FFmpeg」安装。
 - 本地转写 / 声音克隆 / 人声分离的运行环境由部署管理员在「管理 → 引擎」里装(桌面版上你就是部署管理员)，部分模型权重首次使用时按需下载；合计数百 MB 至数 GB，建议预留 **10GB+** 磁盘。
 
 ## 从源码运行(开发)
@@ -43,8 +43,11 @@ iPhone 客户端正在通过 TestFlight 测试。连接电脑、连接路径与�
 
 ```bash
 pnpm install
+(cd backend && uv sync && uv run playwright install --only-shell chromium)
 pnpm dev          # 起后端 + 前端 + Electron
 ```
+
+`pnpm dev` 会自动构建导出页。单独运行后端时，先在仓库根目录执行 `pnpm build:frontend`，确保后端能找到 `frontend/dist/film-export.html`。只导出音频无需启动 Chromium。
 
 打包桌面版：
 

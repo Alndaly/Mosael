@@ -1,5 +1,17 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v3.3.0": {
+    zh: [
+      "**导出沿用监看器的画法。** 在预览里就能检查 LUT 调色、淡入淡出、花字和图层顺序。符合条件的纯剪辑时间线可跳过逐帧合成，同一画面用作底图和画中画时也能复用解码结果。",
+      "**直接在时间线上做动态设计。** 拖动多边形蒙版裁出截图中的一块面板，给它加描边和擦除入场，再设置画布底色。花字可以逐字或逐词入场，上传字体支持 WOFF 和 WOFF2。",
+      "**让智能体检查排版和节奏。** 它能找出越界、压脸、对比度过低的标题，并根据配乐的节拍和重音，指出哪些切点或标题入场偏早或偏晚。",
+    ],
+    en: [
+      "**Exports share the monitor’s rendering code.** Preview LUTs, fades, titles and layer order as you edit. Eligible cuts skip compositing, and a picture-in-picture overlay can reuse the same decoded frame as the background.",
+      "**Design motion on the timeline.** Drag a polygon mask to isolate part of a screenshot, add an inside border and a wipe, then choose a canvas color. Animate titles by character or word and upload WOFF or WOFF2 fonts.",
+      "**Ask the agent to check layout and timing.** It can flag titles that run off screen, cover faces or lack contrast, then compare cuts and title entrances with the beats and accents in your music.",
+    ],
+  },
   "v3.2.0": {
     zh: [
       "**发布链路接入公众号与多平台文章。** 文档编辑器可保存到公众号草稿（6 套主题、深浅预览、封面与正文图片、作者摘要、可选 API 直连）；工作流与智能体可发布无素材文章；X 帖子改为加权 280 单正文模型，小红书 / B站 / X 长文支持可选封面，抖音文章补齐封面、摘要与话题。",

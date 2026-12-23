@@ -2,8 +2,8 @@
 title: Admin console & statistics
 description: Deployment admins use Admin to watch usage, manage members and sign-up, install local engines, set mirrors and the outbound proxy, and back up data; everyone gets their own numbers in Statistics.
 order: 22
-updated: 2026-11-01
-version: 3.2.0
+updated: 2026-12-23
+version: 3.3.0
 ---
 
 **Admin** in the sidebar is for **deployment admins**: how the whole backend runs, who can get in, which local engines are
@@ -91,7 +91,8 @@ by a deployment admin" where they would need one (the transcript, the denoise di
 - **FFmpeg**: export, thumbnails, waveforms and transcription all rely on it. The row shows which one is in use and its
   version; enter a full path to use another, or **Let Mosael install one** — a static build, checked against its sha256 and test-run
   before it's switched in (installed in Mosael's data folder, not the system).
-  When an environment variable pins the path, the row says where to change it.
+  When an environment variable pins the path, the row says where to change it. The desktop app uses its bundled Chromium to draw subtitles and titles, so FFmpeg no longer needs libass.
+  For deployments from source, follow the [installation guide](/docs/start/download) to set up the browser and export page.
 - **Download sources**: which mirrors packages come from. **Dependency source (pip index)** serves the local engines' Python
   dependencies — each pulls 2–3 GB, and the official PyPI is often too slow from mainland China; **npm registry** serves plugins that
   install npm packages (such as Remotion). A plugin connection can pick its own; otherwise it follows these. The last row, **Model
