@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""导出渲染基准:1080p30 的普通剪辑成片,**经真实的 `render_film`**(画面由随包的 Chromium 画,ffmpeg 编码)。
-
-产出 `x realtime`(时间线时长 ÷ 墙钟)和码率,用来回答「这台机器导一分钟片子要多久」以及
-「换编码器 / 降分辨率值不值」。素材现场用 lavfi 生成一次(记时间外),每轮重跑都从同一份素材切。
+"""经真实的 render_film 测导出速度、体积和码率。先在 frontend 执行 pnpm build。
 
     backend/.venv/bin/python scripts/bench/render.py                # 1080p30 / 30 秒 / 2 轮
-    backend/.venv/bin/python scripts/bench/render.py --seconds 60 --runs 1
     backend/.venv/bin/python scripts/bench/render.py --width 1280 --height 720 --preset veryfast
+    backend/.venv/bin/python scripts/bench/render.py --jump-cuts --source source.mp4 --output-dir runs/jump
+    backend/.venv/bin/python scripts/bench/render.py --layers --source source.mp4 --output-dir runs/layers
 
-`--layers` 在每一段上再叠一个画中画和一条花字。对比的是**同一条时间线在不同设置下**的数字,不是不同机器的绝对值。
-要先在 frontend 里 `pnpm build`:画成片的那张页在构建产物里。
+每轮使用同一份素材。未指定 --source 时临时生成。--output-dir 保存 out-0.mp4 起的各轮成片,
+可交给 preview.py 同预览比对。计时排除生成素材和一次性编解码能力探测,保留每轮导出自身的启动开销。
+ffmpeg_encoder_candidate 只指走 FFmpeg 时的候选编码器。部分成片可直接由 WebCodecs 编码。
 """
 
 from __future__ import annotations
@@ -28,8 +27,16 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.core.config import settings
+from app.media.film.page import decodable_codecs
 from app.media.film.render import render_film
-from app.media.render_plan import FilmAsset, OutputSettings, PictureSource, RenderPlan, SoundClip, build_render_plan
+from app.media.render_plan import (
+    FilmAsset,
+    OutputSettings,
+    PictureSource,
+    RenderPlan,
+    SoundClip,
+    build_render_plan,
+)
 from app.media.video_encoding import choose_hardware_encoder
 
 #: 片段上没写的都是这些。
@@ -57,8 +64,10 @@ def _track(track_id: str, position: int, clips: list[dict]) -> dict:
     }
 
 
-def _plan(*, seconds: float, output: OutputSettings, layers: bool) -> RenderPlan:
-    """每段 5 秒、从素材不同位置切,模拟「一条剪辑好的时间线」而不是一次整段转码。"""
+def _plan(*, seconds: float, output: OutputSettings, layers: bool, jump_cuts: bool = False) -> RenderPlan:
+    """每段 5 秒。跳剪时倒序取用原片各段,段内仍正放。仅主轨出声,画中画同步跳剪。"""
+    if jump_cuts and (seconds < 2 * _CUT_SECONDS or seconds % _CUT_SECONDS):
+        raise ValueError("跳剪需要至少两段完整的 5 秒素材")
     cuts = []
     for index in range(math.ceil(seconds / _CUT_SECONDS)):
         start = index * _CUT_SECONDS
@@ -72,35 +81,60 @@ def _plan(*, seconds: float, output: OutputSettings, layers: bool) -> RenderPlan
         sequence={"width": output.width, "height": output.height, "reframe": {}, "subtitle_style": {}, "tracks": tracks},
         assets={"a": FilmAsset("video", "source.mp4")}, luts={}, fonts={},
     )
+    if jump_cuts:
+        for clip in picture.clips():
+            clip["src_in"], clip["src_out"] = seconds - clip["src_out"], seconds - clip["src_in"]
     heard = [SoundClip(clip=cut, track_id="cuts", file_key="source.mp4", from_video=True) for cut in cuts]
     return build_render_plan(sequence_id="bench", revision=1, output=output, picture=picture, shown=picture.clips(), heard=heard)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def _scene_options(parser: argparse.ArgumentParser) -> None:
+    """性能基准和监视器比对共用同一组输入参数。"""
+    parser.add_argument("--source", type=Path, help="复用已有基准素材,省略则生成")
     parser.add_argument("--seconds", type=float, default=30.0, help="时间线时长(秒)")
     parser.add_argument("--width", type=int, default=1920)
     parser.add_argument("--height", type=int, default=1080)
     parser.add_argument("--fps", type=int, default=30)
+    parser.add_argument("--layers", action="store_true", help="每一段再叠一个画中画和一条花字")
+    parser.add_argument("--jump-cuts", action="store_true", help="倒序取用片段,时长须为 5 秒的整数倍且至少 10 秒")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    _scene_options(parser)
     parser.add_argument("--preset", default="veryfast")
     parser.add_argument("--crf", type=int, default=20)
-    parser.add_argument("--layers", action="store_true", help="每一段再叠一个画中画和一条花字")
+    parser.add_argument("--output-dir", type=Path, help="保存成片到新目录或空目录")
     parser.add_argument("--runs", type=int, default=2, help="取中位数")
     args = parser.parse_args()
+    if min(args.runs, args.width, args.height, args.fps, args.seconds) <= 0:
+        parser.error("轮次、尺寸、帧率和时长须为正")
+    if args.source and not args.source.is_file():
+        parser.error("找不到 --source 指定的素材")
+    if args.output_dir and args.output_dir.exists() and (
+        not args.output_dir.is_dir() or any(args.output_dir.iterdir())
+    ):
+        parser.error("--output-dir 需要新目录或空目录,避免覆盖已有文件")
+    output_settings = OutputSettings(width=args.width, height=args.height, fps=args.fps, crf=args.crf, encode_preset=args.preset)
+    plan = _plan(seconds=args.seconds, output=output_settings, layers=args.layers, jump_cuts=args.jump_cuts)
 
     with tempfile.TemporaryDirectory(prefix="mosael-bench-render-") as tmp:
-        work = Path(tmp)
-        source = work / "source.mp4"
-        print(f"generating source: {args.width}x{args.height}@{args.fps} {args.seconds:.0f}s …", file=sys.stderr)
-        _source(source, width=args.width, height=args.height, fps=args.fps, seconds=args.seconds)
+        work = args.output_dir or Path(tmp)
+        work.mkdir(parents=True, exist_ok=True)
+        source = args.source or Path(tmp) / "source.mp4"
+        if not args.source:
+            print(f"generating source: {args.width}x{args.height}@{args.fps} {args.seconds:.0f}s …", file=sys.stderr)
+            _source(source, width=args.width, height=args.height, fps=args.fps, seconds=args.seconds)
 
-        output_settings = OutputSettings(width=args.width, height=args.height, fps=args.fps, crf=args.crf, encode_preset=args.preset)
-        plan = _plan(seconds=args.seconds, output=output_settings, layers=args.layers)
+        decodable_codecs()
+        candidate = choose_hardware_encoder(plan.output, plan.timeline_duration) or "libx264"
         timings, sizes = [], []
         for run in range(args.runs):
             output = work / f"out-{run}.mp4"
+            # 探测期间另一个进程也可能选中这个空目录。在计时外独占本轮的文件名。
+            output.touch(exist_ok=False)
             started = time.perf_counter()
-            render_film(plan, lambda key: work / key, output)
+            render_film(plan, lambda _: source, output)
             timings.append(time.perf_counter() - started)
             sizes.append(output.stat().st_size)
 
@@ -111,7 +145,7 @@ def main() -> None:
             "height": args.height,
             "fps": args.fps,
             "timeline_seconds": plan.timeline_duration,
-            "encoder": choose_hardware_encoder(plan.output, plan.timeline_duration) or "libx264",
+            "ffmpeg_encoder_candidate": candidate,
             "preset": args.preset,
             "crf": args.crf,
             "wall_seconds": round(wall, 3),

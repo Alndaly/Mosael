@@ -12,31 +12,51 @@
 
 ## 导出渲染
 
-跑法:
+2026-12-23 在 Apple M4 Max（16 核、64 GB、macOS 27.2.1）上实测。使用 FFmpeg 9.1、Chromium 159.0.8154.6、Python 3.14.7 和 Node 24.21.0。基线为 `fbaa13830`，后端和导出页分别取同一版本。实现细节见 [ADR 0132](adr/0132-the-film-is-drawn-by-the-preview-painter.md)。
+
+### 耗时与体积
+
+同一份 30 秒 1920×1080、30 fps、H.264 测试图和 48 kHz 正弦波。每 5 秒一刀，跳剪组倒序排列 6 个片段，每段内部正常播放。叠层组在主画面上叠同源同步的画中画和中文花字。导出为标准档 MP4（CRF 20、veryfast、硬件加速开启）。先预热解码能力和硬件编码器自检，计时包括 `render_film` 内的备料、混音、绘制、编码、拼接和封装。生成素材、排队、建任务前的浏览器预检及成片入库另计。
+
+| 场景 | 优化前 3 次（秒） | 优化后 3 次（秒） | 中位耗时下降 | 成片大小中位数（MB） |
+| --- | --- | --- | ---: | ---: |
+| 连续纯剪 | 5.293 / 5.241 / 5.249 | 2.543 / 2.526 / 2.515 | 51.9% | 30.33 → 35.06 |
+| 跳剪 | 5.267 / 5.227 / 5.248 | 2.540 / 2.561 / 2.564 | 51.2% | 30.39 → 35.09 |
+| 画中画与花字 | 5.331 / 5.249 / 5.344 | 3.334 / 3.364 / 3.364 | 36.9% | 34.40 → 35.26 |
+
+纯剪两组均命中原帧编码，画面跨进程传输量降至 0。叠层组由 WebCodecs 直接提供成片 H.264，导出页向后端发送的画面数据中位数从 133.27 MB 降至 34.53 MB。成片体积会随素材变化，纯剪两组增大约 15.5%，叠层组增大约 2.5%。标准档的 QP 24 在这组素材上比 QP 22 节省约 7 MB。另测高噪声素材时，固定 QP 会让「体积小」档明显膨胀，因此该档继续使用原编码器。
+
+单独给叠层组的主画面和画中画都加上调色，在三张导出页统计一次调用次数。视频解码器配置从 12 次降到 3 次，`VideoDecoder.decode` 从 2,825 次降到 1,052 次（含定位关键帧后的预解码），WebGL 上传 VideoFrame 从 1,800 次降到 900 次。调用次数衡量重复工作量，无法据此推算整机 GPU 占用率。
+
+### 与监视器的对照
+
+同一份原片、同一组监视器截图。每段取第一帧、中间帧和最后一帧，每组 18 个采样点，覆盖所有剪口的两侧。用编辑器的 `CanvasCompositor` 和 `SceneTitle` 暂停预览，核对实际绘制的素材时间戳，再用 Chromium 原生视频播放每组第一轮成片。下表给出平均值。SSIM 采用 BT.709 亮度和 8×8 局部块，越接近 1 越好。RGB 均方根误差的取值范围为 0–255，越小越好。
+
+| 场景 | 亮度 SSIM（前 → 后） | RGB 均方根误差（前 → 后） |
+| --- | ---: | ---: |
+| 连续纯剪 | 0.99656 → 0.99754 | 6.46 → 1.73 |
+| 跳剪 | 0.99661 → 0.99755 | 6.48 → 1.72 |
+| 画中画与花字 | 0.99604 → 0.99636 | 7.22 → 7.13 |
+
+18 个成片均有 900 帧，视频与音频均从 0 开始，时长均为 30 秒。所有视频包的显示时间与帧号 / 30 相差不到 1 微秒。同一场景前后各轮音轨解码至浮点 PCM 后逐字节一致。
+
+播放器会影响测量。改用 FFmpeg 抽取 RGB 与同一批截图比较时，连续纯剪、跳剪的平均亮度 SSIM 分别从 0.99595、0.99601 降至 0.99418、0.99420，RGB 均方根误差均从约 8.2 降至 7.25。叠层组的 SSIM 从 0.99513 升到 0.99541。以上数据只覆盖这组原片与播放环境。H.264 有损压缩、色度采样和代理视频都会产生像素差异。
+
+### 复测
+
+先在 frontend 运行 `pnpm build`。以下命令在仓库根目录运行，输出目录必须为空或尚未创建。省略 `--layers` 可测纯剪，改用 `--jump-cuts` 可测跳剪。每个场景使用独立的截图目录。用同一份素材、同一份监视器截图比较两个版本，切换版本时重新构建对应导出页。
 
 ```bash
-backend/.venv/bin/python scripts/bench/render.py --seconds 60 --runs 3            # 1080p30,硬件编码
-MOSAEL_HW_ENCODE=0 backend/.venv/bin/python scripts/bench/render.py --seconds 60 --runs 3   # 强制 libx264
-backend/.venv/bin/python scripts/bench/render.py --width 1280 --height 720 --seconds 60 --runs 3
-backend/.venv/bin/python scripts/bench/render.py --layers --seconds 60 --runs 3   # 每段再叠一个画中画和一条花字
+work="$(mktemp -d)"
+python=backend/.venv/bin/python
+ffmpeg -v error -f lavfi -i testsrc2=size=1920x1080:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 \
+  -t 30 -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p -c:a aac -shortest "$work/source.mp4"
+"$python" scripts/bench/render.py --source "$work/source.mp4" --runs 3 --layers --output-dir "$work/layers"
+"$python" scripts/bench/preview.py --source "$work/source.mp4" --layers --output "$work/layers/out-0.mp4" \
+  --reference "$work/monitor-layers" --browser-playback
 ```
 
-脚本走**真实的 `render_film`**([ADR 0132](adr/0132-the-film-is-drawn-by-the-preview-painter.md)):画面由随包的 Chromium 一帧帧画,
-ffmpeg 混音、编码。1080p30、每段 5 秒从同一份 lavfi 素材不同位置切、带音频。「倍速」= 时间线时长 ÷ 墙钟,取两轮中位数。
-
-| 输出 | 编码器 | 时间线 | 墙钟(中位) | 倍速 | 成片码率 |
-| --- | --- | --- | --- | --- | --- |
-| 1920×1080@30 | libx264 veryfast crf20 | 60 s | 6.1 s | **9.8×** | 6.4 Mbps |
-| 1920×1080@30 | h264_videotoolbox | 60 s | 10.9 s | **5.5×** | 8.1 Mbps |
-| 1280×720@30 | h264_videotoolbox | 60 s | 6.1 s | **9.9×** | 4.1 Mbps |
-| 1920×1080@30 + 画中画 + 花字 | h264_videotoolbox | 60 s | 11.4 s | **5.2×** | 9.2 Mbps |
-
-读法:
-
-- **叠多少层几乎不影响速度**:画一帧只要几毫秒,时间花在解码和编码上。改成这支画笔之前,同一台机器上 ffmpeg 滤镜图合成
-  纯切片片子要 2.4–4.3 秒,比现在快;一部一分钟、字和图层多的推广片要 103 秒,现在 16 秒。
-- 这台机器上 **libx264 veryfast 比 VideoToolbox 快**,短时间线(< 30 秒)本来就走软件编码(见 `video_encoding`)。
-  硬件编码按码率而不是 CRF 控质量,成片码率更高;选哪条是「速度 / 体积 / 画质」的取舍。
+去掉 `--browser-playback` 可按产品的 FFmpeg 抽帧规则比对。性能脚本中的 `ffmpeg_encoder_candidate` 表示交给 FFmpeg 编码时的候选项，浏览器直接编码时 FFmpeg 只复制视频流。设 `MOSAEL_HW_ENCODE=0` 可以测试 libx264。
 
 ## Cloud 中转吞吐
 
