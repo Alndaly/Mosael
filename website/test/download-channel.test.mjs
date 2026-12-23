@@ -1,71 +1,47 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  channelHref,
-  chinaAvailable,
-  defaultChannel,
-  detectChannel,
-  storedChannel,
-  STORAGE_KEY,
-} from "../src/lib/download-channel.ts";
+import { getMessages } from "../src/i18n/messages.ts";
+import * as downloads from "../src/lib/download-channel.ts";
+import { SITE } from "../src/lib/site.ts";
 
-const MIRROR = { url: "https://pan.baidu.com/s/1example", code: "ab12" };
-const NONE = { url: "", code: "" };
-const RELEASES = "https://github.com/Alndaly/Mosael/releases/latest";
+test("官网配置仅提供 R2 和 GitHub，首屏优先直连", () => {
+  assert.ok(!("baiduPan" in SITE));
+  const options = downloads.downloadChannels(SITE);
+  assert.deepEqual(options.map((option) => option.href), [
+    "https://dl.mosael.com/mosael/latest/index.html",
+    "https://github.com/Alndaly/Mosael/releases/latest",
+  ]);
+  assert.equal(downloads.preferredChannel(options, null), options[0]);
+});
 
-test("没配 R2 时才退回旧规则:中国大陆时区走网盘,其余走 GitHub", () => {
-  assert.equal(detectChannel({ timeZone: "Asia/Shanghai" }, MIRROR), "baidu");
-  assert.equal(detectChannel({ timeZone: "Asia/Urumqi" }, MIRROR), "baidu");
-  // 港澳台归 GitHub:那边访问 GitHub 通常没问题,网盘反而要多装一个客户端。
-  for (const zone of ["Asia/Hong_Kong", "Asia/Taipei", "Asia/Macau", "America/New_York", "Europe/Berlin"]) {
-    assert.equal(detectChannel({ timeZone: zone, languages: ["zh-CN"] }, MIRROR), "global", zone);
+test("保留访客已经选过的 R2 或 GitHub 下载渠道", () => {
+  assert.equal(downloads.STORAGE_KEY, "mosael-download-channel-v2");
+  const options = downloads.downloadChannels(SITE);
+  assert.equal(downloads.preferredChannel(options, "china").href, SITE.r2.url);
+  assert.equal(downloads.preferredChannel(options, "global").href, SITE.releases);
+});
+
+test("网盘偏好和未知值退回当前主源", () => {
+  const options = downloads.downloadChannels(SITE);
+  for (const stored of ["baidu", "unknown", ""]) {
+    assert.equal(downloads.preferredChannel(options, stored).href, SITE.r2.url);
   }
 });
 
-test("拿不到时区才看语言:简体算国内,繁体不算", () => {
-  assert.equal(detectChannel({ languages: ["zh-CN", "en"] }, MIRROR), "baidu");
-  assert.equal(detectChannel({ languages: ["zh-Hans-CN"] }, MIRROR), "baidu");
-  assert.equal(detectChannel({ languages: ["zh-TW"] }, MIRROR), "global");
-  assert.equal(detectChannel({ languages: [] }, MIRROR), "global");
+test("未配置有效的 R2 地址时只显示 GitHub，不让旧偏好指向失效下载", () => {
+  for (const url of ["", "http://dl.example.org", "https://"]) {
+    const options = downloads.downloadChannels({ ...SITE, r2: { url } });
+    assert.deepEqual(options.map((option) => option.href), [SITE.releases]);
+    for (const stored of ["baidu", "china", "global", null]) {
+      assert.equal(downloads.preferredChannel(options, stored).href, SITE.releases);
+    }
+  }
 });
 
-test("网盘链接没配好时,谁都走 GitHub —— 不给一个点了打不开的按钮", () => {
-  assert.equal(chinaAvailable(NONE), false);
-  assert.equal(chinaAvailable({ url: "pan.baidu.com/s/1x", code: "" }), false, "不是 https 的不算");
-  assert.equal(detectChannel({ timeZone: "Asia/Shanghai" }, NONE), "global");
-  assert.equal(defaultChannel("zh", NONE), "global");
-  assert.equal(storedChannel("china", NONE), null, "存过国内、后来链接撤了:按没选过处理");
-  assert.equal(channelHref("china", NONE, RELEASES), RELEASES);
-});
-
-test("访客自己选过的优先,认不出的值当没选过", () => {
-  assert.equal(storedChannel("global", MIRROR), "global");
-  assert.match(STORAGE_KEY, /-v2$/, "R2 主源切换后应使用新的存储键，旧 global 选择不能继续压过默认");
-  assert.equal(storedChannel("china", MIRROR), "china");
-  assert.equal(storedChannel("mars", MIRROR), null);
-  assert.equal(storedChannel(null, MIRROR), null);
-});
-
-test("首屏默认值只看页面语言,链接按渠道给", () => {
-  assert.equal(defaultChannel("zh", MIRROR), "baidu");
-  assert.equal(defaultChannel("en", MIRROR), "global");
-  assert.equal(channelHref("china", MIRROR, RELEASES), MIRROR.url);
-  assert.equal(channelHref("global", MIRROR, RELEASES), RELEASES);
-});
-
-test("R2 是境内外默认渠道,GitHub 与网盘只作兜底", () => {
-  const direct = { url: "https://dl.example.com/mosael/" };
-  // 2026-10-30:维护者要求"境内外默认都走 R2" —— 不能因为时区把海外访客推给 GitHub。
-  assert.equal(detectChannel({ timeZone: "Asia/Shanghai" }, MIRROR, direct), "china");
-  assert.equal(detectChannel({ timeZone: "America/New_York" }, MIRROR, direct), "china");
-  assert.equal(detectChannel({ timeZone: "Europe/Berlin", languages: ["de"] }, MIRROR, direct), "china");
-  assert.equal(detectChannel({ languages: ["ja"] }, MIRROR, direct), "china");
-  assert.equal(defaultChannel("zh", MIRROR, direct), "china");
-  assert.equal(defaultChannel("en", MIRROR, direct), "china");
-  assert.equal(storedChannel("china", MIRROR, direct), "china");
-  assert.equal(storedChannel("baidu", MIRROR, direct), "baidu");
-  assert.equal(channelHref("china", MIRROR, RELEASES, direct), direct.url);
-  assert.equal(channelHref("baidu", MIRROR, RELEASES, direct), MIRROR.url);
-  assert.equal(channelHref("global", MIRROR, RELEASES, direct), RELEASES);
+test("中英文下载卡片和首页常见问题不再推荐网盘安装包", () => {
+  for (const locale of ["zh", "en"]) {
+    const { downloadChannel, home } = getMessages(locale);
+    assert.doesNotMatch(JSON.stringify([downloadChannel, home.faq]), /网盘|baidu|netdisk/i);
+  }
 });

@@ -35,8 +35,8 @@ Mosael 是一款把视频从构思做到发布的桌面软件：**AI 生成、�
 | macOS | `Mosael-<版本>-arm64.dmg` | Apple 芯片(M 系列)，已签名并通过 Apple 公证 |
 | Windows | `Mosael-Setup-<版本>.exe` | Windows 10 / 11，x64 |
 
-国内用户走 **[百度网盘](https://mosael.com/zh/docs/start/download)**，其他地区从
-**[GitHub Releases](https://github.com/Alndaly/Mosael/releases/latest)** 下载，两边是同一份安装包。
+从 **[官方下载页](https://dl.mosael.com/mosael/latest/index.html)** 或
+**[GitHub Releases](https://github.com/Alndaly/Mosael/releases/latest)** 获取最新稳定版。
 个人非商业使用免费，详见[许可](#许可)。
 
 安装后直接启动即可。应用会自动拉起内置后端(默认 `127.0.0.1:8800`)、加载前端并启动发布执行器，不需要手动运行服务；

@@ -69,10 +69,10 @@ function ProductShot({ src, alt, priority = false }: { src: string; alt: string;
   );
 }
 
-function PrimaryActions({ locale, download, source, inverted = false }: { locale: Locale; download: string; source: string; inverted?: boolean }) {
+function PrimaryActions({ download, source, inverted = false }: { download: string; source: string; inverted?: boolean }) {
   return (
     <div className="flex flex-wrap items-center justify-center gap-3 lg:justify-start">
-      <DownloadLink locale={locale} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/86 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+      <DownloadLink className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/86 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         <Download className="size-4" aria-hidden />
         {download}
       </DownloadLink>
@@ -127,7 +127,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
               前后两半各占一行(各自 text-balance):连成一段排的话,中文会在「配|音」中间折行。 */}
           <h1 className="mt-7 mb-0 max-w-5xl font-display text-[clamp(2.4rem,5.2vw,5rem)] leading-[1.02] font-[720] tracking-[-0.05em]"><span className="block text-balance">{t.titleLead}</span> <span className="block bg-gradient-to-r from-[#5a43ea] via-[#a74fec] via-60% to-[#ff8b78] bg-[length:200%_auto] bg-clip-text text-balance text-transparent motion-safe:animate-gradient-pan">{t.titleAccent}</span></h1>
           <p className="mt-8 mb-0 max-w-3xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">{t.lede}</p>
-          <div className="mt-9"><PrimaryActions locale={locale} download={t.ctaDownload} source={t.ctaSource} /></div>
+          <div className="mt-9"><PrimaryActions download={t.ctaDownload} source={t.ctaSource} /></div>
           <p className="mt-5 mb-0 text-xs leading-5 text-muted-foreground">{t.platforms} · <a className="underline underline-offset-2 hover:text-foreground" href={t.commercial.href}>{t.commercial.label}</a></p>
         </Reveal>
         <Reveal className="relative mx-auto mt-10 max-w-[92rem] sm:mt-12" delay={90}>
@@ -260,7 +260,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
       </section>
 
       <section className="bg-[#17141f] px-5 py-24 text-center text-[#fbf9ff] sm:px-8 sm:py-36">
-        <Reveal className="mx-auto flex max-w-5xl flex-col items-center"><BrandWordmark className="w-32" /><h2 className="mt-10 mb-0 max-w-[14ch] font-display text-[clamp(3rem,7vw,6.5rem)] leading-[0.92] font-[710] tracking-[-0.06em] text-balance">{t.closingTitle}</h2><p className="mt-6 mb-0 max-w-xl text-base leading-8 text-white/60">{t.closingBody}</p><div className="mt-9"><PrimaryActions locale={locale} download={t.ctaDownload} source={t.ctaSource} inverted /></div><p className="mt-5 mb-0 text-xs text-white/42">{t.platforms} · <a className="underline underline-offset-2 hover:text-white/70" href={t.commercial.href}>{t.commercial.label}</a></p></Reveal>
+        <Reveal className="mx-auto flex max-w-5xl flex-col items-center"><BrandWordmark className="w-32" /><h2 className="mt-10 mb-0 max-w-[14ch] font-display text-[clamp(3rem,7vw,6.5rem)] leading-[0.92] font-[710] tracking-[-0.06em] text-balance">{t.closingTitle}</h2><p className="mt-6 mb-0 max-w-xl text-base leading-8 text-white/60">{t.closingBody}</p><div className="mt-9"><PrimaryActions download={t.ctaDownload} source={t.ctaSource} inverted /></div><p className="mt-5 mb-0 text-xs text-white/42">{t.platforms} · <a className="underline underline-offset-2 hover:text-white/70" href={t.commercial.href}>{t.commercial.label}</a></p></Reveal>
       </section>
     </div>
   );

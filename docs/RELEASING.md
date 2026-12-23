@@ -139,13 +139,14 @@ spctl --assess --type open --context context:primary-signature --verbose=2 /path
 
 ### R2 主源与 GitHub 自动兜底
 
-正式分发采用 **R2 主源 + GitHub 自动兜底 + 百度网盘人工兜底**，而且**官网的默认下载渠道也是 R2**
-（2026-10-30 起：境内外一律默认 R2，GitHub 与网盘只在 R2 打不开时用；官网 `lib/download-channel.ts`
-的规则与之一致，测试钉着"海外时区也走 R2"）。R2 使用自己的 HTTPS 域名，不使用 `r2.dev` 公共测试域名。`latest/` 放当前版的全部产物，`v<tag>/` 再放一份不可变副本；`update_feed_url` 与插件索引 URL 都指到 `latest/`，索引内的版本包指向 `v<tag>/`。
+从 3.3.0 起，安装包只发布到 **Cloudflare R2 和 GitHub Releases**。无需上传百度网盘，也不再把网盘列为待办。
+官网面向所有地区默认提供 R2 下载，访客可以切换到 GitHub。应用内更新优先使用已配置的 R2 源，失败时自动回退到 GitHub。
+
+R2 使用自己的 HTTPS 域名，不使用 `r2.dev` 公共测试域名。`latest/` 放当前版的全部产物，`v<tag>/` 再放一份不可变副本；`update_feed_url` 与插件索引 URL 都指到 `latest/`，索引内的版本包指向 `v<tag>/`。
 
 当前生产配置：Bucket `mosael-releases`，公开域名 `https://dl.mosael.com`，对象前缀 `mosael`。自动更新根地址是 `https://dl.mosael.com/mosael/latest/`，插件索引是 `https://dl.mosael.com/mosael/latest/registry.json`，官网人工下载页是 `https://dl.mosael.com/mosael/latest/index.html`。
 
-在管理页「引擎 → 下载源」分别配置 R2 更新根地址和插件索引地址；留空时仍保持 GitHub-only，不改变已有部署。官网 `website/src/lib/site.ts` 的 `r2.url` 留空时也保持原有百度/GitHub 分流。
+在管理页「引擎 → 下载源」分别配置 R2 更新根地址和插件索引地址；留空时仍保持 GitHub-only，不改变已有部署。官网 `website/src/lib/site.ts` 的 `r2.url` 留空时只显示 GitHub 下载。
 
 **R2 上传统一用 rclone 的分段上传**（2026-11-03 起）。`publish-r2.mjs --dry-run` 只用来核对布局；实际上传不要再用 AWS SDK 单连接 —— 本机遇到过连续 `SSL alert bad record mac`。凭据放本机 `~/.mosael-release-r2.env`，不要写进仓库或聊天。
 
@@ -211,27 +212,13 @@ mkdir -p dist/VERSION && cp /path/to/verified/assets/* dist/VERSION/
 node scripts/write-release-checksums.mjs --release dist/VERSION
 ```
 
-这个目录就是这一版交付的全部东西：下面建 Release 传的是它，国内网盘传的也是它。本机留着，以后要核对某一版
-发出去的到底是什么，打开对应版本号的子目录即可。
+保留本机的 `dist/VERSION/`，用于上传 GitHub Release 和后续校验。另建 R2 发布目录，使用指向 R2 的插件索引并重新生成 `SHA256SUMS`。
 
 ### 官方分享（社区里的官方插件 / 工作流）
 
 社区和应用「从分享导入」里的官方插件 / 工作流是 Cloud 上官方账号的分享,**唯一来源是仓库**。每次正式发版后在线上服务器把它们
 对齐到这次发版的提交(命令见 `deploy/README.md`「官方内容 bundle」):`sync-official` 会发新加的、原地更新改过的、下架仓库里删掉的。
 不跑的话社区里就停在上一次同步的版本 —— 2026-12-03 查到 9 条过期、5 条从没发过,就是因为这一步没人跑、而且旧命令只补缺不更新。
-
-### 国内下载（百度网盘）
-
-百度网盘是**兜底**：R2 打不开、或访客手动切换时才去。`website/src/lib/site.ts` 的 `baiduPan` 指向一个文件夹的永久分享，
-文件夹里**每版一个子文件夹**（`2.0.1/`，和本地的 `dist/2.0.1/` 同构，含 `SHA256SUMS`）。
-
-**不再打整包 zip（维护者 2026-10-22）。** 以前是每版一个 `VERSION.zip` 传到分享文件夹根；现在把
-`dist/VERSION/` 里的文件**原样**传进 `VERSION/` 子文件夹即可（网盘客户端支持拖文件夹），少一道打包、
-也少一次「zip 里的东西和 dist 里的是不是同一份」的核对。传完在网盘里逐个核对大小，并抽一个文件核
-SHA-256 与本地 `SHA256SUMS` 一致。**官网的链接不用改。**
-
-`baiduPan.url` 为空时官网不显示国内选项、一律走 GitHub —— 所以换分享链接前先确认新链接能打开，再改
-`site.ts`。
 
 ## 5. 创建草稿并正式发布
 

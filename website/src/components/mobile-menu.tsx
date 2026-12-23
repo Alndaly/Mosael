@@ -123,7 +123,6 @@ export function MobileMenu({
               {labels.github}
             </a>
             <DownloadLink
-              locale={locale}
               className="mt-4 rounded-full bg-primary px-4 py-3 text-center font-semibold text-primary-foreground"
             >
               {labels.download}

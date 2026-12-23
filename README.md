@@ -36,8 +36,8 @@ already pay for — Mosael doesn't resell credits — and keeps your projects an
 | macOS | `Mosael-<version>-arm64.dmg` | Apple silicon (M-series); signed and notarized |
 | Windows | `Mosael-Setup-<version>.exe` | Windows 10 / 11, x64 |
 
-Get the latest stable build from **[GitHub Releases](https://github.com/Alndaly/Mosael/releases/latest)** (users in
-mainland China can use the [Baidu Netdisk mirror](https://mosael.com/zh/docs/start/download)). Free for personal,
+Get the latest stable build from the **[download page](https://dl.mosael.com/mosael/latest/index.html)** or
+**[GitHub Releases](https://github.com/Alndaly/Mosael/releases/latest)**. Free for personal,
 non-commercial use — see [License](#license).
 
 Launch the installed app directly. It starts the bundled backend (default `127.0.0.1:8800`), loads the frontend and

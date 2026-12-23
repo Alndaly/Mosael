@@ -38,7 +38,7 @@
 | 页面 | 中文主词 / 次词 | 英文主词 / 次词 |
 | --- | --- | --- |
 | 首页 `/zh` `/en` | **本地优先的 AI 视频创作软件(Mac / Windows)**；AI 视频生成、AI 剪辑、AI 配音、声音克隆、数字人口播、视频翻译配音、ComfyUI 客户端、自带 API Key、Seedance、可灵 | **local-first AI video studio for Mac & Windows**；AI video generator desktop, AI video editor, bring your own API key, ComfyUI client, Seedance / Kling / Veo, voice cloning, lip sync |
-| 下载 `docs/start/download` | **Mosael 下载**；AI 视频软件 Mac 版 / Windows 版、Apple 芯片、百度网盘 | **download Mosael for Mac / Windows**；AI video app for Mac Apple silicon |
+| 下载 `docs/start/download` | **Mosael 下载**；AI 视频软件 Mac 版 / Windows 版、Apple 芯片 | **download Mosael for Mac / Windows**；AI video app for Mac Apple silicon |
 | 模型连接 `guides/providers` | **自带 API Key 接入 Seedance、可灵、Veo、万相**；DeepSeek、OpenRouter、Ollama | **bring your own API keys**；Seedance API, Kling API, Veo |
 | AI 工作台 `guides/ai-studio` | **文生视频 / 图生视频**；首尾帧、AI 绘图、AI 音乐生成、Seedance 客户端 | **text-to-video / image-to-video desktop app**；Seedance desktop app, Kling API client |
 | ComfyUI `guides/comfyui` | **ComfyUI 客户端**；ComfyUI 工作流、ComfyUI 模型库 预览图、LoRA 触发词、本地版「AI 应用」 | **ComfyUI client**；ComfyUI workflows as tools, model library with previews, workflow to app |
