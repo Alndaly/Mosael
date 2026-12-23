@@ -98,6 +98,6 @@ flowchart TB
 | 前端 | 233 | 编辑器播放、深链、首次创建工作区、离线登录、查询重试及邀请处理 |
 | Cloud | 40 | 模型对话网关、设备中转、连接协商和推送 |
 
-用 Vite 在临时目录构建导出页，通过 `MOSAEL_FRONTEND_DIST` 指向该目录，导出测试开启 `CI=1`，包含实际启动 Chromium 绘帧的检查。另通过前端 `tsc --noEmit`、两个后端的 `scripts/export_openapi.py --check`，并确认临时生成的 TypeScript 声明与仓库版本逐字节一致。
+用 Vite 在临时目录构建导出页，通过 `MOSAEL_FRONTEND_DIST` 指向该目录，导出测试开启 `CI=1`，包含实际启动 Chromium 绘帧的检查。另通过前端 `tsc --noEmit`、[创作后端](../../backend/scripts/export_openapi.py)和 [Cloud](../../cloud/scripts/export_openapi.py) 的 OpenAPI 快照检查（`--check`），并确认临时生成的 TypeScript 声明与仓库版本逐字节一致。
 
 本次未跑全量 CI、双平台安装包、iOS 真机或真实第三方付费与发布链路。上述模拟实验验证了特定时序下的返回值和页面选择，无法估算线上发生频率。

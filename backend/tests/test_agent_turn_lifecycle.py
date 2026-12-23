@@ -11,7 +11,7 @@
 
 这里钉宿主这一侧:收尾时作废这一轮的待决卡(按由头)、批作废的卡回 409、作废接口只认那一轮的凭据、后端重启和老数据
 同一种状态、等人时整轮时限停表、停止 / 失败 / 没配模型时落库的那一条对。sidecar 那一侧(停止不算失败、停掉的部分回答
-进记忆、等到点先作废卡)在 agent-sidecar/test/stop-keeps-what-was-said.test.mjs 和 card-wait-expires.test.mjs。
+进记忆、按作废接口的实际结果答复)在 agent-sidecar/test/stop-keeps-what-was-said.test.mjs 和 card-lifecycle.test.mjs。
 """
 
 from __future__ import annotations
@@ -210,6 +210,27 @@ def test_卡等到点由那一轮的凭据作废_别人作废不了() -> None:
         db.commit()
     again = client.post(f"/api/confirmations/{approved}/expire", headers={"Authorization": f"Bearer {mine}"})
     assert again.status_code == 200 and again.json()["status"] == "rejected"
+
+
+def test_用户在最后一次查询后批准_作废请求返回已执行的结果() -> None:
+    client = fresh_client()
+    sid = _session(client)
+    card_id = _open_card(sid)
+    with SessionLocal() as db:
+        token = mint_service_session(db, user_id(), agent_session_id=sid)
+    service = {"Authorization": f"Bearer {token}"}
+    path = f"/api/confirmations/{card_id}"
+    assert client.get(path, headers=service).json()["status"] == "pending"
+
+    approved = client.post(f"{path}/approve")
+    assert approved.status_code == 200, approved.text
+    workflow_id = approved.json()["result"]["workflow_id"]
+
+    late = client.post(f"{path}/expire", headers=service)
+    assert late.status_code == 200, late.text
+    card = late.json()
+    assert card["id"] == card_id and card["status"] == "executed"
+    assert card["result"]["workflow_id"] == workflow_id
 
 
 def test_后端重启作废的卡和别的作废同一种状态() -> None:

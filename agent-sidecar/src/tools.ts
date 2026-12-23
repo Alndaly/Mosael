@@ -12,14 +12,9 @@
  * pending card), then block-poll /api/confirmations/{id} until the user resolves it, so the
  * model receives the executed result rather than a pending stub.
  *
- * `awaits_answer: true` (ask_user) is the same shape pointed at the question card, with one
- * difference that matters: a confirmation that times out means the action never happened —
- * **unless the card had already reached `approved`** (the user said yes and the backend claimed
- * it, see `_claim`), in which case nobody knows whether it ran: that case says so and never
- * reports "did not execute" (see CARD_EXECUTION_UNKNOWN). A question that times out only means
- * the user has not got to it yet — the answer still reaches the conversation later — so that one
- * returns "pending" and lets the model carry on instead of reporting a failure and asking all
- * over again.
+ * A confirmation timeout only ends the wait. The backend decides whether the card expired
+ * or a concurrent approval took effect. A question (`awaits_answer: true`) stays pending
+ * after the timeout and its answer can still reach the conversation later.
  */
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 
@@ -49,8 +44,7 @@ const TOOL_CALL_TIMEOUT_MS = 290_000;
  *
  * 此前它得压在后端整轮时限(TURN_TIMEOUT_SECONDS,600s)底下,由 contracts/shared-constants.json 的 budgets 钉着 ——
  * 可那只管得住**一张**卡:一轮先干两分钟活再开卡,卡还没等到点,整轮先被判超时,卡留在那里还能批。现在等人的
- * 时间不算进整轮时限(等的时候发 `awaiting_user`,后端停表),这个数只回答「人最多让它等多久」;到点了这张卡当场作废
- * (`expireCard`),不会再有「模型以为没做、卡却被批了」的事。
+ * 时间不算进整轮时限(等的时候发 `awaiting_user`,后端停表),这个数只回答「人最多让它等多久」。
  */
 const CARD_WAIT_CEILING_MS = 590_000;
 
@@ -147,8 +141,6 @@ interface Question { id: string; status: string; answers: unknown }
 /**
  * 等用户在 Mosael 里处理掉一张卡 —— 这次 turn 就停在这里。
  *
- * 人工操作是人速的,所以上限给足:590s,压在后端 TURN_TIMEOUT_SECONDS(600s)底下 ——
- * 要由我们先到点,不然模型收到的是一句没有信息的「智能体运行超过 600 秒」。
  * 环境变量只为**测得到超时那一支**存在:不给这个口子的话,验证"到点之后给的是什么"
  * 得让测试原地坐十分钟,于是那一支永远没人验。
  *
@@ -178,20 +170,6 @@ async function awaitCard<T, Settlement>(
 }
 
 /**
- * 卡等到点了:让后端**当场作废**它,再告诉模型「没做」。
- *
- * 只抛错不作废的话,卡还亮着 —— 模型被告知「超时 = 这个动作没有发生」,用户回来一点批准,动作却真的发生了,
- * 结果也送不回对话。作废失败(后端没响应)就照旧抛错:这一轮结束时后端还会把它结掉(host 的收尾)。
- */
-async function expireCard(apiBase: string, token: string, confirmationId: string): Promise<void> {
-  try {
-    await apiPost(apiBase, token, `/api/confirmations/${confirmationId}/expire`, { reason: "wait_timeout" });
-  } catch (error) {
-    log("could not expire a timed-out confirmation card:", String(error));
-  }
-}
-
-/**
  * 一张卡现在算不算「定了」:执行完 → 结果;拒绝 / 失败 / 未知 / 作废 → 终局的坏结果(抛错);
  * 还在等人(`pending`)或**已经批准、正在执行**(`approved`)→ undefined,继续等。
  *
@@ -202,6 +180,7 @@ function confirmationOutcome(cur: Confirmation): { result: unknown } | undefined
   if (cur.status === "rejected") throw new Error("用户拒绝了该操作");
   if (cur.status === "failed") throw new Error(`执行失败:${cur.error ?? "unknown"}`);
   if (cur.status === "unknown") throw new Error(CARD_EXECUTION_UNKNOWN);
+  if (cur.status === "expired" && cur.error === "wait_timeout") throw new Error(CARD_WAIT_TIMED_OUT);
   if (cur.status === "expired" || cur.status === "cancelled") throw new Error(CARD_EXPIRED);
   return undefined;
 }
@@ -215,8 +194,7 @@ function confirmationOutcome(cur: Confirmation): { result: unknown } | undefined
  * 「有没有做」只有后端知道 —— 进程死在中间时它自己也只能记成 `unknown`(重启收尾,
  * 见 backend domain/agent/card_expiry.resolve_interrupted_executions)。
  *
- * 到点那一刻**最后看到的是 approved**,就不能说「没有执行」:动作可能已经做了一半。这一支报「结果未知」,
- * 并明确要求先去确认、不要自动重来(同一条理由见后端 card_expiry 的 UNKNOWN)。
+ * 到点时由后端原子地作废仍在等人的卡。最后一次查询之后用户也可能批准,以作废接口返回的状态为准。
  */
 async function awaitConfirmation(
   apiBase: string,
@@ -225,19 +203,25 @@ async function awaitConfirmation(
   signal: AbortSignal | undefined,
   hooks: ToolHooks,
 ): Promise<unknown> {
-  const read = () =>
-    apiGet(apiBase, token, `/api/confirmations/${confirmationId}`, undefined, signal) as Promise<Confirmation>;
+  const path = `/api/confirmations/${confirmationId}`;
+  const read = () => apiGet(apiBase, token, path, undefined, signal) as Promise<Confirmation>;
   const settled = await awaitCard<Confirmation, { result: unknown }>(read, confirmationOutcome, signal, hooks);
   if (settled !== undefined) return settled.result;
-  // 到点前最后一次查询与「到点」之间还隔着一步 sleep:再读一次,把恰好落在这一步里的批准分开 ——
-  // 差这一步就会把「已经批了、正在执行」说成「没有执行」。
-  const last = await read();
-  const late = confirmationOutcome(last);  // 这一步之后只剩 pending / approved(终局的那几态上面已经抛了)
+  let final: Confirmation;
+  try {
+    const last = await read();
+    final = last.status === "pending"
+      ? (await apiPost(apiBase, token, `${path}/expire`, { reason: "wait_timeout" }, signal)) as Confirmation
+      : last;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    log("could not settle a timed-out confirmation card:", String(error));
+    throw new Error(CARD_STATUS_UNKNOWN);
+  }
+  if (final?.id !== confirmationId) throw new Error(CARD_STATUS_UNKNOWN);
+  const late = confirmationOutcome(final);
   if (late !== undefined) return late.result;
-  if (last.status === "approved") throw new Error(CARD_EXECUTION_UNKNOWN);
-  // 到点 = 这个动作**没有发生**。说成别的都会让模型以为它做过了 —— 所以先把卡作废,保证它以后也不会发生。
-  await expireCard(apiBase, token, confirmationId);
-  throw new Error(CARD_WAIT_TIMED_OUT);
+  throw new Error(final.status === "approved" ? CARD_EXECUTION_UNKNOWN : CARD_STATUS_UNKNOWN);
 }
 
 /**
@@ -256,10 +240,12 @@ async function cardImages(apiBase: string, token: string, confirmationId: string
   }
 }
 
-/** 卡等到点:作废了,动作没做。和后端作废卡时写给模型的话同一个意思(系统提示里说「卡已作废 = 没做」)。 */
+/** 后端已确认这张卡因等待超时而作废。 */
 export const CARD_WAIT_TIMED_OUT = "等待用户确认超时,这张卡已作废 —— 这个操作没有执行。";
 /** 卡在别处被作废了(这一轮被停止 / 结束时后端结掉的)。 */
 export const CARD_EXPIRED = "这张确认卡已作废 —— 这个操作没有执行。";
+/** 作废请求没有可靠的回执,连是否批准都不确定。 */
+const CARD_STATUS_UNKNOWN = "等待用户确认超时，无法确认卡片状态，操作结果未知。不要自动重试，请先核实当前状态。";
 /**
  * 批准之后、结果出来之前的空档:后端在跑它的时候重启了(卡停在 `unknown`),或者等到点了它还在执行。
  *
@@ -268,7 +254,7 @@ export const CARD_EXPIRED = "这张确认卡已作废 —— 这个操作没有�
  * 再说下一步(去确认现状)。
  */
 export const CARD_EXECUTION_UNKNOWN =
-  "这张卡已经批准并开始执行,但没等到结果 —— 动作可能已经生效,也可能没有。不要自动重试:先确认现在的状态,再决定要不要重做。";
+  "这张卡已经批准，执行结果未知。操作可能已经生效。不要自动重试，请先核实当前状态。";
 
 /**
  * Block until the user answers (or skips) a question card in Mosael.

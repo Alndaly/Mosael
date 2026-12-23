@@ -113,8 +113,11 @@
    老的 `cancelled`(此前只有后端重启时写)由迁移一并改成 `expired` / `backend_restarted`,界面不留第二个分支。
 2. **一轮收尾时作废这段对话还在等的卡**(`host._run_turn_thread` 的 `finally`,和拨回 idle 同一个事务;`card_expiry.expire_session_cards`)。
    条件更新,和认领卡同一种写法:用户恰好在这一刻点了批准,谁先落库谁算。没挂对话的卡(MCP 直连、工作流节点)不属于哪一轮,不碰。
-3. **卡等到点先作废再说「没做」**:sidecar 到点后 `POST /api/confirmations/{id}/expire`,再告诉模型「这张卡已作废 —— 这个操作没有执行」。
-   作废接口**只认开这张卡的那一轮的凭据**(令牌铸的时候记着是哪段对话,和开卡归属同一个来源);登录令牌、别的对话一律 404。
+3. **只有后端确认作废，sidecar 才报告「没做」**（2026-12-23 补充）。到点时仍为 `pending` 的卡交给
+   `POST /api/confirmations/{id}/expire`。作废接口只认开卡的那一轮的凭据，登录令牌、别的对话一律 404。
+   用户可能在最后一次查询之后点了批准。后端条件更新后返回卡片的实际状态，sidecar 按正常轮询的规则处理执行结果、拒绝和失败。
+   仍为 `approved` 时只说明已经批准、结果未知。作废请求断线时连批准与否也无法断定。两种情况都明确告诉模型不要自动重试。
+   [回归测试](../../agent-sidecar/test/card-lifecycle.test.mjs)检查模型下一次请求里实际收到的工具结果。
 4. **等人的时间不算进整轮时限**:sidecar 开始 / 结束等人(确认卡、选择卡)时发 `awaiting_user`,`pi_client` 据此停 / 走整轮 600 秒的表
    (`ChildProcess.pause_deadline` / `resume_deadline`,可叠,几张卡同时等按计数)。停表本身有上限 `AWAITING_USER_PAUSE_CAP_SECONDS`
    (900 秒),防 sidecar 卡死在「等人中」;它必须比 sidecar 等一张卡的上限(590 秒)长 —— contracts/shared-constants.json 的 budgets

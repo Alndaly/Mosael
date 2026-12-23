@@ -4,8 +4,7 @@
  *   1. 等卡时向后端报「等人中」(`awaiting_user` 成对):后端据此停掉整轮时限的表。此前 600 秒里包括等人的时间,
  *      先干两分钟活再开卡、人八分钟后回来,整轮已经被杀、卡还亮着。
  *   2. 等卡时按「停止」:这一轮报 `aborted`、照常 `turn_done`,**不发 `error`**(此前是「智能体执行失败」)。
- *   3. 卡等到点:先请后端作废这张卡(`POST /api/confirmations/<id>/expire`),再告诉模型「没做」—— 不然模型以为没做,
- *      用户回来一点批准,动作却发生了。
+ *   3. 等到点时,模型收到的结论取决于后端实际作废了卡,还是有人抢先批了。
  *
  * 跑法:node agent-sidecar/test/card-lifecycle.test.mjs
  */
@@ -18,9 +17,9 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const bundle = path.join(here, "..", "dist", "sidecar.cjs");
 
-/** 假后端:一个开卡工具;卡一直 pending;记下作废请求。 */
-function backend() {
-  const state = { expired: [], toolCalls: 0 };
+/** 查询时卡仍在等人。让决定刚好落在最后一次查询和作废之间,不靠真实的点击时机。 */
+function backend(expireReply) {
+  const state = { expireRequests: 0, toolCalls: 0 };
   const server = http.createServer((req, res) => {
     const json = (body) => {
       res.writeHead(200, { "Content-Type": "application/json" });
@@ -29,6 +28,7 @@ function backend() {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
+      if (req.url === "/api/agent/hooks/moments") return json({ moments: [] });
       if (req.url === "/api/agent/tools") {
         return json([{ name: "create_workflow", description: "建工作流", parameters: { type: "object", properties: {} }, confirmation: true }]);
       }
@@ -37,10 +37,12 @@ function backend() {
         return json({ result: { confirmation_id: "c1", status: "pending" } });
       }
       if (req.url === "/api/confirmations/c1/expire" && req.method === "POST") {
-        state.expired.push("c1");
-        return json({ id: "c1", status: "expired", error: "wait_timeout" });
+        state.expireRequests += 1;
+        if (expireReply === null) return res.destroy();
+        return json({ id: "c1", result: {}, ...expireReply });
       }
-      if (req.url === "/api/confirmations/c1") return json({ id: "c1", status: state.expired.length ? "expired" : "pending", result: null });
+      if (req.url === "/api/confirmations/c1") return json({ id: "c1", status: "pending", result: {} });
+      if (req.url === "/api/confirmations/c1/images") return json({ images: [] });
       res.writeHead(404);
       res.end("{}");
     });
@@ -65,7 +67,7 @@ function provider() {
         chunk({ role: "assistant", tool_calls: [{ index: 0, id: "call-1", type: "function", function: { name: "create_workflow", arguments: "{}" } }] });
         chunk({}, "tool_calls");
       } else {
-        chunk({ role: "assistant", content: "好的,没建。" });
+        chunk({ role: "assistant", content: "收到。" });
         chunk({}, "stop");
       }
       res.end("data: [DONE]\n\n");
@@ -152,25 +154,23 @@ function runTurn(send, turnId, apiBase, modelBase) {
   }
 }
 
-// ② 卡等到点:先作废,再告诉模型「没做」。
-{
-  const api = backend();
+// ② 走完一轮,直接检查下一次模型请求里看到的工具结果。
+async function atDeadline(expireReply) {
+  const api = backend(expireReply);
   const model = provider();
   const apiBase = await listen(api.server);
   const modelBase = await listen(model.server);
-  const { child, events, send, waitFor } = sidecar({ MOSAEL_CARD_WAIT_MS: "300" });
+  const { child, events, send, waitFor } = sidecar({ MOSAEL_CARD_WAIT_MS: "50" });
   try {
     runTurn(send, "t2", apiBase, modelBase);
     const end = await waitFor((e) => e.type === "tool_end" && e.toolCallId === "call-1", "工具调用结束");
-    assert.deepEqual(api.state.expired, ["c1"], "卡等到点却没作废 —— 用户回来一点批准,动作照样发生");
-    assert.equal(end.isError, true);
-    assert.match(JSON.stringify(end.result), /已作废/, "模型要知道:卡作废了,动作没有执行");
+    assert.equal(api.state.expireRequests, 1);
+    assert.equal(api.state.toolCalls, 1);
     const done = await waitFor((e) => e.type === "turn_done" || e.type === "error", "这一轮收尾");
     assert.equal(done.type, "turn_done");
     assert.deepEqual(events.filter((e) => e.type === "awaiting_user").map((e) => e.waiting), [true, false]);
-    // 模型下一次请求里看到的工具结果就是那句「已作废,没有执行」。
     const toolResult = model.seen.at(-1).messages.find((m) => m.role === "tool");
-    assert.match(String(toolResult.content), /没有执行/);
+    return { isError: end.isError, content: String(toolResult.content) };
   } finally {
     child.kill();
     api.server.close();
@@ -178,4 +178,42 @@ function runTurn(send, turnId, apiBase, modelBase) {
   }
 }
 
-console.log("PASS  等卡时报等人中;等卡时停止是停止不是失败;卡等到点先作废再说没做");
+{
+  const result = await atDeadline({ status: "expired", error: "wait_timeout" });
+  assert.equal(result.isError, true);
+  assert.match(result.content, /已作废.*没有执行/);
+}
+
+{
+  const result = await atDeadline({ status: "executed", result: { workflow_id: "wf-created" } });
+  assert.equal(result.isError, false, result.content);
+  assert.deepEqual(JSON.parse(result.content), { workflow_id: "wf-created" });
+}
+
+{
+  const result = await atDeadline({ status: "approved" });
+  assert.equal(result.isError, true);
+  assert.match(result.content, /已经批准.*不要自动重试/);
+  assert.doesNotMatch(result.content, /已作废|没有执行/);
+}
+
+for (const [reply, message] of [
+  [{ status: "rejected" }, /用户拒绝/],
+  [{ status: "failed", error: "同名工作流已存在" }, /执行失败.*同名工作流已存在/],
+  [{ status: "unknown" }, /不要自动重试/],
+]) {
+  const result = await atDeadline(reply);
+  assert.equal(result.isError, true);
+  assert.match(result.content, message);
+  assert.doesNotMatch(result.content, /已作废|没有执行/);
+}
+
+// 连接断开时,连是否批准都不知道。两种确定结论都可能误导模型。
+{
+  const result = await atDeadline(null);
+  assert.equal(result.isError, true);
+  assert.match(result.content, /结果未知.*不要自动重试/);
+  assert.doesNotMatch(result.content, /已作废|没有执行|已经批准/);
+}
+
+console.log("PASS  等卡时停表,停止正常收尾,到点按后端实际结果回复模型");

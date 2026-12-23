@@ -52,6 +52,7 @@ function startBackend(plan) {
       res.end(JSON.stringify(body));
     };
     if (req.url === "/api/agent/tools") return json(MANIFEST);
+    if (req.url === "/api/agent/hooks/moments") return json({ moments: [] });
     if (req.url === "/api/agent/tools/ask_user") {
       req.resume();
       return json({ result: { question_id: "q1", status: "pending" } });
@@ -65,6 +66,11 @@ function startBackend(plan) {
       polls += 1;
       return json({ id: "c1", ...state });
     }
+    if (req.url === "/api/confirmations/c1/expire" && req.method === "POST") {
+      req.resume();
+      return json({ id: "c1", status: "expired", error: "wait_timeout", result: {} });
+    }
+    if (req.url === "/api/confirmations/c1/images") return json({ images: [] });
     if (req.url === "/api/agent/questions/q1") {
       const state = plan[Math.min(polls, plan.length - 1)];
       polls += 1;
@@ -146,12 +152,11 @@ const askUserResult = (plan, waitMs) => callTool("ask_user", plan, waitMs);
   assert.deepEqual(result.details.data, { job_id: "j1" });
 }
 
-// 5) 确认卡超时**要**抛错 —— 和选择卡相反:那个动作没有发生,说成别的会让模型以为它做过了
+// 5) 后端确认卡已超时作废,才可以告诉模型操作没有执行。
 {
   await assert.rejects(
     () => callTool("render_sequence", [{ status: "pending", result: null }], 120),
-    /超时/,
-    "确认卡超时被说成了别的",
+    /超时.*已作废.*没有执行/,
   );
 }
 
