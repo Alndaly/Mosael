@@ -8,9 +8,9 @@ import { pictureBrightness } from "@/features/editor/clipFade";
 import { readClipWipes } from "@/features/editor/clipWipe";
 import type { Film, FilmMoment, Footage } from "@/features/editor/filmExport/film";
 import { FilmOverlay } from "@/features/editor/filmExport/FilmOverlay";
-import { FilmMedia, FilmVideo } from "@/features/editor/filmExport/videoFrames";
+import { FilmMedia } from "@/features/editor/filmExport/videoFrames";
 import { fetchCubeLut } from "@/features/editor/grade/cubeLut";
-import { readPictureGrade, type ClipEffects } from "@/features/editor/grade/pictureGrade";
+import { readPictureGrade, type ClipEffects, type PictureGrade } from "@/features/editor/grade/pictureGrade";
 import { PictureGrader } from "@/features/editor/grade/pictureGrader";
 import { clipProgress, sampleTransform } from "@/features/editor/keyframes";
 import { AnimatedImage } from "@/features/editor/playback/animatedImage";
@@ -29,9 +29,10 @@ export class FilmPainter {
   private readonly overlayRoot: Root;
   readonly assets: Map<string, Asset>;
   private readonly grader = new PictureGrader();
+  private readonly grades = new WeakMap<Clip, PictureGrade | null>();
   private readonly media = new Map<string, FilmMedia>();
   private readonly images = new Map<string, Promise<ImageBitmap | AnimatedImage>>();
-  private readonly videos = new Map<string, FilmVideo>();
+  private readonly playing = new Set<FilmMedia>();
   private overlayShown = "";
 
   constructor(readonly film: Film, private readonly canvas: LayoutCanvas, readonly overlay: HTMLElement) {
@@ -57,11 +58,13 @@ export class FilmPainter {
   async paint(moment: FilmMoment, frame: number): Promise<void> {
     const { sequence, output } = this.film;
     const scene = this.sceneAt(moment);
-    this.dropIdleVideos(scene);
     const layers = await Promise.all(scene.map((layer) => this.paintLayer(layer, moment)));
     //: 画法用的都是序列像素;成片小一号时整体缩着画,和监视器按窗口大小画是同一回事。
     this.context.setTransform(output.width / sequence.width, 0, 0, output.height / sequence.height, 0, 0);
     paintScene(this.context, layers, { ...canvasOf(sequence), grader: this.grader, frame });
+    for (const media of this.playing) {
+      if (!media.finishFrame()) this.playing.delete(media);
+    }
     this.context.setTransform(1, 0, 0, 1, 0, 0);
     await this.showOverlay(<FilmOverlay sequence={sequence} moment={moment} aiLabels={this.film.aiLabels} catalog={this.film.text} />);
     if (this.overlayShown !== "") this.context.drawElementImage(this.overlay, 0, 0);
@@ -89,11 +92,20 @@ export class FilmPainter {
     return {
       isBase,
       tf: sampleTransform(readTransform(clip.transform), clipProgress(clip, at)),
-      grade: readPictureGrade((clip.effects ?? {}) as ClipEffects, this.film.looks),
+      grade: this.gradeFor(clip),
       brightness: pictureBrightness(clip.effects, elapsed, duration),
       appearance: readClipAppearance(clip.effects),
       wipe: { wipes: readClipWipes(clip.effects, duration), elapsed, duration },
     };
+  }
+
+  /** 成片加载后片段和滤镜目录都固定。只复用静态参数和曲线表,颗粒、淡变和变换仍逐帧取样。 */
+  private gradeFor(clip: Clip): PictureGrade | null {
+    const known = this.grades.get(clip);
+    if (known !== undefined) return known;
+    const grade = readPictureGrade((clip.effects ?? {}) as ClipEffects, this.film.looks);
+    this.grades.set(clip, grade);
+    return grade;
   }
 
   /** 让浏览器把字排好,可以画了才回来。和上一次一模一样时不用重排。 */
@@ -133,23 +145,13 @@ export class FilmPainter {
     const { url, startsAt } = this.footage(clip);
     let media = this.media.get(url);
     if (!media) this.media.set(url, (media = new FilmMedia(url)));
-    let video = this.videos.get(clip.id);
-    if (!video) this.videos.set(clip.id, (video = new FilmVideo(media)));
-    return video.frameAt(sec - startsAt);
+    this.playing.add(media);
+    return media.frameAt(sec - startsAt);
   }
 
   private footage(clip: Clip): Footage {
     const found = this.film.footage[clip.id];
     if (!found) throw new Error(`no footage for clip ${clip.id}`);
     return found;
-  }
-
-  private dropIdleVideos(scene: SceneLayer[]): void {
-    const present = new Set(scene.map((layer) => layer.clip.id));
-    for (const [id, video] of this.videos) {
-      if (present.has(id)) continue;
-      video.close();
-      this.videos.delete(id);
-    }
   }
 }

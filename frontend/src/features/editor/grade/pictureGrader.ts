@@ -59,6 +59,7 @@ class GradeProgram {
   private readonly gl: WebGL2RenderingContext;
   private readonly program: WebGLProgram;
   private readonly places = new Map<string, WebGLUniformLocation | null>();
+  private pictureShown?: WeakRef<VideoFrame>;
   private tablesShown: Float32Array | null = null;
   private lutShown: CubeLut | undefined;
 
@@ -84,8 +85,12 @@ class GradeProgram {
   draw(picture: CanvasImageSource, grade: PictureGrade, lut: CubeLut | undefined, { laidOut, vignetteOver, frame, matted = false }: GradePlacement): void {
     const { gl } = this;
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    gl.activeTexture(gl.TEXTURE0 + PICTURE_UNIT);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture as TexImageSource);
+    //: 同一个 VideoFrame 的像素不会变,多个图层可以复用纹理。画布和视频元素随时会变,必须重传。
+    if (this.pictureShown?.deref() !== picture) {
+      gl.activeTexture(gl.TEXTURE0 + PICTURE_UNIT);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture as TexImageSource);
+      this.pictureShown = typeof VideoFrame !== "undefined" && picture instanceof VideoFrame ? new WeakRef(picture) : undefined;
+    }
     this.showTables(grade.tables);
     this.showLut(lut);
     this.setStage("look", grade.look);

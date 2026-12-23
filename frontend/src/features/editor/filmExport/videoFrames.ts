@@ -16,34 +16,52 @@ const MAX_IN_FLIGHT = 20;
 /** 时刻和帧的展示时间差这么点以内算同一刻。 */
 const SAME_MOMENT = 1e-3;
 
-/** 一份素材:样本表只读一次,几个片段共用。 */
+/** 一份备料共用一张样本表。合成一帧时,同一源样本只解一次,取不同样本的图层各用自己的解码器。 */
 export class FilmMedia {
   private readonly reader: RangeReader;
-  private readonly loaded: Promise<{ track: TrackIndex; shown: SampleRef[] }>;
+  private readonly loaded: Promise<{ track: TrackIndex; shown: Uint32Array }>;
+  private readonly drawing = new Map<number, { video: FilmVideo; frame: Promise<VideoFrame> }>();
+  private available: FilmVideo[] = [];
 
   constructor(url: string) {
     this.reader = new RangeReader(url);
     this.loaded = readTrackIndex(this.reader, "video").then((track) => ({
       track,
-      shown: [...track.samples].sort((a, b) => a.time - b.time),
+      //: 按展示时间排列解码序号,免去每帧翻遍样本表找回解码位置。
+      shown: Uint32Array.from(track.samples.keys()).sort((a, b) => track.samples[a].time - track.samples[b].time),
     }));
   }
 
-  index(): Promise<{ track: TrackIndex; shown: SampleRef[] }> {
-    return this.loaded;
+  /** 同一帧里可以同时取好几个时刻。只在 finishFrame 之后才允许解码器往前走、关掉旧帧。 */
+  async frameAt(sec: number): Promise<VideoFrame> {
+    const { track, shown } = await this.loaded;
+    const sample = lastAtOrBefore(track.samples, shown, sec);
+    const shared = this.drawing.get(sample);
+    if (shared) return shared.frame;
+
+    const stamp = Math.round(track.samples[sample].time * MICRO);
+    const key = keyframeBefore(track, sample);
+    const at = this.available.findIndex((video) => video.reachable(stamp, key));
+    const video = at >= 0 ? this.available.splice(at, 1)[0] : new FilmVideo(this.reader, track, key);
+    const frame = video.frameAt(stamp);
+    this.drawing.set(sample, { video, frame });
+    return frame;
   }
 
-  read(start: number, end: number): Promise<Uint8Array> {
-    return this.reader.read(start, end);
+  /** 合成完再归还解码器,顺播跨剪口也能接着用。返回是否还有解码器留给下一帧。 */
+  finishFrame(): boolean {
+    for (const video of this.available) video.close();
+    this.available = Array.from(this.drawing.values(), ({ video }) => video);
+    this.drawing.clear();
+    return this.available.length > 0;
   }
 }
 
-/** 一个片段一个解码器。 */
-export class FilmVideo {
-  private decoder: VideoDecoder | null = null;
+/** 从关键帧开始的一路顺播。 */
+class FilmVideo {
+  private readonly decoder: VideoDecoder;
   /** 解出来的帧,按展示时间升序。 */
   private frames: VideoFrame[] = [];
-  private cursor = 0;
   /** 上一次要的那一帧。比它早的已经还给解码器了。 */
   private position = Number.NEGATIVE_INFINITY;
   private inFlight = 0;
@@ -51,42 +69,7 @@ export class FilmVideo {
   private wake: (() => void) | null = null;
   private failure: Error | null = null;
 
-  constructor(private readonly media: FilmMedia) {}
-
-  /** 素材第 `sec` 秒显示着的那一帧。 */
-  async frameAt(sec: number): Promise<VideoFrame> {
-    const { track, shown } = await this.media.index();
-    const wanted = shown[lastAtOrBefore(shown, sec)];
-    const stamp = Math.round(wanted.time * MICRO);
-    const sampleAt = track.samples.indexOf(wanted);
-    if (!this.decoder || !this.reachable(track, sampleAt, stamp)) this.seek(track, sampleAt);
-    this.position = stamp;
-    for (;;) {
-      if (this.failure) throw this.failure;
-      const found = this.frames.findIndex((frame) => frame.timestamp === stamp);
-      if (found >= 0) {
-        for (const frame of this.frames.splice(0, found)) frame.close();
-        return this.frames[0];
-      }
-      await this.advance(track, stamp);
-    }
-  }
-
-  close(): void {
-    for (const frame of this.frames.splice(0)) frame.close();
-    if (this.decoder && this.decoder.state !== "closed") this.decoder.close();
-    this.decoder = null;
-  }
-
-  /** 从现在的位置往后解就能到:不用回头,中间也没有隔着能直接跳过去的关键帧。 */
-  private reachable(track: TrackIndex, sampleAt: number, stamp: number): boolean {
-    return stamp >= this.position && keyframeBefore(track, sampleAt) <= this.cursor;
-  }
-
-  private seek(track: TrackIndex, sampleAt: number): void {
-    this.close();
-    this.inFlight = 0;
-    this.cursor = keyframeBefore(track, sampleAt);
+  constructor(private readonly reader: RangeReader, private readonly track: TrackIndex, private cursor: number) {
     this.decoder = new VideoDecoder({
       output: (frame) => {
         this.inFlight -= 1;
@@ -103,14 +86,38 @@ export class FilmVideo {
     });
   }
 
+  /** 从现在的位置往后解就能到:不用回头,中间也没有隔着能直接跳过去的关键帧。 */
+  reachable(stamp: number, key: number): boolean {
+    return stamp >= this.position && key <= this.cursor;
+  }
+
+  async frameAt(stamp: number): Promise<VideoFrame> {
+    this.position = stamp;
+    for (;;) {
+      if (this.failure) throw this.failure;
+      const found = this.frames.findIndex((frame) => frame.timestamp === stamp);
+      if (found >= 0) {
+        for (const frame of this.frames.splice(0, found)) frame.close();
+        return this.frames[0];
+      }
+      await this.advance(stamp);
+    }
+  }
+
+  close(): void {
+    for (const frame of this.frames.splice(0)) frame.close();
+    if (this.decoder.state !== "closed") this.decoder.close();
+  }
+
   /** 再喂一个样本;喂不下或喂完了就等解码器吐一帧。 */
-  private async advance(track: TrackIndex, stamp: number): Promise<void> {
+  private async advance(stamp: number): Promise<void> {
+    const { track } = this;
     //: 早于要的那一刻的帧用不上了,先还给解码器。
     while (this.frames.length > 0 && this.frames[0].timestamp < stamp) this.frames.shift()!.close();
     if (this.cursor < track.samples.length && this.frames.length < MAX_AHEAD && this.inFlight < MAX_IN_FLIGHT) {
       const sample = track.samples[this.cursor];
       const data = await this.bytesOf(sample);
-      this.decoder!.decode(
+      this.decoder.decode(
         new EncodedVideoChunk({
           type: sample.sync ? "key" : "delta",
           timestamp: Math.round(sample.time * MICRO),
@@ -123,7 +130,7 @@ export class FilmVideo {
       return;
     }
     if (this.cursor >= track.samples.length) {
-      await this.decoder!.flush();
+      await this.decoder.flush();
       return;
     }
     await new Promise<void>((resolve) => {
@@ -136,22 +143,22 @@ export class FilmVideo {
     const end = sample.offset + sample.size;
     const { start, bytes } = this.chunk;
     if (sample.offset < start || end > start + bytes.byteLength) {
-      this.chunk = { start: sample.offset, bytes: await this.media.read(sample.offset, Math.max(end, sample.offset + READ_CHUNK)) };
+      this.chunk = { start: sample.offset, bytes: await this.reader.read(sample.offset, Math.max(end, sample.offset + READ_CHUNK)) };
     }
     return this.chunk.bytes.subarray(sample.offset - this.chunk.start, end - this.chunk.start);
   }
 }
 
 /** 展示时间不晚于 `sec` 的最后一帧;比第一帧还早就是第一帧。 */
-function lastAtOrBefore(shown: readonly SampleRef[], sec: number): number {
+function lastAtOrBefore(samples: readonly SampleRef[], shown: Uint32Array, sec: number): number {
   let low = 0;
   let high = shown.length - 1;
   while (low < high) {
     const middle = (low + high + 1) >> 1;
-    if (shown[middle].time <= sec + SAME_MOMENT) low = middle;
+    if (samples[shown[middle]].time <= sec + SAME_MOMENT) low = middle;
     else high = middle - 1;
   }
-  return low;
+  return shown[low];
 }
 
 function keyframeBefore(track: TrackIndex, sampleAt: number): number {
