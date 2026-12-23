@@ -179,7 +179,7 @@ class _Progress:
     def poll(self, finished: bool) -> int:
         previous = self.frames
         if self.file.exists():
-            for line in reversed(self.file.read_text().splitlines()):
+            for line in reversed(self.file.read_text(encoding="utf-8").splitlines()):
                 if line.startswith("frame=") and line[6:].isdigit():
                     self.frames = int(line[6:])
                     break

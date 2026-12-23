@@ -143,7 +143,9 @@ def test_untagged_video_matches_the_painter(tmp_path: Path) -> None:
     cuts = direct_cuts(plan, tmp_path.joinpath, work)
     part, = encode_cuts(cuts, plan.output, work, None, lambda _: None)
     assert probe(part, "stream=color_range,color_space,color_transfer,color_primaries") == ["tv", "bt709", "bt709", "bt709"]
-    assert np.max(np.abs(frames(part)[0] - reference)) <= 3
+    # 两份视频交给同一浏览器解码，避免把 FFmpeg 8 和 Chromium 的 RGB 取整差算成导出误差。
+    exported = timeline(video(clip("result", 0, 0.1)), assets={"a": part.name}, size=(1280, 720))
+    assert np.max(np.abs(still(exported, tmp_path, 0) - reference)) <= 3
 
 
 def test_default_sequence_is_eligible(tmp_path: Path) -> None:
