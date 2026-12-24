@@ -7,6 +7,7 @@ import copy
 import mimetypes
 import re
 import secrets
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote, unquote, unquote_to_bytes, urlparse
 
@@ -79,16 +80,18 @@ def _name_output(graph: dict[str, Any], job: JobContext) -> None:
 
 #: 这些绑定是「可选的多槽位参考」:没给的槽位必须连同节点一起剪掉。
 #: ComfyUI 会执行图里所有节点;空的 `VHS_LoadVideo.video` / `LoadAudio.audio` 不是「跳过」,是执行失败。
-_MEDIA_COLLECTIONS = (REFERENCE_IMAGES, REFERENCE_VIDEOS, REFERENCE_AUDIOS)
+_MEDIA_COLLECTIONS = {REFERENCE_IMAGES: ".png", REFERENCE_VIDEOS: ".mp4", REFERENCE_AUDIOS: ".mp3"}
 
 
 #: 这些加载器的 `none` 是**合法值**，还会输出 `has_image` / `has_video` / `has_audio`
 #: 这样的布尔值给分支节点。剪掉它们会把指向它们的 `switch` 一起删掉，ComfyUI 随后报
 #: 「Required input is missing: switch」。普通 `LoadImage` / `VHS_LoadVideo` / `LoadAudio`
 #: 空值会在执行时失败，仍然需要剪掉。
-_OPTIONAL_MEDIA_LOADERS = frozenset({
-    "Optional Load Image", "Optional Load Video", "Optional Load Audio",
-})
+_OPTIONAL_MEDIA_LOADERS = {
+    "Optional Load Image": "image",
+    "Optional Load Video": "video",
+    "Optional Load Audio": "audio",
+}
 
 
 def _drop_media_nodes(graph: dict[str, Any], paths: tuple[str, ...]) -> None:
@@ -101,7 +104,13 @@ def _drop_media_nodes(graph: dict[str, Any], paths: tuple[str, ...]) -> None:
     for path in paths:
         node_id = path.split(".", 1)[0]
         node = graph.get(node_id)
-        if isinstance(node, dict) and node.get("class_type") in _OPTIONAL_MEDIA_LOADERS:
+        field_name = _OPTIONAL_MEDIA_LOADERS.get(node.get("class_type")) if isinstance(node, dict) else None
+        if field_name:
+            # API 导出时选择的样例文件不能冒充用户素材。仅改确实绑定了媒体选择器的槽位。
+            if path == f"{node_id}.inputs.{field_name}":
+                if node["inputs"].get("allow_none", True) is not True:
+                    raise BindingError(f"未提供素材，节点 {node_id} 不允许空选择")
+                write(graph, path, "none")
             continue
         graph.pop(node_id, None)
         for node in graph.values():
@@ -217,6 +226,35 @@ def _download_name(url: str, mime: str, fallback: str) -> str:
     return name
 
 
+@dataclass
+class _MediaUpload:
+    """一次任务中的一份素材，保留所有引用它的槽位。"""
+
+    source: str | tuple[bytes, str, str]
+    fallback: str
+    paths: list[str] = field(default_factory=list)
+
+
+def _prepare_uploads(media: dict[str, tuple[object, str]]) -> list[_MediaUpload]:
+    """先完成本地检查并解析内联素材，再允许网络请求。不同媒体类型的同一 URL 不合并。"""
+    uploads: dict[tuple[str, str], _MediaUpload] = {}
+    for path, (value, fallback) in media.items():
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("media input must be a URL or data URI")
+        key = (value, fallback)
+        if key not in uploads:
+            if value.startswith("data:"):
+                source = _data_media(value)
+            else:
+                parsed = urlparse(value)
+                if parsed.scheme not in ("http", "https") or not parsed.hostname:
+                    raise ValueError("invalid media URL")
+                source = value
+            uploads[key] = _MediaUpload(source, fallback)
+        uploads[key].paths.append(path)
+    return list(uploads.values())
+
+
 def preview_workflow(key: str, workflow: object) -> dict[str, object]:
     """后台编辑时的预览:先过 `check_workflow`(不对就抛 `AdapterConfigError`),再说这张图交出什么、桌面端会看到哪些参数。"""
     check_workflow(key, workflow)
@@ -234,11 +272,10 @@ class ComfyUIAdapter:
     def __init__(self, *, transport: httpx2.BaseTransport | None = None) -> None:
         self._transport = transport
 
-    def _upload_media(self, job: JobContext, value: object, *, fallback: str) -> str:
-        if not isinstance(value, str) or not value:
-            raise ValueError("media input must be a URL or data URI")
-        if value.startswith("data:"):
-            data, mime, filename = _data_media(value)
+    def _upload_media(self, job: JobContext, upload: _MediaUpload) -> str:
+        value = upload.source
+        if isinstance(value, tuple):
+            data, mime, filename = value
         else:
             with httpx2.Client(transport=self._transport, timeout=300.0) as client:
                 response = client.get(value)
@@ -248,7 +285,7 @@ class ComfyUIAdapter:
             if not mime.startswith(("image/", "video/", "audio/")):
                 mime = mimetypes.guess_type(urlparse(value).path)[0] or "application/octet-stream"
             data = response.content
-            filename = _download_name(value, mime, fallback)
+            filename = _download_name(value, mime, upload.fallback)
         with httpx2.Client(transport=self._transport, timeout=60.0) as client:
             uploaded = client.post(
                 f"{job.base_url.rstrip('/')}/upload/image",
@@ -289,9 +326,11 @@ class ComfyUIAdapter:
                 return _failed("comfyui_config", f"unknown workflow: {job.upstream_model}")
             try:
                 bindings = bindings_of(workflow)
+                bindings.check_graph(workflow["prompt"])
             except BindingError as exc:
                 return _failed("comfyui_binding_invalid", exc)
             graph = copy.deepcopy(workflow["prompt"])
+            media: dict[str, tuple[object, str]] = {}
             #: 新工作流用 PrimitiveInt + `seed` 绑定,不再依赖 art-venture 的 RandomInt。
             #: 调用方没给 seed 时每次提交生成一个随机种子。
             inputs = dict(job.input)
@@ -305,20 +344,15 @@ class ComfyUIAdapter:
                     if key == "n" and value == 1:
                         continue
                     return _failed("comfyui_parameter_unbound", key)
-                if key in {REFERENCE_IMAGES, REFERENCE_VIDEOS, REFERENCE_AUDIOS}:
+                if key in _MEDIA_COLLECTIONS:
                     if not isinstance(value, list):
-                        raise ValueError(f"{key} input must be a list")
+                        return _failed(f"comfyui_{key}", f"{key} input must be a list")
                     if len(value) > len(binding.paths):
                         return _failed(f"comfyui_{key}", f"more {key} than bindings")
-                    fallback = {
-                        REFERENCE_IMAGES: ".png",
-                        REFERENCE_VIDEOS: ".mp4",
-                        REFERENCE_AUDIOS: ".mp3",
-                    }[key]
                     for item, path in zip(value, binding.paths):
-                        write(graph, path, self._upload_media(job, item, fallback=fallback))
+                        media[path] = (item, _MEDIA_COLLECTIONS[key])
                 elif key in IMAGE_KEYS or key == "reference_image":
-                    write(graph, binding.paths[0], self._upload_media(job, value, fallback=".png"))
+                    media[binding.paths[0]] = (value, ".png")
                 else:
                     try:
                         node_value = binding.node_value(value)
@@ -327,19 +361,31 @@ class ComfyUIAdapter:
                     #: `seed` 可以同时写进多个采样器（两段式工作流要在两段都固定，才真的可复现）。
                     #: 其余标量仍然只写绑定声明的第一个位置。
                     for path in binding.paths if key == "seed" else binding.paths[:1]:
+                        media.pop(path, None)
                         write(graph, path, node_value)
-            for key in _MEDIA_COLLECTIONS:
-                binding = bindings.get(key)
-                if binding is None:
-                    continue
-                used = len(inputs.get(key) or [])
-                _drop_media_nodes(graph, binding.paths[used:])
+            try:
+                for key in _MEDIA_COLLECTIONS:
+                    binding = bindings.get(key)
+                    if binding is None:
+                        continue
+                    used = len(inputs.get(key) or [])
+                    _drop_media_nodes(graph, tuple(path for path in binding.paths[used:] if path not in media))
+                uploads = _prepare_uploads(media)
+            except BindingError as exc:
+                return _failed("comfyui_binding_invalid", exc)
+            except ValueError as exc:
+                return _failed("comfyui_parameter_value", exc)
+            for upload in uploads:
+                filename = self._upload_media(job, upload)
+                for path in upload.paths:
+                    write(graph, path, filename)
             _name_output(graph, job)
             with httpx2.Client(transport=self._transport, timeout=60.0) as client:
                 response = client.post(
                     f"{job.base_url.rstrip('/')}/prompt",
                     headers=_headers(job),
-                    json={"prompt": graph, "client_id": job.job_id},
+                    # Cloud 仅取成品和进度，按任务关闭采样预览，保留整张工作流的输出语义。
+                    json={"prompt": graph, "client_id": job.job_id, "extra_data": {"preview_method": "none"}},
                 )
             if response.status_code >= 400:
                 return _failed("upstream_rejected", f"{response.status_code} {response.text[:300]}")

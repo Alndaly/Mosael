@@ -74,6 +74,8 @@ def test_submit_binds_graph_without_mutating_config_and_authenticates():
     body = seen["body"]
     assert isinstance(body, dict)
     assert body["client_id"] == "job-1"
+    assert body["extra_data"] == {"preview_method": "none"}
+    assert "partial_execution_targets" not in body
     graph = body["prompt"]
     assert graph["6"]["inputs"]["text"] == "a cat"
     assert graph["5"]["inputs"]["batch_size"] == 2
@@ -191,6 +193,66 @@ def test_submit_rejects_excess_reference_images_without_dropping_them():
     }))
     assert result.status == "failed"
     assert result.error_code == "comfyui_reference_images"
+
+
+def test_repeated_media_is_uploaded_once_per_job_and_type_with_all_slots_preserved():
+    requests: list[str] = []
+    graphs: list[dict] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request.url.path)
+        if request.method == "GET":
+            assert "authorization" not in request.headers
+            return httpx2.Response(200, content=b"media")
+        if request.url.path == "/upload/image":
+            return httpx2.Response(200, json={"name": f"upload-{requests.count('/upload/image')}"})
+        body = json.loads(request.read())
+        graphs.append(body["prompt"])
+        return httpx2.Response(200, json={"prompt_id": "p"})
+
+    config = _config()
+    workflow = config["workflows"]["portrait"]
+    workflow["prompt"]["13"] = {"class_type": "LoadVideo", "inputs": {"video": ""}}
+    workflow["bindings"]["reference_videos"] = {"paths": ["13.inputs.video"]}
+    shared = "https://assets.example/shared"
+    inputs = {
+        "first_frame": shared,
+        "reference_images": ["data:image/png;base64,QQ==", shared],
+        "reference_videos": [shared],
+    }
+    adapter = ComfyUIAdapter(transport=httpx2.MockTransport(handler))
+    for i in range(2):
+        result = adapter.submit(_context(job_id=f"job-{i}", config=config, input=inputs))
+        assert result.status == "pending", result.error_detail
+        graph = graphs[i]
+        assert graph["10"]["inputs"]["image"] == graph["12"]["inputs"]["image"] == f"upload-{3 * i + 1}"
+        assert graph["11"]["inputs"]["image"] == f"upload-{3 * i + 2}"
+        assert graph["13"]["inputs"]["video"] == f"upload-{3 * i + 3}"
+    assert requests == ["/shared", "/upload/image", "/upload/image", "/shared", "/upload/image", "/prompt"] * 2
+    assert workflow["prompt"]["10"]["inputs"]["image"] == "first.png"
+
+
+@pytest.mark.parametrize(
+    ("later_input", "code"),
+    [
+        ({"size": "2:1"}, "comfyui_parameter_unbound"),
+        ({"aspect_ratio": "3:4"}, "comfyui_parameter_value"),
+        ({"reference_images": ["x"] * 3}, "comfyui_reference_images"),
+        ({"reference_images": ["data:image/png;base64,???"]}, "comfyui_parameter_value"),
+        ({"reference_images": ["https://"]}, "comfyui_parameter_value"),
+        ({"reference_images": [None]}, "comfyui_parameter_value"),
+    ],
+)
+def test_invalid_later_input_fails_before_any_media_transfer(later_input, code):
+    adapter, requests = _accepting()
+    config = _config()
+    config["workflows"]["portrait"]["bindings"]["aspect_ratio"] = {
+        "path": "3.inputs.options.ratio",
+        "choices": {"1:1": "square"},
+    }
+    result = adapter.submit(_context(config=config, input={"first_frame": "https://assets.example/a", **later_input}))
+    assert result.error_code == code
+    assert requests == []
 
 
 def _accepting() -> tuple[ComfyUIAdapter, list[dict]]:
@@ -720,3 +782,32 @@ def test_unused_optional_loader_stays_because_it_also_drives_a_switch():
     assert graph["32"]["inputs"] == {"image": "none", "allow_none": True}
     assert graph["28"]["inputs"]["switch"] == ["32", 2]
 
+
+@pytest.mark.parametrize(
+    ("kind", "key"),
+    [
+        ("Image", "reference_images"),
+        ("Video", "reference_videos"),
+        ("Audio", "reference_audios"),
+    ],
+)
+def test_unused_optional_reference_selects_none_without_touching_fixed_inputs(kind, key):
+    field = kind.lower()
+    node = {"class_type": f"Optional Load {kind}", "inputs": {field: "example", "allow_none": True}}
+    graph = {
+        "1": node,
+        "2": {**node, "inputs": dict(node["inputs"])},
+        "3": {"class_type": "ComfySwitchNode", "inputs": {"switch": ["1", 1], "on_true": ["1", 0]}},
+    }
+    config = {"workflows": {"portrait": {"prompt": graph, "bindings": {key: {"paths": [f"1.inputs.{field}"]}}}}}
+    adapter, submitted = _accepting()
+    result = adapter.submit(_context(config=config, input={}))
+    assert result.status == "pending", result.error_detail
+    assert submitted[0]["1"]["inputs"] == {field: "none", "allow_none": True}
+    assert submitted[0]["2"]["inputs"][field] == "example"
+    assert submitted[0]["3"] == graph["3"]
+    assert node["inputs"][field] == "example"
+    node["inputs"]["allow_none"] = False
+    result = adapter.submit(_context(config=config, input={}))
+    assert result.error_code == "comfyui_binding_invalid"
+    assert len(submitted) == 1
