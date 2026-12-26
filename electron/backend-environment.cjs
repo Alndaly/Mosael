@@ -10,7 +10,7 @@ function inheritedBackendEnv(parent, warn) {
   for (const key of Object.keys(env)) {
     if (key.toUpperCase() === "MOSAEL_CLOUD_URL" && DEV_WEBSITE.test(env[key]?.trim())) {
       delete env[key];
-      warn("已忽略指向本机开发官网的 MOSAEL_CLOUD_URL，使用后端自身的 Cloud 配置。");
+      warn("Ignoring MOSAEL_CLOUD_URL because it points to the local development website. Using the backend's Cloud configuration.");
     }
   }
   return env;
