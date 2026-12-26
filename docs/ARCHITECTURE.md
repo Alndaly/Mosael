@@ -8,7 +8,8 @@
 `open "Mosael.app"` 一条命令背后是三件事,顺序由 `electron/main.cjs` 编排:
 
 1. **拉起后端** — spawn 打包的 `mosael-backend` 二进制(开发模式则是 `uvicorn`),轮询 `/api/health` 等它就绪:只要进程还活着就一直等(冷启动 / 迁移可能要几分钟),只有进程退出才算没起来;冒烟跑例外 120s。
-   若 8800 已有健康后端(如 dev server),**复用它**,不再起新进程(`ensureBackend()` 里的 `isHealthy()` 检查)。
+   默认端口 8800 已有服务时，打包版只复用健康、应用名为 `mosael`、版本和数据目录标识都匹配的后端。开发模式只检查健康状态，见 [启动参数](../electron/main.cjs#L947)和[复用判定](../electron/backend-lifecycle.cjs#L35)。
+   与正式版同开时用 [`pnpm dev:isolated`](../scripts/dev-isolated.mjs)，默认用 `~/.mosael-dev`、后端端口 8801 和独立的 Electron 会话。Vite 仍用 5173。普通 `pnpm dev` 不提供这套隔离。
 2. **开窗加载前端** — 打包版 `loadFile(frontend/dist/index.html)`,开发版 `loadURL(localhost:5173)`。
    hash 路由(`#/editor?p=<id>`)——因为 `file://` 下 path 路由不可用。
 3. **启动发布执行器** — `browser.bundle.cjs` 里的 worker 开始轮询后端认领发布任务(见 [PUBLISHING.md](PUBLISHING.md))。
