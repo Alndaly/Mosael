@@ -4,7 +4,7 @@
  *
  * 踩过两次:上次退出的后端还占着 8800,这次 `uvicorn` 起不来(`[Errno 48] Address already in use`),
  * `concurrently -k` 于是把 vite / electron 一起带走 —— 屏幕上看起来像"App 莫名退出",
- * 真正的原因埋在几十行日志中间。这里在开头就说清楚:端口是谁占的、怎么清、或者换个端口。
+ * 真正的原因埋在几十行日志中间。先列出占用端口的进程，再提示如何与正式版并行。
  *
  * 判"有没有人在听"用 TCP 连一下,不用 `lsof`:lsof 在有些 PATH 下找不到,
  * 而"找不到就当端口空着"是这里最危险的失败方式(检查通过、启动照旧失败)。PID 只用来补充说明。
@@ -64,7 +64,7 @@ for (const [name, port] of [
 
 if (problems.length === 0) process.exit(0);
 
-console.error("\n开不了:下面这些端口已经有进程在听了(多半是上次没退干净的后端 / 前端)。\n");
+console.error("\n开发版启动失败，以下端口已被占用。\n");
 for (const { name, port } of problems) {
   console.error(`  ${name} :${port}`);
   for (const pid of listeners(port)) {
@@ -72,12 +72,12 @@ for (const { name, port } of problems) {
     console.error(`    pid ${pid}${command ? `  ${command.slice(0, 110)}` : ""}`);
   }
 }
-const ports = problems.map((problem) => problem.port).join("|");
-console.error(`
-清掉再试:
-  lsof -ti:${ports} | xargs kill
-
-或者换一个后端端口(前端会自动跟上):
-  MOSAEL_BACKEND_PORT=8801 pnpm dev
-`);
+if (problems.some(({ port }) => port === VITE_PORT)) {
+  console.error("请先退出占用 5173 的开发服务器，再启动开发版。");
+}
+if (problems.some(({ port }) => port === BACKEND_PORT)) {
+  console.error(BACKEND_PORT === "8800"
+    ? "要与正式版同时运行，请在仓库根目录执行 pnpm dev:isolated。"
+    : "请将 MOSAEL_BACKEND_PORT 设为空闲端口，再运行 pnpm dev:isolated。");
+}
 process.exit(1);

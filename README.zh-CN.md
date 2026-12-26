@@ -245,6 +245,10 @@ pnpm dev
 变了之后，正在跑的仍是旧代码：界面底部会提示「主进程代码已更新，重启后生效」，点「重启」只重新拉起 Electron，Vite 和后端照常运行
 (浏览器会话顶栏里也有一个常驻的重启标记)。主窗口 DevTools 快捷键为 `Cmd+Option+I`。
 
+**与正式版同时运行时，请在仓库根目录执行 `pnpm dev:isolated`。** 开发版使用 `~/.mosael-dev`、独立的桌面会话和
+后端端口 8801，正式版继续使用 `~/.mosael` 和 8800。前端开发服务器仍用 5173。如果 8801 已被占用，可用
+`MOSAEL_BACKEND_PORT=8833 pnpm dev:isolated`。本地 Cloud 请按[云账号配置](docs/CLOUD_ACCOUNTS.md)只给开发版设置地址。
+
 一个数据目录的主密钥归属记在 `secret.key.owner` 里；开发启动器先读这份归属，再解封 `secret.key.sealed`，
 所以 `~/.mosael` 和 `~/.mosael-dev` 不会抢同一个钥匙串项。不要绕过启动器直接对封存过的目录跑 `uvicorn`
 (除非显式给 `MOSAEL_SECRET_KEY`)，也不要用打包版去打开开发身份拥有的数据目录。

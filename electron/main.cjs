@@ -23,6 +23,7 @@ const nodeNet = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 const { loginShellPath } = require("./login-shell-path.cjs");
+const { inheritedBackendEnv } = require("./backend-environment.cjs");
 const commandLine = require("./cli-shim.cjs");
 const { SEALED_NAME, shellToken, unlockMasterKey } = require("./master-key.cjs");
 const { createAppUrlCheck, createSenderCheck, guardNavigation } = require("./app-origin.cjs");
@@ -103,6 +104,11 @@ const recordingPermissions = createRecordingPermissionService({
 // 结果文件本来就在 mkdtemp 目录中，顺手把 userData 也隔离到同一个可回收目录。
 if (isSmokeTest) {
   app.setPath("userData", path.join(path.dirname(smokeResultPath), "electron-user-data"));
+} else if (isDev) {
+  // dev:isolated 的单实例锁、浏览器分区和登录态都跟开发数据目录走。普通 dev 保留原来的会话。
+  const userData = process.env.MOSAEL_DEV_USER_DATA || path.join(app.getPath("appData"), "Mosael");
+  fs.mkdirSync(userData, { recursive: true });
+  app.setPath("userData", userData);
 }
 
 const electronLogDir = path.join(app.getPath("userData"), "logs");
@@ -116,8 +122,6 @@ const configuredDataDir = process.env.MOSAEL_DATA_DIR
 // 这样换开发版/打包版打开同一份数据仍能解开同一把钥匙,不会各封一把。
 const appIdentity = keychainName(configuredDataDir, { dev: isDev });
 app.setName(appIdentity);
-// setName 会改变默认 userData 路径;开发版的缓存、分区和登录态仍留在原来的 Mosael 目录里。
-if (isDev) app.setPath("userData", path.join(app.getPath("appData"), "Mosael"));
 app.setAppUserModelId(isDev ? "dev.mosael.app.dev" : "dev.mosael.app");
 
 function rotateLogIfLarge(file, maxBytes = 5 * 1024 * 1024) {
@@ -824,7 +828,7 @@ async function spawnBackendProcess() {
   // LOCAL_DESKTOP 标记后端「和用户文件在同一台机器上」,门控 /api/assets/import-local
   // (拖到应用图标上的文件由后端直接按路径读)。团队服务器不会有这个标记,那个接口在那边 404。
   const backendEnv = {
-    ...process.env,
+    ...inheritedBackendEnv(process.env, (line) => appendMainLogOnce("backend-env", line)),
     MOSAEL_BACKEND_PORT: String(BACKEND_PORT),
     // Always pass an absolute path. Python and Electron otherwise resolve a relative
     // MOSAEL_DATA_DIR from different working directories, which would make restore

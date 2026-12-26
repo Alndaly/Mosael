@@ -277,6 +277,11 @@ code: a notice at the bottom says the main process code was updated, and **Resta
 Vite and the backend keep running (the browser session's top bar shows a restart badge too). The main-window DevTools
 shortcut on macOS is `Cmd+Option+I`.
 
+**To run alongside the installed app, use `pnpm dev:isolated` from the repository root.** The dev app uses
+`~/.mosael-dev`, a separate Electron profile and backend port 8801. The installed app keeps `~/.mosael` and port 8800.
+Vite still uses 5173. If 8801 is busy, run `MOSAEL_BACKEND_PORT=8833 pnpm dev:isolated`. Scope any local
+[Cloud override](docs/CLOUD_ACCOUNTS.md) to the dev process.
+
 A data directory owns its master-key identity in `secret.key.owner`; the dev launcher reads that identity before
 unlocking `secret.key.sealed`, so `~/.mosael` and `~/.mosael-dev` do not fight over one keychain item. Do not run raw
 `uvicorn` against a sealed data directory without `MOSAEL_SECRET_KEY`, and do not point a packaged build at a directory

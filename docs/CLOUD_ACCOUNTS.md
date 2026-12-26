@@ -71,8 +71,21 @@ CLOUD_COOKIE_SECURE=false CLOUD_PUBLIC_URL=http://localhost:3000 \
 云端回 404 —— 表现为「登录完立刻被踢回登录页」,很难看出来。配错时 `require_configured()` 会直接
 503 `cloud_misconfigured` 并说明要补什么。
 
+**开发版与正式版并行。** 在仓库根目录执行 `pnpm dev:isolated`。默认开发数据目录为 `~/.mosael-dev`，
+Electron 的登录态和单实例锁放在该目录的 `electron-user-data` 下，页面、后端和发布执行器使用 8801。
+开发版需要访问本机 Cloud 时，只给这条命令传地址，避免通过系统登录项覆盖所有应用的环境。
+
+```bash
+MOSAEL_CLOUD_URL=http://127.0.0.1:8000/api/cloud/v1 pnpm dev:isolated
+```
+
+桌面端和开发启动器会忽略从父进程继承的本机开发官网裸地址
+（HTTP，端口 3100，主机为 `127.0.0.1`、`localhost` 或 `[::1]`），由后端按原有规则读取
+`.env` 或官方默认值。显式关闭、带完整路径的本地代理和自建 Cloud 均保留。其他错误地址仍由后端报错，
+防止私有部署意外切到官方服务。直接运行的服务器不受这条启动规则影响。
+
 本地同时跑官网和桌面端时,Cloud 那边用 `CLOUD_ALLOWED_ORIGINS` 把两个 Origin 都列上
-(官网 `http://127.0.0.1:3100` / 桌面后端 `http://127.0.0.1:8800`),否则桌面端直连会被同源闸挡住。
+(官网 `http://127.0.0.1:3100` / 桌面后端 `http://127.0.0.1:8800`，隔离开发时用实际端口如 8801),否则桌面端直连会被同源闸挡住。
 
 ### 生产
 

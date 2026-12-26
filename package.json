@@ -36,8 +36,8 @@
     "build:film-page": "pnpm --dir frontend exec vite build --config vite.film.config.ts",
     "watch:film-page": "pnpm --dir frontend exec vite build --config vite.film.config.ts --watch",
     "gen:api": "openapi-typescript backend/openapi.json -o frontend/src/api/generated/schema.d.ts",
-    "test:scripts": "node --test test/r2-download-page.test.mjs test/publish-r2.test.mjs test/release-checksums.test.mjs test/platform-smoke.test.cjs test/release-ci.test.mjs test/tts-python-release.test.mjs test/commit-message.test.mjs test/host-bridge-ticket.test.cjs",
-    "dev:isolated": "MOSAEL_DATA_DIR=\"${MOSAEL_DATA_DIR:-$HOME/.mosael-dev}\" pnpm dev"
+    "test:scripts": "node --test test/r2-download-page.test.mjs test/publish-r2.test.mjs test/release-checksums.test.mjs test/platform-smoke.test.cjs test/release-ci.test.mjs test/tts-python-release.test.mjs test/commit-message.test.mjs test/host-bridge-ticket.test.cjs test/dev-isolated.test.mjs",
+    "dev:isolated": "node scripts/dev-isolated.mjs"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1183.0",
