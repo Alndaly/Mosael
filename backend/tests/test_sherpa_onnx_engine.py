@@ -124,7 +124,7 @@ def test_依赖里没有torch() -> None:
     哪天有人"顺手"把 torch 加回来,这一家就只剩一个好听的名字了。"""
     requirements = " ".join(asr_models.ENGINES["sherpa-onnx"].requirements).lower()
     assert "torch" not in requirements, requirements
-    assert requirements == "sherpa-onnx"
+    assert requirements == "sherpa-onnx>=2.0.4"
 
 
 def test_探测用的是能import的那个名字(monkeypatch: pytest.MonkeyPatch) -> None:

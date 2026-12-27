@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
@@ -684,6 +684,7 @@ dependencies = [
     { name = "alembic" },
     { name = "argon2-cffi" },
     { name = "boto3" },
+    { name = "botocore" },
     { name = "cryptography" },
     { name = "email-validator" },
     { name = "fastapi" },
@@ -693,6 +694,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "sqlalchemy" },
+    { name = "starlette" },
     { name = "tencentcloud-sdk-python-sms" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -705,26 +707,28 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "alembic", specifier = ">=1.14" },
-    { name = "argon2-cffi", specifier = ">=23.1" },
-    { name = "boto3", specifier = ">=1.44.1" },
-    { name = "cryptography", specifier = ">=46" },
-    { name = "email-validator", specifier = ">=2.0" },
+    { name = "alembic", specifier = ">=1.20.1" },
+    { name = "argon2-cffi", specifier = ">=25.1.0" },
+    { name = "boto3", specifier = ">=1.45.8" },
+    { name = "botocore", specifier = ">=1.45.8" },
+    { name = "cryptography", specifier = ">=51.0.1" },
+    { name = "email-validator", specifier = ">=2.4.0" },
     { name = "fastapi", specifier = ">=0.169.0" },
-    { name = "h2", specifier = ">=4.1" },
-    { name = "httpx2", specifier = ">=2.16" },
-    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
-    { name = "pydantic", specifier = ">=2.9" },
-    { name = "pydantic-settings", specifier = ">=2.5" },
-    { name = "sqlalchemy", specifier = ">=2.1" },
-    { name = "tencentcloud-sdk-python-sms", specifier = ">=3.1.153" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
+    { name = "h2", specifier = ">=4.4.1" },
+    { name = "httpx2", specifier = ">=2.18.2" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.3.11" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "pydantic-settings", specifier = ">=2.16.4" },
+    { name = "sqlalchemy", specifier = ">=2.1.10" },
+    { name = "starlette", specifier = ">=1.11.2" },
+    { name = "tencentcloud-sdk-python-sms", specifier = ">=3.1.226" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.58.0" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "pytest", specifier = ">=8.0" },
-    { name = "ruff", specifier = ">=0.14" },
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "ruff", specifier = ">=0.17.8" },
 ]
 
 [[package]]

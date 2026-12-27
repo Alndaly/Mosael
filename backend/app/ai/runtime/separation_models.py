@@ -78,14 +78,12 @@ ENGINES: dict[str, SeparationEngineSpec] = {
     #: 高出 2–3 dB。`[cpu]` 带上 onnxruntime:audio-separator 在 import 时就要它(MDX 系模型用),
     #: RoFormer 本身走 torch,有 MPS/CUDA 时自己会用。权重约 640MB,第一次分离时由库自己拉。
     #:
-    #: **audioread 要自己写上**,和下面 demucs 的 numpy 同一种情形:audio-separator 0.49 在
-    #: `uvr_lib_v5/spec_utils.py` 里 `import audioread`,却没把它列进依赖(以前是 librosa 顺手带进来的,
-    #: librosa 0.11 起不再带)。本机实装时 pip 退 0,import 探测报 `No module named 'audioread'`。
+    #: 0.49.2 已声明 spec_utils 需要的 audioread>=3.1.0，由上游管理这个依赖。
     "roformer": SeparationEngineSpec(
-        "roformer", "audio_separator.separator", ("audio-separator[cpu]", "audioread"),
+        "roformer", "audio_separator.separator", ("audio-separator[cpu]>=0.49.2",),
         model="model_bs_roformer_ep_317_sdr_12.9755.ckpt", weights="audio-separator",
     ),
-    #: demucs>=4.0.1 才有 demucs.api(worker 用的是它,不是命令行) —— 钉下限不钉上限。
+    #: PyPI 的 4.0.1 没有 demucs.api。4.1.0 用 sphn 解码，torchaudio 只用于训练。
     #:
     #: **numpy 要自己写上。** demucs 4.1.0 在 `transformer.py` 里 `import numpy`,却没有把它列进
     #: 自己的依赖;而 torch 从 2.13 起也不再拉 numpy 了。两件事一撞,pip 退 0、包一个不少,
@@ -95,7 +93,7 @@ ENGINES: dict[str, SeparationEngineSpec] = {
     #: htdemucs 是四轨模型(人声/鼓/贝斯/其它),约 300MB;「背景」由 worker 把另外三条相加。
     #: 权重目录叫 `torch`,因为 demucs 经 TORCH_HOME 找它的缓存。
     "demucs": SeparationEngineSpec(
-        "demucs", "demucs.api", ("demucs>=4.0.1", "torch", "torchaudio", "numpy"),
+        "demucs", "demucs.api", ("demucs>=4.1.0", "torch", "numpy"),
         model="htdemucs", weights="torch",
     ),
 }

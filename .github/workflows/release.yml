@@ -196,7 +196,7 @@ jobs:
           cache: pnpm
       # setup-uv 从 v8 起不再发浮动主版本 tag(每个版本只有精确 tag),官方 README 也改为推荐锁
       # commit SHA。所以这一条与上面几个写法不同,不是笔误。升级时连注释一起换。
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock

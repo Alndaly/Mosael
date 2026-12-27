@@ -4,73 +4,80 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
   "fastapi>=0.169.0",
-  "uvicorn[standard]>=0.30",
-  "pydantic>=2.9",
-  "pydantic-settings>=2.5",
-  "sqlalchemy>=2.1",
-  "python-multipart>=0.0.9",
-  "mcp>=1.28.1",
-  "httpx>=0.28.1",
-  "lark-oapi>=1.7.1",
-  "fonttools>=4.50", # 读取上传字体的 name 表,取真实族名供 libass 匹配;把 woff / woff2 解包成 ttf / otf
-  "brotli>=1.2", # woff2 的压缩格式,fonttools 解包时要它
+  # 应用直接使用 Starlette 的中间件、响应和 WebSocket 接口。
+  "starlette>=1.11.2",
+  "uvicorn[standard]>=0.58.0",
+  "pydantic>=2.14.4",
+  "pydantic-settings>=2.16.4",
+  "sqlalchemy>=2.1.10",
+  "python-multipart>=0.0.37",
+  "mcp>=2.4.1",
+  # MCP 服务和插件桥直接导入这些包，生产安装也需要。
+  "mcp-types>=2.4.1",
+  "anyio>=4.16.0",
+  "pydantic-core>=2.50.5",
+  "httpx2>=2.18.2",
+  "httpx>=0.29.0",
+  "lark-oapi>=1.10.0",
+  "fonttools>=4.69.1", # 读取上传字体的 name 表,取真实族名供 libass 匹配;把 woff / woff2 解包成 ttf / otf
+  "brotli>=1.2.1", # woff2 的压缩格式,fonttools 解包时要它
   # HEIC/HEIF 预览不能依赖系统 ffmpeg 的可选 codec 矩阵。pillow-heif 自带跨平台 libheif wheel，
   # Pillow 是 image_preview 的直接 import，因此两项都显式声明，不借用传递依赖。
-  "pillow>=11.3",
-  "pillow-heif>=1.3.0",
+  "pillow>=13.0.0",
+  "pillow-heif>=1.9.0",
   # 火山播客 TTS 走 WebSocket。uvicorn[standard] 也会装它,但依赖别人的传递依赖
   # 意味着对方换实现时这里会静默失效,所以显式声明。
-  "websockets>=13.0",
+  # proxy 参数需要 15 系列。上限由 lark-oapi 的依赖约束决定。
+  "websockets>=15.0.1",
   # 7.3.0 起才是 Sec-MS-GEC v2 令牌(微软 2026-10 换了那套校验)。7.2.x 的 v1 令牌现在一律被
   # 握手拒绝:403 Invalid response status —— 用户看到的「Edge 语音合成失败」就是这个。
-  "edge-tts>=7.3.1",
-  "playwright>=1.61.0",
+  "edge-tts>=7.4.3",
+  "aiohttp>=3.14.5",
+  "playwright>=1.66.1",
   # 落盘加密(见 core/secrets_at_rest)。lark-oapi 也会装它,但依赖别人的传递依赖意味着
   # 对方换实现时这里会静默失效 —— 密钥读不出来的失效方式尤其难查,所以显式声明。
-  "cryptography>=42.0",
+  "cryptography>=51.0.1",
   # 从链接导入素材(见 media/ytdlp)。合并音视频轨要 ffmpeg,渲染那条链路本来就依赖它。
-  "yt-dlp>=2026.1.1",
+  "yt-dlp>=2026.12.12",
   # 联网搜索解析网页用(domain/websearch)。此前一直没声明,靠环境里碰巧装着 —— 一次
   # `uv sync` 就把它清掉了,而后端从那一刻起连启动都启动不了。
-  "beautifulsoup4>=4.12",
+  "beautifulsoup4>=4.15.0",
   # 工作流结构化输出在供应商不支持 response_format 时会降级为提示词约束；结果必须在本地
   # 重新按同一份 Schema 校验，不能把“能 json.loads”误当成契约满足。
-  "jsonschema>=4.23",
+  "jsonschema>=4.26.0",
   # 3D 白模参考帧在后端渲染(domain/scenes/render):z-buffer 光栅化 + 阴影图。纯 Python 逐像素
   # 跑不动一帧 960x540,而工作流跑在后端 —— 工作台那个 three.js 渲染器在这里够不着。
-  "numpy>=2.1",
+  "numpy>=2.5.5",
   # 插件清单 / 插件包 / 工作流文件的格式与校验,和社区服务共用这一份(ADR 0026)。
   "mosael-formats",
   # 文档的本地解析(ADR 0031,domain/documents/local):PDF 抽文字、渲页面图用 pdfium(Apache-2.0,自带二进制,
   # 不依赖系统库);docx → HTML → Markdown 用 mammoth + markdownify;pptx、xlsx 用 python-pptx、openpyxl。
   # 不用微软那个通用转换库:它新版本依赖 magika → onnxruntime,为认文件类型多带一个几十 MB 的推理运行时。
-  "pypdfium2>=4.30",
-  "mammoth>=1.9",
-  "markdownify>=0.14",
-  "python-pptx>=1.0",
-  "openpyxl>=3.1",
-  "pypinyin>=0.55.0",
+  "pypdfium2>=5.16.1",
+  "mammoth>=1.13.1",
+  "markdownify>=1.2.4",
+  "python-pptx>=1.0.2",
+  "openpyxl>=3.1.5",
+  "pypinyin>=0.56.0",
   # 远程访问的局域网直连(ADR 0115 §4):在本网段用 Bonjour 宣告 `_mosael._tcp`,手机换了 IP 也找得到这台电脑。
   # 纯 Python 实现(带可选的编译加速),三个平台的桌面版都不需要系统的 mDNS 守护进程。
-  "zeroconf>=0.147",
-  "aioquic>=1.9",
+  "zeroconf>=0.154.1",
+  "ifaddr>=0.2.0",
+  "aioquic>=1.10.0",
   # 人像局部美颜(ADR 0117 §6):OpenCV 自带 Haar 正脸级联,不必另下模型;headless 版不带 GUI。
   "opencv-python-headless>=5.1.0.95",
-  "pathspec>=1.1",
+  "pathspec>=1.1.1",
 ]
 
 [dependency-groups]
 dev = [
-  "pytest>=8.0",
+  "pytest>=9.2.0",
   # 全套按核数并行跑(见下面 addopts 与 tests/conftest.py)。九千多条单进程要二十分钟,门禁没人等得起。
-  "pytest-xdist>=3.8",
-  # TestClient 的传输。Starlette 1.x 起认 httpx2(还拿 httpx 跑会报弃用告警);此前它是 mcp 顺带装上的,
-  # 测试能跑全靠这层传递依赖 —— 显式写上。httpx 本身是运行时依赖,不必在这里再列一次。
-  "httpx2>=2.13",
+  "pytest-xdist>=3.9.0",
   # 智能体评测的用例是 YAML(evals/case.py)。它此前是别的包顺带装上的 —— 评测框架直接 import,显式写上。
-  "pyyaml>=6.0",
-  "pyinstaller>=6.21.0",
-  "ruff>=0.14",
+  "pyyaml>=6.0.5",
+  "pyinstaller>=6.22.3",
+  "ruff>=0.17.8",
 ]
 
 [tool.uv]

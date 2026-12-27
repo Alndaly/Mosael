@@ -42,7 +42,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm --dir website install --frozen-lockfile
-          cd backend && uv sync --frozen --python 3.14
+          cd backend && uv sync --locked --python 3.14
 
       - name: Validate release version
         if: startsWith(github.ref, 'refs/tags/v')
@@ -80,7 +80,7 @@ jobs:
         # 报出 "unknown revision or path not in the working tree"。一条闸报了个完全无关的
         # 原因,比不报更难查(实测:真实原因是 openapi.json 没重新导出,查了两轮才找到)。
         run: |
-          (cd backend && uv run python scripts/export_openapi.py --check)
+          (cd backend && uv run --frozen python scripts/export_openapi.py --check)
           pnpm gen:api
           git diff --exit-code frontend/src/api/generated/schema.d.ts
 
@@ -212,7 +212,7 @@ jobs:
       - name: Install dependencies
         run: |
           pnpm install --frozen-lockfile
-          cd backend && uv sync --frozen --python 3.14
+          cd backend && uv sync --locked --python 3.14
 
       # 成片由前端的导出页在无头 Chromium 里逐帧画(ADR 0132),后端的导出测试要真画一遍:得有构建好的 frontend/dist
       # 和浏览器。少了哪样,那些用例会跳过 —— `test_film_page_is_built_on_ci` 会红,不让它们安静地跳。
@@ -226,7 +226,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ms-playwright-shell-${{ runner.os }}-${{ hashFiles('backend/uv.lock') }}
       - name: Headless Chromium that draws the film
-        run: cd backend && uv run playwright install --with-deps --only-shell chromium
+        run: cd backend && uv run --frozen playwright install --with-deps --only-shell chromium
 
       # 并行跑(pytest-xdist):`-n auto` 按核数开 worker,ubuntu-latest(公开仓库)是 4 核,就是 4 个。
       # pyproject 的 addopts 里本来就带着它,这里写出来是让读这一步的人知道日志里那几个 [gwN] 是怎么来的。
@@ -242,9 +242,9 @@ jobs:
           cd backend
           args=(-q -n auto -rfEs --durations=25 --junitxml="$GITHUB_WORKSPACE/.ci/junit-backend.xml")
           if [ -n "$SHUFFLE_SEED" ]; then
-            uv run --with pytest-randomly python -m pytest "${args[@]}" -p randomly --randomly-seed="$SHUFFLE_SEED"
+            uv run --frozen --with pytest-randomly python -m pytest "${args[@]}" -p randomly --randomly-seed="$SHUFFLE_SEED"
           else
-            uv run python -m pytest "${args[@]}"
+            uv run --frozen python -m pytest "${args[@]}"
           fi
 
       - name: Upload backend test report
@@ -269,18 +269,18 @@ jobs:
         working-directory: cloud
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: cloud/uv.lock
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --locked
       # 同一条命令也挂在根的 `pnpm lint` 里(那里用 `uv run --directory cloud ruff check`),
       # 所以本地提交前跑的那一次和这里是同一个配置、同一批规则。
       - name: Lint
-        run: uv run ruff check
+        run: uv run --frozen ruff check
       - name: Tests
-        run: uv run python -m pytest -q
+        run: uv run --frozen python -m pytest -q
 
   formats:
     runs-on: ubuntu-latest
@@ -291,16 +291,16 @@ jobs:
         working-directory: packages/mosael-formats
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: packages/mosael-formats/uv.lock
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --locked
       - name: Lint
-        run: uv run ruff check
+        run: uv run --frozen ruff check
       - name: Tests
-        run: uv run pytest -q
+        run: uv run --frozen pytest -q
 
   # 原生灵动岛 helper 只能在 macOS 上编译。发版构建会编译它,但等到发版才发现
   # Swift 语法坏了太晚 —— 这里用一分钟把它当成独立门禁。

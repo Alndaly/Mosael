@@ -63,8 +63,9 @@ def separate(request: dict, out_dir: Path, wanted: set[str]) -> dict[str, Path]:
 
 def main() -> None:
     result_path, request, out_dir, wanted = read_request()
-    # 权重落在应用自己的数据目录(由宿主经 TORCH_HOME 交过来),不是用户主目录。
-    os.environ.setdefault("TORCH_HOME", str(out_dir.parent / "torch"))
+    # Demucs 4.1 先查 Hugging Face，失败时再查 Torch。两处缓存都要随该引擎一起卸载。
+    weights = os.environ.setdefault("TORCH_HOME", str(out_dir.parent / "torch"))
+    os.environ["HF_HUB_CACHE"] = str(Path(weights) / "huggingface")
     write_stems(result_path, separate(request, out_dir, wanted))
 
 

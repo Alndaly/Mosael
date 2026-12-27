@@ -119,6 +119,8 @@ def test_provision_installs_declared_requirements(monkeypatch: pytest.MonkeyPatc
     # 数次数的话,每加一步准备动作这条测试就假红一次。
     assert not any("venv" in part for call in calls for part in call), "venv 已存在时不该再建一次"
     declared = tts_models.MODELS_BY_ID["f5-tts"].pip_requirements
+    # 使用全角字母修复，同时守住 f5_driver 依赖的内部函数所在的 1.2 系列。
+    assert "f5-tts~=1.2.1" in declared
     installs = [call for call in calls if call[1:4] == ["-m", "pip", "install"] and set(declared) <= set(call)]
     assert len(installs) == 1
     assert installs[0][0] == str(venv_python)

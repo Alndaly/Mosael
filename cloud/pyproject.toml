@@ -5,32 +5,35 @@ description = "MosaelCloud: the Mosael account service, community shares and the
 requires-python = ">=3.14"
 dependencies = [
   "fastapi>=0.169.0",
-  "uvicorn[standard]>=0.30",
-  "pydantic>=2.9",
-  "pydantic-settings>=2.5",
-  "sqlalchemy>=2.1",
+  # 应用直接使用 Starlette 的中间件、响应和 WebSocket 接口。
+  "starlette>=1.11.2",
+  "uvicorn[standard]>=0.58.0",
+  "pydantic>=2.14.4",
+  "pydantic-settings>=2.16.4",
+  "sqlalchemy>=2.1.10",
   # 表结构变化一律走 Alembic(migrations/),不在读取代码里认两种形状。
-  "alembic>=1.14",
+  "alembic>=1.20.1",
   # 密码哈希只用成熟库的 argon2id,不自己写 KDF。
-  "argon2-cffi>=23.1",
+  "argon2-cffi>=25.1.0",
   # Pydantic 的 EmailStr 需要它;校验邮箱格式这件事不自己写正则。
-  "email-validator>=2.0",
+  "email-validator>=2.4.0",
   # 生产用 PostgreSQL;本地、测试用 SQLite。
-  "psycopg[binary]>=3.2",
+  "psycopg[binary]>=3.3.11",
   # 网关向上游模型服务发(流式)请求;TestClient 的传输也认它(Starlette 1.x 起)。
-  "httpx2>=2.16",
+  "httpx2>=2.18.2",
   # 上游通道的 API Key 落库前用 Fernet 加密(见 domain/channel_keys.py),不自己写对称加密。
-  "cryptography>=46",
-  "tencentcloud-sdk-python-sms>=3.1.153",
-  "boto3>=1.44.1",
+  "cryptography>=51.0.1",
+  "tencentcloud-sdk-python-sms>=3.1.226",
+  "boto3>=1.45.8",
+  "botocore>=1.45.8",
   # 推送(ADR 0115 §7):APNs 只说 HTTP/2,httpx2 要它才开得了 HTTP/2。
-  "h2>=4.1",
+  "h2>=4.4.1",
 ]
 
 [dependency-groups]
 dev = [
-  "pytest>=8.0",
-  "ruff>=0.14",
+  "pytest>=9.2.0",
+  "ruff>=0.17.8",
 ]
 
 [build-system]

@@ -134,25 +134,24 @@ class AsrEngineSpec:
 
 
 ENGINES: dict[str, AsrEngineSpec] = {
-    "funasr": AsrEngineSpec("funasr", ("funasr", "torch", "torchaudio", "modelscope")),
+    "funasr": AsrEngineSpec("funasr", ("funasr>=1.5.0", "torch", "torchaudio", "modelscope")),
     #: **只有预编译轮子,没有 torch。** 快和轻就是从这儿来的:同一个 SenseVoice 权重,
     #: 跑在 onnxruntime 上而不是 PyTorch 上 —— 依赖从 2GB+ 掉到约 12MB,起进程从"读一遍
     #: torch + 建图"掉到"读一遍 ONNX"。sherpa-onnx 为自己的每个 Python 版本发轮子
     #: (实测 3.10–3.14 都有 macOS arm64 轮子),所以托管 venv 用哪个解释器都装得上。
-    "sherpa-onnx": AsrEngineSpec("sherpa_onnx", ("sherpa-onnx",)),
-    "whisperx": AsrEngineSpec("whisperx", ("whisperx",)),
+    "sherpa-onnx": AsrEngineSpec("sherpa_onnx", ("sherpa-onnx>=2.0.4",)),
+    # 3.8.6 要求 Python < 3.14，由它自己的依赖声明配套安装 torch 和 torchaudio 2.8。
+    "whisperx": AsrEngineSpec("whisperx", ("whisperx>=3.8.6",)),
     #: 官方 `qwen-asr` 包(transformers 后端)。它钉了 `transformers==4.57.6`,和别的引擎放在一个
     #: venv 里一定打架 —— 所以和每一家一样,有自己的 venv(ADR 0122)。
-    "qwen3-asr": AsrEngineSpec("qwen_asr", ("qwen-asr",)),
+    "qwen3-asr": AsrEngineSpec("qwen_asr", ("qwen-asr>=0.0.6",)),
 }
 
 
 #: 托管的 ASR 运行环境。和 TTS 那个分开:两边的依赖会打架(不同的 torch 版本),而共用一个
 #: venv 意味着装一边可能弄坏另一边。
 #:
-#: **这句话此前只写在注释里,没有兑现**:funasr 和 whisperx 仍然共用同一个 venv,而它们
-#: 正是"两边依赖会打架"的两边。克隆那边差点为此付账(fish 钉 torch==2.8,f5 装的是 2.13),
-#: 所以这里也按引擎分开。
+#: 各识别引擎也独立安装，避免 WhisperX 的 torch 和 Qwen-ASR 的 transformers 约束影响其他引擎。
 MANAGED_ASR_ROOT = settings.data_dir / "asr"
 
 def _venv_python(venv: Path) -> Path:

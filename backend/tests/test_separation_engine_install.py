@@ -9,12 +9,14 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
 
 from app.ai.runtime import separation_models as sm
 from app.ai.runtime.install_state import InstallProgress
+from app.ai.runtime.workers import separation_demucs
 
 
 @pytest.fixture(autouse=True)
@@ -51,6 +53,32 @@ def test_没装时是_missing__装上了就是_installed(monkeypatch) -> None:
     _says(monkeypatch, ready=True)
     assert _row("demucs")["status"] == "installed"
     assert _row("demucs")["runtime_ready"] is True
+
+
+def test_separation_installs_inference_dependencies_only() -> None:
+    # PyPI 4.0.1 缺少 demucs.api。4.1.0 用 sphn 解码，只有训练才用 torchaudio。
+    requirements = sm.ENGINES["demucs"].requirements
+    assert "demucs>=4.1.0" in requirements
+    assert "numpy" in requirements
+    assert not any(item.startswith("torchaudio") for item in requirements)
+    # 0.49.2 的 CPU 安装项包含 onnxruntime 和之前漏掉的 audioread。
+    assert sm.ENGINES["roformer"].requirements == ("audio-separator[cpu]>=0.49.2",)
+
+
+def test_demucs_keeps_hub_weights_in_the_engine_directory(monkeypatch, tmp_path: Path) -> None:
+    weights = tmp_path / "engine" / "torch"
+    monkeypatch.setenv("TORCH_HOME", str(weights))
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "personal"))
+    monkeypatch.setattr(separation_demucs, "read_request", lambda: (None, {}, tmp_path, set()))
+    monkeypatch.setattr(separation_demucs, "write_stems", lambda *args: None)
+
+    def separate(*args):
+        # 在首次导入 demucs 之前就得设好缓存，huggingface_hub 在导入时读环境变量。
+        assert Path(os.environ["HF_HUB_CACHE"]).is_relative_to(weights)
+        return {}
+
+    monkeypatch.setattr(separation_demucs, "separate", separate)
+    separation_demucs.main()
 
 
 def test_解释器在但依赖不全_不算装好(monkeypatch, tmp_path: Path) -> None:
