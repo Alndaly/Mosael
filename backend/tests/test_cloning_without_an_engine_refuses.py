@@ -134,11 +134,39 @@ def test_the_engine_picker_says_it_up_front(monkeypatch) -> None:
     # 探测挪到后台之后,引擎列表读的是缓存(它不该卡在 import torch 上,见
     # test_status_endpoints_do_not_probe_inline)。换了答案就显式重探一次。
     monkeypatch.setattr(tts_models, "resolve_engine_python", lambda engine_id: "/usr/bin/python3")
+    monkeypatch.setattr(tts_models, "is_installed", lambda engine_id: True)
     tts_models.clear_runtime_probes()
     tts_models.refresh_runtime_status(tts_config.get().engine)
     clone = next(row for row in tts.describe_engines(None) if row["id"] == "builtin:clone")
     assert clone["ready"] is True
     assert "下载" not in clone["note"]
+
+
+@pytest.mark.parametrize(
+    ("runtimes", "weights", "can_choose"),
+    [
+        ({"qwen-clone"}, {"qwen-clone"}, True),
+        ({"f5-tts", "qwen-tts"}, {"qwen-clone", "qwen-tts"}, False),
+    ],
+)
+def test_clone_picker_checks_each_model_but_automatic_dubbing_needs_the_default(
+    monkeypatch, runtimes, weights, can_choose,
+) -> None:
+    from app.domain.voices import engine_catalog, speech
+
+    client = fresh_client()
+    workspace_id, _ = _a_voice(client)
+    assert tts_config.get().engine == "f5-tts"
+    monkeypatch.setattr(tts_models, "runtime_status", lambda engine: (engine in runtimes, True))
+    monkeypatch.setattr(tts_models, "is_installed", lambda engine: engine in weights)
+    menu = next(row for row in engine_catalog.describe_engines(None) if row["id"] == speech.CLONE_ENGINE)
+    assert menu["ready"] is can_choose
+    assert menu["note"] == ("ttsProviderNote_cloneReady" if can_choose else "ttsProviderNote_cloneMissing")
+    with SessionLocal() as db:
+        assert engine_catalog.cloned_voice_status(db, workspace_id) == "missing"
+        agent = engine_catalog.speaking_engines(db, None, workspace_id)
+        assert next(row for row in agent if row["id"] == speech.CLONE_ENGINE)["ready"] is False
+        assert speech.CLONE_ENGINE not in speech.engine_choices(db, None)["choices"]
 
 
 def test_installing_invalidates_the_probe(monkeypatch) -> None:

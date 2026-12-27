@@ -90,7 +90,7 @@ def test_the_api_lists_it_and_its_voices() -> None:
     client = fresh_client()
     engines = {row["id"]: row for row in client.get("/api/tts/engines", headers={"Accept-Language": "en"}).json()}
     assert QWEN_ENGINE in engines
-    assert engines[QWEN_ENGINE]["label"] == "Qwen3-TTS (local)"
+    assert engines[QWEN_ENGINE]["label"] == "Qwen3-TTS CustomVoice (local)"
     assert not engines[QWEN_ENGINE]["label"].startswith("ttsProvider_")
 
     voices = client.get(f"/api/tts/voices?engine={QWEN_ENGINE}").json()

@@ -18,7 +18,7 @@ import React from "react";
 import { CircleDashed, Plug, Store, TriangleAlert } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { capabilityKeys, voiceKeys } from "@/api/queryKeys";
+import { capabilityKeys, ttsKeys, voiceKeys } from "@/api/queryKeys";
 import { listCapabilityChoices, setCapabilityDefault, type CapabilityChoices as Choices } from "@/api/domains/capabilities";
 import {
   CLONE_ENGINE,
@@ -266,7 +266,7 @@ function VoiceDefaultGroup({ choices }: { choices: Choices }) {
   const qc = useQueryClient();
   const isAdmin = useIsDeploymentAdmin();
   //: 和配音面板 / 设置页别处同一个键:装完引擎、别处改了默认,这一行跟着刷新。
-  const enginesQuery = useQuery({ queryKey: ["tts-engines"], queryFn: listTtsEngines, staleTime: 30_000 });
+  const enginesQuery = useQuery({ queryKey: ttsKeys.engines(), queryFn: listTtsEngines, staleTime: 30_000 });
   const engines = enginesQuery.data ?? [];
   //: 这台机器的默认只收内置引擎:插件连接属于某个人(见 domain/voices/defaults),对别人不成立。
   //: 本机克隆的音色属于**某个工作区**的配音库,也没有一个能当全机默认的音色 id —— 两者都不进下拉。
@@ -295,7 +295,7 @@ function VoiceDefaultGroup({ choices }: { choices: Choices }) {
     mutationFn: (chosen: VoiceRef | null) => setVoiceDefault(chosen),
     onSuccess: () => {
       //: 写后 invalidate:引擎/音色候选上的 `is_default` 是当前默认的唯一来源,不自己改缓存。
-      void qc.invalidateQueries({ queryKey: ["tts-engines"] });
+      void qc.invalidateQueries({ queryKey: ttsKeys.engines() });
       void qc.invalidateQueries({ queryKey: voiceKeys.engineVoices(engine) });
       void qc.invalidateQueries({ queryKey: KEY });
     },

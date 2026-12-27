@@ -52,7 +52,7 @@ def test_the_reference_text_rule_comes_from_the_table() -> None:
 def test_no_engine_id_is_hardcoded_outside_the_catalog() -> None:
     """引擎 id 的字面量只该出现在声明它的表,和按引擎分派的 worker。
 
-    别处出现一个 `== "fish-speech"`,就是又长出了一处"关于这个引擎的知识"。
+    别处出现一个 `== "qwen-clone"`,就是又长出了一处"关于这个引擎的知识"。
     Qwen3-TTS 的 id 声明在自己的目录模块里(版本/文件清单也在那儿),和 `tts_models.CATALOG`
     是同一张表的两半 —— 所以它也算"声明处"。
     """
@@ -61,7 +61,7 @@ def test_no_engine_id_is_hardcoded_outside_the_catalog() -> None:
         "app/ai/runtime/qwen_models.py",
         "app/ai/runtime/workers/tts.py",
     }
-    engine_ids = {"fish-speech", "f5-tts", "qwen-tts"}
+    engine_ids = {"qwen-clone", "f5-tts", "qwen-tts"}
     offenders: list[str] = []
     for path in sorted(pathlib.Path("app").rglob("*.py")):
         if path.as_posix() in allowed:
@@ -69,7 +69,7 @@ def test_no_engine_id_is_hardcoded_outside_the_catalog() -> None:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             # 盯的是**判断**,不是默认值:`engine: str = "f5-tts"` 只是"默认用哪个",
-            # 而 `if engine == "fish-speech"` 是"关于这个引擎的知识"—— 后者才会漂移。
+            # 而 `if engine == "qwen-clone"` 是"关于这个引擎的知识"—— 后者才会漂移。
             if not isinstance(node, ast.Compare):
                 continue
             parts = [node.left, *node.comparators]

@@ -3,7 +3,7 @@
 Mirrors app/audio/asr_models.py: a catalog of downloadable TTS engine weights,
 install detection by probing the HuggingFace cache, deliberate download via the
 worker's warmup action (runs in the external TTS interpreter), byte-poll
-progress with speed + ETA. The heavy engines (f5-tts / fish-speech / qwen-tts) live in a
+progress with speed + ETA. The heavy engines (f5-tts / qwen-clone / qwen-tts) live in a
 separate Python resolved from MOSAEL_TTS_PYTHON (one managed venv per engine).
 """
 from __future__ import annotations
@@ -46,38 +46,48 @@ _INSTALLED_FRACTION = 0.6
 
 @dataclass(frozen=True)
 class TtsEngine:
-    id: str  # engine id used by the worker: "f5-tts" | "fish-speech" | "qwen-tts"
+    id: str  # engine id used by the worker: "f5-tts" | "qwen-clone" | "qwen-tts"
     label: str
     detail: str
     cache_dirs: tuple[str, ...]  # HF cache dir names to sum for install/progress
     expected_bytes: int
     module: str  # importable python module that proves the engine is installed
-    #: 装进托管 venv 的 pip 依赖。fish-speech 的 fish_speech 包不在 PyPI(靠 git 检出),
-    #: 所以这里只列它运行所需的第三方依赖。
     pip_requirements: tuple[str, ...] = ()
     #: 这个引擎的权重在 ModelScope 上的仓库 id。空 = ModelScope 上没有(或只有一部分),
     #: 那就不该把它列进这个引擎的下载源里 —— 只供一半的源不是源。
     modelscope_repo: str = ""
-    #: 合成**真正**会 import 的模块。探测跑的就是这几行 —— 写顶层包名等于没探
-    #: (`import fish_speech` 命中一个空的 __init__,永远成功,而合成 import 的是它的子模块)。
+    #: 探测时导入合成实际使用的子模块。
     imports: tuple[str, ...] = ()
     #: worker 侧的接口核对(`模块.函数`,在 workers/ 目录里)。合成依赖了引擎的**内部**函数时写它:
     #: 探测除了 import,还要它不抛错才算就绪 —— 版本漂了就判成不就绪,装运行环境会按依赖表装回兼容的版本。
     contract_check: str = ""
-    #: 需不需要参考文本。F5 不需要(它自己会转写参考音频);Fish Speech 需要 —— 我们用
-    #: `mode="tts"` 构造它,不带 ASR,空文本就是空文本,合成出来听不懂。
+    #: Base 使用参考文案复刻。F5 可以自己转写参考音频。
     needs_reference_text: bool = False
-    #: 语速由谁来调(同 SpeechAdapter.speed_control)。实测:`F5TTS.infer(..., speed=...)` 吃,是 `native`;
-    #: fish 的 `ServeTTSRequest`(本机检出与上游 main 都核过)和 Qwen3-TTS 的 generate_custom_voice 都没有这一项,
-    #: 是 `stretch` —— 按原速念,宿主合成之后再变速。不再有「不支持语速」:任何一段音频都能在合成之后变速。
+    #: F5 支持原生变速。Qwen 交给宿主做保持音高的变速。
     speed_control: SpeedControl = "stretch"
     #: 同 `SpeechAdapter.ellipsis`:本机引擎也会念符号名。默认按「会念出来」这一侧处理;
     #: 实测把 `……` 当停顿的引擎再改成 `pause`。
     ellipsis: EllipsisHandling = "literal"
-    #: 能不能拿一段参考音频克隆出一把嗓子(配音库的音色走它)。F5 / Fish 能;Qwen3-TTS 只念自带的预置音色,
-    #: 它是另一个念字引擎(`builtin:qwentts`),不是克隆引擎的一种 —— 界面的「克隆引擎」下拉、合成时解析
-    #: `VoiceRef.model` 都只认能克隆的这几个。
+    #: 本机复刻和预置音色的分组由此处统一决定。
     clones_voices: bool = True
+
+
+def _qwen_engine(engine_id: str) -> TtsEngine:
+    model = qwen_models.MODELS[engine_id]
+    clone = engine_id == qwen_models.CLONE_ENGINE_ID
+    return TtsEngine(
+        id=engine_id,
+        label="Qwen3-TTS Base" if clone else "Qwen3-TTS CustomVoice",
+        detail="ttsDetail_qwenClone" if clone else "ttsDetail_qwen",
+        cache_dirs=("models--" + model.repo.replace("/", "--"),),
+        expected_bytes=model.total_bytes,
+        module="qwen_tts",
+        pip_requirements=qwen_models.PIP_REQUIREMENTS,
+        modelscope_repo=model.modelscope_repo,
+        imports=("qwen_tts.inference.qwen3_tts_model",),
+        clones_voices=clone,
+        needs_reference_text=clone,
+    )
 
 
 CATALOG: tuple[TtsEngine, ...] = (
@@ -110,62 +120,8 @@ CATALOG: tuple[TtsEngine, ...] = (
         needs_reference_text=False,
         speed_control="native",
     ),
-    TtsEngine(
-        id="fish-speech",
-        label="Fish Speech S2 Pro",
-        detail="ttsDetail_fishSpeech",
-        cache_dirs=("models--fishaudio--s2-pro",),
-        # 11.01 GB —— 照 Hub 上 fishaudio/s2-pro 的文件清单实测(两个 4~5 GB 的 safetensors
-        # + 1.87 GB 的 codec.pth),`snapshot_download` 是整仓拉。此前写的 4.0 GB 是拍出来的:
-        # 卡片上那句「4.0 GB」是用户据以决定要不要下的数字,而 `_is_installed` 的 0.6 倍判据
-        # 意味着只下了两成就会被判成"已安装",然后合成在运行时炸。
-        expected_bytes=11_000_000_000,
-        module="fish_speech",
-        # 这张表是**实测**补出来的,不是照上游 pyproject 抄的:在一台干净机器上依次撞出
-        # natsort → pytorch_lightning → lightning → audiotools → dac 五轮,而其中
-        # descript-audiotools / descript-audio-codec **连 fish 自己的 pyproject 都没声明**。
-        # 所以"照它的清单装"同样不够,判据只能是 ENGINE_IMPORTS 那几行导得动。
-        #
-        # 一律不写版本钉子:上游 pin 了 torch==2.8.0,而这个 venv 是两个引擎共用的,
-        # 照 pin 装会把 f5(torch 2.13)一起弄坏。实测不钉版本时两边都能跑。
-        pip_requirements=("torch", "torchaudio", "transformers", "huggingface_hub", "hydra-core", "loguru",
-                          "natsort", "pyrootutils", "loralib", "resampy", "einops", "librosa",
-                          "pytorch-lightning", "lightning", "tensorboard", "grpcio", "kui",
-                          "descript-audiotools", "descript-audio-codec",
-                          # 走 ModelScope 下权重要用它。用户机器上实测 ~9 MB/s,
-                          # 而 HuggingFace 与 hf-mirror 都是 46 KB/s —— 两百倍。
-                          "modelscope",
-                          # torchaudio 2.9 起读写音频都交给 torchcodec,而它只是**间接**依赖(同 F5 那条)。
-                          # 漏了它:torchaudio 一升级,fish 读参考音频就 `TorchCodec is required`。
-                          "torchcodec"),
-        modelscope_repo="fishaudio/s2-pro",
-        imports=("fish_speech.utils.schema", "tools.server.inference", "tools.server.model_manager",
-                 "torchcodec.decoders"),
-        needs_reference_text=True,
-    ),
-    TtsEngine(
-        # 本机念字引擎(不是克隆):文本 + 9 个预置音色之一 → 音频。版本/文件/sha256 钉在
-        # ai/runtime/qwen_models;这里只说"怎么装、怎么跑"。
-        id=qwen_models.ENGINE_ID,
-        clones_voices=False,
-        label="Qwen3-TTS",
-        detail="ttsDetail_qwen",
-        cache_dirs=("models--Qwen--Qwen3-TTS-12Hz-1.7B-CustomVoice",),
-        # 4.52 GB:主模型 3.83 GB + 声码器 0.68 GB + 几个小文件。不是拍的 —— 逐个照钉住的
-        # 文件清单加出来(qwen_models.MODEL.total_bytes),问得到源时仍以源上的实测为准。
-        expected_bytes=qwen_models.MODEL.total_bytes,
-        module="qwen_tts",
-        # qwen-tts 0.1.1 自己钉了 transformers==4.57.3 / accelerate==1.12.0。**每个引擎一个
-        # venv**(见 config.managed_venv_dir),所以它和 F5 的 torch 版本互不干涉。
-        # modelscope:走 ModelScope 拉那 4.5 GB 要用它。
-        pip_requirements=qwen_models.PIP_REQUIREMENTS,
-        modelscope_repo=qwen_models.MODEL.modelscope_repo,
-        # 合成真正 import 的是这个子模块;探顶层包名等于没探(见 _probe_code 的说明)。
-        imports=("qwen_tts.inference.qwen3_tts_model",),
-        # CustomVoice 拿的是预置音色,不需要参考音频。
-        needs_reference_text=False,
-        # generate_custom_voice 没有语速参数(它靠 instruct 控语气/节奏):语速走宿主变速(speed_control 缺省 stretch)。
-    ),
+    _qwen_engine(qwen_models.CLONE_ENGINE_ID),
+    _qwen_engine(qwen_models.ENGINE_ID),
 )
 
 MODELS_BY_ID = {engine.id: engine for engine in CATALOG}
@@ -252,13 +208,6 @@ def bytes_on_disk(target: Path, *, include_unfinished: bool) -> int:
     return total
 
 
-def _fish_model_dir() -> Path | None:
-    """Fish Speech 的权重目录(配置的 / App 托管的),没有解析出来就是 None。"""
-
-    model = tts_config.get().resolved_fish_model
-    return Path(model) if model and Path(model).is_dir() else None
-
-
 def _f5_model_dir() -> Path | None:
     """F5 走 ModelScope 时权重落的地方(没有就是 None,那说明走的是 HF 缓存那条路)。"""
 
@@ -272,20 +221,13 @@ def _measure(engine: TtsEngine, *, include_unfinished: bool = False) -> int:
     默认问的是"装好了没有"(不含 `*.incomplete`,见 `bytes_on_disk`);下载那条路用
     `include_unfinished=True` 问"下载到哪了"(见 `_progress_bytes`)。
     """
-    # Fish Speech reuses a local weights dir (configured / app-managed), not the
-    # HF hub cache — measure that so a reused setup reads as installed, not "missing".
-    if engine.id == "fish-speech":
-        model = _fish_model_dir()
-        if model is not None:
-            return bytes_on_disk(model, include_unfinished=include_unfinished)
     if engine.id == "f5-tts":
         managed = _f5_model_dir()
         size = bytes_on_disk(managed, include_unfinished=include_unfinished) if managed is not None else 0
         if size > 0:
             return size
-    if engine.id == qwen_models.ENGINE_ID:
-        # 两个下载源都铺进同一个托管目录(见 config.MANAGED_QWEN_MODEL),量它就是量下载进度。
-        managed = qwen_models.root()
+    if engine.id in qwen_models.MODELS:
+        managed = qwen_models.model_dir(engine.id)
         if managed.is_dir():
             return bytes_on_disk(managed, include_unfinished=include_unfinished)
     total = 0
@@ -301,50 +243,13 @@ def _measure(engine: TtsEngine, *, include_unfinished: bool = False) -> int:
 def _progress_bytes(progress_dir: Path | None, engine: TtsEngine) -> int:
     """下载进度的分子:盘上此刻有多少字节,**含没下完的那一截**。
 
-    有托管目录(引擎权重 / Fish / Qwen 都铺在 App 自己的目录里)就量它;没有(预热是去拉 HF
+    有托管目录(F5 / Qwen 都铺在 App 自己的目录里)就量它;没有(预热是去拉 HF
     缓存的那些引擎)就量这个引擎的缓存目录。两种都要算上 `.incomplete`,否则 Qwen 那 3.83 GB
     的主权重从开始下到 rename 完成,这个数一直是同一批小文件。
     """
     if progress_dir is not None:
         return bytes_on_disk(progress_dir, include_unfinished=True)
     return _measure(engine, include_unfinished=True)
-
-
-#: safetensors 分片清单的文件名。模型自己带着"我需要哪些文件、合起来多大"的答案。
-_SHARD_INDEX = "model.safetensors.index.json"
-
-
-def _fish_manifest_complete(model: Path) -> bool | None:
-    """按 `model.safetensors.index.json` 核 Fish Speech 的权重齐不齐。
-
-    返回 None = 这个目录没有清单(别的工具下的老目录),交给调用方回退到体积判据 ——
-    读不到清单不等于"没装好",不能把一个已经能用的环境说成坏的。
-    """
-    index = model / _SHARD_INDEX
-    if not index.is_file():
-        return None
-    try:
-        manifest = json.loads(index.read_text(encoding="utf-8"))
-        shards = set((manifest.get("weight_map") or {}).values())
-        expected = int((manifest.get("metadata") or {}).get("total_size") or 0)
-    except (OSError, ValueError, TypeError) as exc:
-        # 读不出清单就退回体积判据(见下),但**要说一声**:一个坏掉的清单和"老目录没有清单"
-        # 走的是同一条路,而前者说明这份权重可能是坏的。
-        logger.warning("权重清单读不出来,退回按体积判断:%s(%s)", index, exc)
-        return None
-    if not shards:
-        return None
-    if not (model / "codec.pth").is_file():  # 合成要加载的另一半
-        return False
-    actual = 0
-    for name in shards:
-        shard = model / name
-        if not shard.is_file():
-            return False
-        actual += shard.stat().st_size
-    # 少一个字节都不算:一个写了一半的 safetensors 加载时才会炸,而那时错误指向"文件损坏",
-    # 没人会想到是"还没下完"。
-    return actual >= expected if expected else True
 
 
 def _partial_downloads(engine: TtsEngine) -> list[Path]:
@@ -387,14 +292,15 @@ def _install_verdict(engine: TtsEngine) -> str:
             lines.append(f"  权重目录 {managed}")
             lines.append(f"  检查点 {ckpt or '(没有)'}")
             lines.append(f"  vocab {vocab or '(没有)'}")
-        if engine.id == qwen_models.ENGINE_ID:
-            managed = qwen_models.root()
-            present = [name for name in qwen_models.MODEL.required_files if (managed / name).is_file()]
-            missing = [name for name in qwen_models.MODEL.required_files if name not in present]
+        if engine.id in qwen_models.MODELS:
+            spec = qwen_models.MODELS[engine.id]
+            managed = qwen_models.model_dir(engine.id)
+            missing = qwen_models.missing_files(engine.id)
+            present = [name for name in spec.required_files if name not in missing]
             lines.append(f"  权重目录 {managed}")
             lines.append(f"  必需文件 {present or '(没有)'}")
-            lines.append(f"  缺 {missing or '(无)'}")
-            lines.append(f"  版本 {qwen_models.MODEL.release}")
+            lines.append(f"  缺失或不完整 {missing or '(无)'}")
+            lines.append(f"  版本 {spec.release}")
         for partial in _partial_downloads(engine):
             try:
                 stat = partial.stat()
@@ -422,13 +328,9 @@ def _is_installed(engine: TtsEngine) -> bool:
 
     体积判据留作**兜底**:老目录、别的工具下的缓存没有清单可核,那时它仍然是唯一能问的东西。
     """
-    if engine.id == "fish-speech":
-        model = _fish_model_dir()
-        if model is not None:
-            complete = _fish_manifest_complete(model)
-            if complete is not None:
-                return complete
-    elif engine.id == "f5-tts" and (managed := _f5_model_dir()) is not None:
+    if engine.id == qwen_models.CLONE_ENGINE_ID:
+        return qwen_models.clone_installed()
+    if engine.id == "f5-tts" and (managed := _f5_model_dir()) is not None:
         # 走 ModelScope 落在我们自己目录里的那份:检查点 + vocab 都在才算。
         # 只看体积会把"只下到 vocab"也算成装好了。
         #
@@ -448,7 +350,7 @@ def _is_installed(engine: TtsEngine) -> bool:
     if _has_partial_downloads(engine):
         return False
     # 判据也用实测总量:上游把文件改大之后,拿旧估算当分母会把"才下了一半"判成"已安装",
-    # 然后合成在运行时炸(fish-speech 那条 4.0 GB 的旧估算就是这么坑过一次)。
+    # 然后合成在运行时炸。
     total, _estimated = measured_total(engine, _download_source(engine.id))
     return _measure(engine) >= int(total * _INSTALLED_FRACTION)
 
@@ -510,9 +412,7 @@ def _ffmpeg_runtime_dir(engine_python: str) -> str:
 
 
 def worker_env(engine_python: str = "") -> dict[str, str]:
-    """Env for the TTS worker subprocess: point HuggingFace at the configured
-    mirror so first-use model downloads work (e.g. hf-mirror in CN), and pass the
-    resolved Fish Speech source-checkout + weights dirs the worker runs from."""
+    """把下载源和每个模型的独立目录、固定版本交给外部解释器。"""
 
     cfg = tts_config.get()
     env = dict(os.environ)
@@ -520,19 +420,15 @@ def worker_env(engine_python: str = "") -> dict[str, str]:
     # 下载跑在 worker 子进程里,它得知道这一次走哪条路 —— ModelScope 不是 HF 兼容端点,
     # HF_ENDPOINT 那一套对它无效,得换一个客户端。
     env["MOSAEL_MODEL_SOURCE"] = effective_source(cfg.engine, cfg.source)
-    if cfg.resolved_fish_repo:
-        env["MOSAEL_FISH_REPO_DIR"] = cfg.resolved_fish_repo
-    if cfg.resolved_fish_model:
-        env["MOSAEL_FISH_MODEL_DIR"] = cfg.resolved_fish_model
-    # F5 走 ModelScope 时权重落在这里,worker 据此显式指给 F5TTS。
     env["MOSAEL_F5_MODEL_DIR"] = str(tts_config.MANAGED_F5_MODEL)
-    # Qwen3-TTS:权重目录 + **钉住的版本**。仓库 id 和 revision 也一起给 —— worker 是交给
-    # 另一个解释器跑的脚本,它 import 不到本仓库,不能让它在那边再抄一份版本号(那就会漂)。
-    env["MOSAEL_QWEN_MODEL_DIR"] = str(tts_config.MANAGED_QWEN_MODEL)
-    env["MOSAEL_QWEN_REPO"] = qwen_models.MODEL.repo
-    env["MOSAEL_QWEN_REVISION"] = qwen_models.MODEL.hf_revision
-    env["MOSAEL_QWEN_MODELSCOPE_REPO"] = qwen_models.MODEL.modelscope_repo
-    env["MOSAEL_QWEN_MODELSCOPE_REVISION"] = qwen_models.MODEL.modelscope_revision
+    for engine_id, model in qwen_models.MODELS.items():
+        prefix = "MOSAEL_QWEN_CLONE" if engine_id == qwen_models.CLONE_ENGINE_ID else "MOSAEL_QWEN"
+        env[f"{prefix}_MODEL_DIR"] = str(qwen_models.model_dir(engine_id))
+        env[f"{prefix}_SIZE"] = f"{model.total_bytes / 1e9:.1f} GB"
+        env[f"{prefix}_REPO"] = model.repo
+        env[f"{prefix}_REVISION"] = model.hf_revision
+        env[f"{prefix}_MODELSCOPE_REPO"] = model.modelscope_repo
+        env[f"{prefix}_MODELSCOPE_REVISION"] = model.modelscope_revision
     # 让 torchcodec 找得到一份它认得的 FFmpeg。排在最前:dlopen 按这个顺序找,而系统里那份
     # 太新的正是加载不上的那个。找不到就什么都不做 —— 那种机器上错误信息会说清楚要装什么。
     ffmpeg_lib = _ffmpeg_runtime_dir(engine_python) if engine_python else ""
@@ -567,11 +463,7 @@ def candidate_pythons(engine_id: str) -> list[Path]:
 
 
 def _probe_code(engine_id: str) -> str | None:
-    """一行 Python:把**合成真正 import 的那几个模块**导一遍。资源不齐时返回 None。
-
-    此前 fish 探的是 `import fish_speech`(一个空的 __init__,永远成功),f5 探的是
-    `import f5_tts`(同理)。于是设置页说「已就绪」,而一点合成就 ModuleNotFoundError。
-    """
+    """探测合成真正依赖的模块和接口。"""
     engine = MODELS_BY_ID.get(engine_id)
     imports = engine.imports if engine else ()
     if not imports:
@@ -580,15 +472,7 @@ def _probe_code(engine_id: str) -> str | None:
     if engine.contract_check:
         module, _, function = engine.contract_check.rpartition(".")
         body += f"; import sys; sys.path.insert(0, {str(workers.script_dir())!r}); import {module}; {module}.{function}()"
-    if engine_id != "fish-speech":
-        return body
-
-    cfg = tts_config.get()
-    repo, model = cfg.resolved_fish_repo, cfg.resolved_fish_model
-    if not repo or not model:
-        return None
-    # fish_speech 和 tools 都在源码检出里,不是 pip 包 —— 先把它挂上 sys.path。
-    return f"import sys; sys.path.insert(0, {repo!r}); {body}"
+    return body
 
 
 @lru_cache(maxsize=8)
@@ -600,7 +484,7 @@ def _resolve_engine_python(engine_id: str) -> str | None:
     装完引擎之后由 `clear_runtime_probes()` 作废,答案不会停在"装之前"。
     """
     code = _probe_code(engine_id)
-    if code is None:  # 依赖的资源(fish 检出/权重)不齐,谈不上就绪
+    if code is None:  # 依赖的资源(模块)不齐,谈不上就绪
         return None
     for python in candidate_pythons(engine_id):
         if not python.is_file():
@@ -692,16 +576,6 @@ _download_scopes: dict[str, abort.AbortScope] = {}
 _cancel_pending: set[str] = set()
 
 
-def _source_fields(engine: TtsEngine) -> dict[str, Any]:
-    """Fish Speech needs a source checkout separate from its weights — report that piece on
-    its own so the card can show it. f5-tts needs no source (pip package)."""
-    if engine.id != "fish-speech":
-        return {"needs_source": False, "source_ready": False, "source_dir": ""}
-
-    repo = tts_config.get().resolved_fish_repo
-    return {"needs_source": True, "source_ready": bool(repo), "source_dir": repo}
-
-
 def _download_source(engine_id: str) -> str:
     """这个引擎此刻**实际**会走的下载源(把库里存的值落到它支持的那几个上)。"""
 
@@ -715,7 +589,7 @@ def _download_source(engine_id: str) -> str:
 def download_parts(engine_id: str, source: str) -> tuple[tuple[str, str, tuple[str, ...]], ...]:
     """这一次下载会从哪些源、哪些仓库、取哪些文件。
 
-    和 `tts_worker.fetch_f5_weights` / `fetch_fish_weights` 是同一件事的两面 —— 那边负责取,
+    和 `tts_worker.fetch_f5_weights` / `fetch_qwen_weights` 是同一件事的两面 —— 那边负责取,
     这边负责说清楚"要取多少"。两边一起改,否则分母又和实际下的东西对不上。
     """
     if engine_id == "f5-tts":
@@ -729,12 +603,9 @@ def download_parts(engine_id: str, source: str) -> tuple[tuple[str, str, tuple[s
                 vocoder,
             )
         return ((source, "SWivid/F5-TTS", ("F5TTS_v1_Base/*",)), vocoder)
-    if engine_id == "fish-speech":
-        return ((source if source == "modelscope" else source, "fishaudio/s2-pro", ()),)
-    if engine_id == qwen_models.ENGINE_ID:
-        # 整个仓库一次取(主模型 + 内嵌的声码器 + tokenizer 配置都在里面),不挑文件:
-        # 模型卡给的就是"下这个仓库,然后把目录喂给 qwen_tts"。
-        repo = qwen_models.MODEL.modelscope_repo if source == "modelscope" else qwen_models.MODEL.repo
+    if engine_id in qwen_models.MODELS:
+        model = qwen_models.MODELS[engine_id]
+        repo = model.modelscope_repo if source == "modelscope" else model.repo
         return ((source, repo, ()),)
     return ()
 
@@ -771,14 +642,14 @@ def measured_total(engine: TtsEngine, source: str, *, blocking: bool = False) ->
 def _download_was_interrupted(engine: TtsEngine) -> bool:
     """盘上有痕迹、内存里没有记录 = 上一次下载被杀了(应用退出 / 后端重启)。
 
-    只有 Qwen3-TTS 这样判:F5/Fish 的权重可能来自别的工具、或落在 HF 缓存里,"盘上不是空的"
+    只有 Qwen3-TTS 这样判:F5 的权重可能来自别的工具、或落在 HF 缓存里,"盘上不是空的"
     不能证明是我们下的。Qwen 的目录是我们自己的、只由这条下载路写,所以有痕迹就是没下完。
     """
-    if engine.id != qwen_models.ENGINE_ID:
+    if engine.id not in qwen_models.MODELS:
         return False
-    managed = qwen_models.root()
+    managed = qwen_models.model_dir(engine.id)
     try:
-        return managed.is_dir() and any(managed.iterdir()) and not qwen_models.installed()
+        return managed.is_dir() and any(managed.iterdir()) and not _is_installed(engine)
     except OSError as exc:
         # 读不动就当"没有痕迹":这只是状态卡片的一句补充说明,不该让整个列表拉不出来。
         logger.debug("看 %s 有没有下了一半的 Qwen 权重时读不动:%s", managed, exc)
@@ -794,7 +665,7 @@ def _status_dict(engine: TtsEngine) -> dict[str, Any]:
             "expected_bytes": total, "total_is_estimate": estimated,
             "sources": list(sources_for(engine.id)),
             "speed_control": engine.speed_control, "clones_voices": engine.clones_voices,
-            **_source_fields(engine)}
+            "needs_reference_text": engine.needs_reference_text}
     if live is not None and live.status == "downloading":
         # **实测越过估计值 = 这个估计已经被证伪**,那一刻起就不该再拿它当分母:界面会画出一根
         # 满的条(用户截图里是 `5.2 GB / 4.0 GB`、100%,而它还在下),而"满"说的是"下完了"。
@@ -939,20 +810,14 @@ def start_download(engine_id: str) -> dict[str, Any]:
 
 
 def remove(engine_id: str) -> None:
-    """删除这个本机引擎的权重、Fish 源码和托管 venv;自定义路径不碰。"""
+    """删除这个本机引擎的权重和托管 venv;自定义路径不碰。"""
     engine = MODELS_BY_ID.get(engine_id)
     if engine is None:
         raise KeyError(engine_id)
     live = _store.get(engine.id)
     if live is not None and live.status == "downloading" or engine.id in _cancel_pending:
         raise RuntimeError("currently downloading")
-    if engine_id == "fish-speech":
-        shutil.rmtree(tts_config.MANAGED_FISH_MODEL, ignore_errors=True)
-        shutil.rmtree(tts_config.MANAGED_FISH_REPO, ignore_errors=True)
-    elif engine_id == qwen_models.ENGINE_ID:
-        shutil.rmtree(qwen_models.root(), ignore_errors=True)
-    else:
-        shutil.rmtree(tts_config.MANAGED_F5_MODEL, ignore_errors=True)
+    _remove_managed_weights(engine_id)
     shutil.rmtree(tts_config.managed_venv_dir(engine_id), ignore_errors=True)
     _store.clear(engine_id)
     clear_runtime_probes()
@@ -978,7 +843,11 @@ def cancel_download(engine_id: str) -> dict[str, Any]:
     return _status_dict(engine)
 
 
-_FISH_SOURCE_URL = "https://github.com/fishaudio/fish-speech"
+def _remove_managed_weights(engine_id: str) -> None:
+    if engine_id in qwen_models.MODELS:
+        shutil.rmtree(qwen_models.model_dir(engine_id), ignore_errors=True)
+    elif engine_id == "f5-tts":
+        shutil.rmtree(tts_config.MANAGED_F5_MODEL, ignore_errors=True)
 
 
 def ensure_engine_runtime(engine_id: str) -> None:
@@ -1034,37 +903,8 @@ def ensure_engine_runtime(engine_id: str) -> None:
         )
     except pip_install.PipInstallError as exc:
         raise RuntimeSetupError("runtimeErr_depsFailed", engine=engine.label, detail=str(exc)) from exc
-
-
-def _ensure_fish_source() -> None:
-    """Clone the official Fish Speech source into the managed dir (its ``fish_speech`` package
-    and ``tools.server.*`` modules aren't on PyPI, so real synthesis needs the checkout).
-    No-op if already present; raises with a readable hint on failure."""
-
-    repo = tts_config.MANAGED_FISH_REPO
-    if (repo / tts_config.FISH_REPO_MARKER).is_file():
-        return
-    # 同上:拉的是 git 源码,不是权重 —— 没有分母就别摆一个。
-    _store.set("fish-speech", DownloadProgress(status="downloading", message="dlMsg_fetchingFishSource"))
-    repo.parent.mkdir(parents=True, exist_ok=True)
-    if repo.is_dir() and any(repo.iterdir()):
-        # A prior half-clone — wipe so `git clone` into it succeeds.
-        import shutil
-
-        shutil.rmtree(repo, ignore_errors=True)
-    try:
-        result = run_logged(
-            ["git", "clone", "--depth", "1", _FISH_SOURCE_URL, str(repo)],
-            capture_output=True, text=True, timeout=600, what="拉取 Fish Speech 源码")
-    except FileNotFoundError as exc:
-        raise RuntimeSetupError("runtimeErr_gitMissing") from exc
-    except subprocess.SubprocessError as exc:
-        raise RuntimeSetupError("runtimeErr_fishCloneFailed", detail=str(exc)) from exc
-    if result.returncode != 0 or not (repo / tts_config.FISH_REPO_MARKER).is_file():
-        detail = blame_line(result.stderr)
-        if detail:
-            raise RuntimeSetupError("runtimeErr_fishCloneFailed", detail=detail)
-        raise RuntimeSetupError("runtimeErr_fishCloneFailedSilent")
+    # 先前探测缓存了「找不到解释器」。拉权重时已可使用刚装好的环境。
+    clear_runtime_probes()
 
 
 def _download_python(engine_id: str) -> str:
@@ -1115,14 +955,7 @@ def _cleanup_cancelled(engine_id: str) -> None:
         shutil.rmtree(venv_dir, ignore_errors=True)
     if _is_installed(engine):
         return
-    if engine_id == "fish-speech":
-        shutil.rmtree(tts_config.MANAGED_FISH_MODEL, ignore_errors=True)
-        if not (tts_config.MANAGED_FISH_REPO / tts_config.FISH_REPO_MARKER).is_file():
-            shutil.rmtree(tts_config.MANAGED_FISH_REPO, ignore_errors=True)
-    elif engine_id == qwen_models.ENGINE_ID:
-        shutil.rmtree(qwen_models.root(), ignore_errors=True)
-    else:
-        shutil.rmtree(tts_config.MANAGED_F5_MODEL, ignore_errors=True)
+    _remove_managed_weights(engine_id)
 
 
 def _download_body(engine_id: str) -> None:
@@ -1133,34 +966,15 @@ def _download_body(engine_id: str) -> None:
     ensure_engine_runtime(engine_id)
     output_path = settings.data_dir / f"tts-warmup-{engine_id}.wav"
 
-    env = worker_env(resolve_engine_python(engine_id) or "")
+    python = resolve_engine_python(engine.id) or _download_python(engine.id)
+    env = worker_env(python)
+    # 默认复刻引擎可能已卸载。按这次的下载目标选择源，计量与实际下载共用同一份选择。
+    source = _download_source(engine.id)
+    env["MOSAEL_MODEL_SOURCE"] = source
     progress_dir: Path | None = None
-    if engine_id == "fish-speech":
-
-        try:
-            _ensure_fish_source()
-        except RuntimeError as exc:
-            logger.warning("拉取 %s 源码失败:%s", engine.id, exc)
-            message, params = failure_message(exc)
-            _store.set(engine.id, DownloadProgress(status="failed", message=message, params=params))
-            return
-        # Snapshot weights into the managed model dir (flat: codec.pth at root) and measure it
-        # for live progress — resolved_fish_model won't resolve until codec.pth lands.
-        progress_dir = tts_config.MANAGED_FISH_MODEL
+    if engine_id in qwen_models.MODELS:
+        progress_dir = qwen_models.model_dir(engine_id)
         progress_dir.mkdir(parents=True, exist_ok=True)
-        env["MOSAEL_FISH_MODEL_DIR"] = str(progress_dir)
-        python = _download_python(engine_id)
-    elif engine_id == qwen_models.ENGINE_ID:
-        # 权重同时是进度条要量的那个目录。和 fish 一样在下载开始前就建好 —— 量的对象不存在
-        # 时进度永远是 0,而用户看到的是"点了下载,没反应"。
-        progress_dir = qwen_models.root()
-        progress_dir.mkdir(parents=True, exist_ok=True)
-        env["MOSAEL_QWEN_MODEL_DIR"] = str(progress_dir)
-        python = resolve_engine_python(engine.id) or _download_python(engine.id)
-    else:
-        # 预热是**去下权重**:优先能跑引擎的那个解释器,没有就退到第一个存在的候选
-        # (装了 f5-tts 但还没下权重时,它就是那一个)。跑不起来由预热自己的状态去报。
-        python = resolve_engine_python(engine.id) or _download_python(engine.id)
 
     def measure() -> int:
         return _progress_bytes(progress_dir, engine)
@@ -1185,7 +999,7 @@ def _download_body(engine_id: str) -> None:
     rate.update(last_bytes, at=started)
     # **分母问源要,不用目录里那个写死的估算。** 用户已经在等这次下载了,所以这里可以阻塞去问
     # (超时 6 秒);问不到就退回估算 —— 那正是此前一直在用的数,不会更糟。
-    total_bytes, _estimated = measured_total(engine, _download_source(engine.id), blocking=True)
+    total_bytes, _estimated = measured_total(engine, source, blocking=True)
     while proc.poll() is None:
         time.sleep(_POLL_SECONDS)
         now = time.monotonic()
@@ -1200,14 +1014,11 @@ def _download_body(engine_id: str) -> None:
                                     speed=speed, eta=eta, message=key, params=params))
 
     stderr = child.finish(600)
-    if engine_id == "fish-speech":
-        # Managed dirs just changed on disk — drop the cached resolution so probe/synthesis
-        # pick them up without a restart.
-
-        tts_config.refresh()
     clear_runtime_probes()  # 刚装完,探测结果必须重算
     refresh_runtime_status(engine_id)  # 并且**现在**就算,别让用户对着"正在检查"再等一轮
     if _is_installed(engine):
+        if engine_id in qwen_models.MODELS:
+            qwen_models.verify_download(engine_id)
         _store.clear(engine.id)
     else:
         # **完整输出落盘。** 界面上只放一句话,而排查要全文 —— 此前全文哪儿都没有(日志里也只
@@ -1217,7 +1028,7 @@ def _download_body(engine_id: str) -> None:
         # 真机上就是这一幕:两个文件都下完了、没有任何异常,而界面说"下载没有完成"。
         # 只留子进程的输出,等于把唯一有用的那部分排除在外。
         path = run_log.save(
-            f"引擎 {engine.id} · 源 {_download_source(engine.id)}\n"
+            f"引擎 {engine.id} · 源 {source}\n"
             f"{_install_verdict(engine)}\n\n{stderr or '(子进程什么都没说)'}\n",
             kind="worker", what=f"download-{engine.id}",
         )

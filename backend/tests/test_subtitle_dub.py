@@ -401,6 +401,7 @@ class Test原声处理归配音本身:
 
         #: 开卡时就认引擎能不能用(engine_catalog.pick_speech):这里要的是装好了克隆引擎的那种机器。
         monkeypatch.setattr(tts_models, "runtime_status", lambda engine: (True, True))
+        monkeypatch.setattr(tts_models, "is_installed", lambda engine: True)
 
         client = fresh_client()
         sequence_id, clip_id = _sequence_with_subtitle(client)

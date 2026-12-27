@@ -31,7 +31,7 @@ import {
   type TtsEngineChoice,
   type VoiceRef,
 } from "@/api/client";
-import { assetKeys, voiceKeys } from "@/api/queryKeys";
+import { assetKeys, ttsKeys, voiceKeys } from "@/api/queryKeys";
 import type { MessageKey } from "@/app/messages";
 import { useI18n } from "@/app/preferences";
 import { ConfigNotice, EngineNotice } from "@/components/app/ConfigNotice";
@@ -91,7 +91,7 @@ export function voicedOptionValue(kind: VoicedKind, engineId: string): string {
 
 export function useVoicedOptions(): { options: VoicedOption[]; loaded: boolean } {
   // 和配音面板同一个键:staleTime 不能是 Infinity —— 这里带着「本机引擎装了没有」,用户就是会去设置页装完再回来。
-  const engines = useQuery({ queryKey: ["tts-engines"], queryFn: listTtsEngines, staleTime: 30_000 });
+  const engines = useQuery({ queryKey: ttsKeys.engines(), queryFn: listTtsEngines, staleTime: 30_000 });
   const options = React.useMemo(() => {
     const podcast = (engines.data ?? []).find((engine) => engine.id === PODCAST_ENGINE);
     return [
@@ -157,7 +157,8 @@ export function useSpeechDraft(workspaceId: string, engineId: string | null, las
     if (spoken?.cloned_voice && last.provider === CLONE_ENGINE) {
       setVoiceId(spoken.cloned_voice);
       const [cloneEngine, weights = ""] = (spoken.model ?? "").split("/");
-      if (cloneEngine) setCloneEngine(cloneEngine);
+      // 模型为空的记录使用部署默认，不能带入上一条记录的显式选择。
+      setCloneEngine(cloneEngine);
       setCloneWeights(weights);
     } else if (spoken) setEngineVoice(spokenId(spoken));
     if (typeof request.speed === "number") setSpeed(request.speed);
@@ -225,8 +226,8 @@ export function SpeechSettings({ voice, workspaceId }: { voice: SpeechVoice; wor
                   ? fetchVoicePreview({ workspace_id: workspaceId, voice: previewVoice, text: t("createVoicePreviewText") })
                   : Promise.reject(new Error(t("createPickVoiceFirst")))
               }
-              disabled={!previewVoice || engineUnready}
-              disabledReason={t("createPickVoiceFirst")}
+              disabled={!previewVoice || Boolean(voice.voiceBlocker)}
+              disabledReason={t(voice.voiceBlocker ?? "createPickVoiceFirst")}
             />
           }
         />

@@ -5,11 +5,11 @@
 多少」。后者要能被测试逐项断言(不写会漂的 “latest”),也要能被下载那一路拿去当 revision ——
 两件事放一张表里,改版本时总有一半会被忘掉。
 
-**版本不是猜的**(2026-10 查证,链接在下面),全部钉死:
+两种模型分别固定版本，下载后校验各自主模型和声码器的 SHA-256。
 
   ・release:Qwen3-TTS 于 2026-01-22 开源(0.6B/1.7B,12Hz tokenizer);
-  ・HF 仓库:`Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice`,commit `0c0e3051…`;
-  ・ModelScope 同一个仓库的 revision 是另一套哈希(`ae999bce…`)—— 两个源各钉各的;
+  ・预置音色 1.7B CustomVoice，HF `0c0e3051…`，ModelScope `ae999bce…`。
+  ・音色复刻 0.6B Base，HF `5d839924…`，ModelScope `fda1995a…`。
   ・权重 Apache-2.0;中文是官方首批 10 种语言之一;
   ・两个真正的大文件(model.safetensors / speech_tokenizer/model.safetensors)带 sha256,
     小 JSON/文本文件只有体积:它们由 commit 钉住,而给每个几 KB 的文件再抄一份哈希的收益
@@ -20,14 +20,18 @@
 """
 from __future__ import annotations
 
+import hashlib
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.ai.runtime.errors import RuntimeSetupError
 from app.core.config import settings
 
 #: 运行时目录里这个引擎的名字(worker / daemon / 下载都认它)。能力表里的 `builtin:qwentts`
 #: 由 domain 层映射到这里(见 domain/voices/speech.LOCAL_SPEECH_ENGINES),两边不各写一份。
 ENGINE_ID = "qwen-tts"
+CLONE_ENGINE_ID = "qwen-clone"
 
 #: 权重落在哪(App 托管的用户数据目录)。**在这里定义、由 config 引用** —— 反过来的话
 #: `config → tts_models → qwen_models → config` 就成环了(分层测试抓过)。
@@ -35,7 +39,7 @@ MANAGED_QWEN_MODEL = settings.data_dir / "tts" / "qwen3-tts-12hz-1.7b-customvoic
 
 #: 装进**这个引擎自己的**托管 venv 的依赖。qwen-tts 0.1.1 是 2026-02-06 的版本;它自己钉了
 #: transformers==4.57.3 / accelerate==1.12.0。**不进后端 pyproject**:它带 torch/torchaudio 与
-#: gradio,几 GB —— 和 F5/Fish 一样按需装进用户数据目录,而不是把安装包撑大。
+#: gradio,几 GB —— 和 F5 一样按需装进用户数据目录,而不是把安装包撑大。
 #:
 #: torch 也钉 2.14.1:**MPS 那条路就是在这个版本上验的**(docs/validation/2026-10-20-qwen-tts-mps.md),
 #: 而 qwen-tts 自己不钉 torch(只要求 torchaudio,accelerate==1.12.0 只要求 torch>=2.0.0)——
@@ -48,7 +52,7 @@ PIP_REQUIREMENTS = ("qwen-tts==0.1.1", "torch==2.14.1", "modelscope")
 
 @dataclass(frozen=True)
 class QwenFile:
-    """仓库里的一个文件。sha256 为空 = 只按存在性检查(小配置文件)。"""
+    """仓库里的一个文件。小配置文件由仓库版本固定，不单独校验散列。"""
 
     path: str
     size: int
@@ -87,12 +91,14 @@ class QwenTtsModel:
     @property
     def required_files(self) -> tuple[str, ...]:
         """少了任何一样都加载不起来:主模型、声码器、config。"""
+        if not self.speakers:
+            return tuple(name for name in self.files if name not in {"README.md", ".gitattributes"})
         return ("model.safetensors", "speech_tokenizer/model.safetensors", "config.json")
 
     @property
     def release(self) -> str:
         """报告和卡片上说「哪一版」时用的那一句。"""
-        return f"Qwen3-TTS-12Hz 1.7B CustomVoice ({self.release_date}, {self.hf_revision[:8]})"
+        return f"{self.repo.split('/')[-1]} ({self.release_date}, {self.hf_revision[:8]})"
 
 
 #: 官方 10 种语言(中文在前 —— 这是这次接入必须支持的那一门)。
@@ -157,6 +163,77 @@ MODEL = QwenTtsModel(
 )
 
 
+# Base 与 CustomVoice 使用相同的分词器和声码器。独立锁定版本、权重与安装目录，
+# 卸载任意一款不会影响另一款，更不能把 CustomVoice 当成已有的复刻模型。
+CLONE_MODEL = QwenTtsModel(
+    id="qwen3-tts-12hz-0.6b-base",
+    repo="Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+    modelscope_repo="Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+    hf_revision="5d83992436eae1d760afd27aff78a71d676296fc",
+    modelscope_revision="fda1995a3162ad0488393cc366b82ca59c91c08e",
+    release_date=MODEL.release_date,
+    release_url=MODEL.release_url,
+    license=MODEL.license,
+    languages=LANGUAGES,
+    files={
+        **MODEL.files,
+        "model.safetensors": QwenFile(
+            "model.safetensors", 1_829_344_272,
+            "180b3b10eb1c9f1b4db7806d5475bae3071c0243c299d49926bab1da3b6946f6",
+        ),
+        "config.json": QwenFile("config.json", 4_494),
+        "README.md": QwenFile("README.md", 3_640),
+    },
+    speakers=(),
+)
+
+MODELS = {ENGINE_ID: MODEL, CLONE_ENGINE_ID: CLONE_MODEL}
+
+
+def model_dir(engine_id: str) -> Path:
+    if engine_id == ENGINE_ID:
+        return root()
+    return settings.data_dir / "tts" / MODELS[engine_id].id
+
+
+def missing_files(engine_id: str) -> list[str]:
+    """设置页与下载诊断使用相同判据，避免把半截权重报告为就绪。"""
+    spec = MODELS[engine_id]
+    base = model_dir(engine_id)
+    missing = []
+    for name in spec.required_files:
+        path = base / name
+        try:
+            if path.is_file() and (engine_id != CLONE_ENGINE_ID or path.stat().st_size == spec.files[name].size):
+                continue
+        except OSError:
+            pass
+        missing.append(name)
+    return missing
+
+
+def verify_download(engine_id: str) -> None:
+    """下载结束后再读一次大文件。设置页轮询和每次合成都不重复散列。"""
+    base = model_dir(engine_id)
+    for item in MODELS[engine_id].files.values():
+        if not item.sha256:
+            continue
+        path = base / item.path
+        with path.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if digest != item.sha256:
+            # 隔离在安装目录旁边，保留出错文件，也避免重试时把它算入已下载字节。
+            quarantine = Path(tempfile.mkdtemp(dir=base.parent, prefix=f".{base.name}-invalid-"))
+            path.rename(quarantine / path.name)
+            raise RuntimeSetupError(
+                "asrErr_weightChecksum", name=item.path, expected=item.sha256[:12], actual=digest[:12],
+            )
+
+
+def clone_installed() -> bool:
+    return not missing_files(CLONE_ENGINE_ID)
+
+
 def root() -> Path:
     """权重落在哪(App 托管的用户数据目录)。和模型目录分开:权重是几 GB,不是代码。"""
     return MANAGED_QWEN_MODEL
@@ -165,8 +242,7 @@ def root() -> Path:
 def installed() -> bool:
     """该有的文件都在盘上吗。**只看那几个必需的** —— README 之类缺了不影响加载,
     把它们算进来只会让一次网络抖动看起来像"整个模型没下"。"""
-    base = root()
-    return all((base / name).is_file() for name in MODEL.required_files)
+    return not missing_files(ENGINE_ID)
 
 
 def speaker(name: str) -> QwenSpeaker | None:

@@ -19,18 +19,18 @@ from app.ai.runtime import config as tts_config
 
 
 def test_tts_venv_paths_differ_per_engine() -> None:
-    assert tts_config.managed_venv_python("f5-tts") != tts_config.managed_venv_python("fish-speech")
+    assert tts_config.managed_venv_python("f5-tts") != tts_config.managed_venv_python("qwen-clone")
 
 
 def test_the_venv_path_names_the_engine() -> None:
     """路径里看得出是谁的 —— 出问题时用户和我都要能一眼认出该删哪个。"""
-    assert "fish-speech" in str(tts_config.managed_venv_python("fish-speech"))
+    assert "qwen-clone" in str(tts_config.managed_venv_python("qwen-clone"))
     assert "f5-tts" in str(tts_config.managed_venv_python("f5-tts"))
 
 
 def test_the_shared_venv_is_not_a_candidate_anymore() -> None:
     """**不做旧版兼容**:共用的那个不在探测名单里。"""
-    for engine in ("f5-tts", "fish-speech"):
+    for engine in ("f5-tts", "qwen-clone"):
         candidates = [str(p) for p in tts_models.candidate_pythons(engine)]
         assert not any(p.endswith("/tts/venv/bin/python") for p in candidates), candidates
 

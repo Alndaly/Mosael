@@ -22,7 +22,7 @@
 
 from __future__ import annotations
 
-from app.ai.runtime import tts_models
+from app.ai.runtime import qwen_models, tts_models
 from app.ai.runtime import config as tts_config
 from app.domain.voices import tts_settings
 
@@ -39,7 +39,7 @@ def test_modelscope_is_not_an_hf_endpoint() -> None:
 
 def test_but_it_is_still_offered_where_it_works() -> None:
     """删掉的是那张表里的假条目,不是这个选项本身。"""
-    assert "modelscope" in tts_models.sources_for("fish-speech")
+    assert "modelscope" in tts_models.sources_for(qwen_models.CLONE_ENGINE_ID)
 
 
 def test_no_source_is_silently_rewritten_anymore() -> None:

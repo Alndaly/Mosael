@@ -321,7 +321,7 @@ class WorkerPool:
                 return worker
             if worker:
                 logger.info("%s 的%s进程已经不在了,重新起一个", engine, self._noun)
-            # env 在**起进程时**定下:fish 靠 MOSAEL_FISH_* 找检出和权重。配置改了之后
+            # env 在**起进程时**定下:Qwen 靠宿主传入的目录寻找权重。配置改了之后
             # 常驻进程会抱着旧 env 不放,所以设置页保存时调 shutdown() 让它重起(见 routes/voices)。
             worker = ResidentWorker(
                 engine, python, self._worker_path, env, decode=self._decode, noun=self._noun, kind=self._kind

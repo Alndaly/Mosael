@@ -2,16 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { messages } from "@/app/messages";
 
-/**
- * 管理 → 引擎里的那一节,范围是**可下载的语音合成引擎权重**,不是"声音克隆"。
- *
- * 它装着三种引擎:克隆引擎(F5-TTS / Fish Speech)和预置音色引擎(Qwen3-TTS)。标题、说明、
- * 下拉此前全是克隆专属,于是 Qwen3-TTS 被读成"克隆引擎",和它自己那句「不克隆、不要参考音频」
- * 当场矛盾 —— 用户装好它,回到这一节只在「引擎」下拉里看见 F5/Fish,结论是"装了却选不到它"。
- *
- * 这里钉住文案层面的两件事:标题与说明覆盖两种能力,以及那个下拉自己承认只管克隆。
- * 分组渲染在 VoiceCloneSection.groups.dom.test.tsx 里钉。
- */
+/** 管理页同时提供克隆与预置音色引擎，只有克隆组能设置默认。 */
 describe("「声音克隆」这一节的标题与说明改成覆盖两种能力", () => {
   it("中文标题是「本地语音合成引擎」,点明管的是本机引擎、不再说成克隆专属", () => {
     expect(messages["zh-CN"].voiceCloneTitle).toBe("本地语音合成引擎");
@@ -52,9 +43,10 @@ describe("「声音克隆」这一节的标题与说明改成覆盖两种能力"
   it("两组的组头与说明中英都有", () => {
     for (const locale of ["zh-CN", "en-US"] as const) {
       expect(messages[locale].voiceCloneGroupClones.length).toBeGreaterThan(0);
-      expect(messages[locale].voiceCloneGroupClonesDesc.length).toBeGreaterThan(0);
+      expect(messages[locale].voiceCloneGroupClonesDesc).toContain("Qwen3-TTS Base");
+      expect(messages[locale].voiceCloneGroupClonesDesc).toContain("F5-TTS");
       expect(messages[locale].voiceCloneGroupPreset.length).toBeGreaterThan(0);
-      expect(messages[locale].voiceCloneGroupPresetDesc.length).toBeGreaterThan(0);
+      expect(messages[locale].voiceCloneGroupPresetDesc).toContain("Qwen3-TTS CustomVoice");
       expect(messages[locale].voiceClonePickElsewhere.length).toBeGreaterThan(0);
     }
     expect(messages["zh-CN"].voiceCloneGroupClones).toBe("克隆引擎");

@@ -398,8 +398,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "The installed F5-TTS is {version}, which Mosael can't drive (needs {supported}). A deployment admin reinstalls the F5-TTS runtime under Admin → Engines → Speech synthesis engines.",
     },
     "runtimeErr_qwenModelMissing": {
-        "zh": "Qwen3-TTS 不可用:权重还没下。部署管理员在「管理 → 引擎 → 本地语音合成引擎」里点 Qwen3-TTS 那一行的「下载」,或把 MOSAEL_QWEN_MODEL_DIR 指到一个含有 model.safetensors 与 speech_tokenizer/model.safetensors 的目录。",
-        "en": "Qwen3-TTS is unavailable: its weights aren't downloaded. A deployment admin downloads it under Admin → Engines → Speech synthesis engines, or points MOSAEL_QWEN_MODEL_DIR at a directory holding model.safetensors and speech_tokenizer/model.safetensors.",
+        "zh": "缺少 Qwen3-TTS 权重，请在管理页下载所选引擎。复刻使用 Base，预置音色使用 CustomVoice。",
+        "en": "Download the selected Qwen3-TTS model under Admin. Cloning requires Base and preset voices require CustomVoice.",
     },
     "runtimeErr_qwenNoTarget": {"zh": "没有指定 Qwen3-TTS 的权重目录", "en": "No weights directory was given for Qwen3-TTS"},
     "runtimeErr_qwenNoRevision": {
@@ -414,21 +414,6 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "上一次 Qwen3-TTS 权重下载没有完成(下载进程已经不在了,通常是应用退出或后端重启)。盘上还留着没下完的部分,再点一次会接着下。",
         "en": "The previous Qwen3-TTS weights download did not finish (its process is gone — usually the app quit or the backend restarted). Partial files are still on disk; downloading again resumes.",
     },
-    "runtimeErr_gitMissing": {"zh": "未找到 git,无法拉取 Fish Speech 源码", "en": "git was not found, so the Fish Speech source cannot be fetched"},
-    "runtimeErr_fishCloneFailed": {"zh": "拉取 Fish Speech 源码失败:{detail}", "en": "Could not fetch the Fish Speech source: {detail}"},
-    "runtimeErr_fishCloneFailedSilent": {
-        "zh": "拉取 Fish Speech 源码失败:git 没有说明原因",
-        "en": "Could not fetch the Fish Speech source: git gave no reason",
-    },
-    "runtimeErr_fishRepoMissing": {
-        "zh": "Fish Speech S2 不可用:需要 fishaudio/s2-pro 权重 + 官方 fish-speech 源码检出。部署管理员在「管理 → 引擎 → 本地语音合成引擎」里下载 Fish Speech(源码与权重一并装好),或设置 MOSAEL_FISH_REPO_DIR / MOSAEL_FISH_MODEL_DIR。(源码目录未找到)",
-        "en": "Fish Speech S2 is unavailable: it needs the fishaudio/s2-pro weights and an official fish-speech source checkout. A deployment admin downloads Fish Speech under Admin → Engines → Speech synthesis engines (it fetches both), or sets MOSAEL_FISH_REPO_DIR / MOSAEL_FISH_MODEL_DIR. (Source directory not found.)",
-    },
-    "runtimeErr_fishModelMissing": {
-        "zh": "Fish Speech S2 不可用:需要 fishaudio/s2-pro 权重 + 官方 fish-speech 源码检出。部署管理员在「管理 → 引擎 → 本地语音合成引擎」里下载 Fish Speech(源码与权重一并装好),或设置 MOSAEL_FISH_REPO_DIR / MOSAEL_FISH_MODEL_DIR。(模型目录缺少 codec.pth)",
-        "en": "Fish Speech S2 is unavailable: it needs the fishaudio/s2-pro weights and an official fish-speech source checkout. A deployment admin downloads Fish Speech under Admin → Engines → Speech synthesis engines (it fetches both), or sets MOSAEL_FISH_REPO_DIR / MOSAEL_FISH_MODEL_DIR. (codec.pth is missing from the model directory.)",
-    },
-    "runtimeErr_fishNeedsReference": {"zh": "Fish Speech 需要参考音频", "en": "Fish Speech needs reference audio"},
     "runtimeErr_downloadNoReason": {
         "zh": "下载没有完成,而子进程没有留下原因 —— 请重试一次;若仍然如此请反馈。",
         "en": "The download did not finish and the process left no reason. Try once more; if it keeps happening, please report it.",

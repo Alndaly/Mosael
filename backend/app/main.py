@@ -321,8 +321,8 @@ def _wire_seams() -> None:
     # 真正那份由这里喂进去(见 ai/runtime/config.use_source)。
     #
     # 这一条曾经装在 lifespan 里,于是它正是上面那段话说的那个坑:不跑 lifespan 的入口
-    # (TestClient、脚本)拿到的是**环境变量那份默认值**,而用户存进库的引擎/下载源/fish
-    # 目录被无声顶掉 —— 表现是设置页 PUT 成功、回读还是旧的 f5-tts,一句错都不报。
+    # (TestClient、脚本)拿到的是**环境变量那份默认值**,而用户存进库的引擎和
+    # 下载源被无声顶掉 —— 表现是设置页 PUT 成功、回读还是旧的 f5-tts,一句错都不报。
     # 装的只是一个 callable(load 到真正 get() 时才碰库),所以不需要等 init_db。
     from app.ai.runtime import config as tts_runtime_config
     from app.domain.voices import tts_settings

@@ -19,7 +19,7 @@ import { zhCN } from "@/app/messages/zh-CN";
  *   4. 列表行不再承担"设默认":行里没有「设为默认」按钮,已默认那行只剩一枚不可点的淡标记;
  *   5. 未安装的选项在下拉里禁用,并给出理由("还没安装,先下载")。
  *
- * 现实数据:ASR 目录有 5 个模型;TTS 的克隆组有 F5-TTS / Fish Speech 两个,预置组只有 Qwen3-TTS
+ * 现实数据:ASR 目录有 5 个模型;TTS 的克隆组有 F5-TTS / Qwen3-TTS Base 两个,预置组只有 Qwen3-TTS
  * 一个;人声分离只有 Demucs 一个。所以"只有一个候选"不是假想 —— 预置组和分离现在就长这样。
  */
 
@@ -41,10 +41,9 @@ const asrModel = (over: Record<string, unknown> = {}) => ({
 });
 
 const ttsEngine = (over: Record<string, unknown> = {}) => ({
-  id: "f5-tts", label: "F5-TTS", detail: "克隆", status: "installed", runtime_ready: true,
+  id: "f5-tts", label: "F5-TTS", clones_voices: true, needs_reference_text: false, detail: "克隆", status: "installed", runtime_ready: true,
   runtime_checked: true, downloaded_bytes: 0, total_bytes: 0, expected_bytes: 1_500_000_000,
-  total_is_estimate: true, speed_bps: 0, eta_seconds: null, message: "", needs_source: false,
-  source_ready: false, source_dir: "", sources: ["hf"], speed_control: "stretch",
+  total_is_estimate: true, speed_bps: 0, eta_seconds: null, message: "", sources: ["hf"], speed_control: "stretch",
   ...over,
 });
 
@@ -153,7 +152,7 @@ beforeEach(() => {
   ttsModels = [];
   separationEngines = [];
   ttsConfig = {
-    engine: "f5-tts", python_path: "", fish_repo_dir: "", fish_model_dir: "",
+    engine: "f5-tts", python_path: "",
     worker_ready: true, worker_python: "/x/python", worker_checked: true,
   };
   updateTtsConfig.mockClear();
@@ -420,8 +419,8 @@ describe("语音合成引擎:默认是克隆组说明之后、列表之前的一
   beforeEach(() => {
     ttsModels = [
       ttsEngine(),
-      ttsEngine({ id: "fish-speech", label: "Fish Speech" }),
-      ttsEngine({ id: "qwen-tts", label: "Qwen3-TTS", status: "missing", runtime_ready: false }),
+      ttsEngine({ id: "qwen-clone", label: "Qwen3-TTS Base", clones_voices: true, needs_reference_text: true }),
+      ttsEngine({ id: "qwen-tts", label: "Qwen3-TTS CustomVoice", clones_voices: false, needs_reference_text: false, status: "missing", runtime_ready: false }),
     ];
   });
 
@@ -459,7 +458,7 @@ describe("语音合成引擎:默认是克隆组说明之后、列表之前的一
     expect(marker).not.toBeNull();
     expect(marker).toHaveTextContent(CURRENT_DEFAULT);
     expect(marker!.closest("button")).toBeNull();
-    expect(rowByLabel(clone, "Fish Speech").querySelector("[data-admin-default-marker]")).toBeNull();
+    expect(rowByLabel(clone, "Qwen3-TTS Base").querySelector("[data-admin-default-marker]")).toBeNull();
     // 预置音色引擎不属于「默认克隆引擎」。
     expect(within(group("preset")).queryByText(CURRENT_DEFAULT)).toBeNull();
   });
@@ -470,18 +469,18 @@ describe("语音合成引擎:默认是克隆组说明之后、列表之前的一
     await screen.findByRole("heading", { name: "克隆引擎" });
 
     await user.click(within(group("clone")).getByRole("combobox", { name: TTS_DEFAULT }));
-    await user.click(await screen.findByRole("option", { name: "Fish Speech" }));
+    await user.click(await screen.findByRole("option", { name: "Qwen3-TTS Base" }));
 
     await waitFor(() => expect(updateTtsConfig).toHaveBeenCalledTimes(1));
     expect(updateTtsConfig).toHaveBeenCalledWith(
-      expect.objectContaining({ engine: "fish-speech", python_path: "" }),
+      expect.objectContaining({ engine: "qwen-clone", python_path: "" }),
     );
 
     await waitFor(() =>
-      expect(within(group("clone")).getByRole("combobox", { name: TTS_DEFAULT })).toHaveTextContent("Fish Speech"),
+      expect(within(group("clone")).getByRole("combobox", { name: TTS_DEFAULT })).toHaveTextContent("Qwen3-TTS Base"),
     );
     await waitFor(() => {
-      expect(rowByLabel(group("clone"), "Fish Speech").querySelector("[data-admin-default-marker]")).not.toBeNull();
+      expect(rowByLabel(group("clone"), "Qwen3-TTS Base").querySelector("[data-admin-default-marker]")).not.toBeNull();
       expect(rowByLabel(group("clone"), "F5-TTS").querySelector("[data-admin-default-marker]")).toBeNull();
     });
     expect(within(group("clone")).getAllByRole("combobox")).toHaveLength(1);
@@ -491,23 +490,23 @@ describe("语音合成引擎:默认是克隆组说明之后、列表之前的一
     const user = userEvent.setup();
     ttsModels = [
       ttsEngine(),
-      ttsEngine({ id: "fish-speech", label: "Fish Speech", status: "missing", runtime_ready: false }),
-      ttsEngine({ id: "qwen-tts", label: "Qwen3-TTS", status: "missing", runtime_ready: false }),
+      ttsEngine({ id: "qwen-clone", label: "Qwen3-TTS Base", clones_voices: true, needs_reference_text: true, status: "missing", runtime_ready: false }),
+      ttsEngine({ id: "qwen-tts", label: "Qwen3-TTS CustomVoice", clones_voices: false, needs_reference_text: false, status: "missing", runtime_ready: false }),
     ];
     renderWithClient(<VoiceCloneSection />);
     await screen.findByRole("heading", { name: "克隆引擎" });
 
     await user.click(within(group("clone")).getByRole("combobox", { name: TTS_DEFAULT }));
-    const fish = await screen.findByRole("option", { name: /Fish Speech/ });
-    expect(fish).toHaveAttribute("aria-disabled", "true");
-    expect(fish).toHaveTextContent(NOT_INSTALLED_REASON);
+    const qwenBase = await screen.findByRole("option", { name: /Qwen3-TTS Base/ });
+    expect(qwenBase).toHaveAttribute("aria-disabled", "true");
+    expect(qwenBase).toHaveTextContent(NOT_INSTALLED_REASON);
     expect(screen.getByRole("option", { name: "F5-TTS" })).not.toHaveAttribute("aria-disabled", "true");
   });
 
   it("克隆引擎只剩一种时也不摆选择器 —— 与「≥2 才有默认」同一条规则", async () => {
     ttsModels = [
       ttsEngine(),
-      ttsEngine({ id: "qwen-tts", label: "Qwen3-TTS", status: "missing", runtime_ready: false }),
+      ttsEngine({ id: "qwen-tts", label: "Qwen3-TTS CustomVoice", clones_voices: false, needs_reference_text: false, status: "missing", runtime_ready: false }),
     ];
     renderWithClient(<VoiceCloneSection />);
     await screen.findByRole("heading", { name: "克隆引擎" });

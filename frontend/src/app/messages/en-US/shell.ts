@@ -190,7 +190,7 @@ export const shell = {
   modelRemoved: "Removed.",
   modelRemoveTitle: "Remove this model?",
   asrModelRemoveBody: "This deletes the transcription weights; removing the last model of an engine also deletes its runtime.",
-  ttsModelRemoveBody: "This deletes the engine weights, Fish source and managed runtime; custom paths are left alone.",
+  ttsModelRemoveBody: "This removes the selected engine’s weights and managed runtime. Files in custom locations are kept.",
   ttsDownloadCancelled: "Download cancelled; partial files will be cleaned up in the background.",
   settingsCloudMfaUnavailable: "This Cloud service has not configured two-factor authentication.",
   settingsCloudMfaScan: "Scan the QR code with an authenticator app, or enter the secret below.",

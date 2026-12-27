@@ -1,7 +1,7 @@
 """Standalone TTS / voice-clone worker (ported from the predecessor project's tts engines).
 
 Runs inside the *TTS interpreter* — a Python that has one of the local engines
-installed (f5-tts / fish-speech / qwen-tts; configured via MOSAEL_TTS_PYTHON,
+installed (f5-tts / qwen-tts / qwen-clone; configured via MOSAEL_TTS_PYTHON,
 autodetected from a per-engine venv in dev). Must import nothing from this app at module level
 besides the standard library, so the host backend can ship it to a foreign
 interpreter.
@@ -46,8 +46,7 @@ else:
 # ---------------------------------------------------------------------------
 # 常驻模式
 # ---------------------------------------------------------------------------
-#: 已经加载好的引擎。**常驻模式存在的全部理由就是这个字典** —— 实测一次 Fish Speech 的
-#: 权重加载要 511.9 秒,而解码本身只有几十秒。
+#: 每个进程只缓存模型。参考录音和原文随每次请求传入。
 _LOADED: dict[str, Any] = {}
 
 
@@ -93,7 +92,7 @@ def write_marker_wav(path: str, text: str, sr: int = 24000) -> None:
 def run_f5(request: dict[str, Any], output_path: str) -> str:
     from f5_tts.api import F5TTS  # heavy, only in the TTS interpreter
 
-    # 和 fish 一样只加载一次 —— F5 的权重比 fish 小,但加载同样以分钟计。
+    # 同一份权重只加载一次。
     # 缓存键带上权重路径:不带的话,切到日语模型时会命中上一次加载的中英模型 ——
     # 一切正常、只是念出来还是听不懂,而这正是这一整轮要修的那种失败。
     cache_key = f"f5-tts:{request.get('checkpoint') or F5_CHECKPOINT}"
@@ -133,14 +132,6 @@ def run_f5(request: dict[str, Any], output_path: str) -> str:
     return "f5-tts"
 
 
-#: 给人看的那句(「Fish Speech S2 不可用:……在管理 → 引擎 → 声音克隆里下载」)在宿主的
-#: 文案表里(`runtimeErr_fish*`);这里只有给日志的英文原话。
-_FISH_HINT = (
-    "Fish Speech S2 is unavailable: it needs the fishaudio/s2-pro weights and an official fish-speech "
-    "source checkout (Admin → Engines → Voice cloning, or MOSAEL_FISH_REPO_DIR / MOSAEL_FISH_MODEL_DIR)"
-)
-
-
 def _pick_device() -> str:
     try:
         import torch
@@ -156,92 +147,24 @@ def _pick_device() -> str:
     return "cpu"
 
 
-def _fish_repo_dir() -> Path:
-    """The official fish-speech source checkout — its ``tools.server.*`` modules live at
-    the repo root (not in the pip ``fish_speech`` package), so it must go on sys.path."""
-    configured = os.environ.get("MOSAEL_FISH_REPO_DIR", "").strip()
-    if configured and Path(configured).expanduser().is_dir():
-        return Path(configured).expanduser()
-    raise KeyedWorkerError("runtimeErr_fishRepoMissing", _FISH_HINT + " (source directory not found)")
-
-
-def _fish_model_dir() -> Path:
-    """The weights directory: config.json + model safetensors + codec.pth at its root."""
-    configured = os.environ.get("MOSAEL_FISH_MODEL_DIR", "").strip()
-    if configured:
-        path = Path(configured).expanduser()
-        if (path / "codec.pth").is_file():
-            return path
-    raise KeyedWorkerError("runtimeErr_fishModelMissing", _FISH_HINT + " (codec.pth missing from the model directory)")
-
-
-def run_fish(request: dict[str, Any], output_path: str) -> str:
-    """Zero-shot clone via Fish Speech S2 Pro's official inference API. Runs the LLM +
-    codec locally from a source checkout; conditions on (reference audio + its transcript)."""
-    repo = _fish_repo_dir()
-    model_dir = _fish_model_dir()
-    if str(repo) not in sys.path:
-        sys.path.insert(0, str(repo))
-
-    from fish_speech.utils.schema import ServeReferenceAudio, ServeTTSRequest  # type: ignore
-    from tools.server.inference import inference_wrapper  # type: ignore
-    from tools.server.model_manager import ModelManager  # type: ignore
-
-    # **加载一次**。实测这一步 511.9 秒(18 GB 权重),而解码本身只有几十秒 ——
-    # 每次合成重建一个 ModelManager,等于把用户的十分钟花在读同一份文件上。
-    manager = _LOADED.get("fish-speech")
-    if manager is None:
-        device = _pick_device()
-        _progress("load", 0.1, f"首次加载权重({device},约几分钟)")
-        manager = ModelManager(
-            mode="tts",
-            device=device,
-            half=device.startswith("cuda"),
-            compile=False,
-            llama_checkpoint_path=str(model_dir),
-            decoder_checkpoint_path=str(model_dir / "codec.pth"),
-            decoder_config_name="modded_dac_vq",
-        )
-        _LOADED["fish-speech"] = manager
-
-    reference_wav = request.get("reference_wav")
-    if not reference_wav:
-        raise KeyedWorkerError("runtimeErr_fishNeedsReference", "Fish Speech needs reference audio")
-    references = [
-        ServeReferenceAudio(
-            audio=Path(reference_wav).read_bytes(),
-            # The ref transcript keeps the clone intelligible — a wrong/empty one garbles output.
-            text=request.get("reference_text") or "",
-        )
-    ]
-    payload = ServeTTSRequest(text=request["text"], references=references, format="wav", streaming=False)
-    _progress("generate", 0.35, "生成中")
-    audio = next(inference_wrapper(payload, manager.tts_inference_engine))
-    _progress("encode", 0.9, "写出音频")
-    sample_rate = int(manager.tts_inference_engine.decoder_model.sample_rate)
-
-    import soundfile as sf  # type: ignore
-
-    sf.write(output_path, audio, sample_rate, format="WAV")
-    return "fish-speech"
+# 两种模型共用加载器，权重及参考音频的使用由请求中的引擎决定。
+_QWEN_PREFIXES = {"qwen-tts": "MOSAEL_QWEN", "qwen-clone": "MOSAEL_QWEN_CLONE"}
 
 
 #: Qwen3-TTS 的权重目录与版本由宿主经 env 交给这里 —— worker 跑在引擎自己的解释器里,
 #: import 不到本仓库,**不许在那边再抄一份版本号**(那就会漂成 "latest")。
-_QWEN_HINT = (
-    "Qwen3-TTS is unavailable: download its pinned weights (Admin → Engines → Voice cloning, "
-    "Qwen3-TTS) or set MOSAEL_QWEN_MODEL_DIR to a directory holding model.safetensors + "
-    "speech_tokenizer/model.safetensors"
-)
-
-
-def _qwen_model_dir() -> Path:
-    configured = os.environ.get("MOSAEL_QWEN_MODEL_DIR", "").strip()
+def _qwen_model_dir(engine: str = "qwen-tts") -> Path:
+    variable = f"{_QWEN_PREFIXES[engine]}_MODEL_DIR"
+    configured = os.environ.get(variable, "").strip()
     if configured:
         path = Path(configured).expanduser()
         if (path / "model.safetensors").is_file() and (path / "speech_tokenizer" / "model.safetensors").is_file():
             return path
-    raise KeyedWorkerError("runtimeErr_qwenModelMissing", _QWEN_HINT + " (weights not found)")
+    raise KeyedWorkerError(
+        "runtimeErr_qwenModelMissing",
+        f"Qwen3-TTS weights not found for {engine}. Download the selected model under Admin → Engines "
+        f"or set {variable} to its local directory.",
+    )
 
 
 def _qwen_device() -> tuple[str, Any]:
@@ -300,7 +223,7 @@ def _qwen_mps_failure(what: str, exc: BaseException, cost: str) -> None:
     )
 
 
-def _load_qwen(model_class: Any, path: Path, *, force_cpu: bool = False) -> tuple[Any, str]:
+def _load_qwen(model_class: Any, path: Path, *, force_cpu: bool = False, size: str = "4.5 GB") -> tuple[Any, str]:
     """按 `_qwen_device()` 挑的设备加载权重;MPS 真报错时回落到 CPU 再加载一次。
 
     `force_cpu` 是给「MPS 生成时才炸」那条路用的:换 CPU 重载一遍,也不再把同一个坏后端试第二次。
@@ -322,7 +245,7 @@ def _load_qwen(model_class: Any, path: Path, *, force_cpu: bool = False) -> tupl
     except Exception as exc:  # noqa: BLE001 — MPS 是新的失败面,回落是这里行为的一部分
         if device != "mps":
             raise
-        _qwen_mps_failure("加载", exc, "这一次要把 4.5 GB 权重重新读一遍,冷盘耗时未实测")
+        _qwen_mps_failure("加载", exc, f"这一次需要重新加载 {size} 权重")
         kwargs["device_map"] = "cpu"
         _progress("load", 0.1, "MPS 不可用,改用 CPU 重新加载")
         return model_class.from_pretrained(str(path), **kwargs), "cpu"
@@ -330,6 +253,17 @@ def _load_qwen(model_class: Any, path: Path, *, force_cpu: bool = False) -> tupl
 
 def _qwen_generate(model: Any, request: dict[str, Any]) -> tuple[Any, int]:
     """一次生成。抽出来是为了「MPS 失败后换 CPU 把同一段再跑一遍」不必把参数抄第二份。"""
+    if request.get("engine") == "qwen-clone":
+        # 只读本机音色库的 WAV。传入波形，避免 SDK 把路径识别成 URL 或 Base64。
+        import soundfile as sf
+
+        audio, rate = sf.read(request["reference_wav"], dtype="float32")
+        return model.generate_voice_clone(
+            text=request["text"],
+            language=request.get("language") or "Auto",
+            ref_audio=(audio, rate),
+            ref_text=request["reference_text"].strip(),
+        )
     return model.generate_custom_voice(
         text=request["text"],
         # 上游认 "Auto" 或具体语言名;能确证的语言由宿主算好,拿不准就交 Auto。
@@ -339,13 +273,17 @@ def _qwen_generate(model: Any, request: dict[str, Any]) -> tuple[Any, int]:
 
 
 def run_qwen(request: dict[str, Any], output_path: str) -> str:
-    """Qwen3-TTS CustomVoice:预置音色 + 文本 → 音频。不克隆、不要参考音频。
-
-    权重加载一次(和 F5/Fish 一样按路径缓存):1.7B 模型读进内存要几十秒,每次合成重建一遍
-    等于把用户的时间花在读同一份文件上。
-    """
-    path = _qwen_model_dir()
-    cache_key = f"qwen-tts:{path}"
+    """Base 使用参考录音与原文，CustomVoice 使用预置音色。每个常驻进程仅复用模型。"""
+    engine = request.get("engine", "qwen-tts")
+    if engine == "qwen-clone":
+        reference = request.get("reference_wav")
+        if not reference or not Path(reference).is_file():
+            raise KeyedWorkerError("voiceErr_referenceMissing", "Voice reference missing")
+        if not (request.get("reference_text") or "").strip():
+            raise KeyedWorkerError("voiceErr_referenceTextRequired", "Reference transcript required", label="Qwen3-TTS Base")
+    size = os.environ.get(f"{_QWEN_PREFIXES[engine]}_SIZE", "4.5 GB" if engine == "qwen-tts" else "")
+    path = _qwen_model_dir(engine)
+    cache_key = f"{engine}:{path}"
     from qwen_tts import Qwen3TTSModel  # heavy, only in the TTS interpreter
 
     model = _LOADED.get(cache_key)
@@ -353,7 +291,7 @@ def run_qwen(request: dict[str, Any], output_path: str) -> str:
     # 就不再是"MPS 跑不起来",重载一遍只会给错误外面再加一层代价(见 `_qwen_mps_failure`)。
     loaded_on: str | None = None
     if model is None:
-        model, loaded_on = _load_qwen(Qwen3TTSModel, path)
+        model, loaded_on = _load_qwen(Qwen3TTSModel, path, size=size)
         _LOADED[cache_key] = model
     _progress("generate", 0.35, "生成中")
     try:
@@ -365,7 +303,7 @@ def run_qwen(request: dict[str, Any], output_path: str) -> str:
         _LOADED.pop(cache_key, None)  # 回落成功后缓存里就是 CPU 那份,后面的请求不会再碰 MPS
         _qwen_mps_failure(
             "生成", exc,
-            "这一次要重新加载一遍 4.5 GB 权重再生成一遍,页缓存热时约 1.4 s、冷盘未实测",
+            f"这一次需要重新加载 {size} 权重并再次合成",
         )
         model, _ = _load_qwen(Qwen3TTSModel, path, force_cpu=True)
         _LOADED[cache_key] = model
@@ -375,7 +313,7 @@ def run_qwen(request: dict[str, Any], output_path: str) -> str:
         raise KeyedWorkerError("runtimeErr_qwenNoAudio", "Qwen3-TTS returned no audio")
     _progress("encode", 0.9, "写出音频")
     _write_wave(output_path, wavs[0], int(sample_rate))
-    return "qwen-tts"
+    return engine
 
 
 def synthesize(request: dict[str, Any], output_path: str) -> str:
@@ -386,16 +324,12 @@ def synthesize(request: dict[str, Any], output_path: str) -> str:
     错误会停在任务上,而假结果会一路走到成片里。
     """
     engine = (request.get("engine") or "f5-tts").strip().lower()
-    if engine == "fish-speech":
-        return run_fish(request, output_path)
-    if engine == "qwen-tts":
-        return run_qwen(request, output_path)
-    return run_f5(request, output_path)
+    if engine in _QWEN_PREFIXES:
+        return run_qwen({**request, "engine": engine}, output_path)
+    if engine == "f5-tts":
+        return run_f5(request, output_path)
+    raise KeyedWorkerError("voiceErr_unknownCloneModel", "Unknown local speech engine", model=engine)
 
-
-#: fishaudio/s2-pro 在两边的仓库 id 恰好同名,但别把它当成规律 —— 分开写着。
-FISH_HF_REPO = "fishaudio/s2-pro"
-FISH_MODELSCOPE_REPO = "fishaudio/s2-pro"
 
 #: F5 在 ModelScope 上的仓库和要取的那两个文件。整仓有五个 1.35 GB 的检查点(不同版本),
 #: 只取当前 f5_tts 默认用的那一个 —— 整仓拉是 6.7 GB,而我们只需要其中一份。
@@ -431,7 +365,7 @@ def _hf_cache_roots() -> list[Path]:
 def _hf_cached(cache_dir_name: str) -> bool:
     """这个仓库**真的**在缓存里(有字节,不只是一个空目录)。
 
-    只判目录在不在会被下载失败的残骸骗过去:fish 那次就是目录在、里面只有一个空的 refs/main。
+    下载中断可能只留下空的 refs/main，因此不能只判断目录是否存在。
     """
     for root in _hf_cache_roots():
         blobs = root / cache_dir_name / "blobs"
@@ -525,27 +459,6 @@ def _hf_snapshot(**kwargs: Any) -> str:
     return snapshot_download(**kwargs)
 
 
-def fetch_fish_weights() -> None:
-    """把 Fish Speech 的权重拉到托管目录。
-
-    走哪条路由宿主通过 `MOSAEL_MODEL_SOURCE` 告诉这里。ModelScope **不是** HF 兼容端点,
-    `HF_ENDPOINT` 那一套对它无效,得换一个客户端 —— 此前"选 ModelScope"只是把 HF_ENDPOINT
-    设成了 huggingface.co,于是那个选项列在那里、选得中、却什么都不改变。
-
-    这条路值多少:用户机器上实测 ModelScope ~9 MB/s,而 HuggingFace 和 hf-mirror 都是
-    46 KB/s —— 9 GB 是 14 分钟和 55 小时的区别。
-    """
-    # 落成扁平目录(codec.pth + config 在根上,run_fish 就是这么读的);没给目标目录就退到各自的缓存。
-    target = os.environ.get("MOSAEL_FISH_MODEL_DIR", "").strip()
-    if os.environ.get("MOSAEL_MODEL_SOURCE", "").strip() == "modelscope":
-        _modelscope_snapshot(FISH_MODELSCOPE_REPO, local_dir=target)
-        return
-    if target:
-        _hf_snapshot(repo_id=FISH_HF_REPO, local_dir=target)
-    else:
-        _hf_snapshot(repo_id=FISH_HF_REPO)  # → HF cache;进度由宿主轮询目录
-
-
 def _required_env(name: str, key: str) -> str:
     """宿主没给这一项就**别下** —— 少了 revision 的下载等于去拿 latest,而那会漂。"""
     value = os.environ.get(name, "").strip()
@@ -554,22 +467,23 @@ def _required_env(name: str, key: str) -> str:
     return value
 
 
-def fetch_qwen_weights() -> None:
+def fetch_qwen_weights(engine: str = "qwen-tts") -> None:
     """把 Qwen3-TTS 的**钉住的那一版**权重拉到托管目录。
 
     两个源各钉各的 revision(HF 是 git commit,ModelScope 是它自己的 revision)—— 宿主经 env
     把两个都交进来,所以这里没有一处会漂成 "latest"。
     """
-    target = _required_env("MOSAEL_QWEN_MODEL_DIR", "runtimeErr_qwenNoTarget")
+    prefix = _QWEN_PREFIXES[engine]
+    target = _required_env(f"{prefix}_MODEL_DIR", "runtimeErr_qwenNoTarget")
     source = os.environ.get("MOSAEL_MODEL_SOURCE", "").strip()
     if source == "modelscope":
-        repo = _required_env("MOSAEL_QWEN_MODELSCOPE_REPO", "runtimeErr_qwenNoRevision")
-        revision = _required_env("MOSAEL_QWEN_MODELSCOPE_REVISION", "runtimeErr_qwenNoRevision")
+        repo = _required_env(f"{prefix}_MODELSCOPE_REPO", "runtimeErr_qwenNoRevision")
+        revision = _required_env(f"{prefix}_MODELSCOPE_REVISION", "runtimeErr_qwenNoRevision")
         _progress("download", 0.1, f"下载 {repo}@{revision[:8]}")
         _modelscope_snapshot(repo, local_dir=target, revision=revision)
     else:
-        repo = _required_env("MOSAEL_QWEN_REPO", "runtimeErr_qwenNoRevision")
-        revision = _required_env("MOSAEL_QWEN_REVISION", "runtimeErr_qwenNoRevision")
+        repo = _required_env(f"{prefix}_REPO", "runtimeErr_qwenNoRevision")
+        revision = _required_env(f"{prefix}_REVISION", "runtimeErr_qwenNoRevision")
         _progress("download", 0.1, f"下载 {repo}@{revision[:8]}")
         _hf_snapshot(repo_id=repo, revision=revision, local_dir=target)
     _progress("download", 1.0, "下载完成")
@@ -579,16 +493,15 @@ def warmup(request: dict[str, Any], output_path: str) -> str:
     """Construct the engine so its weights download; write a tiny marker wav."""
     engine = (request.get("engine") or "f5-tts").strip().lower()
     try:
-        if engine == "fish-speech":
-            fetch_fish_weights()
-        elif engine == "qwen-tts":
-            # 权重是整仓快照;不必为了"预热"把 4.5 GB 读进内存 —— 能不能加载由就绪探测回答。
-            fetch_qwen_weights()
-        else:
+        if engine in _QWEN_PREFIXES:
+            fetch_qwen_weights(engine)
+        elif engine == "f5-tts":
             fetch_f5_weights()  # ModelScope 那条路先把大文件拿下来
             from f5_tts.api import F5TTS
 
             F5TTS(device="cpu")
+        else:
+            raise KeyedWorkerError("voiceErr_unknownCloneModel", "Unknown local speech engine", model=engine)
         write_marker_wav(output_path, "预热")
         return engine
     except Exception:

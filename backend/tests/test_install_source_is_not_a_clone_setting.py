@@ -13,7 +13,7 @@ from tests.util import fresh_client
 
 
 def _clone_body(**extra):
-    return {"engine": "f5-tts", "python_path": "", "fish_repo_dir": "", "fish_model_dir": "", **extra}
+    return {"engine": "f5-tts", "python_path": "", **extra}
 
 
 def test_安装源有自己的一对接口() -> None:
@@ -34,11 +34,11 @@ def test_保存克隆设置不会把镜像冲掉() -> None:
 
 def test_改安装源不碰克隆那几项() -> None:
     client = fresh_client()
-    client.put("/api/settings/tts", json=_clone_body(engine="fish-speech", python_path="/tmp/py"))
+    client.put("/api/settings/tts", json=_clone_body(engine="qwen-clone", python_path="/tmp/py"))
 
     client.put("/api/settings/install-source", json={"pip_index": "tencent", "model_source": "modelscope"})
     tts = client.get("/api/settings/tts").json()
-    assert tts["engine"] == "fish-speech" and tts["python_path"] == "/tmp/py"
+    assert tts["engine"] == "qwen-clone" and tts["python_path"] == "/tmp/py"
 
 
 def test_模型下载源也归安装源_保存克隆设置不会把它冲掉() -> None:

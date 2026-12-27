@@ -3,7 +3,9 @@ from __future__ import annotations
 import os
 from datetime import timedelta
 from pathlib import Path
+from typing import Annotated
 
+from pydantic import AfterValidator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -21,6 +23,14 @@ DEFAULT_DATA_DIR = _prepare_data_dir()
 
 #: 官方 MosaelCloud 的 API 根地址(`cloud_url` 的默认值)。带 `/api/cloud/v1` 后缀:转发按 `base + "/me"` 这样拼。
 OFFICIAL_CLOUD_URL = "https://mosael.com/api/cloud/v1"
+
+# 旧部署默认值可以回落，项目中点名这些引擎的选择必须由用户重新指定。
+RETIRED_CLONE_ENGINES = frozenset({"fish-speech"})
+
+
+def effective_clone_default(engine: str) -> str:
+    """只在读取部署默认值时替代已下架的 Fish。显式模型和已清空的默认值保持原意。"""
+    return "f5-tts" if engine in RETIRED_CLONE_ENGINES else engine
 
 
 class Settings(BaseSettings):
@@ -134,10 +144,10 @@ class Settings(BaseSettings):
     asr_provider: str = "auto"  # "auto" | "funasr" | "whisperx"
     asr_whisper_model: str = "small"
 
-    # TTS / voice cloning. Heavy f5-tts/fish-speech run in a separate interpreter
+    # TTS / voice cloning. F5-TTS and Qwen3-TTS Base run in separate interpreters
     # (empty tts_python autodetects: env → this one).
     tts_python: str = ""
-    tts_engine: str = "f5-tts"  # "f5-tts" | "fish-speech"
+    tts_engine: Annotated[str, AfterValidator(effective_clone_default)] = "f5-tts"
 
     @property
     def db_path(self) -> Path:

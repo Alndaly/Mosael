@@ -80,6 +80,13 @@ export const skillKeys = {
   staged: (workspaceId: string, importId: string) => ["agent-skills", workspaceId, "import", importId] as const,
 };
 
+/** 本机引擎配置、安装进度和可选配音服务。变更安装或默认项后刷新所有相关面板。 */
+export const ttsKeys = {
+  config: () => ["tts-config"] as const,
+  models: () => ["tts-models"] as const,
+  engines: () => ["tts-engines"] as const,
+};
+
 /**
  * 音色库(克隆出来的那些声音):按工作区。
  *

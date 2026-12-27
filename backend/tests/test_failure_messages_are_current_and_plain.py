@@ -64,13 +64,13 @@ def test_changing_the_download_source_drops_the_stale_failure() -> None:
 
 def test_forgetting_failures_does_not_kill_a_running_download() -> None:
     """只丢掉失败。正在下的那条要是被清了,界面会以为它停了。"""
-    tts_models._store.set("fish-speech", download_state.DownloadProgress(status="downloading", message="下载中"))
+    tts_models._store.set("qwen-clone", download_state.DownloadProgress(status="downloading", message="下载中"))
     try:
         tts_models.forget_failures()
-        live = tts_models._store.get("fish-speech")
+        live = tts_models._store.get("qwen-clone")
         assert live is not None and live.status == "downloading"
     finally:
-        tts_models._store.clear("fish-speech")
+        tts_models._store.clear("qwen-clone")
 
 
 def test_the_hint_survives_a_long_error() -> None:

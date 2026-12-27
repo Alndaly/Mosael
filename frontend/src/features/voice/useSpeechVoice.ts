@@ -2,7 +2,7 @@ import React from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { getTtsConfig, listTtsEngines, listTtsModels, listTtsVoices } from "@/api/client";
-import { voiceKeys } from "@/api/queryKeys";
+import { ttsKeys, voiceKeys } from "@/api/queryKeys";
 import { pollWhileUnsettled } from "@/lib/pollWhileUnsettled";
 import { speechEngineChoices } from "@/features/voice/speechEngines";
 import { useVoiceLibrary } from "@/features/voice/useVoiceLibrary";
@@ -45,17 +45,17 @@ export function useSpeechVoice(workspaceId: string) {
   const [speed, setSpeed] = React.useState(1);
 
   // staleTime 不能是 Infinity:这里带着"本地引擎装了没有",而用户就是会在设置页装完再回来。
-  const engines = useQuery({ queryKey: ["tts-engines"], queryFn: listTtsEngines, staleTime: 30_000 });
+  const engines = useQuery({ queryKey: ttsKeys.engines(), queryFn: listTtsEngines, staleTime: 30_000 });
   const voices = useVoiceLibrary(workspaceId);
   // 本地引擎的就绪情况是后台探出来的,第一次拿到的必然是「还没测过」—— 没测完就接着问,
   // 判据与设置页共用 pollWhileUnsettled。
   const runtimes = useQuery({
-    queryKey: ["tts-models"],
+    queryKey: ttsKeys.models(),
     queryFn: listTtsModels,
     staleTime: 30_000,
     refetchInterval: (query) => pollWhileUnsettled(query.state.data),
   });
-  const ttsConfig = useQuery({ queryKey: ["tts-config"], queryFn: getTtsConfig, staleTime: 30_000 });
+  const ttsConfig = useQuery({ queryKey: ttsKeys.config(), queryFn: getTtsConfig, staleTime: 30_000 });
   // 发音人按引擎现拉:火山的目录跟着账号走,不是引擎列表的一部分。带上工作区:能复刻的引擎(CosyVoice)
   // 还列这个工作区配音库里的嗓子(`cloned`)。
   const engineVoices = useQuery({
@@ -71,15 +71,17 @@ export function useSpeechVoice(workspaceId: string) {
   };
 
   const library = voices.data ?? [];
-  const voiceId = voiceChoice ?? library[0]?.id ?? "";
-  // 设置页那个是默认,这一次用哪个由这一次说了算。
-  //: 「克隆引擎」只列能克隆的那几个:Qwen3-TTS 也在本机引擎清单里,但它只念预置音色,是另一个念字引擎。
+  const selectedVoice = voiceChoice === null ? library[0] : library.find((item) => item.id === voiceChoice);
+  const voiceId = selectedVoice?.id ?? "";
+  // 历史会话可能指定了已下架的引擎。只接受目录里的克隆引擎，不能静默改用另一种声音。
   const cloneRuntimes = (runtimes.data ?? []).filter((item) => item.clones_voices);
-  const cloneEngine = cloneEngineChoice || ttsConfig.data?.engine || "f5-tts";
-  const cloneRuntime = cloneRuntimes.find((item) => item.id === cloneEngine);
-  // 能出声要两件事都成立:有解释器能 import 它,权重在盘上。还在探测时也不给点 —— 那一刻
-  // 确实不知道跑不跑得起来,而按下去的代价是一次必然失败的合成(下拉里同时写着「检测中」)。
-  const cloneState = runtimeState(cloneRuntime);
+  const requestedEngine = cloneEngineChoice || ttsConfig.data?.engine;
+  const cloneRuntime = cloneRuntimes.find((item) => item.id === requestedEngine);
+  const cloneEngine = cloneRuntime?.id ?? "";
+  const loadingClone = runtimes.isPending || (!cloneEngineChoice && ttsConfig.isPending);
+  const clonePlaceholder: MessageKey = loadingClone
+    ? "runtimeChecking"
+    : cloneRuntimes.length ? "speechPickCloneEngine" : "speechNoCloneEngine";
 
   const activeEngine = engines.data?.find((item) => item.id === engine);
   const voiceChoices = engineVoices.data ?? [];
@@ -92,33 +94,34 @@ export function useSpeechVoice(workspaceId: string) {
   const chosenVoice = voiceChoices.find((item) => item.id === engineVoice);
   const speaksClonedVoice = isClonedVoice(chosenVoice);
 
-  // 语速对每个引擎都可调,差别在**由谁来调**:F5、CosyVoice 这类自己吃 speed(`native`);fish、Qwen3-TTS、
+  // 语速对每个引擎都可调,差别在**由谁来调**:F5、CosyVoice 这类自己吃 speed(`native`);Qwen3-TTS、
   // 百炼 qwen-tts 没有这一项,按原速念、由后端合成之后变速(`stretch`,音高不变)。后者在界面上标出来。
   const speedStretched =
-    engine === CLONE_ENGINE ? cloneRuntime?.speed_control !== "native" : activeEngine?.speed_control === "stretch";
+    engine === CLONE_ENGINE ? cloneRuntime?.speed_control === "stretch" : activeEngine?.speed_control === "stretch";
 
   // 还念不了的原因(文案 key);null = 谁来念已经定好。按钮「点不点得了」和悬停时「为什么」都用它,不各判一套。
   // 克隆要有音色且引擎装好;远端引擎要能用,并且要么有目录,要么它自己说需要手填 id 而用户填了(或点了一把克隆音色)。
-  const voiceBlocker: MessageKey | null =
-    engine === CLONE_ENGINE
-      ? !voiceId
-        ? "speechBlockedPickVoice"
-        : cloneState === "checking"
-          ? "speechBlockedCheckingClone"
-          : cloneState === "unready"
-            ? "createCloneNotInstalled"
-            : null
-      : activeEngine?.ready === false
-        ? "createEngineNotReady"
-        : stockVoices.length > 0 || !activeEngine?.needs_voice_id || engineVoiceChoice.trim()
-          ? null
-          : "speechBlockedNeedsVoiceId";
+  let voiceBlocker: MessageKey | null = null;
+  if (engine === CLONE_ENGINE) {
+    const state = runtimeState(cloneRuntime);
+    if (!voiceId) voiceBlocker = "speechBlockedPickVoice";
+    else if (!cloneRuntime && !loadingClone) voiceBlocker = clonePlaceholder;
+    else if (state === "checking") voiceBlocker = "speechBlockedCheckingClone";
+    else if (state === "unready") voiceBlocker = "createCloneNotInstalled";
+    else if (cloneRuntime?.needs_reference_text && !selectedVoice?.reference_text?.trim()) {
+      voiceBlocker = "speechBlockedReferenceText";
+    }
+  } else if (activeEngine?.ready === false) {
+    voiceBlocker = "createEngineNotReady";
+  } else if (stockVoices.length === 0 && activeEngine?.needs_voice_id && !engineVoiceChoice.trim()) {
+    voiceBlocker = "speechBlockedNeedsVoiceId";
+  }
 
   // 本机克隆的引擎 / 权重写在嗓子的 `model` 里(`f5-tts/fr`);权重只有 F5 才分。
   const cloneModel = [cloneEngine, cloneEngine === "f5-tts" ? cloneWeights : ""].filter(Boolean).join("/");
   const voiceRef: VoiceRef | null =
     engine === CLONE_ENGINE
-      ? voiceId
+      ? voiceId && cloneEngine
         ? clonedVoiceRef(voiceId, cloneModel)
         : null
       : engineVoice
@@ -139,6 +142,7 @@ export function useSpeechVoice(workspaceId: string) {
     setVoiceId: setVoiceChoice,
     /** 能克隆的本机引擎(克隆引擎下拉的选项)。 */
     cloneRuntimes,
+    clonePlaceholder,
     cloneEngine,
     setCloneEngine: setCloneEngineChoice,
     cloneWeights,

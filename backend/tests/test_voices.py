@@ -92,11 +92,64 @@ def test_tts_models_listed() -> None:
     client = fresh_client()
     client.post("/api/workspaces", json={"name": "W"})
     rows = client.get("/api/tts/models").json()
-    assert {r["id"] for r in rows} == {"f5-tts", "fish-speech", "qwen-tts"}
+    assert {r["id"] for r in rows} == {"f5-tts", "qwen-clone", "qwen-tts"}
+    assert {r["id"]: (r["clones_voices"], r["needs_reference_text"], r["speed_control"]) for r in rows} == {
+        "f5-tts": (True, False, "native"),
+        "qwen-clone": (True, True, "stretch"),
+        "qwen-tts": (False, False, "stretch"),
+    }
+
+
+def test_retired_clone_job_keeps_its_voice_and_audio_but_requires_reselection() -> None:
+    """旧项目可以回放成品。重用原选择合成时必须明确要求重选，不能改写历史或换引擎。"""
+    from app.core.db import SessionLocal
+    from app.db.models import Job
+
+    client = fresh_client()
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    project = client.post("/api/projects", json={"workspace_id": workspace, "name": "P"}).json()["id"]
+    voice = client.post(
+        "/api/voices/upload",
+        data={"workspace_id": workspace, "name": "我的", "reference_text": "你好", "consent_kind": "self"},
+        files={"file": ("ref.wav", _tiny_wav(), "audio/wav")},
+    ).json()
+    audio = _tiny_wav(3)
+    asset = client.post(
+        "/api/assets/import",
+        data={"workspace_id": workspace, "project_id": project},
+        files={"file": ("speech.wav", audio, "audio/wav")},
+    ).json()
+    choice = {"engine": "builtin:clone", "cloned_voice": voice["id"], "model": "fish-speech"}
+    result = {"asset_id": asset["id"], "engine": "fish-speech"}
+    with SessionLocal() as db:
+        job = Job(workspace_id=workspace, kind="tts", status="succeeded", result=result,
+                  payload={"voice": choice, "project_id": project, "text": "你好"})
+        db.add(job)
+        db.commit()
+        url = f"/api/jobs/{job.id}"
+
+    stored = client.get(url).json()
+    assert stored["payload"]["voice"] == choice
+    response = client.post("/api/tts/synthesize", json={"workspace_id": workspace, **stored["payload"]})
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert "重新选择" in detail and "fish-speech" in detail and "Qwen3-TTS Base" in detail
+    reread = client.get(url).json()
+    assert reread["payload"]["voice"] == choice and reread["result"] == result
+    assert client.get(f"/api/assets/{asset['id']}/file").content == audio
+
+
+def test_retired_clone_default_from_environment_resolves_to_f5(monkeypatch) -> None:
+    from app.core.config import Settings
+
+    monkeypatch.setenv("MOSAEL_TTS_ENGINE", "fish-speech")
+    assert Settings(_env_file=None).tts_engine == "f5-tts"
 
 
 def test_tts_config_get_and_update() -> None:
     from app.ai.runtime import config as tts_config
+    from app.core.db import SessionLocal
+    from app.domain.voices import tts_settings
 
     client = fresh_client()
     client.post("/api/workspaces", json={"name": "W"})
@@ -105,19 +158,29 @@ def test_tts_config_get_and_update() -> None:
     assert client.get("/api/settings/install-source").json()["model_source"] == "hf-mirror"
     assert "worker_ready" in got
 
-    saved = client.put(
-        "/api/settings/tts",
-        json={
-            "engine": "fish-speech",
-            "python_path": "/tmp/py",
-            "fish_repo_dir": "/tmp/fish-speech",
-            "fish_model_dir": "/tmp/s2-pro",
-        },
-    ).json()
-    assert saved["engine"] == "fish-speech"
-    assert saved["fish_repo_dir"] == "/tmp/fish-speech" and saved["fish_model_dir"] == "/tmp/s2-pro"
-    assert tts_config.get().engine == "fish-speech"  # cache refreshed
-    assert tts_config.get().fish_repo_dir == "/tmp/fish-speech"
+    # 旧版本已保存过 Fish 目录。读取时只替换默认选择，保存新引擎也不应清空这两个字段。
+    with SessionLocal() as db:
+        row = tts_settings.saved_row(db)
+        row.engine = "fish-speech"
+        row.fish_repo_dir = "/tmp/fish-speech"
+        row.fish_model_dir = "/tmp/s2-pro"
+        db.commit()
+    tts_config.refresh()
+    assert client.get("/api/settings/tts").json()["engine"] == "f5-tts"
+    assert client.put("/api/settings/tts", json={"engine": "fish-speech"}).status_code == 422
+    with SessionLocal() as db:
+        assert tts_settings.saved_row(db).engine == "fish-speech", "读取默认引擎不能改写旧配置"
+
+    saved = client.put("/api/settings/tts", json={"engine": "qwen-clone", "python_path": "/tmp/py"}).json()
+    assert saved["engine"] == "qwen-clone"
+    assert saved["python_path"] == "/tmp/py"
+    assert "fish_repo_dir" not in saved and "fish_model_dir" not in saved
+    with SessionLocal() as db:
+        row = tts_settings.saved_row(db)
+        assert row.fish_repo_dir == "/tmp/fish-speech" and row.fish_model_dir == "/tmp/s2-pro"
+    assert tts_config.get().engine == "qwen-clone"  # cache refreshed
+    assert not hasattr(tts_config.get(), "fish_repo_dir")
+    assert not hasattr(tts_config.get(), "fish_model_dir")
     # invalid engine rejected
     assert client.put("/api/settings/tts", json={"engine": "nope", "source": "hf"}).status_code == 422
 
@@ -139,20 +202,20 @@ def test_存进去了却读不回来的话_保存接口要报错而不是回一�
     wired = tts_config._source
     tts_config.use_source(tts_config._from_env)  # 装配没接上的样子
     try:
-        res = client.put("/api/settings/tts", json={"engine": "fish-speech", "source": "modelscope"})
+        res = client.put("/api/settings/tts", json={"engine": "qwen-clone", "source": "modelscope"})
     finally:
         tts_config.use_source(wired)
 
     assert res.status_code == 500, res.text
     detail = res.json()["detail"]
     # 报的是**哪个字段、想存什么、读回什么** —— 一句笼统的「保存失败」定位不到读取那一侧。
-    assert "engine" in detail and "fish-speech" in detail and "f5-tts" in detail, detail
+    assert "engine" in detail and "qwen-clone" in detail and "f5-tts" in detail, detail
 
     # 而库里那一行是写进去了的:坏的是读取侧,回滚只会把一次正确的写入也扔掉。
     with SessionLocal() as db:
-        assert db.get(TtsConfig, "default").engine == "fish-speech"
+        assert db.get(TtsConfig, "default").engine == "qwen-clone"
     # 接上之后同一份配置就该生效 —— 不需要用户再存一次。
-    assert client.get("/api/settings/tts").json()["engine"] == "fish-speech"
+    assert client.get("/api/settings/tts").json()["engine"] == "qwen-clone"
 
 
 def test_engine_list_marks_which_engines_need_a_typed_voice_id() -> None:

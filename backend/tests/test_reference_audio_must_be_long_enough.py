@@ -1,17 +1,7 @@
-"""参考音频太短就当场拒绝 —— 而不是十分钟后交一段听不懂的东西。
+"""克隆参考音频的最短时长须在上传和合成时检查。
 
-用户:「实际克隆结果有大问题,应该几秒钟的话生成了四十多秒且根本听不懂」。
-
-查下来:他那条音色的参考音频是 **2.6 秒**(另一份 1.5 秒)。而我们自己的界面提示写着
-「上传或录制一段清晰的人声(5–15 秒)」—— **判据写在提示里,却没有任何地方执行它。**
-零样本克隆靠这几秒钟把音色条件化,给不够就条件化不起来,模型一路漫游到 token 上限
-(实测 1023),出来就是几十秒的胡话。
-
-代价还不只是结果不可用:这台机器上一次 Fish Speech 合成要先花 8.5 分钟加载 18 GB 权重。
-**一个开头就能判定的输入问题,让人等了十分钟才知道。**
-
-这是今天反复出现的同一个形状:一句写下来但没有兑现的规则(「共用 venv 会互相弄坏」是注释、
-「5–15 秒」是提示文案),而没有兑现的规则等于不存在。
+旧音色中可能保存了只有两三秒的录音，无法可靠复刻。合成前也须执行同一时长检查，
+防止用户等到模型加载和推理结束才发现输出不可用。
 """
 
 from __future__ import annotations
@@ -102,8 +92,7 @@ def test_an_existing_short_voice_is_flagged_not_silently_used() -> None:
 def test_synthesis_refuses_an_existing_short_voice(monkeypatch) -> None:
     """库里已经有的短音色(下限是后加的)也要挡在合成之前。
 
-    这台机器上一次 Fish Speech 合成要先花 8.5 分钟加载 18 GB 权重 —— 一个开头就能判定的
-    输入问题,不该让人等十分钟才知道。
+    在加载模型之前发现输入问题，用户可以立即更换录音。
     """
     from app.core.db import SessionLocal
     from app.db.models import Job
@@ -123,6 +112,6 @@ def test_synthesis_refuses_an_existing_short_voice(monkeypatch) -> None:
         before = db.query(Job).count()
         with pytest.raises(errors.VoiceError) as caught:
             voices.start_synthesis(db, text="你好", project_id=None, created_by=None, voice=VoiceRef("builtin:clone", cloned_voice=voice["id"]))
-        assert db.query(Job).count() == before, "起了一个注定听不懂的十分钟任务"
+        assert db.query(Job).count() == before, "参考音频太短时不应创建合成任务"
 
     assert "秒" in str(caught.value)

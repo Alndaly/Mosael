@@ -27,20 +27,18 @@ const config = {
   engine: "f5-tts",
   python_path: "",
   pip_index: "",
-  fish_repo_dir: "",
-  fish_model_dir: "",
   worker_ready: true,
   worker_python: "/x/python",
 };
 
 const base = {
   detail: "d", status: "missing", runtime_ready: false, runtime_checked: true, downloaded_bytes: 0, total_bytes: 0,
-  speed_bps: 0, eta_seconds: null, message: "未下载", needs_source: false, source_ready: false, source_dir: "",
+  speed_bps: 0, eta_seconds: null, message: "未下载",
 };
 // 每个引擎能用哪些下载源由后端给 —— ModelScope 上没有 F5 要的 vocos,所以 F5 没有它。
 const models = [
-  { ...base, id: "f5-tts", label: "F5-TTS", expected_bytes: 1_500_000_000, sources: ["hf", "hf-mirror"] },
-  { ...base, id: "fish-speech", label: "Fish Speech", expected_bytes: 11_000_000_000,
+  { ...base, id: "f5-tts", label: "F5-TTS", clones_voices: true, needs_reference_text: false, expected_bytes: 1_500_000_000, sources: ["hf", "hf-mirror"] },
+  { ...base, id: "qwen-clone", label: "Qwen3-TTS Base", clones_voices: true, needs_reference_text: true, expected_bytes: 3_800_000_000,
     sources: ["hf", "hf-mirror", "modelscope"] },
 ];
 
@@ -92,10 +90,9 @@ describe("声音克隆设置", () => {
 });
 
 
-describe("已保存 fish-speech(用户库里的真实那一行)", () => {
+describe("已保存 Qwen3-TTS Base 为默认克隆引擎", () => {
   it("一个字没动,就不该是「改了还没保存」—— 否则每次刷新都要重存一遍", async () => {
-    config.engine = "fish-speech";
-    (window as any).__DEBUG_TTS__ = true;
+    config.engine = "qwen-clone";
     renderSection();
 
     await screen.findAllByRole("button", { name: /asrModelDownload/ });
@@ -104,19 +101,7 @@ describe("已保存 fish-speech(用户库里的真实那一行)", () => {
 });
 
 
-/**
- * 顶上的横幅和底下的卡片必须给**同一个答案**。
- *
- * 真机上抓到的一页:下拉里选 Fish Speech(还没保存),横幅红着说「『Fish Speech S2 Pro』
- * 尚未就绪,现在合成会被当场拒绝……点下方的『下载』即可」,而同一页底下那张卡写着
- * 「Fish Speech S2 Pro · 11.0 GB · 已安装」,后端 /api/tts/models 也回
- * `runtime_ready: true, message: "已安装,声音克隆可用"`。
- *
- * 根因:横幅问的是**配置级**的 `worker_ready`(后端只对「已保存」的那个引擎算),而
- * 「这个引擎跑不跑得起来」现在是**逐引擎**有答案的(models 里的 runtime_ready)。
- * 拿一个回答不了这个问题的来源去回答它,就只能得到"选了别的引擎 = 未就绪"这种假话 ——
- * 它会让人去下载一个已经躺在盘上的 11 GB 模型。
- */
+/** 横幅和下载卡片必须读取同一条逐引擎的探测结果。 */
 describe("横幅说的是被选中那个引擎的真实状态", () => {
   beforeEach(() => {
     Object.assign(Element.prototype, {
@@ -127,8 +112,8 @@ describe("横幅说的是被选中那个引擎的真实状态", () => {
     });
     config.engine = "f5-tts";
     config.worker_ready = true;
-    models[0] = { ...base, id: "f5-tts", label: "F5-TTS", expected_bytes: 1_500_000_000, sources: ["hf", "hf-mirror"], status: "installed", runtime_ready: true, runtime_checked: true };
-    models[1] = { ...base, id: "fish-speech", label: "Fish Speech", expected_bytes: 11_000_000_000, sources: ["hf", "hf-mirror", "modelscope"], status: "installed", runtime_ready: true, runtime_checked: true };
+    models[0] = { ...base, id: "f5-tts", label: "F5-TTS", clones_voices: true, needs_reference_text: false, expected_bytes: 1_500_000_000, sources: ["hf", "hf-mirror"], status: "installed", runtime_ready: true, runtime_checked: true };
+    models[1] = { ...base, id: "qwen-clone", label: "Qwen3-TTS Base", clones_voices: true, needs_reference_text: true, expected_bytes: 3_800_000_000, sources: ["hf", "hf-mirror", "modelscope"], status: "installed", runtime_ready: true, runtime_checked: true };
   });
 
   it("把另一个装好的引擎设为默认后,横幅跟着换成它,不说它「尚未就绪」", async () => {
@@ -137,9 +122,9 @@ describe("横幅说的是被选中那个引擎的真实状态", () => {
     renderSection();
 
     await user.click(await screen.findByRole("combobox", { name: "voiceCloneEngine" }));
-    await user.click(await screen.findByRole("option", { name: "Fish Speech" }));
+    await user.click(await screen.findByRole("option", { name: "Qwen3-TTS Base" }));
 
-    await waitFor(() => expect(config.engine).toBe("fish-speech"));
+    await waitFor(() => expect(config.engine).toBe("qwen-clone"));
     await waitFor(() => expect(screen.queryByText(/voiceCloneNotReady/)).toBeNull());
   });
 
@@ -185,8 +170,8 @@ describe("刚进页面、什么都没装", () => {
   // 前面几个 describe 会把 models 改成 installed / failed 且不还原(它们各自只关心自己那一幕)。
   // 这一组要的是"刚进页面、什么都没装"的样子,所以自己还原一次。
   beforeEach(() => {
-    models[0] = { ...base, id: "f5-tts", label: "F5-TTS", expected_bytes: 1_500_000_000, sources: ["hf", "hf-mirror"] };
-    models[1] = { ...base, id: "fish-speech", label: "Fish Speech", expected_bytes: 11_000_000_000,
+    models[0] = { ...base, id: "f5-tts", label: "F5-TTS", clones_voices: true, needs_reference_text: false, expected_bytes: 1_500_000_000, sources: ["hf", "hf-mirror"] };
+    models[1] = { ...base, id: "qwen-clone", label: "Qwen3-TTS Base", clones_voices: true, needs_reference_text: true, expected_bytes: 3_800_000_000,
       sources: ["hf", "hf-mirror", "modelscope"] };
     config.python_path = "";
     config.worker_ready = true;

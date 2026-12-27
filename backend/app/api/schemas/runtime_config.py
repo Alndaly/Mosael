@@ -76,8 +76,10 @@ class TtsEngineOut(ApiModel):
     label: str
     detail: str
     status: str
-    #: 能不能克隆(配音库的嗓子走它)。Qwen3-TTS 是 False:它只念预置音色,不进「克隆引擎」下拉。
+    #: Qwen3-TTS Base 克隆配音库的音色，CustomVoice 只念预置音色。
     clones_voices: bool = True
+    #: 要求参考文本的引擎不能直接使用只有录音的音色。
+    needs_reference_text: bool = False
     downloaded_bytes: int = 0
     total_bytes: int = 0
     expected_bytes: int = 0
@@ -88,11 +90,6 @@ class TtsEngineOut(ApiModel):
     speed_bps: float = 0.0
     eta_seconds: float | None = None
     message: str = ""
-    # Fish Speech only: the source checkout is separate from the weights, so surface it
-    # on its own (weights can be "installed" while the source is still missing).
-    needs_source: bool = False
-    source_ready: bool = False
-    source_dir: str = ""
     #: 这个引擎**真的**能用的下载源,按顺序给。界面据此渲染,而不是自己猜哪个引擎配哪些源
     #: —— 让界面猜的下场就是「ModelScope」最早的样子:列在那里、选得中、却什么都不改变。
     sources: list[str] = []
@@ -139,8 +136,6 @@ class TtsConfigOut(ApiModel):
     engine: str
     python_path: str = ""
     pip_index: str = ""  # 空 = 官方 PyPI
-    fish_repo_dir: str = ""  # Fish Speech source checkout
-    fish_model_dir: str = ""  # Fish Speech weights dir (contains codec.pth)
     worker_ready: bool = False  # an interpreter with the engine installed was found
     worker_python: str = ""  # the resolved interpreter path (for display)
     #: 探过了没有。**「还没测过」和「测过了、跑不起来」是两回事** —— 探测要起子进程
@@ -149,15 +144,13 @@ class TtsConfigOut(ApiModel):
 
 
 class TtsConfigUpdate(ApiModel):
-    engine: str = Field(pattern="^(f5-tts|fish-speech)$")
+    engine: str = Field(pattern="^(f5-tts|qwen-clone)$")
     python_path: str = ""
     #: 没有 source(模型下载源)—— 同一个理由:本机识别(NSFW)、Mosael 起的本机 ComfyUI 下模型读的也是它,
     #: 它归「安装源」(`PUT /settings/install-source` 的 `model_source`)。
     #: 没有 pip_index:它不属于克隆 —— 转写和人声分离装依赖时读的也是它,所以它有自己的接口
     #: (`PUT /settings/install-source`)。留在这里的话,克隆表单不发它时默认成 "",每保存一次
     #: 克隆设置,镜像就被悄悄重置回官方 PyPI。
-    fish_repo_dir: str = ""
-    fish_model_dir: str = ""
 
 
 class InstallSourceOut(ApiModel):

@@ -98,8 +98,9 @@ agents can edit the same timeline at once, and ⌘Z undoes only your own step. [
 
 ### Voice cloning, AI dubbing and video translation
 
-Dub a subtitle track line by line with a voice cloned **locally** (F5-TTS or Fish Speech), with a copy of that voice in
-your own Alibaba Cloud Bailian account for **CosyVoice**, with free Edge voices, or with OpenAI and Volcengine voices.
+Dub a subtitle track line by line. To clone a voice **locally**, use **Qwen3-TTS Base** with a reference clip and its transcript,
+or **F5-TTS**, which can transcribe the clip for you. **Qwen3-TTS CustomVoice** offers built-in voices without a reference clip.
+You can also use a copy of your voice in your own Alibaba Cloud Bailian account with **CosyVoice**, free Edge voices, or OpenAI and Volcengine voices.
 Every engine has speed control (engines without their own speed parameter are time-stretched after synthesis, keeping pitch).
 Split a clip into voice and background, denoise it, or keep only the voice. The translated-dubbing templates transcribe,
 translate, subtitle and dub a whole video, and can re-sync the speaker's lips. [Voice-over](https://mosael.com/en/docs/guides/editing#voiceover)
@@ -178,7 +179,7 @@ full list with model names is in [Model connections](https://mosael.com/en/docs/
 | Image | OpenAI (GPT Image), Volcengine Ark (Seedream), Alibaba Bailian (Qwen Image), Evolink (GPT Image, Gemini, Seedream…), OpenAI-compatible endpoints |
 | Talking photo & lip-sync | Volcengine Jimeng (OmniHuman), Kling, HeyGen, Hedra, Alibaba Bailian (Wan s2v, videoretalk) |
 | Music & sound | Google (Lyria), Evolink (Suno), Kling audio, Alibaba Model Studio (Fun-Music), Volcengine AI music |
-| Speech & voice | Local voice cloning (F5-TTS, Fish Speech), Alibaba Bailian (CosyVoice), Edge voices, OpenAI, Volcengine TTS and podcast |
+| Speech & voice | Local voice cloning (Qwen3-TTS Base, F5-TTS), preset voices (Qwen3-TTS CustomVoice), Alibaba Bailian (CosyVoice), Edge voices, OpenAI, Volcengine TTS and podcast |
 | Transcription | FunASR, sherpa-onnx, WhisperX (local) |
 | Chat & agent | DeepSeek, Kimi, Alibaba Bailian (Qwen), MiniMax, OpenAI, OpenRouter, Ollama and other OpenAI-compatible endpoints; Google Gemini (AI Studio API key); Claude Pro/Max, ChatGPT Plus/Pro, Kimi Code, GitHub Copilot and xAI sign-in |
 | Your own GPU | Any ComfyUI server on this computer or your LAN |

@@ -371,8 +371,6 @@ def _tts_config_out() -> dict:
         "engine": cfg.engine,
         "python_path": cfg.python_path,
         "pip_index": cfg.pip_index,
-        "fish_repo_dir": cfg.fish_repo_dir,
-        "fish_model_dir": cfg.fish_model_dir,
         **tts_models.probe_interpreter(cfg.engine),
     }
 
@@ -424,8 +422,6 @@ def set_tts_config(body: TtsConfigUpdate, db: DbSession, user: CurrentUser) -> d
     wanted = {
         "engine": body.engine,
         "python_path": body.python_path.strip(),
-        "fish_repo_dir": body.fish_repo_dir.strip(),
-        "fish_model_dir": body.fish_model_dir.strip(),
     }
     # pip 镜像、模型下载源不在这里写 —— 它们归「安装源」(见 routes/settings/system.set_install_source)。
     for name, value in wanted.items():
@@ -433,11 +429,10 @@ def set_tts_config(body: TtsConfigUpdate, db: DbSession, user: CurrentUser) -> d
     db.commit()
     tts_config.refresh()
     _refuse_to_report_a_save_that_did_not_take(wanted)
-    # 解释器路径/下载源/fish 目录刚改过 —— 探测缓存里的答案是按旧配置算的,
-    # 而上一次的失败消息说的也是改之前那套(源已经换掉了,卡片还在说旧的那个)。
+    # 解释器或默认引擎可能已变，探测结果和失败消息都属于旧配置。
     tts_models.clear_runtime_probes()
     tts_models.forget_failures()
-    # 常驻的合成进程是**带着旧 env 起来的**(检出目录、权重目录、下载源都在里面)。
+    # 常驻的合成进程使用旧配置启动。
     # 配置刚改过,让它重起一个 —— 否则下一次合成还按改之前那套跑。
     tts_daemon.pool().drop_all()
     return _tts_config_out()

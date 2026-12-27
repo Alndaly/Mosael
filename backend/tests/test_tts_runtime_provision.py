@@ -35,7 +35,6 @@ def test_explicit_override_still_wins(monkeypatch: pytest.MonkeyPatch) -> None:
         tts_config, "get",
         lambda: tts_config.TtsRuntimeConfig(
             engine="f5-tts", python_path="/custom/bin/python", source="hf-mirror", pip_index="",
-            fish_repo_dir="", fish_model_dir="",
         ),
     )
     candidates = tts_models.candidate_pythons("f5-tts")
@@ -151,7 +150,6 @@ def test_pip_mirror_is_passed_to_pip(monkeypatch: pytest.MonkeyPatch, tmp_path: 
         tts_config, "get",
         lambda: tts_config.TtsRuntimeConfig(
             engine="f5-tts", python_path="", source="hf-mirror", pip_index="tsinghua",
-            fish_repo_dir="", fish_model_dir="",
         ),
     )
     calls: list[list[str]] = []
@@ -185,7 +183,6 @@ def test_a_bogus_custom_index_is_ignored() -> None:
     def cfg(value: str) -> tts_config.TtsRuntimeConfig:
         return tts_config.TtsRuntimeConfig(
             engine="f5-tts", python_path="", source="hf-mirror", pip_index=value,
-            fish_repo_dir="", fish_model_dir="",
         )
 
     assert cfg("https://example.com/simple").pip_index_url == "https://example.com/simple"

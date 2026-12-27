@@ -83,9 +83,6 @@ NOT_FOR_THE_SCREEN: dict[str, str] = {
     "SceneReferenceOut.skipped_models": "渲染器如实报出跳过了哪些模型,进任务消息而不是这一屏",
     "SceneReferenceOut.model_warnings": "渲染器如实报出的告警,进任务消息而不是这一屏",
     # —— 语音引擎的本地就绪状态,由后端自己判
-    "TtsEngineOut.needs_source": "要不要本地权重,后端判",
-    "TtsEngineOut.source_ready": "本地权重就绪与否,后端判",
-    "TtsEngineOut.source_dir": "本地路径,不该上界面",
     #: 引擎要不要钥匙由后端折算进 `ready` / `free`(见 domain/voices/engine_catalog.py);
     #: 界面只读折算后的 `ready`,不读这个原始开关。
     "TtsEngineChoiceOut.needs_key": "后端按它算 ready / free;界面读 ready",

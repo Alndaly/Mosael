@@ -14,7 +14,7 @@ import {
   type Voice,
   type VoiceDeleteResult,
 } from "@/api/client";
-import { voiceKeys } from "@/api/queryKeys";
+import { ttsKeys, voiceKeys } from "@/api/queryKeys";
 import type { MessageKey } from "@/app/messages";
 import { useI18n } from "@/app/preferences";
 import { ConfirmDialog } from "@/components/app/modals";
@@ -57,7 +57,7 @@ export function VoiceList({
   const [editing, setEditing] = React.useState<string | null>(null);
   const [deleting, setDeleting] = React.useState<Voice | null>(null);
   //: 能把嗓子复刻上去的引擎(百炼 CosyVoice,ADR 0037),而且这个人配好了。配好了才摆「复刻到百炼」。
-  const engines = useQuery({ queryKey: ["tts-engines"], queryFn: listTtsEngines, staleTime: 30_000 });
+  const engines = useQuery({ queryKey: ttsKeys.engines(), queryFn: listTtsEngines, staleTime: 30_000 });
   const cloningEngine = (engines.data ?? []).find((engine) => engine.clones_voices && engine.ready)?.id ?? null;
   const remove = useMutation({
     mutationFn: (id: string) => deleteVoice(id),
@@ -204,14 +204,12 @@ function VoiceRow({
       {/* 第二行是这条音色的"说明":来源 + 参考文本。首行只留名字,读起来才有主次。 */}
       <Truncate className="text-ui-2xs leading-[1.5] text-muted-foreground">
         <span className="text-muted-foreground/70">{origin}</span>
-        {voice.reference_text ? (
+        {voice.reference_text?.trim() ? (
           ` · ${voice.reference_text}`
         ) : (
-          // 没有参考文本时**说出来**:Fish Speech 拿不到它就合成不出能听的东西,
-          // 而这条音色在下拉里看起来和别的一样正常。
           <>
             {" · "}
-            <span className="text-destructive">{t("voiceNoReferenceText")}</span>
+            <span>{t("voiceNoReferenceText")}</span>
           </>
         )}
       </Truncate>

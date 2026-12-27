@@ -27,7 +27,7 @@ import {
   setAgentVoice,
 } from "@/api/client";
 import { isClonedVoice, spokenId, voiceRefOf } from "@/api/domains/speech";
-import { capabilityKeys, voiceKeys, agentKeys } from "@/api/queryKeys";
+import { capabilityKeys, ttsKeys, voiceKeys, agentKeys } from "@/api/queryKeys";
 import { useI18n, usePreferences } from "@/app/preferences";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { OptionPicker } from "@/components/ui/option-picker";
@@ -47,7 +47,7 @@ export function AgentVoiceSection({ workspaceId }: { workspaceId: string }) {
   const { voiceDock, setVoiceDock } = usePreferences();
   const qc = useQueryClient();
   const pref = useQuery({ queryKey: agentKeys.voice(), queryFn: getAgentVoice });
-  const engines = useQuery({ queryKey: ["tts-engines"], queryFn: listTtsEngines, staleTime: 30_000 });
+  const engines = useQuery({ queryKey: ttsKeys.engines(), queryFn: listTtsEngines, staleTime: 30_000 });
   //: 说话输入的候选就是「转写」那项能力的候选 —— 和「设置 → 能力提供方」同源,不是另一份目录。
   const capabilities = useQuery({ queryKey: capabilityKeys.choices(), queryFn: listCapabilityChoices, staleTime: 30_000 });
   //: 「留空 = 跟随转写默认」到底是谁:管理里设的那一份(只读,拿来把这一格说清楚)。

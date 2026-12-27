@@ -332,18 +332,22 @@ What each vendor supports, and what is wired from documentation only, is in the 
 
 ### Speech
 
-- Type the text in the composer (up to 2,000 characters; the corner shows the count) and pick a voice (the speaker button next to it
-  plays a sample) and speed on the right. The engines are the same as on the editor's Voice tab: local voice cloning (F5-TTS / Fish
-  Speech) or any remote engine; a new speech session starts on Edge (built in, free, nothing to set up). Every engine has speed
-  control: those without a speed parameter (Fish Speech, local Qwen3-TTS, Bailian qwen-tts) are time-stretched after synthesis, keeping
-  the pitch, and the control reads **Speed (adjusted after synthesis)**.
-- Local cloning needs a voice first — without one, a notice on the right takes you to Settings → My voices to upload or record a
-  reference clip; it also says when the local cloning engine isn't installed. With **Alibaba Bailian (CosyVoice)** you can also pick a
-  library voice, spoken from its copy in your Bailian account; the first time, you're asked whether its reference clip may be uploaded —
+- Enter up to 2,000 characters. Choose a voice and speed on the right, then click the speaker button to preview the voice.
+  New sessions start with free Edge voices. All engines offer speed control. For local Qwen3-TTS and Bailian qwen-tts,
+  Mosael adjusts the speed after synthesis while keeping the pitch.
+- **Clone your voice**. Ask an admin to download the model under **Admin → Engines**. Upload or record a reference clip under
+  **Settings → My voices**. On the Create page, select **Local voice clone** and pick **Qwen3-TTS Base** or **F5-TTS** on the right.
+  Base needs a transcript of the clip. Edit the voice under **My voices**, type the transcript or click **Recognise**, check it and save.
+  F5-TTS can transcribe the clip automatically if you leave the transcript blank.
+- **Use a preset voice**. Choose **Qwen3-TTS CustomVoice (local)** directly in the engine menu, then pick a built-in speaker.
+  You don't need a reference clip.
+- With **Alibaba Bailian (CosyVoice)** you can also pick a library voice, spoken from its copy in your Bailian account.
+  The first time, you're asked whether its reference clip may be uploaded —
   see [Editing → Your own voice through Bailian](/docs/guides/editing).
 - The result card is the same as for music: waveform, real duration, download, open in the media library; the title is the voice and
   the footnote the engine and time taken. The asset is named "voice · start of the text".
-- Opening a speech session puts the right panel back on the voice and speed that session used last.
+- Reopening a speech session restores its last voice and speed. If the session specified the retired Fish Speech engine, pick another
+  clone engine before generating again. Existing audio stays unchanged.
 
 ### Podcast
 

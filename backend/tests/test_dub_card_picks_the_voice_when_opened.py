@@ -22,6 +22,7 @@ def _clone_engine_installed(monkeypatch) -> None:
     from app.ai.runtime import tts_models
 
     monkeypatch.setattr(tts_models, "runtime_status", lambda engine: (True, True))
+    monkeypatch.setattr(tts_models, "is_installed", lambda engine: True)
 
 
 def _sequence(client) -> tuple[str, str]:

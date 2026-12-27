@@ -276,7 +276,7 @@ plugin market filtered to that capability.
 | Vocal separation | Demucs (local) | Demucs |
 | Document parsing | Local parsing | Local parsing; a cloud parser such as MinerU is only used when you choose it |
 | Asset links | None — needs an object-storage plugin connection | With exactly one set up it's used automatically; with several and none chosen, you're asked at generation time |
-| Speech | Local voice cloning, Edge free voices, OpenAI, Volcano, Alibaba Bailian | **No default**: engine and voice are chosen as a pair wherever they're used |
+| Speech | Local cloning (Qwen3-TTS Base, F5-TTS), Qwen3-TTS CustomVoice presets, Edge, OpenAI, Volcengine, Alibaba Bailian | An admin can select an available built-in engine and voice. Workspace clones can't be deployment-wide defaults. Choose the default clone engine under **Admin → Engines**. |
 | Transcription | FunASR, sherpa-onnx, WhisperX (local) | The first one with its runtime installed (in that order); missing runtimes point to Admin → Engines |
 | Translation | Google Translate (free), Chat model | Google Translate; the chat model costs money, so it's used only when chosen, with your own chat connection |
 

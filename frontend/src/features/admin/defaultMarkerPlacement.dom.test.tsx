@@ -46,10 +46,9 @@ const asrModel = (over: Record<string, unknown> = {}) => ({
 });
 
 const ttsEngine = (over: Record<string, unknown> = {}) => ({
-  id: "f5-tts", label: "F5-TTS", detail: "克隆", status: "installed", runtime_ready: true,
+  id: "f5-tts", label: "F5-TTS", clones_voices: true, needs_reference_text: false, detail: "克隆", status: "installed", runtime_ready: true,
   runtime_checked: true, downloaded_bytes: 0, total_bytes: 0, expected_bytes: 1_500_000_000,
-  total_is_estimate: true, speed_bps: 0, eta_seconds: null, message: "", needs_source: false,
-  source_ready: false, source_dir: "", sources: ["hf"], speed_control: "stretch",
+  total_is_estimate: true, speed_bps: 0, eta_seconds: null, message: "", sources: ["hf"], speed_control: "stretch",
   ...over,
 });
 
@@ -154,11 +153,11 @@ beforeEach(() => {
     asrModel({ id: "whisperx", engine: "whisperx", label: "WhisperX Large v3" }),
   ];
   ttsModels = [
-    ttsEngine({ id: "f5-tts", label: "F5-TTS" }),
-    ttsEngine({ id: "fish-speech", label: "Fish Speech" }),
+    ttsEngine({ id: "f5-tts", label: "F5-TTS", clones_voices: true, needs_reference_text: false }),
+    ttsEngine({ id: "qwen-clone", label: "Qwen3-TTS Base", clones_voices: true, needs_reference_text: true }),
   ];
   ttsConfig = {
-    engine: "f5-tts", python_path: "", fish_repo_dir: "", fish_model_dir: "",
+    engine: "f5-tts", python_path: "",
     worker_ready: true, worker_python: "/x/python", worker_checked: true,
   };
   denoiseEngines = [
@@ -181,7 +180,7 @@ describe("当前默认摆在哪:三处都是标题右边的一枚 badge", () => 
     await screen.findByRole("heading", { name: "克隆引擎" });
     const clone = section("engine-clone");
     expectTitleBadge(rowOf(clone, "F5-TTS"), "F5-TTS");
-    expect(within(rowOf(clone, "Fish Speech")).queryByText(CURRENT_DEFAULT)).toBeNull();
+    expect(within(rowOf(clone, "Qwen3-TTS Base")).queryByText(CURRENT_DEFAULT)).toBeNull();
   });
 
   it("降噪:badge 在引擎名之后、说明之前,不在右边状态槽", async () => {

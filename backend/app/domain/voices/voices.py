@@ -45,7 +45,7 @@ from app.media.probe import probe_media
 from app.core.child_process import run_logged
 from app.core.i18n import LocalizedError, tr
 from app.core.text import blame_line, strip_ansi
-from app.core.config import settings
+from app.core.config import RETIRED_CLONE_ENGINES, settings
 from app.domain.consent import CONSENT_KINDS
 from app.domain.voices.errors import VoiceError
 from app.domain.voices.speakable import speakable_text
@@ -136,6 +136,11 @@ def engines_needing_reference_text() -> set[str]:
     return {engine.id for engine in tts_models.CATALOG if engine.needs_reference_text}
 
 
+def _require_reference_text(runtime: str, reference_text: str | None) -> None:
+    if runtime in engines_needing_reference_text() and not (reference_text or "").strip():
+        raise VoiceError("voiceErr_referenceTextRequired", label=tts_models.MODELS_BY_ID[runtime].label)
+
+
 def check_reference_duration(seconds: float) -> None:
     """够不够长。**在建音色之前问** —— 一条注定合成不出东西的音色会出现在音色库里,
     像个能用的选项;而它的代价要等到一次十分钟的合成之后才显现。
@@ -156,20 +161,22 @@ def _ffmpeg_reason(stderr: str) -> object:
     return blame_line(stderr) or LocalizedError("voiceErr_ffmpegNoReason")
 
 
-#: 本机克隆在 `VoiceRef.model` 里写「哪个本机引擎 / 哪一份权重」时用的分隔符:`f5-tts`、`f5-tts/fr`、`fish-speech`。
+#: 本机克隆在 `VoiceRef.model` 里写「哪个本机引擎 / 哪一份权重」时用的分隔符，如 `f5-tts/fr`。
 CLONE_MODEL_SEPARATOR = "/"
 
 
 def clone_runtime_of(model: str = "") -> tuple[str, str]:
     """本机克隆这一次用哪个本地引擎、哪一份权重:`VoiceRef.model` → `(引擎, 权重)`(ADR 0087 §3)。
 
-    设置页那个引擎是**默认**,不是唯一 —— 配音面板每次生成都可能想换一个(F5 快、Fish 支持情感标签)。
+    设置页选择默认引擎，配音面板每次生成都可以覆盖。
     空 = 部署默认的引擎、按文字自动挑权重;只写引擎 = 自动挑权重;`引擎/权重` = 人明说的那一份(法语、德语都写拉丁字母,
     自动挑永远挑不中,见 f5_models.weights_for)。认不出就拒,不悄悄退回默认。
     """
 
     engine, _, weights = (model or "").strip().partition(CLONE_MODEL_SEPARATOR)
     engine = engine.strip() or tts_config.get().engine
+    if engine in RETIRED_CLONE_ENGINES:
+        raise VoiceError("voiceErr_cloneEngineRetired", model=engine)
     if engine not in {item.id for item in tts_models.CATALOG if item.clones_voices}:
         raise VoiceError("voiceErr_unknownCloneModel", model=model)
     if weights and (engine != f5_models.ENGINE_ID or f5_models.get(weights) is None):
@@ -217,7 +224,7 @@ def worker_failure(stderr: str) -> VoiceError:
 #: 代码,于是用户自己起名的音色被无端挡下(测试抓到过)。拿不准时放行,是这道闸门的底线。
 
 
-def _refuse_if_unspeakable(text: str, voice: VoiceRef) -> None:
+def _refuse_if_unspeakable(text: str, voice: VoiceRef, *, clone_runtime: str = "") -> None:
     """这段文本,这个音色念得了吗 —— 念不了就**现在**说,别等它交出一段废音。
 
     引擎在语言不匹配时不会报错:它按自己认识的发音规则硬念一遍,产出一段听起来像中文又不像
@@ -236,25 +243,29 @@ def _refuse_if_unspeakable(text: str, voice: VoiceRef) -> None:
     if not script:
         return
     engine = voice.engine
-    if engine == QWEN_ENGINE:
-        # Qwen3-TTS 支持 10 种语言(含日韩俄),但**没有**阿拉伯文/天城文。念不了就现在说,
-        # 别让它按自己的发音规则硬念一遍交出一段废音。日/韩/俄放行 —— 不要照抄克隆那条
-        # 「日文要下权重」的判据(那是模型权重的限制,这里不是)。
-
-        if script not in qwen_models.MODEL.languages:
+    if engine == CLONE_ENGINE and not clone_runtime:
+        clone_runtime, _ = clone_runtime_of(voice.model)
+    if engine == QWEN_ENGINE or clone_runtime == qwen_models.CLONE_ENGINE_ID:
+        # Base 复刻和 CustomVoice 预置音色都支持十种语言，不依赖 F5 的分语言权重。
+        if script not in qwen_models.LANGUAGES:
             raise VoiceError("voiceErr_qwenUnsupportedLanguage")
         return
-    #: 「这段文本是日文」的语言名每种界面语言各说各的,所以按文种各一条文案,而不是把一个
-    #: 中文语言名当参数塞进英文句子里。detect_script 只认得出这两种。
-    keys = _SCRIPT_REFUSALS[script]
+    # 假名、谚文能确定具体语言。其余文字只能判断是否需要另一份 F5 权重。
+    keys = _SCRIPT_REFUSALS.get(script)
     if engine == CLONE_ENGINE:
         if not clone_supports(script):
             missing = f5_models.missing_for_language(script)
             if missing is not None:
                 # **能下就说下什么** —— 这不是引擎的固有限制,是这台机器上还缺一份权重。
                 size = round(missing.expected_bytes / 1_000_000_000, 1)
+                if keys is None:
+                    raise VoiceError("voiceErr_f5NeedsWeights", model=missing.id, size=str(size))
                 raise VoiceError(keys["needs_weights"], size=str(size))
-            raise VoiceError(keys["clone_unsupported"])
+            if keys is not None:
+                raise VoiceError(keys["clone_unsupported"])
+        return
+    if keys is None:
+        # 例如西里尔字母也用于乌克兰语，不能据此断定非俄语音色就念不了。
         return
     listed = providers.builtin_voice(adapter_id(engine), voice.voice) if voice.voice else None
     #: 目录上写的是 BCP 47(`ja-JP`),文种判据只认主语言(`ja`)。
@@ -422,11 +433,7 @@ def get_voice(db: Session, voice_id: str) -> Voice | None:
 def recognize_reference_text(db: Session, voice: Voice, *, actor_id: str | None) -> Voice:
     """让应用自己听一遍参考音频,把参考文本填上。
 
-    Fish Speech 要求参考文本,而用户手里是一段自己录的音频 —— 让他打一遍自己说过的话,
-    是把一件应用能做的事推给了人。而 F5 的"自动识别"要先下 1.6 GB 的 Whisper,更是绕远:
-    **这个应用里已经装着转写引擎**,它就是干这个的。
-
-    转不了就明说(转写引擎没装),而不是留个空文本让合成出去丢人。
+    Qwen Base 必须有参考文本。复用应用的转写引擎也能省掉 F5 首次自动识别时的额外下载。
     """
 
     reference = reference_path(voice)
@@ -447,9 +454,7 @@ def update_voice(db: Session, voice: Voice, *, name: str | None, reference_text:
                  consent_kind: str | None = None, actor_id: str | None = None) -> Voice:
     """补填/更正音色的说明性字段。
 
-    为什么必须有这个:参考文本刚变成 Fish Speech 的必填项(它不带 ASR,空文本会让输出
-    听不懂),而此前音色只有 upload / delete —— 于是一条已经录好的音色只因为当初没填文本
-    就得删了重录。**一个新加的必填项,如果没有补填入口,就是在逼用户重做已经做过的事。**
+    已有音色可以补填参考文本，换到要求参考文本的引擎时无需重新录音。
     """
     if name is not None:
         cleaned = name.strip()
@@ -492,6 +497,38 @@ def reference_path(voice: Voice) -> Path:
     return resolve_key(voice.reference_key)
 
 
+def bind_local_model(voice: VoiceRef) -> tuple[VoiceRef, str]:
+    """为一次配音或整批字幕固定本机克隆模型，避免在排队或逐句合成时改用新的部署默认。"""
+    if voice.engine != CLONE_ENGINE:
+        if voice.engine in LOCAL_SPEECH_ENGINES and voice.cloned_voice:
+            raise VoiceError("voiceErr_clonedVoiceOnEngine", engine=voice.engine)
+        return voice, ""
+    runtime, weights = clone_runtime_of(voice.model)
+    model = CLONE_MODEL_SEPARATOR.join(filter(None, (runtime, weights)))
+    return replace(voice, model=model), runtime
+
+
+def check_clone_ready(runtime: str, cloned: Voice) -> None:
+    """单次配音和字幕批次共用检查，先指出要补录或补填的内容，再检查这次选的模型。"""
+    reference = reference_path(cloned)
+    if reference.is_file():
+        # 旧音色可能早于上传时的参考时长限制。
+        check_reference_duration(float(probe_media(reference).get("duration") or 0.0))
+    elif runtime == qwen_models.CLONE_ENGINE_ID:
+        raise VoiceError("voiceErr_referenceMissing")
+    _require_reference_text(runtime, cloned.reference_text)
+    _require_local_engine(runtime)
+
+
+def prepare_synthesis_text(text: str, voice: VoiceRef, *, clone_runtime: str) -> str:
+    """语言检查只针对真正念出的文字，字幕批次也逐句检查，避免首句掩盖后文的语种。"""
+    text = speakable_text(text)
+    if not text.strip():
+        raise VoiceError("voiceErr_textEmpty")
+    _refuse_if_unspeakable(text, voice, clone_runtime=clone_runtime)
+    return text
+
+
 def start_synthesis(
     db: Session,
     *,
@@ -523,12 +560,9 @@ def start_synthesis(
     #: **到引擎的第一扇门。** 屏幕上的 markdown 不是念出来的话:`**粗体**` 会被念成「星号 粗体 星号」,
     #: 表格竖线、标题井号、URL 逐字符 —— 用户报的「所有地方都念符号」就是这一段。洗一遍再往下走,
     #: 任务回执上的 `subject`、素材名、`_refuse_if_unspeakable` 的语言判断也都对着同一份干净文字。
-    text = speakable_text(text)
-    if not text.strip():
-        raise VoiceError("voiceErr_textEmpty")
-    # 语言对不上就现在拦 —— 建了任务再失败,用户已经等了几十秒;而它根本不会"失败",
-    # 只会安静地交出一段念不对的音频。
-    _refuse_if_unspeakable(text, voice)
+    # 本次所用的克隆模型只解析一次。检查语言、参考文本和任务执行时都沿用这份选择。
+    voice, runtime = bind_local_model(voice)
+    text = prepare_synthesis_text(text, voice, clone_runtime=runtime)
     require_engine(db, voice.engine, user_id=created_by)
     cloned = db.get(Voice, voice.cloned_voice) if voice.cloned_voice else None
     if voice.cloned_voice and cloned is None:
@@ -536,25 +570,7 @@ def start_synthesis(
     if voice.engine == CLONE_ENGINE:
         if cloned is None:
             raise VoiceError("voiceErr_voiceNotFound")
-        # 参考音频够不够长,先查 —— 这是**用户自己的输入**,和这台机器装没装引擎无关,
-        # 所以排在引擎检查前面。库里已经有的短音色(下限是后加的)也要挡在这儿,否则它会
-        # 安安静静换来一次十分钟的合成和一段听不懂的声音。
-        reference = reference_path(cloned)
-        if reference.is_file():
-            check_reference_duration(float(probe_media(reference).get("duration") or 0.0))
-        # 先把引擎定下来:下面几条判据都跟引擎走,而选择里不写模型时它取部署默认 ——
-        # 在解析之前判,等于对"用默认引擎"的那一半请求什么都没判。
-        runtime, _weights = clone_runtime_of(voice.model)
-        # 「留空则自动识别」这句话只有 F5 兑现。Fish Speech 拿到空文本就是空文本 ——
-        # 在建任务之前说,而不是等一次十分钟的合成之后交一段听不懂的东西。
-        if runtime in engines_needing_reference_text() and not (cloned.reference_text or "").strip():
-            raise VoiceError("voiceErr_referenceTextRequired", label=runtime)
-        # 本地克隆跑不跑得起来,**建任务之前**就知道:探一次解释器、看一眼权重目录而已。
-        # 不挡的话它会一路跑到 worker:导不进引擎就写一段正弦音(用户说的「根本克隆不了」),
-        # 权重缺席就顺手下 2GB(用户说的「不该自动开启下载」)。
-        _require_local_engine(runtime)
-        #: 用**建任务时**定下的那个引擎:中途有人去设置页改了默认,这一单不该跟着漂。
-        voice = replace(voice, model=CLONE_MODEL_SEPARATOR.join(filter(None, (runtime, _weights))))
+        check_clone_ready(runtime, cloned)
         workspace_id = cloned.workspace_id
         label = cloned.name
     else:
@@ -682,30 +698,30 @@ def _run_synthesis_body(
                 raise VoiceError("voiceErr_referenceMissing")
             engine, weights = clone_runtime_of(voice.model)
             engine_settings = tts_models.MODELS_BY_ID[engine]
+            # 排队期间音色库中的参考文本可能被修改。
+            _require_reference_text(engine, cloned.reference_text)
             spoken_text = text_for_engine(text, engine_settings.ellipsis)
             python = tts_models.resolve_engine_python(engine)
             if python is None:  # 建任务时还在,跑起来时被卸了
                 raise VoiceError("voiceErr_noRuntime", label=engine)
-            # env 也只有一份:此前这里手拼 `{**os.environ, "HF_ENDPOINT": …}`,漏了 fish-speech
-            # 要的检出目录和权重目录 —— 于是装好了 fish 的机器也照样导不进引擎、照样出占位音。
             # 把**这次要跑的解释器**交出去:torchcodec 的 FFmpeg 库路径按那个 venv 里装的版本定,
             # 而不同引擎的 venv 装的 torchcodec 可以不是一个版本。
             worker_env = tts_models.worker_env(python)
             with tempfile.TemporaryDirectory(prefix="mosael-tts-") as tmp:
                 out_wav = Path(tmp) / "speech.wav"
-                request = {
+                request: dict[str, object] = {
                     "action": "synthesize",
                     "engine": engine,
                     "reference_wav": str(ref),
                     "reference_text": cloned.reference_text,
                     "text": spoken_text,
                 }
-                # 按这段文本该用哪份权重 —— 无条件问一句,**这里不需要知道哪个引擎有多份**。
-                # 有多份的引擎自己回答(f5_models.weights_for),没有的返回空,原样跑。
-                request.update(f5_models.weights_for(engine, text, weights))
+                if engine == qwen_models.CLONE_ENGINE_ID:
+                    request["language"] = qwen_models.language_for(detect_script(spoken_text))
+                elif engine == f5_models.ENGINE_ID:
+                    request.update(f5_models.weights_for(engine, text, weights))
                 request["output_path"] = str(out_wav)
-                # 语速由谁来调按引擎定(speed_control):F5 的 infer 吃,随请求带过去;fish 的请求结构里没有这一项,
-                # 塞进去只会被忽略 —— 它按原速念,念完由下面的 stretch_in_place 变速。
+                # F5 原生调速，Qwen Base 按原速念，合成后由 stretch_in_place 变速。
                 native_speed = engine_settings.speed_control == "native"
                 if native_speed:
                     request["speed"] = speed
@@ -862,6 +878,10 @@ def speak_to_file(
     text = speakable_text(text)
     if not text.strip():
         raise VoiceError("voiceErr_textEmpty")
+    # 本机复刻只走配音任务。误传到即时朗读入口时，不查远端连接，也不换成预置发音人。
+    voice, clone_runtime = bind_local_model(voice)
+    if clone_runtime:
+        raise VoiceError("voiceErr_localCloneNeedsJob")
     if is_plugin(voice.engine):
         return _speak_with_plugin(db, voice.engine, text=text, voice=voice.voice, speed=speed, out_dir=out_dir)
     if voice.engine in LOCAL_SPEECH_ENGINES:

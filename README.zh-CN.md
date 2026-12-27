@@ -89,8 +89,9 @@ AI 工作台用文字、首尾帧或参考图生成图片、视频、音乐和�
 
 ### 声音克隆、AI 配音与视频翻译
 
-给字幕轨逐句配音：用**本机**克隆的音色(F5-TTS 或 Fish Speech)，用复刻到你自己百炼账号里的 **CosyVoice**，用免费的 Edge 音色，
-或者 OpenAI、火山引擎的音色;语速每个引擎都能调(自己没有语速参数的,合成后由应用变速、音高不变)。右键片段可以拆成人声和背景、降噪、只留人声。视频译配模板把整条视频逐句转写、翻译、铺字幕、配音，
+给字幕轨逐句配音。在**本机**复刻音色时，**Qwen3-TTS Base** 需要参考音频和对应的文字，**F5-TTS** 可以自动识别参考文本。
+**Qwen3-TTS CustomVoice** 自带预置音色，无需参考音频。也可以用复刻到自己百炼账号里的 **CosyVoice** 音色、免费 Edge 音色，或 OpenAI、火山引擎的音色。
+每个引擎都能调语速。没有语速参数的引擎由应用在合成后变速，音高不变。右键片段可以拆分人声和背景、降噪、只留人声。视频译配模板把整条视频逐句转写、翻译、铺字幕、配音，
 还可以改口型。[剪辑与配音](https://mosael.com/zh/docs/guides/editing)
 
 ![剪辑页里用本机克隆音色给字幕轨逐句配音](website/public/media/screens/subtitle-dub.png)
@@ -154,7 +155,7 @@ ComfyUI、对象存储、MinerU 文档解析和 PoseAtlas 参考库随应用内�
 | 图片 | OpenAI(GPT Image)、火山方舟(Seedream)、阿里云百炼(通义千问图像)、Evolink(GPT Image、Gemini、Seedream 等)、OpenAI 兼容接口 |
 | 照片说话与口型同步 | 即梦(OmniHuman)、可灵、HeyGen、Hedra、阿里云百炼(万相 s2v、videoretalk) |
 | 音乐与音效 | Google(Lyria)、Evolink(Suno)、可灵音效、阿里云百炼(Fun-Music)、火山引擎 AI 音乐 |
-| 语音与配音 | 本机声音克隆(F5-TTS、Fish Speech)、阿里云百炼(CosyVoice)、Edge 音色、OpenAI、火山引擎语音合成与播客 |
+| 语音与配音 | 本机声音克隆（Qwen3-TTS Base、F5-TTS）、预置音色（Qwen3-TTS CustomVoice）、阿里云百炼（CosyVoice）、Edge 音色、OpenAI、火山引擎语音合成与播客 |
 | 转写 | FunASR、sherpa-onnx、WhisperX(本机) |
 | 对话与智能体 | DeepSeek、Kimi、阿里云百炼(通义千问)、MiniMax、OpenAI、OpenRouter、Ollama 等 OpenAI 兼容接口；Google Gemini(AI Studio 的 API Key)；Claude Pro/Max、ChatGPT Plus/Pro、Kimi Code、GitHub Copilot、xAI 订阅授权 |
 | 你自己的显卡 | 本机或局域网里的任意一台 ComfyUI |

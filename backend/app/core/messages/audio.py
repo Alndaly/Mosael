@@ -123,8 +123,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "The reference audio is too short (only {actual} s). Zero-shot cloning needs enough speech to learn the voice — give it {min}–{max} seconds of continuous, clear speech, or the result will be unintelligible.",
     },
     "voiceErr_referenceTextRequired": {
-        "zh": "这个音色没有填参考文本,而 {label} 不会自己识别 —— 它需要知道那段参考音频说的是什么,才能学到音色;没有的话合成出来会是一段听不懂的声音。在音色库里重建这个音色时把参考文本填上,或者改用 F5-TTS(它会自己转写参考音频)。",
-        "en": "This voice has no reference text, and {label} can't work it out on its own — it needs to know what the reference audio says to learn the voice, or the result will be unintelligible. Add the reference text to this voice in the voice library, or switch to F5-TTS (it transcribes the reference audio itself).",
+        "zh": "{label} 需要参考文本。请在音色库里给这个音色补填或识别参考录音的原文，也可以改用会自动转写的 F5-TTS。",
+        "en": "{label} requires a transcript of the reference audio. Add or transcribe it in your voice library, or switch to F5-TTS for automatic transcription.",
     },
     "voiceErr_noRuntime": {
         "zh": "{label} 还没有运行环境:没有任何 Python 解释器装了它。部署管理员在「管理 → 引擎 → 本地语音合成引擎」里点「下载」,装一次就好;想马上出声可以先在上面的引擎里选「Edge 免费在线合成」,它不需要安装。",
@@ -168,21 +168,25 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "语音合成失败:worker 报成功却没有产出音频",
         "en": "Speech synthesis failed: the worker reported success but produced no audio.",
     },
+    "voiceErr_f5NeedsWeights": {
+        "zh": "F5-TTS 需要额外的语言权重才能朗读这段文字。请在本地语音合成引擎设置中下载 {model} 模型（约 {size} GB）。",
+        "en": "F5-TTS needs additional language weights to read this text. Download the {model} model (about {size} GB) in the local speech synthesis settings.",
+    },
     "voiceErr_jaCloneNeedsWeights": {
-        "zh": "这段文本是日文,而本地克隆现在装的权重念不了它。部署管理员在「管理 → 引擎 → 本地语音合成引擎」下载日文模型(约 {size} GB)后就能用你自己的音色念;不想等的话,改用 Edge TTS 的日文音色或 OpenAI TTS。",
-        "en": "This text is Japanese, and the local cloning weights installed now can't read it. Once a deployment admin downloads the Japanese model (about {size} GB) under Admin → Engines → Speech synthesis engines, it reads in your own voice — or, to skip the wait, use a Japanese Edge TTS voice or OpenAI TTS.",
+        "zh": "F5-TTS 缺少日文权重。请管理员在「管理 → 引擎 → 本地语音合成引擎」下载日文模型（约 {size} GB），或选择 Qwen3-TTS Base 复刻。也可以改用 Edge TTS 的日文音色。",
+        "en": "F5-TTS needs the Japanese model. Ask an admin to download it (about {size} GB) under Admin → Engines → Speech synthesis engines, or select Qwen3-TTS Base for cloning. You can also use a Japanese Edge TTS voice.",
     },
     "voiceErr_koCloneNeedsWeights": {
-        "zh": "这段文本是韩文,而本地克隆现在装的权重念不了它。部署管理员在「管理 → 引擎 → 本地语音合成引擎」下载韩文模型(约 {size} GB)后就能用你自己的音色念;不想等的话,改用 Edge TTS 的韩文音色或 OpenAI TTS。",
-        "en": "This text is Korean, and the local cloning weights installed now can't read it. Once a deployment admin downloads the Korean model (about {size} GB) under Admin → Engines → Speech synthesis engines, it reads in your own voice — or, to skip the wait, use a Korean Edge TTS voice or OpenAI TTS.",
+        "zh": "F5-TTS 缺少韩文权重。请管理员在「管理 → 引擎 → 本地语音合成引擎」下载韩文模型（约 {size} GB），或选择 Qwen3-TTS Base 复刻。也可以改用 Edge TTS 的韩文音色。",
+        "en": "F5-TTS needs the Korean model. Ask an admin to download it (about {size} GB) under Admin → Engines → Speech synthesis engines, or select Qwen3-TTS Base for cloning. You can also use a Korean Edge TTS voice.",
     },
     "voiceErr_jaCloneUnsupported": {
-        "zh": "这段文本是日文,而本地音色克隆没有能念它的模型 —— 它不会报错,只会念出一段听不懂的声音。改用 Edge TTS 的日文音色,或 OpenAI TTS。",
-        "en": "This text is Japanese, and local voice cloning has no model that can read it — it wouldn't fail, it would just produce unintelligible audio. Use a Japanese Edge TTS voice or OpenAI TTS instead.",
+        "zh": "当前 F5-TTS 模型无法朗读日文。请选择 Qwen3-TTS Base 复刻，或改用 Edge TTS 的日文音色。",
+        "en": "The current F5-TTS model cannot read Japanese. Select Qwen3-TTS Base for cloning or use a Japanese Edge TTS voice.",
     },
     "voiceErr_koCloneUnsupported": {
-        "zh": "这段文本是韩文,而本地音色克隆没有能念它的模型 —— 它不会报错,只会念出一段听不懂的声音。改用 Edge TTS 的韩文音色,或 OpenAI TTS。",
-        "en": "This text is Korean, and local voice cloning has no model that can read it — it wouldn't fail, it would just produce unintelligible audio. Use a Korean Edge TTS voice or OpenAI TTS instead.",
+        "zh": "当前 F5-TTS 模型无法朗读韩文。请选择 Qwen3-TTS Base 复刻，或改用 Edge TTS 的韩文音色。",
+        "en": "The current F5-TTS model cannot read Korean. Select Qwen3-TTS Base for cloning or use a Korean Edge TTS voice.",
     },
     "voiceErr_jaEdgeVoiceMismatch": {
         "zh": "这段文本是日文,而选中的 Edge 音色是 {voice_lang} 的 —— 请换一个 ja- 开头的音色。",
@@ -257,9 +261,17 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "音色「{voice}」不适用模型 {model}(它只在 {models} 上能念)—— 换一个音色,或换回它的模型",
         "en": "The voice “{voice}” doesn't work on {model} (only on {models}) — pick another voice, or switch back to its model.",
     },
+    "voiceErr_localCloneNeedsJob": {
+        "zh": "本机克隆音色需要通过配音任务生成。即时朗读请选择预置音色。",
+        "en": "Use a voiceover job to synthesize a locally cloned voice. For instant playback, select a preset voice.",
+    },
+    "voiceErr_cloneEngineRetired": {
+        "zh": "本机克隆引擎「{model}」已下架。请重新选择 F5-TTS 或 Qwen3-TTS Base。已生成的音频不受影响。",
+        "en": "The local cloning engine “{model}” has been retired. Choose F5-TTS or Qwen3-TTS Base to synthesize again. Existing audio is unaffected.",
+    },
     "voiceErr_unknownCloneModel": {
-        "zh": "本机克隆认不得「{model}」:要写成「引擎」或「引擎/权重」,比如 f5-tts、f5-tts/fr、fish-speech",
-        "en": "Local cloning doesn't know “{model}”: write “engine” or “engine/weights”, e.g. f5-tts, f5-tts/fr, fish-speech.",
+        "zh": "无法识别本机克隆模型「{model}」。请指定引擎或引擎/权重，例如 f5-tts、f5-tts/fr、qwen-clone。",
+        "en": "Unknown local cloning model “{model}”. Specify an engine or engine/weights, such as f5-tts, f5-tts/fr or qwen-clone.",
     },
     "voiceErr_voiceNotInWorkspace": {
         "zh": "这个工作区的配音库里没有这个音色",

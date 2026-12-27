@@ -52,24 +52,35 @@ class SpeechProviderUnavailable(CapabilityUnavailable):
     """点名的配音引擎用不了(没这一家、没配好)。"""
 
 
-def _clone_ready(_db: Session, _owner: str | None) -> tuple[str, ...]:
+def local_engine_ready(engine_id: str) -> bool | None:
+    """只读后台探测缓存。解释器和权重齐全才算就绪，未完成探测时保留未知状态。"""
+    ready, checked = tts_models.runtime_status(engine_id)
+    if not checked:
+        return None
+    return ready and tts_models.is_installed(engine_id)
 
-    ready, _checked = tts_models.runtime_status(tts_config.get().engine)
-    return () if ready else (tr("ttsProviderNote_cloneMissing"),)
+
+def clone_engine_ready() -> bool | None:
+    """工作流和智能体只指定音色，实际用的是部署默认模型。"""
+    engine_id = tts_config.get().engine
+    return local_engine_ready(engine_id) if engine_id else False
+
+
+def _clone_ready(_db: Session, _owner: str | None) -> tuple[str, ...]:
+    return () if clone_engine_ready() else (tr("ttsProviderNote_cloneMissing"),)
 
 
 def _local_ready(engine: str):
     """本机念字引擎的判据:**解释器跑得起来 + 权重在盘上**,两样都要。
 
-    这和克隆那条是同一条判据(见 engine_catalog.local_engine_ready),只是这边只回答"缺什么"。
+    这和克隆那条是同一条判据(见 local_engine_ready),只是这边只回答"缺什么"。
     没测过时说得保守一点(当作没装),因为缺的那句提示正好就是"去哪点下载"。
     """
 
     def missing(_db: Session, _owner: str | None) -> tuple[str, ...]:
 
         runtime = LOCAL_SPEECH_ENGINES[engine]
-        ready, _checked = tts_models.runtime_status(runtime)
-        if ready and tts_models.is_installed(runtime):
+        if local_engine_ready(runtime):
             return ()
         return (tr("ttsProviderNote_qwenMissing"),)
 
@@ -199,10 +210,12 @@ __all__ = [
     "QWEN_ENGINE",
     "SpeechProviderUnavailable",
     "adapter_id",
+    "clone_engine_ready",
     "engine_choices",
     "engine_ready",
     "is_plugin",
     "known_engine",
+    "local_engine_ready",
     "register_uses",
     "require_engine",
 ]

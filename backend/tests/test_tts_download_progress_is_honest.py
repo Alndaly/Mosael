@@ -16,8 +16,7 @@ from __future__ import annotations
 
 import pathlib
 
-from app.ai.runtime import tts_models
-from app.ai.runtime import download_state
+from app.ai.runtime import download_state, qwen_models, tts_models
 
 
 class _Failed:
@@ -77,12 +76,8 @@ def test_the_weights_phase_still_reports_bytes() -> None:
 
 
 def test_installing_the_runtime_works_on_already_downloaded_weights(monkeypatch) -> None:
-    """权重齐了、只差运行环境时,「安装运行环境」那颗按钮必须真的做事。
-
-    维护者截图:F5-TTS、Fish Speech、Qwen3-TTS 三行都写着「权重已下好,…点右边补上运行环境即可」,
-    点了没有任何反应 —— `start_download` 见权重齐了就早返回,没走到 ensure_engine_runtime。
-    转写那边修过同一个坑(见 test_asr_runtime_is_honest 里同名的那条),这里补到 TTS 上。
-    """
+    """权重齐了而运行环境未就绪时，Base 和 CustomVoice 都应允许单独补装依赖。"""
+    monkeypatch.setattr(tts_models, "_download_scopes", {})
     started: list[str] = []
     monkeypatch.setattr(tts_models, "_is_installed", lambda engine: True)
     monkeypatch.setattr(tts_models, "runtime_status", lambda engine_id: (False, True))
@@ -92,13 +87,15 @@ def test_installing_the_runtime_works_on_already_downloaded_weights(monkeypatch)
             "T", (), {"start": lambda self: started.append(args[0]) if args else None}
         )(),
     )
-    tts_models._store.clear("qwen-tts")
-    try:
-        tts_models.start_download("qwen-tts")
-    finally:
-        tts_models._store.clear("qwen-tts")
+    engine_ids = [qwen_models.CLONE_ENGINE_ID, qwen_models.ENGINE_ID]
+    for engine_id in engine_ids:
+        tts_models._store.clear(engine_id)
+        try:
+            tts_models.start_download(engine_id)
+        finally:
+            tts_models._store.clear(engine_id)
 
-    assert started == ["qwen-tts"], "权重在盘上时,装运行环境这条路被挡住了"
+    assert started == engine_ids, "权重在盘上时，装运行环境这条路被挡住了"
 
 
 def test_nothing_to_do_when_weights_and_runtime_are_both_there(monkeypatch) -> None:

@@ -1,6 +1,6 @@
 """Runtime config for voice cloning (TTS). DB singleton (TtsConfig id='default')
-overrides the MOSAEL_TTS_* env fallback so engine / interpreter / download source /
-Fish Speech source+weights dirs are editable from Settings. Cached; call refresh()
+overrides the MOSAEL_TTS_* env fallback so engine / interpreter / download source
+are editable from Settings. Cached; call refresh()
 after a write."""
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from dataclasses import dataclass
 import logging
 from pathlib import Path
 
-from app.ai.runtime import qwen_models
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -64,35 +63,12 @@ HF_ENDPOINTS = {
     "hf-mirror": "https://hf-mirror.com",
 }
 
-# App 托管的 TTS 运行环境:两个引擎(f5-tts / fish-speech)共用这一个 venv。
-#
-# 用户**不需要**自己准备 Python。点「下载」时后端用随 App 分发的独立解释器在这里建 venv 并
-# 装引擎包,再拉模型权重。设置页那个「TTS 解释器」输入框因此降级为高级覆盖项——留空是常态。
-#
-# 为什么不把引擎包直接打进安装包:f5-tts / fish-speech 都要 torch + torchaudio + transformers,
-# 实测 2.5–3.5 GB。预装会让安装包从 ~700MB 涨到约 4GB,而绝大多数用户根本不用声音克隆。
-# 随包只带一个 ~40MB 的解释器,重的部分按需落到用户数据目录,是同样"零配置"下便宜十倍的做法。
-#: 运行环境**一个引擎一份**。共用一份的代价这次差点兑现:fish 的上游 pyproject 钉着
-#: torch==2.8.0 / transformers<=4.57.3,而同一个 venv 里 f5 装的是 torch 2.13 —— 照钉子装
-#: 会把 f5 当场废掉。最后是把版本钉子全去掉才让两边同时跑起来,那不是解决,是赌两边的 API
-#: 恰好兼容;赌注会在上游某次更新时兑现,而症状是"我只动了 A,B 怎么坏了"。
+# 各引擎使用独立的解释器和依赖，安装或卸载不会修改其他引擎。
 MANAGED_TTS_ROOT = settings.data_dir / "tts"
-
-# App-managed Fish Speech install: the one-click download fetches the official source
-# checkout + s2-pro weights here, so real synthesis works on a fresh machine without any
-# manual path config (Settings paths still override).
-MANAGED_FISH_REPO = settings.data_dir / "tts" / "fish-speech-src"
-MANAGED_FISH_MODEL = settings.data_dir / "tts" / "fish-speech-s2-pro"
 
 #: F5 走 ModelScope 时权重落在这里(HF 那条路由 f5_tts 自己落进 HF 缓存)。
 #: 分开放是因为两条路的目录布局本来就不一样,硬凑成一个会让"装没装"更难判。
 MANAGED_F5_MODEL = settings.data_dir / "tts" / "f5-tts-weights"
-
-#: Qwen3-TTS 的权重目录。两个源都落到这里(和 F5 的 HF 缓存那条不同):模型按仓库布局
-#: 直接铺在这个目录下(`model.safetensors`、`speech_tokenizer/…`),`qwen_tts` 拿目录路径就能加载。
-#: 定义在 qwen_models(那里也拿着版本/文件清单),这里只做转出 —— 免得路径和 pinned 版本分家。
-MANAGED_QWEN_MODEL = qwen_models.MANAGED_QWEN_MODEL
-
 
 def managed_venv_dir(engine_id: str) -> Path:
     """这个引擎自己的托管 venv 目录。名字里带引擎 id,出问题时一眼看得出该删哪个。"""
@@ -109,31 +85,11 @@ def _venv_python(venv: Path) -> Path:
     return venv / ("Scripts" if _WINDOWS else "bin") / ("python.exe" if _WINDOWS else "python")
 
 
-# Marker files that prove each managed dir is a real checkout / real weights (not a
-# half-cloned or empty dir): a module the worker actually imports, and the codec weights.
-# (fish_speech is an implicit-namespace package — no root __init__.py — so anchor deeper.)
-FISH_REPO_MARKER = "fish_speech/utils/schema.py"
-FISH_MODEL_MARKER = "codec.pth"
-
-
-def _resolve(configured: str, defaults: tuple[Path, ...], *, marker: str | None = None) -> str:
-    """Configured path wins; else the first default that exists (and, when `marker` is
-    given, actually contains that file). Empty string if nothing resolves."""
-    if configured.strip():
-        return str(Path(configured).expanduser())
-    for default in defaults:
-        if default.is_dir() and (marker is None or (default / marker).is_file()):
-            return str(default)
-    return ""
-
-
 @dataclass(frozen=True)
 class TtsRuntimeConfig:
     engine: str
     python_path: str
     source: str
-    fish_repo_dir: str
-    fish_model_dir: str
     #: 装引擎依赖时用的 pip 索引(预设 key 或自定义 URL)。带默认值放最后:它是可选设置,
     #: 不该逼所有构造点都改签名。
     pip_index: str = ""
@@ -171,18 +127,6 @@ class TtsRuntimeConfig:
         # 免得同一次下载里别的 HF 调用(比如源码检出之外的小文件)没有端点可用。
         return HF_ENDPOINTS.get(self.source, "https://huggingface.co")
 
-    @property
-    def resolved_fish_repo(self) -> str:
-        return _resolve(
-            self.fish_repo_dir, (MANAGED_FISH_REPO,), marker=FISH_REPO_MARKER
-        )
-
-    @property
-    def resolved_fish_model(self) -> str:
-        return _resolve(
-            self.fish_model_dir, (MANAGED_FISH_MODEL,), marker=FISH_MODEL_MARKER
-        )
-
 
 _lock = threading.Lock()
 _cached: TtsRuntimeConfig | None = None
@@ -211,8 +155,6 @@ def _from_env() -> TtsRuntimeConfig:
         python_path=settings.tts_python,
         source="hf-mirror",
         pip_index="",
-        fish_repo_dir="",
-        fish_model_dir="",
     )
 
 

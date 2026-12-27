@@ -14,7 +14,7 @@ import logging
 from sqlalchemy.orm import Session
 
 from app.ai.runtime.config import SINGLETON_ID, TtsRuntimeConfig
-from app.core.config import settings
+from app.core.config import effective_clone_default, settings
 from app.db.models import TtsConfig
 from app.core.db import SessionLocal
 
@@ -41,15 +41,13 @@ def load() -> TtsRuntimeConfig:
             row = db.get(TtsConfig, SINGLETON_ID)
             if row is not None:
                 return TtsRuntimeConfig(
-                    engine=row.engine,
+                    engine=effective_clone_default(row.engine),
                     python_path=row.python_path,
                     source=row.source,
                     pip_index=row.pip_index or "",
                     npm_registry=row.npm_registry or "",
                     pytorch_index=row.pytorch_index or "",
                     github_mirror=row.github_mirror or "",
-                    fish_repo_dir=row.fish_repo_dir or "",
-                    fish_model_dir=row.fish_model_dir or "",
                 )
     except SQLAlchemyError as exc:
         # 新库还没迁移出这张表时是正常的(那时本来就没有已保存的配置)。但**任何别的**
@@ -61,6 +59,4 @@ def load() -> TtsRuntimeConfig:
         python_path=settings.tts_python,
         source="hf-mirror",
         pip_index="",
-        fish_repo_dir="",
-        fish_model_dir="",
     )

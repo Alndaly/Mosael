@@ -5,17 +5,7 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-/**
- * 管理 → 引擎 →「语音合成引擎」:那张**可下载权重**的表按能力分两区。
- *
- * 这一节此前整节都叫「声音克隆」,表里却同时列着 Qwen3-TTS —— 一个自己写着「不克隆、不要参考
- * 音频」的预置音色引擎。标题、说明、下拉都在说"克隆",于是它被读成克隆引擎;用户装好后回到
- * 这一节,下拉里只有 F5/Fish,就以为"装了却选不到它"。
- *
- * 分组只改**渲染**:下载、状态、进度、失败、重试仍然是同一份 ModelDownloadRow 和同一个
- * download mutation。这里钉住两组组头、行归属、Qwen 那行的指路,以及默认在克隆组里用行内
- * 「设为默认」、不再是一个只列两家的下拉。
- */
+/** 管理页按 /tts/models 的克隆能力分组，两个 Qwen 模型分别进入克隆组和预置组。 */
 
 vi.mock("@/app/preferences", async () => {
   const { zhCN } = await import("@/app/messages/zh-CN");
@@ -28,13 +18,13 @@ vi.mock("@/app/preferences", async () => {
 const base = {
   detail: "d", status: "missing", runtime_ready: false, runtime_checked: true, downloaded_bytes: 0,
   total_bytes: 0, expected_bytes: 1_000_000_000, total_is_estimate: true, speed_bps: 0,
-  eta_seconds: null, message: "未下载", needs_source: false, source_ready: false, source_dir: "",
+  eta_seconds: null, message: "未下载",
   sources: ["hf"], speed_control: "stretch",
 };
 const models = [
-  { ...base, id: "f5-tts", label: "F5-TTS" },
-  { ...base, id: "fish-speech", label: "Fish Speech S2 Pro" },
-  { ...base, id: "qwen-tts", label: "Qwen3-TTS" },
+  { ...base, id: "f5-tts", label: "F5-TTS", clones_voices: true, needs_reference_text: false },
+  { ...base, id: "qwen-clone", label: "Qwen3-TTS Base", clones_voices: true, needs_reference_text: true },
+  { ...base, id: "qwen-tts", label: "Qwen3-TTS CustomVoice", clones_voices: false, needs_reference_text: false },
 ];
 //: 每条用例从同一份「什么都没装」起步 —— 有的用例要把两行改成已安装,不能漏给下一条。
 const INITIAL_MODELS = models.map((one) => ({ ...one }));
@@ -45,8 +35,6 @@ const config = {
   engine: "f5-tts",
   python_path: "",
   pip_index: "",
-  fish_repo_dir: "",
-  fish_model_dir: "",
   worker_ready: true,
   worker_python: "/x/python",
   worker_checked: true,
@@ -109,29 +97,29 @@ describe("语音合成引擎这一节", () => {
     expect(within(group("preset")).getByText(/不克隆/)).toBeInTheDocument();
   });
 
-  it("F5 / Fish 在第一组,Qwen3-TTS 在第二组", async () => {
+  it("F5 / Qwen Base 在第一组,CustomVoice 在第二组", async () => {
     renderSection();
     await waitForGroups();
 
     //: 克隆组顶上的「默认克隆引擎」也会写着默认的那个名字,所以这里按出现次数断言归属。
     expect(within(group("clone")).getAllByText("F5-TTS").length).toBeGreaterThan(0);
-    expect(within(group("clone")).getAllByText("Fish Speech S2 Pro").length).toBeGreaterThan(0);
-    expect(within(group("clone")).queryByText("Qwen3-TTS")).toBeNull();
+    expect(within(group("clone")).getAllByText("Qwen3-TTS Base").length).toBeGreaterThan(0);
+    expect(within(group("clone")).queryByText("Qwen3-TTS CustomVoice")).toBeNull();
 
-    expect(within(group("preset")).getByText("Qwen3-TTS")).toBeInTheDocument();
+    expect(within(group("preset")).getByText("Qwen3-TTS CustomVoice")).toBeInTheDocument();
     expect(within(group("preset")).queryByText("F5-TTS")).toBeNull();
   });
 
-  it("Qwen 那行说清不在这里切换,并指向真实存在的「配音」和「语音」", async () => {
+  it("CustomVoice 那行说清不在这里切换,并指向真实存在的「配音」和「语音」", async () => {
     renderSection();
-    const qwen = await screen.findByText("Qwen3-TTS");
+    const qwen = await screen.findByText("Qwen3-TTS CustomVoice");
 
     const preset = group("preset");
     const hint = within(preset).getByText((content, element) =>
       element?.tagName === "P" && content.includes("不在这里切换"));
     expect(hint.textContent).toContain("配音");
     expect(hint.textContent).toContain("语音");
-    // 指路那句紧跟在 Qwen 自己那一行里,不是飘在整节的说明里。
+    // 指路那句紧跟在 CustomVoice 自己那一行里,不是飘在整节的说明里。
     expect(preset.textContent).toContain(qwen.textContent);
     expect(preset.textContent).toContain("剪辑台");
   });
@@ -164,14 +152,14 @@ describe("语音合成引擎这一节", () => {
       (row) => row.closest("[data-admin-default-line]") === null,
     );
     const f5 = rows.find((row) => row.textContent?.includes("F5-TTS"))!;
-    const fish = rows.find((row) => row.textContent?.includes("Fish Speech S2 Pro"))!;
+    const qwenBase = rows.find((row) => row.textContent?.includes("Qwen3-TTS Base"))!;
     //: 已默认 = 一枚不可点的「当前默认」,不是「设为默认」按钮,也不是可点的状态。
     const marker = f5.querySelector<HTMLElement>("[data-admin-default-marker]");
     expect(marker).toHaveTextContent("当前默认");
     expect(marker!.closest("button")).toBeNull();
-    expect(within(fish).queryByRole("button", { name: "设为默认" })).toBeNull();
-    expect(fish.querySelector("[data-admin-default-marker]")).toBeNull();
-    //: Qwen3-TTS 是预置音色引擎,不属于"默认克隆引擎";后端 PUT 也只收 f5-tts|fish-speech。
+    expect(within(qwenBase).queryByRole("button", { name: "设为默认" })).toBeNull();
+    expect(qwenBase.querySelector("[data-admin-default-marker]")).toBeNull();
+    //: CustomVoice 只提供预置音色，不能作为默认克隆引擎。
     expect(within(group("preset")).queryByText("当前默认")).toBeNull();
   });
 
@@ -181,9 +169,9 @@ describe("语音合成引擎这一节", () => {
     await waitForGroups();
 
     await userEvent.click(within(group("clone")).getByRole("combobox", { name: "默认克隆引擎" }));
-    const fish = await screen.findByRole("option", { name: /Fish Speech S2 Pro/ });
-    expect(fish).toHaveAttribute("aria-disabled", "true");
-    expect(fish).toHaveTextContent("还没安装,先下载");
+    const qwenBase = await screen.findByRole("option", { name: /Qwen3-TTS Base/ });
+    expect(qwenBase).toHaveAttribute("aria-disabled", "true");
+    expect(qwenBase).toHaveTextContent("还没安装,先下载");
     expect(screen.getByRole("option", { name: "F5-TTS" })).toHaveAttribute("aria-disabled", "true");
   });
 });

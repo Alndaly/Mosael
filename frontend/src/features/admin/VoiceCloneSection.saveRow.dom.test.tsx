@@ -18,7 +18,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
  *
  * 2. **设完默认,表单里的 `engine` 必须立刻跟上。** 默认就是 `TtsConfig.engine` 一个字段,
  *    它唯一的写入口是克隆组顶上那个下拉,选中即存。但表单里也带着一份 `engine`(保存时原样
- *    发回去,后端无条件覆盖四个键)。不跟上的话:用户先在下拉里把默认改成 Fish Speech,
+ *    发回去)。不跟上的话:用户先在下拉里把默认改成 Qwen3-TTS Base,
  *    紧接着点「保存」—— 那一瞬间表单里还是旧 engine,PUT 把它写回去,刚设的默认被悄悄改回。
  *    「回读回来再 reset」不够:回读是另一次请求,而用户点保存不必等它。这条用例把回读**拖住**,
  *    钉的正是「回读还没回来就点保存」这一刻。
@@ -42,17 +42,16 @@ vi.mock("sonner", () => ({
 const base = {
   detail: "d", status: "installed", runtime_ready: true, runtime_checked: true,
   downloaded_bytes: 0, total_bytes: 0, expected_bytes: 1_000_000_000, total_is_estimate: true,
-  speed_bps: 0, eta_seconds: null, message: "已安装", needs_source: false, source_ready: false,
-  source_dir: "", sources: ["hf"], speed_control: "stretch",
+  speed_bps: 0, eta_seconds: null, message: "已安装", sources: ["hf"], speed_control: "stretch",
 };
 //: 两个克隆引擎都装好,默认下拉里的两项才都能选(没装的会被禁用)。
 const models = [
-  { ...base, id: "f5-tts", label: "F5-TTS" },
-  { ...base, id: "fish-speech", label: "Fish Speech" },
+  { ...base, id: "f5-tts", label: "F5-TTS", clones_voices: true, needs_reference_text: false },
+  { ...base, id: "qwen-clone", label: "Qwen3-TTS Base", clones_voices: true, needs_reference_text: true },
 ];
 
 const INITIAL_CONFIG = {
-  engine: "f5-tts", python_path: "", pip_index: "", fish_repo_dir: "", fish_model_dir: "",
+  engine: "f5-tts", python_path: "", pip_index: "",
   worker_ready: true, worker_python: "/x/python", worker_checked: true,
 };
 const config = { ...INITIAL_CONFIG };
@@ -169,40 +168,38 @@ describe("先改默认、再点保存:刚设的默认不会被改回去", () => 
     configRead = () => new Promise<never>(() => {});
 
     await user.click(trigger);
-    await user.click(await screen.findByRole("option", { name: "Fish Speech" }));
+    await user.click(await screen.findByRole("option", { name: "Qwen3-TTS Base" }));
     await waitFor(() => expect(updateTtsConfig).toHaveBeenCalledTimes(1));
     //: 默认仍是「选中即存」:选完就写,不必再点保存。
-    expect(updateTtsConfig.mock.calls[0][0]).toMatchObject({ engine: "fish-speech" });
+    expect(updateTtsConfig.mock.calls[0][0]).toMatchObject({ engine: "qwen-clone" });
 
     await user.click(screen.getByRole("button", { name: "save" }));
     await waitFor(() => expect(updateTtsConfig).toHaveBeenCalledTimes(2));
     //: **这一条就是那个潜在 bug**:不跟上的话这里是 "f5-tts",默认被悄悄改回。
-    expect(updateTtsConfig.mock.calls[1][0]).toMatchObject({ engine: "fish-speech" });
+    expect(updateTtsConfig.mock.calls[1][0]).toMatchObject({ engine: "qwen-clone" });
   });
 });
 
 describe("回归:载荷、失败提示、选中即存", () => {
-  it("保存的载荷仍是四个键 —— fish 的两项不能被漏发(漏了就是清空)", async () => {
+  it("保存只写默认引擎与解释器，不提交只读的探测结果", async () => {
     const user = userEvent.setup();
     renderSection();
     await screen.findByPlaceholderText("/path/to/venv/bin/python");
 
     await user.click(screen.getByRole("button", { name: "save" }));
     await waitFor(() => expect(updateTtsConfig).toHaveBeenCalled());
-    expect(Object.keys(updateTtsConfig.mock.calls[0][0]).sort()).toEqual([
-      "engine", "fish_model_dir", "fish_repo_dir", "python_path",
-    ]);
+    expect(updateTtsConfig.mock.calls[0][0]).toEqual({ engine: "f5-tts", python_path: "" });
   });
 
-  it("F5 / Fish 的默认仍是「选中即存」—— 选完就写,不必再点保存", async () => {
+  it("F5 / Qwen Base 的默认仍是「选中即存」—— 选完就写,不必再点保存", async () => {
     const user = userEvent.setup();
     renderSection();
     const trigger = await screen.findByRole("combobox", { name: "voiceCloneEngine" });
 
     await user.click(trigger);
-    await user.click(await screen.findByRole("option", { name: "Fish Speech" }));
+    await user.click(await screen.findByRole("option", { name: "Qwen3-TTS Base" }));
     await waitFor(() => expect(updateTtsConfig).toHaveBeenCalledTimes(1));
-    expect(updateTtsConfig.mock.calls[0][0]).toMatchObject({ engine: "fish-speech" });
+    expect(updateTtsConfig.mock.calls[0][0]).toMatchObject({ engine: "qwen-clone" });
   });
 
   it("保存失败仍是 toast:不在这节里另起一张行内错误卡", async () => {

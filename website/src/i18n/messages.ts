@@ -795,7 +795,7 @@ const zh = {
       {
         label: "剪辑与配音",
         title: "多轨时间线，字幕和配音都在里面",
-        body: "在多条轨道上剪画面和声音，在逐字稿里删字就是剪片，导入导出 .srt / .vtt 字幕、叠双语字幕。给字幕轨逐句配音：用本机克隆的音色(F5-TTS 或 Fish Speech)，用复刻到你自己百炼账号里的 CosyVoice，或者用免费的 Edge 音色。曲线、风格预设和 LUT 调色，导出时可做响度标准化。",
+        body: "在多条轨道上剪画面和声音，在逐字稿里删字就是剪片，导入导出 .srt / .vtt 字幕、叠双语字幕。给字幕轨逐句配音时，可用 Qwen3-TTS Base 或 F5-TTS 在本机复刻音色，也可选 CustomVoice 预置音色、百炼 CosyVoice 或免费 Edge 音色。曲线、风格预设和 LUT 调色，导出时可做响度标准化。",
         points: ["逐字稿剪辑", "双语字幕，.srt / .vtt 导入导出", "本机声音克隆与逐句配音", "调色与 LUT"],
         cta: "查看剪辑与配音",
         shotAlt: "Mosael 剪辑页的配音面板：用本机克隆音色(F5-TTS)给字幕轨逐句配音，下方是视频、音频和字幕轨",
@@ -854,7 +854,7 @@ const zh = {
       { label: "视频", models: ["Seedance(火山方舟)", "可灵 Kling", "Veo", "万相 Wan", "海螺(MiniMax)", "Sora(经 Evolink)", "OmniHuman(即梦)", "HeyGen", "Hedra"] },
       { label: "图片", models: ["GPT Image", "Seedream", "通义千问图像", "Gemini(经 Evolink)", "你自己的 ComfyUI 工作流"] },
       { label: "音乐与音效", models: ["Suno(经 Evolink)", "Lyria", "可灵音效", "火山引擎 AI 音乐", "百炼 Fun-Music"] },
-      { label: "配音与转写", models: ["F5-TTS(本机克隆)", "Fish Speech(本机克隆)", "CosyVoice", "Edge 免费音色", "OpenAI 语音", "火山引擎语音", "FunASR / WhisperX(本机转写)"] },
+      { label: "配音与转写", models: ["F5-TTS(本机克隆)", "Qwen3-TTS Base(本机克隆)", "Qwen3-TTS CustomVoice(预置音色)", "CosyVoice", "Edge 免费音色", "OpenAI 语音", "火山引擎语音", "FunASR / WhisperX(本机转写)"] },
       { label: "对话与智能体", models: ["DeepSeek", "Kimi", "通义千问(百炼)", "MiniMax", "OpenAI", "OpenRouter", "Ollama 与 OpenAI 兼容接口", "Claude Pro/Max、ChatGPT Plus/Pro 订阅授权"] },
     ],
     modelsCta: "查看模型连接说明",
@@ -896,7 +896,7 @@ const zh = {
       },
       {
         question: "支持哪些 AI 模型？",
-        answer: "视频有 Seedance、可灵、Veo、万相、海螺(MiniMax)，以及经 Evolink 接入的 Sora 等；图片有 GPT Image、Seedream、通义千问图像、Gemini；音乐有 Suno、Lyria 等；配音有本机克隆(F5-TTS、Fish Speech)、CosyVoice、Edge、OpenAI 和火山引擎；数字人有 OmniHuman、可灵、HeyGen、Hedra 和万相。也可以接你自己的 ComfyUI 和 OpenAI 兼容接口。",
+        answer: "视频有 Seedance、可灵、Veo、万相、海螺(MiniMax)，以及经 Evolink 接入的 Sora 等；图片有 GPT Image、Seedream、通义千问图像、Gemini；音乐有 Suno、Lyria 等；配音有本机克隆（F5-TTS、Qwen3-TTS Base）、Qwen3-TTS CustomVoice 预置音色、CosyVoice、Edge、OpenAI 和火山引擎；数字人有 OmniHuman、可灵、HeyGen、Hedra 和万相。也可以接你自己的 ComfyUI 和 OpenAI 兼容接口。",
       },
       {
         question: "它是 ComfyUI 客户端吗？和 RunningHub 有什么不同？",
@@ -1960,7 +1960,7 @@ const en: Messages = {
       {
         label: "Editing & voice",
         title: "A real timeline, with subtitles and your own voice",
-        body: "Cut picture and sound on multiple tracks, edit by deleting words from the transcript, import or export .srt / .vtt subtitles and stack bilingual captions. Dub a subtitle track line by line with a voice you cloned locally (F5-TTS or Fish Speech), with CosyVoice in your own Alibaba Cloud account, or with free Edge voices. Grade with curves, presets and LUTs, then export with loudness normalization.",
+        body: "Cut picture and sound on multiple tracks, edit by deleting words from the transcript, import or export .srt / .vtt subtitles and stack bilingual captions. Dub subtitles line by line with a voice cloned locally using Qwen3-TTS Base or F5-TTS, a CustomVoice preset, CosyVoice in your own Alibaba Cloud account, or a free Edge voice. Grade with curves, presets and LUTs, then export with loudness normalization.",
         points: ["Transcript-based editing", "Bilingual subtitles, .srt / .vtt in and out", "Local voice cloning and line-by-line dubbing", "Color grading with LUTs"],
         cta: "See editing and voice-over",
         shotAlt: "Mosael editor Voice panel dubbing a subtitle track with a locally cloned voice (F5-TTS), above video, audio and subtitle tracks",
@@ -2019,7 +2019,7 @@ const en: Messages = {
       { label: "Video", models: ["Seedance (Volcengine Ark)", "Kling", "Veo", "Wan", "Hailuo (MiniMax)", "Sora (via Evolink)", "OmniHuman (Jimeng)", "HeyGen", "Hedra"] },
       { label: "Image", models: ["GPT Image", "Seedream", "Qwen Image", "Gemini (via Evolink)", "Your own ComfyUI workflows"] },
       { label: "Music & sound", models: ["Suno (via Evolink)", "Lyria", "Kling audio", "Volcengine AI music", "Alibaba Fun-Music"] },
-      { label: "Voice & transcription", models: ["F5-TTS (local cloning)", "Fish Speech (local cloning)", "CosyVoice", "Free Edge voices", "OpenAI speech", "Volcengine speech", "FunASR / WhisperX (local transcription)"] },
+      { label: "Voice & transcription", models: ["F5-TTS (local cloning)", "Qwen3-TTS Base (local cloning)", "Qwen3-TTS CustomVoice (preset voices)", "CosyVoice", "Free Edge voices", "OpenAI speech", "Volcengine speech", "FunASR / WhisperX (local transcription)"] },
       { label: "Chat & agent", models: ["DeepSeek", "Kimi", "Qwen (Alibaba Bailian)", "MiniMax", "OpenAI", "OpenRouter", "Ollama and OpenAI-compatible endpoints", "Claude Pro/Max and ChatGPT Plus/Pro sign-in"] },
     ],
     modelsCta: "Read the model connection guide",
@@ -2061,7 +2061,7 @@ const en: Messages = {
       },
       {
         question: "Which AI models does it support?",
-        answer: "Video: Seedance, Kling, Veo, Wan, Hailuo (MiniMax) and Sora via Evolink. Images: GPT Image, Seedream, Qwen Image and Gemini. Music: Suno, Lyria and more. Voice: local cloning with F5-TTS or Fish Speech, CosyVoice, Edge, OpenAI and Volcengine. Talking photos: OmniHuman, Kling, HeyGen, Hedra and Wan. You can also connect your own ComfyUI and any OpenAI-compatible endpoint.",
+        answer: "Video: Seedance, Kling, Veo, Wan, Hailuo (MiniMax) and Sora via Evolink. Images: GPT Image, Seedream, Qwen Image and Gemini. Music: Suno, Lyria and more. Voice: local cloning with F5-TTS or Qwen3-TTS Base, Qwen3-TTS CustomVoice presets, CosyVoice, Edge, OpenAI and Volcengine. Talking photos: OmniHuman, Kling, HeyGen, Hedra and Wan. You can also connect your own ComfyUI and any OpenAI-compatible endpoint.",
       },
       {
         question: "Is it a ComfyUI client? How is it different from a cloud ComfyUI service?",

@@ -178,7 +178,7 @@ def set_install_source(body: InstallSourceUpdate, db: DbSession, user: CurrentUs
 
     row = tts_settings.saved_row(db)
     try:
-        #: 只写给了的那几个字段 —— 克隆那几项(引擎、解释器、下载源、fish 目录)一个都不碰。
+        #: 只写给了的那几个字段 —— 克隆那几项(引擎、解释器、下载源)一个都不碰。
         if body.pip_index is not None:
             row.pip_index = package_sources.normalize("pypi", body.pip_index)
         if body.npm_registry is not None:

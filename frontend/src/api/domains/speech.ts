@@ -181,7 +181,7 @@ export function voiceRefOf(engine: string, option: Pick<VoiceOption, "id" | "sou
     : { engine, voice: option.id, ...(option.extra && Object.keys(option.extra).length ? { extra: option.extra } : {}) };
 }
 
-/** 本机克隆念配音库里的一把嗓子。`model` 写哪个本机引擎 / 哪一份权重(`f5-tts`、`f5-tts/fr`、`fish-speech`),空 = 部署默认。 */
+/** 本机克隆念配音库里的一把嗓子。`model` 写哪个本机引擎 / 哪一份权重(`f5-tts`、`f5-tts/fr`、`qwen-clone`),空 = 部署默认。 */
 export function clonedVoiceRef(voiceId: string, model = ""): VoiceRef {
   return { engine: CLONE_ENGINE, cloned_voice: voiceId, ...(model ? { model } : {}) };
 }
@@ -363,12 +363,7 @@ export function getTtsConfig(): Promise<TtsConfig> {
   return api<TtsConfig>("/api/settings/tts");
 }
 
-export function updateTtsConfig(body: {
-  engine: string;
-  python_path: string;
-  fish_repo_dir?: string;
-  fish_model_dir?: string;
-}): Promise<TtsConfig> {
+export function updateTtsConfig(body: components["schemas"]["TtsConfigUpdate"]): Promise<TtsConfig> {
   return api<TtsConfig>("/api/settings/tts", { method: "PUT", body: JSON.stringify(body) });
 }
 

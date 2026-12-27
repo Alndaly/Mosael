@@ -98,10 +98,10 @@ def test_worker_报的_key_由宿主翻(english) -> None:
     from app.ai.runtime.worker_pool import ResidentWorker
     from app.ai.runtime.workers.line_protocol import KeyedWorkerError, error_event
 
-    event = error_event(KeyedWorkerError("runtimeErr_fishNeedsReference", "Fish Speech needs reference audio"))
-    assert event["key"] == "runtimeErr_fishNeedsReference"
+    event = error_event(KeyedWorkerError("voiceErr_referenceMissing", "This voice's reference audio is missing."))
+    assert event["key"] == "voiceErr_referenceMissing"
     failure = ResidentWorker._failure(SimpleNamespace(_kind="tts"), event)
-    assert str(failure) == "Fish Speech needs reference audio"
+    assert str(failure) == "This voice's reference audio is missing."
     # 引擎自己的原话不带 key:原样交出去。
     raw = ResidentWorker._failure(SimpleNamespace(_kind="tts"), {"event": "error", "message": "CUDA out of memory"})
     assert str(raw) == "CUDA out of memory"

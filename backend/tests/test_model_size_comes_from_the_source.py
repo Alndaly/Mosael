@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.ai.runtime import remote_size, tts_models
+from app.ai.runtime import qwen_models, remote_size, tts_models
 
 #: 真实形状:ModelScope 递归列文件,目录项 Type=tree、Size=0。
 MODELSCOPE_FILES = {
@@ -78,11 +78,15 @@ def test_a_partial_answer_is_not_passed_off_as_measured(monkeypatch) -> None:
 @pytest.mark.parametrize("source", ["hf", "hf-mirror", "modelscope"])
 def test_every_source_declares_what_it_downloads(source: str) -> None:
     """每个引擎在每个源上都要说得出"这次取哪些" —— 说不出就没有分母可算。"""
-    for engine_id in ("f5-tts", "fish-speech"):
+    for engine_id in ("f5-tts", qwen_models.CLONE_ENGINE_ID, qwen_models.ENGINE_ID):
         parts = tts_models.download_parts(engine_id, source)
         assert parts, f"{engine_id} 在 {source} 上没有下载清单"
         for part_source, repo, _patterns in parts:
             assert part_source and repo
+        if engine_id in qwen_models.MODELS:
+            model = qwen_models.MODELS[engine_id]
+            repo = model.modelscope_repo if source == "modelscope" else model.repo
+            assert parts == ((source, repo, ()),)
 
 
 def test_the_vocoder_always_comes_from_huggingface() -> None:

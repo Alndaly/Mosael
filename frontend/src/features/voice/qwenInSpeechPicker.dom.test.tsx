@@ -5,18 +5,7 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-/**
- * 「Qwen3-TTS 装好之后,到底在哪儿切到它」——这条测试替用户走一遍那条路。
- *
- * 维护者装好 Qwen3-TTS 后在「管理 → 引擎 → 声音克隆」里找它:那一节中间只有一个「引擎」下拉,
- * 装好的 Qwen3-TTS 就写在它底下。可那个下拉存的是**默认克隆引擎**(F5-TTS / Fish Speech,
- * 后端 `TtsConfigUpdate` 只收这两个),Qwen3-TTS 是预置音色引擎(不克隆),它不该、也不能
- * 出现在那里 —— 塞进去会让「声音克隆」撒谎,后端还会 422。
- *
- * 能切到它的地方是**配音/合成**的引擎选择器(剪辑台「配音」、创作页「语音」)。这条测试钉住
- * 三件事:选项里有它、选了它不会冒出克隆那几格(参考音频/克隆音色)、交出去的请求就是
- * `builtin:qwentts` + `engine_voice`,不带 `voice_id`、不带语速(Qwen 没有语速参数)。
- */
+/** Qwen3-TTS Base 通过本地克隆选取。CustomVoice 是独立的预置音色引擎，使用内置发音人。 */
 
 vi.mock("@/app/preferences", () => ({
   useI18n: () => (key: string) => key,
@@ -26,7 +15,7 @@ vi.mock("@/app/preferences", () => ({
 //: 后端 `GET /api/tts/engines` 的真实形状(2026-10-20 实际响应,只留这条测试要的字段)。
 const QWEN = {
   id: "builtin:qwentts",
-  label: "Qwen3-TTS(本机)",
+  label: "Qwen3-TTS CustomVoice（本机）",
   needs_key: false,
   needs_voice_id: false,
   voices: ["vivian", "serena", "uncle_fu", "dylan", "eric", "ryan", "aiden", "ono_anna", "sohee"],
@@ -65,8 +54,6 @@ vi.mock("@/api/client", () => ({
       engine: "f5-tts",
       python_path: "",
       pip_index: "",
-      fish_repo_dir: "",
-      fish_model_dir: "",
       worker_ready: true,
       worker_python: "/x/python",
       worker_checked: true,
@@ -75,10 +62,11 @@ vi.mock("@/api/client", () => ({
   listTtsModels: () =>
     Promise.resolve([
       { id: "f5-tts", label: "F5-TTS", detail: "d", status: "installed", runtime_ready: true, runtime_checked: true, clones_voices: true },
-      { id: "qwen-tts", label: "Qwen3-TTS", detail: "d", status: "installed", runtime_ready: true, runtime_checked: true, clones_voices: false },
+      { id: "qwen-clone", label: "Qwen3-TTS Base", detail: "d", status: "installed", runtime_ready: true, runtime_checked: true, clones_voices: true, needs_reference_text: true },
+      { id: "qwen-tts", label: "Qwen3-TTS CustomVoice", detail: "d", status: "installed", runtime_ready: true, runtime_checked: true, clones_voices: false },
     ]),
   listTtsVoices: () => Promise.resolve(QWEN_VOICES),
-  listVoices: () => Promise.resolve([]),
+  listVoices: () => Promise.resolve([{ id: "v1", name: "我的音色", reference_text: "今天阳光很好。" }]),
 }));
 
 import { SpeechVoiceFields } from "./SpeechVoiceFields";
@@ -117,7 +105,7 @@ beforeAll(() => {
   });
 });
 
-describe("Qwen3-TTS 在配音/合成的引擎选择器里", () => {
+describe("Qwen3-TTS CustomVoice 在配音/合成的引擎选择器里", () => {
   it("选项里有它,选了之后音色是模型的 9 个预置音色", async () => {
     const user = userEvent.setup();
     renderHarness();
@@ -125,25 +113,28 @@ describe("Qwen3-TTS 在配音/合成的引擎选择器里", () => {
     const picker = await screen.findByRole("combobox", { name: "voiceEngine" });
     await waitFor(() => expect(picker).toHaveTextContent("本地音色克隆"));
     await user.click(picker);
-    await user.click(await screen.findByRole("option", { name: "Qwen3-TTS(本机)" }));
+    await user.click(await screen.findByRole("option", { name: "Qwen3-TTS CustomVoice（本机）" }));
 
-    await waitFor(() => expect(picker).toHaveTextContent("Qwen3-TTS(本机)"));
+    await waitFor(() => expect(picker).toHaveTextContent("Qwen3-TTS CustomVoice（本机）"));
     // 音色是模型自带的 9 个,不是配音库里的克隆音色。
     const chosen = JSON.parse(screen.getByTestId("chosen").textContent ?? "[]");
     expect(chosen).toHaveLength(9);
     expect(chosen.every((one: { source: string }) => one.source === "preset")).toBe(true);
   });
 
-  it("它不在「克隆引擎」那一格里:它只念预置音色,拿配音库的嗓子去喂它念不出来", async () => {
+  it("克隆引擎可选 F5 和 Qwen Base，选择 Base 时使用配音库的嗓子，CustomVoice 不在此列", async () => {
     const user = userEvent.setup();
     renderHarness();
 
-    //: 引擎还是本机克隆:下面那一格是克隆引擎,只列能克隆的(F5 / Fish),Qwen3-TTS 是上面那一格里的另一个引擎。
     const cloneEngine = await screen.findByRole("combobox", { name: "voicePanelCloneEngine" });
     await user.click(cloneEngine);
     const options = (await screen.findAllByRole("option")).map((one) => one.textContent ?? "");
     expect(options.some((label) => label.includes("F5-TTS"))).toBe(true);
-    expect(options.some((label) => label.includes("Qwen3-TTS"))).toBe(false);
+    expect(options).toContain("Qwen3-TTS Base");
+    expect(options.some((label) => label.includes("CustomVoice"))).toBe(false);
+    await user.click(screen.getByRole("option", { name: "Qwen3-TTS Base" }));
+    const choice = JSON.parse(screen.getByTestId("choice").textContent ?? "{}");
+    expect(choice.voice).toEqual({ engine: "builtin:clone", cloned_voice: "v1", model: "qwen-clone" });
   });
 
   it("选了它不会要求参考音频/克隆音色 —— 那是克隆引擎才有的两格", async () => {
@@ -153,7 +144,7 @@ describe("Qwen3-TTS 在配音/合成的引擎选择器里", () => {
     const picker = await screen.findByRole("combobox", { name: "voiceEngine" });
     await waitFor(() => expect(picker).toHaveTextContent("本地音色克隆"));
     await user.click(picker);
-    await user.click(await screen.findByRole("option", { name: "Qwen3-TTS(本机)" }));
+    await user.click(await screen.findByRole("option", { name: "Qwen3-TTS CustomVoice（本机）" }));
 
     await waitFor(() => expect(screen.queryByLabelText("voicePanelCloneEngine")).toBeNull());
     expect(screen.queryByLabelText("voiceLibraryPick")).toBeNull();
@@ -166,8 +157,8 @@ describe("Qwen3-TTS 在配音/合成的引擎选择器里", () => {
     const picker = await screen.findByRole("combobox", { name: "voiceEngine" });
     await waitFor(() => expect(picker).toHaveTextContent("本地音色克隆"));
     await user.click(picker);
-    await user.click(await screen.findByRole("option", { name: "Qwen3-TTS(本机)" }));
-    await waitFor(() => expect(picker).toHaveTextContent("Qwen3-TTS(本机)"));
+    await user.click(await screen.findByRole("option", { name: "Qwen3-TTS CustomVoice（本机）" }));
+    await waitFor(() => expect(picker).toHaveTextContent("Qwen3-TTS CustomVoice（本机）"));
 
     const choice = JSON.parse(screen.getByTestId("choice").textContent ?? "{}");
     // 引擎 id 就是能力表里的 `builtin:qwentts`;音色是预置音色的 id,默认落到第一个(vivian)。

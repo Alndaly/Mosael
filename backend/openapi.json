@@ -56159,16 +56159,6 @@
             "title": "Pip Index",
             "default": ""
           },
-          "fish_repo_dir": {
-            "type": "string",
-            "title": "Fish Repo Dir",
-            "default": ""
-          },
-          "fish_model_dir": {
-            "type": "string",
-            "title": "Fish Model Dir",
-            "default": ""
-          },
           "worker_ready": {
             "type": "boolean",
             "title": "Worker Ready",
@@ -56195,22 +56185,12 @@
         "properties": {
           "engine": {
             "type": "string",
-            "pattern": "^(f5-tts|fish-speech)$",
+            "pattern": "^(f5-tts|qwen-clone)$",
             "title": "Engine"
           },
           "python_path": {
             "type": "string",
             "title": "Python Path",
-            "default": ""
-          },
-          "fish_repo_dir": {
-            "type": "string",
-            "title": "Fish Repo Dir",
-            "default": ""
-          },
-          "fish_model_dir": {
-            "type": "string",
-            "title": "Fish Model Dir",
             "default": ""
           }
         },
@@ -56314,6 +56294,11 @@
             "title": "Clones Voices",
             "default": true
           },
+          "needs_reference_text": {
+            "type": "boolean",
+            "title": "Needs Reference Text",
+            "default": false
+          },
           "downloaded_bytes": {
             "type": "integer",
             "title": "Downloaded Bytes",
@@ -56353,21 +56338,6 @@
           "message": {
             "type": "string",
             "title": "Message",
-            "default": ""
-          },
-          "needs_source": {
-            "type": "boolean",
-            "title": "Needs Source",
-            "default": false
-          },
-          "source_ready": {
-            "type": "boolean",
-            "title": "Source Ready",
-            "default": false
-          },
-          "source_dir": {
-            "type": "string",
-            "title": "Source Dir",
             "default": ""
           },
           "sources": {

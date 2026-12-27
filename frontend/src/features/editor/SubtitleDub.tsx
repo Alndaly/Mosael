@@ -142,7 +142,7 @@ export function SubtitleDub({
 
   // 语言对不上时引擎**不会报错**,它按自己的发音规则硬念一遍。后端也会拦,但那是排队之后;
   // 文本就在眼前,这一刻就该说。
-  // 克隆能念什么是 **F5 权重**的属性;Fish Speech 一份模型念多语,不拿 F5 的清单去判它。
+  // 只有 F5 按语言分权重，不能拿它的清单判断其他克隆引擎。
   // 权重清单还没到时也不判 —— 空清单会把每一种语言都说成念不了。
   const mismatch =
     engine === CLONE_ENGINE && (!usesF5 || !f5Models.isSuccess)

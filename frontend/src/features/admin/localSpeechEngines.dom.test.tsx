@@ -16,20 +16,18 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 const base = {
   detail: "d", status: "missing", runtime_ready: false, runtime_checked: true, downloaded_bytes: 0,
   total_bytes: 0, expected_bytes: 1_000_000_000, total_is_estimate: true, speed_bps: 0,
-  eta_seconds: null, message: "未下载", needs_source: false, source_ready: false, source_dir: "",
+  eta_seconds: null, message: "未下载",
   sources: ["hf"], speed_control: "stretch",
 };
 const models = [
-  { ...base, id: "f5-tts", label: "F5-TTS" },
-  { ...base, id: "fish-speech", label: "Fish Speech S2 Pro" },
-  { ...base, id: "qwen-tts", label: "Qwen3-TTS" },
+  { ...base, id: "f5-tts", label: "F5-TTS", clones_voices: true, needs_reference_text: false },
+  { ...base, id: "qwen-clone", label: "Qwen3-TTS Base", clones_voices: true, needs_reference_text: true },
+  { ...base, id: "qwen-tts", label: "Qwen3-TTS CustomVoice", clones_voices: false, needs_reference_text: false },
 ];
 const config = {
   engine: "f5-tts",
   python_path: "",
   pip_index: "",
-  fish_repo_dir: "",
-  fish_model_dir: "",
   worker_ready: true,
   worker_python: "/x/python",
   worker_checked: true,
@@ -90,9 +88,9 @@ describe("「本地语音合成引擎」这一节", () => {
 
   it("说明里说清本机跑、两种来源,以及云端引擎不在这里", async () => {
     renderSection();
-    const desc = await screen.findByText(/这里管的是本机跑的语音引擎/);
-    expect(desc.textContent).toContain("随应用带着");
-    expect(desc.textContent).toContain("要下权重");
+    const desc = await screen.findByText(/这里的引擎在本机运行/);
+    expect(desc.textContent).toContain("随应用安装");
+    expect(desc.textContent).toContain("模型权重需另行下载");
     expect(desc.textContent).toContain("云端引擎");
     expect(desc.textContent).toContain("不在这里");
   });
@@ -108,14 +106,14 @@ describe("「本地语音合成引擎」这一节", () => {
     expect(engineRows()).toHaveLength(3);
   });
 
-  it("现有引擎行没变:F5 / Fish 在克隆组,Qwen3-TTS 在预置音色组", async () => {
+  it("现有引擎行没变:F5 / Qwen Base 在克隆组,CustomVoice 在预置音色组", async () => {
     renderSection();
     await screen.findByRole("heading", { name: "克隆引擎" });
 
     const text = engineRows().map((row) => row.textContent ?? "");
     expect(text.some((one) => one.includes("F5-TTS"))).toBe(true);
-    expect(text.some((one) => one.includes("Fish Speech S2 Pro"))).toBe(true);
-    expect(text.some((one) => one.includes("Qwen3-TTS"))).toBe(true);
+    expect(text.some((one) => one.includes("Qwen3-TTS Base"))).toBe(true);
+    expect(text.some((one) => one.includes("Qwen3-TTS CustomVoice"))).toBe(true);
   });
 
   it("默认下拉没变:还是「默认克隆引擎」,默认 F5-TTS", async () => {

@@ -77,7 +77,7 @@ def test_钉死的地址跟着模型源走(monkeypatch: pytest.MonkeyPatch) -> N
 
     def use(source: str):
         monkeypatch.setattr(tts_config, "get", lambda: tts_config.TtsRuntimeConfig(
-            engine="", python_path="", source=source, fish_repo_dir="", fish_model_dir=""))
+            engine="", python_path="", source=source))
 
     use("hf-mirror")
     assert asr_models.pinned_url(one) == original.replace("https://huggingface.co", "https://hf-mirror.com")

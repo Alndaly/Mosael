@@ -22280,16 +22280,6 @@ export interface components {
              */
             pip_index: string;
             /**
-             * Fish Repo Dir
-             * @default
-             */
-            fish_repo_dir: string;
-            /**
-             * Fish Model Dir
-             * @default
-             */
-            fish_model_dir: string;
-            /**
              * Worker Ready
              * @default false
              */
@@ -22314,16 +22304,6 @@ export interface components {
              * @default
              */
             python_path: string;
-            /**
-             * Fish Repo Dir
-             * @default
-             */
-            fish_repo_dir: string;
-            /**
-             * Fish Model Dir
-             * @default
-             */
-            fish_model_dir: string;
         };
         /**
          * TtsEngineChoiceOut
@@ -22393,6 +22373,11 @@ export interface components {
              */
             clones_voices: boolean;
             /**
+             * Needs Reference Text
+             * @default false
+             */
+            needs_reference_text: boolean;
+            /**
              * Downloaded Bytes
              * @default 0
              */
@@ -22424,21 +22409,6 @@ export interface components {
              * @default
              */
             message: string;
-            /**
-             * Needs Source
-             * @default false
-             */
-            needs_source: boolean;
-            /**
-             * Source Ready
-             * @default false
-             */
-            source_ready: boolean;
-            /**
-             * Source Dir
-             * @default
-             */
-            source_dir: string;
             /**
              * Sources
              * @default []

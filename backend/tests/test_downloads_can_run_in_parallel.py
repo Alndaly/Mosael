@@ -55,8 +55,8 @@ def test_a_second_engine_can_start_while_the_first_downloads(monkeypatch) -> Non
     tts_models.start_download("f5-tts")
     assert tts_models._store.get("f5-tts").status == "downloading"
     # 另一个引擎此刻必须**也能开始** —— 它有自己的 venv 和权重目录。
-    tts_models.start_download("fish-speech")
-    assert started == ["f5-tts", "fish-speech"]
+    tts_models.start_download("qwen-clone")
+    assert started == ["f5-tts", "qwen-clone"]
 
 
 def test_the_same_engine_twice_is_still_refused(monkeypatch) -> None:

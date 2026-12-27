@@ -11,7 +11,7 @@ from app.db.model_base import new_id, now
 
 class Voice(Base):
     """A cloned voice = a short reference clip + its transcript. Zero-shot TTS
-    engines (F5-TTS / Fish Speech) synthesize new speech in this voice from the
+    engines (F5-TTS / Qwen3-TTS Base) synthesize new speech in this voice from the
     (reference audio + reference text + target text) triple. Workspace-scoped."""
 
     __tablename__ = "voices"

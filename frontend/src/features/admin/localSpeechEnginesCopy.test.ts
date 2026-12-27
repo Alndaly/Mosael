@@ -23,22 +23,21 @@ describe("这一节的标题点明是「本地」引擎", () => {
 });
 
 describe("说明里讲清范围:本机跑、两种来源、云端引擎的去处", () => {
-  it("中文:本机跑 / 随应用带着 / 要下权重 / 云端引擎不在这里 / 配音 / 语音 都在", () => {
+  it("中文说明本地运行、随应用安装的组件、模型权重下载和云端入口", () => {
     const desc = messages["zh-CN"].voiceCloneDesc;
-    expect(desc).toContain("本机跑");
-    expect(desc).toContain("随应用带着");
-    expect(desc).toContain("要下权重");
+    expect(desc).toContain("本机运行");
+    expect(desc).toContain("随应用安装");
+    expect(desc).toContain("模型权重需另行下载");
     expect(desc).toContain("云端引擎");
     expect(desc).toContain("不在这里");
     expect(desc).toContain("配音");
     expect(desc).toContain("语音");
   });
 
-  it("中文:这句加在最后,没有打乱原有句子", () => {
+  it("中文先说明克隆与预置音色，再说明本机运行和云端入口", () => {
     const desc = messages["zh-CN"].voiceCloneDesc;
-    //: 原有最后一句停在「占位音」;新加的那句整个在它后面。
-    expect(desc.indexOf("本机跑")).toBeGreaterThan(desc.indexOf("占位音"));
-    expect(desc.indexOf("云端引擎")).toBeGreaterThan(desc.indexOf("本机跑"));
+    expect(desc.indexOf("本机运行")).toBeGreaterThan(desc.indexOf("预置音色"));
+    expect(desc.indexOf("云端引擎")).toBeGreaterThan(desc.indexOf("本机运行"));
   });
 
   it("英文同义,不能只改中文", () => {
@@ -54,8 +53,8 @@ describe("说明里讲清范围:本机跑、两种来源、云端引擎的去处
     ]) {
       expect(desc).toContain(needle);
     }
-    //: 英文也是接在原来那句之后。
-    expect(desc.indexOf("run on this machine")).toBeGreaterThan(desc.indexOf("placeholder tone"));
+    expect(desc.indexOf("run on this machine")).toBeGreaterThan(desc.indexOf("preset-voice"));
+    expect(desc.indexOf("Cloud engines")).toBeGreaterThan(desc.indexOf("run on this machine"));
   });
 
   it("Cloud engines 那句点名 Edge 是打比方,不是把 Edge 收进这一节", () => {

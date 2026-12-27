@@ -160,13 +160,13 @@ class NetworkConfig(Base):
 
 class TtsConfig(Base):
     """Singleton (id='default') runtime config for voice cloning: which engine,
-    the external interpreter that has f5-tts/fish-speech installed, and the model
+    the external interpreter for F5-TTS or Qwen3-TTS Base, and the model
     download source. Overrides the MOSAEL_TTS_* env fallback so it's UI-editable."""
 
     __tablename__ = "tts_config"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default="default")
-    engine: Mapped[str] = mapped_column(String(32), nullable=False, default="f5-tts")  # f5-tts | fish-speech
+    engine: Mapped[str] = mapped_column(String(32), nullable=False, default="f5-tts")  # f5-tts | qwen-clone
     python_path: Mapped[str] = mapped_column(String(500), nullable=False, default="")  # empty = autodetect
     source: Mapped[str] = mapped_column(String(32), nullable=False, default="hf-mirror")  # hf | hf-mirror | modelscope
     #: 装引擎依赖(torch 等 2.5–3.5GB)时用的 pip 索引。空 = 官方 PyPI。
@@ -178,8 +178,7 @@ class TtsConfig(Base):
     pytorch_index: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="")
     #: 下 GitHub 上钉死的压缩包(ComfyUI 源码、pysssss)时接在地址前面的镜像前缀;空 = 直连。压缩包按 sha256 校验,镜像换不了内容。
     github_mirror: Mapped[str] = mapped_column(String(500), nullable=False, default="", server_default="")
-    # Fish Speech runs from a source checkout + a local weights dir (with codec.pth);
-    # empty = fall back to the app-managed install. See domain/tts_config.py.
+    # Historical deployment settings. Saving the current engine leaves both paths untouched.
     fish_repo_dir: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     fish_model_dir: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now, onupdate=now, nullable=False)

@@ -24,7 +24,7 @@ from app.core.db import SessionLocal
 from app.core.unit_of_work import unit_of_work
 from app.core.i18n import LocalizedError, t
 from mosael_formats.i18n import DEFAULT_LOCALE
-from app.db.models import Asset, Clip, Job, Sequence, Track
+from app.db.models import Asset, Clip, Job, Sequence, Track, Voice
 from app.domain.assets.intermediates import DUB_LINE
 from app.domain.assets.media_info import patch_media_info
 from app.domain.jobs import JobError, blame, cancel_job_tree, create_job, dispatch_job, emit_job_event, finish_job, say
@@ -40,6 +40,7 @@ from app.domain.voices.original_audio import (
 from app.domain.sequences.append import track_end
 from app.domain.sequences.grouping import OperationGroup
 from app.domain.voices import voices as voices_voices
+from app.domain.voices.errors import VoiceError
 from app.domain.voices.remote import check_voice, clones_remotely
 from app.domain.voices.voice_ref import VoiceRef, voice_identity
 
@@ -173,6 +174,19 @@ def start_subtitle_dub(
         # **一次只配一条字幕轨。** 双语视频常见的形态是原文一条、译文一条:两条一起配,同一秒上一句念原文、
         # 一句念译文。剪辑台此前把所有字幕轨的条目一股脑交下来,而后端照单全收(探针 P2)。
         raise DubError("dubErr_clipsAcrossSubtitleTracks")
+    # 整批绑定同一个模型。默认设置中途变化时，同一条字幕轨上的音色也要一致。
+    try:
+        voice, runtime = voices_voices.bind_local_model(voice)
+        if runtime:
+            cloned = db.get(Voice, voice.cloned_voice)
+            if cloned is None or cloned.workspace_id != sequence.workspace_id:
+                raise VoiceError("voiceErr_voiceNotInWorkspace")
+            for clip in clips:
+                text = dub_text(clip.text_override or "", line)
+                voices_voices.prepare_synthesis_text(text, voice, clone_runtime=runtime)
+            voices_voices.check_clone_ready(runtime, cloned)
+    except VoiceError as exc:
+        raise DubError(exc.key, **exc.params) from exc
     _check_remote_voice(db, voice, workspace_id=sequence.workspace_id, created_by=created_by)
 
     job = create_job(

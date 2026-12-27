@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { listTtsEngines, listTtsVoices, type BoardItem, type Voice } from "@/api/client";
 import { isClonedVoice } from "@/api/domains/speech";
-import { voiceKeys } from "@/api/queryKeys";
+import { ttsKeys, voiceKeys } from "@/api/queryKeys";
 import { compactSpeechEngineChoices } from "@/features/voice/speechEngines";
 import { useVoiceLibrary } from "@/features/voice/useVoiceLibrary";
 import { OptionPicker } from "@/components/ui/option-picker";
@@ -96,7 +96,7 @@ export function AudioComposer({
     setPrefilled(next);
   }, [upstreamText, prefilled]);
 
-  const engines = useQuery({ queryKey: ["tts-engines"], queryFn: listTtsEngines, staleTime: 30_000 });
+  const engines = useQuery({ queryKey: ttsKeys.engines(), queryFn: listTtsEngines, staleTime: 30_000 });
   //: 这一行只有一个下拉,所以只摆报得出音色清单的引擎 —— 理由见 compactSpeechEngineChoices。
   const engineChoices = compactSpeechEngineChoices(engines.data);
   const activeEngine = engineChoices.find((one) => one.id === engine) ?? engineChoices[0] ?? null;

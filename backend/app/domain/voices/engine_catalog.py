@@ -26,9 +26,11 @@ from app.domain.voices.speech import (
     QWEN_ENGINE,
     SpeechProviderUnavailable,
     adapter_id,
+    clone_engine_ready,
     engine_ready,
     is_plugin,
     known_engine,
+    local_engine_ready,
     require_engine,
 )
 from mosael_formats.plugin_manifest import SPEECH
@@ -46,7 +48,7 @@ from app.ai.providers import (
 )
 
 from app.domain.voices.voice_labels import builtin_voice_label
-from app.ai.runtime import config as tts_config, qwen_models, tts_models
+from app.ai.runtime import qwen_models, tts_models
 from app.core.i18n import fragment, tr
 from app.db.models import Voice
 from app.domain.consent import UNDECLARED
@@ -88,7 +90,9 @@ def active_model_for(engine_cls: type, user_id: str | None = None) -> str:
         return default
 
 
-def describe_engines(db: Session | None, user_id: str | None = None) -> list[dict[str, object]]:
+def describe_engines(
+    db: Session | None, user_id: str | None = None, *, can_choose_clone_model: bool = True,
+) -> list[dict[str, object]]:
     """What the UI needs to render an engine picker, without importing the classes.
 
     本地克隆这一条的 note 跟着**这台机器上装没装引擎**变:装了就说怎么用,没装就说去哪装。
@@ -103,7 +107,11 @@ def describe_engines(db: Session | None, user_id: str | None = None) -> list[dic
 
     # **不等探测**:这个接口只是"引擎选择器要什么",而探测要起子进程 import torch。
     # 没测过时按"还没就绪"渲染,后台探完下一次拉列表就对了(见 tts_models.runtime_status)。
-    clone_ready, _checked = tts_models.runtime_status(tts_config.get().engine)
+    # 手动配音可以绕过未安装的默认模型。只能选音色的入口仍按部署默认判断。
+    clone_ready = (
+        any(local_engine_ready(item.id) for item in tts_models.CATALOG if item.clones_voices)
+        if can_choose_clone_model else bool(clone_engine_ready())
+    )
     # 响应模型里 `ready` 是 bool:没测过时按 False 渲染(理由见 describe_engines 的说明)。
     qwen_ready = bool(local_engine_ready(LOCAL_SPEECH_ENGINES[QWEN_ENGINE]))
     engines: list[dict[str, object]] = [
@@ -111,7 +119,7 @@ def describe_engines(db: Session | None, user_id: str | None = None) -> list[dic
             "id": CLONE_ENGINE,
             "label": "ttsProvider_clone",
             "needs_key": False,
-            # 本地克隆按**模型**定(F5 的 infer 吃 speed,fish 的请求里根本没这项),真正的答案在
+            # 本地克隆按模型定，F5 原生调速，Qwen Base 在合成后调速。真正的答案在
             # tts_models 那份 speed_control(界面读克隆运行环境那一行);这一行只是占位,不当判据。
             "speed_control": "native",
             "needs_voice_id": False,
@@ -338,27 +346,6 @@ def _preset_voices() -> list[VoiceOption]:
     ]
 
 
-def local_engine_ready(engine_id: str) -> bool | None:
-    """本机引擎跑不跑得起来:**解释器 import 得动 + 权重在盘上**,两样都要。
-
-    True 跑得起来,False 已知跑不起来(没有运行环境、或权重没下),None 还没测过。
-    只读已经测过的结果,不在请求里起探测(起子进程 import torch 要十几秒)。
-    """
-
-    ready, known = tts_models.runtime_status(engine_id)
-    if known and not ready:
-        return False
-    if ready and not tts_models.is_installed(engine_id):
-        return False
-    return True if ready else None
-
-
-def clone_engine_ready() -> bool | None:
-    """本机克隆引擎(配音库的音色走它)跑不跑得起来。判据同上,只是引擎取配置里那个默认。"""
-
-    return local_engine_ready(tts_config.get().engine)
-
-
 def cloned_voice_status(db: Session, workspace_id: str, *, digital_human: bool = False) -> str:
     """这个工作区的配音库里有没有**能用的**克隆音色:`met` 有、而且克隆引擎跑得起来;`missing` 没有音色或引擎已知
     跑不起来;`unknown` 有音色、引擎还没测过。`digital_human`:要交给数字人的，只算声明过是谁的那几把(ADR 0028 §5)。
@@ -406,7 +393,7 @@ def speaking_engines(db: Session, user_id: str | None, workspace_id: str) -> lis
     """
 
     found: list[dict[str, Any]] = []
-    for engine in describe_engines(db, user_id):
+    for engine in describe_engines(db, user_id, can_choose_clone_model=False):
         if engine["id"] == PODCAST_ENGINE:
             continue
         if engine["id"] == CLONE_ENGINE:

@@ -191,7 +191,8 @@ To translate just one cue, use the 🌐 button in that cue's header: it translat
 
 The **Voice** tab of the left panel dubs subtitles: **engine, voice and speed** at the top, how to dub these cues below. The scope follows the timeline selection — dub just the cues you selected (**Selected only (N)**), or the whole track when nothing is selected. The dub button beside each cue on the Subtitles tab selects that cue and switches to Voice; the tab then reads "Only the cue at 0:12" with **Whole track instead**. With several subtitle tracks, choose the **Subtitle track to dub** (the selected cue's track by default, otherwise the top one).
 
-**Every engine has speed control.** Engines with their own speed parameter (F5, CosyVoice, Edge, Volcengine, OpenAI and so on) still handle it themselves; Fish Speech S2 Pro, local Qwen3-TTS and Bailian qwen-tts have none, so they read at normal speed and the app time-stretches the result afterwards, keeping the pitch — the control reads **Speed (adjusted after synthesis)**.
+**Every engine has speed control.** F5-TTS, CosyVoice, Edge, Volcengine and OpenAI handle speed directly. For local Qwen3-TTS Base,
+CustomVoice and Bailian qwen-tts, Mosael adjusts the speed after synthesis while keeping the pitch. The control reads **Speed (adjusted after synthesis)**.
 
 The audio lands on a dedicated **dub track**: the original audio is untouched, delete the track and you are back where you started, and dubbing again returns to that same track. **Re-dubbing a cue replaces it instead of stacking**; a cue already dubbed with the same text and voice is skipped, and the done message says how many were. A whole dubbing run undoes in one step.
 
@@ -206,8 +207,14 @@ None of the four deletes anything: they flip the track's mute/duck switch, or pl
 
 - **Fit to cue length** (on by default): when a line runs long it is sped up between 0.9× and 1.5× to fit the cue; if 1.5× still isn't enough it runs into the gap before the next cue. It uses the clip's own speed — lossless, undoable, and still adjustable in the inspector.
 - **Text to dub**: bilingual cues ask whether to read the **Full cue (both lines)**, the **First line** or the **Second line**. Feeding the whole cue reads the source and then the translation.
-- **Engines**: local voice cloning, Edge free voices, OpenAI, Volcano, Alibaba Bailian, plus any voiceover plugin. Remote voices are fetched per engine (Volcano's catalogue follows your account). Local cloning also picks a **Clone engine** (F5-TTS / Fish Speech); the voice library is under **Settings → My voices**. There's also a local **preset-voice engine, Qwen3-TTS**: no cloning and no
-  reference clip, just the model's own voices (on the GPU on Apple silicon); a deployment admin installs it under **Admin → Engines**.
+- **Local voice clone**. A deployment admin installs the model under **Admin → Engines → Local speech synthesis engines**.
+  Select **Local voice clone**, choose **Qwen3-TTS Base** or **F5-TTS** under **Clone engine**, then pick a voice.
+  Base needs a transcript of exactly what the reference clip says. Edit the voice under **Settings → My voices**, type the transcript
+  or click **Recognise**, check it and save. F5-TTS can transcribe the clip automatically if you leave this field blank.
+- **Preset voices**. Once the admin installs **Qwen3-TTS CustomVoice**, pick **Qwen3-TTS CustomVoice (local)** directly in the engine menu
+  and choose a speaker. You don't need a reference clip.
+- **Other engines** include free Edge voices, OpenAI, Volcengine, Alibaba Bailian and installed voiceover plugins.
+  Each remote engine supplies its own voices. Volcengine's catalogue follows your account.
 - **Default**: a deployment admin can set this computer's default dubbing under **Settings → Capability providers → Speech** — a pair of
   engine + voice, used whenever an entry point doesn't name one.
 
@@ -219,7 +226,8 @@ Reading arbitrary text aloud and making a podcast produce standalone audio asset
 
 ### Reading other languages in your own voice
 
-What local cloning can read **depends on which weights are installed**, not on the engine. The base weights are Chinese + English; Japanese, French, German, Spanish, Italian, Russian, Hindi, Arabic and Finnish each have a community finetune, and whichever is missing gets a download button right on the Voice tab (~1.4 GB each).
+The languages **F5-TTS** can read depend on the installed weights. Qwen3-TTS Base uses its own model and doesn't need F5 weights.
+The F5 base weights cover Chinese and English. Japanese, French, German, Spanish, Italian, Russian, Hindi, Arabic and Finnish each have a community finetune, and whichever is missing gets a download button right on the Voice tab (~1.4 GB each).
 
 Japanese, Korean, Russian, Arabic and Hindi are recognised from the script itself — install the weights and they just work. French, German, Spanish, Italian and Finnish share the Latin alphabet with English: **no character can prove "this is French rather than English"**, so those are picked explicitly in the **Weights** dropdown.
 

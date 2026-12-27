@@ -413,9 +413,8 @@ asar 外(Python 读不了 asar),经 `MOSAEL_FRONTEND_DIST` 指过去。ffmpeg �
 
 ### 声音克隆的运行环境由 App 托管
 
-f5-tts / fish-speech 都要 torch + torchaudio + transformers,**2.5–3.5 GB**。全部预装会把安装包
-从 ~700MB 顶到约 4GB,而多数用户不用声音克隆;但要求用户自己 `pip install` 再来设置里填解释器
-路径,又把一个可选功能变成了配置作业。所以拆成两半:
+F5-TTS、Qwen3-TTS Base 和 Qwen3-TTS CustomVoice 的运行环境和模型权重占用数 GB。
+应用随包提供基础解释器，部署管理员按需安装每个引擎的依赖和权重。
 
 - **随包只带解释器**(`build/python`,~48MB,由 `pnpm fetch:tts-python` 在构建期抓取)。
   下载的包在解包、执行**之前**按 `scripts/tts-python-release.mjs` 里钉死的 sha256 校验
@@ -456,8 +455,14 @@ f5-tts / fish-speech 都要 torch + torchaudio + transformers,**2.5–3.5 GB**�
 **「选了哪把嗓子」只有一种形状:`VoiceRef`**(`domain/voices/voice_ref`,ADR 0087)。部署默认、语音对话偏好、人物资产、
 合成任务、字幕配音、创作页的语音记录都存 / 收它;前端只经 `api/domains/speech` 的 `voiceRefOf` / `clonedVoiceRef` 造它。
 写入时由 `engine_catalog.check_voice` 照音色目录校验并补齐(火山的资源族在 `extra` 里,原样经合成请求交回那一家
-Adapter),合成前由 `voice_for_synthesis` 解析默认、查不花钱的那几样。本机克隆的引擎 / 权重写在 `model`
-(`f5-tts/fr`),能不能克隆由运行时目录的 `clones_voices` 说 —— Qwen3-TTS 是另一个念字引擎,不在克隆引擎之列。
+Adapter),合成前由 `voice_for_synthesis` 解析默认、查不花钱的那几样。本机克隆通过 `builtin:clone` 选择音色，
+`model` 保存引擎和可选权重（`f5-tts`、`f5-tts/fr`、`qwen-clone`）。管理页和配音面板按 `/api/tts/models` 的
+`clones_voices` 区分克隆与预置音色，按 `needs_reference_text` 判断参考文本是否必填。Qwen3-TTS Base 需要参考音频的原文，
+F5-TTS 可自动识别。Qwen3-TTS CustomVoice 的运行时是 `qwen-tts`，通过独立的 `builtin:qwentts` 提供预置音色。
+
+升级时只在读取部署默认值时将已下架的 `fish-speech` 回退到 `f5-tts`，保留空默认值。
+历史项目中显式指定的旧模型需要用户重新选择。已生成的音频保持不变。
+模型选择依据和复现步骤见[本机音色复刻评测](validation/2026-12-28-voice-clone.md)。
 
 **两个下载源是分开的**:「模型下载源」管 HF 权重(`HF_ENDPOINT`),「依赖下载源」管 pip 索引
 (`--index-url`)。装引擎要拉 2.5–3.5GB,国内直连 PyPI 常常慢到不可用,而它与权重镜像并不是

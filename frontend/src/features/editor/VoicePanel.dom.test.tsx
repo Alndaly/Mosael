@@ -59,7 +59,7 @@ beforeEach(() => useEditorStore.getState().selectClip(null));
 
 const localEngines = [
   { id: "f5-tts", label: "F5-TTS", status: "installed", runtime_ready: true, runtime_checked: true, speed_control: "native", clones_voices: true },
-  { id: "fish-speech", label: "Fish Speech S2 Pro", status: "installed", runtime_ready: true, runtime_checked: true, speed_control: "stretch", clones_voices: true },
+  { id: "qwen-clone", label: "Qwen3-TTS Base", status: "installed", runtime_ready: true, runtime_checked: true, speed_control: "stretch", clones_voices: true, needs_reference_text: true },
 ];
 
 //: 默认只装了中英基础模型 —— 这台机器上最常见的样子,也是「日文念不了」的那个前提。
@@ -308,7 +308,7 @@ describe("配音面板的控件行(响应式)", () => {
 
     await user.click(await screen.findByRole("combobox", { name: "voicePanelCloneEngine" }));
 
-    expect(await screen.findByRole("option", { name: "Fish Speech S2 Pro" })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: "Qwen3-TTS Base" })).toBeInTheDocument();
   });
 });
 
@@ -411,12 +411,14 @@ describe("给字幕配音", () => {
     expect(screen.queryByText(/subtitleDubModelMissing|subtitleDubLang/)).toBeNull();
   });
 
-  it("Fish Speech 不拿 F5 的权重清单判语言 —— 它一份模型念多语", async () => {
+  it("Qwen3-TTS Base 不检查 F5 权重，但没有参考文本时不能合成", async () => {
     const user = userEvent.setup();
     renderPanel({ texts: ["お漏らし。", "ここに寝てるんでしょ？"] });
     await screen.findByText(/subtitleDubModelMissing/);
     await user.click(screen.getByRole("combobox", { name: "voicePanelCloneEngine" }));
-    await user.click(await screen.findByRole("option", { name: "Fish Speech S2 Pro" }));
+    await user.click(await screen.findByRole("option", { name: "Qwen3-TTS Base" }));
+    expect(await screen.findByText("speechBlockedReferenceText")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /subtitleDubApply/ })).toBeDisabled();
     await waitFor(() => expect(screen.queryByText(/subtitleDubModelMissing|subtitleDubLang/)).toBeNull());
   });
 

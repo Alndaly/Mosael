@@ -14,6 +14,7 @@ import {
   removeTtsModel,
   updateTtsConfig,
 } from "@/api/client";
+import { ttsKeys } from "@/api/queryKeys";
 import { useI18n } from "@/app/preferences";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -27,23 +28,7 @@ import { AdminDefaultMarker, AdminDefaultSelect, AdminOnlyOneNote, hasDefaultCho
 import { ModelDownloadRow } from "./ModelDownloadRow";
 import { ConfirmDialog } from "@/components/app/modals";
 
-
-type ConfigForm = { engine: string; python_path: string; fish_repo_dir: string; fish_model_dir: string };
-
-/**
- * 这张权重表同时装着**两种能力**的引擎,所以按能力分两区渲染。
- *
- * **能力从哪儿来?** `/api/tts/models` 没有能力字段。`clones_voices` 长在 `/api/voices/engines` 上,
- * 语义是"能把配音库里的嗓子复刻到远端"(目前只有百炼 CosyVoice),**不是**"零样本克隆/预置音色" ——
- * 拿它分组会把这一节分错。所以这里认后端引擎目录(`ai/runtime/tts_models.CATALOG`)的 id:
- * f5-tts / fish-speech 是克隆引擎,qwen-tts 是预置音色引擎。新增引擎时要在这里表态;认不出的
- * 落到预置音色那一区 —— 至少不会被误标成"能克隆"。
- */
-const CLONE_ENGINE_IDS = new Set(["f5-tts", "fish-speech"]);
-
-function clonesFromReference(engineId: string): boolean {
-  return CLONE_ENGINE_IDS.has(engineId);
-}
+type ConfigForm = Pick<TtsConfig, "engine" | "python_path">;
 
 /** 权重表的一个能力分区:组头(小标题 + 一句说明)+ 组里的「默认」那一个控件 + 那一组的行。
  *  分组**只**是渲染时的分区 —— 下载、状态、进度、失败、重试仍是同一份 ModelDownloadRow 和同一个 mutation。
@@ -86,14 +71,14 @@ export function VoiceCloneSection() {
   const t = useI18n();
   const qc = useQueryClient();
   const config = useQuery({
-    queryKey: ["tts-config"],
+    queryKey: ttsKeys.config(),
     queryFn: getTtsConfig,
     // 解释器探测是后台跑的(要起子进程 import f5_tts,实测 7 秒),所以这个接口**不等**它,
     // 先回「还没测」。没测完就隔一会儿再问一次,否则那句「已就绪 · 解释器 …」永远补不上。
     refetchInterval: (query) => (query.state.data && query.state.data.worker_checked === false ? 1500 : false),
   });
   const models = useQuery({
-    queryKey: ["tts-models"],
+    queryKey: ttsKeys.models(),
     queryFn: listTtsModels,
     refetchInterval: (query) => pollWhileUnsettled(query.state.data),
   });
@@ -103,70 +88,58 @@ export function VoiceCloneSection() {
       z.object({
         engine: z.string(),
         python_path: z.string(),
-        fish_repo_dir: z.string(),
-        fish_model_dir: z.string(),
       }),
     ),
-    defaultValues: { engine: "f5-tts", python_path: "", fish_repo_dir: "", fish_model_dir: "" },
+    defaultValues: { engine: "", python_path: "" },
   });
-  const engineValue = form.watch("engine");
-  const engineLabel = (models.data ?? []).find((item) => item.id === engineValue)?.label ?? engineValue;
 
-  // **一份配置铺回表单,只有这一个地方。** GET 回来时用;设完默认时也用 —— 写接口回读的也是
-  // 同一份配置(见 makeDefault)。分两处写,迟早有一处忘了新的那个字段。
-  const applyConfig = (data: TtsConfig) => {
-    form.reset({
-      engine: data.engine,
-      python_path: data.python_path,
-      fish_repo_dir: data.fish_repo_dir ?? "",
-      fish_model_dir: data.fish_model_dir ?? "",
-    });
-  };
+  const { reset } = form;
+  const applyConfig = React.useCallback((data: TtsConfig, keepDirtyValues = false) => {
+    reset({ engine: data.engine, python_path: data.python_path }, { keepDirtyValues });
+  }, [reset]);
 
   React.useEffect(() => {
-    if (!config.data) return;
-    applyConfig(config.data);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.data]);
+    // 后台探测或卸载模型会刷新默认引擎，但不能覆盖正在输入的解释器路径。
+    if (config.data) applyConfig(config.data, true);
+  }, [config.data, applyConfig]);
 
+  const refreshEngines = () => {
+    void qc.invalidateQueries({ queryKey: ttsKeys.config() });
+    void qc.invalidateQueries({ queryKey: ttsKeys.models() });
+    void qc.invalidateQueries({ queryKey: ttsKeys.engines() });
+  };
+  const onSaved = (saved: TtsConfig) => {
+    applyConfig(saved);
+    qc.setQueryData(ttsKeys.config(), saved);
+    refreshEngines();
+  };
   const save = useMutation({
     mutationFn: (values: ConfigForm) => updateTtsConfig(values),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["tts-config"] });
+    onSuccess: (saved) => {
+      onSaved(saved);
       toast.success(t("saved"));
     },
     onError: (error: Error) => toast.error(error.message),
   });
   const submit = form.handleSubmit((values) => save.mutate(values));
 
-  // **默认克隆引擎就是 TtsConfig.engine 这一个字段**,写它的路只有这一条 —— 那个下拉已经拿掉,
-  // 否则同一个默认会有两处可写。表单里有还没保存的解释器路径时**连同它一起存**(和下载那条路一样
-  // 先存再做):只把 engine 写回去、把用户刚打的路径丢掉,比多存一次糟得多。
+  // 切换默认引擎时一并保存用户输入的解释器路径。
   const makeDefault = useMutation({
     mutationFn: (engineId: string) => updateTtsConfig({ ...form.getValues(), engine: engineId }),
-    onSuccess: (saved) => {
-      // **默认改成功了,表单里的 `engine` 必须立刻跟上。** 只把配置查询标脏不够:回读是**另一次**
-      // 请求,而用户往往紧接着就点「保存」—— 那一瞬间表单里还是旧 engine,PUT 会把它当成当前值
-      // 写回去,刚设的默认就被悄悄改回。写入时本来就把表单里所有字段一起发了(见上面那段说明),
-      // 所以按**这次写入的回读**整张表单重置是对的:engine 跟上,刚存下的路径也不再是「没保存」。
-      applyConfig(saved);
-      void qc.invalidateQueries({ queryKey: ["tts-config"] });
-    },
+    // 用写入的回读立即同步 engine，避免紧接着保存解释器时把旧默认写回去。
+    onSuccess: onSaved,
     onError: (error: Error) => toast.error(error.message),
   });
 
   const download = useMutation({
-    // **有未保存的改动就先存再下。** 下载读的是后端存着的配置,所以此前这里的做法是把按钮
-    // 禁用掉、让用户先去页顶点「保存」。但用户改下载源**正是为了**重下 —— 意图很清楚,
-    // 而他看到的是一个点不动的「重试」和一条离得老远的横幅(真机上的反馈就是"无法点击")。
-    // 两步并成一步,顺序仍然是先存后下,读到的配置还是那份存下去的。
+    // 下载和重试读后端配置，有改动时先保存。
     mutationFn: async (id: string) => {
       if (form.formState.isDirty) {
         await save.mutateAsync(form.getValues());
       }
       return downloadTtsModel(id);
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["tts-models"] }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ttsKeys.models() }),
     onError: (error: Error) => toast.error(error.message),
   });
   // **只看这一个引擎自己在不在下**,不看别人。它们各有各的 venv 和权重目录、跑在各自的
@@ -176,8 +149,7 @@ export function VoiceCloneSection() {
     mutationFn: (id: string) => removeTtsModel(id),
     onSuccess: () => {
       setRemoveTarget(null);
-      void qc.invalidateQueries({ queryKey: ["tts-models"] });
-      void qc.invalidateQueries({ queryKey: ["tts-config"] });
+      refreshEngines();
       toast.success(t("modelRemoved"));
     },
     onError: (error: Error) => toast.error(error.message),
@@ -185,41 +157,30 @@ export function VoiceCloneSection() {
   const cancel = useMutation({
     mutationFn: (id: string) => cancelTtsModel(id),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["tts-models"] });
+      void qc.invalidateQueries({ queryKey: ttsKeys.models() });
       toast.success(t("ttsDownloadCancelled"));
     },
     onError: (error: Error) => toast.error(error.message),
   });
   const startingId = download.isPending ? download.variables : null;
-  // **上面选的 ≠ 已经生效的。** 下载用的是后端存着的那份配置,而不是这个表单里选中的。
-  // 用户把「模型下载源」从镜像换成别的、没点保存就去点「重试」—— 跑的还是旧源,失败消息
-  // 还是旧源那句,于是"我明明换了源"。改了没存时就直说,而不是让他去撞。
   const unsaved = form.formState.isDirty;
-  // **横幅和底下的卡片必须给同一个答案。** 两者都问 models 里**被选中那个引擎**的那一行:
-  // `status` 说权重在不在盘上,`runtime_ready` 说跑不跑得起来,`runtime_checked` 说这个
-  // 答案算出来了没有。
-  //
-  // 此前横幅问的是配置级的 `worker_ready` —— 后端只对**已保存**的那个引擎算它,于是"在下拉
-  // 里换一个引擎"必然得到"未就绪"。真机上就是这一幕:选 Fish Speech,横幅红着说它没装、
-  // 让人去点下载,而同一页底下写着「Fish Speech S2 Pro · 11.0 GB · 已安装」,后端也回
-  // `runtime_ready: true`。**拿一个回答不了这个问题的来源去回答它,只会得到假话。**
+  // 与配音面板共用 /api/tts/models 的能力标记，同一系列的不同模型也可能分属两组。
+  const engineModels = models.data ?? [];
+  const cloneModels = engineModels.filter((model) => model.clones_voices);
+  const presetModels = engineModels.filter((model) => !model.clones_voices);
+  // 横幅和下载卡片读同一行。目录尚未返回或默认已清空时不猜测运行状态。
   const selected = form.watch("engine");
-  const row = (models.data ?? []).find((item) => item.id === selected);
+  const row = cloneModels.find((item) => item.id === selected);
   // **解释器就绪 ≠ 能合成出真实音色**:前者只证明 `import f5_tts` 通得过,后者还要权重在盘上。
   const weightsReady = row?.status === "installed";
   const runtimeReady = Boolean(row?.runtime_ready);
   // 探测是后台跑的。**"还不知道"不能显示成"不行"** —— 那会让人去重下一个已经在盘上的模型。
   const runtimeChecking = Boolean(row) && !row?.runtime_checked;
   const ready = runtimeReady && weightsReady;
-  // 解释器路径只对**已保存**的那个引擎成立(后端就是按它算的),换了还没存就别拿它当证据。
-  // 还要求真的拿到了路径:探测没跑完时后端回的是空串,而「已就绪 · 解释器 」后面跟一片空白
-  // 比不显示更糟 —— 那看起来像解释器路径丢了。
-  const showsPython = ready && selected === config.data?.engine && Boolean(config.data?.worker_python);
+  // 模型行决定是否就绪。配置里的解释器只代表已保存的默认引擎，探测确认可用后才展示路径。
+  const showsPython = ready && selected === config.data?.engine && config.data.worker_checked
+    && config.data.worker_ready && Boolean(config.data.worker_python);
 
-  // 权重表按能力分两区。**只在这里过滤,不在别处再抄一遍**:行本身仍是那个 ModelDownloadRow。
-  const engineModels = models.data ?? [];
-  const cloneModels = engineModels.filter((model) => clonesFromReference(model.id));
-  const presetModels = engineModels.filter((model) => !clonesFromReference(model.id));
   // 默认克隆引擎 = TtsConfig.engine 这一个字段。它的**唯一写入口**是克隆组顶上那个选择器;
   // 配置/权重表还没到(options = undefined)时那个控件什么都不画(见 defaultRow)。
   const cloneOptions = config.data
@@ -234,7 +195,7 @@ export function VoiceCloneSection() {
   // **同一个渲染器给两组用** —— 两组只是分区,不是两套下载/状态逻辑。
   const renderModelRow = (model: TtsEngine) => {
     const busy = startingId === model.id || model.status === "downloading";
-    const preset = !clonesFromReference(model.id);
+    const preset = !model.clones_voices;
     // 默认只属于克隆引擎,而且只在这一组有 ≥2 个候选时才存在(见 defaultRow);配置还没到就不猜。
     const canSetDefault = !preset && Boolean(config.data) && hasDefaultChoice(cloneModels.length);
     return (
@@ -254,9 +215,7 @@ export function VoiceCloneSection() {
           onCancel={busy ? () => cancel.mutate(model.id) : undefined}
           onRemove={model.status === "installed" ? () => setRemoveTarget(model.id) : undefined}
         />
-        {/* 预置音色引擎**不在这里切换**。不写这句的话,用户装好 Qwen3-TTS、在这张表里看到
-            「已安装」,却只在「默认克隆引擎」里找它 —— 那个名字按后端只收 f5-tts/fish-speech,
-            它本来就不属于那里。指路要指向真实存在的入口:剪辑台的「配音」、创作页的「语音」。 */}
+        {/* 预置音色在配音或创作页选择，不能设为默认克隆引擎。 */}
         {preset && (
           <p className="m-0 px-4 pb-3 text-ui-xs leading-normal text-muted-foreground">
             {t("voiceClonePickElsewhere")}
@@ -268,19 +227,19 @@ export function VoiceCloneSection() {
 
   return (
     <AdminSection id="engine-clone" title={t("voiceCloneTitle")} description={t("voiceCloneDesc")}>
-      {config.data && (
+      {config.data && row && (
         <Alert variant={ready || runtimeChecking ? "default" : "destructive"}>
           {ready ? <CheckCircle2 size={14} /> : <CircleAlert size={14} />}
           <AlertDescription>
             {ready
               ? showsPython
                 ? t("voiceCloneReady").replace("{python}", config.data.worker_python)
-                : t("voiceCloneReadyOther").replace("{engine}", engineLabel)
+                : t("voiceCloneReadyOther").replace("{engine}", row.label)
               : runtimeChecking
                 ? t("runtimeChecking")
                 : runtimeReady
-                  ? t("voiceCloneWeightsMissing").replace("{engine}", engineLabel)
-                  : t("voiceCloneNotReady").replace("{engine}", engineLabel)}
+                  ? t("voiceCloneWeightsMissing").replace("{engine}", row.label)
+                  : t("voiceCloneNotReady").replace("{engine}", row.label)}
           </AlertDescription>
         </Alert>
       )}
@@ -307,9 +266,10 @@ export function VoiceCloneSection() {
                       className={SETTINGS_FIELD_WIDTH}
                       aria-label={t("voiceCloneInterpreter")}
                       placeholder="/path/to/venv/bin/python"
+                      readOnly={!config.data || save.isPending || makeDefault.isPending}
                       {...field}
                     />
-                    <Button type="submit" loading={save.isPending}>
+                    <Button type="submit" loading={save.isPending} disabled={!config.data || makeDefault.isPending}>
                       {t("save")}
                     </Button>
                   </div>
@@ -339,8 +299,8 @@ export function VoiceCloneSection() {
                   label={t("voiceCloneEngine")}
                   options={cloneOptions}
                   value={savedClone}
-                  placeholder={config.data?.engine ?? t("defaultNotSet")}
-                  disabled={makeDefault.isPending}
+                  placeholder={t("defaultNotSet")}
+                  disabled={makeDefault.isPending || save.isPending}
                   onChange={(id) => makeDefault.mutate(id)}
                 />
               }
@@ -353,7 +313,6 @@ export function VoiceCloneSection() {
               kind="preset"
               title={t("voiceCloneGroupPreset")}
               description={t("voiceCloneGroupPresetDesc")}
-              // 预置音色只有一种实现(Qwen3-TTS),也就不存在"默认可设";克隆引擎那边才是默认所在。
               before={<AdminOnlyOneNote optionCount={models.data ? presetModels.length : undefined} />}
             >
               {presetModels.map(renderModelRow)}

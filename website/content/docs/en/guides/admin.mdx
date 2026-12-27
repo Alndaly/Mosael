@@ -102,9 +102,15 @@ by a deployment admin" where they would need one (the transcript, the denoise di
   selectable under **Settings → Capability providers → Transcription**. **FunASR and sherpa-onnx run the same SenseVoice model**
   (FunASR on torch, sherpa-onnx on ONNX): the latter installs no torch and carries ~230 MB of weights instead of ~900 MB, so it installs
   and starts far faster — the price is **no speaker diarisation**, so pick FunASR to tell speakers apart. FunASR is still the default.
-- **Local speech synthesis engines**: two groups — **Clone engines** (F5-TTS, Fish Speech: give a reference clip, synthesize that voice)
-  and **Preset-voice engines** (Qwen3-TTS: no cloning, the model's own voices). This only installs runtimes and weights (from the **Model
-  download source** above); which one to use is picked in the engine menu on the editor's Voice tab or the Create page's Speech.
+- **Local speech synthesis engines** fall into two groups. Click **Download** on the model you want. The app sets up the runtime and
+  gets the weights from your **Model download source**.
+  - **Clone engines** use a reference clip from **Settings → My voices**. Qwen3-TTS Base also needs the transcript of that clip.
+    F5-TTS can transcribe it automatically. Choose an installed model under **Default clone engine**. You can override it on the
+    editor's Voice tab or under **Create → Speech**.
+  - **Preset-voice engines** include Qwen3-TTS CustomVoice. Select it directly in the engine menu on the Voice tab or under
+    **Create → Speech**, then choose a built-in speaker. You don't need a reference clip.
+  - **Upgrading from Fish Speech** switches a deployment default of Fish Speech to F5-TTS. An empty default stays empty.
+    If an older project explicitly selected Fish Speech, choose another clone engine before synthesizing again. Existing audio is unchanged.
 - **Voice and background separation**: Demucs. A long asset takes many minutes on a CPU.
 - **Noise reduction**: the built-in method needs nothing; DeepFilterNet downloads once here (about 30 MB); RNNoise ships with the app.
 - **Coding sandbox**: the container the agent uses for code (see [the coding sandbox in AI Studio](/docs/guides/ai-studio)). This section

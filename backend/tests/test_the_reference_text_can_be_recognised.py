@@ -1,14 +1,4 @@
-"""参考文本让应用自己听出来 —— 它本来就有转写能力。
-
-现在的处境:Fish Speech 要求参考文本,而用户手里是一段自己录的 7.5 秒音频。让他打一遍
-自己说过的话,是把一件应用能做的事推给了人;而 F5 的"自动识别"要先下 1.6 GB 的 Whisper,
-更是绕远 —— **这个应用里已经装着转写引擎**,它就是干这个的。
-
-判据:
-- 能转就转,填进去;
-- 转不了就**明说转不了**(转写引擎没装),而不是留个空文本让合成出去丢人;
-- 参考音频不在了就别装作能转。
-"""
+"""使用已有转写引擎为音色补上参考文本，供 Qwen3-TTS Base 复刻使用。"""
 
 from __future__ import annotations
 
@@ -97,7 +87,7 @@ def test_a_missing_reference_is_refused() -> None:
     assert resp.status_code == 422, resp.text
 
 
-def test_the_recognised_text_actually_unblocks_fish(monkeypatch) -> None:
+def test_the_recognised_text_actually_unblocks_qwen_clone(monkeypatch) -> None:
     """识别完就该能合成了 —— 这条把功能和它存在的理由连起来。"""
     from app.ai.runtime import tts_models
     from app.core.db import SessionLocal
@@ -113,5 +103,5 @@ def test_the_recognised_text_actually_unblocks_fish(monkeypatch) -> None:
 
     with SessionLocal() as db:
         job = voices.start_synthesis(db, text="你好", project_id=None, created_by=None,
-                                     voice=VoiceRef("builtin:clone", cloned_voice=voice_id, model="fish-speech"))
+                                     voice=VoiceRef("builtin:clone", cloned_voice=voice_id, model="qwen-clone"))
     assert job.kind == "tts"

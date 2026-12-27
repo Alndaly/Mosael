@@ -1,16 +1,4 @@
-"""音色建好之后要能改 —— 至少能补上参考文本。
-
-我刚把「参考文本」变成 Fish Speech 的必填项(因为它不带 ASR,空文本会让输出听不懂)。
-而音色的接口只有 upload / from-speaker / delete —— **没有 update**。于是用户那条已经录好的
-7.5 秒音色,只因为当初表单说「留空则自动识别」而没填文本,现在只能删了重建。
-
-**一个新加的必填项,如果没有对应的补填入口,就是在逼用户重做一遍已经做过的事。**
-
-改名同理:音色是长期资产(参考音频是用户自己录的),而名字是最容易一开始随手写的东西。
-
-不能改的是**参考音频本身** —— 换了音频就是另一个音色了,而已经用它生成过的配音还在时间线上;
-让同一个 id 底下的声音悄悄变成另一个人,比让用户新建一条更糟。
-"""
+"""已录好的音色可以改名、补填参考文本，供 Qwen3-TTS Base 复刻使用。"""
 
 from __future__ import annotations
 
@@ -90,8 +78,8 @@ def test_a_missing_voice_is_404() -> None:
     assert client.patch("/api/voices/nope", json={"name": "x"}).status_code == 404
 
 
-def test_filling_in_the_text_unblocks_fish(monkeypatch) -> None:
-    """补上文本之后,fish 那道闸就该放行 —— 这条把两件事连起来:
+def test_filling_in_the_text_unblocks_qwen_clone(monkeypatch) -> None:
+    """补上文本之后，Qwen Base 就能复刻 —— 这条把两件事连起来:
     没有补填入口的必填项,等于一条死路。"""
     from app.ai.runtime import tts_models
     from app.domain.voices import voices
@@ -105,5 +93,5 @@ def test_filling_in_the_text_unblocks_fish(monkeypatch) -> None:
 
     with SessionLocal() as db:
         job = voices.start_synthesis(db, text="你好", project_id=None, created_by=None,
-                                     voice=VoiceRef("builtin:clone", cloned_voice=voice["id"], model="fish-speech"))
+                                     voice=VoiceRef("builtin:clone", cloned_voice=voice["id"], model="qwen-clone"))
     assert job.kind == "tts"
