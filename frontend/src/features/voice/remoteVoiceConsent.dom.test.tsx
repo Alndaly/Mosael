@@ -99,7 +99,8 @@ function serve() {
               ? [
                   { id: "builtin:clone", label: "本地音色克隆", needs_key: false, needs_voice_id: false, voices: [], ready: true },
                   { id: COSY, label: "百炼 CosyVoice", needs_key: true, needs_voice_id: true, voices: [], ready: true,
-                    speed_control: "native", clones_voices: true },
+                    speed_control: "native", clones_voices: true,
+                    targets: [{ connection: "p1", connection_name: "我的百炼", model: "cosyvoice-v3-flash", speed_control: "native" }] },
                 ]
               : url.includes("/tts/voices")
                 ? url.includes("workspace_id=w1")
@@ -176,9 +177,13 @@ describe("CosyVoice 念配音库里的嗓子", () => {
 
     await waitFor(() => expect(dubRequests).toHaveLength(2));
     expect(copyRequests).toEqual([
-      { url: expect.stringContaining("/api/voices/v1/remote-copies"), body: { engine: COSY, provider_profile_id: "p1", consent: true } },
+      { url: expect.stringContaining("/api/voices/v1/remote-copies"), body: {
+        engine: COSY, provider_profile_id: "p1", model: "cosyvoice-v3-flash", consent: true,
+      } },
     ]);
-    expect(dubRequests[1]).toMatchObject({ voice: { engine: COSY, cloned_voice: "v1" } });
+    for (const dub of dubRequests) {
+      expect(dub).toMatchObject({ voice: { engine: COSY, cloned_voice: "v1", connection: "p1", model: "cosyvoice-v3-flash" } });
+    }
     expect(dubRequests[1].voice).not.toHaveProperty("voice");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(toast.error).not.toHaveBeenCalled();

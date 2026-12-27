@@ -21,6 +21,7 @@ vi.mock("@/app/preferences", () => ({
   useI18n: () => (key: string) => key,
   usePreferences: () => ({ locale: "zh-CN" }),
 }));
+vi.mock("@/lib/audioPlayback", () => ({ playBlob: vi.fn(), stopPlayback: vi.fn() }));
 
 import { AiStudio } from "@/features/ai-studio/AiStudio";
 import { ImagePreviewProvider } from "@/components/app/image-preview";
@@ -94,6 +95,7 @@ function speechRecord(overrides: Record<string, unknown> = {}) {
 }
 
 function renderStudio({
+  engines = ENGINES as unknown[],
   sessions = [] as unknown[],
   records = {} as Record<string, unknown[]>,
   assets = {} as Record<string, unknown>,
@@ -122,7 +124,7 @@ function renderStudio({
       const session = new URL(url, "http://x").searchParams.get("session_id") ?? "";
       return json(records[session] ?? []);
     }
-    if (url.includes("/api/tts/engines")) return json(ENGINES);
+    if (url.includes("/api/tts/engines")) return json(engines);
     if (url.includes("/api/tts/voices")) {
       return json(url.includes("volcano-podcast") ? PODCAST_VOICES
         : url.includes("openai") ? [voiceOption("alloy"), voiceOption("nova")] : EDGE_VOICES);
@@ -267,6 +269,35 @@ describe("语音", () => {
       session_id: "s-speech", voice: { engine: "builtin:edge", voice: "zh-CN-XiaoxiaoNeural" }, voice_label: "晓晓(女·温暖)",
       speed: 1.25,
     });
+  });
+
+  it("旧记录没写音色名时也只查原连接，试听和合成都沿用所选模型", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("mosael.generation.session.w1.create", "s-speech");
+    const engine = "builtin:openai";
+    const voice = { engine, voice: "nova", connection: "p2", model: "gpt-4o-mini-tts" };
+    const targets = ["p1", "p2"].map((connection) => ({
+      connection, connection_name: connection, model: voice.model, speed_control: "native",
+    }));
+    const { posts, gets } = renderStudio({
+      engines: ENGINES.map((item) => item.id === engine ? { ...item, targets } : item),
+      sessions: [sessionRow("s-speech", "speech", "产品旁白", engine)],
+      records: { "s-speech": [speechRecord({ provider: engine, model: voice.voice, request: { prompt: "hi", voice, speed: 1.25 } })] },
+    });
+    const panel = screen.getByRole("complementary", { name: "generationEngineSettings" });
+    await waitFor(() => expect(within(panel).getByRole("combobox", { name: "voiceEngineVoice" })).toHaveTextContent("nova"));
+    await user.click(within(panel).getByRole("button", { name: "voicePreview" }));
+    await waitFor(() => expect(posts.find((one) => one.url.endsWith("/api/tts/preview"))?.body).toMatchObject({ voice }));
+    await user.type(screen.getByRole("textbox", { name: "createSpeechLabel" }), "下一段");
+    await user.click(screen.getByRole("button", { name: "generate" }));
+    await waitFor(() => expect(posts.find((one) => one.url.endsWith("/api/generation/speech"))?.body).toMatchObject({ voice, speed: 1.25 }));
+    const catalogs = gets.filter((url) => url.includes("/api/tts/voices") && url.includes("openai"));
+    expect(catalogs.length).toBeGreaterThan(0);
+    for (const url of catalogs) {
+      expect(Object.fromEntries(new URL(url, "https://example.org").searchParams)).toMatchObject({
+        connection: voice.connection, model: voice.model,
+      });
+    }
   });
 
   it("在两条用不同引擎的语音会话之间来回切:回到那条(记录已经在缓存里)时音色还是它自己的", async () => {

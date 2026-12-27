@@ -114,7 +114,7 @@ export function deleteVoice(id: string): Promise<VoiceDeleteResult> {
  */
 export function copyVoiceToEngine(
   voiceId: string,
-  body: { engine: string; provider_profile_id?: string | null; consent?: boolean },
+  body: { engine: string; provider_profile_id?: string | null; model?: string; consent?: boolean },
 ): Promise<Job> {
   return api<Job>(`/api/voices/${encodeURIComponent(voiceId)}/remote-copies`, { method: "POST", body: JSON.stringify(body) });
 }
@@ -159,6 +159,8 @@ export function voiceFromSpeaker(body: {
 
 /** A remote/local synthesis choice offered by the dubbing UI. */
 export type TtsEngineChoice = components["schemas"]["TtsEngineChoiceOut"];
+export type SpeechTarget = components["schemas"]["SpeechTargetOut"];
+export type SpeechTargetRef = Pick<SpeechTarget, "connection" | "model">;
 
 /** 音色目录里的一项(ADR 0087)。所有挑音色的地方同一个形状;`extra` 只有那一家后端适配器解释,界面不读。 */
 export type VoiceOption = components["schemas"]["VoiceOptionOut"];
@@ -175,10 +177,16 @@ type VoiceRefBody = components["schemas"]["VoiceRefBody"];
  * 在一个引擎的音色目录里点了一项 → 那把嗓子。目录那一项的 `extra`(火山的资源族)原样带上 —— 只有目录知道它,
  * 而合成时要它对得上;界面不读、不改。配音库里的嗓子(`source: "cloned"`)写 `cloned_voice`。
  */
-export function voiceRefOf(engine: string, option: Pick<VoiceOption, "id" | "source" | "extra">): VoiceRef {
+export function voiceRefOf(
+  engine: string,
+  option: Pick<VoiceOption, "id" | "source" | "extra">,
+  target?: SpeechTargetRef,
+): VoiceRef {
+  // 只传路由所需的两个字段。展示名和变速方式由目录提供，不写入历史选择。
+  const source = target ? { engine, connection: target.connection, model: target.model } : { engine };
   return option.source === "cloned"
-    ? { engine, cloned_voice: option.id }
-    : { engine, voice: option.id, ...(option.extra && Object.keys(option.extra).length ? { extra: option.extra } : {}) };
+    ? { ...source, cloned_voice: option.id }
+    : { ...source, voice: option.id, ...(option.extra && Object.keys(option.extra).length ? { extra: option.extra } : {}) };
 }
 
 /** 本机克隆念配音库里的一把嗓子。`model` 写哪个本机引擎 / 哪一份权重(`f5-tts`、`f5-tts/fr`、`qwen-clone`、`qwen-clone-1.7b`),空 = 部署默认。 */
@@ -195,9 +203,14 @@ export function spokenId(voice: Pick<VoiceRef, "voice" | "cloned_voice">): strin
  * 一个引擎能念的音色。带上工作区时,能复刻的引擎(CosyVoice)在系统音色后面多一组这个工作区配音库里的嗓子
  * (`source: "cloned"`,ADR 0037),选它就是 `voiceRefOf` 给出的 `cloned_voice`。
  */
-export function listTtsVoices(engine: string, workspaceId?: string): Promise<VoiceOption[]> {
-  const workspace = workspaceId ? `&workspace_id=${encodeURIComponent(workspaceId)}` : "";
-  return api<VoiceOption[]>(`/api/tts/voices?engine=${encodeURIComponent(engine)}${workspace}`);
+export function listTtsVoices(engine: string, workspaceId?: string, target?: SpeechTargetRef): Promise<VoiceOption[]> {
+  const params = new URLSearchParams({ engine });
+  if (workspaceId) params.set("workspace_id", workspaceId);
+  if (target) {
+    params.set("connection", target.connection);
+    params.set("model", target.model);
+  }
+  return api<VoiceOption[]>(`/api/tts/voices?${params}`);
 }
 
 /** 这一项是配音库里的克隆嗓子(念的是它的远端副本),不是引擎自己的音色。 */

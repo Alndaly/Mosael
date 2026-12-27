@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { MessageKey } from "@/app/messages";
 import { runtimeState, type SpeechVoice } from "@/features/voice/useSpeechVoice";
 import { cn } from "@/lib/utils";
-import { CLONE_ENGINE, type VoiceOption } from "@/api/domains/speech";
+import { CLONE_ENGINE, type SpeechTargetRef, type VoiceOption } from "@/api/domains/speech";
 
 /** 带小标签的紧凑表单格:下拉全长一个样,没有标签就分不清「音色」「语速」「发音人 B」谁是谁 ——
     标签贴在控件上方而不是靠占位符。 */
@@ -88,6 +88,9 @@ const RUNTIME_SUFFIX: Record<ReturnType<typeof runtimeState>, MessageKey | null>
 //: 「自己填音色 id」那一项的值。只在引擎报不出系统音色、而下拉里又有克隆音色时出现(见 remoteVoiceChoices)。
 const TYPED_VOICE = "__typed_voice_id__";
 
+// 只把连接 id 和型号作为选择值，改显示名或排序不影响当前项。部分引擎由音色决定型号，其型号为空。
+const targetValue = ({ connection, model }: SpeechTargetRef) => JSON.stringify([connection, model]);
+
 /**
  * 远端引擎的音色下拉:系统音色在前;能复刻的引擎(CosyVoice)后面多一组「我的克隆音色」(ADR 0037)。
  *
@@ -96,7 +99,7 @@ const TYPED_VOICE = "__typed_voice_id__";
  */
 function remoteVoiceChoices(voice: SpeechVoice, t: ReturnType<typeof useI18n>) {
   const { stockVoices, clonedVoices, activeEngine } = voice;
-  const typing = Boolean(activeEngine?.needs_voice_id) && stockVoices.length === 0;
+  const typing = voice.catalogReady && Boolean(activeEngine?.needs_voice_id) && stockVoices.length === 0;
   const option = (item: VoiceOption, group?: string) => ({ value: item.id, label: item.label, ...(group ? { group } : {}) });
   if (clonedVoices.length === 0) {
     return { typing, choices: stockVoices.map((item) => option(item)), value: voice.engineVoice, showInput: typing };
@@ -206,6 +209,29 @@ export function SpeechVoiceFields({
         </FieldRow>
       )}
 
+      {engine !== CLONE_ENGINE && voice.targets.length > 0 && (
+        <VoiceField labelClassName={labelClassName} label={t("speechConnectionModel")}>
+          <OptionPicker
+            className="w-full min-w-0"
+            ariaLabel={t("speechConnectionModel")}
+            placeholder={t("speechPickTarget")}
+            missingLabel={voice.voiceBlocker === "speechTargetUnavailable" ? t("speechTargetUnavailable") : null}
+            value={voice.target ? targetValue(voice.target) : ""}
+            options={voice.targets.map((item) => ({
+              value: targetValue(item),
+              label: [item.connection_name || item.connection, item.model].filter(Boolean).join(" · "),
+            }))}
+            onChange={(value) => {
+              const next = voice.targets.find((item) => targetValue(item) === value);
+              if (next) voice.setTarget({ connection: next.connection, model: next.model });
+            }}
+          />
+        </VoiceField>
+      )}
+      {voice.voiceBlocker === "speechVoicesFailed" && (
+        <p className="m-0 text-ui-xs leading-[1.45] text-destructive">{t(voice.voiceBlocker)}</p>
+      )}
+
       {engine !== CLONE_ENGINE && remote.choices.length > 0 && (
         <FieldRow className="flex-nowrap">
           {/* 语速另起一行(speedOwnRow)或挪去手填 id 那一行时,音色独占一行 —— flex-1 自然铺满,不必另给宽度。 */}
@@ -229,7 +255,7 @@ export function SpeechVoiceFields({
 
       {/* 目录拉不到、需要手填发音人 id 的引擎。两样都没有就**整行不渲染** ——
           此前这里会剩下一个 76px 宽、孤零零的语速下拉。 */}
-      {engine !== CLONE_ENGINE &&
+      {engine !== CLONE_ENGINE && voice.catalogReady &&
         (remote.showInput || (remote.choices.length === 0 && !speedOwnRow)) && (
         <FieldRow className="flex-nowrap">
           {remote.showInput && (
@@ -266,7 +292,7 @@ export function SpeechVoiceFields({
         </p>
       )}
       {/* 语速自成一行(speedOwnRow):排在说音色的那几句后面,不把「要填音色 id」那句和音色那一格隔开 */}
-      {speedOwnRow && (
+      {speedOwnRow && (engine === CLONE_ENGINE || voice.catalogReady) && (
         <VoiceField labelClassName={labelClassName} label={t(voice.speedStretched ? "voiceSpeedStretched" : "voiceSpeed")}>
           <SpeedPicker value={voice.speed} onChange={voice.setSpeed} ariaLabel={t("voiceSpeed")} />
         </VoiceField>

@@ -79,6 +79,7 @@ export async function withRemoteVoiceConsent<T>(attempt: () => Promise<T>): Prom
     await copyVoiceToEngine(request.voice_id, {
       engine: request.engine,
       provider_profile_id: request.provider_profile_id,
+      model: request.model,
       consent: true,
     });
     return attempt();

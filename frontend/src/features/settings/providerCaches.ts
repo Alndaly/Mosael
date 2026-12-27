@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { generationKeys, providerKeys } from "@/api/queryKeys";
+import { generationKeys, providerKeys, ttsKeys, voiceKeys } from "@/api/queryKeys";
 
 /**
  * **跟着供应商连接走的那些缓存**:建、改、删、启停连接,授权 / 退出登录,增删启停模型之后都要失效。
@@ -18,6 +18,8 @@ export const PROVIDER_DEPENDENT_KEYS = [
   providerKeys.defaults(),
   providerKeys.capabilityModels(),
   generationKeys.options(),
+  ttsKeys.engines(),
+  voiceKeys.everywhere(),
 ] as const;
 
 export function invalidateProviderDependents(qc: QueryClient): Promise<void> {

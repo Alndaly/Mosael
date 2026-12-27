@@ -194,7 +194,6 @@ import {
   podcastRequest,
   speechBlocker,
   speechRequest,
-  useVoiceLabels,
   useSpeechDraft,
   usePodcastDraft,
   useVoicedOptions,
@@ -809,11 +808,6 @@ export function GenerateWorkspace({
   const ordered = React.useMemo(
     () => (hasEarlier ? (sessionJobs.data ?? []).slice(1) : sessionJobs.data ?? []),
     [sessionJobs.data, hasEarlier],
-  );
-  //: 老的语音记录(迁移过来的)没记音色名:标题从这条会话所用引擎的音色目录里认
-  const voiceLabels = useVoiceLabels(
-    workspace.id,
-    ordered.filter((generation) => generation.kind === "speech" && !generation.request?.voice_label).map((generation) => generation.provider),
   );
   // 会话画廊:点开任意一张图,可左右翻看本会话的全部图片产出。
   //: **每条生成摊平成它的全部产出** —— 一次出四张时,画廊里就该有四张;只收封面的话,
@@ -1478,7 +1472,7 @@ export function GenerateWorkspace({
               generation={generation}
               engineName={voiced ? voicedEngineName(generation, voicedOptions.options, t) : used ? namesOf(used) : null}
               voiced={voiced ? {
-                title: voicedTitle(generation, voiceLabels),
+                title: voicedTitle(generation, speech),
                 bubble: voicedBubbleText(generation, podcast.labelOf),
                 onRescript: readOnly ? undefined : rescriptPodcast,
               } : undefined}

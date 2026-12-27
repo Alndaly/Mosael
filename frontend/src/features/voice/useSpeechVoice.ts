@@ -6,7 +6,7 @@ import { ttsKeys, voiceKeys } from "@/api/queryKeys";
 import { pollWhileUnsettled } from "@/lib/pollWhileUnsettled";
 import { speechEngineChoices } from "@/features/voice/speechEngines";
 import { useVoiceLibrary } from "@/features/voice/useVoiceLibrary";
-import { CLONE_ENGINE, clonedVoiceRef, isClonedVoice, voiceRefOf, type VoiceRef } from "@/api/domains/speech";
+import { CLONE_ENGINE, clonedVoiceRef, isClonedVoice, voiceRefOf, type SpeechTargetRef, type VoiceRef } from "@/api/domains/speech";
 import type { MessageKey } from "@/app/messages";
 
 /** 合成请求里「谁来念、念多快」那两格。/tts/synthesize、字幕配音、创作页的语音收的都是它。
@@ -39,6 +39,7 @@ export function useSpeechVoice(workspaceId: string) {
   const [engine, setEngineState] = React.useState(CLONE_ENGINE);
   const [voiceChoice, setVoiceChoice] = React.useState<string | null>(null);
   const [engineVoiceChoice, setEngineVoiceChoice] = React.useState("");
+  const [requestedTarget, setRequestedTarget] = React.useState<Partial<SpeechTargetRef> | null>(null);
   const [cloneEngineChoice, setCloneEngineChoice] = React.useState("");
   //: 本机克隆明说用哪一份权重(F5 按语言分的那几份);空 = 按文字自动挑。法语、德语都写拉丁字母,自动挑永远挑不中。
   const [cloneWeights, setCloneWeights] = React.useState("");
@@ -56,18 +57,39 @@ export function useSpeechVoice(workspaceId: string) {
     refetchInterval: (query) => pollWhileUnsettled(query.state.data),
   });
   const ttsConfig = useQuery({ queryKey: ttsKeys.config(), queryFn: getTtsConfig, staleTime: 30_000 });
+  const activeEngine = engines.data?.find((item) => item.id === engine);
+  const targets = activeEngine?.targets ?? [];
+  // 旧记录可能只绑定了连接或型号。只有唯一匹配时才能补全，不能用清单顺序决定用谁的额度。
+  const matches = targets.filter((item) =>
+    (!requestedTarget?.connection || item.connection === requestedTarget.connection) &&
+    (requestedTarget?.model === undefined || item.model === requestedTarget.model),
+  );
+  const target = matches.length === 1 ? matches[0] : undefined;
+  const targetMissing = !target && (targets.length > 0 || requestedTarget !== null);
+  React.useEffect(() => {
+    // 唯一候选也记住。目录刷新后即使只剩另一个账号，原先选中的发音人也不能跟着换过去。
+    if (target && (!requestedTarget?.connection || requestedTarget.model === undefined)) {
+      setRequestedTarget({ connection: target.connection, model: target.model });
+    }
+  }, [target, requestedTarget]);
+
   // 发音人按引擎现拉:火山的目录跟着账号走,不是引擎列表的一部分。带上工作区:能复刻的引擎(CosyVoice)
   // 还列这个工作区配音库里的嗓子(`cloned`)。
+  const canListVoices = engine !== CLONE_ENGINE && Boolean(activeEngine) && activeEngine?.ready !== false && !targetMissing;
   const engineVoices = useQuery({
-    queryKey: voiceKeys.engineVoices(engine, workspaceId),
-    queryFn: () => listTtsVoices(engine, workspaceId),
-    enabled: engine !== CLONE_ENGINE,
+    queryKey: voiceKeys.engineVoices(engine, workspaceId, target),
+    queryFn: () => listTtsVoices(engine, workspaceId, target),
+    enabled: canListVoices,
   });
 
+  const setTarget = (next: Partial<SpeechTargetRef> | null) => {
+    setRequestedTarget(next);
+    // 发音人跟着账号和型号走，不能跨目录复用手填的 id 或克隆音色。
+    setEngineVoiceChoice("");
+  };
   const setEngine = (next: string) => {
     setEngineState(next);
-    // 发音人 id 不跨引擎("alloy" 对火山毫无意义),新引擎的目录又是异步到的 —— 清掉,不猜。
-    setEngineVoiceChoice("");
+    setTarget(null);
   };
 
   const library = voices.data ?? [];
@@ -83,8 +105,8 @@ export function useSpeechVoice(workspaceId: string) {
     ? "runtimeChecking"
     : cloneRuntimes.length ? "speechPickCloneEngine" : "speechNoCloneEngine";
 
-  const activeEngine = engines.data?.find((item) => item.id === engine);
-  const voiceChoices = engineVoices.data ?? [];
+  const catalogReady = canListVoices && engineVoices.isSuccess;
+  const voiceChoices = catalogReady ? engineVoices.data : [];
   //: 引擎自己的音色(系统音色)和配音库里的嗓子(克隆音色,只有能复刻的引擎才有)。
   const stockVoices = voiceChoices.filter((item) => !isClonedVoice(item));
   const clonedVoices = voiceChoices.filter(isClonedVoice);
@@ -97,7 +119,9 @@ export function useSpeechVoice(workspaceId: string) {
   // 语速对每个引擎都可调,差别在**由谁来调**:F5、CosyVoice 这类自己吃 speed(`native`);Qwen3-TTS、
   // 百炼 qwen-tts 没有这一项,按原速念、由后端合成之后变速(`stretch`,音高不变)。后者在界面上标出来。
   const speedStretched =
-    engine === CLONE_ENGINE ? cloneRuntime?.speed_control === "stretch" : activeEngine?.speed_control === "stretch";
+    engine === CLONE_ENGINE
+      ? cloneRuntime?.speed_control === "stretch"
+      : (target?.speed_control ?? activeEngine?.speed_control) === "stretch";
 
   // 还念不了的原因(文案 key);null = 谁来念已经定好。按钮「点不点得了」和悬停时「为什么」都用它,不各判一套。
   // 克隆要有音色且引擎装好;远端引擎要能用,并且要么有目录,要么它自己说需要手填 id 而用户填了(或点了一把克隆音色)。
@@ -111,10 +135,16 @@ export function useSpeechVoice(workspaceId: string) {
     else if (cloneRuntime?.needs_reference_text && !selectedVoice?.reference_text?.trim()) {
       voiceBlocker = "speechBlockedReferenceText";
     }
-  } else if (activeEngine?.ready === false) {
+  } else if (!activeEngine || activeEngine.ready === false) {
     voiceBlocker = "createEngineNotReady";
-  } else if (stockVoices.length === 0 && activeEngine?.needs_voice_id && !engineVoiceChoice.trim()) {
+  } else if (targetMissing) {
+    voiceBlocker = requestedTarget && matches.length === 0 ? "speechTargetUnavailable" : "speechPickTarget";
+  } else if (!catalogReady) {
+    voiceBlocker = engineVoices.isError ? "speechVoicesFailed" : "speechVoicesLoading";
+  } else if (stockVoices.length === 0 && activeEngine.needs_voice_id && !engineVoiceChoice.trim()) {
     voiceBlocker = "speechBlockedNeedsVoiceId";
+  } else if (!chosenVoice && (stockVoices.length > 0 || !activeEngine.needs_voice_id)) {
+    voiceBlocker = "speechBlockedPickVoice";
   }
 
   // 本机克隆的引擎 / 权重写在嗓子的 `model` 里(`f5-tts/fr`);权重只有 F5 才分。
@@ -124,9 +154,9 @@ export function useSpeechVoice(workspaceId: string) {
       ? voiceId && cloneEngine
         ? clonedVoiceRef(voiceId, cloneModel)
         : null
-      : engineVoice
+      : !voiceBlocker && engineVoice
         ? // 目录里那一项(带着只有目录知道的 extra,火山的资源族);手填的 id 没有目录行,就是一个裸的引擎音色。
-          voiceRefOf(engine, chosenVoice ?? { id: engineVoice, source: "builtin", extra: {} })
+          voiceRefOf(engine, chosenVoice ?? { id: engineVoice.trim(), source: "builtin", extra: {} }, target)
         : null;
   const choice: SpeechChoice = { voice: voiceRef, speed };
 
@@ -135,6 +165,10 @@ export function useSpeechVoice(workspaceId: string) {
     setEngine,
     engines: speechEngineChoices(engines.data),
     activeEngine,
+    targets,
+    target,
+    setTarget,
+    catalogReady,
     library,
     libraryLoaded: voices.isSuccess,
     libraryLoading: voices.isLoading,

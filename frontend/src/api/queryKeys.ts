@@ -1,4 +1,5 @@
 import type { AssetQuery } from "@/api/domains/assets";
+import type { SpeechTargetRef } from "@/api/domains/speech";
 
 /**
  * 缓存的键**在一处定义**,取数和失效各有各的写法。
@@ -99,8 +100,10 @@ export const voiceKeys = {
   all: (workspaceId: string) => ["voices", workspaceId] as const,
   /** 失效用:所有工作区(复刻任务做完时不知道是哪个工作区,见 components/jobs/jobKinds)。 */
   everywhere: () => ["voices"] as const,
-  engineVoices: (engine: string, workspaceId?: string) =>
-    (workspaceId ? (["voices", workspaceId, "engine", engine] as const) : (["voices", "engine", engine] as const)),
+  engineVoices: (engine: string, workspaceId?: string, target?: SpeechTargetRef) => {
+    const base = workspaceId ? (["voices", workspaceId, "engine", engine] as const) : (["voices", "engine", engine] as const);
+    return target ? ([...base, target.connection, target.model] as const) : base;
+  },
 };
 
 /**

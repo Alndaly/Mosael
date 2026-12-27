@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
  * 「一条连接都没有」和「没问出来」是两回事,这一屏必须分得清。
@@ -21,6 +21,7 @@ const TEMPLATES: Record<string, string> = {
   providerNoProfiles: "还没有连接",
   providerNoCapabilityProfiles: "这项能力还没有连接",
   providerLoadFailed: "没能读取你的连接",
+  providerOptionalApiKey: "API Key（可选）",
   retry: "重试",
   connecting: "连接中…",
 };
@@ -45,7 +46,10 @@ vi.mock("@/api/transport", async (importOriginal) => ({
       if (providersResult instanceof Error) throw providersResult;
       return providersResult;
     }
-    if (path.startsWith("/api/settings/provider-vendors")) return vendorsResult;
+    if (path.startsWith("/api/settings/provider-vendors")) {
+      if (vendorsResult instanceof Error) throw vendorsResult;
+      return vendorsResult;
+    }
     return [];
   },
 }));
@@ -66,6 +70,122 @@ function renderSection(capability = "chat") {
     </QueryClientProvider>,
   );
 }
+
+describe("添加供应商", () => {
+  beforeAll(() => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  });
+  afterAll(() => vi.unstubAllGlobals());
+
+  const endpoint = { key: "base_url", storage: "base_url", label: "Endpoint", required: false };
+  const key = { key: "api_key", storage: "api_key", label: "API Key", secret: true, required: true };
+  const chat = { capability_ids: ["chat"], auth: ["api_key"], fields: [key, endpoint] };
+  const filler = Array.from({ length: 65 }, (_, index) => ({
+    ...chat, vendor: `vendor${index}`, label: `供应商${index}`,
+  }));
+  const submitted = () => apiCalls.find(({ path, init }) => path === "/api/settings/providers" && init?.method === "POST");
+
+  async function start(vendors: unknown) {
+    const user = userEvent.setup();
+    apiCalls.length = 0;
+    providersResult = [];
+    vendorsResult = vendors;
+    renderSection();
+    await user.click(await screen.findByRole("button", { name: "providerAdd" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    return { user, dialog, submit: () => user.click(dialog.getByRole("button", { name: "providerAdd" })) };
+  }
+
+  it("长列表在弹窗内可滚动，按标识、模型和端点都能找到尚未渲染的匹配项", async () => {
+    const { user, dialog } = await start([
+      ...filler,
+      { ...chat, vendor: "siliconflow", label: "硅基流动", default_model: "Qwen3-test", base_url: "https://mock.example/v1" },
+      { ...chat, vendor: "fal", label: "FAL", capability_ids: ["image"] },
+    ]);
+    await user.click(dialog.getByRole("combobox"));
+    const list = await screen.findByRole("listbox");
+    expect(list).toHaveClass("overflow-y-auto");
+    expect(within(list).queryByText("硅基流动")).not.toBeInTheDocument();
+    fireEvent.scroll(list, { target: { scrollTop: 900 } });
+    expect(await within(list).findByText("硅基流动")).toBeInTheDocument();
+    expect(within(list).queryByText("FAL")).not.toBeInTheDocument();
+    const search = screen.getByPlaceholderText("providerVendorSearch");
+    for (const term of ["siliconflow", "Qwen3-test", "mock.example"]) {
+      await user.clear(search);
+      await user.type(search, term);
+      expect(await within(list).findByText("硅基流动")).toBeInTheDocument();
+    }
+    await user.click(within(list).getByText("硅基流动"));
+    expect(await dialog.findByRole("link", { name: "providerGetKey" })).toHaveAttribute(
+      "href", "https://cloud.siliconflow.cn/account/ak",
+    );
+  });
+
+  it.each(["ollama", "lmstudio", "vllm"])("换到 %s 不串用旧凭据和端点，允许空密钥", async (vendor) => {
+    const { user, dialog, submit } = await start([
+      { ...chat, vendor: "groq", label: "Groq", fields: [key, endpoint, { key: "org", label: "Organization" }] },
+      ...filler,
+      { ...chat, vendor, label: "本机服务", fields: [{ ...key, required: false }, endpoint] },
+    ]);
+    expect(await dialog.findByRole("link")).toHaveAttribute("href", "https://console.groq.com/keys");
+    await user.type(dialog.getByLabelText("providerNameLabel"), "Local");
+    await user.type(dialog.getByLabelText(/^API Key/), "dummy-old-key");
+    await user.type(dialog.getByLabelText("Endpoint"), "https://old.example");
+    await user.type(dialog.getByLabelText("Organization"), "previous");
+    await user.click(dialog.getByRole("combobox"));
+    await user.type(await screen.findByPlaceholderText("providerVendorSearch"), vendor);
+    await user.click(await screen.findByRole("option", { name: "本机服务" }));
+    expect(dialog.queryByRole("link")).not.toBeInTheDocument();
+    expect(dialog.getByLabelText(/^API Key/)).toHaveValue("");
+    expect(dialog.getByLabelText("Endpoint")).toHaveValue("");
+    await submit();
+    await waitFor(() => expect(submitted()).toBeTruthy());
+    expect(JSON.parse(submitted()!.init!.body!)).toEqual({ vendor, name: "Local", config: {} });
+  });
+
+  it("自定义地址必填时阻止空提交，填齐后只提交本次选择的配置", async () => {
+    const { user, dialog, submit } = await start([
+      { ...chat, vendor: "azure-openai", label: "Azure OpenAI", fields: [key, { ...endpoint, required: true }] },
+    ]);
+    expect(await dialog.findByRole("link", { name: "providerOpenConsole" })).toHaveAttribute("href", "https://portal.azure.com/");
+    await user.type(dialog.getByLabelText("providerNameLabel"), "West");
+    await user.type(await dialog.findByLabelText(/^API Key/), "test-only");
+    await submit();
+    expect(await dialog.findByText("fieldRequired")).toBeInTheDocument();
+    expect(submitted()).toBeUndefined();
+    await user.type(dialog.getByLabelText("Endpoint"), "https://azure.example");
+    await submit();
+    await waitFor(() => expect(submitted()).toBeTruthy());
+    expect(JSON.parse(submitted()!.init!.body!)).toEqual({
+      vendor: "azure-openai", name: "West", config: { api_key: "test-only", base_url: "https://azure.example" },
+    });
+  });
+
+  it("方舟对话允许直接填写模型接入点 ID，服务地址仍然使用预设", async () => {
+    const { user, dialog, submit } = await start([{
+      ...chat, vendor: "bytedance", label: "火山方舟", capability_ids: ["chat", "image", "video"],
+      fields: [key, { ...endpoint, default: "https://ark.cn-beijing.volces.com/api/v3" },
+        { key: "default_model", storage: "default_model", label: "初始模型(可选)" }],
+    }]);
+    await user.type(dialog.getByLabelText("providerNameLabel"), "方舟");
+    await user.type(await dialog.findByLabelText(/^API Key/), "test-only");
+    await user.type(dialog.getByLabelText(/初始模型/), " ep-test-123 ");
+    await submit();
+    await waitFor(() => expect(submitted()).toBeTruthy());
+    expect(JSON.parse(submitted()!.init!.body!)).toEqual({
+      vendor: "bytedance", name: "方舟", config: { api_key: "test-only", default_model: "ep-test-123" },
+    });
+  });
+
+  it("供应商目录加载失败可以重试，期间不能提交一个猜出的默认供应商", async () => {
+    const { user, dialog } = await start(new Error("offline"));
+    expect(await dialog.findByRole("button", { name: "providerAdd" })).toBeDisabled();
+    vendorsResult = [{ ...chat, vendor: "groq", label: "Groq" }];
+    await user.click(await dialog.findByRole("button", { name: TEMPLATES.retry }));
+    await waitFor(() => expect(dialog.getByRole("combobox")).toHaveTextContent("Groq"));
+    expect(dialog.getByRole("button", { name: "providerAdd" })).toBeEnabled();
+  });
+});
 
 describe("供应商连接列表", () => {
   it("问出来是空的 → 说「还没有连接」", async () => {

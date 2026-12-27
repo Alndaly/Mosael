@@ -138,11 +138,15 @@ export function voicedPickerEntry(option: VoicedOption, t: ReturnType<typeof use
  * 创作页的「谁来念」:引擎由模型下拉定(这里跟着它),音色、语速接着这条会话最后一条记录用的(打开一条老会话,
  * 右栏停在上次那个音色上 —— 而不是每次都回到第一个)。
  */
-export function useSpeechDraft(workspaceId: string, engineId: string | null, last: GenerationJob | null): SpeechVoice {
+export function useSpeechDraft(
+  workspaceId: string,
+  engineId: string | null,
+  last: Pick<GenerationJob, "id" | "kind" | "provider" | "request"> | null,
+): SpeechVoice {
   const voice = useSpeechVoice(workspaceId);
   //: 这几个 setter 每次渲染都是新的(useSpeechVoice 不 memo):不放进依赖 —— 放进去的话每渲染一次就重设一次引擎,
   //: 而换引擎会清掉选好的音色(实测:右栏挑了云希,下一次渲染又回到晓晓)。
-  const { setEngine, setEngineVoice, setVoiceId, setSpeed, setCloneEngine, setCloneWeights } = voice;
+  const { setEngine, setTarget, setEngineVoice, setVoiceId, setSpeed, setCloneEngine, setCloneWeights } = voice;
   const current = voice.engine;
   React.useEffect(() => {
     if (engineId && engineId !== current) setEngine(engineId);
@@ -160,7 +164,11 @@ export function useSpeechDraft(workspaceId: string, engineId: string | null, las
       // 模型为空的记录使用部署默认，不能带入上一条记录的显式选择。
       setCloneEngine(cloneEngine);
       setCloneWeights(weights);
-    } else if (spoken) setEngineVoice(spokenId(spoken));
+    } else if (spoken) {
+      const { connection, model } = spoken;
+      setTarget(connection || model ? { connection, model } : null);
+      setEngineVoice(spokenId(spoken));
+    }
     if (typeof request.speed === "number") setSpeed(request.speed);
     // 只在换了会话 / 那条记录变了时接一次;之后是用户自己在调
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -611,11 +619,18 @@ function speakersOf(request: RequestOf): { value: string; label: string }[] {
     : [];
 }
 
-/** 记录上的音色叫什么:记着的名字 → 现在引擎目录里的名字 → 音色 id(老版本迁过来的没记名字)。 */
-export function voicedTitle(generation: GenerationJob, voiceLabels: ReadonlyMap<string, string>): string {
+/** 没记音色名的旧记录只查同一份音色目录。不能为了补一个标题向默认账号另发请求。 */
+export function voicedTitle(generation: GenerationJob, speech: SpeechVoice): string {
   const request = (generation.request ?? {}) as RequestOf;
   if (generation.kind === "speech") {
-    return String(request.voice_label ?? "").trim() || voiceLabels.get(generation.model) || generation.model;
+    const label = String(request.voice_label ?? "").trim();
+    if (label) return label;
+    const voice = request.voice as VoiceRef | undefined;
+    const sameCatalog = generation.provider === speech.engine
+      && (voice?.connection ?? "") === (speech.target?.connection ?? "")
+      && (voice?.model ?? "") === (speech.target?.model ?? "");
+    const option = sameCatalog && speech.voiceChoices.find((item) => item.id === generation.model);
+    return option ? option.label : generation.model;
   }
   const subject = String(request.prompt ?? "").trim().split("\n")[0] || firstTurn(request);
   return subject.slice(0, 60);
@@ -747,17 +762,5 @@ export function PodcastDialogueSkeleton() {
       </div>
     </div>
   );
-}
-
-/** 当前这条语音会话的音色目录里的名字(老记录没记名字时,标题从这里认)。只在有语音记录时问。 */
-export function useVoiceLabels(workspaceId: string, engines: readonly string[]): ReadonlyMap<string, string> {
-  const engine = engines.find((one) => one && one !== CLONE_ENGINE) ?? "";
-  const voices = useQuery({
-    queryKey: voiceKeys.engineVoices(engine, workspaceId),
-    queryFn: () => listTtsVoices(engine, workspaceId),
-    enabled: Boolean(engine),
-    staleTime: 60_000,
-  });
-  return React.useMemo(() => new Map((voices.data ?? []).map((one) => [one.id, one.label])), [voices.data]);
 }
 

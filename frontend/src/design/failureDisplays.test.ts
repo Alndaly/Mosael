@@ -57,7 +57,6 @@ const STOCK: Record<string, number> = {
   "features/settings/FeishuSection.tsx": 2,
   "features/settings/ModelSettingsDialog.tsx": 1,
   "features/settings/ProviderOAuthDialog.tsx": 1,
-  "features/settings/ProviderProfilesSection.tsx": 1,
   "features/settings/ProviderQuota.tsx": 2,
   "features/workflows/WorkflowNode.tsx": 1,
   "features/workflows/WorkflowRevisionHistory.tsx": 1,

@@ -19,6 +19,7 @@ import {
 import { providerKeys } from "@/api/queryKeys";
 import { toast } from "sonner";
 import { useI18n } from "@/app/preferences";
+import { FailureCard } from "@/components/failure/FailureCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -34,6 +35,7 @@ import { MOSAEL_CLOUD_VENDOR } from "@/api/domains/cloud";
 import { MosaelCloudConnection } from "@/features/settings/MosaelCloudConnection";
 import { ProviderModelList } from "@/features/settings/ProviderModelList";
 import { ProviderHealth } from "@/features/settings/ProviderHealth";
+import { providerKeyLink } from "@/features/settings/providerKeyLinks";
 import { PROVIDER_FIX_ATTR, providerProblem, providerRowId } from "@/features/settings/providerProblem";
 import { ProviderQuota } from "@/features/settings/ProviderQuota";
 import { invalidateProviderDependents } from "@/features/settings/providerCaches";
@@ -49,35 +51,24 @@ type ProfileForm = {
   name: string;
   /** Adapter-specific settings, keyed by the backend preset's field spec. */
   config: Record<string, string>;
-  /** 该档案实际支持的能力(可覆盖 vendor 默认)。生成/分析等按此过滤,避免供应商×模型错配。 */
 };
 
-/** 可勾选的能力项(与后端 ALL_CAPABILITY_IDS 对齐;podcast 太小众,表单里不列)。 */
-
-/** 各供应商创建密钥的官方控制台入口(告知用户"去哪拿 key")。外链走系统浏览器。 */
-const VENDOR_DOCS: Record<string, string> = {
-  alibaba: "https://bailian.console.aliyun.com/?tab=model#/api-key",
-  bytedance: "https://console.volcengine.com/ark",
-  moonshot: "https://platform.moonshot.cn/console/api-keys",
-  minimax: "https://platform.minimaxi.com/user-center/basic-information/interface-key",
-  openai: "https://platform.openai.com/api-keys",
-  "openai-tts": "https://platform.openai.com/api-keys",
-  google: "https://aistudio.google.com/app/apikey",
-  kuaishou: "https://klingai.com/",
-  heygen: "https://app.heygen.com/developers",
-  hedra: "https://www.hedra.com/develop/api-keys",
-  "volcano-podcast": "https://console.volcengine.com/speech/service",
-  volcano: "https://console.volcengine.com/speech/service",
-};
-
-function cleanConfig(config: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(config).map(([key, value]) => [key, (value ?? "").trim()]));
-}
+const EMPTY: ProfileForm = { vendor: "", name: "", config: {} };
 
 /** `default_model` 已不再是连接属性，只是创建时顺手加入的第一条模型记录。
  *  编辑连接时模型归下方 ProviderModelList 管，继续显示这个字段会让人以为它仍是默认模型。 */
 function fieldsForMode(fields: VendorPreset["fields"], editing: boolean) {
   return (fields ?? []).filter((field) => !editing || field.storage !== "default_model");
+}
+
+/** 只提交所选供应商声明的字段。新建时空值使用服务端默认值，编辑时允许清空非密钥字段。 */
+function cleanConfig(config: ProfileForm["config"], fields: VendorPreset["fields"], editing: boolean) {
+  const cleaned: ProfileForm["config"] = {};
+  for (const field of fieldsForMode(fields, editing)) {
+    const value = config[field.key]?.trim() ?? "";
+    if (value || (editing && !field.secret)) cleaned[field.key] = value;
+  }
+  return cleaned;
 }
 
 /** 溢出菜单里的一行。用 Popover 而不是 DropdownMenu:这个项目没有装后者,
@@ -111,7 +102,6 @@ export function ProviderProfilesSection({
   // 所以这里**没有**按角色分档的必要了:能看到它就说明它是我的,我就改得动。
   // 此前这里按 is_deployment_admin 把连接字段设成只读,那是"连接属于部署"年代的写法,
   // 它让一个普通成员看得见自己的连接却改不了任何一个字段。
-  const EMPTY: ProfileForm = { vendor: "moonshot", name: "", config: {} };
 
   const profiles = useQuery({
     queryKey: providerKeys.profiles(),
@@ -123,12 +113,11 @@ export function ProviderProfilesSection({
   });
   // 档案启停/新增/删除都会改变"某能力有哪些模型可选":默认模型的下拉、生成选择器都要跟着变。
   const refresh = () => invalidateProviderDependents(qc);
-  /** 某 vendor 的默认能力(新建/换 vendor 时用作能力初值)。 */
 
   const schema = React.useMemo(() => {
     return z
       .object({
-        vendor: z.string(),
+        vendor: z.string().min(1, t("fieldRequired")),
         name: z.string().trim().min(1, t("fieldRequired")),
         // 可选字段留空时值是 undefined,z.string() 会在 superRefine 之前就报「expected string」;
         // .catch("") 把缺失/非串值归一成空串,可选字段才真能留空(必填仍由下方 superRefine 校验)。
@@ -166,14 +155,20 @@ export function ProviderProfilesSection({
     [inCapability],
   );
   const pluginProfiles = React.useMemo(() => inCapability.filter((profile) => profile.plugin_instance_id), [inCapability]);
-  const initialVendor = vendorOptions[0]?.vendor ?? "moonshot";
+  const initialVendor = vendorOptions[0]?.vendor ?? "";
+
+  // 供应商常常共用 api_key 和 base_url 字段名。切换时保留连接名称，清除全部端点和凭据。
+  const selectVendor = React.useCallback((next: string) => {
+    if (next !== form.getValues("vendor")) {
+      form.reset({ vendor: next, name: form.getValues("name"), config: {} });
+    }
+  }, [form]);
 
   React.useEffect(() => {
     if (!adding || editing || vendorOptions.some((item) => item.vendor === vendor)) return;
-    form.setValue("vendor", initialVendor);
-  }, [adding, editing, form, initialVendor, vendor, vendorOptions]);
+    selectVendor(initialVendor);
+  }, [adding, editing, selectVendor, initialVendor, vendor, vendorOptions]);
 
-  // 换 vendor(仅新建时)→ 能力初值重置为该 vendor 的默认;编辑时 vendor 不动、保留档案能力。
   const closeModal = () => {
     setAdding(false);
     setEditing(null);
@@ -191,7 +186,6 @@ export function ProviderProfilesSection({
     form.reset({
       vendor: profile.vendor,
       name: profile.name,
-      // 编辑时用档案实际生效能力(后端返回 effective:有覆盖用覆盖,否则 vendor 默认)。
       // Secret fields come back only as "…abcd", so prefilling one would submit the mask as
       // the new value. Blank means "keep".
       config: Object.fromEntries(
@@ -208,7 +202,7 @@ export function ProviderProfilesSection({
       createProviderProfile({
         name: values.name.trim(),
         vendor: values.vendor,
-        config: cleanConfig(values.config),
+        config: cleanConfig(values.config, vendorOptions.find((item) => item.vendor === values.vendor)?.fields, false),
       }),
     onSuccess: () => {
       closeModal();
@@ -222,7 +216,7 @@ export function ProviderProfilesSection({
     mutationFn: async ({ id, values }: { id: string; values: ProfileForm }) => {
       const specs = (vendors.data ?? []).find((v) => v.vendor === values.vendor)?.fields ?? [];
       const secretKeys = new Set(specs.filter((f) => f.secret).map((f) => f.key));
-      const config = cleanConfig(values.config);
+      const config = cleanConfig(values.config, specs, true);
       const secrets: Record<string, string> = {};
       for (const key of Object.keys(config)) {
         if (secretKeys.has(key)) {
@@ -246,7 +240,7 @@ export function ProviderProfilesSection({
   });
   const submit = form.handleSubmit((values) => {
     if (editing) update.mutate({ id: editing.id, values });
-    else create.mutate(values);
+    else if (vendorOptions.some((item) => item.vendor === values.vendor)) create.mutate(values);
   });
   const toggle = useMutation({
     mutationFn: (profile: ProviderProfile) =>
@@ -300,7 +294,7 @@ export function ProviderProfilesSection({
 
   const vendorLabel = (value: string) => (vendors.data ?? []).find((item) => item.vendor === value)?.label ?? value;
   const preset = (vendors.data ?? []).find((item) => item.vendor === vendor) ?? null;
-  const docsUrl = VENDOR_DOCS[vendor];
+  const keyLink = providerKeyLink(vendor);
 
   return (
     <SettingsGroup
@@ -322,7 +316,7 @@ export function ProviderProfilesSection({
         footer={
           <>
             <Button variant="outline" size="sm" onClick={closeModal}>{t("cancel")}</Button>
-            <Button type="submit" form={profileFormId} size="sm" loading={editing ? update.isPending : create.isPending}>
+            <Button type="submit" form={profileFormId} size="sm" disabled={!editing && !preset} loading={editing ? update.isPending : create.isPending}>
               {editing ? t("save") : <><Plus size={13} /> {t("providerAdd")}</>}
             </Button>
           </>
@@ -343,16 +337,33 @@ export function ProviderProfilesSection({
                     <FormControl>
                       <OptionPicker
                         value={field.value}
-                        onChange={field.onChange}
+                        onChange={selectVendor}
+                        disabled={!vendorOptions.length}
+                        placeholder={vendors.isPending ? t("connecting") : t("providerVendorLabel")}
+                        searchPlaceholder={t("providerVendorSearch")}
                         options={vendorOptions.map((item) => ({
                           value: item.vendor,
                           label: item.label,
-                          // 目录里的 vendor 标识本身也得搜得到:记得住 `moonshot` 的人未必
-                          // 记得中文展示名。
-                          keywords: [item.vendor],
+                          keywords: [item.vendor, item.base_url, item.default_model].filter(Boolean),
                         }))}
                       />
                     </FormControl>
+                  )}
+                  {!editing && vendors.isError && (
+                    <div role="alert">
+                      <FailureCard
+                        title={t("providerVendorsLoadFailed")}
+                        summary={vendors.error instanceof Error ? vendors.error.message : undefined}
+                        actions={
+                          <Button size="sm" variant="outline" onClick={() => void vendors.refetch()}>
+                            <RotateCw size={12} /> {t("retry")}
+                          </Button>
+                        }
+                      />
+                    </div>
+                  )}
+                  {!editing && vendors.isSuccess && !vendorOptions.length && (
+                    <FormDescription>{t("providerVendorsEmpty")}</FormDescription>
                   )}
                   {preset?.capabilities && (
                     <FormDescription className="mt-0.5 leading-[1.4] text-muted-foreground">{preset.capabilities}</FormDescription>
@@ -386,24 +397,26 @@ export function ProviderProfilesSection({
             )}
             {fieldsForMode(preset?.fields, Boolean(editing)).map((spec) => (
               <FormField
-                key={spec.key}
+                key={`${vendor}:${spec.key}`}
                 control={form.control}
                 name={`config.${spec.key}` as const}
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="flex items-center gap-2">
-                      {spec.label}
-                      {spec.storage === "api_key" && docsUrl && (
-                        <a className="ml-auto inline-flex items-center gap-1 text-ui-xs font-medium text-primary no-underline hover:underline" href={docsUrl} target="_blank" rel="noreferrer noopener">
-                          {t("providerGetKey")}
+                    <div className="flex items-center gap-2">
+                      <FormLabel>
+                        {spec.storage === "api_key" && !spec.required ? t("providerOptionalApiKey") : spec.label}
+                      </FormLabel>
+                      {spec.storage === "api_key" && keyLink && (
+                        <a className="ml-auto inline-flex shrink-0 items-center gap-1 text-ui-xs font-medium text-primary no-underline hover:underline" href={keyLink.url} target="_blank" rel="noreferrer noopener">
+                          {t(keyLink.label)}
                           <ExternalLink size={11} />
                         </a>
                       )}
-                    </FormLabel>
+                    </div>
                     <FormControl>
-                      {/* 密的字段是**我的**,谁都能改;其余是连接的配置,只有部署管理员改得动。 */}
                       <Input
                         type={spec.secret ? "password" : "text"}
+                        aria-required={spec.required && !(editing && spec.secret)}
                         placeholder={spec.secret && editing ? t("providerKeyKeepPlaceholder") : spec.default || ""}
                         {...field}
                         value={field.value ?? ""}
@@ -633,16 +646,16 @@ export function ProviderProfilesSection({
               照画 —— 于是失败长得和"空"一模一样,而"空"又长得像什么都没发生。用户看到的就是
               一条什么都没有的灰条,而他知道自己明明配过连接。 */}
           {profiles.isError && (
-            <div className="grid gap-1.5 justify-items-start">
-              <p className="m-0 text-xs text-destructive">
-                {t("providerLoadFailed")}
-                {profiles.error instanceof Error && profiles.error.message
-                  ? `:${profiles.error.message}`
-                  : ""}
-              </p>
-              <Button size="sm" variant="outline" onClick={() => void profiles.refetch()}>
-                <RotateCw size={12} /> {t("retry")}
-              </Button>
+            <div role="alert">
+              <FailureCard
+                title={t("providerLoadFailed")}
+                summary={profiles.error instanceof Error ? profiles.error.message : undefined}
+                actions={
+                  <Button size="sm" variant="outline" onClick={() => void profiles.refetch()}>
+                    <RotateCw size={12} /> {t("retry")}
+                  </Button>
+                }
+              />
             </div>
           )}
           {profiles.isPending && <p className="m-0 text-xs text-muted-foreground">{t("connecting")}</p>}

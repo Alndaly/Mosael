@@ -14,6 +14,8 @@ describe("供应商连接变了,跟着它走的缓存一起失效", () => {
       ["provider-defaults"],
       ["capability-models", "image"],
       ["generation-options", "image"],
+      ["tts-engines"],
+      ["voices", "w1", "engine", "builtin:minimax", "profile-1", "speech-2.8-hd"],
     ];
     for (const key of dependents) qc.setQueryData(key, []);
     qc.setQueryData(["provider-vendors"], []);
