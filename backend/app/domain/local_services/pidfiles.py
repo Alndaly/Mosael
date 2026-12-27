@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import re
+import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -86,10 +89,43 @@ def read_all() -> list[PidRecord]:
 
 def same_process(record: PidRecord) -> bool:
     """那个 pid 还在、命令行和记下的一模一样。健康检查由调用方做(它知道怎么问)。"""
-    if not process_alive(record.pid):
+    if not record.argv or not process_alive(record.pid):
         return False
     line = process_command_line(record.pid)
-    return line is not None and _normalized(line) == _normalized(command_line_of(record.argv))
+    if line is None:
+        return False
+    expected = command_line_of(record.argv)
+    if sys.platform != "darwin":
+        return _normalized(line) == _normalized(expected)
+    if line == expected:
+        return True
+    # CPython 的 Mac/Tools/pythonw.c 在 exec 前改写 argv[0]。只替换这一项，其余参数逐字匹配。
+    interpreter = _framework_interpreter(record.argv[0])
+    return interpreter is not None and line == command_line_of([str(interpreter), *record.argv[1:]])
+
+
+def _framework_interpreter(executable: str) -> Path | None:
+    """只认同一 Python.framework 版本内的启动器与 Python.app，不按文件名猜解释器。"""
+    path = Path(executable)
+    if not path.is_absolute():
+        return None
+    try:
+        launcher = path.resolve(strict=True)
+        version = launcher.parent.parent
+        if (
+            version.parent.parts[-2:] != ("Python.framework", "Versions")
+            or not re.fullmatch(r"3\.[0-9]+", version.name)
+            or launcher != version / "bin" / f"python{version.name}"
+            or not launcher.is_file()
+            or not os.access(launcher, os.X_OK)
+        ):
+            return None
+        target = version / "Resources/Python.app/Contents/MacOS/Python"
+        if target.resolve(strict=True) == target and target.is_file() and os.access(target, os.X_OK):
+            return target
+    except (OSError, ValueError):
+        return None
+    return None
 
 
 def _normalized(line: str) -> str:

@@ -248,6 +248,45 @@ def test_停下的时候不算崩溃_不重起(tmp_path: Path) -> None:
 
 
 @posix_only
+def test_framework_python_only_accepts_its_own_executable_and_exact_arguments(tmp_path, monkeypatch):
+    # venv 的 python 是指向 framework 启动器的符号链接。模拟 macOS 的 ps，不执行这些占位文件。
+    version = tmp_path.resolve() / "Python.framework/Versions/3.14"
+    launcher = version / "bin/python3.14"
+    interpreter = version / "Resources/Python.app/Contents/MacOS/Python"
+    for executable in (launcher, interpreter):
+        executable.parent.mkdir(parents=True)
+        executable.touch(mode=0o755)
+    python = tmp_path / "venv with spaces" / "bin/python"
+    python.parent.mkdir(parents=True)
+    python.symlink_to(launcher)
+    args = ["service.py", "--name", "two  spaces", "--port", "8188"]
+    record = pidfiles.PidRecord("svc", os.getpid(), [str(python), *args], 8188, "/system_stats", "")
+    actual = pidfiles.command_line_of([str(interpreter), *args])
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(pidfiles, "process_command_line", lambda _pid: actual)
+    assert pidfiles.same_process(record)
+    for changed in (
+        actual.replace("3.14/", "3.13/"),
+        actual.replace("two  spaces", "two spaces"),
+        actual.replace("service.py", "other.py"),
+        actual + " --extra",
+        actual.replace(str(interpreter), "/another/Python"),
+    ):
+        monkeypatch.setattr(pidfiles, "process_command_line", lambda _pid, line=changed: line)
+        assert not pidfiles.same_process(record)
+    monkeypatch.setattr(pidfiles, "process_command_line", lambda _pid: actual)
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert not pidfiles.same_process(record)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    interpreter.chmod(0o644)
+    assert not pidfiles.same_process(record)
+    interpreter.unlink()
+    assert not pidfiles.same_process(record)
+    interpreter.symlink_to(launcher)
+    assert not pidfiles.same_process(record)
+
+
+@posix_only
 def test_pid_在_命令行一样才算同一个_接回来以后崩了照样重起(tmp_path: Path) -> None:
     count = tmp_path / "count"
     first = _service(tmp_path, "adopt")
