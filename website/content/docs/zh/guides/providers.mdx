@@ -1,14 +1,14 @@
 ---
 title: 模型连接与配置
-description: 用自己的 API Key 或订阅授权连接模型服务商，选择默认模型并设置用量价格。
-seo_title: 自带 API Key 接入 Seedance、可灵、Gemini Omni、万相等模型
-keywords: 自带 API Key, Seedance API, 可灵 API, Gemini Omni, Gemini API, 万相, DeepSeek, OpenRouter, Ollama
+description: 连接模型服务商、自托管端点或 Mosael Cloud，选择对话、绘图、视频和配音模型，设置用量价格。
+seo_title: 连接视频、绘图、音乐、配音和对话模型
+keywords: 自带 API Key, 可灵 API, Seedance, Nano Banana, FLUX, fal.ai, Replicate, ElevenLabs, Ollama
 order: 1
 updated: 2026-12-28
 version: 3.3.0
 ---
 
-Mosael 的 AI 能力(智能体对话、文生图 / 视频、配音、转写等)都由你自带账号驱动：多数服务商填 **API Key**，订阅计划则走**授权登录**(见下)。凭据由当前连接的后端保存，调用服务时用于向对应端点鉴权；连接远程后端时，凭据也保存在远端。设置接口只回显掩码或授权状态。
+你可以用自己的 API Key 或受支持的订阅账号连接服务商，也可以用自托管模型。选择 **Mosael Cloud** 时，登录后使用官方提供的模型，按积分单独结算。自带密钥的费用由对应服务商收取。
 
 ## 按能力分区配置
 
@@ -17,7 +17,7 @@ Mosael 的 AI 能力(智能体对话、文生图 / 视频、配音、转写等)�
 | 分区 | 用途 |
 | --- | --- |
 | **AI 对话** | 智能体与工作流的 LLM 节点 |
-| **AI 绘图** | 文生图(图像生成) |
+| **AI 绘图** | 文生图，部分模型支持参考图或单图编辑 |
 | **AI 视频** | 文生视频 |
 | **AI 音频** | 三块：语音合成（TTS 配音）、播客对话、音乐与音效生成 |
 
@@ -42,7 +42,7 @@ Mosael 的 AI 能力(智能体对话、文生图 / 视频、配音、转写等)�
   还在有效期内时再买会往后顺延；买另一个套餐会和现有的同时生效、积分合在一起用。部署没开通在线购买时会直说。
 - 部署管理员可以关掉 Mosael Cloud(自建部署、内网环境)，这时这一行和账号页都会说「这个部署关闭了 MosaelCloud」。
 
-## 一条连接 = 一个端点 + 一份凭据
+## 连接和模型
 
 供应商**不等于模型，也不等于连接**：一条连接记的是「当前用户连到哪里、用哪份凭据」，它下面可以挂
 **任意多个模型**。端点与非密选项、API Key / OAuth 状态分开保存，便于分别更新，但都只属于创建它的
@@ -50,30 +50,44 @@ Mosael 的 AI 能力(智能体对话、文生图 / 视频、配音、转写等)�
 
 ## 添加一个供应商
 
-进对应分区点「**添加供应商**」：
+1. 在设置里打开对应的 AI 分区，点「**添加供应商**」。选择服务商，给连接起一个能区分账号或项目的名字。
+2. 点密钥字段旁的「**管理 API 密钥**」进入服务商密钥页。若显示「**打开控制台**」，先在控制台选项目或资源，再创建密钥。把密钥填回对应连接。订阅授权需要先保存，再登录。
+3. 核对 **Base URL**。有默认值时通常可以保留。自建或专属端点要填实际地址，确认地址属于预期的服务商再保存。密钥保存在当前连接的后端，连接远程后端时就保存在远端。设置页只回显掩码或授权状态。
+4. 如果有「初始模型」，可以先填一个。保存后展开连接，添加并启用要用的型号，再为每项能力选择默认模型。停用连接会同时隐藏其模型，已有配置会保留。
 
-1. 选**服务商**。列表按分区过滤，目录随版本扩充：
-   - **AI 对话**：阿里云百炼、Kimi、DeepSeek、MiniMax、OpenAI、Google AI Studio(Gemini,见下)、OpenAI 兼容端点，以及下面「订阅计划」那一组；
-   - **AI 绘图**：阿里云百炼、火山方舟 ARK、OpenAI、OpenAI 兼容端点、Evolink；
-   - **AI 视频**：阿里云百炼、火山方舟 ARK、MiniMax、火山引擎 即梦 AI(视觉)、HeyGen、Hedra、Google AI Studio(Gemini Omni)、Evolink、快手可灵 —— 其中即梦、HeyGen、Hedra 和可灵的数字人模型见[数字人](/docs/guides/digital-humans)；
-   - **AI 音频**：语音合成（阿里云百炼、OpenAI、火山引擎语音合成）、播客对话（火山引擎播客）、音乐与音效（见下）。
-2. 填**名称**(便于区分，如「我的 Kimi」)。
-3. 贴 **API Key**(订阅计划没有这一项，改为保存后授权登录)。字段旁有「**获取 API Key ↗**」直达该服务商的密钥控制台。
-4. **Base URL**：API Key 连接留空即用该服务商默认(占位符会显示默认值);自建 OpenAI 兼容端点需自己填。
-   订阅/OAuth 连接没有也不需要这个字段——端点由对应 Provider Adapter 管理，不要为它编一个服务地址。
-5. **模型**可选，填了就作为这条供应商的第一个模型；之后随时可以再加。
+### 对话模型怎么填
 
-添加后可随时**启用 / 停用**，不必删。
+除了 DeepSeek、Kimi、百炼、MiniMax、OpenAI、Google AI Studio、火山方舟、订阅登录和自定义 OpenAI 兼容接口，还可选择下列 26 个对话预设。服务商、地区和账号权限共同决定可用型号。工具调用和图片输入要看具体模型。
 
-### 字节跳动：同一企业，两套产品协议
+| 添加方式 | 服务商 | 操作 |
+| --- | --- | --- |
+| 查询模型目录 | 硅基流动、百度智能云千帆、阶跃星辰、魔搭、Groq、Together AI、Fireworks AI、Cerebras、NVIDIA NIM、DeepInfra、Hugging Face Inference Providers、SambaNova、Nebius Token Factory、Vercel AI Gateway | 保存后搜索目录，按服务商给出的完整 ID 添加 |
+| 手填模型 | 智谱开放平台、Z.ai、腾讯混元（TokenHub）、讯飞星火（Spark X2）、百川智能、Mistral AI、Cohere | 复制账号已开通的模型 ID。这些预设不自动拉取目录 |
+| 专属资源 | Azure OpenAI | 在 [Azure 控制台](https://portal.azure.com/) 找到资源，地址填 `https://<resource>.openai.azure.com/openai/v1`，将占位符换成资源名。模型填**部署名称** |
+| 专属账号 | Cloudflare Workers AI | 用 [API 令牌](https://dash.cloudflare.com/profile/api-tokens)，地址填 `https://api.cloudflare.com/client/v4/accounts/<account_id>/ai/v1`，换入账号 ID，再手填完整模型 ID |
+| 自托管 | Ollama、LM Studio、vLLM | 先启动模型服务。默认地址分别为 `http://127.0.0.1:11434/v1`、`http://127.0.0.1:1234/v1`、`http://127.0.0.1:8000/v1`。服务未开启鉴权时可留空密钥 |
 
-火山方舟 Ark 的 Seedream / Seedance 生成接口与火山引擎语音技术的 TTS / 播客接口都属于字节跳动，
-但控制台、凭据、端点和请求协议不能互换。Mosael 因此把它们归在同一企业命名空间下，同时保留
-独立 Adapter 和兼容的连接类型；目录归属不会把两套凭据错误地合并。
+`127.0.0.1` 指运行 Mosael 后端的机器。远程部署时，请使用后端能访问的模型服务地址。
 
-火山方舟的**内容审核**拦下请求时(提示词、首帧 / 参考图、参考视频或音频里有它不收的内容，或生成的结果没过)，报错说清是哪一样被拦、
-明说这是**服务商的审核、不是 Mosael 拦的**；首帧里是真人照片被当成隐私信息拦下时，建议换不拦真人的模型 —— 比如 Evolink 上的 Seedance。
-任务失败但不是审核的，也带上服务商给的错误码和原因。
+### 火山方舟和火山引擎语音
+
+同一条[火山方舟连接](https://ark.volcengine.com/region:cn-beijing/apiKey)可用于对话、Seedream 绘图和 Seedance 视频。对话模型手动填已开通的模型 ID 或推理接入点 ID。生成失败时查看服务商返回的错误码和审核原因。火山引擎语音合成和播客使用各自的连接和凭据。
+
+### 绘图和视频
+
+绘图可选百炼、方舟、OpenAI、支持生图的 OpenAI 兼容接口、Google 和 Evolink 等。视频可选万相、Seedance、MiniMax H3、可灵、Gemini Omni 和 Evolink 的部分型号。即梦、HeyGen、Hedra 等的照片说话和口型同步见[数字人](/docs/guides/digital-humans)。
+
+下面三条连接的图片和视频模型目前只接收**文字提示**。同名模型在不同平台有各自的密钥、参数和价格。
+
+| 服务商与密钥 | 模型 ID | 可用设置 |
+| --- | --- | --- |
+| [fal.ai](https://fal.ai/dashboard/keys) | `fal-ai/flux-2/klein/9b` | FLUX.2 Klein 9B，每次 1–4 张 |
+| fal.ai | `fal-ai/kling-video/v3/standard/text-to-video` | 可灵 3 标准版，3–15 秒，可开关声音 |
+| [Replicate](https://replicate.com/account/api-tokens) | `black-forest-labs/flux-3.1-image` | FLUX.3.1 Image，每次 1 张，可选 1、2 或 4 MP |
+| Replicate | `kwaivgi/kling-v3-video` | 可灵 3，3–15 秒，720p 或 1080p，可开关声音 |
+| [Black Forest Labs（BFL）](https://dashboard.bfl.ai/keys) | `flux-3.1-image` | 直连 FLUX.3.1 Image，每次 1 张，可选 1、2 或 4 MP |
+
+提交后，Mosael 会查询进度并下载结果。停止本地等待后，服务商可能继续执行和计费。重试前先到对应控制台核对任务。
 
 ### Evolink：一个连接挂多个生成引擎
 
@@ -82,25 +96,15 @@ Gemini Omni、海螺、WAN、GPT Image、Gemini、Seedream 等模型。Mosael �
 Evolink Files API；视频与音频输入也走同一入口，但保留首尾帧、参考、编辑源和续写片段等角色。
 系统按精确模型 id 提交异步任务，再把限时产物地址立即下载回本地素材库。
 
-这条路由与火山方舟的 Seedance Adapter 相互独立，可按内容策略、地区与账号可用性选择。Mosael
-不会在本地额外拦「真人」提示词，但也不承诺绕过审核：最终是否通过仍由 Evolink 当前路由的上游模型决定。
+例如要用 GPT Image，可在 Evolink 连接中启用 `gpt-image-2.6-flare` 或 `gpt-image-2.6-sunburst`。按模型提供的选项选择画质和分辨率。每种型号的单价和计费方式以 Evolink 为准。
 
-Evolink 的 **GPT Image** 有 `gpt-image-2`、`gpt-image-2-beta`、`gpt-image-2.5-flare`(日常出图)、`gpt-image-2.5-sunburst`(精修)
-和 `gpt-image-1.5`。它们按 token 计费，价钱主要由**画质**和**分辨率档**决定(1K 1:1 低画质一张不到一美分，2K 高画质要几毛钱)，
-所以 AI Studio、画板和工作流节点里都摆出这两项，默认取最便宜的 —— 低画质、1K、1:1。画质下面有一句价差说明：低画质约是中画质的九分之一、
-高画质约是中画质的 4 倍，先用低画质试，定稿再往上调。`gpt-image-2-beta` 固定一张一价、只出 1K，不开放画质。这几个型号默认不启用：
-在 Evolink 连接里打开要用的那个，需要的话设成默认生图模型。
+### Google AI Studio
 
-### Google Gemini:填 AI Studio 的 API Key
+从 [Google AI Studio](https://aistudio.google.com/app/apikey) 获取 API Key。已有连接可以直接添加以下模型。这里使用 Gemini API 额度，Gemini 订阅登录不适用。
 
-在「AI 对话」分区添加「**Google AI Studio(Gemini / Omni / Lyria)**」,贴一把 [AI Studio](https://aistudio.google.com/app/apikey)
-的 API Key(字段旁的「获取 API Key ↗」直达)。同一把 Key 也给 Gemini Omni 视频和 Lyria 音乐用。已经为视频配过 Google 连接的，
-不用新建,升级后它就能对话,在模型列表里加上要用的 Gemini 模型即可。
-
-- **只有 API Key,没有订阅登录。** Gemini 订阅(Google AI Pro / Ultra,也就是 Gemini CLI、Antigravity 里的那种登录)
-  Google 自 2026 年 3 月起明确不许第三方应用使用,所以这里不提供、也不会加。订阅额度和 API 用量是两套账，API 按用量计费。
-- **模型列表读的是 Gemini 自己的目录**(`GET /v1beta/models`),只列能对话的 Gemini 模型：Imagen、Veo、向量、语音合成、
-  实时音频、转写这些不会出现在对话下拉里。手动加进来的这类型号也不会被当成对话模型。
+- **图片**支持文生图，或提供一张原图和编辑指令。Nano Banana 3（`gemini-nano-banana-3`）可选 1K、2K、4K 或 8K，Nano Banana 2.1（`gemini-nano-banana-2.1`）可选 1K、2K 或 4K，`gemini-3.1-flash-lite-image` 仅支持 1K。
+- **视频**选 `gemini-omni-1.2-flash`。**音乐**选下表中的 Lyria 模型。
+- **对话**从 `GET /v1beta/models` 返回的目录里筛出可对话的 Gemini 模型。图像、音视频、向量和转写模型不会出现在对话列表。
 - **在哪能用**：智能体(AI Studio)、无限画布的写作 / 看图、工作流的 LLM 节点。字幕翻译、发布文案、提示词优化这类**直连**调用
   暂时不走 Gemini(和订阅授权的连接一样),在那里会挑你别的对话连接。视频素材分析统一使用抽帧 + 转写。
 - **工具调用**：对话走 Gemini 的原生协议，不走它的 OpenAI 兼容层 —— Gemini 3 每次调用工具都带一个「思考签名」,下一步必须
@@ -130,28 +134,41 @@ ComfyUI 不在「添加供应商」的列表里:它由随 Mosael 一起发的 Co
 
 怎么用见[剪辑 → 不装本机引擎,用百炼念自己的音色](/docs/guides/editing)；要给 CosyVoice 记上价，见下面「成本规则」。
 
+### 配音时选择连接、型号和音色
+
+在「设置 → AI 音频 → 语音合成」里添加连接并启用型号。配音时，先选「**语音引擎**」，在「**连接与模型**」里选账号和型号，再选音色。只有一个可用选项时会自动选中。原来的连接或模型不可用时，请重新选择后再生成。
+
+| 服务商与密钥 | 内置型号 | 预置音色 |
+| --- | --- | --- |
+| [ElevenLabs](https://elevenlabs.io/app/developers/api-keys) | `eleven_multilingual_v2`、`eleven_flash_v2_5`、`eleven_v3`、`eleven_v4`、`eleven_v4_turbo` | 6 款 Infinity 音色。部分账号需先在 ElevenLabs 音色库中添加所选音色 |
+| [MiniMax 大陆站](https://platform.minimaxi.com/user-center/basic-information/interface-key) | `speech-2.8-hd`、`speech-2.8-turbo`、`speech-2.6-hd`、`speech-2.6-turbo` | 6 款系统音色 |
+| [硅基流动](https://cloud.siliconflow.cn/account/ak) | `FunAudioLLM/CosyVoice2-0.5B` | 8 款系统音色 |
+
+这三家目前提供预置音色，不会同步账号里的个人音色或上传样本复刻。也可选择 OpenAI、火山引擎语音和百炼。本机复刻可用 Qwen3-TTS Base（0.6B 或 1.7B）或 F5-TTS，Qwen3-TTS CustomVoice 提供本机预置音色。
+
 ### 音乐与音效
 
-「AI 音频」分区的「音乐与音效生成」管的是**生成**音频的连接（和语音合成是两种能力：一个念字，一个作曲 / 做音效），
-有自己的默认模型。已接入的（都是照官方文档写的，2026-09-25 核对；还没有用真实密钥跑过）：
+在「AI 音频 → 音乐与音效生成」单独设置默认模型。下表列的是 Mosael 已接入的型号和输入范围，具体权限及计费请在服务商控制台核对。
 
 | 服务商 | 模型 | 能做什么 | 说明 |
 | --- | --- | --- | --- |
 | Google | `lyria-3.5`、`lyria-3-pro-preview`、`lyria-3-clip-preview` | 歌曲、纯音乐、图生音乐 | 同一把 Gemini API Key。没有时长、BPM 这类参数，全靠提示词和歌词 |
-| Evolink | `suno-v5.5-beta` 等六个 Suno 型号 | 歌曲、纯音乐 | 一次交回两首；只有 v5.5 能指定时长（10–360 秒） |
+| Evolink | `suno-v6-beta`、`suno-v6-mini-beta`、`suno-v5.5-beta` 等 | 歌曲、纯音乐 | v6 和 v5.5 可设 10–360 秒。v6 短于 60 秒的请求可能返回约 60 秒，v6 Mini 不提供时长设置 |
+| [Stability AI](https://platform.stability.ai/account/keys) | `stable-audio-2.5`、`stable-audio-3` | 文字生成音乐、配乐或音效 | 2.5 为 1–190 秒，3 为 1–380 秒。可选 WAV、MP3 |
+| fal.ai | `fal-ai/stable-audio-25/text-to-audio` | 文字生成音乐或配乐 | 1–190 秒 |
+| fal.ai | `fal-ai/elevenlabs/sound-effects/v2` | 文字生成音效 | 1–22 秒，提示词最多 450 个字符 |
+| Replicate | `stability-ai/stable-audio-2.5` | 文字生成音乐、配乐或音效 | 1–190 秒 |
 | 快手可灵 | `kling-text-to-audio`、`kling-video-to-audio` | 音效；给视频配音效 / 配乐 | 视频 3–20 秒、只收链接；音效 3–10 秒 |
 | 阿里云百炼 | `fun-music-v1`、`fun-music-preview`、`qwen-audio-3.1-tts-next` | 歌曲、纯音乐；音效 / 环境声 | 仅北京地域；Fun-Music 要先在模型广场申请 |
 | 火山引擎 AI 音乐生成 | `GenSongForTime`、`GenBGMForTime`（后付费）、`GenSongV4`、`GenBGM`（资源包） | 人声歌曲、纯音乐 | 单独一条连接：账号级 **AK + SK**（企业认证账号）；纯音乐描述只收中文 |
 
-OpenAI 目前没有音乐 / 音效生成接口（只有语音合成），所以不在表里。MiniMax 音乐自 2026-08-20 起不再对新用户开放，
-也不在表里；MiniMax 连接照常做对话和 H3 视频。插件也可以提供音频模型（`kind: "audio"`），
-和内置的一样进选择器。
+插件也可以提供音频模型（`kind: "audio"`），可在同一列表中选择。
 
 ## 管理它下面的模型
 
 展开供应商行：
 
-- **加模型**：底部「添加模型…」是一个**带搜索**的输入框，列出该端点目录里还没配的模型。目录动辄两三百个(百炼有 233 个)，所以是搜索而不是长列表。目录里没有的(私有部署、别名)**直接输入名字**即可加入，和目录来的完全平权，只会额外标一个「目录中已不存在」。
+- **加模型**：点「添加模型…」搜索已有目录，或输入服务商给出的完整模型 ID。手动添加模型只登记名称。生成模型还需要对应的接口和参数支持。
 - **启用 / 停用**单个模型：右侧开关。停用的不会出现在默认模型下拉与各处的模型选择器里。
 - **模型设置**(齿轮图标):
   - **能力**：这个模型能用在哪些分区(对话 / 图像 / 视频 / 音乐音效 / 配音 / 播客)。没标时按下面「能力标签」一节自动识别。这就是「同一个端点既有对话模型又有生图模型」的表达方式。
@@ -174,7 +191,7 @@ OpenAI 目前没有音乐 / 音效生成接口（只有语音合成），所以�
 - **生成能力(图像 / 视频 / 音乐音效)和配音要有依据**：内置目录认得这个模型(如 `gpt-image-2`、万相、Seedance、
   Suno)，或连接自己声明过(插件提供的模型)，或你给它写过这种生成的「参数按什么来」，或这家服务商本来就只做
   这一件事(火山语音、火山音乐)。
-- **其余一律只当对话模型**——前提是这家服务商做对话；Evolink、方舟这类只做生成的服务商上认不出的模型，
+- **其余一律只当对话模型**——前提是这家服务商做对话；Evolink、fal.ai 这类只做生成的服务商上认不出的模型，
   什么都不是，不进任何下拉。
 
 所以 OpenAI 兼容端点(147ai、Ollama、各种中转)上的对话模型**不会**再冒到画板和 AI Studio 的出图下拉里；反过来，
@@ -242,7 +259,7 @@ AI Studio 用订阅模型分析已有图片或视频时，会继续使用**当�
 | 分离人声 | Demucs（本机） | Demucs |
 | 文档解析 | 本地解析 | 本地解析；MinerU 这类云端解析必须你自己选，不会自动选 |
 | 素材外链 | 无，要对象存储插件的连接 | 只配好一家时自动用它；配了几家没选时，生成时先问你 |
-| 配音 | 本地克隆（Qwen3-TTS Base、F5-TTS）、Qwen3-TTS CustomVoice 预置音色、Edge、OpenAI、火山、阿里云百炼 | 部署管理员可选一个可用的内置引擎及其音色。工作区的克隆音色无法设为全局默认，默认克隆引擎在「管理 → 引擎」中选择 |
+| 配音 | 本地克隆（Qwen3-TTS Base 0.6B / 1.7B、F5-TTS）、Qwen3-TTS CustomVoice 预置音色、Edge、OpenAI、火山、阿里云百炼、ElevenLabs、MiniMax、硅基流动 | 部署管理员可选一个可用的内置引擎及其音色。工作区的克隆音色无法设为全局默认，默认克隆引擎在「管理 → 引擎」中选择 |
 | 转写 | FunASR、sherpa-onnx、WhisperX（本机） | 装好了运行环境的第一个（按 FunASR、sherpa-onnx、WhisperX 的顺序）；没装的会指向「管理 → 引擎」 |
 | 翻译 | Google 翻译（免费）、对话模型 | Google 翻译；对话模型花钱，要你选了、并用你自己的对话连接 |
 
@@ -261,6 +278,8 @@ AI Studio 用订阅模型分析已有图片或视频时，会继续使用**当�
 管理 → **部署设置** 里可以调重试次数(就在出站代理下面:两者回答的都是「AI 调用怎么出去」)。它对**所有** AI 调用生效——对话、生图、生视频、语音、向量化，限流和 502 对它们一视同仁。遇到 429 / 5xx / 连接失败时按指数退避重试，期间不需要你做任何事。
 
 ## 成本规则
+
+自带密钥时，这里的金额是估算值。按像素计费的图片、可选声音的视频和套餐折扣都可能影响实际费用。请以对应服务商的账单为准。Mosael Cloud 的积分单独统计。
 
 管理 → **成本规则** 里可给模型配计价(按 token / 按张 / 按秒 / 按条；只有部署管理员能改，其他成员在统计页看到的是按规则算出来的花费)，统计与任务中心会按规则累计 AI 费用；没配的用量标「未定价」。统计页「概览」里 AI 花费那一格的「N 未定价」，部署管理员可以直接点，落在这里；费用按天、按供应商的明细在「AI 用量」一栏，统计范围可选近 7 / 30 / 90 天。
 
@@ -306,7 +325,7 @@ AI Studio 用订阅模型分析已有图片或视频时，会继续使用**当�
 「**预填价格**」按两个来源批量生成规则。弹窗里一家一行，可以逐家点「预填」，也可以「**全部预填**」，每家的结果就写在它那一行底下：
 
 - **服务商自己的模型目录**带报价时(如 OpenRouter、订阅登录带回来的目录)以它为准。
-- 目录不报价时(多数 OpenAI 兼容端点如此)，用应用内置的**官方价目表**补：DeepSeek、Kimi、阿里云百炼(对话、通义万相视频、图像、语音)、火山方舟(Seedance 视频、Seedream 图像)、火山语音、MiniMax(对话、H3 视频)、OpenAI(对话、GPT Image、TTS)、Anthropic、xAI、Google(Gemini 对话、Omni、Lyria)，以及 Evolink 自己挂牌的 Seedance 和 GPT Image。每条都是在厂商官方定价页上逐条核对过的，规则的备注里写着出处和核对日期；币种按厂商挂牌(国内厂商人民币、海外美元)，接入点是国际站时取国际站价格。按时段变的价(如 DeepSeek 的峰谷)收成分时段价格；按输出分辨率分档的每档一条(万相、MiniMax H3、Seedance)；按上下文长度等分档的只记一档，其余写在备注里。
+- 目录没有报价时，Mosael 查询内置的**官方价目表**，覆盖 DeepSeek、阿里云百炼、OpenAI、Google、火山引擎、MiniMax、Evolink、fal.ai、Replicate、BFL 等服务商的部分型号。请核对规则中的来源、日期和计费单位。例如 fal.ai 和 Replicate 的可灵 3 按有声价估算，关闭声音时可参考备注中的较低单价。缺失的价格可手动填写。
 - 中转服务(自定义 OpenAI 兼容地址、Evolink 等)先查**它自己的**条目(它自己挂的价、它自己起的型号名，比如 147ai 的 `gpt-image-2-client`，备注写明实价未公开、按 OpenAI 官方价参考)；查不到，才在模型 id 唯一对应一家厂商时借用那家的挂牌价，备注会提醒中转商的实际收费可能不同。
 
 两条规矩不变：**只补缺失的，已填的一律不动**(你核对过的价格可能含折扣或企业协议)；标价为 0 的不建规则 —— 那是「未标价 / 订阅内含」，不是「免费」。结果说清从目录、从价目表各建了几条，还有哪些模型没有价格要手动填。

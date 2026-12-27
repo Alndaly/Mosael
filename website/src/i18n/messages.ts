@@ -774,12 +774,12 @@ const zh = {
     },
     storyEyebrow: "Mosael 是什么",
     storyTitle: "从想法到成片，不用在五个工具之间来回倒",
-    storyBody: "做一条 AI 视频，通常要开着一个生成网站、一个剪辑软件、一个配音工具、一个字幕工具，再加一堆下载文件夹。Mosael 把生成、剪辑、配音、自动化和发布放进同一个桌面软件：模型用你自己已经在付费的账号，Mosael 不转卖点数；工程和素材默认留在你的电脑上。",
+    storyBody: "做一条 AI 视频，通常要开着一个生成网站、一个剪辑软件、一个配音工具、一个字幕工具，再加一堆下载文件夹。Mosael 把生成、剪辑、配音、自动化和发布放进同一个桌面软件。可以接自己的模型账号，也可用 Mosael Cloud 积分。工程和素材默认留在你的电脑上。",
     chapters: [
       {
         label: "AI 生成",
-        title: "Seedance、可灵、Gemini Omni……都用你自己的 Key",
-        body: "AI 工作台用文字、首尾帧或参考图生成图片、视频、音乐和音效。接上哪家服务商，就能挑哪家的模型 —— 火山方舟、可灵、Google、阿里云百炼、MiniMax、OpenAI、Evolink 等；面板上的参数跟着所选模型变。生成结果进素材库，记着它是用什么、怎么做出来的。",
+        title: "用 Seedance、可灵或 Gemini Omni 生成视频",
+        body: "输入文字生成图片、视频、音乐或音效。想改一张图，可以把原图和修改要求交给 Google 的 Nano Banana。想控制镜头起止画面，就选支持首尾帧的视频模型。面板按型号显示可用参数，素材库会保留生成结果和设置。",
         points: ["文生视频、图生视频、首尾帧", "图片、音乐、音效在同一个面板", "按服务商回报的用量记账"],
         cta: "了解 AI 工作台",
         shotAlt: "Mosael AI 工作台生成面板：选择 ComfyUI 工作流里的 LoRA，带预览图、基础模型和触发词",
@@ -795,7 +795,7 @@ const zh = {
       {
         label: "剪辑与配音",
         title: "多轨时间线，字幕和配音都在里面",
-        body: "在多条轨道上剪画面和声音，在逐字稿里删字就是剪片，导入导出 .srt / .vtt 字幕、叠双语字幕。给字幕轨逐句配音时，可用 Qwen3-TTS Base 或 F5-TTS 在本机复刻音色，也可选 CustomVoice 预置音色、百炼 CosyVoice 或免费 Edge 音色。曲线、风格预设和 LUT 调色，导出时可做响度标准化。",
+        body: "在多条轨道上剪画面和声音，在逐字稿里删字就是剪片，导入导出 .srt / .vtt 字幕、叠双语字幕。逐句配音可用 Qwen3-TTS Base（0.6B 或 1.7B）、F5-TTS 在本机复刻音色。在线配音可先选连接和型号，再选发音人。曲线、风格预设和 LUT 调色，导出时可做响度标准化。",
         points: ["逐字稿剪辑", "双语字幕，.srt / .vtt 导入导出", "本机声音克隆与逐句配音", "调色与 LUT"],
         cta: "查看剪辑与配音",
         shotAlt: "Mosael 剪辑页的配音面板：用本机克隆音色(F5-TTS)给字幕轨逐句配音，下方是视频、音频和字幕轨",
@@ -848,14 +848,14 @@ const zh = {
     ],
     templatesCta: "查看全部工作流模板",
     modelsEyebrow: "支持的模型",
-    modelsTitle: "用你已经在付费的模型",
-    modelsBody: "用 API Key 或订阅授权接入服务商，费用由服务商直接向你收取，Mosael 不转卖点数，只记下每次运行服务商回报的用量。能用哪些模型，取决于你的账号和所在地区。",
+    modelsTitle: "选择模型和连接方式",
+    modelsBody: "自带 API Key 或用支持的订阅登录，费用由服务商收取。Mosael Cloud 有独立的模型目录，按积分结算。以下是部分已接入的型号，可用范围取决于账号和地区。",
     modelGroups: [
-      { label: "视频", models: ["Seedance(火山方舟)", "可灵 Kling", "Gemini Omni", "万相 Wan", "MiniMax H3", "海螺(经 Evolink)", "OmniHuman(即梦)", "HeyGen", "Hedra"] },
-      { label: "图片", models: ["GPT Image", "Seedream", "通义千问图像", "Gemini(经 Evolink)", "你自己的 ComfyUI 工作流"] },
-      { label: "音乐与音效", models: ["Suno(经 Evolink)", "Lyria", "可灵音效", "火山引擎 AI 音乐", "百炼 Fun-Music"] },
-      { label: "配音与转写", models: ["F5-TTS(本机克隆)", "Qwen3-TTS Base(本机克隆)", "Qwen3-TTS CustomVoice(预置音色)", "CosyVoice", "Edge 免费音色", "OpenAI 语音", "火山引擎语音", "FunASR / WhisperX(本机转写)"] },
-      { label: "对话与智能体", models: ["DeepSeek", "Kimi", "通义千问(百炼)", "MiniMax", "OpenAI", "OpenRouter", "Ollama 与 OpenAI 兼容接口", "Claude Pro/Max、ChatGPT Plus/Pro 订阅授权"] },
+      { label: "视频", models: ["Seedance（火山方舟）", "可灵 Kling", "可灵 3 文生视频（fal.ai、Replicate）", "Gemini Omni", "万相 Wan", "MiniMax H3", "海螺（Evolink）", "OmniHuman（即梦）", "HeyGen", "Hedra"] },
+      { label: "图片", models: ["GPT Image", "Seedream", "通义千问图像", "Nano Banana（Google）", "FLUX.2 Klein（fal.ai）", "FLUX.3.1 Image（BFL、Replicate）", "ComfyUI 工作流"] },
+      { label: "音乐与音效", models: ["Suno（Evolink）", "Lyria", "Stable Audio 2.5 / 3（Stability AI）", "Stable Audio 2.5（fal.ai、Replicate）", "ElevenLabs 音效（fal.ai）", "可灵音效", "火山引擎 AI 音乐", "百炼 Fun-Music"] },
+      { label: "配音与转写", models: ["F5-TTS", "Qwen3-TTS Base 0.6B / 1.7B", "Qwen3-TTS CustomVoice", "百炼 CosyVoice", "ElevenLabs", "MiniMax Speech", "硅基流动 CosyVoice2", "Edge", "OpenAI 语音", "火山引擎语音", "FunASR / sherpa-onnx / WhisperX"] },
+      { label: "对话与智能体", models: ["DeepSeek", "Kimi", "通义千问（百炼）", "火山方舟", "Google Gemini", "MiniMax", "OpenAI", "OpenRouter", "智谱 GLM", "Azure OpenAI", "Cloudflare Workers AI", "Ollama / LM Studio / vLLM", "OpenAI 兼容接口", "Claude、ChatGPT 订阅授权"] },
     ],
     modelsCta: "查看模型连接说明",
     localEyebrow: "本地优先",
@@ -886,7 +886,7 @@ const zh = {
       },
       {
         question: "Mosael 免费吗？",
-        answer: "下载和个人非商业使用免费。AI 模型的费用由你接入的服务商按各自的价格直接收取，Mosael 不转卖点数。商业用途需要先取得作者的书面授权，具体以仓库里的 LICENSE 为准；商业授权请发邮件到 1142704468@qq.com，或加作者微信。",
+        answer: "下载和个人非商业使用免费。用自己的账号时，AI 调用由服务商直接计费。使用 Mosael Cloud 模型则消耗积分。商业用途需要先取得作者的书面授权，具体以仓库里的 LICENSE 为准；商业授权请发邮件到 1142704468@qq.com，或加作者微信。",
         link: { label: "商业授权怎么联系", href: "/zh/docs/about/contact#商业授权" },
       },
       {
@@ -896,7 +896,7 @@ const zh = {
       },
       {
         question: "支持哪些 AI 模型？",
-        answer: "视频有 Seedance、可灵、Gemini Omni、万相、MiniMax H3 和经 Evolink 接入的海螺等；图片有 GPT Image、Seedream、通义千问图像、Gemini；音乐有 Suno、Lyria 等；配音有本机克隆（F5-TTS、Qwen3-TTS Base 0.6B / 1.7B）、Qwen3-TTS CustomVoice 预置音色、CosyVoice、Edge、OpenAI 和火山引擎；数字人有 OmniHuman、可灵、HeyGen、Hedra 和万相。也可以接你自己的 ComfyUI 和 OpenAI 兼容接口。",
+        answer: "例如用 Seedance 做视频、用 Nano Banana 改一张图、用 Stable Audio 生成配乐，或用 ElevenLabs 预置音色配音。设置里可打开服务商控制台管理密钥。对话还提供 26 个扩展预设，含 Azure OpenAI、Cloudflare Workers AI 和本机的 Ollama、LM Studio、vLLM。具体型号和输入限制见模型连接说明。",
       },
       {
         question: "它是 ComfyUI 客户端吗？和 RunningHub 有什么不同？",
@@ -1939,12 +1939,12 @@ const en: Messages = {
     },
     storyEyebrow: "What is Mosael",
     storyTitle: "One app between the idea and the upload",
-    storyBody: "Making an AI video usually means a generator in one tab, an editor in another, a voice tool, a subtitle tool and a folder full of downloads. Mosael puts generation, editing, voice, automation and publishing in one desktop app. You connect the model providers you already pay for — Mosael doesn't resell credits — and your projects and media stay on your computer by default.",
+    storyBody: "Making an AI video usually means a generator in one tab, an editor in another, a voice tool, a subtitle tool and a folder full of downloads. Mosael puts generation, editing, voice, automation and publishing in one desktop app. Connect your own providers or use Mosael Cloud credits. Your projects and media stay on your computer by default.",
     chapters: [
       {
         label: "AI generation",
-        title: "Seedance, Kling, Gemini Omni and more — with your own keys",
-        body: "AI Studio generates images, video, music and sound effects from text, a first and last frame or reference images. Pick any model from the providers you connect — Volcengine Ark, Kling, Google, Alibaba Bailian, MiniMax, OpenAI, Evolink and others — and the controls follow the model you picked. Results land in your media library and remember what they were made from.",
+        title: "Generate video with Seedance, Kling or Gemini Omni",
+        body: "Describe an image, video, track or sound effect in AI Studio. To edit one image, give Google’s Nano Banana the original and your instructions. To guide a shot, pick a video model that accepts first and last frames. The controls follow the model, and results and settings go to your media library.",
         points: ["Text-to-video, image-to-video, first/last frame", "Images, music and sound effects in one panel", "Spending recorded from what providers report"],
         cta: "Explore AI Studio",
         shotAlt: "Mosael AI Studio generate panel picking a LoRA from a ComfyUI workflow, with previews, base model and trigger words",
@@ -1960,7 +1960,7 @@ const en: Messages = {
       {
         label: "Editing & voice",
         title: "A real timeline, with subtitles and your own voice",
-        body: "Cut picture and sound on multiple tracks, edit by deleting words from the transcript, import or export .srt / .vtt subtitles and stack bilingual captions. Dub subtitles line by line with a voice cloned locally using Qwen3-TTS Base or F5-TTS, a CustomVoice preset, CosyVoice in your own Alibaba Cloud account, or a free Edge voice. Grade with curves, presets and LUTs, then export with loudness normalization.",
+        body: "Cut picture and sound on multiple tracks, edit by deleting words from the transcript, import or export .srt / .vtt subtitles and stack bilingual captions. Dub line by line with a local Qwen3-TTS Base (0.6B or 1.7B) or F5-TTS clone. For hosted voices, choose the connection and model, then a speaker. Grade with curves, presets and LUTs, then export with loudness normalization.",
         points: ["Transcript-based editing", "Bilingual subtitles, .srt / .vtt in and out", "Local voice cloning and line-by-line dubbing", "Color grading with LUTs"],
         cta: "See editing and voice-over",
         shotAlt: "Mosael editor Voice panel dubbing a subtitle track with a locally cloned voice (F5-TTS), above video, audio and subtitle tracks",
@@ -2013,14 +2013,14 @@ const en: Messages = {
     ],
     templatesCta: "Browse all workflow templates",
     modelsEyebrow: "Models",
-    modelsTitle: "Bring the models you already pay for",
-    modelsBody: "Connect providers with an API key or a subscription sign-in. You pay the provider directly; Mosael doesn't resell credits and records the usage each run reports. Which models you can use depends on your account and region.",
+    modelsTitle: "Choose your models and connections",
+    modelsBody: "Use your own API key or a supported sign-in for direct provider billing. Mosael Cloud offers a separate catalog and uses credits. These are selected examples. Access depends on your account and region.",
     modelGroups: [
-      { label: "Video", models: ["Seedance (Volcengine Ark)", "Kling", "Gemini Omni", "Wan", "MiniMax H3", "Hailuo (via Evolink)", "OmniHuman (Jimeng)", "HeyGen", "Hedra"] },
-      { label: "Image", models: ["GPT Image", "Seedream", "Qwen Image", "Gemini (via Evolink)", "Your own ComfyUI workflows"] },
-      { label: "Music & sound", models: ["Suno (via Evolink)", "Lyria", "Kling audio", "Volcengine AI music", "Alibaba Fun-Music"] },
-      { label: "Voice & transcription", models: ["F5-TTS (local cloning)", "Qwen3-TTS Base (local cloning)", "Qwen3-TTS CustomVoice (preset voices)", "CosyVoice", "Free Edge voices", "OpenAI speech", "Volcengine speech", "FunASR / WhisperX (local transcription)"] },
-      { label: "Chat & agent", models: ["DeepSeek", "Kimi", "Qwen (Alibaba Bailian)", "MiniMax", "OpenAI", "OpenRouter", "Ollama and OpenAI-compatible endpoints", "Claude Pro/Max and ChatGPT Plus/Pro sign-in"] },
+      { label: "Video", models: ["Seedance (Volcengine Ark)", "Kling", "Kling 3 text-to-video (fal.ai, Replicate)", "Gemini Omni", "Wan", "MiniMax H3", "Hailuo (Evolink)", "OmniHuman (Jimeng)", "HeyGen", "Hedra"] },
+      { label: "Image", models: ["GPT Image", "Seedream", "Qwen Image", "Nano Banana (Google)", "FLUX.2 Klein (fal.ai)", "FLUX.3.1 Image (BFL, Replicate)", "ComfyUI workflows"] },
+      { label: "Music & sound", models: ["Suno (Evolink)", "Lyria", "Stable Audio 2.5 / 3 (Stability AI)", "Stable Audio 2.5 (fal.ai, Replicate)", "ElevenLabs effects (fal.ai)", "Kling audio", "Volcengine AI music", "Alibaba Fun-Music"] },
+      { label: "Voice & transcription", models: ["F5-TTS", "Qwen3-TTS Base 0.6B / 1.7B", "Qwen3-TTS CustomVoice", "Bailian CosyVoice", "ElevenLabs", "MiniMax Speech", "SiliconFlow CosyVoice2", "Edge", "OpenAI speech", "Volcengine speech", "FunASR / sherpa-onnx / WhisperX"] },
+      { label: "Chat & agent", models: ["DeepSeek", "Kimi", "Qwen (Bailian)", "Volcengine Ark", "Google Gemini", "MiniMax", "OpenAI", "OpenRouter", "Zhipu GLM", "Azure OpenAI", "Cloudflare Workers AI", "Ollama / LM Studio / vLLM", "OpenAI-compatible endpoints", "Claude and ChatGPT sign-in"] },
     ],
     modelsCta: "Read the model connection guide",
     localEyebrow: "Local-first",
@@ -2051,7 +2051,7 @@ const en: Messages = {
       },
       {
         question: "Is Mosael free?",
-        answer: "Downloading Mosael and using it for personal, non-commercial work is free. AI models are billed by the providers you connect, at their own prices; Mosael doesn't resell credits. Commercial use requires written permission from the author — the LICENSE file in the repository is authoritative. For a commercial license, email 1142704468@qq.com or message the author on WeChat.",
+        answer: "Downloading Mosael and using it for personal, non-commercial work is free. Providers bill you directly for calls through your own account. Mosael Cloud models use credits. Commercial use requires written permission from the author — the LICENSE file in the repository is authoritative. For a commercial license, email 1142704468@qq.com or message the author on WeChat.",
         link: { label: "How to get a commercial license", href: "/en/docs/about/contact#commercial-licensing" },
       },
       {
@@ -2061,7 +2061,7 @@ const en: Messages = {
       },
       {
         question: "Which AI models does it support?",
-        answer: "Video: Seedance, Kling, Gemini Omni, Wan, MiniMax H3 and Hailuo via Evolink. Images: GPT Image, Seedream, Qwen Image and Gemini. Music: Suno, Lyria and more. Voice: local cloning with F5-TTS or Qwen3-TTS Base (0.6B or 1.7B), Qwen3-TTS CustomVoice presets, CosyVoice, Edge, OpenAI and Volcengine. Talking photos: OmniHuman, Kling, HeyGen, Hedra and Wan. You can also connect your own ComfyUI and any OpenAI-compatible endpoint.",
+        answer: "Examples include Seedance for video, Nano Banana for editing one image, Stable Audio for music and ElevenLabs for preset voices. Open provider consoles from Settings to manage keys. The 26 additional chat presets include Azure OpenAI, Cloudflare Workers AI and local Ollama, LM Studio and vLLM servers. See the model connection guide for model IDs and input limits.",
       },
       {
         question: "Is it a ComfyUI client? How is it different from a cloud ComfyUI service?",

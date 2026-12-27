@@ -529,6 +529,12 @@ Adapter 目录先按**平台/企业归属**建立命名空间，再按**产品�
 和数字人共用百炼临时存储的上传(`uploads.py`)。详见
 [ADR-0010](adr/0010-provider-contracts-adapters-registry.md)。
 
+新增连接时先区分供应商凭据、端点协议与模型能力。普通 Chat Completions 端点登记在 `domain/providers/chat_endpoints.py`，由 `presets.py` 生成表单、能力和目录策略。账号或部署特有的服务地址不能作为公共默认值。缺少已验证的模型目录时使用手填或内置清单，无独立探活接口就不发探测请求。
+
+媒体生成按供应商、模型和媒体类型选择参数描述符。fal.ai、Replicate、BFL 复用 `adapters/shared/queued_media.py` 的提交、回执恢复和下载流程，各自负责鉴权、状态映射、回执校验及取消能力。Google 原生生图与 Stability Audio 分别按自己的协议提交。参数证据和范围见[供应商核查](validation/2026-12-28-provider-coverage.md)。
+
+配音引擎目录按当前用户列出可用的连接、型号和语速方式，不返回凭据。音色目录、试听、远程复刻确认和合成都携带同一份 `VoiceRef` 的连接及型号。账号归属由服务端重新核实，任务执行时也要检查显式停用的型号。配置模型时，百炼的两种语音协议按模型族拆开。超出原生范围的语速由宿主在合成并记账后一次调整。
+
 Evolink 是「平台 Adapter」的例子：一个 `(evolink, image|video)` 协议实现服务多个上游引擎，
 `model` 只负责选择 Seedance/Kling/Gemini Omni/Hailuo/WAN/GPT Image/Gemini/Seedream。它先把本地输入
 上传到 Files API（图片归一化，视频/音频原样上传），按角色与顺序组装 `image_urls` / `video_urls` /

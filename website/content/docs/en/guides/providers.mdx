@@ -1,14 +1,14 @@
 ---
 title: Model connections
-description: Connect your model services with an API key or a subscription sign-in, choose defaults and configure cost estimates.
-seo_title: Bring your own API keys: Seedance, Kling, Gemini Omni, Wan
-keywords: bring your own API key, Seedance API, Kling API, Gemini Omni, Gemini API, Wan, DeepSeek, OpenRouter, Ollama
+description: Connect model providers, self-hosted servers or Mosael Cloud, choose models for chat, images, video and voiceover, and set cost estimates.
+seo_title: Connect AI models for video, images, music, voiceover and chat
+keywords: bring your own API key, Kling API, Seedance, Nano Banana, FLUX, fal.ai, Replicate, ElevenLabs, Ollama
 order: 1
 updated: 2026-12-28
 version: 3.3.0
 ---
 
-Mosael's AI features (agent chat, text-to-image / video, voiceover, transcription) are bring-your-own-key: most vendors take an **API key**, subscription plans use **authorized sign-in** (below). Credentials are stored by the connected backend and used to authenticate requests to the selected service. A remote backend stores them remotely. The settings API returns masked hints or authorization status.
+Connect a provider with your own API key, sign in with a supported subscription, or use a self-hosted model. Your provider bills your account for calls made with your key. If you choose **Mosael Cloud**, sign in to use its separate model catalog and credit balance.
 
 ## Configured per capability
 
@@ -17,7 +17,7 @@ Settings groups AI providers into four **capability sections**, each configured 
 | Section | Used by |
 | --- | --- |
 | **AI Chat** | the agent and workflow LLM nodes |
-| **AI Image** | text-to-image generation |
+| **AI Image** | Text-to-image, with reference images or single-image editing on selected models |
 | **AI Video** | text-to-video generation |
 | **AI Audio** | three blocks: speech synthesis (TTS voiceover), podcast dialogue, music & sound generation |
 
@@ -46,7 +46,7 @@ says **Sign in**; if a default model points at it while you're signed out, you'r
   credits pool together. If the deployment hasn't enabled online purchase, it says so.
 - A deployment admin can turn Mosael Cloud off (self-hosted or intranet setups); the row and the account page then say so.
 
-## One connection is one endpoint plus one credential
+## Connections and models
 
 A vendor is **not** a model or a connection. A connection records where the current user connects
 and which credential they use, and it can hold **any number of models**. Endpoint/non-secret options
@@ -56,34 +56,44 @@ Click the chevron on a provider row to see that connection's model list.
 
 ## Add a provider
 
-Click **Add provider** in the relevant section:
+1. Open the relevant AI section in Settings and click **Add provider**. Choose a provider and name the connection so you can tell accounts or projects apart.
+2. Click **Manage API keys** next to the key field. If you see **Open console**, choose a project or resource in the console first. Create a key and paste it into the matching connection. For a subscription, save the connection and then sign in.
+3. Check the **Base URL**. Keep the default when available, or enter your own endpoint for a self-hosted or dedicated service. Verify who operates the endpoint before saving. The connected backend stores the key, so a remote backend stores it remotely. Settings shows a masked hint or authorization status.
+4. Where offered, enter an initial model. After saving, expand the connection, add and enable the models you want, then choose defaults for each capability. Disabling a connection hides its models and keeps its settings.
 
-1. Pick a **vendor**. The list is filtered by section and grows over time:
-   - **AI Chat**: Alibaba Bailian, Kimi, DeepSeek, MiniMax, OpenAI, Google AI Studio (Gemini, see below), OpenAI-compatible endpoints, plus the subscription group below;
-   - **AI Image**: Alibaba Bailian, Volcengine ARK, OpenAI, OpenAI-compatible endpoints, Evolink;
-   - **AI Video**: Alibaba Bailian, Volcengine ARK, MiniMax, Volcengine Jimeng AI (vision), HeyGen, Hedra, Google AI Studio (Gemini Omni), Evolink, Kuaishou Kling — the digital-human models from Jimeng, HeyGen, Hedra and Kling are covered in [Digital humans](/docs/guides/digital-humans);
-   - **AI Audio**: speech synthesis (Alibaba Bailian, OpenAI, Volcengine TTS), podcast dialogue (Volcengine podcast), music & sound (below).
-2. Give it a **name** (e.g. "My Kimi").
-3. Paste the **API key** (subscription plans have no key field — you authorize after saving instead). A "Get API key ↗" link jumps straight to that vendor's key console.
-4. **Base URL**: API-key providers can leave it empty for the vendor default (shown as the
-   placeholder); self-hosted OpenAI-compatible endpoints need it filled in. Subscription/OAuth
-   providers neither expose nor need this field — their Provider Adapter owns the endpoint, so
-   do not invent a service address for them.
-5. **Model** is optional; if filled it becomes this provider's first model. You can add more at any time.
+### Choosing a chat model
 
-Providers can be **enabled / disabled** at any time without deleting.
+In addition to DeepSeek, Kimi, Alibaba Bailian, MiniMax, OpenAI, Google AI Studio, Volcengine Ark, subscription sign-in and custom OpenAI-compatible endpoints, you can choose from these 26 chat presets. Model access depends on your provider, account and region. Check the specific model for tool calling and image input.
 
-### ByteDance: one company, two product protocols
+| Setup | Providers | What to enter |
+| --- | --- | --- |
+| Search the catalog | SiliconFlow, Baidu Qianfan, StepFun, ModelScope, Groq, Together AI, Fireworks AI, Cerebras, NVIDIA NIM, DeepInfra, Hugging Face Inference Providers, SambaNova, Nebius Token Factory, Vercel AI Gateway | After saving, search the catalog and use the full ID from the provider |
+| Manual model ID | Zhipu GLM, Z.ai, Tencent Hunyuan (TokenHub), iFlytek Spark X2, Baichuan, Mistral AI, Cohere | Copy a model ID enabled on your account. These presets skip automatic catalog lookup |
+| Resource endpoint | Azure OpenAI | Find your resource in the [Azure portal](https://portal.azure.com/). Replace the resource name in `https://<resource>.openai.azure.com/openai/v1`. Enter the **deployment name** as the model |
+| Account endpoint | Cloudflare Workers AI | Create an [API token](https://dash.cloudflare.com/profile/api-tokens), replace the account ID in `https://api.cloudflare.com/client/v4/accounts/<account_id>/ai/v1` and enter the full model ID manually |
+| Self-hosted | Ollama, LM Studio, vLLM | Start the model server first. The defaults are `http://127.0.0.1:11434/v1`, `http://127.0.0.1:1234/v1` and `http://127.0.0.1:8000/v1` respectively. Leave the key blank if the server allows unauthenticated access |
 
-Volcengine Ark's Seedream / Seedance generation APIs and Volcengine Speech's TTS / podcast APIs both
-belong to ByteDance, but their consoles, credentials, endpoints and request protocols are not
-interchangeable. Mosael groups them under one company namespace while retaining separate
-Adapters and stable connection types; directory ownership does not merge the two credential sets.
+`127.0.0.1` refers to the machine running the Mosael backend. For a remote deployment, use a model server address the backend can reach.
 
-When Volcengine Ark's **content moderation** refuses a request (something in the prompt, the first frame or reference image, a reference
-video or audio, or the generated result), the error says which part was blocked and that this is **the provider's moderation, not
-Mosael's**; when a photo of a real person in the first frame is refused as private information, it suggests a model that accepts real
-people, such as Seedance on Evolink. Task failures that aren't moderation now carry the provider's error code and reason too.
+### Volcengine Ark and Volcengine Speech
+
+One [Volcengine Ark connection](https://ark.volcengine.com/region:cn-beijing/apiKey) supports chat, Seedream images and Seedance video. For chat, manually enter an enabled model ID or inference endpoint ID. If generation fails, check the provider's error code and moderation message. Volcengine TTS and podcast each use their own connection and credentials.
+
+### Images and video
+
+Image options include Alibaba Bailian, Ark, OpenAI, OpenAI-compatible image endpoints, Google and Evolink. Video options include Wan, Seedance, MiniMax H3, Kling, Gemini Omni and selected Evolink models. See [Digital humans](/docs/guides/digital-humans) for talking photos and lip-sync with Jimeng, HeyGen, Hedra and others.
+
+The image and video models below currently accept **text prompts only**. Each platform has its own keys, settings and prices, even when the model names match.
+
+| Provider and keys | Model ID | Options |
+| --- | --- | --- |
+| [fal.ai](https://fal.ai/dashboard/keys) | `fal-ai/flux-2/klein/9b` | FLUX.2 Klein 9B, 1–4 images per request |
+| fal.ai | `fal-ai/kling-video/v3/standard/text-to-video` | Kling 3 Standard, 3–15 seconds, optional audio |
+| [Replicate](https://replicate.com/account/api-tokens) | `black-forest-labs/flux-3.1-image` | FLUX.3.1 Image, one image at 1, 2 or 4 MP |
+| Replicate | `kwaivgi/kling-v3-video` | Kling 3, 3–15 seconds at 720p or 1080p, optional audio |
+| [Black Forest Labs (BFL)](https://dashboard.bfl.ai/keys) | `flux-3.1-image` | Direct FLUX.3.1 Image, one image at 1, 2 or 4 MP |
+
+After submission, Mosael checks progress and downloads the result. The provider may keep processing and billing a job if you stop waiting locally. Check the job in the provider console before retrying.
 
 ### Evolink: several generation engines under one connection
 
@@ -93,31 +103,15 @@ uploads local image, video and audio inputs through the Evolink Files API while 
 roles (keyframe, reference, edit source, or extension clip), submits the asynchronous task by exact
 model id, then immediately downloads expiring results into the local media library.
 
-This route is independent from the native Volcengine Seedance adapter, so you can choose it for
-different regional, account or content-policy behaviour. Mosael adds no local "real person"
-keyword block, but it cannot promise policy bypass: acceptance still belongs to Evolink's current
-upstream model.
+For GPT Image, for example, enable `gpt-image-2.6-flare` or `gpt-image-2.6-sunburst` in the Evolink connection. Choose from the quality and resolution settings for that model. Check Evolink for the rate and billing unit of each model.
 
-Evolink's **GPT Image** models are `gpt-image-2`, `gpt-image-2-beta`, `gpt-image-2.5-flare` (everyday images),
-`gpt-image-2.5-sunburst` (refinement) and `gpt-image-1.5`. They are billed by token, and the price is mostly decided by
-**quality** and **resolution tier** (a 1K 1:1 low-quality image costs well under a cent, a 2K high-quality one tens of cents), so
-AI Studio, boards and workflow nodes all show both, defaulting to the cheapest: low quality, 1K, 1:1. A line under quality spells
-out the difference: low is about a ninth of medium and high about four times medium, so try low first and raise it for the final
-render. `gpt-image-2-beta` has a fixed price per image, makes only 1K and offers no quality setting. These models are off by default:
-switch on the one you want in your Evolink connection, and make it the default image model if you like.
+### Google AI Studio
 
-### Google Gemini: use an AI Studio API key
+Get an API key from [Google AI Studio](https://aistudio.google.com/app/apikey). If you already have a connection, add the models below to it. This connection uses Gemini API quota. Gemini subscription sign-in is unavailable.
 
-In **AI Chat**, add **Google AI Studio (Gemini / Omni / Lyria)** and paste an API key from
-[AI Studio](https://aistudio.google.com/app/apikey) (the "Get API key ↗" link next to the field goes there). The same key
-also drives Gemini Omni video and Lyria music. You can reuse your Google video connection for chat. Add the Gemini models you want from its model list.
-
-- **API key only, no subscription sign-in.** Since March 2026 Google explicitly forbids third-party apps from using a
-  Gemini subscription (Google AI Pro / Ultra, the sign-in that Gemini CLI and Antigravity use), so Mosael doesn't offer one
-  and won't add one. A subscription and API usage are billed separately; the API is pay-as-you-go.
-- **The model list comes from Gemini's own catalog** (`GET /v1beta/models`) and only lists Gemini models that can chat.
-  Imagen, Veo, embeddings, text-to-speech, live audio and transcription models don't appear in chat pickers, and adding one
-  by hand doesn't turn it into a chat model.
+- **Images** support text-to-image and editing one source image with a prompt. Nano Banana 3 (`gemini-nano-banana-3`) supports 1K, 2K, 4K and 8K. Nano Banana 2.1 (`gemini-nano-banana-2.1`) supports 1K, 2K and 4K. Use 1K with `gemini-3.1-flash-lite-image`.
+- **Video** uses `gemini-omni-1.2-flash`. For **music**, see the Lyria models below.
+- **Chat** lists chat-capable Gemini models from `GET /v1beta/models`. Image, audio, video, embedding and transcription models stay out of the chat picker.
 - **Where it works:** the agent (AI Studio), writing and image reading on the infinite canvas, and workflow LLM nodes.
   Direct calls such as subtitle translation, publish copy and prompt optimization don't use Gemini yet (same as
   subscription connections); they pick one of your other chat connections. Video asset analysis uses sampled frames
@@ -157,29 +151,41 @@ speak with it: the voice dropdown gains a **My cloned voices** group, and each v
 
 See [Editing → Your own voice through Bailian](/docs/guides/editing) for how to use it, and Cost rules below for pricing CosyVoice.
 
+### Choosing a voiceover connection, model and voice
+
+Add a connection and enable the model under **Settings → AI Audio → Speech synthesis**. In the voiceover panel, choose an **Engine**. Under **Connection and model**, select the account and model, then pick a voice. A single available choice is selected automatically. If a saved choice is unavailable, select a new one before generating.
+
+| Provider and keys | Built-in model IDs | Preset voices |
+| --- | --- | --- |
+| [ElevenLabs](https://elevenlabs.io/app/developers/api-keys) | `eleven_multilingual_v2`, `eleven_flash_v2_5`, `eleven_v3`, `eleven_v4`, `eleven_v4_turbo` | Six Infinity voices. Some accounts need to add the selected voice to the ElevenLabs voice library first |
+| [MiniMax mainland China](https://platform.minimaxi.com/user-center/basic-information/interface-key) | `speech-2.8-hd`, `speech-2.8-turbo`, `speech-2.6-hd`, `speech-2.6-turbo` | Six system voices |
+| [SiliconFlow](https://cloud.siliconflow.cn/account/ak) | `FunAudioLLM/CosyVoice2-0.5B` | Eight system voices |
+
+These three connections offer presets only. They do not sync personal voices or upload samples for cloning. OpenAI, Volcengine Speech and Alibaba Bailian are also available. For local cloning choose Qwen3-TTS Base (0.6B or 1.7B) or F5-TTS. Qwen3-TTS CustomVoice provides local presets.
+
 ### Music and sound
 
-"Music & sound generation" in the **AI audio** section holds connections that *generate* audio. It is a different
-capability from speech synthesis (one reads text aloud, the other composes music or makes sound effects) and has its
-own default model. Wired so far — all from official documentation, checked 2026-09-25, not yet run with a real key:
+Choose a separate default under **AI Audio → Music & sound generation**. The table covers the models and inputs supported in Mosael. Check the provider console for access and billing.
 
 | Provider | Models | What it does | Notes |
 | --- | --- | --- | --- |
 | Google | `lyria-3.5`, `lyria-3-pro-preview`, `lyria-3-clip-preview` | Songs, instrumentals, image-to-music | Same Gemini API key. No duration or BPM parameters — everything goes through the prompt and lyrics |
-| Evolink | six Suno models such as `suno-v5.5-beta` | Songs, instrumentals | Two tracks per request; only v5.5 takes a duration (10–360 s) |
+| Evolink | `suno-v6-beta`, `suno-v6-mini-beta`, `suno-v5.5-beta` and others | Songs, instrumentals | v6 and v5.5 take 10–360 seconds. v6 may return about 60 seconds for shorter requests. v6 Mini has no duration control |
+| [Stability AI](https://platform.stability.ai/account/keys) | `stable-audio-2.5`, `stable-audio-3` | Text to music, background tracks or effects | 1–190 seconds for 2.5, 1–380 for 3. Choose WAV or MP3 |
+| fal.ai | `fal-ai/stable-audio-25/text-to-audio` | Text to music or background tracks | 1–190 seconds |
+| fal.ai | `fal-ai/elevenlabs/sound-effects/v2` | Text to effects | 1–22 seconds, prompts up to 450 characters |
+| Replicate | `stability-ai/stable-audio-2.5` | Text to music, background tracks or effects | 1–190 seconds |
 | Kuaishou Kling | `kling-text-to-audio`, `kling-video-to-audio` | Sound effects; effects / music for a video | Video 3–20 s, links only; effects 3–10 s |
 | Alibaba Model Studio | `fun-music-v1`, `fun-music-preview`, `qwen-audio-3.1-tts-next` | Songs, instrumentals; effects / ambience | Beijing region only; Fun-Music needs an application in the Model Gallery |
 | Volcengine AI music | `GenSongForTime`, `GenBGMForTime` (postpaid), `GenSongV4`, `GenBGM` (packs) | Vocal songs, instrumentals | Its own connection: account **AK + SK** (enterprise-verified accounts); instrumental prompts must be Chinese |
 
-OpenAI has no music or sound-effect endpoint today (speech synthesis only), so it is not listed. MiniMax music
-stopped accepting new users on 2026-08-20 and is not offered either; a MiniMax connection still does chat and H3 video. Plugins can provide
-audio models too (`kind: "audio"`); they join the picker like the built-in ones.
+Plugins can also provide audio models (`kind: "audio"`) in the same picker.
 
 ## Managing its models
 
 Expand a provider row:
 
-- **Add a model**: the "Add model…" field at the bottom is a **searchable** input listing catalog models you haven't configured yet. Catalogs run to hundreds of entries , so it searches rather than scrolls. Models absent from the catalog — private deployments, aliases — can simply be **typed in**; they work exactly like catalog ones and are only badged "not in catalog".
+- **Add a model** by searching the catalog or entering a full model ID from the provider. Adding an ID manually registers the name. Generation also requires support for the relevant API and its parameters.
 - **Enable / disable** a single model with the switch. Disabled models disappear from the default-model dropdown and every model picker.
 - **Model settings** (gear icon):
   - **Capabilities**: which sections this model serves (chat / image / video / music & SFX / speech / podcast). Untagged models are detected automatically, see "Capability tags" below. This is how one endpoint expresses "a chat model *and* an image model".
@@ -203,7 +209,7 @@ Untagged models are read by one rule:
   Wan, Seedance, Suno), the connection itself declares it (plugin-provided models), you've written a "where parameters come from"
   for that kind on it, or the provider only does that one thing (Volcano speech, Volcano music).
 - **Everything else counts as a chat model only** — provided the provider does chat at all. On generation-only providers such as
-  Evolink or Ark, an unrecognised model is nothing and stays out of every picker.
+  Evolink or fal.ai, an unrecognised model is nothing and stays out of every picker.
 
 So chat models on OpenAI-compatible endpoints (147ai, Ollama, relays) **no longer** show up in the board's or AI Studio's image
 picker. Conversely, a relay model that does make images but isn't in the built-in catalog needs an "Image" tag before it appears;
@@ -277,7 +283,7 @@ plugin market filtered to that capability.
 | Vocal separation | Demucs (local) | Demucs |
 | Document parsing | Local parsing | Local parsing; a cloud parser such as MinerU is only used when you choose it |
 | Asset links | None — needs an object-storage plugin connection | With exactly one set up it's used automatically; with several and none chosen, you're asked at generation time |
-| Speech | Local cloning (Qwen3-TTS Base, F5-TTS), Qwen3-TTS CustomVoice presets, Edge, OpenAI, Volcengine, Alibaba Bailian | An admin can select an available built-in engine and voice. Workspace clones can't be deployment-wide defaults. Choose the default clone engine under **Admin → Engines**. |
+| Speech | Local cloning (Qwen3-TTS Base 0.6B / 1.7B, F5-TTS), Qwen3-TTS CustomVoice presets, Edge, OpenAI, Volcengine, Alibaba Bailian, ElevenLabs, MiniMax, SiliconFlow | An admin can select an available built-in engine and voice. Workspace clones can't be deployment-wide defaults. Choose the default clone engine under **Admin → Engines**. |
 | Transcription | FunASR, sherpa-onnx, WhisperX (local) | The first one with its runtime installed (in that order); missing runtimes point to Admin → Engines |
 | Translation | Google Translate (free), Chat model | Google Translate; the chat model costs money, so it's used only when chosen, with your own chat connection |
 
@@ -299,6 +305,8 @@ When a vendor blocks your region (authorization or calls rejected, "region not s
 Admin → **Deployment** sets the retry count (right below the outbound proxy: both answer "how do AI calls get out"). It applies to **every** AI call — chat, image, video, audio, embedding — because rate limits and 502s don't discriminate. On 429 / 5xx / connection failure the request retries with exponential backoff, with nothing required from you.
 
 ## Cost rules
+
+For connections using your own key, treat the figures here as estimates. Image pixel counts, optional video sound and plan discounts may affect the total. Check your provider invoice for the final charge. Mosael Cloud credits are tracked separately.
 
 Under Admin → **Cost rules** you can price models (per token / per image / per second / per video; only deployment admins can edit them — other members see the resulting spend on the Statistics page); Statistics and the task center accumulate AI spend accordingly. Unpriced usage is labeled "unpriced". On the Statistics page, the "N unpriced" count in the AI spend tile under **Overview** links deployment admins straight here; daily and per-provider spend live under **AI usage**, over the last 7, 30 or 90 days.
 
@@ -353,7 +361,7 @@ sub-jobs it starts), the run history shows what each run cost, and the admin pag
 **Prefill prices** creates rules in bulk from two sources. The dialog lists one row per provider — prefill them one at a time or all at once with **Prefill all**; each provider's result appears under its own row:
 
 - **The provider's own model catalog**, when it carries prices (OpenRouter, or the catalog a subscription sign-in brings back), takes precedence.
-- When the catalog has no prices (true of most OpenAI-compatible endpoints), the app's built-in **official price list** fills the gap: DeepSeek, Kimi, Alibaba Bailian (chat, Wan video, image, speech), Volcengine Ark (Seedance video, Seedream image), Volcengine speech, MiniMax (chat, H3 video), OpenAI (chat, GPT Image, TTS), Anthropic, xAI, Google (Gemini chat, Omni, Lyria), and Evolink's own listed prices for Seedance and GPT Image. Every entry was checked on the vendor's official pricing page; each rule's note cites the page and the check date. Currency follows the vendor's list (CNY for Chinese vendors, USD otherwise), and an international endpoint gets the international price. Prices that change by the hour (DeepSeek's peak/off-peak) become time-of-day prices; prices tiered by output resolution get one rule per tier (Wan, MiniMax H3, Seedance); other tiers, such as by context length, record one tier and name the rest in the note.
+- For models without catalog prices, Mosael checks its **official price list**. This covers selected models from providers including DeepSeek, Alibaba Bailian, OpenAI, Google, Volcengine, MiniMax, Evolink, fal.ai, Replicate and BFL. Check the source, date and billing unit in the rule notes. For example, Kling 3 estimates on fal.ai and Replicate use the rate with audio enabled. The notes give the lower silent rate. Enter any missing rates manually.
 - Relays (custom OpenAI-compatible addresses, Evolink and the like) look up **their own** entries first (prices the relay lists itself, and model names it made up, such as 147ai's `gpt-image-2-client`, whose note says the real price isn't published and OpenAI's official price is used as a reference); only when there is none do they borrow a vendor's list price, and only when the model id belongs to exactly one vendor, with a note warning that the relay may charge differently.
 
 Two rules stay the same: it only fills what's **missing** and never touches what you've already entered (your prices may include a discount or an enterprise agreement), and a price of 0 produces no rule — that means "unpriced / included in the subscription", not "free". The result says how many rules came from the catalog and from the price list, and which models still need a price by hand.

@@ -360,7 +360,7 @@ _Avoid_: 用一个 ref 同时描述图片与视频；由画板/工作流/MCP 各
 _Avoid_: 在生成链路里写 `if 是插件`;在设置页改插件建出来的连接;把 ComfyUI 当内置供应商
 
 **念字引擎(speech engine)**:
-「用谁来念」的那个实现:Edge、OpenAI、百炼 qwen-tts、CosyVoice、火山、本机克隆、本机预置音色 Qwen3-TTS CustomVoice,以及声明了 `speech` 的插件连接。
+「用谁来念」的那个实现:Edge、OpenAI、百炼 qwen-tts、CosyVoice、火山、ElevenLabs、MiniMax、硅基流动、本机克隆、本机预置音色 Qwen3-TTS CustomVoice,以及声明了 `speech` 的插件连接。
 它是配音这项**宿主能力**的候选,id 形如 `builtin:edge`。**引擎 ≠ vendor ≠ 连接**:百炼一条连接下有两个引擎(qwen-tts、
 CosyVoice),Edge 和本机引擎不要连接。远端引擎在契约上声明目录信息(ADR 0086)。
 _Avoid_: 把引擎 id 当 vendor id 去找连接(经 `connection_vendor_for_speech_engine`)

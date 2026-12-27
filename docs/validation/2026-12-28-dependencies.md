@@ -2,6 +2,8 @@
 
 2026-12-28 · 基线 `09a1899af` · macOS 27.3.1 · Apple M4 Max，64 GiB
 
+> 同日后续完成了[后端依赖与引擎安装升级](2026-12-28-backend-dependencies.md)和[供应商目录扩展](2026-12-28-provider-coverage.md)。本文保留当时的测试基线和目录快照。
+
 ## 如何选本机音色复刻模型
 
 在「管理 → 引擎 → 本地语音合成引擎」下载 [Qwen3-TTS Base 0.6B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base) 或 [1.7B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base)。允许同时安装。安装完成后可设置默认克隆引擎。到「设置 → 我的音色」加入有权使用的参考音频及对应原文，在剪辑台「配音」或创作页「语音」选择「本地音色克隆」。这一次改选引擎不会改动部署默认值。

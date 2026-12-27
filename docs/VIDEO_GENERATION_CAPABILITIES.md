@@ -1,6 +1,6 @@
 # 视频生成引擎能力矩阵
 
-> 核查日期：2026-09-04。本文区分「模型原生能力」与「Mosael 已接通能力」；只有后者能进入
+> 首次核查于 2026-09-04，2026-12-28 补充了 [fal.ai 与 Replicate](validation/2026-12-28-provider-coverage.md)。本文区分「模型原生能力」与「Mosael 已接通能力」；只有后者能进入
 > `catalog.py` 并出现在 UI、工作流和智能体的参数描述符中。
 
 ## 判定原则
@@ -31,6 +31,8 @@
 | 可灵 4.0 / 4.0 Flash（`kuaishou:kling-4.0`、`kuaishou:kling-4.0-flash`） | 文生、首帧、参考图；4.0 另有首尾帧 | 文生提示词在请求体顶层；有参考图走 `omni-video`，参考图直接以 `refer_image` 进 contents（不建主体），可与首尾帧同给；图片合计 ≤10（4.0 参考图 8、Flash 9）；有首帧时画幅跟随首帧；总是音画同出 | 4.0：3–30 秒，720p/1080p/4K；Flash：3–20 秒，720p；HDR、中间帧、参考视频、主体、音色未接 | 官方文档（2026-12-06），尚无密钥实跑 |
 | Google Gemini Omni（`google:gemini-omni-1.2-flash`，Interactions API） | 文生、首帧、首尾帧、参考图（≤6，与首尾帧互斥） | 输入图按先后认首帧 / 尾帧，有参考图时声明 `reference_to_video`；无 seed、反向提示词、音频输入；原生音频 | 3–15 秒（首尾帧 ≤10 秒）；360p / 720p / 1080p / 4k | 官方文档（2026-12-06），尚无密钥实跑。Veo 3.1 已于 2026-10-22 停服 |
 | ComfyUI(第一方插件) | 由用户工作流决定 | 每张保存的工作流是一个模型，插件从工作流里读出参数与素材槽：LoadImage 接到 `start_image` / `end_image` 的是首/尾帧，其余是参考图；视频输入(LoadVideo)尚未接 | 工作流自定义 | 本地实跑 + 模拟服务器测试 |
+| [fal.ai 可灵 v3 Standard](https://fal.ai/models/fal-ai/kling-video/v3/standard/text-to-video/api) | 文生视频 | 16:9、9:16、1:1，可选生成音频 | 3–15 秒，默认 5 秒 | 官方文档与模拟请求 |
+| [Replicate 可灵 v3](https://replicate.com/kwaivgi/kling-v3-video/api) | 文生视频 | 16:9、9:16、1:1，可选生成音频 | 3–15 秒，720p / 1080p | 官方文档与模拟请求 |
 | Evolink 其他视频路由 | 保守地只开放该网关已确认的文生或首帧参数 | Grok、Gemini Omni、Kling、Hailuo、Wan 的上游原生能力不会自动继承给 Evolink 路由 | 以当前网关描述符为准 | 网关目录 |
 
 ## Seedance 2.0 本次修正

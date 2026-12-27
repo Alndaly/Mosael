@@ -22,8 +22,8 @@
 **English** | [简体中文](README.zh-CN.md)
 
 Mosael is a desktop app that takes a video from idea to upload: **AI generation, a multi-track editor, voice cloning
-and dubbing, digital humans, workflow automation and publishing in one place**. It connects to the model providers you
-already pay for — Mosael doesn't resell credits — and keeps your projects and media on your computer by default.
+and dubbing, digital humans, workflow automation and publishing in one place**. Connect your own providers or use Mosael Cloud credits.
+Your projects and media stay on your computer by default.
 
 ![Mosael: the story board, the editing timeline and a 3D scene with its camera path, layered as overlapping windows](docs/media/readme-showcase.en.png)
 
@@ -71,9 +71,10 @@ your own footage, fabric lookbooks, and account and comment analysis.
 
 ### AI video, image and music generation with your own API keys
 
-AI Studio generates images, video, music and sound effects from text, a first and last frame or reference images. Pick
-any model from the providers you connect and the controls follow that model; results land in the media library and
-remember what they were made from. Spending is recorded from the usage and charges providers report.
+Choose a supported model in AI Studio to generate images, video, music or sound effects. The model determines which
+controls and inputs you can use, from a text prompt to a reference image or first and last frames. Results go to the
+media library with their generation settings. Mosael records usage and charges as reported by the provider.
+
 [AI Studio](https://mosael.com/en/docs/guides/ai-studio) · [Model connections](https://mosael.com/en/docs/guides/providers)
 
 ### ComfyUI client: workflows become models and tools
@@ -100,7 +101,8 @@ agents can edit the same timeline at once, and ⌘Z undoes only your own step. [
 
 Dub a subtitle track line by line. To clone a voice **locally**, use **Qwen3-TTS Base (0.6B or 1.7B)** with a reference clip and its transcript,
 or **F5-TTS**, which can transcribe the clip for you. **Qwen3-TTS CustomVoice** offers built-in voices without a reference clip.
-You can also use a copy of your voice in your own Alibaba Cloud Bailian account with **CosyVoice**, free Edge voices, or OpenAI and Volcengine voices.
+For hosted voiceover, choose an enabled connection and model, then a speaker. ElevenLabs, MiniMax and SiliconFlow offer
+preset voices. You can also use **CosyVoice** clones in your Alibaba Bailian account, free Edge voices, OpenAI or Volcengine.
 Every engine has speed control (engines without their own speed parameter are time-stretched after synthesis, keeping pitch).
 Split a clip into voice and background, denoise it, or keep only the voice. The translated-dubbing templates transcribe,
 translate, subtitle and dub a whole video, and can re-sync the speaker's lips. [Voice-over](https://mosael.com/en/docs/guides/editing#voiceover)
@@ -170,18 +172,22 @@ is stated in the export dialog, in line with China's rules on labelling syntheti
 
 ## Supported models and providers
 
-Bring your own API key, or sign in with a supported subscription. Availability depends on your account and region; the
-full list with model names is in [Model connections](https://mosael.com/en/docs/guides/providers).
+Use **Manage API keys** or **Open console** where available to create a key with the provider. Supported subscriptions
+also offer sign-in. Your own connections are billed by the provider. **Mosael Cloud** has a separate catalog and uses
+credits. Availability varies by account and region. See [Model connections](https://mosael.com/en/docs/guides/providers)
+for model IDs, input limits and setup instructions.
 
 | Capability | Providers |
 | --- | --- |
-| Video | Volcengine Ark (Seedance), Kuaishou Kling, Google (Gemini Omni), Alibaba Bailian (Wan), MiniMax (H3), Evolink (Seedance, Kling, Gemini Omni, Hailuo, Wan…) |
-| Image | OpenAI (GPT Image), Volcengine Ark (Seedream), Alibaba Bailian (Qwen Image), Evolink (GPT Image, Gemini, Seedream…), OpenAI-compatible endpoints |
+| Video | Volcengine Ark (Seedance), Kuaishou Kling, Google (Gemini Omni), Alibaba Bailian (Wan), MiniMax H3, Evolink (including Hailuo), fal.ai and Replicate (Kling 3 text-to-video) |
+| Image | OpenAI (GPT Image), Volcengine Ark (Seedream), Alibaba Bailian (Qwen Image), Google (Nano Banana generation and single-image editing), fal.ai (FLUX.2 Klein), Replicate and Black Forest Labs (FLUX.3.1 Image), Evolink, supported OpenAI-compatible image endpoints |
 | Talking photo & lip-sync | Volcengine Jimeng (OmniHuman), Kling, HeyGen, Hedra, Alibaba Bailian (Wan s2v, videoretalk) |
-| Music & sound | Google (Lyria), Evolink (Suno), Kling audio, Alibaba Model Studio (Fun-Music), Volcengine AI music |
-| Speech & voice | Local voice cloning (Qwen3-TTS Base 0.6B / 1.7B, F5-TTS), preset voices (Qwen3-TTS CustomVoice), Alibaba Bailian (CosyVoice), Edge voices, OpenAI, Volcengine TTS and podcast |
+| Music & sound | Google (Lyria), Evolink (Suno), Stability AI (Stable Audio 2.5 and 3), fal.ai (Stable Audio 2.5 and ElevenLabs effects), Replicate (Stable Audio 2.5), Kling audio, Alibaba Fun-Music, Volcengine AI music |
+| Speech & voice | Local cloning (Qwen3-TTS Base 0.6B / 1.7B, F5-TTS), Qwen3-TTS CustomVoice presets, Alibaba Bailian (CosyVoice), Edge, ElevenLabs, MiniMax Speech, SiliconFlow (CosyVoice2), OpenAI, Volcengine TTS and podcast |
 | Transcription | FunASR, sherpa-onnx, WhisperX (local) |
-| Chat & agent | DeepSeek, Kimi, Alibaba Bailian (Qwen), MiniMax, OpenAI, OpenRouter, Ollama and other OpenAI-compatible endpoints; Google Gemini (AI Studio API key); Claude Pro/Max, ChatGPT Plus/Pro, Kimi Code, GitHub Copilot and xAI sign-in |
+| Chat & agent | DeepSeek, Kimi, Alibaba Bailian (Qwen), Volcengine Ark, MiniMax, OpenAI, Google Gemini, OpenRouter, OpenAI-compatible endpoints, plus 26 chat presets including GLM, Groq, Mistral AI, Azure OpenAI and Cloudflare Workers AI |
+| Self-hosted chat | Ollama, LM Studio and vLLM are among those presets. A key is optional if the server allows unauthenticated access |
+| Sign-in | Claude Pro/Max, ChatGPT Plus/Pro, Kimi Code, GitHub Copilot, xAI and OpenRouter |
 | Your own GPU | Any ComfyUI server on this computer or your LAN |
 
 ## How Mosael fits next to the tools you know
