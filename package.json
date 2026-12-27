@@ -8,7 +8,7 @@
   "homepage": "https://mosael.com",
   "repository": "https://github.com/Alndaly/Mosael",
   "main": "electron/main.cjs",
-  "packageManager": "pnpm@12.5.1",
+  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "prepare": "sh scripts/install-git-hooks.sh",
     "hooks:install": "sh scripts/install-git-hooks.sh",
@@ -40,10 +40,10 @@
     "dev:isolated": "node scripts/dev-isolated.mjs"
   },
   "devDependencies": {
-    "@aws-sdk/client-s3": "^3.1183.0",
-    "@electron/osx-sign": "^2.7.2",
-    "electron": "^45.5.0",
-    "electron-builder": "^26.18.0",
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@electron/osx-sign": "^2.7.3",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.1",
     "esbuild": "^0.28.2",
     "openapi-typescript": "^7.13.0"
   },
@@ -188,6 +188,6 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
-    "fflate": "^0.8.3"
+    "fflate": "^0.8.4"
   }
 }

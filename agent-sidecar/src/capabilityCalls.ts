@@ -32,3 +32,20 @@ export function invokedTool(name: string, args: unknown): InvokedTool {
   if (!target || CAPABILITY_ENTRY_NAMES.has(target)) return { name, args };
   return { name: target, args: body.arguments ?? {} };
 }
+
+const TOOL_HINT_LIMIT = 80;
+
+/** 交给 Pi 的 missingToolError 回调。每个智能体只暴露自己这轮拿到的工具。 */
+export function missingToolErrorFor(tools: readonly { name: string }[]) {
+  return ({ name }: { name: string }): string => {
+    const available = tools.map((tool) => tool.name).filter(Boolean);
+    const message = `Tool ${name} not found.`;
+    if (available.length === 0) return `${message} No tools are available in this turn.`;
+
+    const shown = available.slice(0, TOOL_HINT_LIMIT).join(", ");
+    const more = available.length - TOOL_HINT_LIMIT;
+    const search = available.includes(CAPABILITY_SEARCH) ? `; call ${CAPABILITY_SEARCH}` : "";
+    const suffix = more > 0 ? `, … (${more} more${search})` : "";
+    return `${message} Use one of: ${shown}${suffix}. Calling it again fails the same way.`;
+  };
+}

@@ -43,7 +43,7 @@ def _old_shaped_table(instance_id: str) -> None:
         conn.execute(text(
             "INSERT INTO plugin_capability_defaults VALUES ('u1', 'document_parse', :instance, :at), "
             "('u1', 'public_url', 'gone', :at)"
-        ), {"instance": instance_id, "at": datetime.now(UTC)})
+        ), {"instance": instance_id, "at": datetime.now(UTC).isoformat()})
         conn.execute(text("PRAGMA foreign_keys = ON"))
     engine.dispose()
 
@@ -63,4 +63,4 @@ def test_两列都空的行存不进去() -> None:
         conn.execute(text(
             "INSERT INTO plugin_capability_defaults (owner_user_id, capability, instance_id, builtin_id, updated_at) "
             "VALUES ('u2', 'audio_denoise', NULL, NULL, :at)"
-        ), {"at": datetime.now(UTC)})
+        ), {"at": datetime.now(UTC).isoformat()})

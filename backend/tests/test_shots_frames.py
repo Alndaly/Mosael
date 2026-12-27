@@ -78,8 +78,8 @@ def test_sheet_has_five_columns_and_label_corner(tmp_path: Path) -> None:
         assert sheet.width == 5 * frames.TILE_WIDTH
         #: 格角压了字:左上角那块不该是纯色背景(背景是 24,24,24,帧是 200,60,60,字是 255,220,64)。
         corner = sheet.convert("RGB").crop((4, 4, 90, 30))
-        colors = set(corner.getdata())
-        assert len(colors) > 2, "格角没压上镜号 / 时间码"
+        colors = corner.getcolors(maxcolors=corner.width * corner.height)
+        assert colors is not None and len(colors) > 2, "格角没压上镜号 / 时间码"
         #: 格子之间画了细线:相邻两格交界比格内的帧明显暗(JPEG 压缩后取不到精确色,看明暗)。
         #: 取格子中下部(避开格角那块压字黑底),帧是 200,60,60,分隔线是 64,64,64。
         seam_x = frames.TILE_WIDTH

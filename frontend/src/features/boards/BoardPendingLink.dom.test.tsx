@@ -70,7 +70,8 @@ beforeEach(() => {
   //: 画板记着每张板上次的视口(usePersistentViewport,存在本机):每条用例从「没记过」起步,不接着上一条摆好的视口。
   window.localStorage.clear();
   window.sessionStorage.clear();
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  // jsdom 的动画帧也由计时器调度。用同一只时钟推进视口初始化和 React Flow 的异步操作。
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
   flow.props = null;
   flow.instance = null;
   placement.frames.clear();
@@ -179,7 +180,7 @@ async function zoomOut() {
   //: 先让那一帧过去,再摆这一份:不然这里刚摆好,那一帧接着把它盖掉 —— 此前单独跑这个文件里的某一条就是 NaN,
   //: 按顺序跑能绿,是因为前一条记下的视口被还原了(测的也就不是这一份视口)。
   await act(async () => {
-    await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    vi.advanceTimersToNextFrame();
   });
   for (let attempt = 0; attempt < 50; attempt += 1) {
     await act(async () => {

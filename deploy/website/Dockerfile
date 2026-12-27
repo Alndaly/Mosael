@@ -11,8 +11,8 @@ FROM node:24-alpine AS builder
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# website/ 是独立 pnpm 工作区;版本取仓库根 package.json 的 packageManager(pnpm@12.5.1)。
-RUN npm install --global pnpm@12.5.1
+# website/ 是独立 pnpm 工作区;版本取仓库根 package.json 的 packageManager(pnpm@12.30.1)。
+RUN npm install --global pnpm@12.30.1
 
 WORKDIR /app/website
 

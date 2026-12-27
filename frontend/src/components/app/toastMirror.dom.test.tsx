@@ -142,12 +142,14 @@ describe("原生视图在前台时,提示条画进浮层视图", () => {
     await waitFor(() => expect(desk.bridge.hideToasts).toHaveBeenCalledTimes(1));
     expect(host().hasAttribute("data-toasts-mirrored")).toBe(false);
 
+    // sonner 首次挂载后还会更新布局。只统计原生视图恢复时新增的投送。
+    desk.bridge.showToasts.mockClear();
     await act(async () => {
       release();
       await Promise.resolve();
     });
     await waitFor(() => expect(host().hasAttribute("data-toasts-mirrored")).toBe(true));
-    await waitFor(() => expect(desk.bridge.showToasts).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(desk.bridge.showToasts).toHaveBeenCalledTimes(1));
 
     desk.show(false);
     expect(desk.bridge.hideToasts).toHaveBeenCalledTimes(2);

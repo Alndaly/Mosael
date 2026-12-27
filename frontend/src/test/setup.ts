@@ -26,22 +26,19 @@ if (typeof document !== "undefined") {
     document.dispatchEvent(new Event("pointerdown"));
   });
 
-  // jsdom 没有 matchMedia,而项目里的响应式分支全走 useMediaMatch —— 少了它,任何渲染到
-  // 带断点组件的用例都会在 useSyncExternalStore 里炸,报的还是 React 内部栈,看不出是环境缺口。
-  // 默认不匹配(宽屏);要测窄屏的用例自己覆盖 window.matchMedia。
-  if (!window.matchMedia) {
-    window.matchMedia = (query: string) =>
-      ({
-        matches: false,
-        media: query,
-        onchange: null,
-        addEventListener() {},
-        removeEventListener() {},
-        addListener() {},
-        removeListener() {},
-        dispatchEvent: () => false,
-      }) as MediaQueryList;
-  }
+  // jsdom 31.3 的原生 matchMedia 使用固定的 1024×768 虚拟屏幕，修改 innerWidth 也不会改变断点。
+  // 测试默认使用桌面布局。需要验证窄屏的用例自行提供媒体查询结果。
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    }) as MediaQueryList;
 
   // radix 的下拉走 Pointer Events 和 scrollIntoView,jsdom 两样都没有 —— 缺了它们,
   // 点一下触发器就在 radix 内部炸,报的是库里的栈,看不出是环境缺口。
@@ -59,6 +56,8 @@ if (typeof document !== "undefined") {
   // ProseMirror coordsAtPos → range.getClientRects),那一帧落在用例结束之后时,报成一条
   // 「unhandled error」让整轮测试失败 —— 本机和 CI 的帧时机不同,于是 CI 上时红时绿。
   // 给空矩形即可:没有版面,滚不滚都一样。
+  // ProseMirror 处理点击时通过坐标查询目标，jsdom 没有布局，未命中时按浏览器约定返回 null。
+  document.elementFromPoint ??= () => null;
   Range.prototype.getClientRects ??= () => ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] }) as unknown as DOMRectList;
   Range.prototype.getBoundingClientRect ??= () => new DOMRect(0, 0, 0, 0);
 

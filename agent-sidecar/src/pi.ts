@@ -19,7 +19,7 @@ import {
   type Provider,
 } from "@earendil-works/pi-ai";
 
-import { invokedTool } from "./capabilityCalls.js";
+import { invokedTool, missingToolErrorFor } from "./capabilityCalls.js";
 import { conversationOf, storedConversation } from "./conversation.js";
 import { BackendCredentialStore } from "./credentials.js";
 import type { RunTurnRequest, ThinkingLevel } from "./protocol.js";
@@ -282,6 +282,7 @@ async function prepareContext(
       const summarizer = new Agent({
         initialState: { systemPrompt: "你是一个严谨的对话摘要器。", model, tools: [], messages: summaryInput as unknown as AgentMessage[] },
         streamFn,
+        missingToolError: missingToolErrorFor([]),
       });
       const history = new Set(summarizer.state.messages);
       try {
@@ -939,6 +940,7 @@ export async function runPiTurn(input: PiTurnInput, handlers: PiTurnHandlers): P
     ),
   ];
   const agent = new Agent({
+    missingToolError: missingToolErrorFor(tools),
     initialState: {
       systemPrompt:
         images.length > 0

@@ -1,10 +1,13 @@
 {
- "source": "@earendil-works/pi-ai@1.7.0",
+ "source": "@earendil-works/pi-ai@1.11.0",
  "models": {
   "@cf/daily-co/phonellm-mini-alpha-2": {
    "vision": false
   },
   "@cf/deepseek-ai/deepseek-v4.1-flash-1017": {
+   "vision": true
+  },
+  "@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
    "vision": true
   },
   "@cf/google/gemma-4-26b-a4b-it": {
@@ -40,7 +43,25 @@
   "@cf/zai-org/glm-5.3": {
    "vision": false
   },
+  "Amazon-FMR/Ergo": {
+   "vision": false
+  },
+  "CohereLabs/c4ai-command-a-03-2025": {
+   "vision": false
+  },
+  "CohereLabs/c4ai-command-r-08-2024": {
+   "vision": false
+  },
+  "CohereLabs/c4ai-command-r-plus-08-2024": {
+   "vision": false
+  },
+  "CohereLabs/c4ai-command-r7b-12-2024": {
+   "vision": false
+  },
   "CohereLabs/command-a-plus-05-2026-bf16": {
+   "vision": true
+  },
+  "DeepSeek-Flash": {
    "vision": true
   },
   "Ling-3.0-flash": {
@@ -58,7 +79,10 @@
   "Ling-3.2-flash": {
    "vision": true
   },
-  "MiniMax-M2.5": {
+  "LiquidAI/LFM2.5-24B-A2B": {
+   "vision": false
+  },
+  "LiquidAI/LFM3-1.7B": {
    "vision": false
   },
   "MiniMax-M2.7": {
@@ -73,11 +97,11 @@
   "MiniMax-M3.1-Flash": {
    "vision": true
   },
-  "MiniMaxAI/MiniMax-M2": {
-   "vision": false
+  "MiniMax-M4": {
+   "vision": true
   },
-  "MiniMaxAI/MiniMax-M2.1": {
-   "vision": false
+  "MiniMax-M4-Highspeed": {
+   "vision": true
   },
   "MiniMaxAI/MiniMax-M2.5": {
    "vision": false
@@ -91,22 +115,16 @@
   "MiniMaxAI/MiniMax-M3.1-Flash": {
    "vision": true
   },
-  "NousResearch/Hermes-3-Llama-3.1-70B": {
+  "PrimeIntellect/INTELLECT-4": {
    "vision": false
   },
-  "Prism-ML/Ternary-Bonsai-27B": {
-   "vision": true
-  },
-  "Qwen/Qwen2.5-Coder-32B-Instruct": {
+  "Qwen/Qwen2.5-72B-Instruct": {
    "vision": false
   },
-  "Qwen/Qwen2.5-VL-72B-Instruct": {
-   "vision": true
+  "Qwen/Qwen3-14B": {
+   "vision": false
   },
   "Qwen/Qwen3-235B-A22B-Instruct-2507": {
-   "vision": false
-  },
-  "Qwen/Qwen3-235B-A22B-Thinking-2507": {
    "vision": false
   },
   "Qwen/Qwen3-30B-A3B": {
@@ -116,9 +134,6 @@
    "vision": false
   },
   "Qwen/Qwen3-32B": {
-   "vision": false
-  },
-  "Qwen/Qwen3-8B": {
    "vision": false
   },
   "Qwen/Qwen3-Coder-30B-A3B-Instruct": {
@@ -139,7 +154,7 @@
   "Qwen/Qwen3-VL-30B-A3B-Instruct": {
    "vision": true
   },
-  "Qwen/Qwen3.5-122B-A10B": {
+  "Qwen/Qwen3-VL-8B-Instruct": {
    "vision": true
   },
   "Qwen/Qwen3.5-27B": {
@@ -160,55 +175,37 @@
   "Qwen/Qwen3.6-35B-A3B": {
    "vision": true
   },
-  "Qwen/Qwen3.6-Plus": {
-   "vision": false
-  },
-  "Qwen/Qwen3.7-Max": {
-   "vision": false
-  },
-  "Qwen/Qwen3.7-Plus": {
-   "vision": false
-  },
   "Qwen/Qwen3.8-2.4T-A95B": {
    "vision": false
   },
   "Qwen/Qwen3.8-27B": {
    "vision": true
   },
-  "Qwen/Qwen3.8-Flash": {
+  "Qwen/Qwen4-35B-A3B": {
    "vision": true
   },
-  "Qwen/Qwen3.8-Flash-Next": {
-   "vision": true
-  },
-  "Qwen/Qwen3.8-Flash-Next-FP8": {
-   "vision": true
-  },
-  "Qwen/Qwen4-Max": {
+  "RadixArk/DaisyRose-27B": {
    "vision": true
   },
   "RekaAI/reka-edge-2603": {
    "vision": true
   },
-  "XiaomiMiMo/MiMo-V2.5": {
-   "vision": false
-  },
-  "XiaomiMiMo/MiMo-V2.5-Pro": {
-   "vision": false
-  },
   "XiaomiMiMo/MiMo-V2.6-Flash-MOPD": {
    "vision": false
   },
   "XiaomiMiMo/MiMo-V2.6-Flash-RL": {
-   "vision": false
+   "vision": true
   },
   "XiaomiMiMo/MiMo-V2.6-Pro-RL": {
-   "vision": false
+   "vision": true
   },
   "accounts/fireworks/models/deepseek-v4p1-flash": {
    "vision": true
   },
   "accounts/fireworks/models/deepseek-v4p1-flash-1017": {
+   "vision": true
+  },
+  "accounts/fireworks/models/deepseek-v4p1-flash-1214": {
    "vision": true
   },
   "accounts/fireworks/models/ember-1": {
@@ -236,9 +233,12 @@
    "vision": true
   },
   "accounts/fireworks/models/minimax-m3": {
-   "vision": false
+   "vision": true
   },
   "accounts/fireworks/models/minimax-m3p1-flash": {
+   "vision": true
+  },
+  "accounts/fireworks/models/minimax-m4": {
    "vision": true
   },
   "accounts/fireworks/models/muse-spark-open": {
@@ -259,6 +259,9 @@
   "accounts/fireworks/models/qwen4-max": {
    "vision": true
   },
+  "accounts/fireworks/models/ultramarine-1-flash": {
+   "vision": true
+  },
   "accounts/fireworks/models/ultramarine-1-flash-us": {
    "vision": true
   },
@@ -266,6 +269,9 @@
    "vision": true
   },
   "accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex-spot": {
    "vision": true
   },
   "accounts/fireworks/routers/deepseek-v4p1-flash-1017-spot": {
@@ -277,10 +283,37 @@
   "accounts/fireworks/routers/deepseek-v4p1-flash-1017-us": {
    "vision": true
   },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-1017-us-spot": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex-spot": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-1214-spot": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-1214-us": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-1214-us-spot": {
+   "vision": true
+  },
   "accounts/fireworks/routers/deepseek-v4p1-flash-spot": {
    "vision": true
   },
   "accounts/fireworks/routers/deepseek-v4p1-flash-us": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/deepseek-v4p1-flash-us-spot": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/ember-1-spot": {
    "vision": true
   },
   "accounts/fireworks/routers/glm-5p3-fast": {
@@ -289,13 +322,34 @@
   "accounts/fireworks/routers/glm-5p3-flash-flex": {
    "vision": true
   },
+  "accounts/fireworks/routers/glm-5p3-flash-flex-spot": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/glm-5p3-flash-spot": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/glm-5p3-flash-ultrafast": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/glm-5p3-flash-us": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/glm-5p3-flash-us-spot": {
+   "vision": true
+  },
   "accounts/fireworks/routers/glm-5p3-flex": {
+   "vision": false
+  },
+  "accounts/fireworks/routers/glm-5p3-flex-spot": {
    "vision": false
   },
   "accounts/fireworks/routers/glm-5p3-spot": {
    "vision": false
   },
   "accounts/fireworks/routers/glm-5p3-us": {
+   "vision": false
+  },
+  "accounts/fireworks/routers/glm-5p3-us-spot": {
    "vision": false
   },
   "accounts/fireworks/routers/glm-fast-latest": {
@@ -307,13 +361,28 @@
   "accounts/fireworks/routers/glm-latest": {
    "vision": false
   },
+  "accounts/fireworks/routers/hy4-flash-spot": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/inkling-2-mini-spot": {
+   "vision": true
+  },
   "accounts/fireworks/routers/kimi-fast-latest": {
    "vision": true
   },
   "accounts/fireworks/routers/kimi-k3-fast": {
    "vision": true
   },
+  "accounts/fireworks/routers/kimi-k3-spot": {
+   "vision": true
+  },
   "accounts/fireworks/routers/kimi-k3-us": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/kimi-k3-us-spot": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/kimi-k3p1-pro-spot": {
    "vision": true
   },
   "accounts/fireworks/routers/kimi-k3p1-pro-ultrafast": {
@@ -322,13 +391,31 @@
   "accounts/fireworks/routers/kimi-k3p1-pro-us": {
    "vision": true
   },
+  "accounts/fireworks/routers/kimi-k3p1-pro-us-spot": {
+   "vision": true
+  },
   "accounts/fireworks/routers/kimi-latest": {
    "vision": true
   },
   "accounts/fireworks/routers/minimax-latest": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/minimax-m3p1-flash-spot": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/muse-spark-open-spot": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/nemotron-3-ultra-nvfp4-spot": {
+   "vision": false
+  },
+  "accounts/fireworks/routers/nemotron-lightning-3p5-30b-a3b-spot": {
    "vision": false
   },
   "accounts/fireworks/routers/qwen-max-latest": {
+   "vision": true
+  },
+  "accounts/fireworks/routers/qwen4-max-spot": {
    "vision": true
   },
   "aion-labs/aion-2.0": {
@@ -412,8 +499,14 @@
   "alibaba/qwen3.8-omni-flash": {
    "vision": true
   },
+  "alibaba/qwen4-35b-a3b": {
+   "vision": true
+  },
   "alibaba/qwen4-max": {
    "vision": true
+  },
+  "amazon-ergo-1.0": {
+   "vision": false
   },
   "amazon.nova-2-lite-v1:0": {
    "vision": true
@@ -426,6 +519,15 @@
   },
   "amazon.nova-pro-v1:0": {
    "vision": true
+  },
+  "amazon/ergo-1.0": {
+   "vision": false
+  },
+  "amazon/ergo-1.0:batch": {
+   "vision": false
+  },
+  "amazon/ergo-1.0:tee": {
+   "vision": false
   },
   "amazon/nova-2-lite": {
    "vision": true
@@ -444,9 +546,6 @@
   },
   "amazon/nova-micro-v1": {
    "vision": false
-  },
-  "amazon/nova-premier-v1": {
-   "vision": true
   },
   "amazon/nova-pro": {
    "vision": true
@@ -547,6 +646,15 @@
   "anthropic/claude-haiku-5.5:batch": {
    "vision": true
   },
+  "anthropic/claude-mythos-5": {
+   "vision": true
+  },
+  "anthropic/claude-mythos-5.1": {
+   "vision": true
+  },
+  "anthropic/claude-mythos-5.2": {
+   "vision": true
+  },
   "anthropic/claude-opus-4.1": {
    "vision": true
   },
@@ -613,13 +721,16 @@
   "anthropic/claude-opus-5.5:batch": {
    "vision": true
   },
+  "anthropic/claude-opus-5.6": {
+   "vision": true
+  },
+  "anthropic/claude-opus-5.6-batch": {
+   "vision": true
+  },
   "anthropic/claude-opus-5:batch": {
    "vision": true
   },
   "anthropic/claude-sonnet-4.5": {
-   "vision": true
-  },
-  "anthropic/claude-sonnet-4.5:batch": {
    "vision": true
   },
   "anthropic/claude-sonnet-4.6": {
@@ -644,6 +755,12 @@
    "vision": true
   },
   "anthropic/claude-sonnet-5.5:batch": {
+   "vision": true
+  },
+  "anthropic/claude-sonnet-5.6": {
+   "vision": true
+  },
+  "anthropic/claude-sonnet-5.6-batch": {
    "vision": true
   },
   "anthropic/claude-sonnet-5:batch": {
@@ -694,16 +811,13 @@
   "auto": {
    "vision": true
   },
-  "baidu/ernie-5.5-flash-preview:free": {
+  "baidu/ernie-5.5-flash-preview": {
    "vision": false
   },
   "baidu/ernie-light-dt-1.0-intl": {
    "vision": false
   },
-  "balanced": {
-   "vision": true
-  },
-  "beam-free": {
+  "beam-contributor": {
    "vision": false
   },
   "big-pickle": {
@@ -734,9 +848,6 @@
    "vision": true
   },
   "chat-latest": {
-   "vision": true
-  },
-  "cheap": {
    "vision": true
   },
   "claude-fable-5": {
@@ -793,13 +904,10 @@
   "claude-opus-5-5": {
    "vision": true
   },
+  "claude-opus-5-6": {
+   "vision": true
+  },
   "claude-opus-5.5": {
-   "vision": true
-  },
-  "claude-sonnet-4-5": {
-   "vision": true
-  },
-  "claude-sonnet-4-5-20250929": {
    "vision": true
   },
   "claude-sonnet-4-6": {
@@ -812,6 +920,9 @@
    "vision": true
   },
   "claude-sonnet-5-5": {
+   "vision": true
+  },
+  "claude-sonnet-5-6": {
    "vision": true
   },
   "claude-sonnet-5.5": {
@@ -844,16 +955,7 @@
   "deep-research-preview-04-2026": {
    "vision": true
   },
-  "deepseek-ai/DeepSeek-R1": {
-   "vision": false
-  },
-  "deepseek-ai/DeepSeek-R1-0528": {
-   "vision": false
-  },
   "deepseek-ai/DeepSeek-V3": {
-   "vision": false
-  },
-  "deepseek-ai/DeepSeek-V3-0324": {
    "vision": false
   },
   "deepseek-ai/DeepSeek-V3.1": {
@@ -889,7 +991,19 @@
   "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast": {
    "vision": true
   },
-  "deepseek-ai/DeepSeek-V4.1-Flash-Fast": {
+  "deepseek-ai/DeepSeek-V4.1-Flash-1017-spot": {
+   "vision": true
+  },
+  "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+   "vision": true
+  },
+  "deepseek-ai/DeepSeek-V4.1-Flash-1214-Fast": {
+   "vision": true
+  },
+  "deepseek-ai/DeepSeek-V4.1-Flash-1214-fast": {
+   "vision": true
+  },
+  "deepseek-ai/DeepSeek-V4.1-Flash-1214-spot": {
    "vision": true
   },
   "deepseek-flash": {
@@ -913,7 +1027,16 @@
   "deepseek-v4.1-flash-1017": {
    "vision": true
   },
+  "deepseek-v4.1-flash-1214": {
+   "vision": true
+  },
+  "deepseek-v4.1-flash-fast": {
+   "vision": true
+  },
   "deepseek-v4.1-flash-free": {
+   "vision": true
+  },
+  "deepseek-v4.1-flash-ultra-fast": {
    "vision": true
   },
   "deepseek.v3-v1:0": {
@@ -985,6 +1108,24 @@
   "deepseek/deepseek-v4.1-flash-1017:batch": {
    "vision": true
   },
+  "deepseek/deepseek-v4.1-flash-1017:tee": {
+   "vision": true
+  },
+  "deepseek/deepseek-v4.1-flash-1214": {
+   "vision": true
+  },
+  "deepseek/deepseek-v4.1-flash-1214-fast": {
+   "vision": true
+  },
+  "deepseek/deepseek-v4.1-flash-1214-ultrafast": {
+   "vision": true
+  },
+  "deepseek/deepseek-v4.1-flash-1214:batch": {
+   "vision": true
+  },
+  "deepseek/deepseek-v4.1-flash-1214:tee": {
+   "vision": true
+  },
   "deepseek/deepseek-v4.1-flash-fast": {
    "vision": true
   },
@@ -1051,7 +1192,7 @@
   "fireworks/ember-1": {
    "vision": true
   },
-  "flint-40b-free": {
+  "flint-v1.1-free": {
    "vision": false
   },
   "gemini-2.5-flash": {
@@ -1102,10 +1243,16 @@
   "gemini-4-neon": {
    "vision": true
   },
+  "gemini-4-neon-fast": {
+   "vision": true
+  },
   "gemini-flash-latest": {
    "vision": true
   },
   "gemini-flash-lite-latest": {
+   "vision": true
+  },
+  "gemini-helium": {
    "vision": true
   },
   "gemini-pro-latest": {
@@ -1120,41 +1267,26 @@
   "gemma-4-31b-it": {
    "vision": true
   },
-  "glm-4.6v": {
-   "vision": true
-  },
-  "glm-4.7": {
-   "vision": false
-  },
-  "glm-5": {
-   "vision": false
-  },
-  "glm-5-2": {
-   "vision": false
-  },
-  "glm-5-turbo": {
-   "vision": false
-  },
   "glm-5.1": {
    "vision": false
   },
   "glm-5.2": {
    "vision": false
   },
-  "glm-5.2-highspeed": {
+  "glm-5.3": {
    "vision": false
   },
-  "glm-5.3": {
+  "glm-5.3-fast": {
    "vision": false
   },
   "glm-5.3-flash": {
    "vision": true
   },
-  "glm-5.3-highspeed": {
-   "vision": false
-  },
   "glm-5.4": {
    "vision": true
+  },
+  "global.amazon.ergo-1.0": {
+   "vision": false
   },
   "global.amazon.nova-2-lite-v1:0": {
    "vision": true
@@ -1240,6 +1372,9 @@
   "global.openai.gpt-6.2-sol": {
    "vision": true
   },
+  "global.openai.gpt-6.3-astra": {
+   "vision": true
+  },
   "global.xai.grok-4.6": {
    "vision": true
   },
@@ -1248,6 +1383,9 @@
   },
   "global.zai.glm-5.3": {
    "vision": false
+  },
+  "global.zai.glm-5.4": {
+   "vision": true
   },
   "google.gemma-4-26b-a4b": {
    "vision": true
@@ -1261,9 +1399,6 @@
   "google/gemini-2.5-flash": {
    "vision": true
   },
-  "google/gemini-2.5-flash-batch": {
-   "vision": true
-  },
   "google/gemini-2.5-flash-lite": {
    "vision": true
   },
@@ -1271,9 +1406,6 @@
    "vision": true
   },
   "google/gemini-2.5-pro": {
-   "vision": true
-  },
-  "google/gemini-2.5-pro-batch": {
    "vision": true
   },
   "google/gemini-2.5-pro-preview": {
@@ -1381,16 +1513,25 @@
   "google/gemini-4-neon:batch": {
    "vision": true
   },
+  "google/gemini-helium": {
+   "vision": true
+  },
+  "google/gemini-helium:batch": {
+   "vision": true
+  },
   "google/gemini-nano-banana-2.1": {
+   "vision": true
+  },
+  "google/gemini-nano-banana-2.1:batch": {
+   "vision": true
+  },
+  "google/gemini-nano-banana-3": {
    "vision": true
   },
   "google/gemma-3-12b-it": {
    "vision": true
   },
   "google/gemma-3-27b-it": {
-   "vision": true
-  },
-  "google/gemma-3-4b-it": {
    "vision": true
   },
   "google/gemma-4-26B-A4B-it": {
@@ -1402,6 +1543,9 @@
   "google/gemma-4-26b-a4b-it:free": {
    "vision": true
   },
+  "google/gemma-4-26b-a4b-it:tee": {
+   "vision": true
+  },
   "google/gemma-4-31B-it": {
    "vision": true
   },
@@ -1411,13 +1555,13 @@
   "google/gemma-4-31b-it:free": {
    "vision": true
   },
+  "google/gemma-4-31b-it:tee": {
+   "vision": true
+  },
   "gpt-4.1": {
    "vision": true
   },
   "gpt-4.1-mini": {
-   "vision": true
-  },
-  "gpt-4.1-nano": {
    "vision": true
   },
   "gpt-4o": {
@@ -1438,13 +1582,7 @@
   "gpt-5-codex": {
    "vision": true
   },
-  "gpt-5-mini": {
-   "vision": true
-  },
   "gpt-5-nano": {
-   "vision": true
-  },
-  "gpt-5-pro": {
    "vision": true
   },
   "gpt-5.1": {
@@ -1513,6 +1651,9 @@
   "gpt-6-luna": {
    "vision": true
   },
+  "gpt-6-luna-healthcare": {
+   "vision": true
+  },
   "gpt-6-sol": {
    "vision": true
   },
@@ -1525,6 +1666,9 @@
   "gpt-6.1-terra": {
    "vision": true
   },
+  "gpt-6.1-terra-healthcare": {
+   "vision": true
+  },
   "gpt-6.2-astra": {
    "vision": true
   },
@@ -1535,6 +1679,12 @@
    "vision": true
   },
   "gpt-6.2-sol-healthcare": {
+   "vision": true
+  },
+  "gpt-6.3-astra": {
+   "vision": true
+  },
+  "gpt-6.3-astra-healthcare": {
    "vision": true
   },
   "gpt-daybreak-blue-latest": {
@@ -1564,20 +1714,14 @@
   "humansand/ampersand-v0.1": {
    "vision": false
   },
-  "hungerg-free": {
+  "hy4": {
    "vision": true
   },
-  "hy3": {
-   "vision": false
-  },
-  "hy4": {
+  "hy4-flash": {
    "vision": true
   },
   "hy4-flash-free": {
    "vision": true
-  },
-  "hy4-preview": {
-   "vision": false
   },
   "ibm-granite/granite-4.2-8b": {
    "vision": false
@@ -1589,6 +1733,9 @@
    "vision": false
   },
   "in.anthropic.claude-haiku-4-5-20251001-v1:0": {
+   "vision": true
+  },
+  "in.anthropic.claude-haiku-5-5": {
    "vision": true
   },
   "in.anthropic.claude-opus-5": {
@@ -1612,18 +1759,6 @@
   "inception/mercury-3": {
    "vision": false
   },
-  "inclusionAI/Ling-3.0-flash": {
-   "vision": false
-  },
-  "inclusionAI/Ling-3.0-flash-Fin": {
-   "vision": false
-  },
-  "inclusionAI/Ling-3.0-flash-VL": {
-   "vision": true
-  },
-  "inclusionAI/Ling-3.1-flash": {
-   "vision": false
-  },
   "inclusionAI/LingSante-3.1-air-VL": {
    "vision": true
   },
@@ -1639,19 +1774,22 @@
   "inclusionai/ling-3.0-flash-vl": {
    "vision": true
   },
-  "inclusionai/ling-3.0-tiny": {
-   "vision": false
-  },
   "inclusionai/ling-3.1-flash": {
    "vision": false
   },
   "inclusionai/ling-3.1-flash-1019": {
    "vision": false
   },
+  "inclusionai/ling-3.2-air": {
+   "vision": true
+  },
   "inclusionai/ling-3.2-flash": {
    "vision": true
   },
   "inclusionai/lingsante-3.1-air-vl": {
+   "vision": true
+  },
+  "inkling-2-small": {
    "vision": true
   },
   "interfaze/interfaze-beta": {
@@ -1681,6 +1819,9 @@
   "jp.anthropic.claude-sonnet-4-6": {
    "vision": true
   },
+  "jp.anthropic.claude-sonnet-5-5": {
+   "vision": true
+  },
   "k3": {
    "vision": true
   },
@@ -1699,9 +1840,6 @@
   "kimi-for-coding-highspeed": {
    "vision": true
   },
-  "kimi-k2.5": {
-   "vision": true
-  },
   "kimi-k2.6": {
    "vision": true
   },
@@ -1715,6 +1853,9 @@
    "vision": true
   },
   "kimi-k3.1-pro": {
+   "vision": true
+  },
+  "kimi-k3.1-pro-fast": {
    "vision": true
   },
   "kimi-k3.1-pro-highspeed": {
@@ -1741,9 +1882,6 @@
   "magistral-medium-latest": {
    "vision": true
   },
-  "mai-code-1.1-flash": {
-   "vision": true
-  },
   "mai-code-2": {
    "vision": true
   },
@@ -1759,19 +1897,10 @@
   "meta-llama/Llama-3.1-8B-Instruct": {
    "vision": false
   },
-  "meta-llama/Llama-3.2-1B-Instruct": {
-   "vision": false
-  },
-  "meta-llama/Llama-3.2-3B-Instruct": {
-   "vision": false
-  },
   "meta-llama/Llama-3.3-70B-Instruct": {
    "vision": false
   },
   "meta-llama/Llama-4-Maverick-17B-128E-Instruct": {
-   "vision": true
-  },
-  "meta-llama/Llama-4-Scout-17B-16E-Instruct": {
    "vision": true
   },
   "meta-llama/llama-3.1-70b-instruct": {
@@ -1787,6 +1916,9 @@
    "vision": true
   },
   "meta-llama/llama-4-scout": {
+   "vision": true
+  },
+  "meta-models/Muse-Glimmer-1.5-30B": {
    "vision": true
   },
   "meta-models/Muse-Glimmer-30B": {
@@ -1831,6 +1963,12 @@
   "meta/muse-ember": {
    "vision": true
   },
+  "meta/muse-ember-1.1": {
+   "vision": true
+  },
+  "meta/muse-glimmer-1.5": {
+   "vision": true
+  },
   "meta/muse-glimmer-30b": {
    "vision": true
   },
@@ -1843,13 +1981,7 @@
   "meta/muse-spark-1.2": {
    "vision": true
   },
-  "meta/muse-spark-1.2-contributor": {
-   "vision": true
-  },
   "meta/muse-spark-1.3": {
-   "vision": true
-  },
-  "meta/muse-spark-1.3-contributor": {
    "vision": true
   },
   "meta/muse-spark-open": {
@@ -1885,6 +2017,9 @@
   "minimax-m3.1-flash": {
    "vision": true
   },
+  "minimax-m4": {
+   "vision": true
+  },
   "minimax.minimax-m2": {
    "vision": false
   },
@@ -1912,6 +2047,9 @@
   "minimax/minimax-m3:batch": {
    "vision": true
   },
+  "minimax/minimax-m4": {
+   "vision": true
+  },
   "minimaxai/minimax-m3.1-flash": {
    "vision": true
   },
@@ -1931,6 +2069,12 @@
    "vision": true
   },
   "ministral-8b-latest": {
+   "vision": true
+  },
+  "mistral-5-flash": {
+   "vision": true
+  },
+  "mistral-5-nano": {
    "vision": true
   },
   "mistral-large-2512": {
@@ -1993,6 +2137,12 @@
   "mistral/ministral-8b": {
    "vision": true
   },
+  "mistral/mistral-5-flash": {
+   "vision": true
+  },
+  "mistral/mistral-5-nano": {
+   "vision": true
+  },
   "mistral/mistral-large-3": {
    "vision": true
   },
@@ -2011,13 +2161,16 @@
   "mistralai/Mistral-Large-4-1T-A52B": {
    "vision": true
   },
+  "mistralai/NemoChonk-Flash-422B-A24B-Preview": {
+   "vision": true
+  },
+  "mistralai/NemoChonk-Nano-95B-A7B-Preview": {
+   "vision": true
+  },
   "mistralai/codestral-2508": {
    "vision": false
   },
   "mistralai/codestral-2508:batch": {
-   "vision": false
-  },
-  "mistralai/devstral-2512": {
    "vision": false
   },
   "mistralai/ministral-14b-2512": {
@@ -2032,11 +2185,11 @@
   "mistralai/ministral-8b-2512:batch": {
    "vision": true
   },
-  "mistralai/mistral-large": {
-   "vision": false
+  "mistralai/mistral-5-flash": {
+   "vision": true
   },
-  "mistralai/mistral-large-2407": {
-   "vision": false
+  "mistralai/mistral-5-nano": {
+   "vision": true
   },
   "mistralai/mistral-large-2512": {
    "vision": true
@@ -2056,9 +2209,6 @@
   "mistralai/mistral-nemo": {
    "vision": false
   },
-  "mistralai/mistral-saba": {
-   "vision": false
-  },
   "mistralai/mistral-small-2603": {
    "vision": true
   },
@@ -2071,9 +2221,6 @@
   "mistralai/mistral-small-3.2-24b-instruct": {
    "vision": true
   },
-  "mistralai/mixtral-8x22b-instruct": {
-   "vision": false
-  },
   "mistralai/voxtral-small-24b-2507": {
    "vision": false
   },
@@ -2085,15 +2232,6 @@
   },
   "moonshotai.kimi-k2.5": {
    "vision": true
-  },
-  "moonshotai/Kimi-K2-Instruct": {
-   "vision": false
-  },
-  "moonshotai/Kimi-K2-Instruct-0905": {
-   "vision": false
-  },
-  "moonshotai/Kimi-K2-Thinking": {
-   "vision": false
   },
   "moonshotai/Kimi-K2.5": {
    "vision": true
@@ -2109,12 +2247,6 @@
   },
   "moonshotai/Kimi-K3.1-Pro": {
    "vision": true
-  },
-  "moonshotai/kimi-k2": {
-   "vision": false
-  },
-  "moonshotai/kimi-k2-0905": {
-   "vision": false
   },
   "moonshotai/kimi-k2.5": {
    "vision": true
@@ -2143,7 +2275,13 @@
   "moonshotai/kimi-k3.1-pro:batch": {
    "vision": true
   },
+  "moonshotai/kimi-k3.1-pro:tee": {
+   "vision": true
+  },
   "moonshotai/kimi-k3:batch": {
+   "vision": true
+  },
+  "moonshotai/kimi-k3:tee": {
    "vision": true
   },
   "motif-technologies/motif-3": {
@@ -2152,19 +2290,19 @@
   "muse-ember-1.0": {
    "vision": true
   },
+  "muse-ember-1.1": {
+   "vision": true
+  },
+  "muse-ember-1.1-free": {
+   "vision": true
+  },
   "muse-spark-1.1": {
    "vision": true
   },
   "muse-spark-1.2": {
    "vision": true
   },
-  "muse-spark-1.2-contributor": {
-   "vision": true
-  },
   "muse-spark-1.3": {
-   "vision": true
-  },
-  "muse-spark-1.3-contributor": {
    "vision": true
   },
   "muse-wonder-1.0": {
@@ -2173,13 +2311,13 @@
   "nemotron-3.5-lightning-free": {
    "vision": false
   },
+  "nemotron-3.5-super-vl": {
+   "vision": true
+  },
   "nemotron-3.5-super-vl-free": {
    "vision": true
   },
-  "nex-agi/nex-n2.5-pro": {
-   "vision": true
-  },
-  "nex-agi/nex-n2.6": {
+  "nex-agi/nex-ic": {
    "vision": true
   },
   "nvidia.nemotron-nano-12b-v2": {
@@ -2200,9 +2338,6 @@
   "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8": {
    "vision": false
   },
-  "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B": {
-   "vision": false
-  },
   "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16": {
    "vision": false
   },
@@ -2216,12 +2351,6 @@
    "vision": true
   },
   "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16": {
-   "vision": true
-  },
-  "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4": {
-   "vision": true
-  },
-  "nvidia/cosmos-reason2-8b": {
    "vision": true
   },
   "nvidia/nemotron-3-nano-30b-a3b": {
@@ -2240,6 +2369,9 @@
    "vision": false
   },
   "nvidia/nemotron-3-ultra-550b-a55b:free": {
+   "vision": false
+  },
+  "nvidia/nemotron-3.5-bolt-e4b": {
    "vision": false
   },
   "nvidia/nemotron-3.5-lightning": {
@@ -2268,18 +2400,6 @@
   },
   "nvidia/nemotron-nano-9b-v2": {
    "vision": false
-  },
-  "o3": {
-   "vision": true
-  },
-  "o3-mini": {
-   "vision": false
-  },
-  "o3-pro": {
-   "vision": true
-  },
-  "o4-mini": {
-   "vision": true
   },
   "openai.gpt-5.4": {
    "vision": true
@@ -2317,6 +2437,9 @@
   "openai.gpt-6.2-sol": {
    "vision": true
   },
+  "openai.gpt-6.3-astra": {
+   "vision": true
+  },
   "openai.gpt-oss-120b": {
    "vision": false
   },
@@ -2334,18 +2457,6 @@
   },
   "openai.gpt-oss-safeguard-20b": {
    "vision": false
-  },
-  "openai/gpt-3.5-turbo-0613": {
-   "vision": false
-  },
-  "openai/gpt-3.5-turbo-16k": {
-   "vision": false
-  },
-  "openai/gpt-4": {
-   "vision": false
-  },
-  "openai/gpt-4-turbo:batch": {
-   "vision": true
   },
   "openai/gpt-4.1": {
    "vision": true
@@ -2369,9 +2480,6 @@
    "vision": true
   },
   "openai/gpt-4.1-nano": {
-   "vision": true
-  },
-  "openai/gpt-4.1-nano:batch": {
    "vision": true
   },
   "openai/gpt-4.1:batch": {
@@ -2416,43 +2524,13 @@
   "openai/gpt-5": {
    "vision": true
   },
-  "openai/gpt-5-batch": {
-   "vision": true
-  },
   "openai/gpt-5-codex": {
-   "vision": true
-  },
-  "openai/gpt-5-fast": {
    "vision": true
   },
   "openai/gpt-5-mini": {
    "vision": true
   },
-  "openai/gpt-5-mini-batch": {
-   "vision": true
-  },
-  "openai/gpt-5-mini-fast": {
-   "vision": true
-  },
-  "openai/gpt-5-mini:batch": {
-   "vision": true
-  },
   "openai/gpt-5-nano": {
-   "vision": true
-  },
-  "openai/gpt-5-nano-batch": {
-   "vision": true
-  },
-  "openai/gpt-5-nano:batch": {
-   "vision": true
-  },
-  "openai/gpt-5-pro": {
-   "vision": true
-  },
-  "openai/gpt-5-pro-batch": {
-   "vision": true
-  },
-  "openai/gpt-5-pro:batch": {
    "vision": true
   },
   "openai/gpt-5.1": {
@@ -2566,6 +2644,9 @@
   "openai/gpt-5.5:batch": {
    "vision": true
   },
+  "openai/gpt-5.6-cyber": {
+   "vision": true
+  },
   "openai/gpt-5.6-luna": {
    "vision": true
   },
@@ -2618,9 +2699,6 @@
    "vision": true
   },
   "openai/gpt-5.6-terra:batch": {
-   "vision": true
-  },
-  "openai/gpt-5:batch": {
    "vision": true
   },
   "openai/gpt-6-astra": {
@@ -2740,6 +2818,15 @@
   "openai/gpt-6.2-sol:batch": {
    "vision": true
   },
+  "openai/gpt-6.3-astra": {
+   "vision": true
+  },
+  "openai/gpt-6.3-astra-fast": {
+   "vision": true
+  },
+  "openai/gpt-6.3-astra:batch": {
+   "vision": true
+  },
   "openai/gpt-audio": {
    "vision": false
   },
@@ -2767,32 +2854,8 @@
   "openai/gpt-oss-safeguard-20b": {
    "vision": false
   },
-  "openai/o1": {
-   "vision": true
-  },
-  "openai/o3": {
-   "vision": true
-  },
-  "openai/o3-fast": {
-   "vision": true
-  },
   "openai/o3-mini": {
    "vision": false
-  },
-  "openai/o3-mini:batch": {
-   "vision": false
-  },
-  "openai/o3-pro": {
-   "vision": true
-  },
-  "openai/o3:batch": {
-   "vision": true
-  },
-  "openai/o4-mini": {
-   "vision": true
-  },
-  "openai/o4-mini:batch": {
-   "vision": true
   },
   "openrouter/auto": {
    "vision": true
@@ -2818,9 +2881,6 @@
   "particle-ai/particle-1": {
    "vision": true
   },
-  "particle-ai/particle-1:free": {
-   "vision": true
-  },
   "particle/particle-1": {
    "vision": true
   },
@@ -2830,8 +2890,11 @@
   "poolside/laguna-xs-2.1": {
    "vision": false
   },
-  "precise": {
-   "vision": true
+  "prime-intellect/intellect-4": {
+   "vision": false
+  },
+  "prime-intellect/intellect-4:free": {
+   "vision": false
   },
   "prism-ml/ternary-bonsai-2-27b": {
    "vision": true
@@ -2843,6 +2906,12 @@
    "vision": true
   },
   "quiverai/arrow-2-telos": {
+   "vision": true
+  },
+  "quiverai/arrow-2.5": {
+   "vision": true
+  },
+  "quiverai/arrow-2.5-telos": {
    "vision": true
   },
   "qwen-3.8-27b": {
@@ -2879,9 +2948,6 @@
    "vision": false
   },
   "qwen/qwen3-235b-a22b-2507": {
-   "vision": false
-  },
-  "qwen/qwen3-235b-a22b-thinking-2507": {
    "vision": false
   },
   "qwen/qwen3-30b-a3b": {
@@ -2923,6 +2989,9 @@
   "qwen/qwen3.5-27b": {
    "vision": true
   },
+  "qwen/qwen3.5-27b:tee": {
+   "vision": true
+  },
   "qwen/qwen3.5-35b-a3b": {
    "vision": true
   },
@@ -2942,6 +3011,9 @@
    "vision": true
   },
   "qwen/qwen3.6-27b": {
+   "vision": true
+  },
+  "qwen/qwen3.6-27b:tee": {
    "vision": true
   },
   "qwen/qwen3.6-35b-a3b": {
@@ -2974,6 +3046,9 @@
   "qwen/qwen3.8-27b:batch": {
    "vision": true
   },
+  "qwen/qwen3.8-27b:tee": {
+   "vision": true
+  },
   "qwen/qwen3.8-flash": {
    "vision": true
   },
@@ -2987,6 +3062,15 @@
    "vision": true
   },
   "qwen/qwen3.8-omni-flash": {
+   "vision": true
+  },
+  "qwen/qwen4-35b-a3b": {
+   "vision": true
+  },
+  "qwen/qwen4-35b-a3b:batch": {
+   "vision": true
+  },
+  "qwen/qwen4-35b-a3b:tee": {
    "vision": true
   },
   "qwen/qwen4-max": {
@@ -3013,6 +3097,9 @@
   "qwen3.8-max": {
    "vision": true
   },
+  "qwen3.8-omni-flash": {
+   "vision": true
+  },
   "qwen4-max": {
    "vision": true
   },
@@ -3022,10 +3109,10 @@
   "recursive/flint": {
    "vision": false
   },
-  "recursive/flint-v1.0": {
+  "recursive/flint-v1.1": {
    "vision": false
   },
-  "recursive/flint-v1.0:free": {
+  "recursive/flint-v1.1:free": {
    "vision": false
   },
   "reflection/Beam-1.0": {
@@ -3040,7 +3127,7 @@
   "reflection/beam-1.0-501b-a23b": {
    "vision": false
   },
-  "reflection/beam-free": {
+  "reflection/beam-contributor": {
    "vision": false
   },
   "rekaai/reka-edge": {
@@ -3050,9 +3137,6 @@
    "vision": false
   },
   "ricursive-ai/Ripple-65B-Preview": {
-   "vision": false
-  },
-  "ricursiveai/ripple-65b-preview": {
    "vision": false
   },
   "sakana/fugu-max": {
@@ -3070,7 +3154,13 @@
   "sakana/sakana-namazu": {
    "vision": true
   },
-  "seaglass-alpha-free": {
+  "scaledown/toolcall": {
+   "vision": false
+  },
+  "scaledown/toolcall-fast:free": {
+   "vision": false
+  },
+  "scaledown/toolcall:free": {
    "vision": false
   },
   "spacexai/grok-4.20-multi-agent": {
@@ -3121,13 +3211,10 @@
   "stealth/glyph-cluster": {
    "vision": false
   },
-  "step-5-preview": {
+  "step-5": {
    "vision": true
   },
-  "stepfun-ai/Step-3.5-Flash": {
-   "vision": false
-  },
-  "stepfun-ai/Step-3.7-Flash": {
+  "stepfun-ai/Step-5": {
    "vision": true
   },
   "stepfun-ai/step-5-preview": {
@@ -3136,20 +3223,26 @@
   "stepfun/step-3.7-flash": {
    "vision": true
   },
+  "stepfun/step-5": {
+   "vision": true
+  },
   "stepfun/step-5-preview": {
    "vision": true
   },
-  "tencent/Hy3": {
-   "vision": false
+  "subq-savant-1.4-free": {
+   "vision": true
+  },
+  "subquadratic/subq-savant-1.4": {
+   "vision": true
+  },
+  "subquadratic/subq-savant-1.5": {
+   "vision": true
   },
   "tencent/Hy4": {
    "vision": true
   },
   "tencent/Hy4-flash": {
    "vision": true
-  },
-  "tencent/Hy4-preview": {
-   "vision": false
   },
   "tencent/hy3": {
    "vision": false
@@ -3178,10 +3271,13 @@
   "thinkingmachines/inkling": {
    "vision": true
   },
-  "thinkingmachines/inkling-2-mini": {
+  "thinkingmachines/inkling-2-mini:tee": {
    "vision": true
   },
   "thinkingmachines/inkling-2-small": {
+   "vision": true
+  },
+  "thinkingmachines/inkling-2-small:tee": {
    "vision": true
   },
   "thinkingmachines/inkling-small": {
@@ -3190,16 +3286,10 @@
   "thinkingmachines/inkling-small:batch": {
    "vision": true
   },
-  "tidepool-alpha-free": {
-   "vision": false
-  },
   "typesafe/jev-router": {
    "vision": true
   },
   "upstage/solar-mini-4-5": {
-   "vision": false
-  },
-  "upstage/solar-mini4": {
    "vision": false
   },
   "upstage/solar-pro-4-contributor": {
@@ -3212,6 +3302,9 @@
    "vision": false
   },
   "us-gov.openai.gpt-oss-20b-1:0": {
+   "vision": false
+  },
+  "us.amazon.ergo-1.0": {
    "vision": false
   },
   "us.amazon.nova-2-lite-v1:0": {
@@ -3298,6 +3391,12 @@
   "us.moonshotai.kimi-k3.1": {
    "vision": true
   },
+  "us.openai.gpt-5.4": {
+   "vision": true
+  },
+  "us.openai.gpt-5.5": {
+   "vision": true
+  },
   "us.openai.gpt-5.6-luna": {
    "vision": true
   },
@@ -3328,6 +3427,9 @@
   "us.openai.gpt-6.2-sol": {
    "vision": true
   },
+  "us.openai.gpt-6.3-astra": {
+   "vision": true
+  },
   "us.writer.palmyra-x4-v1:0": {
    "vision": false
   },
@@ -3343,6 +3445,9 @@
   "us.zai.glm-5.3": {
    "vision": false
   },
+  "us.zai.glm-5.4": {
+   "vision": true
+  },
   "voxtral-small-2507": {
    "vision": false
   },
@@ -3353,6 +3458,9 @@
    "vision": false
   },
   "workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1017": {
+   "vision": true
+  },
+  "workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
    "vision": true
   },
   "workers-ai/@cf/google/gemma-4-26b-a4b-it": {
@@ -3436,14 +3544,8 @@
   "xiaomi/mimo-v2.6-pro-ultraspeed": {
    "vision": true
   },
-  "z-ai/glm-4.5": {
-   "vision": false
-  },
   "z-ai/glm-4.5-air": {
    "vision": false
-  },
-  "z-ai/glm-4.5v": {
-   "vision": true
   },
   "z-ai/glm-4.6": {
    "vision": false
@@ -3460,16 +3562,13 @@
   "z-ai/glm-5": {
    "vision": false
   },
-  "z-ai/glm-5-turbo": {
-   "vision": false
-  },
   "z-ai/glm-5.1": {
    "vision": false
   },
-  "z-ai/glm-5.2": {
+  "z-ai/glm-5.1:tee": {
    "vision": false
   },
-  "z-ai/glm-5.2:batch": {
+  "z-ai/glm-5.2": {
    "vision": false
   },
   "z-ai/glm-5.3": {
@@ -3479,6 +3578,9 @@
    "vision": true
   },
   "z-ai/glm-5.3-flash:batch": {
+   "vision": true
+  },
+  "z-ai/glm-5.3-flash:tee": {
    "vision": true
   },
   "z-ai/glm-5.3-flashx": {
@@ -3493,11 +3595,17 @@
   "z-ai/glm-5.3:batch": {
    "vision": false
   },
-  "z-ai/glm-5v-turbo": {
+  "z-ai/glm-5.3:free": {
+   "vision": false
+  },
+  "z-ai/glm-5.3:tee": {
+   "vision": false
+  },
+  "z-ai/glm-5.4": {
    "vision": true
   },
-  "zai-glm-5-2": {
-   "vision": false
+  "z-ai/glm-5v-turbo": {
+   "vision": true
   },
   "zai-glm-5-3": {
    "vision": false
@@ -3505,23 +3613,11 @@
   "zai-glm-5-3-flash": {
    "vision": true
   },
-  "zai-org/GLM-4.5": {
-   "vision": false
-  },
-  "zai-org/GLM-4.5-Air": {
-   "vision": false
-  },
-  "zai-org/GLM-4.5V": {
+  "zai-glm-5-4": {
    "vision": true
   },
   "zai-org/GLM-4.6": {
    "vision": false
-  },
-  "zai-org/GLM-4.6V": {
-   "vision": true
-  },
-  "zai-org/GLM-4.6V-Flash": {
-   "vision": true
   },
   "zai-org/GLM-4.7": {
    "vision": false
@@ -3532,19 +3628,16 @@
   "zai-org/GLM-5": {
    "vision": false
   },
-  "zai-org/GLM-5.1": {
-   "vision": false
-  },
   "zai-org/GLM-5.2": {
-   "vision": false
-  },
-  "zai-org/GLM-5.2-Fast": {
    "vision": false
   },
   "zai-org/GLM-5.3-Fast": {
    "vision": true
   },
   "zai-org/GLM-5.3-Flash": {
+   "vision": true
+  },
+  "zai-org/GLM-5.4": {
    "vision": true
   },
   "zai.glm-4.7": {
@@ -3607,6 +3700,9 @@
   "zai/glm-5.3-flashx-legal": {
    "vision": true
   },
+  "zai/glm-5.4": {
+   "vision": true
+  },
   "zai/glm-5v-turbo": {
    "vision": true
   },
@@ -3625,19 +3721,40 @@
   "~deepseek/deepseek-flash-latest": {
    "vision": true
   },
+  "~deepseek/deepseek-flash-latest:tee": {
+   "vision": true
+  },
   "~deepseek/deepseek-pro-latest": {
    "vision": false
   },
   "~deepseek/deepseek-v4-flash-latest": {
    "vision": false
   },
+  "~google/gemini-carbon-latest": {
+   "vision": true
+  },
   "~google/gemini-flash-latest": {
+   "vision": true
+  },
+  "~google/gemini-helium-latest": {
+   "vision": true
+  },
+  "~google/gemini-neon-latest": {
    "vision": true
   },
   "~google/gemini-pro-latest": {
    "vision": true
   },
   "~moonshotai/kimi-latest": {
+   "vision": true
+  },
+  "~moonshotai/kimi-latest:tee": {
+   "vision": true
+  },
+  "~moonshotai/kimi-pro-latest": {
+   "vision": true
+  },
+  "~moonshotai/kimi-pro-latest:tee": {
    "vision": true
   },
   "~openai/gpt-astra-latest": {
@@ -3655,13 +3772,25 @@
   "~openai/gpt-terra-latest": {
    "vision": true
   },
+  "~recursive/flint-latest:free": {
+   "vision": false
+  },
   "~x-ai/grok-latest": {
    "vision": true
   },
   "~z-ai/glm-flash-latest": {
    "vision": true
   },
+  "~z-ai/glm-flash-latest:tee": {
+   "vision": true
+  },
   "~z-ai/glm-latest": {
+   "vision": true
+  },
+  "~z-ai/glm-latest:free": {
+   "vision": false
+  },
+  "~z-ai/glm-latest:tee": {
    "vision": false
   }
  }

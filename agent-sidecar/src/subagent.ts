@@ -19,7 +19,7 @@
 import { Agent, type AgentMessage, type AgentTool } from "@earendil-works/pi-agent-core";
 import type { Api, Model } from "@earendil-works/pi-ai";
 
-import { invokedTool } from "./capabilityCalls.js";
+import { invokedTool, missingToolErrorFor } from "./capabilityCalls.js";
 import { runThroughInterruptions } from "./interruptions.js";
 import { log, type ThinkingLevel } from "./protocol.js";
 import { mergeUsage, spentIn } from "./usage.js";
@@ -110,6 +110,7 @@ export async function runSubagent(input: {
   fitContext?: (messages: AgentMessage[]) => AgentMessage[];
 }): Promise<SubagentOutcome> {
   const agent = new Agent({
+    missingToolError: missingToolErrorFor(input.tools),
     initialState: {
       systemPrompt: SUBAGENT_PROMPT,
       model: input.model,
