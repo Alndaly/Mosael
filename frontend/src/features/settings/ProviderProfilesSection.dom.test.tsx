@@ -148,13 +148,13 @@ describe("供应商连接列表", () => {
 
   it("在对话分区加 Google:说明 Gemini 的对话在哪能用;视频分区不说这句", async () => {
     /* Gemini(以及订阅授权那几家)的对话走 pi 的原生协议,字幕翻译这类直连调用不走它 —— 不说的话,配好之后在翻译里
-       找不到它,人会以为配错了。在视频分区加 Google 的人是来配 Veo 的,这句话对他是噪音。 */
+       找不到它,人会以为配错了。在视频分区加 Google 的人是来配 Gemini Omni 的,这句话对他是噪音。 */
     const user = userEvent.setup();
     vendorsResult = [{
       vendor: "google",
-      label: "Google AI Studio(Gemini / Veo / Lyria)",
+      label: "Google AI Studio(Gemini / Omni / Lyria)",
       capability_ids: ["chat", "video", "audio"],
-      capabilities: "对话(Gemini)、视频生成(Veo)与音乐生成。Gemini 订阅(Google AI Pro/Ultra)不能给第三方用,这里填 AI Studio 的 API Key。",
+      capabilities: "对话(Gemini)、视频生成(Gemini Omni)与音乐生成(Lyria 3 / 3.5)。Imagen 与 Embedding 待接入。Gemini 订阅(Google AI Pro/Ultra)不能给第三方用,这里填 AI Studio 的 API Key。",
       auth: ["api_key"],
       native_chat: true,
       fields: [{ key: "api_key", label: "Gemini API Key", storage: "api_key", required: true, secret: true }],

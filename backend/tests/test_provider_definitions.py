@@ -24,6 +24,14 @@ def test_definition_exposes_typed_immutable_provider_metadata() -> None:
         alibaba.label = "changed"  # type: ignore[misc]
 
 
+def test_minimax_video_preset_names_the_builtin_model() -> None:
+    from app.domain.generation_catalog import builtin_models_for
+
+    preset = provider_definition("minimax")
+    assert preset is not None and "MiniMax H3" in preset.capabilities
+    assert "MiniMax-H3" in builtin_models_for("minimax", "video")
+
+
 def test_unknown_provider_is_explicitly_absent() -> None:
     assert provider_definition("does-not-exist") is None
 

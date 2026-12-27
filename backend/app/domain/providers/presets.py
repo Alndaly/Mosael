@@ -269,7 +269,7 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
     "minimax": {
         "label": "MiniMax",
         "base_url": "https://api.minimaxi.com/v1",
-        "capabilities": "对话/视觉理解、海螺(Hailuo)视频生成。图像与语音需等对应 Adapter 接入。",
+        "capabilities": "对话、视觉理解与 MiniMax H3 视频生成。此连接暂不支持图像与语音生成。",
         "capability_ids": ["chat", "video"],
         "fields": [
             {

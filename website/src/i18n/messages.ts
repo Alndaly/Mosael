@@ -19,7 +19,7 @@ const zh = {
   meta: {
     title: "Mosael：本地优先的 AI 视频创作软件，生成、剪辑、配音一站完成",
     description:
-      "Mosael 是 Mac 和 Windows 上的 AI 视频创作软件：用自己的 API Key 接入 Seedance、可灵、Veo、万相，或接上你的 ComfyUI；多轨剪辑、声音克隆配音、视频翻译改口型、数字人口播，带货短视频有现成模板。",
+      "Mosael 是 Mac 和 Windows 上的 AI 视频创作软件：用自己的 API Key 接入 Seedance、可灵、Gemini Omni、万相，或接上你的 ComfyUI；多轨剪辑、声音克隆配音、视频翻译改口型、数字人口播，带货短视频有现成模板。",
     keywords: ["AI 视频生成", "AI 视频剪辑软件", "AI 配音", "声音克隆", "数字人口播", "视频翻译配音", "ComfyUI 客户端", "带货短视频", "自带 API Key", "Seedance", "可灵", "Mac AI 视频软件"],
   },
   nav: {
@@ -760,7 +760,7 @@ const zh = {
     eyebrow: "本地优先的 AI 视频创作软件 · Mac / Windows",
     titleLead: "AI 视频生成、剪辑、配音，",
     titleAccent: "在你自己的电脑上完成",
-    lede: "Mosael 是一款把视频从构思做到发布的桌面软件：用你自己的 API Key 接入 Seedance、可灵、Veo、万相等模型，或接上你自己的 ComfyUI，生成图片、视频和音乐；在多轨时间线上剪辑，克隆音色配音，视频翻译改口型，让一张照片开口说话；现成的工作流模板能把一张商品图做成带货口播短视频。",
+    lede: "Mosael 是一款把视频从构思做到发布的桌面软件：用你自己的 API Key 接入 Seedance、可灵、Gemini Omni、万相等模型，或接上你自己的 ComfyUI，生成图片、视频和音乐；在多轨时间线上剪辑，克隆音色配音，视频翻译改口型，让一张照片开口说话；现成的工作流模板能把一张商品图做成带货口播短视频。",
     ctaDownload: "下载 Mosael",
     ctaSource: "在 GitHub 查看源码",
     platforms: "个人非商业使用免费 · macOS(Apple 芯片)· Windows 10/11 x64",
@@ -778,7 +778,7 @@ const zh = {
     chapters: [
       {
         label: "AI 生成",
-        title: "Seedance、可灵、Veo……都用你自己的 Key",
+        title: "Seedance、可灵、Gemini Omni……都用你自己的 Key",
         body: "AI 工作台用文字、首尾帧或参考图生成图片、视频、音乐和音效。接上哪家服务商，就能挑哪家的模型 —— 火山方舟、可灵、Google、阿里云百炼、MiniMax、OpenAI、Evolink 等；面板上的参数跟着所选模型变。生成结果进素材库，记着它是用什么、怎么做出来的。",
         points: ["文生视频、图生视频、首尾帧", "图片、音乐、音效在同一个面板", "按服务商回报的用量记账"],
         cta: "了解 AI 工作台",
@@ -851,7 +851,7 @@ const zh = {
     modelsTitle: "用你已经在付费的模型",
     modelsBody: "用 API Key 或订阅授权接入服务商，费用由服务商直接向你收取，Mosael 不转卖点数，只记下每次运行服务商回报的用量。能用哪些模型，取决于你的账号和所在地区。",
     modelGroups: [
-      { label: "视频", models: ["Seedance(火山方舟)", "可灵 Kling", "Veo", "万相 Wan", "海螺(MiniMax)", "Sora(经 Evolink)", "OmniHuman(即梦)", "HeyGen", "Hedra"] },
+      { label: "视频", models: ["Seedance(火山方舟)", "可灵 Kling", "Gemini Omni", "万相 Wan", "MiniMax H3", "海螺(经 Evolink)", "OmniHuman(即梦)", "HeyGen", "Hedra"] },
       { label: "图片", models: ["GPT Image", "Seedream", "通义千问图像", "Gemini(经 Evolink)", "你自己的 ComfyUI 工作流"] },
       { label: "音乐与音效", models: ["Suno(经 Evolink)", "Lyria", "可灵音效", "火山引擎 AI 音乐", "百炼 Fun-Music"] },
       { label: "配音与转写", models: ["F5-TTS(本机克隆)", "Qwen3-TTS Base(本机克隆)", "Qwen3-TTS CustomVoice(预置音色)", "CosyVoice", "Edge 免费音色", "OpenAI 语音", "火山引擎语音", "FunASR / WhisperX(本机转写)"] },
@@ -896,7 +896,7 @@ const zh = {
       },
       {
         question: "支持哪些 AI 模型？",
-        answer: "视频有 Seedance、可灵、Veo、万相、海螺(MiniMax)，以及经 Evolink 接入的 Sora 等；图片有 GPT Image、Seedream、通义千问图像、Gemini；音乐有 Suno、Lyria 等；配音有本机克隆（F5-TTS、Qwen3-TTS Base）、Qwen3-TTS CustomVoice 预置音色、CosyVoice、Edge、OpenAI 和火山引擎；数字人有 OmniHuman、可灵、HeyGen、Hedra 和万相。也可以接你自己的 ComfyUI 和 OpenAI 兼容接口。",
+        answer: "视频有 Seedance、可灵、Gemini Omni、万相、MiniMax H3 和经 Evolink 接入的海螺等；图片有 GPT Image、Seedream、通义千问图像、Gemini；音乐有 Suno、Lyria 等；配音有本机克隆（F5-TTS、Qwen3-TTS Base 0.6B / 1.7B）、Qwen3-TTS CustomVoice 预置音色、CosyVoice、Edge、OpenAI 和火山引擎；数字人有 OmniHuman、可灵、HeyGen、Hedra 和万相。也可以接你自己的 ComfyUI 和 OpenAI 兼容接口。",
       },
       {
         question: "它是 ComfyUI 客户端吗？和 RunningHub 有什么不同？",
@@ -1186,8 +1186,8 @@ const en: Messages = {
   meta: {
     title: "Mosael – Local-First AI Video Studio for Mac & Windows",
     description:
-      "Generate, edit and dub AI video on your own computer. Bring your own API keys for Seedance, Kling, Veo and Wan, or your ComfyUI; clone voices, lip-sync and publish.",
-    keywords: ["AI video studio", "AI video generator desktop app", "AI video editor", "ComfyUI desktop client", "bring your own API key", "Seedance", "Kling", "Veo", "voice cloning", "AI dubbing", "lip sync", "talking photo"],
+      "Create, edit and dub AI video on your desktop. Use your own keys for Seedance, Kling, Gemini Omni and Wan, or connect ComfyUI. Clone voices, lip-sync and publish.",
+    keywords: ["AI video studio", "AI video generator desktop app", "AI video editor", "ComfyUI desktop client", "bring your own API key", "Seedance", "Kling", "Gemini Omni", "voice cloning", "AI dubbing", "lip sync", "talking photo"],
   },
   nav: {
     product: "Product",
@@ -1925,7 +1925,7 @@ const en: Messages = {
     eyebrow: "Local-first AI video studio · macOS & Windows",
     titleLead: "Generate, edit and dub AI video",
     titleAccent: "on your own desktop",
-    lede: "Mosael is a desktop app that takes a video from idea to upload. Generate images, video and music with your own API keys for Seedance, Kling, Veo, Wan and more, or with the ComfyUI you already run. Cut on a multi-track timeline, clone a voice, translate and lip-sync a video, make a photo talk, and turn a product photo into a narrated short with ready-made workflow templates.",
+    lede: "Mosael is a desktop app that takes a video from idea to upload. Generate images, video and music with your own API keys for Seedance, Kling, Gemini Omni, Wan and more, or with the ComfyUI you already run. Cut on a multi-track timeline, clone a voice, translate and lip-sync a video, make a photo talk, and turn a product photo into a narrated short with ready-made workflow templates.",
     ctaDownload: "Download Mosael",
     ctaSource: "View source on GitHub",
     platforms: "Free for personal, non-commercial use · macOS (Apple silicon) · Windows 10/11 x64",
@@ -1943,7 +1943,7 @@ const en: Messages = {
     chapters: [
       {
         label: "AI generation",
-        title: "Seedance, Kling, Veo and more — with your own keys",
+        title: "Seedance, Kling, Gemini Omni and more — with your own keys",
         body: "AI Studio generates images, video, music and sound effects from text, a first and last frame or reference images. Pick any model from the providers you connect — Volcengine Ark, Kling, Google, Alibaba Bailian, MiniMax, OpenAI, Evolink and others — and the controls follow the model you picked. Results land in your media library and remember what they were made from.",
         points: ["Text-to-video, image-to-video, first/last frame", "Images, music and sound effects in one panel", "Spending recorded from what providers report"],
         cta: "Explore AI Studio",
@@ -2016,7 +2016,7 @@ const en: Messages = {
     modelsTitle: "Bring the models you already pay for",
     modelsBody: "Connect providers with an API key or a subscription sign-in. You pay the provider directly; Mosael doesn't resell credits and records the usage each run reports. Which models you can use depends on your account and region.",
     modelGroups: [
-      { label: "Video", models: ["Seedance (Volcengine Ark)", "Kling", "Veo", "Wan", "Hailuo (MiniMax)", "Sora (via Evolink)", "OmniHuman (Jimeng)", "HeyGen", "Hedra"] },
+      { label: "Video", models: ["Seedance (Volcengine Ark)", "Kling", "Gemini Omni", "Wan", "MiniMax H3", "Hailuo (via Evolink)", "OmniHuman (Jimeng)", "HeyGen", "Hedra"] },
       { label: "Image", models: ["GPT Image", "Seedream", "Qwen Image", "Gemini (via Evolink)", "Your own ComfyUI workflows"] },
       { label: "Music & sound", models: ["Suno (via Evolink)", "Lyria", "Kling audio", "Volcengine AI music", "Alibaba Fun-Music"] },
       { label: "Voice & transcription", models: ["F5-TTS (local cloning)", "Qwen3-TTS Base (local cloning)", "Qwen3-TTS CustomVoice (preset voices)", "CosyVoice", "Free Edge voices", "OpenAI speech", "Volcengine speech", "FunASR / WhisperX (local transcription)"] },
@@ -2061,7 +2061,7 @@ const en: Messages = {
       },
       {
         question: "Which AI models does it support?",
-        answer: "Video: Seedance, Kling, Veo, Wan, Hailuo (MiniMax) and Sora via Evolink. Images: GPT Image, Seedream, Qwen Image and Gemini. Music: Suno, Lyria and more. Voice: local cloning with F5-TTS or Qwen3-TTS Base, Qwen3-TTS CustomVoice presets, CosyVoice, Edge, OpenAI and Volcengine. Talking photos: OmniHuman, Kling, HeyGen, Hedra and Wan. You can also connect your own ComfyUI and any OpenAI-compatible endpoint.",
+        answer: "Video: Seedance, Kling, Gemini Omni, Wan, MiniMax H3 and Hailuo via Evolink. Images: GPT Image, Seedream, Qwen Image and Gemini. Music: Suno, Lyria and more. Voice: local cloning with F5-TTS or Qwen3-TTS Base (0.6B or 1.7B), Qwen3-TTS CustomVoice presets, CosyVoice, Edge, OpenAI and Volcengine. Talking photos: OmniHuman, Kling, HeyGen, Hedra and Wan. You can also connect your own ComfyUI and any OpenAI-compatible endpoint.",
       },
       {
         question: "Is it a ComfyUI client? How is it different from a cloud ComfyUI service?",

@@ -1,10 +1,10 @@
 ---
 title: Model connections
 description: Connect your model services with an API key or a subscription sign-in, choose defaults and configure cost estimates.
-seo_title: Bring your own API keys: Seedance, Kling, Veo, Wan
-keywords: bring your own API key, Seedance API, Kling API, Veo, Gemini API, Wan, DeepSeek, OpenRouter, Ollama
+seo_title: Bring your own API keys: Seedance, Kling, Gemini Omni, Wan
+keywords: bring your own API key, Seedance API, Kling API, Gemini Omni, Gemini API, Wan, DeepSeek, OpenRouter, Ollama
 order: 1
-updated: 2026-11-20
+updated: 2026-12-28
 version: 3.3.0
 ---
 
@@ -61,7 +61,7 @@ Click **Add provider** in the relevant section:
 1. Pick a **vendor**. The list is filtered by section and grows over time:
    - **AI Chat**: Alibaba Bailian, Kimi, DeepSeek, MiniMax, OpenAI, Google AI Studio (Gemini, see below), OpenAI-compatible endpoints, plus the subscription group below;
    - **AI Image**: Alibaba Bailian, Volcengine ARK, OpenAI, OpenAI-compatible endpoints, Evolink;
-   - **AI Video**: Alibaba Bailian, Volcengine ARK, MiniMax, Volcengine Jimeng AI (vision), HeyGen, Hedra, Google AI Studio (Veo), Evolink, Kuaishou Kling — the digital-human models from Jimeng, HeyGen, Hedra and Kling are covered in [Digital humans](/docs/guides/digital-humans);
+   - **AI Video**: Alibaba Bailian, Volcengine ARK, MiniMax, Volcengine Jimeng AI (vision), HeyGen, Hedra, Google AI Studio (Gemini Omni), Evolink, Kuaishou Kling — the digital-human models from Jimeng, HeyGen, Hedra and Kling are covered in [Digital humans](/docs/guides/digital-humans);
    - **AI Audio**: speech synthesis (Alibaba Bailian, OpenAI, Volcengine TTS), podcast dialogue (Volcengine podcast), music & sound (below).
 2. Give it a **name** (e.g. "My Kimi").
 3. Paste the **API key** (subscription plans have no key field — you authorize after saving instead). A "Get API key ↗" link jumps straight to that vendor's key console.
@@ -87,8 +87,8 @@ people, such as Seedance on Evolink. Task failures that aren't moderation now ca
 
 ### Evolink: several generation engines under one connection
 
-Evolink is a unified image/video gateway. One Evolink API key can host Seedance, Kling, Veo,
-Hailuo, WAN, Sora, GPT Image, Gemini and Seedream model rows under the same connection. Mosael
+Evolink is a unified image/video gateway. One Evolink API key can host Seedance, Kling, Gemini Omni,
+Hailuo, WAN, GPT Image, Gemini and Seedream model rows under the same connection. Mosael
 uploads local image, video and audio inputs through the Evolink Files API while preserving their
 roles (keyframe, reference, edit source, or extension clip), submits the asynchronous task by exact
 model id, then immediately downloads expiring results into the local media library.
@@ -108,10 +108,9 @@ switch on the one you want in your Evolink connection, and make it the default i
 
 ### Google Gemini: use an AI Studio API key
 
-In **AI Chat**, add **Google AI Studio (Gemini / Veo / Lyria)** and paste an API key from
+In **AI Chat**, add **Google AI Studio (Gemini / Omni / Lyria)** and paste an API key from
 [AI Studio](https://aistudio.google.com/app/apikey) (the "Get API key ↗" link next to the field goes there). The same key
-also drives Veo video and Lyria music. If you already have a Google connection for Veo, you don't need a new one: after
-the update it can chat too, so just add the Gemini models you want from its model list.
+also drives Gemini Omni video and Lyria music. You can reuse your Google video connection for chat. Add the Gemini models you want from its model list.
 
 - **API key only, no subscription sign-in.** Since March 2026 Google explicitly forbids third-party apps from using a
   Gemini subscription (Google AI Pro / Ultra, the sign-in that Gemini CLI and Antigravity use), so Mosael doesn't offer one
@@ -139,6 +138,8 @@ the Plugins page (one connection per server). Once connected it appears under th
 [Generating with ComfyUI](/docs/guides/comfyui).
 
 ### Alibaba Bailian: CosyVoice can speak your library voices
+
+> Alibaba [plans to retire](https://help.aliyun.com/zh/model-studio/model-depreciation) `qwen3-tts-flash` and some Wan and music models on March 1, 2027. New purchases close on December 30, 2026. Check account availability before setting up a new connection. For existing workflows, test the replacement on a short clip and compare voices, inputs and costs. Local Qwen3-TTS Base models are unaffected.
 
 A Bailian connection's speech synthesis has two engines on the same key: **Alibaba Bailian (qwen-tts)** and **Alibaba Bailian
 (CosyVoice)**. Besides its stock voices, CosyVoice can **clone a voice from your voice library into your own Bailian account** and
@@ -171,7 +172,7 @@ own default model. Wired so far — all from official documentation, checked 202
 | Volcengine AI music | `GenSongForTime`, `GenBGMForTime` (postpaid), `GenSongV4`, `GenBGM` (packs) | Vocal songs, instrumentals | Its own connection: account **AK + SK** (enterprise-verified accounts); instrumental prompts must be Chinese |
 
 OpenAI has no music or sound-effect endpoint today (speech synthesis only), so it is not listed. MiniMax music
-stopped accepting new users on 2026-08-20 and is not offered either; a MiniMax connection still does chat and Hailuo video. Plugins can provide
+stopped accepting new users on 2026-08-20 and is not offered either; a MiniMax connection still does chat and H3 video. Plugins can provide
 audio models too (`kind: "audio"`); they join the picker like the built-in ones.
 
 ## Managing its models
@@ -352,7 +353,7 @@ sub-jobs it starts), the run history shows what each run cost, and the admin pag
 **Prefill prices** creates rules in bulk from two sources. The dialog lists one row per provider — prefill them one at a time or all at once with **Prefill all**; each provider's result appears under its own row:
 
 - **The provider's own model catalog**, when it carries prices (OpenRouter, or the catalog a subscription sign-in brings back), takes precedence.
-- When the catalog has no prices (true of most OpenAI-compatible endpoints), the app's built-in **official price list** fills the gap: DeepSeek, Kimi, Alibaba Bailian (chat, Wan video, image, speech), Volcengine Ark (Seedance video, Seedream image), Volcengine speech, MiniMax (chat, Hailuo video), OpenAI (chat, GPT Image, TTS), Anthropic, xAI, Google (Gemini chat, Veo, Lyria), and Evolink's own listed prices for Seedance and GPT Image. Every entry was checked on the vendor's official pricing page; each rule's note cites the page and the check date. Currency follows the vendor's list (CNY for Chinese vendors, USD otherwise), and an international endpoint gets the international price. Prices that change by the hour (DeepSeek's peak/off-peak) become time-of-day prices; prices tiered by output resolution get one rule per tier (Wan, Hailuo, Seedance, Veo); other tiers, such as by context length, record one tier and name the rest in the note.
+- When the catalog has no prices (true of most OpenAI-compatible endpoints), the app's built-in **official price list** fills the gap: DeepSeek, Kimi, Alibaba Bailian (chat, Wan video, image, speech), Volcengine Ark (Seedance video, Seedream image), Volcengine speech, MiniMax (chat, H3 video), OpenAI (chat, GPT Image, TTS), Anthropic, xAI, Google (Gemini chat, Omni, Lyria), and Evolink's own listed prices for Seedance and GPT Image. Every entry was checked on the vendor's official pricing page; each rule's note cites the page and the check date. Currency follows the vendor's list (CNY for Chinese vendors, USD otherwise), and an international endpoint gets the international price. Prices that change by the hour (DeepSeek's peak/off-peak) become time-of-day prices; prices tiered by output resolution get one rule per tier (Wan, MiniMax H3, Seedance); other tiers, such as by context length, record one tier and name the rest in the note.
 - Relays (custom OpenAI-compatible addresses, Evolink and the like) look up **their own** entries first (prices the relay lists itself, and model names it made up, such as 147ai's `gpt-image-2-client`, whose note says the real price isn't published and OpenAI's official price is used as a reference); only when there is none do they borrow a vendor's list price, and only when the model id belongs to exactly one vendor, with a note warning that the relay may charge differently.
 
 Two rules stay the same: it only fills what's **missing** and never touches what you've already entered (your prices may include a discount or an enterprise agreement), and a price of 0 produces no rule — that means "unpriced / included in the subscription", not "free". The result says how many rules came from the catalog and from the price list, and which models still need a price by hand.

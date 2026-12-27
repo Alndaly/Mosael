@@ -82,7 +82,6 @@ from app.domain.generation_catalog.descriptors.evolink_video import (
     EVOLINK_SEEDANCE_25_T2V_CAPABILITIES,
     EVOLINK_SEEDANCE_25_VIDEO_EDIT_CAPABILITIES,
     EVOLINK_SEEDANCE_25_VIDEO_EXTEND_CAPABILITIES,
-    EVOLINK_VEO_31_PRO_CAPABILITIES,
     EVOLINK_VIDEO_I2V_CAPABILITIES,
     EVOLINK_VIDEO_T2V_CAPABILITIES,
 )
@@ -159,7 +158,6 @@ EVOLINK_BUILTIN_MODELS = [
     ("wan2.6-image-to-video", "video", EVOLINK_WAN_26_I2V_CAPABILITIES),
     ("grok-imagine-text-to-video", "video", EVOLINK_VIDEO_T2V_CAPABILITIES),
     ("grok-imagine-image-to-video", "video", EVOLINK_VIDEO_I2V_CAPABILITIES),
-    ("veo3.1-pro", "video", EVOLINK_VEO_31_PRO_CAPABILITIES),
     # GPT Image:画质和分辨率档决定价钱,默认最便宜的那档(见 descriptors/image 里 EVOLINK_GPT_IMAGE_* 的注释)。
     ("gpt-image-2.6-flare", "image", EVOLINK_GPT_IMAGE_26_CAPABILITIES),
     ("gpt-image-2.6-sunburst", "image", EVOLINK_GPT_IMAGE_26_CAPABILITIES),

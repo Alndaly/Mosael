@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.i18n import LocalizedError, tr
 from app.db.models import GenerationCapabilityDeclaration, GenerationCapabilityProfile, ProviderProfile
 from app.domain.generation_catalog import (
+    ARCHIVED_RELAY_PROFILES,
     CAPABILITY_PROFILES,
     GENERATION_KINDS,
     PROMPT_MODES,
@@ -424,6 +425,7 @@ def capability_ref_choices(db: Session, kind: str, profile: ProviderProfile | No
             "custom": False,
         }
         for name, caps in CAPABILITY_PROFILES.items()
+        if name not in ARCHIVED_RELAY_PROFILES.values()
         #: 只列这一种 kind 用得上的 —— 图片档案摆进视频的下拉里是纯噪音。
         if any(mode.endswith(f"-to-{'image' if kind == 'image' else 'video'}") for mode in (caps.get("modes") or []))
     ]

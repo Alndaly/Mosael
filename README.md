@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Generate, edit and dub AI video on your own computer.</strong><br />
-  Bring your own API keys for Seedance, Kling, Veo, Wan and more — or your own ComfyUI — then cut on a timeline,
+  Bring your own API keys for Seedance, Kling, Gemini Omni, Wan and more — or your own ComfyUI — then cut on a timeline,
   clone a voice, translate and lip-sync, make a photo talk, and turn a product photo into a narrated short.
 </p>
 
@@ -98,7 +98,7 @@ agents can edit the same timeline at once, and ⌘Z undoes only your own step. [
 
 ### Voice cloning, AI dubbing and video translation
 
-Dub a subtitle track line by line. To clone a voice **locally**, use **Qwen3-TTS Base** with a reference clip and its transcript,
+Dub a subtitle track line by line. To clone a voice **locally**, use **Qwen3-TTS Base (0.6B or 1.7B)** with a reference clip and its transcript,
 or **F5-TTS**, which can transcribe the clip for you. **Qwen3-TTS CustomVoice** offers built-in voices without a reference clip.
 You can also use a copy of your voice in your own Alibaba Cloud Bailian account with **CosyVoice**, free Edge voices, or OpenAI and Volcengine voices.
 Every engine has speed control (engines without their own speed parameter are time-stretched after synthesis, keeping pitch).
@@ -175,11 +175,11 @@ full list with model names is in [Model connections](https://mosael.com/en/docs/
 
 | Capability | Providers |
 | --- | --- |
-| Video | Volcengine Ark (Seedance), Kuaishou Kling, Google (Veo), Alibaba Bailian (Wan), MiniMax (Hailuo), Evolink (Seedance, Kling, Veo, Hailuo, Wan, Sora…) |
+| Video | Volcengine Ark (Seedance), Kuaishou Kling, Google (Gemini Omni), Alibaba Bailian (Wan), MiniMax (H3), Evolink (Seedance, Kling, Gemini Omni, Hailuo, Wan…) |
 | Image | OpenAI (GPT Image), Volcengine Ark (Seedream), Alibaba Bailian (Qwen Image), Evolink (GPT Image, Gemini, Seedream…), OpenAI-compatible endpoints |
 | Talking photo & lip-sync | Volcengine Jimeng (OmniHuman), Kling, HeyGen, Hedra, Alibaba Bailian (Wan s2v, videoretalk) |
 | Music & sound | Google (Lyria), Evolink (Suno), Kling audio, Alibaba Model Studio (Fun-Music), Volcengine AI music |
-| Speech & voice | Local voice cloning (Qwen3-TTS Base, F5-TTS), preset voices (Qwen3-TTS CustomVoice), Alibaba Bailian (CosyVoice), Edge voices, OpenAI, Volcengine TTS and podcast |
+| Speech & voice | Local voice cloning (Qwen3-TTS Base 0.6B / 1.7B, F5-TTS), preset voices (Qwen3-TTS CustomVoice), Alibaba Bailian (CosyVoice), Edge voices, OpenAI, Volcengine TTS and podcast |
 | Transcription | FunASR, sherpa-onnx, WhisperX (local) |
 | Chat & agent | DeepSeek, Kimi, Alibaba Bailian (Qwen), MiniMax, OpenAI, OpenRouter, Ollama and other OpenAI-compatible endpoints; Google Gemini (AI Studio API key); Claude Pro/Max, ChatGPT Plus/Pro, Kimi Code, GitHub Copilot and xAI sign-in |
 | Your own GPU | Any ComfyUI server on this computer or your LAN |

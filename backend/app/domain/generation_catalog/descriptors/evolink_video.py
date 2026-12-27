@@ -224,8 +224,8 @@ EVOLINK_SEEDANCE_25_VIDEO_EXTEND_CAPABILITIES = {
     "default_aspect_ratio": "adaptive",
 }
 
-#: Veo 3.1 Pro 经 Evolink:和那边的文生视频同形,只是原生带音频。**单独一份而不是就地拼**——
-#: 就地 `{**X, ...}` 拼出来的是个匿名对象,名册里指不到它,用户也就没法选它。
+#: 仅供既有项目读取。EvoLink 当前的 Pro 和 Pro Beta 使用不同的模型 ID、时长档和计价方式，
+#: 不把旧的 veo3.1-pro 自动指向其中任何一条线路。见 https://evolink.ai/veo-3-1 的 Model ID 表。
 EVOLINK_VEO_31_PRO_CAPABILITIES = {**EVOLINK_VIDEO_T2V_CAPABILITIES, "supports_audio": True}
 
 

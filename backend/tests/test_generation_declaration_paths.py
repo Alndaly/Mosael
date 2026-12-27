@@ -407,6 +407,26 @@ class Test参数组的名字:
         assert client.patch(f"{url}/{first}", json={"name": ""}).status_code == 422
 
 
+def test_evolink_veo_旧引用可读但不再推荐() -> None:
+    from app.domain.generation_catalog import builtin_models_for, known_capabilities_for, resolve_capability_ref
+
+    profile = "profile:evolink-veo-31-pro"
+    model = "model:evolink/veo3.1-pro"
+    historical = resolve_capability_ref(profile, "video")
+    assert historical and historical["supports_audio"]
+    assert resolve_capability_ref(model, "video") == historical
+    assert known_capabilities_for("evolink", "veo3.1-pro", "video") == historical
+
+    candidates = builtin_models_for("evolink", "video")
+    assert "veo3.1-pro" not in candidates
+    assert "gemini-omni-1.2-flash-text-to-video" in candidates
+    response = fresh_client().get("/api/generation/capability-refs?kind=video")
+    assert response.status_code == 200, response.text
+    choices = response.json()
+    assert model not in {item["value"] for item in choices["models"]}
+    assert profile not in {item["value"] for item in choices["profiles"]}
+
+
 class Test兜底面走得出接口:
     """目录认不出的模型,界面靠这个面区分两种处境:「键知道了但取值没人验证过」和「真的只剩
     提示词」。合成一句会在其中一边说假话(见 ADR 0015)。

@@ -456,7 +456,9 @@ F5-TTS、Qwen3-TTS Base 和 Qwen3-TTS CustomVoice 的运行环境和模型权重
 合成任务、字幕配音、创作页的语音记录都存 / 收它;前端只经 `api/domains/speech` 的 `voiceRefOf` / `clonedVoiceRef` 造它。
 写入时由 `engine_catalog.check_voice` 照音色目录校验并补齐(火山的资源族在 `extra` 里,原样经合成请求交回那一家
 Adapter),合成前由 `voice_for_synthesis` 解析默认、查不花钱的那几样。本机克隆通过 `builtin:clone` 选择音色，
-`model` 保存引擎和可选权重（`f5-tts`、`f5-tts/fr`、`qwen-clone`）。管理页和配音面板按 `/api/tts/models` 的
+`model` 保存引擎和可选权重（`f5-tts`、`f5-tts/fr`、`qwen-clone`、`qwen-clone-1.7b`）。
+Qwen3-TTS Base 的 0.6B 保留 `qwen-clone` 标识，1.7B 使用独立标识。两者共用推理实现，分别管理权重、校验清单和运行环境。
+任务显式指定的型号优先，未指定才读取部署默认值。指定型号缺失时提示安装，避免自动换档改变成片。管理页和配音面板按 `/api/tts/models` 的
 `clones_voices` 区分克隆与预置音色，按 `needs_reference_text` 判断参考文本是否必填。Qwen3-TTS Base 需要参考音频的原文，
 F5-TTS 可自动识别。Qwen3-TTS CustomVoice 的运行时是 `qwen-tts`，通过独立的 `builtin:qwentts` 提供预置音色。
 
@@ -528,7 +530,7 @@ Adapter 目录先按**平台/企业归属**建立命名空间，再按**产品�
 [ADR-0010](adr/0010-provider-contracts-adapters-registry.md)。
 
 Evolink 是「平台 Adapter」的例子：一个 `(evolink, image|video)` 协议实现服务多个上游引擎，
-`model` 只负责选择 Seedance/Kling/Veo/Hailuo/WAN/Sora/GPT Image/Gemini/Seedream。它先把本地输入
+`model` 只负责选择 Seedance/Kling/Gemini Omni/Hailuo/WAN/GPT Image/Gemini/Seedream。它先把本地输入
 上传到 Files API（图片归一化，视频/音频原样上传），按角色与顺序组装 `image_urls` / `video_urls` /
 `audio_urls`，再走统一异步任务协议并立即下载限时结果；不会按引擎复制 HTTP Adapter。原生
 火山 Seedance 与 Evolink Seedance 是两条独立连接，能力描述符仍按 `(vendor, model, kind)` 分开。

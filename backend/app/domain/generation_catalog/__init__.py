@@ -258,10 +258,16 @@ _PROFILE_ID_BY_IDENTITY: dict[int, str] = {id(caps): name for name, caps in CAPA
 #: 我们不替它声称有哪些模型;但端点列出了 `gpt-image-2.6-flare`,参数就照 OpenAI 那一行。
 SAME_NAMES_AS: dict[str, str] = {"openai-compatible": "openai"}
 
+#: 旧项目可能按模型名或按档案 id 引用同一份参数。两种引用都保留，新建时都不再推荐。
+ARCHIVED_RELAY_PROFILES: dict[tuple[str, str, str], str] = {
+    ("evolink", "veo3.1-pro", "video"): "evolink-veo-31-pro",
+}
+
 #: 中转网关的别名模型。`-client` 是 147ai 给 OpenAI 图像模型起的名字(同端点同模型,多了后缀);
 #: `gemini-nano-banana-3` 经 147ai / 兼容图像通道按 OpenAI Images 暴露。只在 `openai-compatible`
 #: 认,其他 vendor 同名模型不套用(它们可能有自己的协议与参数面)。
 RELAY_MODEL_PROFILES: dict[tuple[str, str, str], str] = {
+    **ARCHIVED_RELAY_PROFILES,
     ("openai-compatible", "gpt-image-2.6-flare-client", "image"): "147ai-image-26",
     ("openai-compatible", "gpt-image-2.6-sunburst-client", "image"): "147ai-image-26",
     ("openai-compatible", "gemini-nano-banana-3", "image"): "nano-banana-3",
