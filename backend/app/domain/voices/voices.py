@@ -905,7 +905,8 @@ def speak_to_file(
         adapter = providers.build_speech_adapter(engine, api_key=api_key, voice=spoken, model=model, base_url=base_url)
         #: 语速由谁来调按这一次的 Adapter 定(百炼按模型分,见 SpeechAdapter.speed_control):不吃语速的按原速念,
         #: 记完账再由宿主变速 —— 变速失败不改变「这次合成已经付过费」这件事。
-        native_speed = adapter.speed_control == "native"
+        limits = getattr(adapter, "native_speed_range", None)
+        native_speed = adapter.speed_control == "native" and (limits is None or limits[0] <= speed <= limits[1])
         # 各家 TTS 普遍按**字符**计费,所以计量是字符数而不是 token —— 计量因供应商而异,
         # 正是 billable 留给调用方的那一半。
         with billable(

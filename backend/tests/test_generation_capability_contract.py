@@ -596,3 +596,14 @@ class Test用户在自己那行模型上声明生成参数:
         assert capabilities_are_known(
             "openai-compatible", unknown, "image", ref="profile:evolink-image-edit"
         ) is True
+
+
+@pytest.mark.parametrize(("vendor", "model", "limit"), [
+    ("alibaba", "qwen-image-2.0-pro", 4),
+    ("evolink", "gpt-image-2", 10),
+])
+def test_image_count_respects_each_endpoint_limit(vendor, model, limit):
+    _check(vendor, model, "image", {"num_images": str(limit)})
+    for invalid in (0, True, 1.5, limit + 1):
+        with pytest.raises(GenerationDomainError, match="num_images"):
+            _check(vendor, model, "image", {"num_images": invalid})

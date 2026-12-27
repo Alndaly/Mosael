@@ -56,7 +56,7 @@ FROZEN = {
     "domain/publish/__init__.py": 1,
     "domain/server_workflows.py": 2,
     "domain/triggers/dispatch.py": 3,
-    "domain/voices/engine_catalog.py": 8,
+    "domain/voices/engine_catalog.py": 5,
     "domain/voices/original_audio.py": 1,
     "domain/voices/speech.py": 2,
     "domain/workbench/agent.py": 6,

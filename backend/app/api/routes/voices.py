@@ -169,7 +169,7 @@ def copy_voice_to_engine(voice_id: str, body: RemoteCopyRequest, db: Tx, user: C
     try:
         return remote.start_enrollment(
             db, voice, engine=body.engine, actor_id=user.id, consent=body.consent,
-            provider_profile_id=body.provider_profile_id,
+            provider_profile_id=body.provider_profile_id, target_model=body.model,
         )
     except errors.VoiceError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -248,7 +248,9 @@ def list_tts_engines(db: DbSession, user: CurrentUser) -> list[dict]:
 
 
 @router.get("/tts/voices", response_model=list[VoiceOptionOut])
-def list_tts_voices(engine: str, db: DbSession, user: CurrentUser, workspace_id: str = "") -> list[dict]:
+def list_tts_voices(
+    engine: str, db: DbSession, user: CurrentUser, workspace_id: str = "", connection: str = "", model: str = ""
+) -> list[dict]:
     """一个引擎能念的音色(音色目录,见 engine_catalog.list_engine_voices)。
 
     带上工作区时,能复刻的引擎(CosyVoice)在系统音色之外再列这个工作区配音库里的克隆音色(`source="cloned"`,ADR 0037)。"""
@@ -263,7 +265,9 @@ def list_tts_voices(engine: str, db: DbSession, user: CurrentUser, workspace_id:
             #: 会把火山上同名的音色也标成默认。
             "is_default": default is not None and engine == default.engine and voice.id == default.voice,
         }
-        for voice in engine_catalog.list_engine_voices(db, engine, user_id=user.id, workspace_id=workspace_id)
+        for voice in engine_catalog.list_engine_voices(
+            db, engine, user_id=user.id, workspace_id=workspace_id, connection=connection, model=model
+        )
     ]
 
 

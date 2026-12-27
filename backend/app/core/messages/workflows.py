@@ -770,6 +770,21 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Uses your Bailian (DashScope) key; four fixed voices. No speed control — pick another engine when dubbing must fit an exact window.",
     },
     "ttsProvider_volcano": {"zh": "火山方舟(豆包)", "en": "Volcano Ark (Doubao)"},
+    "ttsProvider_elevenlabs": {"zh": "ElevenLabs 语音合成", "en": "ElevenLabs speech"},
+    "ttsProviderNote_elevenlabs": {
+        "zh": "使用 ElevenLabs API Key 和 Infinity 音色。若音色不可用，请先在 ElevenLabs 音色库中添加。",
+        "en": "Uses your ElevenLabs API key and Infinity voices. If a voice is unavailable, add it from the ElevenLabs Voice Library.",
+    },
+    "ttsProvider_minimax": {"zh": "MiniMax 语音合成", "en": "MiniMax speech"},
+    "ttsProviderNote_minimax": {
+        "zh": "使用 MiniMax 连接和系统音色。默认使用 Speech 2.8 HD，也可选择响应更快的 Turbo。",
+        "en": "Uses your MiniMax connection and system voices. Speech 2.8 HD is the default. Choose Turbo for faster speech generation.",
+    },
+    "ttsProvider_siliconflow": {"zh": "硅基流动语音合成", "en": "SiliconFlow speech"},
+    "ttsProviderNote_siliconflow": {
+        "zh": "使用硅基流动 API Key 和 CosyVoice2 的八款预置音色，支持直接调节语速。",
+        "en": "Uses your SiliconFlow API key and eight CosyVoice2 voices with built-in speed control.",
+    },
     "ttsProvider_volcanoPodcast": {"zh": "火山播客(双人对话)", "en": "Volcano Podcast (two speakers)"},
     "ttsProviderNote_volcanoPodcast": {
         "zh": "两个发音人对谈;配置是 App ID + Access Token,不是方舟 API Key。",

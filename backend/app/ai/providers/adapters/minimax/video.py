@@ -42,7 +42,7 @@ MiniMax 海螺(Hailuo)视频生成。
 adaptive,图生视频则恒为 adaptive(画面比例由首帧决定)。传错会被直接拒。
 """
 
-BASE_URL = "https://api.minimaxi.com"
+BASE_URL = "https://api.minimax.cn"
 SUBMIT_PATH = "/v2/video_generation"
 QUERY_PATH = "/v2/query/video_generation"
 DEFAULT_MODEL_ID = "MiniMax-H3"

@@ -199,9 +199,9 @@ def test_vendor_presets_listed() -> None:
     assert alibaba_fields["base_url"]["label"] == "百炼 API Endpoint"
     assert alibaba_fields["default_model"]["label"] == "初始模型(可选)"
     assert "不是默认模型" in alibaba_fields["default_model"]["hint"]
-    # 火山方舟合成一家:同一把 Key 既做图像(Seedream)也做视频(Seedance)。
+    # 火山方舟合成一家:同一把 Key 可做对话、图像(Seedream)和视频(Seedance)。
     # 拆成两个 vendor 是"一档案一能力"年代的产物,重构后只剩"同一把 Key 填两遍"的代价。
-    assert presets["bytedance"]["capability_ids"] == ["image", "video"]
+    assert presets["bytedance"]["capability_ids"] == ["chat", "image", "video"]
     # 语音合成并进 openai:openai-tts / openai-compatible-tts 两个 vendor 都退场了
     # (前者是"能力要分开"的产物,后者只为"填自定义 endpoint",而档案本来就有 base_url)。
     assert "tts" in presets["openai"]["capability_ids"]

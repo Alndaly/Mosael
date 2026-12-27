@@ -45,6 +45,15 @@ DEFAULT_BYPASS_HOSTS = (
     "dashscope.aliyuncs.com",
     "api.moonshot.cn",
     "api.minimaxi.com",
+    "api.minimax.cn",
+    "api.siliconflow.cn",
+    "open.bigmodel.cn",
+    "qianfan.baidubce.com",
+    "tokenhub.tencentmaas.com",
+    "api.stepfun.com",
+    "api-inference.modelscope.cn",
+    "spark-api-open.xf-yun.com",
+    "api.baichuan-ai.com",
     "api.klingai.com",
 )
 

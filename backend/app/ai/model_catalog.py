@@ -1,13 +1,15 @@
 """供应商端点上的模型目录:打一次 `/models`,拿到 id 与上下文/输出上限。
 
-**两种说法**(`protocol`,由供应商预设的 `model_catalog` 声明):OpenAI 兼容的 `GET /models` 回
+**目录协议**(`protocol`,由供应商预设的 `model_catalog` 声明):OpenAI 兼容的 `GET /models` 回
 `{"data": [{"id": …}]}`、Bearer 鉴权;Gemini 原生的 `GET /v1beta/models` 回 `{"models": [{"name": "models/…",
 "inputTokenLimit", "outputTokenLimit", "supportedGenerationMethods"}], "nextPageToken"}`、`x-goog-api-key` 鉴权,
 而且同一份清单里混着 Veo、Imagen、向量、语音这些不是对话的模型(见 ai/gemini_models)。把 AI Studio 的 Key
 当 Bearer 发过去,Google 回 401「Expected OAuth 2 access token」—— 目录恒空,探活说「凭据被拒」。
 
-还有一种是**没有**(`NO_CATALOG`):火山方舟的 `/api/v3` 只有生成接口、没有列模型的接口,兼容它的中转也一样。
-去问只会拿到 404,再被界面说成「目录取不到」—— 可这不是故障，是这种协议本来就不列。这类连接的候选只来自内置目录。
+ElevenLabs 使用 `xi-api-key` 和顶层数组，只收录标记为可语音合成的模型。
+
+还有一种是**没有**(`NO_CATALOG`):例如使用账号专属部署名的服务。
+去问只会拿到 404,再被界面说成「目录取不到」—— 可这不是故障，是这种协议本来就不列。这类连接使用内置候选或手动填写型号。
 
 为什么单独成模块:这份数据有**两个消费方** —— 设置页的模型选择器,和智能体启动一轮前需要
 知道的 contextWindow / maxTokens。同一个 HTTP 响应各取一次是「同一效果两条链路」的经典形态,
@@ -118,6 +120,9 @@ NO_CATALOG = "none"
 
 def catalog_headers(protocol: str, api_key: str | None) -> dict[str, str]:
     """问目录(以及探活)时带的鉴权头。空钥匙一律不发头(见 core/http_retry.auth_headers)。"""
+    if protocol == "elevenlabs":
+        key = (api_key or "").strip()
+        return {"xi-api-key": key} if key else {}
     if protocol == "gemini":
         key = (api_key or "").strip()
         return {"x-goog-api-key": key} if key else {}
@@ -245,9 +250,21 @@ def fetch_models(
         else:
             #: 连接里填的地址:过出站检查(core/outbound_guard);本机端点永远直连,不被送进代理。
             with RetryingClient(timeout=_FETCH_TIMEOUT, max_retries=0) as client:
-                resp = client.get(f"{base}/models", headers=auth_headers(api_key))
+                resp = client.get(f"{base}/models", headers=catalog_headers(protocol, api_key))
             resp.raise_for_status()
-            models = parse_openai_catalog(resp.json().get("data"))
+            payload = resp.json()
+            if protocol == "elevenlabs":
+                # ElevenLabs 返回顶层数组，声音转换、转写等型号不能作为 TTS 候选。
+                if not isinstance(payload, list):
+                    raise ValueError("Expected an ElevenLabs model list")
+                models = [
+                    CatalogModel(id=row["model_id"].strip())
+                    for row in payload
+                    if isinstance(row, dict) and row.get("can_do_text_to_speech") is True
+                    and isinstance(row.get("model_id"), str) and row["model_id"].strip()
+                ]
+            else:
+                models = parse_openai_catalog(payload.get("data"))
     except Exception as exc:  # noqa: BLE001 - 端点不可达/不实现 /models 都只是「没有目录」,不是错误;原因记下来给界面说
         with _cache_lock:
             _cache[key] = (time.monotonic(), [], _problem_of(exc))

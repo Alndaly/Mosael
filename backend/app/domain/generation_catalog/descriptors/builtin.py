@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from app.ai.queue_models import QUEUE_MODELS
+from app.ai.stability_models import STABLE_AUDIO_MODELS
 from app.domain.generation_catalog.descriptors.image import (
     EVOLINK_GPT_IMAGE_15_CAPABILITIES,
     EVOLINK_GPT_IMAGE_25_CAPABILITIES,
@@ -19,6 +21,7 @@ from app.domain.generation_catalog.descriptors.image import (
     EVOLINK_QWEN_IMAGE_30_CAPABILITIES,
     EVOLINK_SEEDREAM_55_CAPABILITIES,
     OPENAI_IMAGE_26_CAPABILITIES,
+    GEMINI_IMAGES,
     QWEN_PRO_IMAGE_CAPABILITIES,
     SEEDREAM_5_IMAGE_CAPABILITIES,
 )
@@ -101,6 +104,7 @@ from app.domain.generation_catalog.descriptors.audio import (
 
 #: 原厂音频模型:(vendor, model, 描述符)。和 Evolink 那张表同一个形状,一行一个模型。
 AUDIO_BUILTIN_MODELS = [
+    *(("stability", model, caps) for model, caps in STABLE_AUDIO_MODELS.items()),
     ("google", "lyria-3.5", GOOGLE_LYRIA_CAPABILITIES),
     ("google", "lyria-3-pro-preview", GOOGLE_LYRIA_CAPABILITIES),
     ("google", "lyria-3-clip-preview", GOOGLE_LYRIA_CAPABILITIES),
@@ -189,6 +193,21 @@ EVOLINK_BUILTIN_MODELS = [
 ]
 
 BUILTIN_MODELS = [
+    *[
+        {"id": f"google:{model}:image", "provider": "google", "kind": "image", "model": model, "capabilities": caps}
+        for model, caps in GEMINI_IMAGES.items()
+    ],
+    *[
+        {
+            "id": f"{vendor}:{model}:{endpoint.kind}",
+            "provider": vendor,
+            "kind": endpoint.kind,
+            "model": model,
+            "capabilities": endpoint.capabilities,
+        }
+        for vendor, models in QUEUE_MODELS.items()
+        for model, endpoint in models.items()
+    ],
     *[
         {
             "id": f"{vendor}:{model}:audio",

@@ -391,3 +391,16 @@ def test_重启时建到一半的副本记成失败_拿到id的接着等(bailian
         db.commit()
     statuses = {one.target_model: one.status for one in _copies(env.voice_id)}
     assert statuses == {"cosyvoice-v2": "failed", MODEL: "deploying"}
+
+
+def test_确认复刻跟随配音时选中的型号而不改回连接第一款(bailian) -> None:
+    env = _setup()
+    response = _synthesize(env, model="cosyvoice-v2")
+    assert response.status_code == 409
+    detail = response.json()["detail"]
+    assert detail["model"] == "cosyvoice-v2"
+    request = {key: detail[key] for key in ("engine", "provider_profile_id", "model")}
+    job = env.client.post(f"/api/voices/{env.voice_id}/remote-copies", json={**request, "consent": True})
+    assert job.status_code == 200, job.text
+    assert wait_status(env.client, job.json()["id"]) == "succeeded"
+    assert [row["target_model"] for row in bailian.created] == ["cosyvoice-v2"]

@@ -109,6 +109,15 @@ class TtsEngineOut(ApiModel):
     runtime_checked: bool = True
 
 
+class SpeechTargetOut(ApiModel):
+    """当前用户可选的配音连接与型号，绝不返回连接凭据。"""
+
+    connection: str
+    connection_name: str
+    model: str
+    speed_control: SpeedControl
+
+
 class TtsEngineChoiceOut(ApiModel):
     """An engine the配音 UI can offer. Distinct from TtsEngineOut, which describes a downloadable
     LOCAL model — same word, different thing, and defining both as TtsEngineOut silently
@@ -119,10 +128,11 @@ class TtsEngineChoiceOut(ApiModel):
     needs_key: bool
     needs_voice_id: bool
     voices: list[str] = []
+    targets: list[SpeechTargetOut] = Field(default_factory=list)
     #: 语速由谁来调,同上。语速对每个引擎都可调;`stretch` 的那几家是合成之后变速,界面会标出来。
     speed_control: SpeedControl = "native"
     note: str = ""
-    #: 这台机器上现在就能跑吗。远程引擎恒真(能不能跑取决于档案,那是另一件事);
+    #: 这台机器上现在就能跑吗。远程引擎取决于当前账号的连接和可用型号;
     #: 本地克隆按解释器探测结果给,好让界面在**挑引擎**时就说清楚。
     ready: bool = True
     #: 这个引擎能把配音库里的嗓子复刻上去、用它念(ADR 0037;目前是百炼 CosyVoice)。配音库据此摆「复刻到百炼」,

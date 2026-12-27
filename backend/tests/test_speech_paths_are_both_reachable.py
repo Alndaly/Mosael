@@ -63,7 +63,7 @@ class Test工作流节点:
 
         monkeypatch.setattr(
             engine_catalog, "_engine_voices",
-            lambda db, engine, *, user_id, model="": [VoiceOption("zh_female_x", "x", extra={"resource_id": "res-9"})],
+            lambda db, engine, *, user_id, model="", connection="": [VoiceOption("zh_female_x", "x", extra={"resource_id": "res-9"})],
         )
         self._run({"text": "念一句", "engine": "builtin:volcano", "voice": "zh_female_x", "speed": 1.25}, monkeypatch)
         assert captured["voice"] == VoiceRef("builtin:volcano", voice="zh_female_x", extra={"resource_id": "res-9"})

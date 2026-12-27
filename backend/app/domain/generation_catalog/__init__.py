@@ -14,6 +14,7 @@ from app.domain.generation_catalog.descriptors.image import (
     OPENAI_IMAGE_26_CAPABILITIES,
     QILU_GPT_IMAGE_26_CAPABILITIES,
     NANO_BANANA_3_IMAGE_CAPABILITIES,
+    GEMINI_IMAGES,
     QWEN_PRO_IMAGE_CAPABILITIES,
     SEEDREAM_5_IMAGE_CAPABILITIES,
     EVOLINK_IMAGE_CAPABILITIES,
@@ -101,6 +102,8 @@ from app.domain.generation_catalog.descriptors.audio import (
     ALIBABA_AUDIOGEN_CAPABILITIES,
 )
 from app.domain.generation_catalog.descriptors.builtin import BUILTIN_MODELS
+from app.ai.queue_models import QUEUE_MODELS
+from app.ai.stability_models import STABLE_AUDIO_MODELS
 from app.ai.providers import get_generation_adapter
 
 #: **生成的种类**:图像、视频、音频。全仓只有这一份 —— 解析、设置页、参数组表单、插件目录、
@@ -161,9 +164,11 @@ def outputs_per_run(capabilities: dict[str, Any] | None, parameters: dict[str, A
 #: 它会被存进用户的数据里,不能因为有人重命名了常量就悄悄变。改名要在这里同步改,并且
 #: 想清楚存量数据怎么办。
 CAPABILITY_PROFILES: dict[str, dict[str, Any]] = {
+    **{endpoint.profile: endpoint.capabilities for models in QUEUE_MODELS.values() for endpoint in models.values()},
     "openai-image": OPENAI_IMAGE_CAPABILITIES,
     "openai-image-26": OPENAI_IMAGE_26_CAPABILITIES,
     "147ai-image-26": QILU_GPT_IMAGE_26_CAPABILITIES,
+    **{f"google-{model}": caps for model, caps in GEMINI_IMAGES.items()},
     "nano-banana-3": NANO_BANANA_3_IMAGE_CAPABILITIES,
     "qwen-pro-image": QWEN_PRO_IMAGE_CAPABILITIES,
     "seedream-5-image": SEEDREAM_5_IMAGE_CAPABILITIES,
@@ -244,6 +249,7 @@ CAPABILITY_PROFILES: dict[str, dict[str, Any]] = {
     "volcano-song": VOLCANO_SONG_CAPABILITIES,
     "volcano-bgm": VOLCANO_BGM_CAPABILITIES,
     "google-lyria": GOOGLE_LYRIA_CAPABILITIES,
+    **{f"stability-{model}": caps for model, caps in STABLE_AUDIO_MODELS.items()},
     "alibaba-fun-music": ALIBABA_FUN_MUSIC_CAPABILITIES,
     "alibaba-fun-music-preview": ALIBABA_FUN_MUSIC_PREVIEW_CAPABILITIES,
     "alibaba-audiogen": ALIBABA_AUDIOGEN_CAPABILITIES,

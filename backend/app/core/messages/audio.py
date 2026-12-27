@@ -257,6 +257,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "「{engine}」念不了配音库里的克隆音色",
         "en": "“{engine}” can't speak cloned voices from the library.",
     },
+    "voiceErr_speechModelUnavailable": {
+        "zh": "所选配音连接或语音模型已不可用，请在 AI 音频设置中检查连接和启用的模型。",
+        "en": "The selected speech connection or model is unavailable. Check the connection and enabled models in AI Audio settings.",
+    },
     "voiceErr_voiceNotForModel": {
         "zh": "音色「{voice}」不适用模型 {model}(它只在 {models} 上能念)—— 换一个音色,或换回它的模型",
         "en": "The voice “{voice}” doesn't work on {model} (only on {models}) — pick another voice, or switch back to its model.",

@@ -210,6 +210,7 @@ def start_enrollment(
     actor_id: str,
     consent: bool,
     provider_profile_id: str | None = None,
+    target_model: str = "",
 ) -> Job:
     """排一个复刻任务;`consent` 为真时先记下这个账号同意上传这把嗓子。
 
@@ -224,7 +225,8 @@ def start_enrollment(
         raise VoiceError("voiceErr_remoteCloneUnsupported", engine=engine)
     refuse_undeclared(voice)
     profile, model = speech_target(
-        db, VoiceRef(engine, cloned_voice=voice.id, connection=provider_profile_id or ""), user_id=actor_id
+        db, VoiceRef(engine, cloned_voice=voice.id, connection=provider_profile_id or "", model=target_model.strip()),
+        user_id=actor_id,
     )
     if profile is None:
         raise VoiceError("voiceErr_remoteNoConnection")
@@ -286,14 +288,14 @@ def _enrollment_body(job_id: str) -> None:
             return
         say(job, "jobMsg_remoteVoiceEnrolling", voice=voice.name)
         emit_job_event(db, job.id, "job.running", {})
-        profile, resolved = speech_target(
-            db, VoiceRef(engine, cloned_voice=voice_id, connection=str(payload.get("provider_profile_id") or "")),
-            user_id=actor,
+        # 复核排队时确认的账号和型号，途中停用时不换账号，也不继续付费。
+        choice = VoiceRef(
+            engine, cloned_voice=voice_id, connection=str(payload.get("provider_profile_id") or ""),
+            model=str(payload.get("target_model") or ""),
         )
+        profile, model = speech_target(db, choice, user_id=actor)
         if profile is None:
             raise VoiceError("voiceErr_remoteNoConnection")
-        #: 建在排任务那一刻定下的模型上(同意就落在那一份副本上),中途有人改了连接的模型也不漂。
-        model = str(payload.get("target_model") or "") or resolved
         account = Account.of(engine, profile, actor)
         voice_name = voice.name
         existing = _row(db, voice_id, account, model)

@@ -5,6 +5,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Response
 
 from app.ai import model_reference
+from app.ai.providers import speech_models
 from app.core.i18n import tr
 from app.api.deps import CurrentUser, DbSession
 from app.api.schemas import ProviderCatalogStatusOut, ProviderModelOut, ProviderModelUpdate
@@ -16,7 +17,7 @@ from app.domain.providers import (
     thinking,
 )
 from app.domain.providers.credentials import ResolvedConnection
-from app.domain.providers.presets import normalize_capability_ids
+from app.domain.providers.presets import catalog_protocol, normalize_capability_ids
 
 from app.domain.permissions import require_own_profile
 from app.domain.generation.resolution import (
@@ -32,11 +33,17 @@ router = APIRouter(tags=["settings"])
 logger = logging.getLogger(__name__)
 
 def _catalog_entries(connection: ResolvedConnection) -> dict[str, dict]:
-    """目录里每个模型的窗口,按模型 id 查(来源见 provider_models.catalog)。"""
-    return {
+    """按模型 id 取窗口信息，补上通用模型目录不一定列出的语音模型。"""
+    entries = {
         model.id: {"context_window": model.context_window, "max_output_tokens": model.max_output_tokens}
         for model in provider_models.catalog(connection)
     }
+    # ElevenLabs 按账户明确声明哪些模型能合成。成功取到的空清单也应尊重，仅在查询出错时回退。
+    if catalog_protocol(connection.vendor) == "elevenlabs" and (entries or provider_models.catalog_problem(connection) is None):
+        return entries
+    for model_id in speech_models(connection.vendor):
+        entries.setdefault(model_id, {})
+    return entries
 
 
 def _is_known_model(vendor: str, model_id: str, catalog: dict[str, dict]) -> bool:

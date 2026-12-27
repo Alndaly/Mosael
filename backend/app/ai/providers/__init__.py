@@ -67,6 +67,7 @@ from app.ai.providers.registry import (
     engine_voices,
     podcast_engine,
     speech_engines,
+    speech_models,
     REMOTE_SPEECH_ADAPTERS,
     VOICE_ENROLLMENT_ADAPTERS,
     build_speech_adapter,
@@ -136,5 +137,6 @@ __all__ = [
     "engine_voices",
     "podcast_engine",
     "speech_engines",
+    "speech_models",
     "split_to_rounds",
 ]

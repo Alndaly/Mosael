@@ -37,6 +37,7 @@ from mosael_formats.plugin_manifest import SPEECH
 
 from app.ai.providers import (
     REMOTE_SPEECH_ADAPTERS,
+    SpeechAdapter,
     SpeechCatalogError,
     VoiceCatalogContext,
     VoiceOption,
@@ -55,39 +56,52 @@ from app.domain.consent import UNDECLARED
 from app.domain.plugins import runtime as plugins_runtime, tools as plugins_tools
 from app.domain.plugins.errors import PluginDomainError
 from app.domain.plugins.runtime import PluginRuntimeError
-from app.domain.providers import selection as providers_selection
+from app.domain.providers import credentials as provider_credentials, selection as providers_selection
 from app.domain.voices import defaults as voice_defaults
 from app.domain.voices.defaults import resolve_voice_default
 from app.domain.voices.errors import VoiceError
 from app.domain.voices.remote import clones_remotely
+from app.domain.voices.target import speech_models_for, speech_target
 from app.domain.voices.voice_ref import VoiceRef
 from app.domain.voices.voices import list_voices
 
 logger = logging.getLogger(__name__)
 
-def active_model_for(engine_cls: type, user_id: str | None = None) -> str:
-    """当前用户给某个百炼引擎配的模型;取不到就回它的默认模型。
 
-    引擎目录本来是"纯静态的一张表",这里破了一次例 —— 因为百炼的音色**随模型变**,
-    而界面要在**挑引擎的那一刻**就把音色列对,不能等用户填完文本才发现选的音色不存在。
-    """
-    prefixes = getattr(engine_cls, "MODEL_PREFIXES", ())
-    default = getattr(engine_cls, "DEFAULT_MODEL", "")
-    try:
-        from app.core.db import SessionLocal
-        from app.domain.providers import models as provider_models
-        from app.domain.providers.selection import find_enabled_connection
+def _speed_control(engine: type[SpeechAdapter], model: str) -> str:
+    supports = getattr(engine, "supports_speed_for", None)
+    if supports is None:
+        return engine.speed_control
+    return "native" if supports(model) else "stretch"
 
-        with SessionLocal() as db:
-            profile = find_enabled_connection(
-                db,
-                connection_vendor_for_speech_engine(getattr(engine_cls, "engine_id", "")),
-                owner_user_id=user_id,
-            )
-            found = provider_models.first_model_of_family(db, profile, "tts", prefixes)
-            return found or default
-    except Exception:  # noqa: BLE001 —— 引擎目录不该因为取不到模型就整个拉不出来
-        return default
+
+def _describe_remote_engine(
+    db: Session | None, engine: type[SpeechAdapter], connections: list[provider_credentials.ResolvedConnection],
+) -> dict[str, object]:
+    """目录中只返回可用的连接与模型，不把 API Key 和附加配置带进响应。"""
+    vendor = connection_vendor_for_speech_engine(engine.engine_id)
+    targets = [
+        {
+            "connection": profile.id,
+            "connection_name": profile.name,
+            "model": model,
+            "speed_control": _speed_control(engine, model),
+        }
+        for profile in connections if profile.vendor == vendor
+        for model in speech_models_for(db, profile, engine)
+    ]
+    model = targets[0]["model"] if targets else getattr(engine, "DEFAULT_MODEL", "")
+    return {
+        "id": f"{BUILTIN_PREFIX}{engine.engine_id}",
+        "label": engine.label_key,
+        "needs_key": engine.needs_key,
+        "speed_control": _speed_control(engine, model),
+        "targets": targets,
+        "ready": not engine.needs_key or bool(targets),
+        "needs_voice_id": engine.needs_voice_id,
+        "voices": [voice.id for voice in engine.voices(VoiceCatalogContext(model=model))],
+        "note": engine.note_key,
+    }
 
 
 def describe_engines(
@@ -114,6 +128,15 @@ def describe_engines(
     )
     # 响应模型里 `ready` 是 bool:没测过时按 False 渲染(理由见 describe_engines 的说明)。
     qwen_ready = bool(local_engine_ready(LOCAL_SPEECH_ENGINES[QWEN_ENGINE]))
+    connections = []
+    if db is not None and user_id:
+        vendors = {connection_vendor_for_speech_engine(e.engine_id) for e in speech_engines() if e.needs_key}
+        for profile in providers_selection.list_enabled_connections(db, owner_user_id=user_id):
+            if profile.vendor not in vendors:
+                continue
+            resolved = provider_credentials.resolve_connection(db, profile, user_id)
+            if resolved is not None and (resolved.api_key or resolved.extra):
+                connections.append(resolved)
     engines: list[dict[str, object]] = [
         {
             "id": CLONE_ENGINE,
@@ -141,20 +164,7 @@ def describe_engines(
             "note": "ttsProviderNote_qwenReady" if qwen_ready else "ttsProviderNote_qwenMissing",
         },
         #: 内置的念字引擎照 Registry 列,每一家的目录信息由它自己在契约上声明(ADR 0086)。
-        *(
-            {
-                "id": f"{BUILTIN_PREFIX}{engine.engine_id}",
-                "label": engine.label_key,
-                "needs_key": engine.needs_key,
-                "speed_control": engine.speed_control,
-                "needs_voice_id": engine.needs_voice_id,
-                #: 音色随模型变的那几家(百炼)按这个人那条连接上配的模型给;认不出的模型回空,界面退回填 id。
-                #: 这里只要 id、不按账号现拉(那要一次签名请求):整份清单在 list_engine_voices。
-                "voices": [voice.id for voice in engine.voices(VoiceCatalogContext(model=active_model_for(engine, user_id)))],
-                "note": engine.note_key,
-            }
-            for engine in speech_engines()
-        ),
+        *(_describe_remote_engine(db, engine, connections) for engine in speech_engines()),
         {
             "id": PODCAST_ENGINE,
             "label": podcast_engine().label_key,
@@ -166,7 +176,8 @@ def describe_engines(
         },
     ]
     for engine in engines:
-        engine.setdefault("ready", engine_ready(db, adapter_id(str(engine["id"])), bool(engine["needs_key"]), user_id))
+        if "ready" not in engine:
+            engine["ready"] = engine_ready(db, adapter_id(str(engine["id"])), bool(engine["needs_key"]), user_id)
         #: 能不能念配音库里的克隆音色(复刻上去),问注册表 —— 不在这张表里再写一遍是哪一家。
         engine["clones_voices"] = _clones_remotely(str(engine["id"]))
     return engines + _plugin_engines(db, user_id)
@@ -230,14 +241,16 @@ def _plugin_voices(db: Session, provider) -> list[VoiceOption]:
     ]
 
 
-def list_engine_voices(db: Session, engine: str, *, user_id: str | None, workspace_id: str = "") -> list[VoiceOption]:
+def list_engine_voices(
+    db: Session, engine: str, *, user_id: str | None, workspace_id: str = "", connection: str = "", model: str = "",
+) -> list[VoiceOption]:
     """一个引擎能念的音色 —— **音色目录的唯一合并点**(ADR 0087)。
 
     引擎自己的那份来自它的音色目录(内置的照表;百炼按模型;火山配了 AK/SK 按账号现拉,资源族在 `extra` 里);
     本机预置的(Qwen3-TTS)和插件的由这里接上。带了工作区、而这个引擎能复刻(CosyVoice)时,后面再接一组这个工作区
     配音库里的克隆音色(`source="cloned"`,ADR 0037)—— 选它时请求带 `voice_id`,宿主在合成前把它解析成远端副本。
     """
-    stock = _engine_voices(db, engine, user_id=user_id)
+    stock = _engine_voices(db, engine, user_id=user_id, model=model, connection=connection)
     if workspace_id and _clones_remotely(engine):
         stock = stock + cloned_voices(db, workspace_id)
     return stock
@@ -289,7 +302,9 @@ def cloned_voices(db: Session, workspace_id: str) -> list[VoiceOption]:
     return [VoiceOption(row.id, row.name, source="cloned") for row in rows]
 
 
-def _engine_voices(db: Session, engine: str, *, user_id: str | None, model: str = "") -> list[VoiceOption]:
+def _engine_voices(
+    db: Session, engine: str, *, user_id: str | None, model: str = "", connection: str = "",
+) -> list[VoiceOption]:
     """引擎**自己的**音色(不含配音库里的克隆音色)。
 
     每一家的清单只有一个产地:它自己的音色目录。这里只决定**问的时候带什么**(模型、这个人那条连接)——
@@ -311,7 +326,9 @@ def _engine_voices(db: Session, engine: str, *, user_id: str | None, model: str 
     if engine_cls is None:
         # 本机克隆念的是配音库里的嗓子(另一个下拉),认不出的引擎没有音色。
         return []
-    context = _catalog_context(db, engine_cls, user_id=user_id, model=model)
+    context = _catalog_context(db, engine_cls, user_id=user_id, model=model, connection_id=connection)
+    if context is None:
+        return []
     try:
         return engine_voices(engine, context)
     except SpeechCatalogError as exc:
@@ -320,21 +337,23 @@ def _engine_voices(db: Session, engine: str, *, user_id: str | None, model: str 
         return engine_voices(engine, VoiceCatalogContext(model=context.model))
 
 
-def _catalog_context(db: Session, engine_cls: type, *, user_id: str | None, model: str = "") -> VoiceCatalogContext:
-    """问一家音色目录时带上什么:音色随模型变的(百炼)带这个人配的模型,要钥匙的带**他自己**那条连接的附加字段
-    (密字段跟着他的钥匙走,见 domain/providers/credentials)。"""
-
-    if getattr(engine_cls, "MODEL_PREFIXES", ()):
-        model = model or active_model_for(engine_cls, user_id)
-    else:
-        model = ""
+def _catalog_context(
+    db: Session, engine_cls: type, *, user_id: str | None, model: str, connection_id: str,
+) -> VoiceCatalogContext | None:
+    """显式绑定的连接不可用时，不去另一个账号取音色。"""
     if not engine_cls.needs_key:
         return VoiceCatalogContext(model=model)
     connection = providers_selection.resolve_connection(
-        db, connection_vendor_for_speech_engine(engine_cls.engine_id), user_id=user_id
+        db, connection_vendor_for_speech_engine(engine_cls.engine_id), connection_id or None, user_id=user_id
     )
+    if connection_id and connection is None:
+        return None
+    if not model and getattr(engine_cls, "MODEL_PREFIXES", ()):
+        models = speech_models_for(db, connection, engine_cls)
+        if not models:
+            return None
+        model = models[0]
     return VoiceCatalogContext(model=model, connection_extra=connection.extra if connection else {})
-
 
 def _preset_voices() -> list[VoiceOption]:
     """本机 Qwen3-TTS 的预置音色。语言是模型卡上写的每个音色的母语(它也念得了别的九种)。"""
@@ -379,7 +398,10 @@ def voice_note(db: Session, voice: VoiceRef, *, workspace_id: str, user_id: str 
     entry = next((one for one in describe_engines(db, user_id) if one["id"] == voice.engine), None)
     label = str(entry["label"]) if entry is not None else voice.engine
     #: 带上工作区:CosyVoice 念的可能是配音库里的嗓子(ADR 0037),那时说它的名字,不说一串 id。
-    named = {one.id: one.label for one in list_engine_voices(db, voice.engine, user_id=user_id, workspace_id=workspace_id)}
+    choices = list_engine_voices(
+        db, voice.engine, user_id=user_id, workspace_id=workspace_id, connection=voice.connection, model=voice.model
+    )
+    named = {one.id: one.label for one in choices}
     spoken = str(named.get(voice.spoken, voice.spoken)).split("(")[0].strip() or voice.spoken
     has_clone = cloned_voice_status(db, workspace_id) != "missing"
     return tr("wfVoice_engineCloneReady" if has_clone else "wfVoice_engineNoClone", voice=spoken, engine=fragment(label))
@@ -541,7 +563,7 @@ def check_voice(db: Session, choice: VoiceRef, *, user_id: str | None, workspace
         return choice
     if choice.engine == CLONE_ENGINE:
         raise VoiceError("voiceErr_voiceNotInWorkspace")
-    listed = _engine_voices(db, choice.engine, user_id=user_id, model=choice.model)
+    listed = _engine_voices(db, choice.engine, user_id=user_id, model=choice.model, connection=choice.connection)
     option = next((one for one in listed if one.id == choice.voice), None)
     if listed and option is None:
         raise voice_defaults.VoiceNotInEngine(choice.voice, choice.engine)
@@ -588,6 +610,6 @@ def _option_of(db: Session, choice: VoiceRef, *, user_id: str | None) -> tuple[V
     engine_cls = REMOTE_SPEECH_ADAPTERS.get(adapter_id(choice.engine)) if not is_plugin(choice.engine) else None
     model = choice.model
     if engine_cls is not None and getattr(engine_cls, "MODEL_PREFIXES", ()):
-        model = model or active_model_for(engine_cls, user_id)
-    listed = _engine_voices(db, choice.engine, user_id=user_id, model=model)
+        _, model = speech_target(db, choice, user_id=user_id)
+    listed = _engine_voices(db, choice.engine, user_id=user_id, model=model, connection=choice.connection)
     return next((one for one in listed if one.id == choice.voice), None), model

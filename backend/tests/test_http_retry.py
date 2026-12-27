@@ -228,6 +228,10 @@ def test_重试对所有_AI_出站调用生效(monkeypatch):
         "app.ai.providers.adapters.shared.polling",
         # 音频产出落盘:下载走 media_transfer.download_to_path(RetryingClient)。
         "app.ai.providers.adapters.shared.audio_files",
+        # 三家只负责组装请求和解析音频，共用 shared.speech.WavSpeechAdapter._post 的 RetryingClient。
+        "app.ai.providers.adapters.elevenlabs.speech",
+        "app.ai.providers.adapters.minimax.speech",
+        "app.ai.providers.adapters.siliconflow.speech",
     }
 
     #: **只加工别人抛出的 httpx 异常**的模块:要 httpx 是为了异常类型,自己不建连接、不发请求。

@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.db.models import ProviderCredential, ProviderProfile
+from app.domain.providers.presets import provider_definition
 from app.domain import cloud_binding
 from app.domain.authority import ensure_vouched_to_spend
 from app.domain.providers import cloud_vendor
@@ -89,10 +90,17 @@ def resolve_connection(
     # **插件连接的钥匙在插件实例上**(ADR 0020):这条连接只是生成领域指向那个实例的把手,
     # 凭据、端点都由插件运行时只注入给那个插件自己。在这里要一把连接上的钥匙,等于要一把
     # 永远不会有的钥匙。
-    if credential is None and not profile.plugin_instance_id:
-        return None
     if credential is None:
-        return _without_key(profile)
+        if profile.plugin_instance_id:
+            return _without_key(profile)
+        # 仅在预设明确允许且连接归本人所有时，允许本地服务不带密钥运行。
+        # 仍由请求层执行出站检查，不能凭一个回环地址放宽其他供应商的鉴权。
+        definition = provider_definition(profile.vendor)
+        key = definition.field("api_key") if definition else None
+        if (user_id and profile.owner_user_id == user_id and profile.auth_type == "api_key"
+                and key is not None and not key.required and profile.base_url):
+            return _without_key(profile)
+        return None
     extra = dict(profile.extra or {})
     extra.update(credential.secrets or {})
     return ResolvedConnection(

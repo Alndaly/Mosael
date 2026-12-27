@@ -19,6 +19,7 @@ from __future__ import annotations
 
 #: 名字里出现这几个词(按 `-` 切开后整段相等)就不是对话模型。
 _NOT_CHAT_PARTS = frozenset({
+    "banana",  # gemini-nano-banana-*
     "image",  # gemini-2.5-flash-image、gemini-3-pro-image、gemini-3.1-flash(-lite)-image —— 出图(Nano Banana)
     "embedding",  # gemini-embedding-2 —— 向量
     "tts",  # gemini-3.8-flash-tts、gemini-2.5-flash-preview-tts —— 念字
@@ -37,3 +38,13 @@ def is_chat_model(model_id: str) -> bool:
     if not name.startswith("gemini-"):
         return False
     return not (set(name.split("-")) & _NOT_CHAT_PARTS)
+
+
+# 原生 generateContent 生图。保守开放常用比例和单张参考图，避免把中转网关的参数发给 Google。
+# https://ai.google.dev/gemini-api/docs/generate-content/image-generation
+IMAGE_MODELS = {
+    "gemini-nano-banana-3": ("1K", "2K", "4K", "8K"),
+    "gemini-nano-banana-2.1": ("1K", "2K", "4K"),
+    "gemini-3.1-flash-lite-image": ("1K",),
+}
+IMAGE_RATIOS = ("1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3")

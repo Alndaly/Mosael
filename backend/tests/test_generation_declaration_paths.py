@@ -453,3 +453,20 @@ class Test兜底面走得出接口:
         body = admin.get(f"/api/generation/capability-refs?kind=video&profile_id={pid}")
         assert body.status_code == 200, body.text
         assert body.json()["fallback_keys"] == []
+
+
+def test_builtin_profile_choices_are_scoped_by_output_kind() -> None:
+    from app.domain.generation_catalog import profile_id_for
+
+    client = fresh_client()
+    by_kind = {}
+    for kind in ("image", "video", "audio"):
+        response = client.get(f"/api/generation/capability-refs?kind={kind}")
+        assert response.status_code == 200, response.text
+        choices = response.json()
+        by_kind[kind] = {row["profile"] for row in choices["profiles"]}
+        for row in choices["models"]:
+            assert row["profile"] in by_kind[kind], row["model"]
+    assert profile_id_for("evolink", "suno-v6-beta", "audio") in by_kind["audio"]
+    assert profile_id_for("evolink", "seedance-2.5-video-edit", "video") in by_kind["video"]
+    assert by_kind["audio"].isdisjoint(by_kind["video"] | by_kind["image"])

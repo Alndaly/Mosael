@@ -7,10 +7,32 @@
 
 from __future__ import annotations
 
+from app.domain.voices.errors import VoiceError
 from app.domain.voices.speech import adapter_id
 from app.domain.voices.voice_ref import VoiceRef
 from app.ai.providers import REMOTE_SPEECH_ADAPTERS, connection_vendor_for_speech_engine
 from app.domain.providers import models as provider_models, selection as providers_selection
+
+
+def speech_models_for(db, profile, engine_cls) -> tuple[str, ...]:
+    """同一连接上的可用型号。未配置该模型族时允许引擎默认值，明确停用时不能改用默认值。"""
+    prefixes = getattr(engine_cls, "MODEL_PREFIXES", ())
+    rows = [
+        row for row in (provider_models.list_models(db, profile.id) if profile is not None else [])
+        if (not prefixes or row.model_id.lower().startswith(prefixes))
+        and "tts" in provider_models.effective_capabilities(row)
+    ]
+    if rows:
+        return tuple(row.model_id for row in rows if row.enabled)
+    # 有些协议由音色决定模型，此时空串也是合法的目标。
+    return (getattr(engine_cls, "DEFAULT_MODEL", ""),)
+
+
+def speech_model_for(db, profile, engine_cls) -> str:
+    models = speech_models_for(db, profile, engine_cls)
+    if not models:
+        raise VoiceError("voiceErr_speechModelUnavailable")
+    return models[0]
 
 
 def speech_target(db, voice: VoiceRef, *, user_id: str | None):
@@ -30,18 +52,19 @@ def speech_target(db, voice: VoiceRef, *, user_id: str | None):
     profile = providers_selection.resolve_connection(
         db, connection_vendor_for_speech_engine(engine), voice.connection or None, user_id=user_id
     )
-    if voice.model:
-        return profile, voice.model
-    # **模型要按引擎那一族筛**。同一条连接下可以同时挂着 qwen-tts 和 cosyvoice-v2,
-    # 不筛的话切到 CosyVoice 引擎会把 qwen 的模型名发去 CosyVoice 的端点(得到 `url error`)。
+    if voice.connection and profile is None:
+        raise VoiceError("voiceErr_speechModelUnavailable")
     engine_cls = REMOTE_SPEECH_ADAPTERS.get(engine)
-    prefixes = getattr(engine_cls, "MODEL_PREFIXES", ())
-    resolved = (
-        provider_models.first_model_of_family(db, profile, "tts", prefixes) or getattr(engine_cls, "DEFAULT_MODEL", "")
-        if prefixes
-        else provider_models.model_id_for(db, profile, "tts")
-    )
-    return profile, resolved
+    if voice.model:
+        prefixes = getattr(engine_cls, "MODEL_PREFIXES", ())
+        if prefixes and not voice.model.lower().startswith(prefixes):
+            raise VoiceError("voiceErr_speechModelUnavailable")
+        # 历史音色可绑定未建模型行的部署名，但显式停用或改成其他用途的行不能继续扣费。
+        row = provider_models.get_model(db, profile.id, voice.model) if profile else None
+        if row is not None and (not row.enabled or "tts" not in provider_models.effective_capabilities(row)):
+            raise VoiceError("voiceErr_speechModelUnavailable")
+        return profile, voice.model
+    return profile, speech_model_for(db, profile, engine_cls)
 
 
-__all__ = ["speech_target"]
+__all__ = ["speech_model_for", "speech_models_for", "speech_target"]

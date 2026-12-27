@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from collections.abc import Mapping
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol, runtime_checkable
 
 from app.core.i18n import LocalizedError
 from app.ai.speech_text import EllipsisHandling
@@ -86,6 +86,13 @@ class SpeechAdapter(Protocol):
         ...
 
     def synthesize(self, request: SpeechSynthesisRequest, out_path: Path) -> None: ...
+
+
+@runtime_checkable
+class SpeechModelCatalog(Protocol):
+    """可选契约。只列已经核过、能通过这一家语音接口合成的完整模型名。"""
+
+    MODELS: ClassVar[tuple[str, ...]]
 
 
 class SpeechCatalogError(LocalizedError, RuntimeError):

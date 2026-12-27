@@ -99,7 +99,7 @@ class TimePrice:
     weekdays: tuple[int, ...] = ()
 
 #: 这几家的"官方端点"本身就是中转:后面挂的是任意厂商的模型,只能按 id 借原厂价(见约定 5)。
-RELAY_VENDORS = frozenset({"openai-compatible", "evolink", "openrouter"})
+RELAY_VENDORS = frozenset({"openai-compatible", "evolink", "openrouter", "fal", "replicate"})
 
 #: 国际站的域名。连接的 Endpoint 落在这里 → 只认 `intl` / `global` 的条目。
 #: 没列出来的厂商(或 Endpoint 不在这里)按 `cn` 算 —— 表里国内厂商记的都是国内价。
@@ -112,6 +112,7 @@ _INTL_HOSTS: dict[str, tuple[str, ...]] = {
 
 #: 这几家有自己的官方 Endpoint;连接的 Endpoint 改到了别处,就是拿它的协议接了中转。
 _OFFICIAL_HOSTS: dict[str, tuple[str, ...]] = {
+    "bfl": ("api.bfl.ai", "api.us.bfl.ai", "api.eu.bfl.ai"),
     "openai": ("api.openai.com",),
     "google": ("generativelanguage.googleapis.com",),
 }
@@ -913,6 +914,45 @@ _AUDIO_PRICES = [
        remark=("后付费,按成功生成的音频秒数计", "Postpaid, billed per second of successfully generated audio")),
 ]
 
+# fal.ai 和 Replicate 只使用各自的挂牌价。Kling 以工作台默认的有声档估算，关闭音频后的价另记在备注里。
+# fal.ai 的 FLUX.2 Klein 按百万像素计费，当前账本没有对应单位，不把它当作按张计费。
+_FAL = "https://fal.ai/models/fal-ai/"
+_REPLICATE = "https://replicate.com/"
+_QUEUE_PRICES = [
+    # BFL 直连与 Replicate 分别核价。短期折扣不写进长期使用的规则。
+    *[
+        _p("bfl", "flux-3.1-image", "image", "image", amount, "USD",
+           "https://bfl.ai/pricing?category=flux+3.1+image", resolution=resolution, checked="2026-12",
+           remark=(f"Quality {tier} 常规价，2026-12-31 前优惠价 ${sale}",
+                   f"Quality {tier} list price, promotional price ${sale} through 2026-12-31"))
+        for tier, resolution, amount, sale in (
+            ("1MP", "", "0.03", "0.0225"), ("2MP", "2mp", "0.042", "0.0315"), ("4MP", "4mp", "0.06", "0.045"),
+        )
+    ],
+    _p("fal", "fal-ai/stable-audio-25/text-to-audio", "audio", "audio", "0.20", "USD",
+       _FAL + "stable-audio-25/text-to-audio/api", checked="2026-12"),
+    _p("fal", "fal-ai/elevenlabs/sound-effects/v2", "audio", "audio_second", "0.002", "USD",
+       _FAL + "elevenlabs/sound-effects/v2/api", checked="2026-12"),
+    _p("fal", "fal-ai/kling-video/v3/standard/text-to-video", "video", "video_second", "0.126", "USD",
+       _FAL + "kling-video/v3/standard/text-to-video/api", checked="2026-12",
+       remark=("标准版有声价，关闭音频为 $0.084/秒", "Standard with audio, $0.084/s with audio off")),
+    _p("replicate", "stability-ai/stable-audio-2.5", "audio", "audio", "0.20", "USD",
+       _REPLICATE + "stability-ai/stable-audio-2.5", checked="2026-12"),
+    _p("replicate", "kwaivgi/kling-v3-video", "video", "video_second", "0.252", "USD",
+       _REPLICATE + "kwaivgi/kling-v3-video", checked="2026-12",
+       remark=("720p 标准版有声价，关闭音频为 $0.168/秒", "720p Standard with audio, $0.168/s with audio off")),
+    _p("replicate", "kwaivgi/kling-v3-video", "video", "video_second", "0.336", "USD",
+       _REPLICATE + "kwaivgi/kling-v3-video", resolution="1080p", checked="2026-12",
+       remark=("1080p 专业版有声价，关闭音频为 $0.224/秒", "1080p Pro with audio, $0.224/s with audio off")),
+    *[
+        _p("replicate", "black-forest-labs/flux-3.1-image", "image", "image", amount, "USD",
+           _REPLICATE + "black-forest-labs/flux-3.1-image", resolution=resolution, checked="2026-12",
+           remark=(f"Quality 模式 {tier} 文生图", f"Quality mode, {tier} text to image"))
+        for tier, resolution, amount in (("1MP", "", "0.03"), ("2MP", "2mp", "0.042"), ("4MP", "4mp", "0.06"))
+    ],
+]
+
+
 LIST_PRICES: tuple[ListPrice, ...] = (
     *_DEEPSEEK_PRICES,
     *_MOONSHOT_PRICES,
@@ -930,6 +970,7 @@ LIST_PRICES: tuple[ListPrice, ...] = (
     *_GOOGLE_PRICES,
     *_GEMINI_PRICES,
     *_EVOLINK_PRICES,
+    *_QUEUE_PRICES,
     *_AUDIO_PRICES,
 )
 

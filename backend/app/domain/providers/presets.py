@@ -14,14 +14,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from app.domain.providers.chat_endpoints import CHAT_ENDPOINTS, ChatEndpoint
+
 #: `audio` 是**音频生成**(音乐、BGM、歌曲、音效、给视频配声),和 `tts`(念一段字)是两种能力 ——
 #: 同一家常常两样都有(百炼、火山),而它们的模型、参数、价目都不相通(见 ADR 0022)。
 KNOWN_CAPABILITY_IDS = ("chat", "image", "video", "audio", "tts", "podcast")
 KNOWN_AUTH_TYPES = ("oauth", "api_key")
 KNOWN_FIELD_STORAGES = ("api_key", "base_url", "default_model", "extra")
 #: 模型目录怎么问(见 ai/model_catalog):OpenAI 兼容的 `GET /models`、Gemini 原生的 `GET /v1beta/models`,
-#: 或这种协议里根本没有列模型的接口(`none`,例如火山方舟 /api/v3)—— 候选只来自内置目录。
-KNOWN_CATALOG_PROTOCOLS = ("openai", "gemini", "none")
+#: ElevenLabs 的语音模型数组，或无已接入目录（`none`，使用内置型号或手填）。
+KNOWN_CATALOG_PROTOCOLS = ("openai", "gemini", "elevenlabs", "none")
 
 
 @dataclass(frozen=True)
@@ -76,6 +78,8 @@ class ProviderDefinition:
     #: 由 pi 的哪个原生 Provider 承载对话(见 `served_by_pi`)。空 = 后端自己按 OpenAI 兼容协议调。
     pi_provider: str = ""
     health_path: str = ""
+    #: 非目录探活有时使用独立密钥头，例如 BFL 的积分查询。
+    health_key_header: str = ""
     #: 没有可 GET 的只读探针的供应商(火山的合成是 POST 流式、播客是 WebSocket)点名一个探针种类,
     #: 实现在 health 的登记处(那边再转到适配器 —— 怎么跟它说话,住适配器)。
     health_probe: str = ""
@@ -129,6 +133,7 @@ class ProviderDefinition:
             auth_types=auth_types,
             pi_provider=str(value.get("pi_provider") or ""),
             health_path=health_path,
+            health_key_header=str(value.get("health_key_header") or ""),
             health_probe=health_probe,
             model_catalog=model_catalog,
         )
@@ -180,9 +185,9 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
         # "一处改动不牵连另一处" —— 那在"一个档案只有一套能力、一个默认模型"的年代成立。
         # 供应商⇄模型重构之后一条连接能挂任意多个模型、各自带能力,拆分只剩代价:同一把方舟 Key
         # 要填两遍,设置页里一个账号占两行。
-        "capabilities": "图像生成(Seedream)与视频生成(Seedance)。同一把方舟 Key。",
-        "capability_ids": ["image", "video"],
-        # 方舟 /api/v3 只有生成接口，没有 `GET /models`:问了只会 404,探活也会被说成离线。
+        "capabilities": "方舟对话、Seedream 图像生成和 Seedance 视频生成。对话使用已开通的模型或接入点 ID。",
+        "capability_ids": ["chat", "image", "video"],
+        # 方舟的推理接入点由账号管理，不假设有标准 OpenAI 模型目录。
         # 目录交给内置表;探活打一次只读的任务列表 —— 这是协议自带的接口，官方方舟与任何兼容它的中转都有。
         "model_catalog": "none",
         "health_path": "/contents/generations/tasks?page_num=1&page_size=1",
@@ -268,9 +273,9 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
     },
     "minimax": {
         "label": "MiniMax",
-        "base_url": "https://api.minimaxi.com/v1",
-        "capabilities": "对话、视觉理解与 MiniMax H3 视频生成。此连接暂不支持图像与语音生成。",
-        "capability_ids": ["chat", "video"],
+        "base_url": "https://api.minimax.cn/v1",
+        "capabilities": "对话、视觉理解、MiniMax H3 视频生成与语音合成。",
+        "capability_ids": ["chat", "video", "tts"],
         "fields": [
             {
                 "key": "api_key",
@@ -283,7 +288,7 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
                 "key": "base_url",
                 "label": "MiniMax Endpoint",
                 "storage": "base_url",
-                "default": "https://api.minimaxi.com/v1",
+                "default": "https://api.minimax.cn/v1",
             },
             {
                 "key": "default_model",
@@ -514,9 +519,9 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
         # 登录)自 2026-03 起明确禁止第三方使用 —— 这里不提供、也不该加。
         "label": "Google AI Studio(Gemini / Omni / Lyria)",
         "base_url": "https://generativelanguage.googleapis.com/v1beta",
-        "capabilities": "对话(Gemini)、视频生成(Gemini Omni)与音乐生成(Lyria 3 / 3.5)。Imagen 与 Embedding 待接入。"
+        "capabilities": "对话(Gemini)、图像生成与编辑(Nano Banana)、视频生成(Gemini Omni)与音乐生成(Lyria)。"
         "Gemini 订阅(Google AI Pro/Ultra)不能给第三方用,这里填 AI Studio 的 API Key。",
-        "capability_ids": ["chat", "video", "audio"],
+        "capability_ids": ["chat", "image", "video", "audio"],
         "auth": ["api_key"],
         "pi_provider": "google",
         "model_catalog": "gemini",
@@ -541,6 +546,63 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
                 "storage": "default_model",
                 "hint": "仅在创建连接时先加入一个模型；它不是默认模型，保存后请在模型列表中管理。",
             },
+        ],
+    },
+    "elevenlabs": {
+        "label": "ElevenLabs",
+        "base_url": "https://api.elevenlabs.io/v1",
+        "capabilities": "使用 ElevenLabs 预置音色合成多语言配音。",
+        "capability_ids": ["tts"],
+        "model_catalog": "elevenlabs",
+        "fields": [
+            {"key": "api_key", "label": "ElevenLabs API Key", "storage": "api_key", "secret": True, "required": True},
+            {
+                "key": "base_url", "label": "ElevenLabs Endpoint",
+                "storage": "base_url", "default": "https://api.elevenlabs.io/v1",
+            },
+        ],
+    },
+    "replicate": {
+        "label": "Replicate",
+        "base_url": "https://api.replicate.com/v1",
+        "capabilities": "图像、视频与音频生成",
+        "capability_ids": ["image", "video", "audio"],
+        "model_catalog": "none",
+        "health_path": "/account",
+        "fields": [
+            {"key": "api_key", "label": "Replicate API Token", "storage": "api_key", "secret": True, "required": True},
+        ],
+    },
+    "bfl": {
+        "label": "Black Forest Labs (BFL)",
+        "base_url": "https://api.bfl.ai/v1",
+        "capabilities": "使用 FLUX 3.1 Image 根据文字生成图片。",
+        "capability_ids": ["image"],
+        "model_catalog": "none",
+        "health_path": "/credits",
+        "health_key_header": "x-key",
+        "fields": [
+            {"key": "api_key", "label": "BFL API Key", "storage": "api_key", "secret": True, "required": True},
+        ],
+    },
+    "stability": {
+        "label": "Stability AI",
+        "base_url": "https://api.stability.ai",
+        "capabilities": "使用 Stable Audio 2.5 和 3.0 从文字生成音乐和音效。",
+        "capability_ids": ["audio"],
+        "model_catalog": "none",
+        "fields": [
+            {"key": "api_key", "label": "Stability AI API Key", "storage": "api_key", "secret": True, "required": True},
+        ],
+    },
+    "fal": {
+        "label": "fal.ai",
+        "base_url": "https://queue.fal.run",
+        "capabilities": "文生图、文生视频、音乐与音效",
+        "capability_ids": ["image", "video", "audio"],
+        "model_catalog": "none",
+        "fields": [
+            {"key": "api_key", "label": "fal.ai API Key", "storage": "api_key", "secret": True, "required": True},
         ],
     },
     "evolink": {
@@ -660,8 +722,33 @@ _VENDOR_PRESETS: dict[str, dict[str, Any]] = {
 }
 
 
-_PROVIDER_DEFINITIONS = tuple(
-    ProviderDefinition.from_mapping(vendor, preset) for vendor, preset in _VENDOR_PRESETS.items()
+def _chat_definition(endpoint: ChatEndpoint) -> ProviderDefinition:
+    """通用对话连接的表单、鉴权和目录使用同一份定义。"""
+    abilities = ("chat", "tts") if endpoint.speech else ("chat",)
+    key_label = "API Key (可选)" if endpoint.local else f"{endpoint.label} API Key"
+    hint = "手动填写已开通的模型 ID。" if endpoint.manual_models else "可在保存后从模型目录中选择。"
+    description = "对话与语音合成" if "tts" in abilities else "对话"
+    return ProviderDefinition(
+        vendor=endpoint.vendor,
+        label=endpoint.label,
+        base_url=endpoint.url,
+        capability_ids=abilities,
+        capabilities=description,
+        model_catalog="none" if endpoint.manual_models else "openai",
+        fields=(
+            ProviderField("api_key", key_label, storage="api_key", secret=True, required=not endpoint.local),
+            ProviderField(
+                "base_url", "API Endpoint", storage="base_url", required=not endpoint.url,
+                default=endpoint.url, hint=endpoint.endpoint_hint,
+            ),
+            ProviderField("default_model", "初始模型(可选)", storage="default_model", hint=endpoint.model_hint or hint),
+        ),
+    )
+
+
+_PROVIDER_DEFINITIONS = (
+    *(ProviderDefinition.from_mapping(vendor, preset) for vendor, preset in _VENDOR_PRESETS.items()),
+    *(_chat_definition(endpoint) for endpoint in CHAT_ENDPOINTS),
 )
 _PROVIDER_DEFINITIONS_BY_VENDOR = {definition.vendor: definition for definition in _PROVIDER_DEFINITIONS}
 

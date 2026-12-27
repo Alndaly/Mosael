@@ -38,7 +38,7 @@ GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 def test_google_预设能对话_只收_API_Key_由_pi_原生_Provider_承载() -> None:
     google = provider_definition("google")
     assert google is not None
-    assert google.capability_ids == ("chat", "video", "audio"), "Veo / Lyria 照旧,对话是加上去的"
+    assert google.capability_ids == ("chat", "image", "video", "audio")
     assert google.auth_types == ("api_key",), "Gemini 订阅不许第三方用 —— 不能有订阅登录"
     assert google.pi_provider == "google"
     assert google.model_catalog == "gemini"

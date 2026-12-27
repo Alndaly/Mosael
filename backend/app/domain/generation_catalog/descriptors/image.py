@@ -5,6 +5,9 @@
 
 from __future__ import annotations
 
+from app.ai.gemini_models import IMAGE_MODELS, IMAGE_RATIOS
+
+
 #: OpenAI 兼容的图像接口(gpt-image-2 等)。真机核过(2026-08-27,经 147ai):
 #: **约束是「宽高都能被 16 整除」+ 一个像素数下限**,不是三个固定档 —— 接口原话
 #: `Width and height must both be divisible by 16.` 与
@@ -328,4 +331,20 @@ EVOLINK_GPT_IMAGE_15_CAPABILITIES = {
     "default_size": "1:1",
     "source_limits": {"reference_image": 16},
     "max_num_images": 1,
+}
+
+
+# Google 原生接口使用 generateContent。不同代际的分辨率限制由传输层共用。
+GEMINI_IMAGES = {
+    model: {
+        "modes": ["text-to-image", "image-to-image"],
+        "parameter_keys": ["aspect_ratio", "resolution", "reference_image"],
+        "aspect_ratios": list(IMAGE_RATIOS),
+        "default_aspect_ratio": "1:1",
+        "resolutions": list(sizes),
+        "default_resolution": "1K",
+        "source_limits": {"reference_image": 1},
+        "max_num_images": 1,
+    }
+    for model, sizes in IMAGE_MODELS.items()
 }

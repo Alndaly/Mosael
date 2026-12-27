@@ -1058,6 +1058,13 @@ def validate_parameters(
             "genErr_unknownParams", provider=provider, model=model,
             unknown=_join(unknown), allowed=_join(sorted(keys)),
         )
+    # 张数有专门的控件与上限，不在插件自定义参数表里。工作流和智能体也必须遵守同一份上限。
+    if kind == "image" and "num_images" in parameters:
+        _check_declared_parameter(
+            provider, model, "num_images",
+            {"type": "integer", "minimum": 1, "maximum": capabilities.get("max_num_images")},
+            parameters["num_images"],
+        )
     for name in capabilities.get("boolean_parameters") or ():
         if name in parameters and not isinstance(parameters[name], bool):
             raise GenerationDomainError("genErr_notBoolean", provider=provider, model=model, name=name)

@@ -6828,6 +6828,26 @@
               "default": "",
               "title": "Workspace Id"
             }
+          },
+          {
+            "name": "connection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Connection"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Model"
+            }
           }
         ],
         "responses": {
@@ -52444,6 +52464,12 @@
             ],
             "title": "Provider Profile Id"
           },
+          "model": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Model",
+            "default": ""
+          },
           "consent": {
             "type": "boolean",
             "title": "Consent",
@@ -54841,6 +54867,39 @@
         "title": "SpeechCreate",
         "description": "创作页「语音」(ADR 0055):念一段字,音色是一个音色选择(ADR 0087)。"
       },
+      "SpeechTargetOut": {
+        "properties": {
+          "connection": {
+            "type": "string",
+            "title": "Connection"
+          },
+          "connection_name": {
+            "type": "string",
+            "title": "Connection Name"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "speed_control": {
+            "type": "string",
+            "enum": [
+              "native",
+              "stretch"
+            ],
+            "title": "Speed Control"
+          }
+        },
+        "type": "object",
+        "required": [
+          "connection",
+          "connection_name",
+          "model",
+          "speed_control"
+        ],
+        "title": "SpeechTargetOut",
+        "description": "当前用户可选的配音连接与型号，绝不返回连接凭据。"
+      },
       "SplitClipPointsBatchRequest": {
         "properties": {
           "splits": {
@@ -56225,6 +56284,13 @@
             "type": "array",
             "title": "Voices",
             "default": []
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/SpeechTargetOut"
+            },
+            "type": "array",
+            "title": "Targets"
           },
           "speed_control": {
             "type": "string",

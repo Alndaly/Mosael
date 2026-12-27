@@ -416,6 +416,9 @@ def capability_ref_choices(db: Session, kind: str, profile: ProviderProfile | No
         if item["kind"] == kind
     ]
     models.sort(key=lambda row: (row["model"], row["provider"]))
+    # 模式名不一定以产物类型结尾（如 text-to-sfx、video-edit）。以本类内置模型为准，
+    # 同时保留只按参数档案提供的中转模型。
+    modes = {mode for caps in _builtin_capabilities(kind) for mode in caps.get("modes", ())}
     profiles = [
         {
             "value": f"profile:{name}",
@@ -426,8 +429,7 @@ def capability_ref_choices(db: Session, kind: str, profile: ProviderProfile | No
         }
         for name, caps in CAPABILITY_PROFILES.items()
         if name not in ARCHIVED_RELAY_PROFILES.values()
-        #: 只列这一种 kind 用得上的 —— 图片档案摆进视频的下拉里是纯噪音。
-        if any(mode.endswith(f"-to-{'image' if kind == 'image' else 'video'}") for mode in (caps.get("modes") or []))
+        if modes.intersection(caps.get("modes") or ())
     ]
     profiles.sort(key=lambda row: row["profile"])
     if profile is not None:

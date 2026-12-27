@@ -20514,6 +20514,11 @@ export interface components {
             /** Provider Profile Id */
             provider_profile_id?: string | null;
             /**
+             * Model
+             * @default
+             */
+            model: string;
+            /**
              * Consent
              * @default false
              */
@@ -21645,6 +21650,23 @@ export interface components {
             speed: number;
         };
         /**
+         * SpeechTargetOut
+         * @description 当前用户可选的配音连接与型号，绝不返回连接凭据。
+         */
+        SpeechTargetOut: {
+            /** Connection */
+            connection: string;
+            /** Connection Name */
+            connection_name: string;
+            /** Model */
+            model: string;
+            /**
+             * Speed Control
+             * @enum {string}
+             */
+            speed_control: "native" | "stretch";
+        };
+        /**
          * SplitClipPointsBatchRequest
          * @description 一次字幕切分手势涉及的全部片段。整批只产生一条时间线操作。
          */
@@ -22325,6 +22347,8 @@ export interface components {
              * @default []
              */
             voices: string[];
+            /** Targets */
+            targets?: components["schemas"]["SpeechTargetOut"][];
             /**
              * Speed Control
              * @default native
@@ -29521,6 +29545,8 @@ export interface operations {
             query: {
                 engine: string;
                 workspace_id?: string;
+                connection?: string;
+                model?: string;
             };
             header?: never;
             path?: never;

@@ -32,7 +32,6 @@ from app.ai.providers.contracts.speech import (
 from app.core import outbound_proxy
 from app.core.outbound_guard import Origin
 
-DEFAULT_MODEL = "gpt-realtime-2.1-mini"
 DEFAULT_VOICE = "marin"
 OPENAI_BASE = "https://api.openai.com/v1"
 
@@ -111,6 +110,7 @@ class OpenAISpeechAdapter:
 
     #: 引擎 id **就是 vendor id**(domain/voices/voices.py 拿 engine 去 resolve_connection)。
     engine_id = "openai"
+    DEFAULT_MODEL = "gpt-realtime-2.1-mini"
     label_key = "ttsProvider_openai"
     supports_parallel_synthesis = True
     free_of_charge = False
@@ -132,7 +132,7 @@ class OpenAISpeechAdapter:
         if not api_key:
             raise SpeechSynthesisError("providerErr_ttsKeyMissing", engine="OpenAI")
         self._key = api_key
-        self._model = model or DEFAULT_MODEL
+        self._model = model or self.DEFAULT_MODEL
         self._base = base_url
 
     def synthesize(self, request: SpeechSynthesisRequest, out_path: Path) -> None:

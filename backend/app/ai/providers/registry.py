@@ -25,7 +25,11 @@ from app.ai.providers.adapters.bytedance.volcano.music import VolcanoMusicAdapte
 from app.ai.providers.adapters.bytedance.volcano.omnihuman import VolcanoOmniHumanAdapter
 from app.ai.providers.adapters.bytedance.volcano.podcast import VolcanoPodcastEngine
 from app.ai.providers.adapters.bytedance.volcano.speech import VolcanoSpeechAdapter
+from app.ai.providers.adapters.elevenlabs.speech import ElevenLabsSpeechAdapter
 from app.ai.providers.adapters.evolink.generation import EvolinkGenerationAdapter
+from app.ai.providers.adapters.bfl.generation import BflImageAdapter
+from app.ai.providers.adapters.fal.generation import FalGenerationAdapter
+from app.ai.providers.adapters.google.image import GeminiImageAdapter
 from app.ai.providers.adapters.google.lyria import LyriaAdapter
 from app.ai.providers.adapters.hedra.video import HedraVideoAdapter
 from app.ai.providers.adapters.heygen.video import HeyGenVideoAdapter
@@ -38,16 +42,21 @@ from app.ai.providers.adapters.local.deepfilter_denoise import DeepFilterDenoise
 from app.ai.providers.adapters.local.ffmpeg_denoise import FfmpegDenoiseAdapter
 from app.ai.providers.adapters.local.rnnoise_denoise import RnnoiseDenoiseAdapter
 from app.ai.providers.adapters.microsoft.edge_speech import EdgeSpeechAdapter
+from app.ai.providers.adapters.minimax.speech import MiniMaxSpeechAdapter
 from app.ai.providers.adapters.minimax.video import MiniMaxVideoAdapter
 from app.ai.providers.adapters.mosael_cloud.jobs import MosaelCloudJobAdapter
 from app.ai.providers.adapters.openai.image import OpenAIImageAdapter
 from app.ai.providers.adapters.openai.speech import OpenAISpeechAdapter
+from app.ai.providers.adapters.replicate.generation import ReplicateGenerationAdapter
+from app.ai.providers.adapters.siliconflow.speech import SiliconFlowSpeechAdapter
+from app.ai.providers.adapters.stability.audio import StableAudioAdapter
 from app.ai.providers.contracts.denoise import DenoiseAdapter
 from app.ai.providers.contracts.generation import GenerationAdapter
 from app.ai.providers.contracts.separation import SeparationAdapter
 from app.ai.providers.contracts.podcast import PodcastEngine
 from app.ai.providers.contracts.speech import (
     SpeechAdapter,
+    SpeechModelCatalog,
     SpeechSynthesisError,
     VoiceCatalogContext,
     VoiceOption,
@@ -58,21 +67,30 @@ from app.ai.providers.contracts.voice_enrollment import VoiceEnrollmentAdapter, 
 def _generation_adapters() -> tuple[GenerationAdapter, ...]:
     return (
         QwenImageAdapter(),
+        BflImageAdapter(),
         WanVideoAdapter(),
         SeedanceAdapter(),
         SeedreamAdapter(),
         MiniMaxVideoAdapter(),
         MosaelCloudJobAdapter("image"),
         MosaelCloudJobAdapter("video"),
+        GeminiImageAdapter(),
         OmniVideoAdapter(),
         KlingVideoAdapter(),
         OpenAIImageAdapter("openai"),
         OpenAIImageAdapter("openai-compatible"),
         EvolinkGenerationAdapter("image"),
         EvolinkGenerationAdapter("video"),
-        # 音频生成(ADR 0022)。
         EvolinkGenerationAdapter("audio"),
+        FalGenerationAdapter("image"),
+        FalGenerationAdapter("video"),
+        FalGenerationAdapter("audio"),
+        ReplicateGenerationAdapter("image"),
+        ReplicateGenerationAdapter("video"),
+        ReplicateGenerationAdapter("audio"),
+        # 音频生成(ADR 0022)。
         LyriaAdapter(),
+        StableAudioAdapter(),
         KlingAudioAdapter(),
         VolcanoMusicAdapter(),
         DashScopeAudioAdapter(),
@@ -143,6 +161,9 @@ REMOTE_SPEECH_ADAPTERS = _index_speech_adapters(
         BailianSpeechAdapter,
         CosyVoiceSpeechAdapter,
         VolcanoSpeechAdapter,
+        ElevenLabsSpeechAdapter,
+        MiniMaxSpeechAdapter,
+        SiliconFlowSpeechAdapter,
         EdgeSpeechAdapter,
     )
 )
@@ -248,6 +269,9 @@ _SPEECH_ENGINES: tuple[type[SpeechAdapter], ...] = (
     BailianSpeechAdapter,
     CosyVoiceSpeechAdapter,
     VolcanoSpeechAdapter,
+    ElevenLabsSpeechAdapter,
+    MiniMaxSpeechAdapter,
+    SiliconFlowSpeechAdapter,
 )
 _PODCAST_ENGINE = VolcanoPodcastEngine()
 
@@ -255,6 +279,12 @@ _PODCAST_ENGINE = VolcanoPodcastEngine()
 def speech_engines() -> tuple[type[SpeechAdapter], ...]:
     """内置的念字引擎(远端与 Edge),界面上的先后。每一家的目录信息(要不要钥匙、语速、音色)见 contracts/speech。"""
     return _SPEECH_ENGINES
+
+
+def speech_models(engine: str) -> tuple[str, ...]:
+    """引擎声明的确切模型名。未提供固定清单的引擎仍走各自的模型识别规则。"""
+    adapter = REMOTE_SPEECH_ADAPTERS.get(engine)
+    return adapter.MODELS if isinstance(adapter, SpeechModelCatalog) else ()
 
 
 def podcast_engine() -> PodcastEngine:
@@ -299,6 +329,7 @@ __all__ = [
     "engine_voices",
     "podcast_engine",
     "speech_engines",
+    "speech_models",
     "VOICE_ENROLLMENT_ADAPTERS",
     "build_voice_enrollment_adapter",
     "DENOISE_ADAPTERS",

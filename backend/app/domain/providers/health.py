@@ -89,6 +89,9 @@ def probe(profile: ResolvedConnection) -> HealthResult:
     definition = provider_definition(profile.vendor)
     if definition and definition.health_probe:
         return _probe_declared(definition.health_probe, profile)
+    if definition and definition.model_catalog == "none" and not definition.health_path:
+        # 没有只读探针时，不能用付费生成试探，也不能把 /models 的 404 说成离线。
+        return HealthResult(supported=False)
     base = (profile.base_url or "").strip().rstrip("/")
     if not base:
         # 没有 base_url 又不是订阅制:多半是还没配完,说不出在线与否。
@@ -96,7 +99,11 @@ def probe(profile: ResolvedConnection) -> HealthResult:
     url = base + health_path_for(profile.vendor)
     # 鉴权头按这家目录说的那种话给:Gemini 认 `x-goog-api-key`,把 AI Studio 的 Key 当 Bearer 发过去会被回 401 ——
     # 界面上就成了一行「凭据被拒」,而钥匙明明是对的。
-    headers = catalog_headers(catalog_protocol(profile.vendor), profile.api_key)
+    if definition and definition.health_key_header:
+        key = (profile.api_key or "").strip()
+        headers = {definition.health_key_header: key} if key else {}
+    else:
+        headers = catalog_headers(catalog_protocol(profile.vendor), profile.api_key)
     started = time.monotonic()
     try:
         # 探活**不重试**:重试会把"慢"和"不通"都拉长成一个数字,而这里要的恰恰是当下这一次

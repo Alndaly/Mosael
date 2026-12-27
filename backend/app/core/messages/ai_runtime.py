@@ -215,6 +215,14 @@ MESSAGES: dict[str, dict[str, str]] = {
               "agent's voice in Settings → Agent → Spoken replies, dubbing in the dubbing panel.",
     },
     "providerErr_ttsEmptyAudio": {"zh": "{engine} 语音合成返回空音频", "en": "{engine} speech synthesis returned empty audio"},
+    "providerErr_ttsInvalidAudio": {
+        "zh": "{engine} 返回的音频无法读取，请检查连接地址和模型。",
+        "en": "The audio returned by {engine} could not be read. Check the endpoint and model.",
+    },
+    "providerErr_ttsInvalidVoice": {
+        "zh": "所选音色无法在当前 {engine} 模型上使用，请重新选择模型和音色。",
+        "en": "This voice is unavailable for the selected {engine} model. Choose a different model or voice.",
+    },
     "providerErr_edgeTtsMissing": {
         "zh": "edge-tts 依赖未安装,请更新后端环境",
         "en": "The edge-tts dependency is not installed. Update the backend environment.",

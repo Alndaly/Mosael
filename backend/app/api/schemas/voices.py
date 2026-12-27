@@ -115,6 +115,8 @@ class RemoteCopyRequest(ApiModel):
     engine: str = Field(min_length=1, max_length=80)
     #: 哪条连接;不给就用这个人那家的第一条。
     provider_profile_id: str | None = None
+    #: 确认框展示的目标型号，任务排队后仍使用这一次的选择。
+    model: str = Field(default="", max_length=256)
     #: **同意把参考音频上传到这个账号**(确认框里点了同意才带)。这个账号没同意过、又没带它,回 409
     #: `remote_voice_consent_required`,带着确认框要说的那几样;同意过的不用再带。
     consent: bool = False
