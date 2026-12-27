@@ -508,7 +508,7 @@ def post_job_receipt(
         )
         return _start_turn_with(
             db, session, message, _prompt_with_context(prompt, unseen), owner,
-            receipt_ids=[*earlier_ids, message.id],
+            receipt_ids=earlier_ids,
         )
     return _wait_for_the_running_turn(
         db,
@@ -534,6 +534,9 @@ def _start_turn_with(
     """落库这一轮的由头(用户消息 / 回执),以 `actor` 的身份起一轮。调用方已经抢到了会话。"""
     db.add(message)
     db.commit()
+    # 空闲时直接起一轮的回执要等 INSERT 后才有主键，和此前待送的回执一起确认消费。
+    if message.role == JOB_RECEIPT_ROLE:
+        receipt_ids = [*(receipt_ids or []), message.id]
     token = _mint_service_token(db, actor, session.id)
     _start_turn(session.id, prompt, token, actor_id=actor.id, receipt_ids=receipt_ids)
     db.refresh(message)

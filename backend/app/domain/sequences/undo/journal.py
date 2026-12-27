@@ -69,4 +69,6 @@ def _drop_track(db: Session, track_id: str) -> None:
     # 撤销是线性的:轨上后来放的东西应当已经先被撤掉了。还剩片段说明有人绕过了撤销栈,删轨会连它们一起删。
     if db.scalar(select(Clip.id).where(Clip.track_id == track_id).limit(1)) is not None:
         raise SequenceDomainError("seqErr_undoTrackHasClips")
+    # 前面的撤销步骤已删除片段，已加载的集合仍可能含有旧对象。让级联删除重新读取空轨。
+    db.expire(track, ["clips"])
     db.delete(track)

@@ -177,6 +177,7 @@ def test_空闲时到的回执_直接起一轮_队列从头到尾看不到它(mo
     shown = [one for one in _messages(client, sid) if one["role"] == "job_receipt"]
     assert [one["content"] for one in shown] == ["「配音 1」已完成,素材 id:asset-1。"]
     assert not shown[0]["payload"].get("undelivered"), "已经交给智能体的回执还标着没送"
+    assert shown[0]["payload"].get("consumed") is True, "模型已回答，重启时不应重投这条回执"
     # 做出来的素材结构化地记在回执上:界面把它画进接着的那一轮回答里,不从正文那句人话里抠 id。
     assert shown[0]["payload"]["asset_ids"] == ["asset-1"]
 

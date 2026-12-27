@@ -198,6 +198,7 @@ def test_set_clip_gain_mute_and_undo() -> None:
         assert clip.gain == 0.4 and clip.muted is True  # back to the prior state
 
 
+@pytest.mark.filterwarnings("error::sqlalchemy.exc.SAWarning")
 def test_detach_clip_audio_and_undo() -> None:
     fresh_client()
     with SessionLocal() as db:
@@ -214,6 +215,7 @@ def test_detach_clip_audio_and_undo() -> None:
         db.refresh(clip)
         audio_tracks = [t for t in seq.tracks if t.kind == "audio"]
         assert len(audio_tracks) == 1  # created since none existed
+        # 撤销前先加载片段列表，删除空轨时不能再级联删除已经撤掉的音频片段。
         detached = audio_tracks[0].clips[0]
         assert detached.asset_id == asset.id and detached.gain == 0.6  # inherits the clip's gain
         assert clip.muted is True  # video clip muted so audio isn't doubled
