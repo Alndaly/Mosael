@@ -590,7 +590,7 @@ export const aiStudio = {
   voiceCloneTitle: "Local speech synthesis engines",
   voiceCloneDesc: "Download models and select your default clone engine. Qwen3-TTS Base and F5-TTS are clone engines that use a reference clip. Qwen3-TTS CustomVoice is a preset-voice engine and doesn't clone voices. These engines run on this machine. Some components ship with the app and model weights require a separate download. Cloud engines like Edge are not here. Select them under Dubbing in the editor or Speech in AI Studio.",
   voiceCloneGroupClones: "Clone engines",
-  voiceCloneGroupClonesDesc: "Synthesize speech in the voice of a reference clip. Qwen3-TTS Base requires a transcript. F5-TTS can transcribe the clip automatically.",
+  voiceCloneGroupClonesDesc: "Qwen3-TTS Base 0.6B has a smaller download. Choose 1.7B for closer voice matching. Install either or both. Both require the reference transcript. F5-TTS can transcribe the clip automatically.",
   voiceCloneGroupPreset: "Preset-voice engines",
   voiceCloneGroupPresetDesc: "Qwen3-TTS CustomVoice uses built-in voices. It doesn't clone voices or need a reference clip.",
   voiceClonePickElsewhere: "Not switched here. Once installed, pick it in the engine menu under the Editor's Dubbing panel or in AI Studio → Create → Speech.",

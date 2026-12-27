@@ -20,7 +20,11 @@ from __future__ import annotations
 import ast
 import pathlib
 
+import pytest
+from pydantic import ValidationError
+
 from app.ai.runtime import tts_models
+from app.api.schemas.runtime_config import TtsConfigUpdate
 
 
 def test_every_engine_declares_every_capability() -> None:
@@ -49,6 +53,18 @@ def test_the_reference_text_rule_comes_from_the_table() -> None:
     assert not hasattr(voices, "ENGINES_NEEDING_REFERENCE_TEXT"), "旧的那份名单还在"
 
 
+def test_default_accepts_exactly_the_clone_ids() -> None:
+    for engine in tts_models.CATALOG:
+        if engine.clones_voices:
+            assert TtsConfigUpdate(engine=engine.id).engine == engine.id
+        else:
+            with pytest.raises(ValidationError):
+                TtsConfigUpdate(engine=engine.id)
+    # 型号里的点必须按字面值匹配，不能成为任意字符。
+    with pytest.raises(ValidationError):
+        TtsConfigUpdate(engine="qwen-clone-1x7b")
+
+
 def test_no_engine_id_is_hardcoded_outside_the_catalog() -> None:
     """引擎 id 的字面量只该出现在声明它的表,和按引擎分派的 worker。
 
@@ -61,7 +77,7 @@ def test_no_engine_id_is_hardcoded_outside_the_catalog() -> None:
         "app/ai/runtime/qwen_models.py",
         "app/ai/runtime/workers/tts.py",
     }
-    engine_ids = {"qwen-clone", "f5-tts", "qwen-tts"}
+    engine_ids = {engine.id for engine in tts_models.CATALOG}
     offenders: list[str] = []
     for path in sorted(pathlib.Path("app").rglob("*.py")):
         if path.as_posix() in allowed:

@@ -3,6 +3,7 @@ import React from "react";
 import { useI18n } from "@/app/preferences";
 import { Input } from "@/components/ui/input";
 import { OptionPicker } from "@/components/ui/option-picker";
+import { Hint } from "@/components/ui/tooltip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { MessageKey } from "@/app/messages";
 import { runtimeState, type SpeechVoice } from "@/features/voice/useSpeechVoice";
@@ -40,7 +41,7 @@ export function FieldRow({ children, className }: { children: React.ReactNode; c
 
 //: 引擎名后会带运行状态，给这一格多留一些宽度。
 export const FIELD = "min-w-[9rem] flex-1";
-const FIELD_WIDE = "min-w-[10.5rem] flex-1";
+const FIELD_WIDE = "min-w-[min(100%,13rem)] flex-1";
 //: 语速永远是「1.25×」这种两三个字符,给固定窄宽,不参与瓜分。
 export const FIELD_SPEED = "w-[76px] shrink-0";
 
@@ -164,9 +165,11 @@ export function SpeechVoiceFields({
           {/* 没装好的照样列出来但标明白,而不是藏起来让人猜为什么少了一个。 */}
           <VoiceField labelClassName={labelClassName} label={t("voicePanelCloneEngine")} className={FIELD_WIDE}>
             <Select value={voice.cloneEngine} onValueChange={voice.setCloneEngine} disabled={!voice.cloneRuntimes.length}>
-              <SelectTrigger className="w-full min-w-0" aria-label={t("voicePanelCloneEngine")}>
-                <SelectValue placeholder={t(voice.clonePlaceholder)} />
-              </SelectTrigger>
+              <Hint label={voice.cloneRuntime?.label ?? null}>
+                <SelectTrigger className="w-full min-w-0" aria-label={t("voicePanelCloneEngine")}>
+                  <SelectValue placeholder={t(voice.clonePlaceholder)} />
+                </SelectTrigger>
+              </Hint>
               <SelectContent>
                 {voice.cloneRuntimes.map((item) => (
                   <SelectItem key={item.id} value={item.id} truncate>

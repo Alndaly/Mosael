@@ -1,7 +1,7 @@
 """Standalone TTS / voice-clone worker (ported from the predecessor project's tts engines).
 
 Runs inside the *TTS interpreter* — a Python that has one of the local engines
-installed (f5-tts / qwen-tts / qwen-clone; configured via MOSAEL_TTS_PYTHON,
+installed (F5-TTS or Qwen3-TTS, configured via MOSAEL_TTS_PYTHON,
 autodetected from a per-engine venv in dev). Must import nothing from this app at module level
 besides the standard library, so the host backend can ship it to a foreign
 interpreter.
@@ -33,14 +33,14 @@ if __package__:
     from . import f5_driver
     from .parent_watch import watch_parent
     from .line_protocol import KeyedWorkerError, error_event
-    from .tts_protocol import encode_event_line
+    from .tts_protocol import QWEN_CUSTOM, QWEN_RUNTIMES, encode_event_line
 else:
     # Executed directly by the engine's isolated interpreter; its sys.path only
     # contains this directory, not the application package.
     import f5_driver
     from parent_watch import watch_parent
     from line_protocol import KeyedWorkerError, error_event
-    from tts_protocol import encode_event_line
+    from tts_protocol import QWEN_CUSTOM, QWEN_RUNTIMES, encode_event_line
 
 
 # ---------------------------------------------------------------------------
@@ -147,14 +147,10 @@ def _pick_device() -> str:
     return "cpu"
 
 
-# 两种模型共用加载器，权重及参考音频的使用由请求中的引擎决定。
-_QWEN_PREFIXES = {"qwen-tts": "MOSAEL_QWEN", "qwen-clone": "MOSAEL_QWEN_CLONE"}
-
-
 #: Qwen3-TTS 的权重目录与版本由宿主经 env 交给这里 —— worker 跑在引擎自己的解释器里,
 #: import 不到本仓库,**不许在那边再抄一份版本号**(那就会漂成 "latest")。
-def _qwen_model_dir(engine: str = "qwen-tts") -> Path:
-    variable = f"{_QWEN_PREFIXES[engine]}_MODEL_DIR"
+def _qwen_model_dir(engine: str = QWEN_CUSTOM.engine_id) -> Path:
+    variable = f"{QWEN_RUNTIMES[engine].env_prefix}_MODEL_DIR"
     configured = os.environ.get(variable, "").strip()
     if configured:
         path = Path(configured).expanduser()
@@ -251,9 +247,9 @@ def _load_qwen(model_class: Any, path: Path, *, force_cpu: bool = False, size: s
         return model_class.from_pretrained(str(path), **kwargs), "cpu"
 
 
-def _qwen_generate(model: Any, request: dict[str, Any]) -> tuple[Any, int]:
+def _qwen_generate(model: Any, request: dict[str, Any], *, clone: bool) -> tuple[Any, int]:
     """一次生成。抽出来是为了「MPS 失败后换 CPU 把同一段再跑一遍」不必把参数抄第二份。"""
-    if request.get("engine") == "qwen-clone":
+    if clone:
         # 只读本机音色库的 WAV。传入波形，避免 SDK 把路径识别成 URL 或 Base64。
         import soundfile as sf
 
@@ -274,14 +270,15 @@ def _qwen_generate(model: Any, request: dict[str, Any]) -> tuple[Any, int]:
 
 def run_qwen(request: dict[str, Any], output_path: str) -> str:
     """Base 使用参考录音与原文，CustomVoice 使用预置音色。每个常驻进程仅复用模型。"""
-    engine = request.get("engine", "qwen-tts")
-    if engine == "qwen-clone":
+    engine = request.get("engine", QWEN_CUSTOM.engine_id)
+    runtime = QWEN_RUNTIMES[engine]
+    if runtime.clones_voices:
         reference = request.get("reference_wav")
         if not reference or not Path(reference).is_file():
             raise KeyedWorkerError("voiceErr_referenceMissing", "Voice reference missing")
         if not (request.get("reference_text") or "").strip():
-            raise KeyedWorkerError("voiceErr_referenceTextRequired", "Reference transcript required", label="Qwen3-TTS Base")
-    size = os.environ.get(f"{_QWEN_PREFIXES[engine]}_SIZE", "4.5 GB" if engine == "qwen-tts" else "")
+            raise KeyedWorkerError("voiceErr_referenceTextRequired", "Reference transcript required", label=runtime.label)
+    size = os.environ.get(f"{runtime.env_prefix}_SIZE", "" if runtime.clones_voices else "4.5 GB")
     path = _qwen_model_dir(engine)
     cache_key = f"{engine}:{path}"
     from qwen_tts import Qwen3TTSModel  # heavy, only in the TTS interpreter
@@ -295,7 +292,7 @@ def run_qwen(request: dict[str, Any], output_path: str) -> str:
         _LOADED[cache_key] = model
     _progress("generate", 0.35, "生成中")
     try:
-        wavs, sample_rate = _qwen_generate(model, request)
+        wavs, sample_rate = _qwen_generate(model, request, clone=runtime.clones_voices)
     except Exception as exc:  # noqa: BLE001 — MPS 的失败面要回落,别的照旧往上抛
         if loaded_on != "mps":
             raise
@@ -308,7 +305,7 @@ def run_qwen(request: dict[str, Any], output_path: str) -> str:
         model, _ = _load_qwen(Qwen3TTSModel, path, force_cpu=True)
         _LOADED[cache_key] = model
         _progress("generate", 0.35, "MPS 不可用,改用 CPU 重新生成")
-        wavs, sample_rate = _qwen_generate(model, request)
+        wavs, sample_rate = _qwen_generate(model, request, clone=runtime.clones_voices)
     if not wavs:
         raise KeyedWorkerError("runtimeErr_qwenNoAudio", "Qwen3-TTS returned no audio")
     _progress("encode", 0.9, "写出音频")
@@ -324,7 +321,7 @@ def synthesize(request: dict[str, Any], output_path: str) -> str:
     错误会停在任务上,而假结果会一路走到成片里。
     """
     engine = (request.get("engine") or "f5-tts").strip().lower()
-    if engine in _QWEN_PREFIXES:
+    if engine in QWEN_RUNTIMES:
         return run_qwen({**request, "engine": engine}, output_path)
     if engine == "f5-tts":
         return run_f5(request, output_path)
@@ -467,13 +464,13 @@ def _required_env(name: str, key: str) -> str:
     return value
 
 
-def fetch_qwen_weights(engine: str = "qwen-tts") -> None:
+def fetch_qwen_weights(engine: str = QWEN_CUSTOM.engine_id) -> None:
     """把 Qwen3-TTS 的**钉住的那一版**权重拉到托管目录。
 
     两个源各钉各的 revision(HF 是 git commit,ModelScope 是它自己的 revision)—— 宿主经 env
     把两个都交进来,所以这里没有一处会漂成 "latest"。
     """
-    prefix = _QWEN_PREFIXES[engine]
+    prefix = QWEN_RUNTIMES[engine].env_prefix
     target = _required_env(f"{prefix}_MODEL_DIR", "runtimeErr_qwenNoTarget")
     source = os.environ.get("MOSAEL_MODEL_SOURCE", "").strip()
     if source == "modelscope":
@@ -493,7 +490,7 @@ def warmup(request: dict[str, Any], output_path: str) -> str:
     """Construct the engine so its weights download; write a tiny marker wav."""
     engine = (request.get("engine") or "f5-tts").strip().lower()
     try:
-        if engine in _QWEN_PREFIXES:
+        if engine in QWEN_RUNTIMES:
             fetch_qwen_weights(engine)
         elif engine == "f5-tts":
             fetch_f5_weights()  # ModelScope 那条路先把大文件拿下来

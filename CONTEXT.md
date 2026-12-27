@@ -382,7 +382,7 @@ _Avoid_: 把音色当成一个与模型无关的字符串
 部署默认、智能体朗读偏好、人物资产、合成请求、创作页的语音记录都存它(工作流节点、画板条目、智能体卡第 3 步跟上);
 写入时照**音色目录**校验并补齐(`engine_catalog.check_voice`:属不属于引擎、适不适用模型,`extra` 由目录带上),
 合成前只查不花钱的那几样(`voice_for_synthesis`)(ADR 0087)。语速不在其中 —— 那是念法,不是嗓子。
-本机克隆使用 `builtin:clone`，`model` 存放本机引擎及可选权重。Qwen3-TTS Base 用 `qwen-clone`，F5-TTS 用 `f5-tts` 或 `f5-tts/fr` 等。
+本机克隆使用 `builtin:clone`，`model` 存放本机引擎及可选权重。Qwen3-TTS Base 的 0.6B 用 `qwen-clone`，1.7B 用 `qwen-clone-1.7b`，F5-TTS 用 `f5-tts` 或 `f5-tts/fr` 等。
 Qwen3-TTS CustomVoice 走独立的 `builtin:qwentts` 引擎和预置音色目录。
 _Avoid_: 各处各存一套 `engine` / `engine_voice` / `engine_model` / `voice_id` 列;把火山的资源族这类单家字段做成公共列
 

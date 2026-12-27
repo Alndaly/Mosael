@@ -12,13 +12,17 @@ from app.ai.runtime.workers import tts
 from app.ai.runtime.workers.line_protocol import KeyedWorkerError
 
 
-def test_base_uses_the_selected_recording_and_transcript_for_each_request(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("engine", "variable"), [
+    ("qwen-clone", "MOSAEL_QWEN_CLONE_MODEL_DIR"),
+    ("qwen-clone-1.7b", "MOSAEL_QWEN_CLONE_17B_MODEL_DIR"),
+])
+def test_base_uses_the_selected_recording_and_transcript_for_each_request(tmp_path, monkeypatch, engine, variable):
     monkeypatch.setattr(tts, "_LOADED", {})
     base = tmp_path / "base"
     (base / "speech_tokenizer").mkdir(parents=True)
     (base / "model.safetensors").touch()
     (base / "speech_tokenizer/model.safetensors").touch()
-    monkeypatch.setenv("MOSAEL_QWEN_CLONE_MODEL_DIR", str(base))
+    monkeypatch.setenv(variable, str(base))
     monkeypatch.setenv("MOSAEL_QWEN_MODEL_DIR", str(tmp_path / "other"))
     loads = []
     calls = []
@@ -44,9 +48,9 @@ def test_base_uses_the_selected_recording_and_transcript_for_each_request(tmp_pa
         np.array([n / 4], dtype=np.float32).tofile(source)
         out = tmp_path / f"out{n}.wav"
         assert tts.execute_request({
-            "engine": "qwen-clone", "text": "こんにちは", "language": "Japanese",
+            "engine": engine, "text": "こんにちは", "language": "Japanese",
             "reference_wav": str(source), "reference_text": f"  {prompt}  ", "output_path": str(out),
-        }) == ("qwen-clone", str(out))
+        }) == (engine, str(out))
         with wave.open(str(out), "rb") as wav:
             assert (wav.getframerate(), wav.getnchannels(), wav.getnframes()) == (24000, 1, 2)
             assert wav.readframes(2) != bytes(4)

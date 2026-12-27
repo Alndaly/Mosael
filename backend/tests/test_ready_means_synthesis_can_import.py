@@ -52,7 +52,7 @@ def test_the_requirements_cover_what_the_probe_needs() -> None:
     clone = tts_models.MODELS_BY_ID[qwen_models.CLONE_ENGINE_ID]
 
     assert clone.pip_requirements == qwen_models.PIP_REQUIREMENTS
-    for requirement in ("qwen-tts==0.1.1", "torch==2.14.1", "modelscope"):
+    for requirement in ("qwen-tts==0.1.1", "torch==2.16.0", "modelscope"):
         assert requirement in clone.pip_requirements
 
 

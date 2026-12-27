@@ -43,7 +43,7 @@
 | 万相 2.7 图生视频认「首帧 + 驱动音频」 | `catalog.WAN_27_I2V_CAPABILITIES` | 今天就能让照片说话，但只有 2–15 秒，时长要手选（见下文的问题 1） |
 | 生成页、画板面板都能挂驱动音频 | `features/ai-studio/AiStudio.tsx`、`features/boards/NodeComposer.tsx` | 界面入口已经有 |
 | ComfyUI 作为生成提供方（[ADR 0020](../adr/0020-plugins-can-be-generation-providers.md)） | `plugins/bundled/comfyui/tools/graph.py` 的 `slots()`：视频图里的音频输入被认成驱动音频 | 本机跑 InfiniteTalk、LatentSync 这类图，主程序零改动 |
-| 音色库支持上传或从说话人克隆，本机可选 F5-TTS 或 Qwen3-TTS Base，另有云端 TTS | `domain/voices/`、`db/model_slices/voices.py`、`ai/runtime/` | 「一把嗓子」已经有 |
+| 音色库支持上传或从说话人克隆，本机可选 F5-TTS 或 Qwen3-TTS Base（0.6B / 1.7B），另有云端 TTS | `domain/voices/`、`db/model_slices/voices.py`、`ai/runtime/` | 「一把嗓子」已经有 |
 | 转写、翻译、分离人声、降噪 | 工作流节点；画板上正在改成内容格能力（[ADR 0025](../adr/0025-board-recipes-versions-and-ports.md) 修订） | 视频翻译链路的前几步 |
 | 可灵主体库：建档 + 引用，名字按内容哈希算，不存映射表 | `ai/providers/adapters/kuaishou/kling/elements.py` | 厂商侧的形象 id 照这个做法处理 |
 | 模板「商品 → 带货口播短视频」 | `domain/workflows/templates/business.py` | 现在是逐拍出静帧再配口播，可以直接升级成真人口播 |

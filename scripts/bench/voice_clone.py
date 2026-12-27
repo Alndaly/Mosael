@@ -18,7 +18,7 @@ from pathlib import Path
 
 WORKERS = Path(__file__).resolve().parents[2] / "backend/app/ai/runtime/workers"
 sys.path.insert(0, str(WORKERS))
-from tts_protocol import EVENT_PREFIX, decode_event_line
+from tts_protocol import EVENT_PREFIX, QWEN_RUNTIMES, decode_event_line
 
 TRANSCRIPTS = {
     2: "对，这就是我，万人敬仰的太乙真人。",
@@ -164,7 +164,11 @@ def benchmark(args: argparse.Namespace) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     variables = {
-        "qwen-clone": "MOSAEL_QWEN_CLONE_MODEL_DIR",
+        **{
+            spec.engine_id: f"{spec.env_prefix}_MODEL_DIR"
+            for spec in QWEN_RUNTIMES.values()
+            if spec.clones_voices
+        },
         "f5-tts": "MOSAEL_F5_MODEL_DIR",
         "fish-speech": "MOSAEL_FISH_MODEL_DIR",
     }

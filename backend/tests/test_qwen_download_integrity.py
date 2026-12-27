@@ -64,10 +64,10 @@ def test_download_uses_the_selected_models_source_even_without_a_default(downloa
     assert tts_models.is_installed(CLONE)
 
 
-@pytest.mark.parametrize("engine", [CLONE, qwen_models.ENGINE_ID])
+@pytest.mark.parametrize("engine", [CLONE, "qwen-clone-1.7b", qwen_models.ENGINE_ID])
 @pytest.mark.parametrize("name", [MAIN, CODEC])
 def test_corrupt_weights_of_the_right_size_are_isolated_on_download_only(download, engine, name, tmp_path):
-    other = next(key for key in qwen_models.MODELS if key != engine)
+    others = set(qwen_models.MODELS) - {engine}
     target = qwen_models.model_dir(engine) / name
     expected = target.read_bytes()
     damaged = b"!" * len(expected)
@@ -78,7 +78,7 @@ def test_corrupt_weights_of_the_right_size_are_isolated_on_download_only(downloa
     assert failure is not None and failure.status == "failed"
     assert failure.params["name"] == name
     assert not tts_models.is_installed(engine)
-    assert tts_models.is_installed(other)
+    assert all(tts_models.is_installed(other) for other in others)
     assert any(path.read_bytes() == damaged for path in tmp_path.rglob("*.safetensors"))
 
     target.write_bytes(expected)

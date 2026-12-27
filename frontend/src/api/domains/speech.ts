@@ -181,7 +181,7 @@ export function voiceRefOf(engine: string, option: Pick<VoiceOption, "id" | "sou
     : { engine, voice: option.id, ...(option.extra && Object.keys(option.extra).length ? { extra: option.extra } : {}) };
 }
 
-/** 本机克隆念配音库里的一把嗓子。`model` 写哪个本机引擎 / 哪一份权重(`f5-tts`、`f5-tts/fr`、`qwen-clone`),空 = 部署默认。 */
+/** 本机克隆念配音库里的一把嗓子。`model` 写哪个本机引擎 / 哪一份权重(`f5-tts`、`f5-tts/fr`、`qwen-clone`、`qwen-clone-1.7b`),空 = 部署默认。 */
 export function clonedVoiceRef(voiceId: string, model = ""): VoiceRef {
   return { engine: CLONE_ENGINE, cloned_voice: voiceId, ...(model ? { model } : {}) };
 }

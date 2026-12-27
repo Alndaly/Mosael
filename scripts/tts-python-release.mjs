@@ -16,12 +16,10 @@ import { createReadStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 
 // python-build-standalone:预编译、可重定位的 CPython,专为"随应用分发"设计。
-export const RELEASE = "20261001";
+export const RELEASE = "20261215";
 
-// **3.13,不是 3.14。** 这个解释器建的 venv 要装转写引擎 whisperx,而它到最新的 3.8.6 为止都声明
-// Requires-Python <3.14 —— 3.14 上 pip 直接找不到能装的版本。其余引擎(f5-tts、fish-speech、
-// funasr、demucs)3.14 都装得上。whisperx 放开 3.14 之后再升;后端自己早已是 3.14,它不 import whisperx。
-export const PY = "3.13.16";
+// WhisperX 3.8.6 要求 Python < 3.14。引擎解释器留在 3.13，后端独立使用 3.14。
+export const PY = "3.13.18";
 
 /**
  * 每个平台的资产名与 sha256。
@@ -32,19 +30,19 @@ export const PY = "3.13.16";
 export const TARGETS = {
   "darwin-arm64": {
     asset: `cpython-${PY}+${RELEASE}-aarch64-apple-darwin-install_only_stripped.tar.gz`,
-    sha256: "d00669acb53c1b014f1fcf5eaea740d8e45c3aff4b1e0244dc0f8697fb211a82",
+    sha256: "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8",
   },
   "darwin-x64": {
     asset: `cpython-${PY}+${RELEASE}-x86_64-apple-darwin-install_only_stripped.tar.gz`,
-    sha256: "a88bef59d9dd61ba4210772cce57a4b4cb963aa745ab956f7cc79ba60f9e2523",
+    sha256: "f42a1c210e73a27dcbecb5bafc0ef6733b5d9f2606c73fc714ecef3e3428cfc0",
   },
   "win32-x64": {
     asset: `cpython-${PY}+${RELEASE}-x86_64-pc-windows-msvc-install_only_stripped.tar.gz`,
-    sha256: "c402eb9a35aba90de319bbc87d23e6d887eca1551a05cfa80775f92dcf3ebc08",
+    sha256: "8eeb270d51cc9cd544cb6c314719f170b251859b61016ec7915494d016ef5932",
   },
   "linux-x64": {
     asset: `cpython-${PY}+${RELEASE}-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz`,
-    sha256: "ffcb50e716789d1a6e1db5e745d4d194ac8ed9b015ccf5eabcaccb179a25e4a8",
+    sha256: "ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7",
   },
 };
 

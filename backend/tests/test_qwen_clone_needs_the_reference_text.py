@@ -104,8 +104,9 @@ def test_instant_playback_does_not_substitute_a_preset_or_remote_voice(tmp_path)
         ("早上好", "مرحبا كيف حالك", True, True, "请换一个引擎"),
     ],
 )
+@pytest.mark.parametrize("selected", ["qwen-clone", "qwen-clone-1.7b"])
 def test_subtitle_batch_checks_the_selected_clone_and_each_line_before_queueing(
-    monkeypatch, transcript, second_text, runtime, weights, reason,
+    monkeypatch, transcript, second_text, runtime, weights, reason, selected,
 ) -> None:
     from app.core.db import SessionLocal
     from app.db.models import Job
@@ -114,9 +115,9 @@ def test_subtitle_batch_checks_the_selected_clone_and_each_line_before_queueing(
     monkeypatch.setattr(subtitle_dub, "dispatch_job", lambda *args: None)
     monkeypatch.setattr(
         tts_models, "resolve_engine_python",
-        lambda engine: "/usr/bin/python3" if engine != "qwen-clone" or runtime else None,
+        lambda engine: "/usr/bin/python3" if engine != selected or runtime else None,
     )
-    monkeypatch.setattr(tts_models, "is_installed", lambda engine: engine != "qwen-clone" or weights)
+    monkeypatch.setattr(tts_models, "is_installed", lambda engine: engine != selected or weights)
     client = fresh_client()
     workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
     voice_id = _voice_without_text(client, workspace)
@@ -138,7 +139,7 @@ def test_subtitle_batch_checks_the_selected_clone_and_each_line_before_queueing(
         before = db.query(Job).count()
     response = client.post(f"{base}/dub-subtitles", json={
         "track_id": track,
-        "voice": {"engine": "builtin:clone", "cloned_voice": voice_id, "model": "qwen-clone"},
+        "voice": {"engine": "builtin:clone", "cloned_voice": voice_id, "model": selected},
     })
     assert response.status_code == 422
     assert reason in response.json()["detail"]
@@ -167,5 +168,5 @@ def test_the_engines_that_need_it_are_declared_not_hardcoded_at_the_callsite() -
     test_engine_capabilities_live_in_one_table)。"""
     needing = voices.engines_needing_reference_text()
 
-    assert "qwen-clone" in needing
+    assert {"qwen-clone", "qwen-clone-1.7b"} <= needing
     assert "f5-tts" not in needing

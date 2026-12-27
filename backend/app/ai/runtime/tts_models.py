@@ -3,7 +3,7 @@
 Mirrors app/audio/asr_models.py: a catalog of downloadable TTS engine weights,
 install detection by probing the HuggingFace cache, deliberate download via the
 worker's warmup action (runs in the external TTS interpreter), byte-poll
-progress with speed + ETA. The heavy engines (f5-tts / qwen-clone / qwen-tts) live in a
+progress with speed + ETA. Each F5 or Qwen engine lives in a
 separate Python resolved from MOSAEL_TTS_PYTHON (one managed venv per engine).
 """
 from __future__ import annotations
@@ -46,7 +46,7 @@ _INSTALLED_FRACTION = 0.6
 
 @dataclass(frozen=True)
 class TtsEngine:
-    id: str  # engine id used by the worker: "f5-tts" | "qwen-clone" | "qwen-tts"
+    id: str  # engine id used by the worker
     label: str
     detail: str
     cache_dirs: tuple[str, ...]  # HF cache dir names to sum for install/progress
@@ -72,12 +72,11 @@ class TtsEngine:
     clones_voices: bool = True
 
 
-def _qwen_engine(engine_id: str) -> TtsEngine:
-    model = qwen_models.MODELS[engine_id]
-    clone = engine_id == qwen_models.CLONE_ENGINE_ID
+def _qwen_engine(model: qwen_models.QwenTtsModel) -> TtsEngine:
+    clone = model.runtime.clones_voices
     return TtsEngine(
-        id=engine_id,
-        label="Qwen3-TTS Base" if clone else "Qwen3-TTS CustomVoice",
+        id=model.runtime.engine_id,
+        label=model.runtime.label,
         detail="ttsDetail_qwenClone" if clone else "ttsDetail_qwen",
         cache_dirs=("models--" + model.repo.replace("/", "--"),),
         expected_bytes=model.total_bytes,
@@ -120,8 +119,7 @@ CATALOG: tuple[TtsEngine, ...] = (
         needs_reference_text=False,
         speed_control="native",
     ),
-    _qwen_engine(qwen_models.CLONE_ENGINE_ID),
-    _qwen_engine(qwen_models.ENGINE_ID),
+    *(_qwen_engine(model) for model in qwen_models.MODELS.values()),
 )
 
 MODELS_BY_ID = {engine.id: engine for engine in CATALOG}
@@ -328,8 +326,8 @@ def _is_installed(engine: TtsEngine) -> bool:
 
     体积判据留作**兜底**:老目录、别的工具下的缓存没有清单可核,那时它仍然是唯一能问的东西。
     """
-    if engine.id == qwen_models.CLONE_ENGINE_ID:
-        return qwen_models.clone_installed()
+    if engine.id in qwen_models.MODELS:
+        return qwen_models.installed(engine.id)
     if engine.id == "f5-tts" and (managed := _f5_model_dir()) is not None:
         # 走 ModelScope 落在我们自己目录里的那份:检查点 + vocab 都在才算。
         # 只看体积会把"只下到 vocab"也算成装好了。
@@ -344,9 +342,6 @@ def _is_installed(engine: TtsEngine) -> bool:
             return True
         if has_ckpt or has_vocab:
             return False
-    elif engine.id == qwen_models.ENGINE_ID:
-        # 按文件判,不按体积:主模型在、声码器没下完时加载同样会炸,而那时体积可能已经过线。
-        return qwen_models.installed()
     if _has_partial_downloads(engine):
         return False
     # 判据也用实测总量:上游把文件改大之后,拿旧估算当分母会把"才下了一半"判成"已安装",
@@ -422,7 +417,7 @@ def worker_env(engine_python: str = "") -> dict[str, str]:
     env["MOSAEL_MODEL_SOURCE"] = effective_source(cfg.engine, cfg.source)
     env["MOSAEL_F5_MODEL_DIR"] = str(tts_config.MANAGED_F5_MODEL)
     for engine_id, model in qwen_models.MODELS.items():
-        prefix = "MOSAEL_QWEN_CLONE" if engine_id == qwen_models.CLONE_ENGINE_ID else "MOSAEL_QWEN"
+        prefix = model.runtime.env_prefix
         env[f"{prefix}_MODEL_DIR"] = str(qwen_models.model_dir(engine_id))
         env[f"{prefix}_SIZE"] = f"{model.total_bytes / 1e9:.1f} GB"
         env[f"{prefix}_REPO"] = model.repo

@@ -166,7 +166,7 @@ class TtsConfig(Base):
     __tablename__ = "tts_config"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default="default")
-    engine: Mapped[str] = mapped_column(String(32), nullable=False, default="f5-tts")  # f5-tts | qwen-clone
+    engine: Mapped[str] = mapped_column(String(32), nullable=False, default="f5-tts")  # 默认使用的本机复刻引擎 ID
     python_path: Mapped[str] = mapped_column(String(500), nullable=False, default="")  # empty = autodetect
     source: Mapped[str] = mapped_column(String(32), nullable=False, default="hf-mirror")  # hf | hf-mirror | modelscope
     #: 装引擎依赖(torch 等 2.5–3.5GB)时用的 pip 索引。空 = 官方 PyPI。

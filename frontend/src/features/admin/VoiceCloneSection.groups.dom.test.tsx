@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-/** 管理页按 /tts/models 的克隆能力分组，两个 Qwen 模型分别进入克隆组和预置组。 */
+/** 管理页按 /tts/models 的克隆能力分组，两款 Base 与 CustomVoice 按用途进入各自的分组。 */
 
 vi.mock("@/app/preferences", async () => {
   const { zhCN } = await import("@/app/messages/zh-CN");
@@ -23,7 +23,8 @@ const base = {
 };
 const models = [
   { ...base, id: "f5-tts", label: "F5-TTS", clones_voices: true, needs_reference_text: false },
-  { ...base, id: "qwen-clone", label: "Qwen3-TTS Base", clones_voices: true, needs_reference_text: true },
+  { ...base, id: "qwen-clone", label: "Qwen3-TTS Base 0.6B", clones_voices: true, needs_reference_text: true },
+  { ...base, id: "qwen-clone-1.7b", label: "Qwen3-TTS Base 1.7B", clones_voices: true, needs_reference_text: true },
   { ...base, id: "qwen-tts", label: "Qwen3-TTS CustomVoice", clones_voices: false, needs_reference_text: false },
 ];
 //: 每条用例从同一份「什么都没装」起步 —— 有的用例要把两行改成已安装,不能漏给下一条。
@@ -103,7 +104,10 @@ describe("语音合成引擎这一节", () => {
 
     //: 克隆组顶上的「默认克隆引擎」也会写着默认的那个名字,所以这里按出现次数断言归属。
     expect(within(group("clone")).getAllByText("F5-TTS").length).toBeGreaterThan(0);
-    expect(within(group("clone")).getAllByText("Qwen3-TTS Base").length).toBeGreaterThan(0);
+    const clone = within(group("clone"));
+    expect(clone.getByText("Qwen3-TTS Base 0.6B")).toBeInTheDocument();
+    expect(clone.getByText("Qwen3-TTS Base 1.7B")).toBeInTheDocument();
+    expect(clone.getByText(/0.6B.*1.7B/)).toHaveTextContent(/参考文本/);
     expect(within(group("clone")).queryByText("Qwen3-TTS CustomVoice")).toBeNull();
 
     expect(within(group("preset")).getByText("Qwen3-TTS CustomVoice")).toBeInTheDocument();
@@ -129,7 +133,9 @@ describe("语音合成引擎这一节", () => {
     await waitForGroups();
 
     const buttons = within(group("clone")).getAllByRole("button", { name: /下载/ });
-    expect(buttons).toHaveLength(2);
+    expect(buttons).toHaveLength(3);
+    await userEvent.click(buttons[2]);
+    await waitFor(() => expect(downloadTtsModel).toHaveBeenCalledWith("qwen-clone-1.7b"));
     await userEvent.click(buttons[0]);
     await waitFor(() => expect(downloadTtsModel).toHaveBeenCalledWith("f5-tts"));
   });
@@ -163,13 +169,22 @@ describe("语音合成引擎这一节", () => {
     expect(within(group("preset")).queryByText("当前默认")).toBeNull();
   });
 
+  it("安装 1.7B 后可以单独设为默认，0.6B 仍需下载", async () => {
+    models[2] = { ...models[2], status: "installed", runtime_ready: true };
+    renderSection();
+    await waitForGroups();
+    await userEvent.click(within(group("clone")).getByRole("combobox", { name: "默认克隆引擎" }));
+    expect(await screen.findByRole("option", { name: /Base 1.7B/ })).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("option", { name: /Base 0.6B/ })).toHaveAttribute("aria-disabled", "true");
+  });
+
   it("没安装的克隆引擎选项禁用,并写着为什么", async () => {
-    //: 两行都没装 —— 下载/状态照旧,选择器里两项都点不了,但理由看得见。
+    //: 三行都没装 —— 下载/状态照旧,选择器里三项都点不了,但理由看得见。
     renderSection();
     await waitForGroups();
 
     await userEvent.click(within(group("clone")).getByRole("combobox", { name: "默认克隆引擎" }));
-    const qwenBase = await screen.findByRole("option", { name: /Qwen3-TTS Base/ });
+    const qwenBase = await screen.findByRole("option", { name: /Qwen3-TTS Base 0.6B/ });
     expect(qwenBase).toHaveAttribute("aria-disabled", "true");
     expect(qwenBase).toHaveTextContent("还没安装,先下载");
     expect(screen.getByRole("option", { name: "F5-TTS" })).toHaveAttribute("aria-disabled", "true");

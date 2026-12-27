@@ -62,7 +62,8 @@ vi.mock("@/api/client", () => ({
   listTtsModels: () =>
     Promise.resolve([
       { id: "f5-tts", label: "F5-TTS", detail: "d", status: "installed", runtime_ready: true, runtime_checked: true, clones_voices: true },
-      { id: "qwen-clone", label: "Qwen3-TTS Base", detail: "d", status: "installed", runtime_ready: true, runtime_checked: true, clones_voices: true, needs_reference_text: true },
+      { id: "qwen-clone", label: "Qwen3-TTS Base 0.6B", detail: "d", status: "installed", runtime_ready: true, runtime_checked: true, clones_voices: true, needs_reference_text: true },
+      { id: "qwen-clone-1.7b", label: "Qwen3-TTS Base 1.7B", detail: "d", status: "installed", runtime_ready: true, runtime_checked: true, clones_voices: true, needs_reference_text: true },
       { id: "qwen-tts", label: "Qwen3-TTS CustomVoice", detail: "d", status: "installed", runtime_ready: true, runtime_checked: true, clones_voices: false },
     ]),
   listTtsVoices: () => Promise.resolve(QWEN_VOICES),
@@ -130,11 +131,16 @@ describe("Qwen3-TTS CustomVoice 在配音/合成的引擎选择器里", () => {
     await user.click(cloneEngine);
     const options = (await screen.findAllByRole("option")).map((one) => one.textContent ?? "");
     expect(options.some((label) => label.includes("F5-TTS"))).toBe(true);
-    expect(options).toContain("Qwen3-TTS Base");
+    expect(options).toContain("Qwen3-TTS Base 0.6B");
+    expect(options).toContain("Qwen3-TTS Base 1.7B");
     expect(options.some((label) => label.includes("CustomVoice"))).toBe(false);
-    await user.click(screen.getByRole("option", { name: "Qwen3-TTS Base" }));
-    const choice = JSON.parse(screen.getByTestId("choice").textContent ?? "{}");
-    expect(choice.voice).toEqual({ engine: "builtin:clone", cloned_voice: "v1", model: "qwen-clone" });
+    for (const [label, model] of [["Qwen3-TTS Base 1.7B", "qwen-clone-1.7b"], ["Qwen3-TTS Base 0.6B", "qwen-clone"]]) {
+      if (cloneEngine.getAttribute("aria-expanded") !== "true") await user.click(cloneEngine);
+      await user.click(await screen.findByRole("option", { name: label }));
+      expect(cloneEngine).toHaveTextContent(label);
+      const choice = JSON.parse(screen.getByTestId("choice").textContent ?? "{}");
+      expect(choice.voice).toEqual({ engine: "builtin:clone", cloned_voice: "v1", model });
+    }
   });
 
   it("选了它不会要求参考音频/克隆音色 —— 那是克隆引擎才有的两格", async () => {

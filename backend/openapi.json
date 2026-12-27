@@ -56185,7 +56185,7 @@
         "properties": {
           "engine": {
             "type": "string",
-            "pattern": "^(f5-tts|qwen-clone)$",
+            "pattern": "^(f5-tts|qwen-clone|qwen-clone-1\\.7b)$",
             "title": "Engine"
           },
           "python_path": {

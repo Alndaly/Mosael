@@ -3,7 +3,7 @@
 维护者在「管理 → 引擎 → 声音克隆」里把 Qwen3-TTS 装好(那一行写着「✓ 已安装」),抬头却只看到
 一个「引擎」下拉,里面是 F5-TTS / Qwen3-TTS Base —— 于是结论是"装了却切不过去"。
 
-那个下拉存的是**默认克隆引擎**(`TtsConfigUpdate.engine` 只收 `f5-tts|qwen-clone`)。Qwen3-TTS CustomVoice
+那个下拉存的是**默认克隆引擎**(`TtsConfigUpdate.engine` 只收引擎目录中支持复刻的模型)。Qwen3-TTS CustomVoice
 是**预置音色**引擎、不克隆,它本来就不属于那里:塞进去既会让那一节的话撒谎,保存也会 422。
 用户真正要切的地方是**配音 / 合成的引擎选择器**(剪辑台「配音」、创作页「语音」),那里本来就有它
 (`GET /api/tts/engines` 的 `builtin:qwentts`);那一节现在按能力分组、并在 Qwen 那行指路

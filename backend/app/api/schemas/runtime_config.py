@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import re
+
 from pydantic import Field
+
+from app.ai.runtime import tts_models
+from app.ai.speech_speed import SpeedControl
 from app.api.schemas.plugins import PackageSourcePresetOut
 from app.api.schemas.base import ApiModel
-from app.ai.speech_speed import SpeedControl
 
 
 class NetworkConfigOut(ApiModel):
@@ -143,8 +147,12 @@ class TtsConfigOut(ApiModel):
     worker_checked: bool = True
 
 
+# OpenAPI 使用 ECMAScript 正则。字符组外的连字符应原样保留，Unicode 模式会拒绝 \-。
+_CLONE_MODELS = "|".join(re.escape(item.id).replace(r"\-", "-") for item in tts_models.CATALOG if item.clones_voices)
+
+
 class TtsConfigUpdate(ApiModel):
-    engine: str = Field(pattern="^(f5-tts|qwen-clone)$")
+    engine: str = Field(pattern=f"^({_CLONE_MODELS})$")
     python_path: str = ""
     #: 没有 source(模型下载源)—— 同一个理由:本机识别(NSFW)、Mosael 起的本机 ComfyUI 下模型读的也是它,
     #: 它归「安装源」(`PUT /settings/install-source` 的 `model_source`)。

@@ -139,20 +139,21 @@ def test_the_api_passes_the_choice_through(monkeypatch) -> None:
     ("Добрый день", "Russian", False),
     ("Das ist mein Text.", "Auto", False),
 ])
-def test_qwen_base_clones_locally_and_stretches_once(monkeypatch, text, language, use_default) -> None:
+@pytest.mark.parametrize("selected", ["qwen-clone", "qwen-clone-1.7b"])
+def test_qwen_base_clones_locally_and_stretches_once(monkeypatch, text, language, use_default, selected) -> None:
     """只替代本机模型进程，宿主真实转码、调速、登记并回读最终素材。"""
     client = fresh_client()
     workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
     voice_id = _a_voice(client, workspace)
     sample = client.get(f"/api/voices/{voice_id}/sample").content
     _runtime_ok(monkeypatch)
-    monkeypatch.setattr(tts_models, "is_installed", lambda engine_id: engine_id == "qwen-clone")
+    monkeypatch.setattr(tts_models, "is_installed", lambda engine_id: engine_id == selected)
     choice = {"engine": "builtin:clone", "cloned_voice": voice_id}
     if use_default:
-        saved = client.put("/api/settings/tts", json={"engine": "qwen-clone"})
+        saved = client.put("/api/settings/tts", json={"engine": selected})
         assert saved.status_code == 200, saved.text
     else:
-        choice["model"] = "qwen-clone"
+        choice["model"] = selected
 
     requests = []
     connections = []
@@ -173,26 +174,27 @@ def test_qwen_base_clones_locally_and_stretches_once(monkeypatch, text, language
     })
     assert response.status_code == 200, response.text
     job = response.json()
-    assert job["payload"]["voice"] == {**choice, "model": "qwen-clone"}
+    assert job["payload"]["voice"] == {**choice, "model": selected}
     assert wait_status(client, job["id"], timeout=30) == "succeeded"
     assert not connections
     [(engine, payload, reference)] = requests
-    assert engine == payload["engine"] == "qwen-clone"
+    assert engine == payload["engine"] == selected
     assert reference == sample and payload["reference_text"] == "你好"
     assert payload["language"] == language
     assert not {"speed", "speaker", "checkpoint", "vocab"}.intersection(payload)
 
     result = client.get(f"/api/jobs/{job['id']}").json()["result"]
-    assert result["engine"] == "qwen-clone"
+    assert result["engine"] == selected
     audio = client.get(f"/api/assets/{result['asset_id']}/file")
     with wave.open(io.BytesIO(audio.content)) as output:
         assert output.getnframes() / output.getframerate() == pytest.approx(2.0, abs=0.05)
 
 
 @pytest.mark.parametrize("text", ["مرحبا كيف حالك", "यह एक परीक्षण है"], ids=["arabic", "devanagari"])
-def test_qwen_base_rejects_unsupported_scripts_before_synthesis(text) -> None:
+@pytest.mark.parametrize("selected", ["qwen-clone", "qwen-clone-1.7b"])
+def test_qwen_base_rejects_unsupported_scripts_before_synthesis(text, selected) -> None:
     client = fresh_client()
-    response = synthesize_cloned(client, _a_voice(client), text, model="qwen-clone")
+    response = synthesize_cloned(client, _a_voice(client), text, model=selected)
     assert response.status_code == 422
     assert "Qwen3-TTS" in response.json()["detail"] and "请换一个引擎" in response.json()["detail"]
 
@@ -213,7 +215,7 @@ def test_qwen_custom_voice_is_not_a_cloning_engine(monkeypatch) -> None:
     client = fresh_client()
     voice_id = _a_voice(client)
 
-    assert [engine.id for engine in tts_models.CATALOG if engine.clones_voices] == ["f5-tts", "qwen-clone"]
+    assert [engine.id for engine in tts_models.CATALOG if engine.clones_voices] == ["f5-tts", "qwen-clone", "qwen-clone-1.7b"]
     with SessionLocal() as db:
         before = db.query(Job).count()
         with pytest.raises(errors.VoiceError, match="qwen-tts"):
@@ -221,4 +223,4 @@ def test_qwen_custom_voice_is_not_a_cloning_engine(monkeypatch) -> None:
                                    voice=VoiceRef("builtin:clone", cloned_voice=voice_id, model="qwen-tts"))
         assert db.query(Job).count() == before
     status = {row["id"]: row["clones_voices"] for row in client.get("/api/tts/models").json()}
-    assert status == {"f5-tts": True, "qwen-clone": True, "qwen-tts": False}, "界面靠这一格决定克隆引擎下拉里列谁"
+    assert status == {"f5-tts": True, "qwen-clone": True, "qwen-clone-1.7b": True, "qwen-tts": False}, "界面靠这一格决定克隆引擎下拉里列谁"

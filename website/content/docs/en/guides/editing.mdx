@@ -4,7 +4,7 @@ description: Cut video on a multi-track timeline, edit from transcripts, work wi
 seo_title: AI video editor with subtitles and voice cloning
 keywords: AI video editor, transcript editing, bilingual subtitles, voice cloning, AI dubbing, F5-TTS, CosyVoice, LUT color grading
 order: 2
-updated: 2026-12-23
+updated: 2026-12-28
 version: 3.3.0
 ---
 
@@ -208,7 +208,7 @@ None of the four deletes anything: they flip the track's mute/duck switch, or pl
 - **Fit to cue length** (on by default): when a line runs long it is sped up between 0.9× and 1.5× to fit the cue; if 1.5× still isn't enough it runs into the gap before the next cue. It uses the clip's own speed — lossless, undoable, and still adjustable in the inspector.
 - **Text to dub**: bilingual cues ask whether to read the **Full cue (both lines)**, the **First line** or the **Second line**. Feeding the whole cue reads the source and then the translation.
 - **Local voice clone**. A deployment admin installs the model under **Admin → Engines → Local speech synthesis engines**.
-  Select **Local voice clone**, choose **Qwen3-TTS Base** or **F5-TTS** under **Clone engine**, then pick a voice.
+  Select **Local voice clone**, choose **Qwen3-TTS Base (0.6B or 1.7B)** or **F5-TTS** under **Clone engine**, then pick a voice.
   Base needs a transcript of exactly what the reference clip says. Edit the voice under **Settings → My voices**, type the transcript
   or click **Recognise**, check it and save. F5-TTS can transcribe the clip automatically if you leave this field blank.
 - **Preset voices**. Once the admin installs **Qwen3-TTS CustomVoice**, pick **Qwen3-TTS CustomVoice (local)** directly in the engine menu

@@ -592,7 +592,7 @@ export const aiStudio = {
   voiceCloneTitle: "本地语音合成引擎",
   voiceCloneDesc: "下载模型后可选择默认克隆引擎。Qwen3-TTS Base 和 F5-TTS 使用参考音频，Qwen3-TTS CustomVoice 使用预置音色，不克隆声音。这里的引擎在本机运行，部分组件随应用安装，模型权重需另行下载。Edge 等云端引擎不在这里，请到剪辑台的「配音」或创作页的「语音」中选择。",
   voiceCloneGroupClones: "克隆引擎",
-  voiceCloneGroupClonesDesc: "按参考音频的音色合成。Qwen3-TTS Base 需要对应的参考文本，F5-TTS 可自动识别。",
+  voiceCloneGroupClonesDesc: "按参考音频复刻音色。Qwen3-TTS Base 0.6B 更轻量，1.7B 更注重音色还原。两者可分别安装，都需要参考文本。F5-TTS 可自动识别。",
   voiceCloneGroupPreset: "预置音色引擎",
   voiceCloneGroupPresetDesc: "Qwen3-TTS CustomVoice 使用自带的发音人，不克隆音色，无需参考音频。",
   voiceClonePickElsewhere: "不在这里切换。装好后去剪辑台的「配音」或创作页「语音」的引擎下拉里选它。",

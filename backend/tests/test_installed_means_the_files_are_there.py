@@ -78,16 +78,19 @@ def test_only_non_inference_files_may_be_absent(tmp_path, monkeypatch) -> None:
     assert tts_models.is_installed(qwen_models.CLONE_ENGINE_ID) is False
 
 
-@pytest.mark.parametrize(("removed", "kept"), [("qwen-clone", "qwen-tts"), ("qwen-tts", "qwen-clone")])
-def test_uninstall_preserves_the_other_qwen_weights_and_runtime(tmp_path, monkeypatch, removed, kept) -> None:
-    """两款模型都已安装时，卸载任意一款只应删除它自己的托管文件。"""
+@pytest.mark.parametrize("removed", ["qwen-clone", "qwen-clone-1.7b", "qwen-tts"])
+def test_uninstall_preserves_the_other_qwen_weights_and_runtime(tmp_path, monkeypatch, removed) -> None:
+    """两种 Base 和预置模型同时安装时，卸载任意一款只应删除它自己的托管文件。"""
     managed = tmp_path / "tts"
     custom = managed / qwen_models.MODEL.id
     monkeypatch.setattr(tts_config, "MANAGED_TTS_ROOT", managed)
     monkeypatch.setattr(qwen_models, "MANAGED_QWEN_MODEL", custom)
-    clone = _clone_dir(tmp_path, monkeypatch)
-    directories = {"qwen-clone": clone, "qwen-tts": custom}
-    _write_weights(custom, qwen_models.MODEL)
+    monkeypatch.setattr(qwen_models, "settings", SimpleNamespace(data_dir=tmp_path))
+    directories = {key: qwen_models.model_dir(key) for key in qwen_models.MODELS}
+    assert len(set(directories.values())) == 3
+    for key, path in directories.items():
+        assert path.is_relative_to(managed)
+        _write_weights(path, qwen_models.MODELS[key])
     for engine_id in directories:
         python = tts_config.managed_venv_python(engine_id)
         python.parent.mkdir(parents=True, exist_ok=True)
@@ -99,8 +102,9 @@ def test_uninstall_preserves_the_other_qwen_weights_and_runtime(tmp_path, monkey
     assert not directories[removed].exists()
     assert not tts_config.managed_venv_dir(removed).exists()
     assert not tts_models.is_installed(removed)
-    assert tts_models.is_installed(kept)
-    assert tts_config.managed_venv_python(kept).is_file()
+    for kept in set(directories) - {removed}:
+        assert tts_models.is_installed(kept)
+        assert tts_config.managed_venv_python(kept).is_file()
 
 
 def test_an_in_flight_hf_download_is_not_installed(tmp_path, monkeypatch) -> None:

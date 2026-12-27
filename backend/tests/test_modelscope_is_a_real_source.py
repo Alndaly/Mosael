@@ -6,6 +6,8 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from app.ai.runtime import config as tts_config
 from app.ai.runtime import qwen_models, tts_models
 from app.ai.runtime.workers import tts as tts_worker
@@ -24,6 +26,16 @@ def test_qwen_base_download_pins_both_repositories() -> None:
     assert env.get("MOSAEL_QWEN_CLONE_MODELSCOPE_REPO") == repo
     assert env.get("MOSAEL_QWEN_CLONE_REVISION") == "5d83992436eae1d760afd27aff78a71d676296fc"
     assert env.get("MOSAEL_QWEN_CLONE_MODELSCOPE_REVISION") == "fda1995a3162ad0488393cc366b82ca59c91c08e"
+
+
+def test_larger_qwen_base_uses_verified_weights_and_separate_revisions() -> None:
+    model = qwen_models.MODELS["qwen-clone-1.7b"]
+    assert model.repo == model.modelscope_repo == "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+    assert model.hf_revision == "fd4b254389122332181a7c3db7f27e918eec64e3"
+    assert model.modelscope_revision == "dfb4a462f62f8f831ff0ffabf31189fc9d4344fd"
+    assert model.total_bytes == 4_544_229_700
+    assert model.files["model.safetensors"].sha256 == "38fc7fc51c5e776e840414b6fd443962e9411b9654888fd7913e4da643cb857c"
+    assert model.files["speech_tokenizer/model.safetensors"] == qwen_models.CLONE_MODEL.files["speech_tokenizer/model.safetensors"]
 
 
 def test_modelscope_is_offered_for_f5_too() -> None:
@@ -80,37 +92,39 @@ def _configure_clone_download(monkeypatch, tmp_path, source: str) -> None:
             monkeypatch.setenv(key, value)
 
 
-def test_the_worker_pulls_from_modelscope_when_told_to(monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize("selected", ["qwen-clone", "qwen-clone-1.7b"])
+def test_the_worker_pulls_from_modelscope_when_told_to(monkeypatch, tmp_path, selected) -> None:
     _configure_clone_download(monkeypatch, tmp_path, "modelscope")
     modelscope = Mock()
     huggingface = Mock()
     monkeypatch.setattr(tts_worker, "_modelscope_snapshot", modelscope)
     monkeypatch.setattr(tts_worker, "_hf_snapshot", huggingface)
 
-    tts_worker.fetch_qwen_weights(qwen_models.CLONE_ENGINE_ID)
+    tts_worker.fetch_qwen_weights(selected)
 
-    model = qwen_models.CLONE_MODEL
+    model = qwen_models.MODELS[selected]
     modelscope.assert_called_once_with(
         model.modelscope_repo,
-        local_dir=str(qwen_models.model_dir(qwen_models.CLONE_ENGINE_ID)),
+        local_dir=str(qwen_models.model_dir(selected)),
         revision=model.modelscope_revision,
     )
     huggingface.assert_not_called()
 
 
-def test_the_worker_pulls_from_huggingface_otherwise(monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize("selected", ["qwen-clone", "qwen-clone-1.7b"])
+def test_the_worker_pulls_from_huggingface_otherwise(monkeypatch, tmp_path, selected) -> None:
     _configure_clone_download(monkeypatch, tmp_path, "hf")
     modelscope = Mock()
     huggingface = Mock()
     monkeypatch.setattr(tts_worker, "_modelscope_snapshot", modelscope)
     monkeypatch.setattr(tts_worker, "_hf_snapshot", huggingface)
 
-    tts_worker.fetch_qwen_weights(qwen_models.CLONE_ENGINE_ID)
+    tts_worker.fetch_qwen_weights(selected)
 
-    model = qwen_models.CLONE_MODEL
+    model = qwen_models.MODELS[selected]
     huggingface.assert_called_once_with(
         repo_id=model.repo,
-        local_dir=str(qwen_models.model_dir(qwen_models.CLONE_ENGINE_ID)),
+        local_dir=str(qwen_models.model_dir(selected)),
         revision=model.hf_revision,
     )
     modelscope.assert_not_called()

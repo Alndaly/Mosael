@@ -270,8 +270,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "The local cloning engine “{model}” has been retired. Choose F5-TTS or Qwen3-TTS Base to synthesize again. Existing audio is unaffected.",
     },
     "voiceErr_unknownCloneModel": {
-        "zh": "无法识别本机克隆模型「{model}」。请指定引擎或引擎/权重，例如 f5-tts、f5-tts/fr、qwen-clone。",
-        "en": "Unknown local cloning model “{model}”. Specify an engine or engine/weights, such as f5-tts, f5-tts/fr or qwen-clone.",
+        "zh": "无法识别本机克隆模型「{model}」。请指定引擎或引擎/权重，例如 f5-tts、f5-tts/fr、qwen-clone 或 qwen-clone-1.7b。",
+        "en": "Unknown local cloning model “{model}”. Specify an engine or engine/weights, such as f5-tts, f5-tts/fr, qwen-clone or qwen-clone-1.7b.",
     },
     "voiceErr_voiceNotInWorkspace": {
         "zh": "这个工作区的配音库里没有这个音色",

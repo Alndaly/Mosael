@@ -245,7 +245,7 @@ def _refuse_if_unspeakable(text: str, voice: VoiceRef, *, clone_runtime: str = "
     engine = voice.engine
     if engine == CLONE_ENGINE and not clone_runtime:
         clone_runtime, _ = clone_runtime_of(voice.model)
-    if engine == QWEN_ENGINE or clone_runtime == qwen_models.CLONE_ENGINE_ID:
+    if engine == QWEN_ENGINE or qwen_models.is_clone(clone_runtime):
         # Base 复刻和 CustomVoice 预置音色都支持十种语言，不依赖 F5 的分语言权重。
         if script not in qwen_models.LANGUAGES:
             raise VoiceError("voiceErr_qwenUnsupportedLanguage")
@@ -514,7 +514,7 @@ def check_clone_ready(runtime: str, cloned: Voice) -> None:
     if reference.is_file():
         # 旧音色可能早于上传时的参考时长限制。
         check_reference_duration(float(probe_media(reference).get("duration") or 0.0))
-    elif runtime == qwen_models.CLONE_ENGINE_ID:
+    elif qwen_models.is_clone(runtime):
         raise VoiceError("voiceErr_referenceMissing")
     _require_reference_text(runtime, cloned.reference_text)
     _require_local_engine(runtime)
@@ -716,7 +716,7 @@ def _run_synthesis_body(
                     "reference_text": cloned.reference_text,
                     "text": spoken_text,
                 }
-                if engine == qwen_models.CLONE_ENGINE_ID:
+                if qwen_models.is_clone(engine):
                     request["language"] = qwen_models.language_for(detect_script(spoken_text))
                 elif engine == f5_models.ENGINE_ID:
                     request.update(f5_models.weights_for(engine, text, weights))

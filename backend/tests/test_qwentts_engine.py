@@ -569,8 +569,9 @@ def test_without_mps_qwen_stays_on_cpu_in_float32(monkeypatch: pytest.MonkeyPatc
 
 
 def test_the_engine_venv_pins_the_torch_that_was_verified() -> None:
-    """torch 也钉住:验过的是 2.14.1,以后升级 MPS 行为可能变(验证文档 §8.2)。"""
-    assert "torch==2.14.1" in qwen_models.PIP_REQUIREMENTS
+    """固定验证过的 PyTorch 与音频组件，升级时重新验证 MPS 推理。"""
+    assert "torch==2.16.0" in qwen_models.PIP_REQUIREMENTS
+    assert "torchaudio==2.11.1" in qwen_models.PIP_REQUIREMENTS
     assert "qwen-tts==0.1.1" in qwen_models.PIP_REQUIREMENTS
 
 

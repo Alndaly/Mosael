@@ -92,10 +92,14 @@ def test_tts_models_listed() -> None:
     client = fresh_client()
     client.post("/api/workspaces", json={"name": "W"})
     rows = client.get("/api/tts/models").json()
-    assert {r["id"] for r in rows} == {"f5-tts", "qwen-clone", "qwen-tts"}
+    assert {r["id"] for r in rows} == {"f5-tts", "qwen-clone", "qwen-clone-1.7b", "qwen-tts"}
+    labels = {row["id"]: row["label"] for row in rows}
+    assert labels["qwen-clone"] == "Qwen3-TTS Base 0.6B"
+    assert labels["qwen-clone-1.7b"] == "Qwen3-TTS Base 1.7B"
     assert {r["id"]: (r["clones_voices"], r["needs_reference_text"], r["speed_control"]) for r in rows} == {
         "f5-tts": (True, False, "native"),
         "qwen-clone": (True, True, "stretch"),
+        "qwen-clone-1.7b": (True, True, "stretch"),
         "qwen-tts": (False, False, "stretch"),
     }
 
