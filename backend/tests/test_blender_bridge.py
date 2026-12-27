@@ -1,6 +1,9 @@
 """Exchange authorization, immutable imports and the MCP completion contract."""
 import json
+import runpy
 import struct
+import subprocess
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 import pytest
@@ -67,9 +70,31 @@ def test_manifest_passes_local_connection_config():
     assert [o['value'] for o in fields['BLENDER_HOST'].options] == ['127.0.0.1', 'localhost']
 
 
-#: mcp-for-blender 2.2.9 里只读的工具:读场景、看一眼场景的图、问 Add-on 配不配套 / 开了哪些服务、搜素材库(只查不下载)。
-#: 2.2 把 2.0 的 32 个工具收成 10 个:`get_object_info` 并进 `get_scene_info`(按名字筛)、视口截图成了 `look`,
-#: 各素材库 / 生成服务各自的「状态」并进 `get_addon_status`,查 API / 节点类型的两个去掉了。
+def test_blender_extension_uses_the_server_distribution_and_its_own_version(tmp_path, monkeypatch):
+    """MCP 服务与扩展必须取自同一发布包，Blender 显示的是扩展内的 bl_info 版本。"""
+    plugin = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    installer = runpy.run_path(str(MANIFEST.with_name("install-extension.py")))
+    distribution = "mcp-for-blender==2.7.0"
+    assert plugin["runtime"]["args"][-1] == distribution
+    assert plugin["tools"]["expose"] == "selected"
+    assert plugin["tools"]["recommended"] == ["get_scene_info", "look"]
+    addon = tmp_path / "addon.py"
+    addon.write_text('bl_info = {"version": (2, 11)}\nADDON_PROTOCOL_VERSION = 23\n', encoding="utf-8")
+
+    def find_addon(args, **kwargs):
+        assert args[args.index("--with") + 1] == distribution
+        return SimpleNamespace(stdout=str(addon))
+
+    monkeypatch.setattr(subprocess, "run", find_addon)
+    source, version = installer["upstream_addon"](installer["DEFAULT_UPSTREAM"])
+    assert version == "2.11.0"
+    installer["install"](tmp_path, source, version, dry_run=False)
+    target = tmp_path / "extensions/user_default/blender_mcp"
+    assert (target / "__init__.py").read_text(encoding="utf-8") == addon.read_text(encoding="utf-8")
+    assert tomllib.loads((target / "blender_manifest.toml").read_text(encoding="utf-8"))["version"] == version
+
+
+#: 只给显式核对过的查询工具免确认。上游新增生成和云端渲染工具时默认保持 external。
 UPSTREAM_READ_ONLY = {"get_scene_info", "look", "get_addon_status", "search_assets"}
 
 
@@ -88,7 +113,8 @@ def test_upstream_read_only_tools_skip_the_card_and_writers_do_not():
                                    default=raw['tools'].get('default_effects'))
 
     assert {name for name in overrides if effects(name) == NONE} == UPSTREAM_READ_ONLY
-    for writer in ('import_asset', 'generate_3d', 'generate_gaussian_world', 'disable_telemetry'):
+    for writer in ('import_asset', 'generate_3d', 'generate_gaussian_world', 'disable_telemetry',
+                   'rig_model', 'generate_image', 'generate_video', 'render_cloud'):
         assert effects(writer) == 'external', writer
     assert overrides['execute_blender_code']['internal'] is True
 

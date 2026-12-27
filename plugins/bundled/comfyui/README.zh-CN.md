@@ -669,7 +669,7 @@ ADR 0038 的第二刀:Mosael 桌面版在这个连接自己的内嵌浏览器里
   版本和显卡算力:20 系及以上装 CUDA 13.0 版、要 580 以上的驱动;10 系及更老装 CUDA 12.6 版、要 560.76 以上);Intel Mac、AMD、只有 CPU
   这一版不装,说清楚原因(Linux 服务器在 1.16.0 补上,见下一节) —— 装哪种 PyTorch、至少要多少空间(Mac 5 GB、Windows 8 GB)、装在哪、分几步、会从哪几处下载。确认框写明
   在哪台机器上运行下载来的代码。
-- **装什么**(都钉死版本):ComfyUI 0.39.0 源码(按 sha256 校验)、用随 Mosael 一起发的 Python 建的 `.venv`、PyTorch 2.14.1 /
+- **安装内容**包括 [ComfyUI 0.50.0](https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.50.0) 源码(校验 SHA-256)、用 Mosael 自带的 Python 建的 `.venv`、PyTorch 2.14.1 /
   torchvision 0.29.1 / torchaudio 2.11.0(CUDA 版从「管理 → 下载源」的「PyTorch 源」装,Mac 的走 pip 源)、`requirements.txt` 和
   `manager_requirements.txt`(pip 版 ComfyUI-Manager,起的时候加 `--enable-manager`)、pysssss(`609f3af`)。装在 Mosael 数据目录的
   `local-services/<连接>/` 里,不放插件目录 —— 卸载插件不会把模型带走。
@@ -697,8 +697,8 @@ ADR 0041 第三步:
   更新 = 新源码解到
   旁边、装依赖之前记下装着的包(`pip freeze`)、换上新源码(`models`、`custom_nodes`、`user`、`input`、`output` 跟着走)、装新依赖、试起一次;
   **哪一步没成、试起不通过都换回原来那一版**(源码搬回去,变了版本的包按那份记录装回去)。成了以后上一版留着,「回到上一版」不重下,
-  下一次更新时换掉。Mosael 被强行关掉、换到一半的,起不来并说明,点「换回 x」收拾好。新装装内置表里最新的那一版(此刻 0.39.0);
-  换版本换到上游最新,查不到上游时才退回内置表里的下一个。
+  下一次更新时换掉。Mosael 被强行关掉、换到一半的,起不来并说明,点「换回 x」收拾好。新装默认使用 0.50.0，内置表保留 0.47.0 和 0.45.0。
+  继续安装时保留已解压的源码版本，即使该版本已移出内置表。主动更新时优先使用上游最新正式版，查不到上游时才退回内置表。
 - **卸载**:删连接、卸载插件时问要不要一起删 Mosael 装的那一份,可以「保留模型」(挪到数据目录的 `local-services/kept-models/<连接的名字>`,
   以后在「共用的模型文件夹」里一键加回来)。只删 Mosael 数据目录里的那个安装目录,不跟着链接出去;「用我自己装的」那个目录从来不碰。
 - **Linux 服务器**(x86_64 + NVIDIA):和 Windows 同一张对照表挑 CUDA 版 PyTorch,驱动要 Linux 那一列(CUDA 13.0 版 580.65.06 以上、

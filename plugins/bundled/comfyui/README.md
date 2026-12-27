@@ -870,7 +870,7 @@ If you have never installed ComfyUI, set "Where it runs" to "Let Mosael install 
   AMD and CPU only aren't supported in this version, and it says why (Linux servers arrived in 1.16.0, see the next section) — which PyTorch, how much disk space at least (5 GB
   on a Mac, 8 GB on Windows), where it goes, the steps, and where it downloads from. The confirmation names the machine the
   downloaded code runs on.
-- **What it installs** (all pinned): the ComfyUI 0.39.0 source (checked by sha256), a `.venv` built with the Python that ships
+- **The installation includes** the [ComfyUI 0.50.0](https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.50.0) source (verified by SHA-256), a `.venv` built with the Python that ships
   with Mosael, PyTorch 2.14.1 / torchvision 0.29.1 / torchaudio 2.11.0 (the CUDA build comes from the PyTorch source under Admin
   → Download sources; on a Mac from the pip source), `requirements.txt` and `manager_requirements.txt` (the pip ComfyUI-Manager,
   started with `--enable-manager`), and pysssss (`609f3af`). It goes into `local-services/<connection>/` in Mosael's data folder,
@@ -907,8 +907,9 @@ ADR 0041, step 3:
   along), installs the new dependencies and starts it once; **if any step fails, or it doesn't start healthily, it goes back to the
   earlier version** (source moved back, changed packages reinstalled from that record). After a successful update the earlier version is
   kept, so “Go back to y” doesn't download anything; the next update replaces it. A change cut short (Mosael closed forcibly) refuses to
-  start and says so; “Go back to y” tidies it up. New installs get the newest pinned version (0.39.0 right now); updates go to the
-  newest upstream release and fall back to the pinned table only when upstream can't be checked.
+  start and says so; “Go back to y” tidies it up. New installs default to 0.50.0. The pinned table also retains 0.47.0 and 0.45.0.
+  Resuming an installation preserves the extracted version even after it leaves the table. Updates use the latest upstream
+  release and fall back to the pinned table only when upstream cannot be checked.
 - **Uninstalling**: deleting a connection or uninstalling the plugin asks whether to delete the copy Mosael installed too, optionally
   keeping the models (moved to `local-services/kept-models/<connection name>` in the data folder, ready to add back as a shared models
   folder). Only that install folder in Mosael's data folder is deleted, without following links out of it; a folder you picked yourself

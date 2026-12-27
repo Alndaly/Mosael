@@ -1,26 +1,21 @@
 # Blender MCP
 
-让你选择的 Mosael 智能体连接本机 Blender，并通过 **3D 场景 → Blender** 菜单交换模型和镜头。本插件使用社区的 [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) 服务器（发布名为 `mcp-for-blender`，2.0 之前叫 `blender-mcp`），固定在 **2.2.9**。不需要 Astra，也不需要单独的建模模型 API Key。
+在 Mosael 中连接本机 Blender，查看场景、编辑模型，并通过 **3D 场景 → Blender** 交换模型和镜头。插件使用社区 [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) 的 **2.7.0** 版本。本机场景互通无需额外的建模 API 密钥。
+
+**升级到插件 0.4.2 后，请重新运行下面的安装脚本并重启 Blender。** 服务端和扩展都使用协议 23。服务端的版本号为 **2.7.0**，随附的扩展在 Blender 里显示为 **2.11.0**。只更新 Mosael 插件会保留 Blender 里的旧扩展。
 
 ## 安装
 
-1. 安装并打开 Blender。本次实际验证版本为 **Blender 5.2.0 LTS**；其他版本请先用小场景验证。Blender 与 Mosael 桌面后端必须在同一台电脑。
+1. 在运行 Mosael 桌面后端的电脑上安装 Blender，打开一次以创建配置目录。已在 Blender 5.3.0 上验证扩展安装和启用。建议先用小场景测试。
 2. 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，确保 Mosael 后端可以找到 `uvx`。安装此版本配套的 Add-on：
 
    ```sh
    uv run plugins/examples/blender/install-extension.py
    ```
 
-   装成 **Extension**(Blender 4.2+ 的新体系)。上游只发旧式单文件 add-on，而 Blender 5.x 的
-   `Preferences → Add-ons` **默认只列 Extensions** —— 直接跑上游的 `install-addon` 会出现
-   「文件明明在、界面上却找不到」。脚本从上游那份重新生成，因此升级时重跑一遍即可；它同时会
-   删掉同版本的 legacy 副本，两份并存会抢同一个 9876 端口。
+   脚本读取插件清单中的服务端版本，将随附的扩展安装到本机各个 Blender 4.2 及以上版本，并删除对应配置目录里的旧版 `blender_mcp.py`，避免两个服务争用端口 `9876`。加 `--list` 可预览改动，加 `--blender 5.3` 可只安装到一个版本。Blender 4.2 以下使用 `uvx --python 3.14 mcp-for-blender==2.7.0 install-addon`。
 
-   默认装到所有 4.2 及以上的 Blender；`--blender 5.2` 只装一个，`--list` 先看会装到哪里。
-   仍要用旧体系(Blender 4.2 以下)时才跑 `uvx --python 3.14 mcp-for-blender==2.2.9 install-addon`。
-
-   装好后在 Blender 的 Preferences → Add-ons 中搜 MCP，勾选 **MCP for Blender**。这是社区插件，
-   不是 Blender 官方插件。
+   重启 Blender，在 **Preferences → Add-ons** 里启用 **MCP for Blender**。如果服务没有自动启动，在 3D 视口按 **N**，点击 **MCP for Blender → Connect to MCP server**。
 3. 将本目录复制到 Mosael **数据目录的 `plugins/blender/`**，在插件页面点击扫描。默认数据目录是 `~/.mosael`；自定义部署以 `MOSAEL_DATA_DIR` 为准。也可在发布包包含 `dev.mosael.blender.zip` 后从插件市场安装。
 4. 创建 Blender MCP 接入，保留本机主机地址和默认端口 `9876`（若修改，须与 Blender 面板一致），授予清单列出的权限并启用。插件默认关闭上游遥测。
 5. 打开 3D 场景，点击工具栏 **Blender → 检测**。开发模式(`pnpm dev`)已默认带上 `MOSAEL_LOCAL_DESKTOP=1`——dev 后端本来就和你的文件在同一台机器上；想模拟团队服务器时用 `MOSAEL_LOCAL_DESKTOP=0 pnpm dev`。**不要对远程部署启用此开关**来绕过本机限制：互通要把 `.blend` 写到本机磁盘再交给同机 Blender 打开，服务器上的后端够不到你的电脑。

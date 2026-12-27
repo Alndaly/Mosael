@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """把上游的 Blender MCP Add-on 装成 **Extension**(Blender 4.2+ 的新体系)。
 
 ## 为什么需要这个脚本
@@ -15,7 +14,7 @@ Blender 4.2 起分成两套:Extensions(`blender_manifest.toml`)和 legacy add-on
 1. 从 `mcp-for-blender` 包里取出那份 add-on(`bundled/addon.py`,上游 install-addon 也只是拷它);
 2. 读 `bl_info` 拿版本号,生成 `blender_manifest.toml`,**权限按它实际用的写**;
 3. 装进 `extensions/user_default/blender_mcp/`;
-4. **删掉同版本的 legacy 副本**。两份并存会抢同一个 9876 端口,而那种冲突的症状是"时好时坏"。
+4. 删掉同一 Blender 配置下的旧版 blender_mcp.py，避免两个服务争用端口 9876。
 
 每次上游升级重跑一遍即可 —— 它从上游那份重新生成,不会留下旧内容。
 
@@ -23,7 +22,7 @@ Blender 4.2 起分成两套:Extensions(`blender_manifest.toml`)和 legacy add-on
 
     uv run plugins/examples/blender/install-extension.py
 
-    --version 2.2.9          # 装哪个上游版本(默认与 README 钉的一致)
+    --version 2.7.0          # 默认使用插件清单中指定的 MCP 服务版本
     --blender 5.2            # 只装到某个 Blender 版本(默认:所有 >= 4.2 的)
     --list                   # 只看会装到哪里,不动手
 
@@ -33,14 +32,24 @@ Blender 4.2 起分成两套:Extensions(`blender_manifest.toml`)和 legacy add-on
 from __future__ import annotations
 
 import argparse
+import json
 import platform
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-#: 与 README 钉的一致。改这里要连 README 一起改 —— Add-on 与 MCP server 的协议版本是配套的。
-DEFAULT_UPSTREAM = "2.2.9"
+
+def _server_version() -> str:
+    """从本插件的启动参数取固定版本，避免服务与 Blender 内扩展使用不同的协议。"""
+    plugin = json.loads(Path(__file__).with_name("mosael.plugin.json").read_text(encoding="utf-8"))
+    for arg in plugin["runtime"]["args"]:
+        if match := re.fullmatch(r"mcp-for-blender==(\d+\.\d+\.\d+)", arg):
+            return match[1]
+    raise SystemExit("插件清单没有指定 MCP for Blender 的固定版本。")
+
+
+DEFAULT_UPSTREAM = _server_version()
 
 #: Extensions 体系从 4.2 开始。更早的 Blender 只能用 legacy,那时该跑上游的 install-addon。
 MIN_EXTENSION_BLENDER = (4, 2)
@@ -188,7 +197,7 @@ def main() -> int:
 
     print(
         "\n装好了。打开 Blender → Preferences → Add-ons,搜 MCP,勾选 "
-        "**MCP for Blender**;然后在 3D 视口按 N,侧栏里点 Start MCP Server。\n"
+        "MCP for Blender。若未自动连接，在 3D 视口按 N，点击侧栏中的 Connect to MCP server。\n"
         "Blender 已经开着的话要重启一次 —— 扩展是启动时扫的。"
     )
     return 0

@@ -80,11 +80,11 @@ def _comfyui(version: str, sha256: str, size: int) -> pinned.Archive:
 #: **钉死的 ComfyUI 版本**,从旧到新;sha256 都在测试场下过两次一致。最后那个是新装时装的;「更新 ComfyUI」优先换到运行时查到的
 #: 上游最新 release,查不到时退回这表里的下一个(`versions`,ADR 0073);前一个留着:
 #: 装着它的能更新上来(「回到上一版」用的是更新前留在旁边的那一份源码和依赖清单,不重下)。要升级就往后加一个、去掉最旧的。
-#: 2026-12-08:上游 latest release 是 0.47.0(`v0.47.4` 只是 tag),钉死表跟到 0.47.0,保留 0.45.0 作为离线降级路径。
+#: 2026-12-28 核验 GitHub 最新正式发布 v0.50.0。两个官方仓库名下的 codeload 压缩包逐字节相同。
 COMFYUI_PINNED = {
-    "0.39.0": _comfyui("0.39.0", "095d95805bdf36e73bbd15d6d2ee15fa627708679a2e67b5f467db4c57e7ff0a", 12_627_617),
     "0.45.0": _comfyui("0.45.0", "408670ede5da641b30a2b3f1e39e5b84d75c12357e75695416a6e6cc5bcbc4bb", 12_934_320),
     "0.47.0": _comfyui("0.47.0", "4c72dd254efdb3c831c17401662b54937c079aef6021fa13260093cdfd0401a9", 13_028_211),
+    "0.50.0": _comfyui("0.50.0", "c191c43fdf60f40005f546c9a7c4e140a576fc6e655269049ab58264eaba80cb", 13_270_364),
 }
 COMFYUI_VERSION = list(COMFYUI_PINNED)[-1]
 #: 上游源码包:codeload 的官方地址(旧仓库名会 301 到 Comfy-Org,同属 GitHub 官方主机);标签是 release 的 tag。
@@ -100,9 +100,8 @@ def upstream_archive(version: str, tag: str = "") -> pinned.Archive:
     return pinned.Archive(name=f"ComfyUI {version}", url=f"{UPSTREAM_CODELOAD}{tag}", sha256="", size=UPSTREAM_SIZE,
                           max_members=10_000, max_unpacked=400 * 1024 * 1024, official_only=True)
 
-#: PyTorch 三件的版本(ComfyUI 0.39.0 的测试场装出来的就是这一组;torchaudio 从 2.11 起不再跟着 torch 发版)。
-#: 2026-11-14 复查:PyPI 上已有 torch 2.15.0,但 cu130 / cu126 两个源的 Windows + Python 3.13 还只到 2.14.1 / 0.29.1 / 2.11.0
-#: (配套的 torchvision 0.30 也没发),所以不动 —— 两个源都有齐三件再升。
+#: 2026-12-28 复核 Python 3.13。Windows 的 cu130、cu126 源仍以这组三件都能安装为准。
+#: ComfyUI 0.50.0 的 requirements.txt 和 manager_requirements.txt 均可与该组合共同解析。
 TORCH = (("torch", "2.14.1"), ("torchvision", "0.29.1"), ("torchaudio", "2.11.0"))
 
 
@@ -576,12 +575,20 @@ def _tarball_name(version: str) -> str:
 
 
 def installing_version(record: dict[str, Any], wanted: str = "") -> str:
-    """装(或接着装)哪个版本:源码已经解开了就是记录里的那个(接着装不换版本);还没解开就是要的那个(没说就是最新钉死的)。
-    记录里的、要的都得是钉死的版本之一。"""
+    """只有固定版本可用于下载。曾经装过的版本还在固定表里时，优先修复原版本。"""
     recorded = str(record.get("comfyui") or "")
     if "extract" in (record.get("done") or []) and recorded in COMFYUI_PINNED:
         return recorded
     return wanted if wanted in COMFYUI_PINNED else (recorded if recorded in COMFYUI_PINNED else COMFYUI_VERSION)
+
+
+def _install_target(root: Path, record: dict[str, Any], done: set[str], wanted: str) -> str:
+    """已解压的源码可能早已轮出固定表。续装时保留实际版本，不能给旧源码写上新版号。"""
+    if {"download", "extract"} <= done:
+        version = service.comfyui_version(root / SOURCE)
+        if re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version):
+            return version
+    return installing_version(record, wanted)
 
 
 def _size_of(root: Path) -> int:
@@ -646,10 +653,10 @@ def plan(payload: dict[str, Any], locale: str, *, machine: Machine | None = None
     verdict = judge(machine)
     sources = _sources(payload)
     record = read_record(root)
-    version = installing_version(record, str(payload.get("version") or ""))
-    titles = _titles(verdict.flavour, version)
     done = done_steps(root, record, python_minor=machine.python_minor, flavour=verdict.flavour,
                       windows=machine.system == "win32") if verdict.ok else set()
+    version = _install_target(root, record, done, str(payload.get("version") or ""))
+    titles = _titles(verdict.flavour, version)
     problems: list[dict[str, Any]] = [{"level": "warning", "text": text} for text in verdict.warnings]
     need = _need(verdict.flavour) if verdict.ok else 0
     free = _free_space(root)
@@ -664,16 +671,19 @@ def plan(payload: dict[str, Any], locale: str, *, machine: Machine | None = None
     if verdict.ok:
         index = torch_index(verdict.flavour, sources)
         # 地址已经是改写过的(GitHub 镜像前缀接在前面、pip / PyTorch 源换过);`source` 说是被下载源里的哪一项改写的
-        downloads = [
-            {"label": {"zh": f"ComfyUI {version} 源码", "en": f"ComfyUI {version} source"},
-             "url": pinned.source_url(COMFYUI_PINNED[version].url, sources["github_mirror"]), "source": "github"},
+        if "extract" not in done:
+            downloads.append({
+                "label": {"zh": f"ComfyUI {version} 源码", "en": f"ComfyUI {version} source"},
+                "url": pinned.source_url(COMFYUI_PINNED[version].url, sources["github_mirror"]), "source": "github",
+            })
+        downloads.extend([
             {"label": _torch_label(verdict.flavour), "url": index or "https://pypi.org/simple",
              "source": "pip" if verdict.flavour == "mps" else "pytorch"},
             {"label": {"zh": "ComfyUI 的依赖、ComfyUI-Manager", "en": "ComfyUI's dependencies, ComfyUI-Manager"},
              "url": sources["pip_index_url"] or "https://pypi.org/simple", "source": "pip"},
             {"label": {"zh": "pysssss", "en": "pysssss"}, "url": pinned.source_url(service.PYSSSSS.url, sources["github_mirror"]),
              "source": "github"},
-        ]
+        ])
     return {
         "ok": verdict.ok,
         "platform": verdict.platform,
@@ -1190,10 +1200,10 @@ def install(payload: dict[str, Any], locale: str, emit: Emit, *, machine: Machin
             unfinished = unfinished_change(record, locale)
             if unfinished:
                 raise ComfyError(unfinished)
-            version = installing_version(record, str(payload.get("version") or ""))
-            titles = _titles(verdict.flavour, version)
             done = done_steps(root, record, python_minor=machine.python_minor, flavour=verdict.flavour,
                               windows=machine.system == "win32")
+            version = _install_target(root, record, done, str(payload.get("version") or ""))
+            titles = _titles(verdict.flavour, version)
             # 记录里别的(换版本时留下的上一版、没做完的标记)原样留着:接着装、重建运行环境不碰它们
             job = _Job(root=root, base=base, machine=machine, flavour=verdict.flavour, sources=_sources(payload),
                        pip_cache=str(payload.get("pip_cache") or ""), locale=locale, log=log, report=_Reporter(emit, titles),

@@ -1,26 +1,21 @@
 # Blender MCP
 
-Connect your chosen Mosael agent to local Blender, then exchange models and camera shots from the **3D Scenes → Blender** menu. This plugin uses the community [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) server (published as `mcp-for-blender`; called `blender-mcp` before 2.0), pinned to **2.2.9**. It does not require Astra or a separate modeling-model API key.
+Connect Mosael to Blender for local scene inspection, model editing and camera exchange. Mosael uses the community [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) package pinned to **2.7.0**. Local scene exchange needs no separate modeling API key.
+
+**Upgrading to plugin 0.4.2** — Run the installer below again, then restart Blender. The server and add-on both use protocol 23. Blender shows **2.11.0** for the add-on bundled with the **2.7.0** server. Updating the Mosael plugin alone leaves the old Blender add-on in place.
 
 ## Installation
 
-1. Install and open Blender. The version actually verified for this release is **Blender 5.2.0 LTS**; with other versions, try a small scene first. Blender and the Mosael desktop backend must be on the same computer.
+1. Install Blender on the same computer as the Mosael desktop backend. Open it once to create its configuration folder. Extension installation and activation were checked on Blender 5.3.0. Try a small scene before working on an existing project.
 2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and make sure the Mosael backend can find `uvx`. Install the add-on that matches this version:
 
    ```sh
    uv run plugins/examples/blender/install-extension.py
    ```
 
-   It is installed as an **Extension** (the new system in Blender 4.2+). Upstream only ships a legacy single-file add-on, and in Blender 5.x
-   `Preferences → Add-ons` **lists only Extensions by default** — running upstream's `install-addon` directly leaves you with
-   "the file is clearly there, but the UI can't find it". The script regenerates the extension from the upstream copy, so after an upgrade just run it again; it also
-   removes any legacy copy of the same version, because two copies side by side fight over the same port 9876.
+   The installer reads the server version from the plugin manifest and copies its bundled add-on into each Blender 4.2+ profile. It removes the legacy `blender_mcp.py` from that profile to avoid two servers competing for port `9876`. Use `--list` to preview changes or `--blender 5.3` to target one profile. For Blender older than 4.2 use `uvx --python 3.14 mcp-for-blender==2.7.0 install-addon`.
 
-   By default it installs into every Blender 4.2 or newer; `--blender 5.2` installs into just one, and `--list` shows where it would install first.
-   Only run `uvx --python 3.14 mcp-for-blender==2.2.9 install-addon` if you still need the legacy system (Blender older than 4.2).
-
-   Once installed, search for MCP in Blender's Preferences → Add-ons and tick **MCP for Blender**. This is a community add-on,
-   not an official Blender add-on.
+   Restart Blender and enable **MCP for Blender** in **Preferences → Add-ons**. If the server does not start automatically, press **N** in the 3D viewport and choose **MCP for Blender → Connect to MCP server**.
 3. Copy this directory into **`plugins/blender/` under the Mosael data directory**, then click Scan plugins on the Plugins page. The default data directory is `~/.mosael`; custom deployments use `MOSAEL_DATA_DIR`. Once a release bundle includes `dev.mosael.blender.zip`, you can also install it from the plugin market.
 4. Create a Blender MCP connection, keep the local host address and the default port `9876` (if you change it, it must match the Blender panel), grant the permissions the manifest lists, and enable it. The plugin turns off upstream telemetry by default.
 5. Open a 3D scene and click **Blender → Check** in the toolbar. Development mode (`pnpm dev`) already sets `MOSAEL_LOCAL_DESKTOP=1` by default — the dev backend is on the same machine as your files anyway; to simulate a team server, use `MOSAEL_LOCAL_DESKTOP=0 pnpm dev`. **Do not turn this switch on for a remote deployment** to get around the local-only restriction: the exchange writes a `.blend` to the local disk and hands it to Blender on the same machine, and a backend on a server cannot reach your computer.
