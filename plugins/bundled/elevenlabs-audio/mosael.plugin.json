@@ -1,0 +1,177 @@
+{
+  "id": "dev.mosael.elevenlabs-audio",
+  "manifest_version": 8,
+  "name": {
+    "zh": "ElevenLabs 转写与音频处理",
+    "en": "ElevenLabs speech & audio"
+  },
+  "summary": {
+    "zh": "转写、对白降噪和人声伴奏双轨分离。",
+    "en": "Transcription, speech isolation and two-stem separation."
+  },
+  "default_locale": "zh",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mosael",
+    "url": "https://mosael.com"
+  },
+  "homepage": "https://elevenlabs.io/docs/api-reference/speech-to-text/convert",
+  "docs": "https://elevenlabs.io/docs/api-reference/speech-to-text/convert",
+  "runtime": {
+    "kind": "process",
+    "entry": "main.py"
+  },
+  "permissions": [
+    "network:elevenlabs-audio"
+  ],
+  "provides": [
+    "transcription",
+    "audio_denoise",
+    "audio_separation"
+  ],
+  "toolsets": [
+    {
+      "id": "elevenlabs_audio",
+      "description": {
+        "zh": "转写、对白降噪和人声伴奏双轨分离。所选内容将发送至 ElevenLabs，可能计费。",
+        "en": "Transcription, speech isolation and two-stem separation. Selected inputs are sent to ElevenLabs and may incur charges."
+      }
+    }
+  ],
+  "instance": {
+    "config": [],
+    "credentials": [
+      {
+        "key": "API_KEY",
+        "label": {
+          "zh": "API 密钥",
+          "en": "API key"
+        },
+        "required": true
+      }
+    ]
+  },
+  "tools": {
+    "expose": "all",
+    "declare": [
+      {
+        "name": "transcription",
+        "provides": [
+          "transcription"
+        ],
+        "label": {
+          "zh": "转写",
+          "en": "transcription"
+        },
+        "description": {
+          "zh": "将音视频转写为带词级时间的字幕。",
+          "en": "Transcribe audio and video with word timestamps."
+        },
+        "effects": "external",
+        "timeout_seconds": 1800,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "title": {
+                "zh": "素材",
+                "en": "Asset"
+              },
+              "format": "asset",
+              "x-media": [
+                "audio",
+                "video"
+              ],
+              "x-audio": "speech"
+            },
+            "language": {
+              "type": "string",
+              "title": {
+                "zh": "语言",
+                "en": "Language"
+              }
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      },
+      {
+        "name": "audio_denoise",
+        "provides": [
+          "audio_denoise"
+        ],
+        "label": {
+          "zh": "人声清理",
+          "en": "isolate speech"
+        },
+        "description": {
+          "zh": "消除背景声音，适合对白，可能去除音乐。",
+          "en": "Isolate speech. Background music may be removed."
+        },
+        "effects": "external",
+        "timeout_seconds": 1800,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "title": {
+                "zh": "素材",
+                "en": "Asset"
+              },
+              "format": "asset",
+              "x-media": [
+                "audio",
+                "video"
+              ],
+              "x-audio": "original"
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      },
+      {
+        "name": "audio_separation",
+        "provides": [
+          "audio_separation"
+        ],
+        "label": {
+          "zh": "双轨分离",
+          "en": "stem separation"
+        },
+        "description": {
+          "zh": "分别返回人声与伴奏。",
+          "en": "Separate vocals and backing audio."
+        },
+        "effects": "external",
+        "timeout_seconds": 1800,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "title": {
+                "zh": "素材",
+                "en": "Asset"
+              },
+              "format": "asset",
+              "x-media": [
+                "audio",
+                "video"
+              ],
+              "x-audio": "original"
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      }
+    ]
+  }
+}

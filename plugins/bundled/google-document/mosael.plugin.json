@@ -1,0 +1,119 @@
+{
+  "id": "dev.mosael.google-document",
+  "manifest_version": 8,
+  "name": {
+    "zh": "Google Document AI 文档解析",
+    "en": "Google Document AI document parsing"
+  },
+  "summary": {
+    "zh": "将文档或扫描件解析为 Markdown。",
+    "en": "Extract Markdown from documents and scans."
+  },
+  "default_locale": "zh",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mosael",
+    "url": "https://mosael.com"
+  },
+  "homepage": "https://cloud.google.com/document-ai/docs/reference/rest/v1/projects.locations.processors/process",
+  "docs": "https://cloud.google.com/document-ai/docs/reference/rest/v1/projects.locations.processors/process",
+  "runtime": {
+    "kind": "process",
+    "entry": "main.py"
+  },
+  "permissions": [
+    "network:google-document"
+  ],
+  "provides": [
+    "document_parse"
+  ],
+  "toolsets": [
+    {
+      "id": "google_document",
+      "description": {
+        "zh": "将文档或扫描件解析为 Markdown。所选内容将发送至 Google Document AI，可能计费。",
+        "en": "Extract Markdown from documents and scans. Selected inputs are sent to Google Document AI and may incur charges."
+      }
+    }
+  ],
+  "instance": {
+    "config": [
+      {
+        "key": "PROJECT_ID",
+        "label": {
+          "zh": "项目 ID",
+          "en": "Project ID"
+        },
+        "type": "string",
+        "required": true
+      },
+      {
+        "key": "REGION",
+        "label": {
+          "zh": "处理区域",
+          "en": "Location"
+        },
+        "type": "string",
+        "required": false,
+        "default": "us"
+      },
+      {
+        "key": "PROCESSOR",
+        "label": {
+          "zh": "处理器 ID",
+          "en": "Processor ID"
+        },
+        "type": "string",
+        "required": true
+      }
+    ],
+    "credentials": [
+      {
+        "key": "ACCESS_TOKEN",
+        "label": {
+          "zh": "Google Cloud 短期访问令牌",
+          "en": "Google Cloud OAuth access token"
+        },
+        "required": true
+      }
+    ]
+  },
+  "tools": {
+    "expose": "all",
+    "declare": [
+      {
+        "name": "document_parse",
+        "provides": [
+          "document_parse"
+        ],
+        "label": {
+          "zh": "文档解析",
+          "en": "document parsing"
+        },
+        "description": {
+          "zh": "将文档或扫描件解析为 Markdown。",
+          "en": "Extract Markdown from documents and scans."
+        },
+        "effects": "external",
+        "timeout_seconds": 1800,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "title": {
+                "zh": "素材",
+                "en": "Asset"
+              },
+              "format": "asset",
+              "x-media": "document"
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      }
+    ]
+  }
+}

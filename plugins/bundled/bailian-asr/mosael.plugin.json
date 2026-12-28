@@ -1,0 +1,112 @@
+{
+  "id": "dev.mosael.bailian-asr",
+  "manifest_version": 8,
+  "name": {
+    "zh": "阿里云百炼 转写",
+    "en": "Alibaba Cloud Bailian transcription"
+  },
+  "summary": {
+    "zh": "将音视频转写为带词级时间的字幕。",
+    "en": "Transcribe audio and video with word timestamps."
+  },
+  "default_locale": "zh",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mosael",
+    "url": "https://mosael.com"
+  },
+  "homepage": "https://help.aliyun.com/zh/model-studio/qwen-audio-asr-filetrans-http-api",
+  "docs": "https://help.aliyun.com/zh/model-studio/qwen-audio-asr-filetrans-http-api",
+  "runtime": {
+    "kind": "process",
+    "entry": "main.py"
+  },
+  "permissions": [
+    "network:bailian-asr"
+  ],
+  "provides": [
+    "transcription"
+  ],
+  "toolsets": [
+    {
+      "id": "bailian_asr",
+      "description": {
+        "zh": "将音视频转写为带词级时间的字幕。所选内容将发送至 阿里云百炼，可能计费。使用百炼北京临时文件上传，仅用于低频调用。",
+        "en": "Transcribe audio and video with word timestamps. Selected inputs are sent to Alibaba Cloud Bailian and may incur charges. Uses Beijing temporary upload for occasional use."
+      }
+    }
+  ],
+  "instance": {
+    "config": [
+      {
+        "key": "WORKSPACE",
+        "label": {
+          "zh": "北京工作空间 ID（默认域名留空）",
+          "en": "Beijing workspace ID or blank"
+        },
+        "type": "string",
+        "required": false,
+        "default": ""
+      }
+    ],
+    "credentials": [
+      {
+        "key": "API_KEY",
+        "label": {
+          "zh": "API 密钥",
+          "en": "API key"
+        },
+        "required": true
+      }
+    ]
+  },
+  "tools": {
+    "expose": "all",
+    "declare": [
+      {
+        "name": "transcription",
+        "provides": [
+          "transcription"
+        ],
+        "label": {
+          "zh": "转写",
+          "en": "transcription"
+        },
+        "description": {
+          "zh": "将音视频转写为带词级时间的字幕。",
+          "en": "Transcribe audio and video with word timestamps."
+        },
+        "effects": "external",
+        "timeout_seconds": 1800,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "title": {
+                "zh": "素材",
+                "en": "Asset"
+              },
+              "format": "asset",
+              "x-media": [
+                "audio",
+                "video"
+              ],
+              "x-audio": "speech"
+            },
+            "language": {
+              "type": "string",
+              "title": {
+                "zh": "语言",
+                "en": "Language"
+              }
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      }
+    ]
+  }
+}

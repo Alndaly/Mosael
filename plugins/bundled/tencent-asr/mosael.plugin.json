@@ -1,0 +1,129 @@
+{
+  "id": "dev.mosael.tencent-asr",
+  "manifest_version": 8,
+  "name": {
+    "zh": "腾讯云 ASR 转写",
+    "en": "Tencent Cloud ASR transcription"
+  },
+  "summary": {
+    "zh": "将音视频转写为带词级时间的字幕。",
+    "en": "Transcribe audio and video with word timestamps."
+  },
+  "default_locale": "zh",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mosael",
+    "url": "https://mosael.com"
+  },
+  "homepage": "https://cloud.tencent.com/document/api/1093/52097",
+  "docs": "https://cloud.tencent.com/document/api/1093/52097",
+  "runtime": {
+    "kind": "process",
+    "entry": "main.py"
+  },
+  "permissions": [
+    "network:tencent-asr"
+  ],
+  "provides": [
+    "transcription"
+  ],
+  "toolsets": [
+    {
+      "id": "tencent_asr",
+      "description": {
+        "zh": "将音视频转写为带词级时间的字幕。所选内容将发送至 腾讯云 ASR，可能计费。",
+        "en": "Transcribe audio and video with word timestamps. Selected inputs are sent to Tencent Cloud ASR and may incur charges."
+      }
+    }
+  ],
+  "instance": {
+    "config": [
+      {
+        "key": "APP_ID",
+        "label": {
+          "zh": "腾讯云 APPID",
+          "en": "App ID"
+        },
+        "type": "string",
+        "required": true
+      },
+      {
+        "key": "ENGINE_TYPE",
+        "label": {
+          "zh": "识别引擎",
+          "en": "Engine type"
+        },
+        "type": "string",
+        "required": false,
+        "default": "16k_zh"
+      }
+    ],
+    "credentials": [
+      {
+        "key": "SECRET_ID",
+        "label": {
+          "zh": "SecretId",
+          "en": "SecretId"
+        },
+        "required": true
+      },
+      {
+        "key": "SECRET_KEY",
+        "label": {
+          "zh": "SecretKey",
+          "en": "SecretKey"
+        },
+        "required": true
+      }
+    ]
+  },
+  "tools": {
+    "expose": "all",
+    "declare": [
+      {
+        "name": "transcription",
+        "provides": [
+          "transcription"
+        ],
+        "label": {
+          "zh": "转写",
+          "en": "transcription"
+        },
+        "description": {
+          "zh": "将音视频转写为带词级时间的字幕。",
+          "en": "Transcribe audio and video with word timestamps."
+        },
+        "effects": "external",
+        "timeout_seconds": 1800,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "title": {
+                "zh": "素材",
+                "en": "Asset"
+              },
+              "format": "asset",
+              "x-media": [
+                "audio",
+                "video"
+              ],
+              "x-audio": "speech"
+            },
+            "language": {
+              "type": "string",
+              "title": {
+                "zh": "语言",
+                "en": "Language"
+              }
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "id": "dev.mosael.google-translation",
+  "manifest_version": 8,
+  "name": {
+    "zh": "Google Cloud 字幕翻译",
+    "en": "Google Cloud subtitle translation"
+  },
+  "summary": {
+    "zh": "逐行翻译并保留原文的顺序和空行。",
+    "en": "Translate lines in order and preserve blank slots."
+  },
+  "default_locale": "zh",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mosael",
+    "url": "https://mosael.com"
+  },
+  "homepage": "https://cloud.google.com/translate/docs/reference/rest/v3/projects.locations/translateText",
+  "docs": "https://cloud.google.com/translate/docs/reference/rest/v3/projects.locations/translateText",
+  "runtime": {
+    "kind": "process",
+    "entry": "main.py"
+  },
+  "permissions": [
+    "network:google-translation"
+  ],
+  "provides": [
+    "translation"
+  ],
+  "toolsets": [
+    {
+      "id": "google_translation",
+      "description": {
+        "zh": "逐行翻译并保留原文的顺序和空行。所选内容将发送至 Google Cloud，可能计费。",
+        "en": "Translate lines in order and preserve blank slots. Selected inputs are sent to Google Cloud and may incur charges."
+      }
+    }
+  ],
+  "instance": {
+    "config": [
+      {
+        "key": "PROJECT_ID",
+        "label": {
+          "zh": "项目 ID",
+          "en": "Project ID"
+        },
+        "type": "string",
+        "required": true
+      },
+      {
+        "key": "REGION",
+        "label": {
+          "zh": "区域",
+          "en": "Location"
+        },
+        "type": "string",
+        "required": false,
+        "default": "global"
+      }
+    ],
+    "credentials": [
+      {
+        "key": "ACCESS_TOKEN",
+        "label": {
+          "zh": "Google Cloud 短期访问令牌",
+          "en": "Google Cloud OAuth access token"
+        },
+        "required": true
+      }
+    ]
+  },
+  "tools": {
+    "expose": "all",
+    "declare": [
+      {
+        "name": "translation",
+        "provides": [
+          "translation"
+        ],
+        "label": {
+          "zh": "字幕翻译",
+          "en": "subtitle translation"
+        },
+        "description": {
+          "zh": "逐行翻译并保留原文的顺序和空行。",
+          "en": "Translate lines in order and preserve blank slots."
+        },
+        "effects": "external",
+        "timeout_seconds": 1800,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "texts": {
+              "type": "array",
+              "title": {
+                "zh": "文本行",
+                "en": "Lines"
+              },
+              "items": {
+                "type": "string"
+              }
+            },
+            "target": {
+              "type": "string",
+              "title": {
+                "zh": "目标语言",
+                "en": "Target language"
+              }
+            }
+          },
+          "required": [
+            "texts",
+            "target"
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "id": "dev.mosael.google-speech",
+  "manifest_version": 8,
+  "name": {
+    "zh": "Google Cloud 配音",
+    "en": "Google Cloud speech"
+  },
+  "summary": {
+    "zh": "按音色合成配音，支持语速调整。",
+    "en": "Synthesize speech with selectable voices and speed."
+  },
+  "default_locale": "zh",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mosael",
+    "url": "https://mosael.com"
+  },
+  "homepage": "https://cloud.google.com/text-to-speech/docs/reference/rest/v1/text/synthesize",
+  "docs": "https://cloud.google.com/text-to-speech/docs/reference/rest/v1/text/synthesize",
+  "runtime": {
+    "kind": "process",
+    "entry": "main.py"
+  },
+  "permissions": [
+    "network:google-speech"
+  ],
+  "provides": [
+    "speech"
+  ],
+  "toolsets": [
+    {
+      "id": "google_speech",
+      "description": {
+        "zh": "按音色合成配音，支持语速调整。所选内容将发送至 Google Cloud，可能计费。",
+        "en": "Synthesize speech with selectable voices and speed. Selected inputs are sent to Google Cloud and may incur charges."
+      }
+    }
+  ],
+  "instance": {
+    "config": [],
+    "credentials": [
+      {
+        "key": "ACCESS_TOKEN",
+        "label": {
+          "zh": "Google Cloud 短期访问令牌",
+          "en": "Google Cloud OAuth access token"
+        },
+        "required": true
+      }
+    ]
+  },
+  "tools": {
+    "expose": "all",
+    "declare": [
+      {
+        "name": "speech",
+        "provides": [
+          "speech"
+        ],
+        "label": {
+          "zh": "配音",
+          "en": "speech"
+        },
+        "description": {
+          "zh": "按音色合成配音，支持语速调整。",
+          "en": "Synthesize speech with selectable voices and speed."
+        },
+        "effects": "external",
+        "timeout_seconds": 1800,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "title": {
+                "zh": "操作",
+                "en": "Operation"
+              },
+              "enum": [
+                "voices",
+                "speak"
+              ]
+            },
+            "voice": {
+              "type": "string",
+              "title": {
+                "zh": "音色",
+                "en": "Voice"
+              }
+            },
+            "text": {
+              "type": "string",
+              "title": {
+                "zh": "文本",
+                "en": "Text"
+              }
+            },
+            "speed": {
+              "type": "number",
+              "title": {
+                "zh": "语速",
+                "en": "Speed"
+              }
+            }
+          },
+          "required": [
+            "op"
+          ]
+        }
+      }
+    ]
+  }
+}

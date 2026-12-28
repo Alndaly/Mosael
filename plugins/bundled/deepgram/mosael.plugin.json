@@ -1,0 +1,112 @@
+{
+  "id": "dev.mosael.deepgram",
+  "manifest_version": 8,
+  "name": {
+    "zh": "Deepgram 转写",
+    "en": "Deepgram transcription"
+  },
+  "summary": {
+    "zh": "将音视频转写为带词级时间的字幕。",
+    "en": "Transcribe audio and video with word timestamps."
+  },
+  "default_locale": "zh",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mosael",
+    "url": "https://mosael.com"
+  },
+  "homepage": "https://developers.deepgram.com/reference/speech-to-text/listen-pre-recorded",
+  "docs": "https://developers.deepgram.com/reference/speech-to-text/listen-pre-recorded",
+  "runtime": {
+    "kind": "process",
+    "entry": "main.py"
+  },
+  "permissions": [
+    "network:deepgram"
+  ],
+  "provides": [
+    "transcription"
+  ],
+  "toolsets": [
+    {
+      "id": "deepgram",
+      "description": {
+        "zh": "将音视频转写为带词级时间的字幕。所选内容将发送至 Deepgram，可能计费。",
+        "en": "Transcribe audio and video with word timestamps. Selected inputs are sent to Deepgram and may incur charges."
+      }
+    }
+  ],
+  "instance": {
+    "config": [
+      {
+        "key": "ASR_MODEL",
+        "label": {
+          "zh": "识别模型",
+          "en": "Model"
+        },
+        "type": "string",
+        "required": false,
+        "default": "nova-3"
+      }
+    ],
+    "credentials": [
+      {
+        "key": "API_KEY",
+        "label": {
+          "zh": "API 密钥",
+          "en": "API key"
+        },
+        "required": true
+      }
+    ]
+  },
+  "tools": {
+    "expose": "all",
+    "declare": [
+      {
+        "name": "transcription",
+        "provides": [
+          "transcription"
+        ],
+        "label": {
+          "zh": "转写",
+          "en": "transcription"
+        },
+        "description": {
+          "zh": "将音视频转写为带词级时间的字幕。",
+          "en": "Transcribe audio and video with word timestamps."
+        },
+        "effects": "external",
+        "timeout_seconds": 1800,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "title": {
+                "zh": "素材",
+                "en": "Asset"
+              },
+              "format": "asset",
+              "x-media": [
+                "audio",
+                "video"
+              ],
+              "x-audio": "speech"
+            },
+            "language": {
+              "type": "string",
+              "title": {
+                "zh": "语言",
+                "en": "Language"
+              }
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "id": "dev.mosael.azure-speech",
+  "manifest_version": 8,
+  "name": {
+    "zh": "Azure Speech 配音",
+    "en": "Azure Speech"
+  },
+  "summary": {
+    "zh": "按音色合成配音，支持语速调整。",
+    "en": "Synthesize speech with selectable voices and speed."
+  },
+  "default_locale": "zh",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mosael",
+    "url": "https://mosael.com"
+  },
+  "homepage": "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/rest-text-to-speech",
+  "docs": "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/rest-text-to-speech",
+  "runtime": {
+    "kind": "process",
+    "entry": "main.py"
+  },
+  "permissions": [
+    "network:azure-speech"
+  ],
+  "provides": [
+    "speech"
+  ],
+  "toolsets": [
+    {
+      "id": "azure_speech",
+      "description": {
+        "zh": "按音色合成配音，支持语速调整。所选内容将发送至 Azure Speech，可能计费。",
+        "en": "Synthesize speech with selectable voices and speed. Selected inputs are sent to Azure Speech and may incur charges."
+      }
+    }
+  ],
+  "instance": {
+    "config": [
+      {
+        "key": "REGION",
+        "label": {
+          "zh": "服务区域",
+          "en": "Service region"
+        },
+        "type": "string",
+        "required": false,
+        "default": "eastus"
+      }
+    ],
+    "credentials": [
+      {
+        "key": "API_KEY",
+        "label": {
+          "zh": "API 密钥",
+          "en": "API key"
+        },
+        "required": true
+      }
+    ]
+  },
+  "tools": {
+    "expose": "all",
+    "declare": [
+      {
+        "name": "speech",
+        "provides": [
+          "speech"
+        ],
+        "label": {
+          "zh": "配音",
+          "en": "speech"
+        },
+        "description": {
+          "zh": "按音色合成配音，支持语速调整。",
+          "en": "Synthesize speech with selectable voices and speed."
+        },
+        "effects": "external",
+        "timeout_seconds": 1800,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "title": {
+                "zh": "操作",
+                "en": "Operation"
+              },
+              "enum": [
+                "voices",
+                "speak"
+              ]
+            },
+            "voice": {
+              "type": "string",
+              "title": {
+                "zh": "音色",
+                "en": "Voice"
+              }
+            },
+            "text": {
+              "type": "string",
+              "title": {
+                "zh": "文本",
+                "en": "Text"
+              }
+            },
+            "speed": {
+              "type": "number",
+              "title": {
+                "zh": "语速",
+                "en": "Speed"
+              }
+            }
+          },
+          "required": [
+            "op"
+          ]
+        }
+      }
+    ]
+  }
+}

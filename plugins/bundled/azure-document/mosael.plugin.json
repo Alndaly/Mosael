@@ -1,0 +1,100 @@
+{
+  "id": "dev.mosael.azure-document",
+  "manifest_version": 8,
+  "name": {
+    "zh": "Azure Document Intelligence 文档解析",
+    "en": "Azure Document Intelligence document parsing"
+  },
+  "summary": {
+    "zh": "将文档或扫描件解析为 Markdown。",
+    "en": "Extract Markdown from documents and scans."
+  },
+  "default_locale": "zh",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mosael",
+    "url": "https://mosael.com"
+  },
+  "homepage": "https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/prebuilt/layout",
+  "docs": "https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/prebuilt/layout",
+  "runtime": {
+    "kind": "process",
+    "entry": "main.py"
+  },
+  "permissions": [
+    "network:azure-document"
+  ],
+  "provides": [
+    "document_parse"
+  ],
+  "toolsets": [
+    {
+      "id": "azure_document",
+      "description": {
+        "zh": "将文档或扫描件解析为 Markdown。所选内容将发送至 Azure Document Intelligence，可能计费。",
+        "en": "Extract Markdown from documents and scans. Selected inputs are sent to Azure Document Intelligence and may incur charges."
+      }
+    }
+  ],
+  "instance": {
+    "config": [
+      {
+        "key": "RESOURCE",
+        "label": {
+          "zh": "Azure 资源名（域名前缀）",
+          "en": "Resource name (subdomain)"
+        },
+        "type": "string",
+        "required": true
+      }
+    ],
+    "credentials": [
+      {
+        "key": "API_KEY",
+        "label": {
+          "zh": "API 密钥",
+          "en": "API key"
+        },
+        "required": true
+      }
+    ]
+  },
+  "tools": {
+    "expose": "all",
+    "declare": [
+      {
+        "name": "document_parse",
+        "provides": [
+          "document_parse"
+        ],
+        "label": {
+          "zh": "文档解析",
+          "en": "document parsing"
+        },
+        "description": {
+          "zh": "将文档或扫描件解析为 Markdown。",
+          "en": "Extract Markdown from documents and scans."
+        },
+        "effects": "external",
+        "timeout_seconds": 1800,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "title": {
+                "zh": "素材",
+                "en": "Asset"
+              },
+              "format": "asset",
+              "x-media": "document"
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      }
+    ]
+  }
+}
