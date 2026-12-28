@@ -97,8 +97,22 @@ def _chat_ready(db, owner_user_id: str | None) -> tuple[str, ...]:
     只接了生图连接的人也算齐了。用哪一个(点名的,或他的默认)到翻译时再解析(resolve_ai_chat_target)。"""
 
     #: 没有主人(系统任务、单元测试)就没有「他的连接」—— 连接归人。
-    if db is None or not owner_user_id or not models_for_capability(db, "chat", user_id=owner_user_id):
+    if db is None or not owner_user_id:
         return (tr("translateHint_noChatConnection"),)
+    for model in models_for_capability(db, "chat", user_id=owner_user_id, surface="automation"):
+        if provider_credentials.resolve_connection(db, model.profile, owner_user_id) is not None:
+            return ()
+    return (tr("translateHint_noChatConnection"),)
+
+
+def _default_chat_ready(db, owner_user_id: str | None) -> tuple[str, ...]:
+    """设置页用于普通字幕翻译。按实际直连路径检查选中的默认模型，不提交请求。"""
+    if db is None or not owner_user_id:
+        return (tr("translateHint_noChatConnection"),)
+    try:
+        resolve_ai_chat_target(db, None, owner_user_id)
+    except TranslateError as exc:
+        return (str(exc),)
     return ()
 
 CAPABILITY = Capability(
@@ -113,7 +127,8 @@ CAPABILITY = Capability(
     builtins=(
         Builtin(id=GOOGLE, name_key="translateEngine_google"),
         #: 要花钱,不替他自动挑;定成默认或点名才用。
-        Builtin(id=CHAT, name_key="translateEngine_chat", ready=_chat_ready, automatic=False),
+        Builtin(id=CHAT, name_key="translateEngine_chat", ready=_chat_ready, automatic=False,
+                default_ready=_default_chat_ready),
     ),
     #: 文字交给插件(多半是云端、多半计费)必须是他自己定过的。
     auto_single=False,
@@ -128,6 +143,7 @@ def register_uses() -> None:
     """宿主界面上用到翻译的入口(ADR 0032 §4)。工作流节点由注册表现扫。"""
 
     register_use(Use(TRANSLATION, "app", fragment("capUse_subtitleTranslate")))
+    register_use(Use(TRANSLATION, "agent", fragment("capUse_agentTool", tool="translate_text")))
 
 
 def language_label(code: str) -> str:

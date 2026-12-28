@@ -17,7 +17,7 @@ import { enUS } from "@/app/messages/en-US";
  */
 
 const listed = [
-  { capability: "audio_denoise", label: "降噪", description: "去底噪", current: null, automatic: "builtin:ffmpeg",
+  { capability: "audio_denoise", label: "降噪", description: "去底噪", current: null, automatic: "builtin:ffmpeg", default_shape: "inherited_provider",
     options: [
       { id: "builtin:ffmpeg", name: "内置降噪", builtin: true, missing: [] },
       { id: "builtin:deepfilternet", name: "DeepFilterNet", builtin: true, missing: [] },
@@ -44,8 +44,8 @@ const listed = [
 ];
 
 /**
- * 后端能力表**今天**登记的 7 项(`domain/capabilities.registered()`,按名字排):
- * 降噪、分离人声、文档解析、素材外链、配音、转写、翻译。骨架在数据到之前只能照**同一条常量**的组数铺 ——
+ * 后端能力表**今天**登记的 8 项(`domain/capabilities.registered()`,按名字排):
+ * 降噪、分离人声、文档解析、素材外链、配音、主体定位、转写、翻译。骨架在数据到之前只能照**同一条常量**的组数铺 ——
  * 这里把它抄成真实数据的样子,两边组数对不上就是骨架没跟上能力表(测试会红)。
  */
 const registered = [
@@ -54,11 +54,12 @@ const registered = [
   { capability: "document_parse", label: "文档解析", description: "转成 Markdown", current: null, automatic: null, options: [] },
   { capability: "public_url", label: "素材外链", description: "换直链", current: null, automatic: null, options: [] },
   { capability: "speech", label: "配音", description: "念字", current: null, automatic: null, defaultable: true, default_shape: "engine_voice", options: [] },
+  { capability: "subject_detect", label: "主体定位", description: "定位画面主体", current: null, automatic: null, options: [] },
   { capability: "transcription", label: "转写", description: "听写成字", current: null, automatic: null, options: [] },
   { capability: "translation", label: "翻译", description: "译成中文", current: null, automatic: null, options: [] },
 ];
-const { listCapabilityChoices } = vi.hoisted(() => ({ listCapabilityChoices: vi.fn() }));
-vi.mock("@/api/domains/capabilities", () => ({ listCapabilityChoices, setCapabilityDefault: vi.fn() }));
+const { listCapabilityChoices, setCapabilityDefault } = vi.hoisted(() => ({ listCapabilityChoices: vi.fn(), setCapabilityDefault: vi.fn() }));
+vi.mock("@/api/domains/capabilities", () => ({ listCapabilityChoices, setCapabilityDefault }));
 const speechApi = vi.hoisted(() => ({
   listTtsEngines: vi.fn(),
   listTtsVoices: vi.fn(),
@@ -118,6 +119,9 @@ beforeEach(() => {
   admin.value = true;
   listCapabilityChoices.mockReset();
   listCapabilityChoices.mockImplementation(async () => listed);
+  setCapabilityDefault.mockReset().mockImplementation(async (capability, current) => ({
+    ...listed.find((item) => item.capability === capability), current,
+  }));
   speechApi.listTtsEngines.mockReset();
   speechApi.listTtsEngines.mockResolvedValue(engines);
   speechApi.listTtsVoices.mockReset();
@@ -162,7 +166,7 @@ const skeletonGroups = (container: HTMLElement) =>
  * 下面几条把这件事钉在结构上。
  */
 it("骨架的组数和真实能力表的组数一致 —— 加载完原地换上,不多不少", async () => {
-  //: 7 = 后端能力表今天登记的项数(`domain/capabilities.registered()`)。骨架照同一条常量铺;
+  //: 8 = 后端能力表今天登记的项数(`domain/capabilities.registered()`)。骨架照同一条常量铺;
   //: 常量与真实数据组数对不上时这条会红,提醒去补 `CAPABILITY_SKELETON_GROUPS` 那一行。
   const { container, answer } = renderPendingSkeleton();
   expect(skeletonGroups(container)).toHaveLength(registered.length);
@@ -202,7 +206,7 @@ it("每组高度不同:有下拉的组多一块和下拉同宽同高的控件,�
   const groups = skeletonGroups(container);
   const withPicker = groups.filter((group) => group.querySelector("[data-capability-skeleton-control]"));
   const withoutPicker = groups.filter((group) => !group.querySelector("[data-capability-skeleton-control]"));
-  //: 别 7 组一模一样:分离人声真页没有下拉,配音那一行是两个控件(骨架占一块)。
+  //: 别 8 组一模一样:分离人声真页没有下拉,配音那一行是两个控件(骨架占一块)。
   expect(withPicker.length).toBeGreaterThan(0);
   expect(withoutPicker.length).toBeGreaterThan(0);
   for (const group of withPicker) {
@@ -333,11 +337,11 @@ it("真实页的数据到了:标题/说明/控件行/「用在哪」都在,骨�
 });
 
 /**
- * 维护者原话:「能力提供方这个页面 UI 非常差劲 —— 排版很乱让人无从下手」。截图里七项能力一组挨一组,
- * 组间只有一条发丝线,整页读起来是一份长列表,看不出「这是 7 个彼此独立的能力」。
+ * 维护者原话:「能力提供方这个页面 UI 非常差劲 —— 排版很乱让人无从下手」。截图里八项能力一组挨一组,
+ * 组间只有一条发丝线,整页读起来是一份长列表,看不出「这是 8 个彼此独立的能力」。
  * 下面几条把这个新排版钉在结构上(一项能力一张卡片 + 标题行写当前选择 + 操作是控件行 + 用在哪收起)。
  */
-it("每一项能力是一张卡片:七张卡片各自分区,不再靠组间发丝线", async () => {
+it("每一项能力是一张卡片:八张卡片各自分区,不再靠组间发丝线", async () => {
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
       <CapabilityProvidersSection />
@@ -491,7 +495,7 @@ it("只有一家可用时直接写出是哪一家,不摆一个灰掉的下拉", 
   expect(container.querySelectorAll("[data-picker]")).toHaveLength(4);
 });
 
-it("几个内置实现并列可选:自动用的那个就是「不指定」,别的内置引擎和插件一样能点名;没配好的说清缺什么", async () => {
+it("跟随部署与固定为内置降噪可以分别保存，没配好的说清缺什么", async () => {
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
       <CapabilityProvidersSection />
@@ -500,7 +504,11 @@ it("几个内置实现并列可选:自动用的那个就是「不指定」,别�
   await waitFor(() => expect(screen.getByText("降噪")).toBeTruthy());
   const denoise = screen.getByText("降噪").closest('[data-slot="settings-group"]') as HTMLElement;
   const picker = denoise.querySelector<HTMLElement>("[data-picker]")!;
-  expect([...picker.querySelectorAll("li")].map((one) => one.textContent)).toEqual(["内置降噪", "DeepFilterNet", "云端降噪"]);
+  expect([...picker.querySelectorAll("li")].map((one) => one.textContent)).toEqual(["capabilityInherit", "内置降噪", "DeepFilterNet", "云端降噪"]);
+  fireEvent.click(within(picker).getByRole("button", { name: "内置降噪" }));
+  await waitFor(() => expect(setCapabilityDefault).toHaveBeenCalledWith("audio_denoise", "builtin:ffmpeg"));
+  fireEvent.click(within(denoise).getByRole("button", { name: "capabilityInherit" }));
+  await waitFor(() => expect(setCapabilityDefault).toHaveBeenCalledWith("audio_denoise", null));
   //: 没配好的那几家**收成一行**(和配音那一项同一种收法):收起时不铺在控件下面,点开才逐条说缺什么。
   const unready = within(denoise).getByText("capabilityUnready");
   expect(unready).toBeTruthy();
@@ -717,6 +725,20 @@ it("一家都不受限时,「不能设为默认」这一整行不出现 —— �
   expect(group.textContent).not.toContain("0 家");
 });
 
+it("个人有权使用的远程引擎和双人播客不能选成全机默认配音", async () => {
+  speechApi.listTtsEngines.mockResolvedValue([
+    engines[0],
+    { ...engines[1], ready: true },
+    { ...engines[1], id: "builtin:volcano-podcast", label: "播客", ready: true },
+  ]);
+  render(<QueryClientProvider client={new QueryClient()}><CapabilityProvidersSection /></QueryClientProvider>);
+  await screen.findByRole("button", { name: "Edge" });
+  const group = screen.getByText("配音").closest('[data-slot="settings-group"]') as HTMLElement;
+  expect(within(group).queryByRole("button", { name: "OpenAI" })).toBeNull();
+  expect(group.textContent).toContain("1 家不能设为默认");
+  expect(group.textContent).not.toContain("播客");
+});
+
 it("配音的默认行没有「保存默认」按钮 —— 和 ASR / 降噪一样选完即存", async () => {
   //: 维护者原话:「不需要这个保存默认的按钮的」。这一行的规矩和这一页别处一样:选中即存。
   render(
@@ -894,7 +916,7 @@ it("有几家、却一家都没配好时按能力说:转写不提「桶和密钥
 const pickerValues = (group: HTMLElement) =>
   [...group.querySelectorAll<HTMLLIElement>("[data-picker] li")].map((one) => one.dataset.value);
 
-it("能选的只有一家:不摆「自动」,下拉里就是那一家(不止素材外链)", async () => {
+it("只有一家可用时，素材外链可自动选，文档解析要让用户明确选择", async () => {
   listCapabilityChoices.mockImplementation(async () => [
     { capability: "public_url", label: "素材外链", description: "换直链", current: null, automatic: "oss",
       options: [{ id: "oss", name: "阿里云 OSS · mosael", builtin: false, missing: [] }] },
@@ -911,9 +933,9 @@ it("能选的只有一家:不摆「自动」,下拉里就是那一家(不止素�
   //: 旧版这里是「自动:只配好了「阿里云 OSS · mosael」,就用它」+ 那一家,两项同义。
   expect(link.textContent).not.toContain("assetLinkAuto");
   expect(pickerValues(link)).toEqual(["oss"]);
-  //: 同一条规则落在别的能力上 —— 不是给素材外链单独写的一个分支。
+  //: 只有一家插件不表示用户已同意使用它。
   const parse = screen.getByText("文档解析").closest('[data-slot="settings-group"]') as HTMLElement;
-  expect(pickerValues(parse)).toEqual(["m1"]);
+  expect(pickerValues(parse)).toEqual(["__unset__", "m1"]);
 });
 
 it("能选的有两家以上:「自动 / 不指定」保留 —— 不选也能跑", async () => {

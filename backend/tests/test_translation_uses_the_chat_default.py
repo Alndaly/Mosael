@@ -79,3 +79,31 @@ def test_默认对话连接是订阅授权的_直连的调用方挑下一条调�
         assert resolve_ai_chat_target(db, None, me, surface="direct").profile_id == keyed.id
         assert require_connection(db, None, user_id=me, surface="direct").id == keyed.id
         assert require_connection(db, None, user_id=me, surface="automation").id == oauth.id, "经网关调的照旧用他的默认"
+
+
+def test_设置页翻译要求可直连且有凭据_工作流仍能用网关():
+    from app.domain.workflows.field_options import OptionContext, field_options
+
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()
+
+    def available():
+        choices = client.get("/api/settings/capabilities").json()
+        options = next(row["options"] for row in choices if row["capability"] == "translation")
+        return not next(option["missing"] for option in options if option["id"] == "builtin:chat")
+
+    with SessionLocal() as db:
+        oauth = add_provider(db, name="Kimi Code", vendor="kimi-coding", base_url="", auth_type="oauth",
+                             oauth_credential={"access_token": "x"}, model="k3", capability_ids=["chat"])
+        db.commit()
+        assert not available()
+        ctx = OptionContext(workspace_id=ws["id"], user_id=oauth.owner_user_id, parent="", locale="zh")
+        assert "builtin:chat" in {option["value"] for option in field_options(db, "providers.translation", ctx)}
+        keyed = add_provider(db, name="待填凭据", vendor="deepseek", base_url="http://chat/v1",
+                             model="deepseek-chat", capability_ids=["chat"])
+        db.commit()
+        assert not available()
+        from app.domain.providers.credentials import upsert
+        upsert(db, keyed.id, oauth.owner_user_id, api_key="test-key")
+        db.commit()
+        assert available()

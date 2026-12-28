@@ -28,7 +28,7 @@ from app.ai.providers.contracts.denoise import STRENGTHS, DenoiseAdapter, Denois
 from app.ai.providers.contracts.separation import BACKGROUND, VOCALS, SeparationAdapter, SeparationError, SeparationRequest
 from app.ai.providers.registry import DENOISE_ADAPTERS, SEPARATION_ADAPTERS
 from app.core.i18n import tr, fragment
-from app.domain import capabilities
+from app.domain import capabilities, denoise_defaults
 from app.domain.capabilities import Builtin, Capability, CapabilityUnavailable, Provider, Use, register_use
 from mosael_formats.plugin_manifest import AUDIO_DENOISE, AUDIO_SEPARATION
 from app.core.db import SessionLocal
@@ -59,6 +59,7 @@ def _ready(adapter: Any, hint_key: str, fallback_key: str):
 
 DENOISE = Capability(
     name=AUDIO_DENOISE,
+    deployment_default=denoise_defaults.default_engine,
     label_key="capability_audio_denoise",
     description_key="capability_audio_denoise_desc",
     error=DenoiseProviderUnavailable,

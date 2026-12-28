@@ -101,6 +101,7 @@ def _runtime_ready(engine: str):
 
 CAPABILITY = Capability(
     name=TRANSCRIPTION,
+    deployment_default=lambda db: asr_defaults.deployment_default(db).provider_id,
     label_key="capability_transcription",
     description_key="capability_transcription_desc",
     error=TranscriptionProviderUnavailable,
@@ -195,6 +196,7 @@ def register_uses() -> None:
 
     register_use(Use(TRANSCRIPTION, "app", fragment("capUse_assetTranscribe")))
     register_use(Use(TRANSCRIPTION, "app", fragment("capUse_dictation")))
+    register_use(Use(TRANSCRIPTION, "agent", fragment("capUse_agentTool", tool="transcribe_asset")))
 
 
 def _extract_audio(source: Path, target: Path) -> None:

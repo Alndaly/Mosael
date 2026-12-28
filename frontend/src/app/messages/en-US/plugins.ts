@@ -230,6 +230,7 @@ export const plugins = {
   capabilityUseKindApp: "UI",
   capabilityUseKindWorkflow: "Workflows",
   capabilityUseKindAgent: "Agents",
+  capabilityInherit: "Use machine default ({name})",
   capabilityUnset: "Not set",
   //: The dubbing group's description stays within two lines: what this section is + the default is a pair.
   capabilityVoiceGroupDescription:
@@ -247,8 +248,7 @@ export const plugins = {
   capabilityUnreadyWhy: "See why",
   capabilityVoiceDefaultAdminOnly: "Only a deployment admin can change this machine's default.",
   capabilityVoiceDefaultUnready: "“{name}” can't be used yet: {reason}",
-  capabilityVoiceDefaultPersonalOnly:
-    "“{name}” belongs to one person / workspace (a plugin connection or a cloned voice), so it can't be this machine's default; the dubbing panel still offers it.",
+  capabilityVoiceDefaultPersonalOnly: "“{name}” uses a personal account, plugin connection or workspace voice. Select it when dubbing.",
   capabilityVoiceDefaultSaved: "Saved.",
   //: Which engines this machine can dub with. It used to be its own "built-in voice engines" group in
   //: Settings; the count and the names come from the capability table's options (empty `missing` = usable).

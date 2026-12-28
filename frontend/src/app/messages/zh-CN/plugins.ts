@@ -235,6 +235,7 @@ export const plugins = {
   capabilityUseKindWorkflow: "工作流",
   capabilityUseKindAgent: "智能体",
   //: 标题行里「现在用谁」那一格:没点名/没有默认时各说一句短的。
+  capabilityInherit: "跟随系统（{name}）",
   capabilityUnset: "未指定",
   //: 配音那一组的说明只留两行以内:这一节是什么 + 默认是一对。后端那份是三句长文,这里是卡片要的那一句。
   capabilityVoiceGroupDescription: "用本机或云端的音色把文字念出来。默认一对(引擎 + 音色),没设时各入口自己点名。",
@@ -251,8 +252,7 @@ export const plugins = {
   capabilityUnreadyWhy: "看原因",
   capabilityVoiceDefaultAdminOnly: "只有部署管理员能改这台机器的默认。",
   capabilityVoiceDefaultUnready: "「{name}」还用不了:{reason}",
-  capabilityVoiceDefaultPersonalOnly:
-    "「{name}」只属于某个人 / 某个工作区(插件连接、克隆音色),不能当这台机器的默认;配音面板里照常能选它。",
+  capabilityVoiceDefaultPersonalOnly: "「{name}」使用个人账号、插件连接或工作区音色。仅可在配音时选择。",
   capabilityVoiceDefaultSaved: "已保存。",
   //: 「这台机器上有几个配音引擎能用」—— 此前它是设置页单独一组「内置配音引擎」,现在写在默认那一行下面。
   //: 数量与名字都从能力表的 options 数出来(`missing` 为空的就是能用),不写死。

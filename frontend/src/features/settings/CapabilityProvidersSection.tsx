@@ -3,8 +3,8 @@
  * 文档解析(本地解析还是 MinerU……)、降噪、分离人声(本机引擎还是插件)。一项能力一组,照后端的能力表列
  * (GET /api/settings/capabilities),每组下面收着「用在哪」。
  *
- * **一项能力一张卡片。** 此前组与组之间只有一条发丝线,七组摞在一起像一份长列表 —— 维护者原话:「能力提供方
- * 这个页面 UI 非常差劲,排版很乱让人无从下手」。七项能力是七件互不相干的事,卡片自带的分区比一条线清楚。
+ * **一项能力一张卡片。** 此前组与组之间只有一条发丝线,八组摞在一起像一份长列表 —— 维护者原话:「能力提供方
+ * 这个页面 UI 非常差劲,排版很乱让人无从下手」。八项能力是八件互不相干的事,卡片自带的分区比一条线清楚。
  * 卡片外壳用 `SettingsGroup card`(共享的 `SETTINGS_CARD`),不在这里另造一套框。
  *
  * **"现在用谁"写在标题行**(「降噪 · 内置降噪」)。此前要先在组说明下面找到那个灰标签、再看右边的下拉才知道
@@ -29,6 +29,7 @@ import {
   voiceRefOf,
   type VoiceRef,
 } from "@/api/domains/speech";
+import { speechEngineChoices } from "@/features/voice/speechEngines";
 import { useIsDeploymentAdmin } from "@/app/auth";
 import type { MessageKey } from "@/app/messages";
 import { useI18n } from "@/app/preferences";
@@ -56,7 +57,7 @@ const UNSET = "__unset__";
 const KEY = capabilityKeys.choices();
 
 /**
- * 一页并列着七项能力:卡片与卡片之间留一个分区间距(不是发丝线)。
+ * 一页并列着八项能力:卡片与卡片之间留一个分区间距(不是发丝线)。
  * 装在一个容器里,而不是直接作为 `SettingsSectionStack` 的孩子 —— 那一层会给相邻的
  * `[data-slot=settings-group]` 画线,卡片自己已经有边框了。
  */
@@ -134,12 +135,12 @@ type CapabilitySkeletonShape = {
 };
 
 /**
- * 骨架**照真实页的分组**铺:后端能力表今天登记的 7 项(`domain/capabilities.registered()`,按名字排)——
- * 降噪、分离人声、文档解析、素材外链、配音、转写、翻译。这里只记每组的形状(标题多长、说明几行、
+ * 骨架**照真实页的分组**铺:后端能力表今天登记的 8 项(`domain/capabilities.registered()`,按名字排)——
+ * 降噪、分离人声、文档解析、素材外链、配音、主体定位、转写、翻译。这里只记每组的形状(标题多长、说明几行、
  * 有没有下拉、用在哪几处),不写能力的名字和文案:那些只有后端那一份(见 `api/domains/capabilities`)。
  *
  * **组数必须和能力表一致**:骨架多一组少一组,数据到了页面就会跳一下。后端新登记一项能力时来这里补一行 ——
- * `CapabilityProvidersSection.dom.test.tsx` 拿它和真实数据的 7 组对齐。
+ * `CapabilityProvidersSection.dom.test.tsx` 拿它和真实数据的 8 组对齐。
  */
 export const CAPABILITY_SKELETON_GROUPS: readonly CapabilitySkeletonShape[] = [
   //: 降噪:说明两行,有下拉,底下还收着一行「用在 3 处」。
@@ -152,6 +153,8 @@ export const CAPABILITY_SKELETON_GROUPS: readonly CapabilitySkeletonShape[] = [
   { title: "w-16", current: "w-16", description: ["w-2/5"], picker: true, uses: 0 },
   //: 配音:默认是引擎 + 音色一对,右边是两个控件(骨架用同一档占位);底下收着一行「用在 1 处」。
   { title: "w-12", current: "w-20", description: ["w-3/5"], picker: true, uses: 1 },
+  //: 主体定位，使用智能体的素材分析入口。
+  { title: "w-20", current: "w-16", description: ["w-1/2"], picker: false, uses: 1 },
   //: 转写:说明两行,有下拉,没有用法。
   { title: "w-16", current: "w-16", description: ["w-4/5", "w-1/3"], picker: true, uses: 0 },
   //: 翻译:一行,有下拉,没有用法。
@@ -164,7 +167,7 @@ export const CAPABILITY_SKELETON_GROUPS: readonly CapabilitySkeletonShape[] = [
  * 不另写一套间距。灰条只是把真页的字换成了 <Skeleton>。
  *
  * 读屏那边:第一组里放一句 `role="status"` + `aria-busy` + `aria-live` 的 sr-only 说明,灰条整块 `aria-hidden` ——
- * 一屏占位不该被念成「这里有七组能力」。
+ * 一屏占位不该被念成「这里有八组能力」。
  */
 function CapabilitySkeletonGroup({ shape, label }: { shape: CapabilitySkeletonShape; label?: string }) {
   return (
@@ -267,12 +270,12 @@ function VoiceDefaultGroup({ choices }: { choices: Choices }) {
   const isAdmin = useIsDeploymentAdmin();
   //: 和配音面板 / 设置页别处同一个键:装完引擎、别处改了默认,这一行跟着刷新。
   const enginesQuery = useQuery({ queryKey: ttsKeys.engines(), queryFn: listTtsEngines, staleTime: 30_000 });
-  const engines = enginesQuery.data ?? [];
-  //: 这台机器的默认只收内置引擎:插件连接属于某个人(见 domain/voices/defaults),对别人不成立。
-  //: 本机克隆的音色属于**某个工作区**的配音库,也没有一个能当全机默认的音色 id —— 两者都不进下拉。
-  const ready = engines.filter((engine) => engine.ready && !engine.plugin && engine.id !== CLONE_ENGINE);
-  const unready = engines.filter((engine) => !engine.ready);
-  const personalOnly = engines.filter((engine) => engine.ready && (engine.plugin || engine.id === CLONE_ENGINE));
+  const engines = speechEngineChoices(enginesQuery.data);
+  // 机器默认不能依赖个人凭据、插件连接或工作区音色。播客单独配置。
+  const isPersonal = (item: (typeof engines)[number]) => item.needs_key || item.plugin || item.id === CLONE_ENGINE;
+  const ready = engines.filter((item) => item.ready && !isPersonal(item));
+  const unready = engines.filter((item) => !item.ready);
+  const personalOnly = engines.filter((item) => item.ready && isPersonal(item));
   const serverEngine = engines.find((engine) => engine.is_default)?.id ?? "";
   //: `null` = 跟着服务端那份;空串 = 用户选了「不指定」(清掉默认)。两者不是一回事。
   const [pickedEngine, setPickedEngine] = React.useState<string | null>(null);
@@ -461,29 +464,23 @@ function CapabilityGroup({ choices }: { choices: Choices }) {
   });
 
   const options = choices.options ?? [];
-  //: 「不指定」这一项说的是**不指定时会怎样**。有允许自动的内置实现(本地解析、ffmpeg 降噪)就是它 —— 选它 = 清掉默认,
-  //: 所以它不再单列;别的内置实现(DeepFilterNet、RNNoise……)和插件连接一样是可点名的一项(ADR 0032 §1)。
+  // 支持部署默认的能力要把“跟随”和“锁定当前这家”分开，即使今天的结果相同。
+  const inherits = choices.default_shape === "inherited_provider";
   const automatic = options.find((option) => option.id === choices.automatic);
   const automaticBuiltin = automatic?.builtin ? automatic : undefined;
-  const ready = options.filter((option) => (option.missing ?? []).length === 0 && option.id !== automaticBuiltin?.id);
+  const ready = options.filter((option) =>
+    (option.missing ?? []).length === 0 && (inherits || option.id !== automaticBuiltin?.id)
+  );
   const unready = options.filter((option) => (option.missing ?? []).length > 0);
-  //: 能选项:跑得起来的那几家(含「自动」用的那个内置实现)。**「自动 / 不指定」这一项只在能选的不止一家时
-  //: 才摆出来** —— 只有一家时它只是「就用这一家」的第二种说法,下拉里再列一个「自动:只配好了它,就用它」
-  //: 反倒像是还有别的选择。一条判断、全页生效:转写 / 降噪 / 素材外链 / 文档解析 / 翻译都走这同一个下拉,
-  //: 不是给某一项打的补丁。
-  //: (一家都不可选、而旧默认还记着时,那一项留着:那是唯一能「清回不指定」的动作。)
-  const usable = options.filter((option) => (option.missing ?? []).length === 0);
-  const showAutomatic = usable.length >= 2 || ready.length === 0;
-
   const unsetLabel = automaticBuiltin
-    ? automaticBuiltin.name
+    ? inherits ? t("capabilityInherit").replace("{name}", automaticBuiltin.name) : automaticBuiltin.name
     : options.length === 0
       ? t(NONE_HINT[choices.capability] ?? "capabilityNone")
       : ready.length === 0
         ? t(NONE_READY_HINT[choices.capability] ?? "capabilityNoneReady")
         : automatic
           ? t("assetLinkAuto").replace("{name}", automatic.name)
-          : t("assetLinkAsk");
+          : t(choices.capability === "public_url" ? "assetLinkAsk" : "capabilityUnset");
   const uses = choices.used_by ?? [];
   //: 「没配好的那几家」收着还是展开 —— 和配音那一项同一个控件(`Disclosure`),默认收起。
   const [unreadyOpen, setUnreadyOpen] = React.useState(false);
@@ -494,8 +491,9 @@ function CapabilityGroup({ choices }: { choices: Choices }) {
   const currentName = choices.current
     ? options.find((option) => option.id === choices.current)?.name ?? choices.current
     : automaticBuiltin?.name ?? t("capabilityUnset");
-  //: 下拉里选中的那一项:有「自动 / 不指定」就是它;只有一家可挑时,下拉里就是那一家(没有「自动」这一格)。
-  const pickerValue = choices.current ?? (showAutomatic ? UNSET : ready[0]?.id ?? UNSET);
+  // 未明确选择插件时保留“未指定”，即使只有一个已就绪的插件。
+  const implicitPlugin = automatic && !automatic.builtin && ready.length === 1 && ready[0].id === automatic.id;
+  const pickerValue = choices.current ?? (implicitPlugin ? automatic.id : UNSET);
 
   return (
     <SettingsGroup
@@ -525,11 +523,10 @@ function CapabilityGroup({ choices }: { choices: Choices }) {
             value={pickerValue}
             disabled={save.isPending}
             onChange={(value) => save.mutate(value === UNSET ? null : value)}
-            options={
-              showAutomatic
-                ? [{ value: UNSET, label: unsetLabel }, ...ready.map((option) => ({ value: option.id, label: option.name }))]
-                : ready.map((option) => ({ value: option.id, label: option.name }))
-            }
+            options={[
+              ...(implicitPlugin ? [] : [{ value: UNSET, label: unsetLabel }]),
+              ...ready.map((option) => ({ value: option.id, label: option.name })),
+            ]}
             className={SETTINGS_FIELD_WIDTH}
           />
         )}

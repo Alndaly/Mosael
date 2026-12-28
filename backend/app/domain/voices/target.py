@@ -10,22 +10,9 @@ from __future__ import annotations
 from app.domain.voices.errors import VoiceError
 from app.domain.voices.speech import adapter_id
 from app.domain.voices.voice_ref import VoiceRef
-from app.ai.providers import REMOTE_SPEECH_ADAPTERS, connection_vendor_for_speech_engine
-from app.domain.providers import models as provider_models, selection as providers_selection
-
-
-def speech_models_for(db, profile, engine_cls) -> tuple[str, ...]:
-    """同一连接上的可用型号。未配置该模型族时允许引擎默认值，明确停用时不能改用默认值。"""
-    prefixes = getattr(engine_cls, "MODEL_PREFIXES", ())
-    rows = [
-        row for row in (provider_models.list_models(db, profile.id) if profile is not None else [])
-        if (not prefixes or row.model_id.lower().startswith(prefixes))
-        and "tts" in provider_models.effective_capabilities(row)
-    ]
-    if rows:
-        return tuple(row.model_id for row in rows if row.enabled)
-    # 有些协议由音色决定模型，此时空串也是合法的目标。
-    return (getattr(engine_cls, "DEFAULT_MODEL", ""),)
+from app.ai.providers import REMOTE_SPEECH_ADAPTERS
+from app.domain.providers import models as provider_models
+from app.domain.providers.speech_targets import select_speech_connection, speech_models_for
 
 
 def speech_model_for(db, profile, engine_cls) -> str:
@@ -49,12 +36,12 @@ def speech_target(db, voice: VoiceRef, *, user_id: str | None):
     # to api.openai.com with a key that is not valid there — a 401 with no hint as to why.
     # 引擎 id 通常就是 vendor id,百炼是唯一的例外:qwen-tts 与 CosyVoice 是两个引擎、
     # 一条连接、一把 Key(见 providers.registry.connection_vendor_for_speech_engine)。
-    profile = providers_selection.resolve_connection(
-        db, connection_vendor_for_speech_engine(engine), voice.connection or None, user_id=user_id
-    )
-    if voice.connection and profile is None:
-        raise VoiceError("voiceErr_speechModelUnavailable")
     engine_cls = REMOTE_SPEECH_ADAPTERS.get(engine)
+    profile = None
+    if engine_cls and engine_cls.needs_key:
+        profile = select_speech_connection(db, user_id, engine_cls, voice.connection)
+        if profile is None:
+            raise VoiceError("voiceErr_speechModelUnavailable")
     if voice.model:
         prefixes = getattr(engine_cls, "MODEL_PREFIXES", ())
         if prefixes and not voice.model.lower().startswith(prefixes):

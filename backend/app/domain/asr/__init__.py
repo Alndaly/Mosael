@@ -138,6 +138,11 @@ def resolve_asr_model(
         if personal and any(one.id == personal for one in capabilities.providers(db, owner_user_id, capability)):
             return ResolvedAsr(personal, _weight_in_the_same_engine(db, personal))
 
+    return deployment_default(db)
+
+
+def deployment_default(db: Session) -> ResolvedAsr:
+    """供执行与设置页共享的部署选择，包含所选权重对应的引擎。"""
     entry = model_entry(default_model_id(db))
     if entry is not None:
         return ResolvedAsr(f"{capabilities.BUILTIN_PREFIX}{entry.engine}", entry.id)

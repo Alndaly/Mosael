@@ -208,6 +208,26 @@ def test_个人在能力提供方定过的转写默认优先于部署默认(monk
 # ---------------------------------------------------------------------------
 # ⑤ 一处解析:有效模型只能由一个函数决定
 # ---------------------------------------------------------------------------
+def test_个人可固定首选内置转写_取消后跟随机器选择(monkeypatch, tmp_path) -> None:
+    client = _client()
+    _installed(monkeypatch, FUNASR, WHISPER_LARGE)
+    assert _set_default(client, WHISPER_LARGE).status_code == 200
+    seen = _capture_worker(monkeypatch)
+    path = "/api/settings/capabilities/transcription"
+
+    state = client.put(path, json={"provider_id": "builtin:qwen3-asr"}).json()
+    assert state["automatic"] == "builtin:whisperx"
+    assert state["current"] == "builtin:qwen3-asr"
+    _transcribe("", tmp_path)
+    assert seen["request"]["provider"] == "qwen3-asr"
+
+    state = client.put(path, json={"provider_id": None}).json()
+    assert state["current"] is None
+    assert state["automatic"] == "builtin:whisperx"
+    _transcribe("", tmp_path)
+    assert seen["request"]["provider"] == "whisperx"
+
+
 def test_有效模型只有一处解析() -> None:
     """`AsrConfig` 只在 domain/asr 里读;`resolve_asr_model` 只在 transcriber 里调一次。
 

@@ -212,6 +212,23 @@ def test_部署默认不改按人选择那套(deepfilter_installed) -> None:
     assert _adapter_engine() == "deepfilternet"
 
 
+def test_跟随部署和明确指定内置降噪是两个选择(deepfilter_installed) -> None:
+    client = _client()
+    assert _set_default(client, DEEPFILTER).status_code == 200
+    state = _choose_personal(client, "")
+    assert state["current"] is None
+    assert state["automatic"] == DEEPFILTER
+    assert _adapter_engine() == "deepfilternet"
+
+    state = _choose_personal(client, FFMPEG)
+    assert state["current"] == FFMPEG
+    assert state["automatic"] == DEEPFILTER
+    assert _adapter_engine() == "ffmpeg"
+
+    _choose_personal(client, "")
+    assert _adapter_engine() == "deepfilternet"
+
+
 def test_删除引擎会清掉指向它的部署默认(deepfilter_installed) -> None:
     """默认要说的正是"现在就能用";引擎文件删了,默认必须跟着回到没设。"""
     client = _client()

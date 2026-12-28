@@ -25,14 +25,14 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.ai.providers import connection_vendor_for_speech_engine, podcast_engine, speech_engines
+from app.ai.providers import REMOTE_SPEECH_ADAPTERS, connection_vendor_for_speech_engine, podcast_engine, speech_engines
 from app.ai.runtime import qwen_models, config as tts_config, tts_models
 from app.core.i18n import tr, fragment
 from app.domain.capabilities import Builtin, Capability, CapabilityUnavailable, Use, register_use
 from mosael_formats.plugin_manifest import SPEECH
 from app.db.models import PluginInstance
 from app.domain.plugins import instances as inst
-from app.domain.providers import selection as providers_selection
+from app.domain.providers.speech_targets import speech_connections, speech_models_for
 
 BUILTIN_PREFIX = "builtin:"
 #: 「克隆音色」这一项。没选引擎时按它算。
@@ -196,8 +196,10 @@ def engine_ready(db: Session | None, engine_id: str, needs_key: bool, user_id: s
         return False
 
     vendor = connection_vendor_for_speech_engine(engine_id)
-    connection = providers_selection.resolve_connection(db, vendor, user_id=user_id)
-    return connection is not None and bool(connection.api_key or connection.extra)
+    engine = REMOTE_SPEECH_ADAPTERS.get(engine_id)
+    # 播客的讲话人由协议固定，普通配音还要有可用的合成型号。
+    return any(engine is None or speech_models_for(db, profile, engine)
+               for profile in speech_connections(db, user_id, {vendor}))
 
 
 __all__ = [

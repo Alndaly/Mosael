@@ -68,3 +68,11 @@ def test_插件能写的每一项能力都叫得出名字_说得出用在哪() -
     #: 配音也有默认了(默认是一对:引擎 + 音色,见 domain/voices/defaults),所以用在哪这一栏照常
     #: 包含「设成默认」—— 不包含反而说明能力表又把它当成没默认的那一项了。
     assert any("设成默认" in label for label in speech), "配音有默认,这里该有一条「设成默认」"
+
+
+@pytest.mark.parametrize(("capability", "tool"), [
+    ("transcription", "transcribe_asset"),
+    ("translation", "translate_text"),
+])
+def test_使用位置包括直接运行的智能体工具(capability, tool):
+    assert any(kind == "agent" and tool in label for kind, label in _rendered(capability))

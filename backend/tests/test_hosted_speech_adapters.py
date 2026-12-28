@@ -405,3 +405,44 @@ def test_speed_outside_the_provider_range_is_applied_once_by_the_host(
     call, = calls
     assert json.loads(call.content)["voice_settings"]["speed"] == upstream
     assert adjustments == local
+
+
+def test_speech_readiness_and_unpinned_synthesis_choose_the_same_usable_account():
+    from app.core.db import SessionLocal
+    from app.domain.providers import models
+    from app.domain.voices.engine_catalog import speaking_engines
+    from app.domain.voices.errors import VoiceError
+    from app.domain.voices.target import speech_target
+    from app.domain.voices.voice_ref import VoiceRef
+    from tests.util import add_provider, fresh_client, user_id
+
+    client = fresh_client()
+    engine = "builtin:elevenlabs"
+
+    def settings_ready():
+        state = client.get("/api/settings/capabilities").json()
+        choices = next(row["options"] for row in state if row["capability"] == "speech")
+        return not next(item["missing"] for item in choices if item["id"] == engine)
+
+    with SessionLocal() as db:
+        inactive = add_provider(db, name="empty", vendor="elevenlabs")
+        account = add_provider(db, name="studio", vendor="elevenlabs", api_key="private-api-key",
+                               model="eleven_v3", capability_ids=["tts"])
+        db.commit()
+        assert settings_ready()
+        agent = next(e for e in speaking_engines(db, user_id(), "") if e["id"] == engine)
+        assert agent["targets"] == [{"connection": account.id, "connection_name": "studio",
+                                     "model": "eleven_v3", "speed_control": "stretch"}]
+        assert agent["speed_control"] == "stretch"
+        assert "private-api-key" not in str(agent)
+        conn, model = speech_target(db, VoiceRef(engine), user_id=user_id())
+        assert (conn.id, model) == (account.id, "eleven_v3")
+        with pytest.raises(VoiceError):
+            speech_target(db, VoiceRef(engine, connection=inactive.id), user_id=user_id())
+
+        inactive.enabled = False
+        models.get_model(db, account.id, "eleven_v3").enabled = False
+        db.commit()
+        assert not settings_ready()
+        agent = next(e for e in speaking_engines(db, user_id(), "") if e["id"] == engine)
+        assert not agent["ready"] and agent["targets"] == []

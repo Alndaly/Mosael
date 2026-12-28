@@ -61,6 +61,8 @@ class Builtin:
     ready: Callable[[Session, str | None], tuple[str, ...]] | None = None
     #: 没人定默认时能不能自动用它。会顺手去掉配乐的语音降噪模型就不能 —— 用户说「降噪」没要求把音乐拿掉。
     automatic: bool = True
+    #: 设置页选默认时没有单次任务的参数，且某些连接只能用于工作流。
+    default_ready: Callable[[Session, str | None], tuple[str, ...]] | None = None
 
 
 @dataclass(frozen=True)
@@ -85,6 +87,8 @@ class Capability:
     outdated_key: str = "capErr_outdated"
     #: 宿主自带的实现,按挑选的先后排(没人定默认时用第一个 `automatic` 且跑得起来的)。
     builtins: tuple[Builtin, ...] = ()
+    #: 管理员可为这项能力指定本机默认。个人可以跟随这台机器，也可以固定任一引擎。
+    deployment_default: Callable[[Session], str] | None = None
     #: 旧 id → 规范 id(小写比较)。**只在 `canonical_id` 里解析一次**:改名之后,老工作流、老画板、
     #: 智能体工具、第三方客户端手里仍是旧 id —— 让每个调用点各认一遍,迟早会漏掉一处,而且每处认法
     #: 还会慢慢不一样。不把旧 id 注册成第二个实现:那会让下拉里出现两个同一家的选项。
@@ -268,11 +272,14 @@ def plugin_providers(db: Session, owner_user_id: str | None, capability: Capabil
     return sorted(found, key=lambda one: one.name)
 
 
-def _builtins(db: Session, owner_user_id: str | None, capability: Capability) -> list[Provider]:
-    return [Provider(id=one.id, name=tr(one.name_key), builtin=True,
-                     missing=tuple(one.ready(db, owner_user_id) if one.ready else ()),
-                     extra={"automatic": one.automatic})
-            for one in capability.builtins]
+def _builtins(db: Session, owner_user_id: str | None, capability: Capability, *, for_defaults: bool = False) -> list[Provider]:
+    result = []
+    for one in capability.builtins:
+        ready = one.default_ready if for_defaults and one.default_ready else one.ready
+        result.append(Provider(id=one.id, name=tr(one.name_key), builtin=True,
+                               missing=tuple(ready(db, owner_user_id) if ready else ()),
+                               extra={"automatic": one.automatic}))
+    return result
 
 
 def providers(db: Session, owner_user_id: str | None, capability: Capability) -> list[Provider]:
@@ -287,9 +294,15 @@ def default_id(db: Session, owner_user_id: str | None, capability: Capability) -
     return capability_defaults.default_of(db, owner_user_id, capability.name) if owner_user_id else None
 
 
-def _automatic(capability: Capability, candidates: list[Provider]) -> Provider | None:
+def _automatic(db: Session, capability: Capability, candidates: list[Provider]) -> Provider | None:
     """**不定默认**时会用哪一家:第一个允许自动、跑得起来的内置实现;没有的话,只有一家插件配好
     (且这项能力允许)才用它。"""
+    if capability.deployment_default:
+        deployed = capability.deployment_default(db)
+        selected = next((one for one in candidates if one.builtin and one.id == deployed), None)
+        if selected:
+            # 机器默认暂时缺运行环境时也保留原选择。执行前由 _usable 报告原因。
+            return selected
     builtin = next((one for one in candidates if one.builtin and one.extra.get("automatic") and not one.missing), None)
     if builtin:
         return builtin
@@ -299,11 +312,11 @@ def _automatic(capability: Capability, candidates: list[Provider]) -> Provider |
 
 def choices(db: Session, owner_user_id: str, capability: Capability) -> dict[str, Any]:
     """设置页那一格要画的:候选(配没配好、缺什么)、他定的那家、不定时实际会用哪家。"""
-    candidates = providers(db, owner_user_id, capability)
+    candidates = _builtins(db, owner_user_id, capability, for_defaults=True) + plugin_providers(db, owner_user_id, capability)
     chosen = default_id(db, owner_user_id, capability)
     if chosen not in {one.id for one in candidates}:
         chosen = None
-    automatic = _automatic(capability, candidates)
+    automatic = _automatic(db, capability, candidates)
     return {
         "capability": capability.name,
         "label": tr(capability.label_key),
@@ -313,7 +326,7 @@ def choices(db: Session, owner_user_id: str, capability: Capability) -> dict[str
         "automatic": automatic.id if automatic else None,
         #: 有没有「默认用哪家」;有的话默认那一行长什么样(配音是 `engine_voice`:引擎 + 音色两个控件)。
         "defaultable": capability.defaultable,
-        "default_shape": capability.default_shape,
+        "default_shape": "inherited_provider" if capability.deployment_default else capability.default_shape,
         "options": [{"id": one.id, "name": one.name, "builtin": one.builtin, "missing": list(one.missing)}
                     for one in candidates],
         #: 定了这一家,哪些地方跟着换(ADR 0032 §4)。
@@ -338,7 +351,7 @@ def choose(db: Session, owner_user_id: str | None, capability: Capability, **sub
     chosen_id = default_id(db, owner_user_id, capability)
     chosen = next((one for one in candidates if one.id == chosen_id), None)
     if chosen is None:
-        chosen = _automatic(capability, candidates)
+        chosen = _automatic(db, capability, candidates)
     if chosen is None:
         if not candidates:
             raise capability.error(capability.none_key, **subject)
@@ -411,8 +424,8 @@ def set_default(db: Session, owner_user_id: str, capability: Capability, provide
         raise capability.error("capErr_notDefaultable", name=tr(capability.label_key))
     #: 旧 id 也在这里认回来(和 pick 同一份解析,见 canonical_id);空 = 清掉。
     provider_id = canonical_id(capability, provider_id) or None
-    #: 选的是「不定时本来就会用的那一家」= 清掉:以后内置实现换了先后,跟着走。
-    automatic = _automatic(capability, _builtins(db, owner_user_id, capability))
+    #: 有部署级选择时，个人明确选中的引擎必须始终固定，只有空值才恢复继承。
+    automatic = None if capability.deployment_default else _automatic(db, capability, _builtins(db, owner_user_id, capability))
     if provider_id is None or (automatic is not None and provider_id == automatic.id):
         capability_defaults.set_default(db, owner_user_id, capability.name, None)
         return

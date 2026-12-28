@@ -45,12 +45,12 @@ class CapabilityChoicesOut(ApiModel):
     automatic: str | None = None
     #: 有没有「默认用哪家」。配音也有,只是它的默认是一对(引擎 + 音色),见 `default_shape`。
     defaultable: bool = True
-    #: 默认那一行画什么:`provider` = 一个下拉;`engine_voice` = 引擎 + 音色两个控件(配音)。
+    #: provider 选提供方，inherited_provider 还可跟随部署默认，engine_voice 选引擎和音色。
     default_shape: str = "provider"
     options: list[CapabilityProviderOut] = Field(default_factory=list)
     used_by: list[CapabilityUseOut] = Field(default_factory=list)
 
 
 class CapabilityDefaultUpdate(ApiModel):
-    #: 定哪一家;None(或内置实现的 id)= 不定。
+    #: 点名一家提供方。None 清掉个人选择，恢复继承。
     provider_id: str | None = None

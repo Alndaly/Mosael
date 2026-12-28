@@ -56,12 +56,13 @@ from app.domain.consent import UNDECLARED
 from app.domain.plugins import runtime as plugins_runtime, tools as plugins_tools
 from app.domain.plugins.errors import PluginDomainError
 from app.domain.plugins.runtime import PluginRuntimeError
-from app.domain.providers import credentials as provider_credentials, selection as providers_selection
+from app.domain.providers import credentials as provider_credentials
+from app.domain.providers.speech_targets import select_speech_connection, speech_connections, speech_models_for
 from app.domain.voices import defaults as voice_defaults
 from app.domain.voices.defaults import resolve_voice_default
 from app.domain.voices.errors import VoiceError
 from app.domain.voices.remote import clones_remotely
-from app.domain.voices.target import speech_models_for, speech_target
+from app.domain.voices.target import speech_target
 from app.domain.voices.voice_ref import VoiceRef
 from app.domain.voices.voices import list_voices
 
@@ -128,15 +129,8 @@ def describe_engines(
     )
     # 响应模型里 `ready` 是 bool:没测过时按 False 渲染(理由见 describe_engines 的说明)。
     qwen_ready = bool(local_engine_ready(LOCAL_SPEECH_ENGINES[QWEN_ENGINE]))
-    connections = []
-    if db is not None and user_id:
-        vendors = {connection_vendor_for_speech_engine(e.engine_id) for e in speech_engines() if e.needs_key}
-        for profile in providers_selection.list_enabled_connections(db, owner_user_id=user_id):
-            if profile.vendor not in vendors:
-                continue
-            resolved = provider_credentials.resolve_connection(db, profile, user_id)
-            if resolved is not None and (resolved.api_key or resolved.extra):
-                connections.append(resolved)
+    vendors = {connection_vendor_for_speech_engine(e.engine_id) for e in speech_engines() if e.needs_key}
+    connections = list(speech_connections(db, user_id, vendors))
     engines: list[dict[str, object]] = [
         {
             "id": CLONE_ENGINE,
@@ -343,9 +337,7 @@ def _catalog_context(
     """显式绑定的连接不可用时，不去另一个账号取音色。"""
     if not engine_cls.needs_key:
         return VoiceCatalogContext(model=model)
-    connection = providers_selection.resolve_connection(
-        db, connection_vendor_for_speech_engine(engine_cls.engine_id), connection_id or None, user_id=user_id
-    )
+    connection = select_speech_connection(db, user_id, engine_cls, connection_id)
     if connection_id and connection is None:
         return None
     if not model and getattr(engine_cls, "MODEL_PREFIXES", ()):
@@ -431,6 +423,8 @@ def speaking_engines(db: Session, user_id: str | None, workspace_id: str) -> lis
             # 插件连接的名字是用户起的,不是文案 key。
             "name": str(engine["label"]) if plugin else tr(str(engine["label"])),
             "ready": bool(engine["ready"]),
+            "targets": engine.get("targets", []),
+            "speed_control": engine["speed_control"],
             #: 不花钱、不用配钥匙(Edge、本机克隆)。
             "free": not engine["needs_key"] and not plugin,
             "note": tr(str(engine["note"])) if engine.get("note") else "",

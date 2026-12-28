@@ -175,6 +175,8 @@ def test_点名自动用的那个之外的内置实现_存下来_挑的时候用
     with SessionLocal() as db:
         assert capabilities.choices(db, me, denoise)["current"] == other
 
-    #: 选回自动用的那个 = 清掉默认。
+    #: 点名内置降噪也要固定，部署默认之后切到别的引擎不应改写个人选择。
     back = client.put("/api/settings/capabilities/audio_denoise", json={"provider_id": "builtin:ffmpeg"}).json()
-    assert back["current"] is None
+    assert back["current"] == "builtin:ffmpeg"
+    inherited = client.put("/api/settings/capabilities/audio_denoise", json={"provider_id": None}).json()
+    assert inherited["current"] is None
