@@ -135,17 +135,19 @@
   background: color-mix(in srgb, var(--foreground) 5%, transparent);
   color: var(--foreground);
 }
-.scene-tool:hover:not(:disabled) {
+.scene-tool:hover:not(:disabled, [aria-pressed="true"]) {
   background: color-mix(in srgb, var(--foreground) 10%, transparent);
   color: var(--foreground);
 }
 .scene-tool[aria-pressed="true"],
+.scene-labeled-tool[aria-pressed="true"],
 .scene-segment button[aria-pressed="true"] {
-  color: var(--accent-foreground);
-  background: var(--accent);
+  color: var(--primary-foreground);
+  background: var(--primary);
 }
-.scene-tool:disabled {
-  opacity: 0.3;
+.scene-tool:disabled,
+.scene-labeled-tool:disabled {
+  opacity: 0.75;
   cursor: default;
 }
 .scene-studio button,
@@ -298,17 +300,14 @@
   font-size: var(--text-ui-2xs);
   color: var(--muted-foreground);
 }
-/* **数值字段不常驻边框。**
-   一屏十几个数,每个都套一个框,读到的是十几个方块而不是十几个数 —— 而框本身没有携带任何
-   信息(哪个是可编辑的?全都是)。所以静止时只有一层极淡的底,鼠标移上去加深,聚焦时才给
-   完整的边框和焦点环:**边框出现在需要它的那一刻**。 */
+/* 与设置和弹窗共用输入框边界，聚焦时再用主色指示编辑位置。 */
 .scene-number input,
 .scene-number [role="combobox"] {
   width: 100%;
   min-width: 0;
   height: var(--scene-control-height);
   background: color-mix(in srgb, var(--foreground) 4%, transparent);
-  border: 1px solid transparent;
+  border: 1px solid var(--field-border);
   border-radius: 6px;
   padding: 0 8px;
   color: var(--foreground);
@@ -429,12 +428,12 @@
 .scene-dope-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; border-block: 1px solid var(--divider); scrollbar-gutter: stable; }
 .scene-dope-sheet { width: 100%; }
 .scene-dope-ruler, .scene-dope-row { display: grid; grid-template-columns: var(--scene-dope-name) minmax(0, 1fr); height: 30px; }
-.scene-dope-ruler { position: sticky; top: 0; z-index: 4; background: var(--background); border-bottom: 1px solid var(--divider); }
-.scene-dope-heading { display: flex; align-items: center; padding-inline: 8px; font-size: var(--text-ui-2xs); color: var(--muted-foreground); position: sticky; left: 0; z-index: 5; background: var(--background); border-right: 1px solid var(--divider); }
+.scene-dope-ruler { position: sticky; top: 0; z-index: 4; background: var(--surface-solid); border-bottom: 1px solid var(--divider); }
+.scene-dope-heading { display: flex; align-items: center; padding-inline: 8px; font-size: var(--text-ui-2xs); color: var(--muted-foreground); position: sticky; left: 0; z-index: 5; background: var(--surface-solid); border-right: 1px solid var(--divider); }
 .scene-dope-row { border-bottom: 1px solid var(--divider); }
 .scene-dope-row:hover, .scene-dope-row[data-selected] { background: color-mix(in srgb, var(--primary) 10%, transparent); }
-.scene-dope-name { position: sticky; left: 0; z-index: 2; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 8px; text-align: left; font-size: var(--text-ui-xs); color: var(--muted-foreground); border-right: 1px solid var(--divider); background: var(--background); }
-.scene-dope-name[aria-pressed="true"] { background: var(--accent); color: var(--foreground); }
+.scene-dope-name { position: sticky; left: 0; z-index: 2; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 8px; text-align: left; font-size: var(--text-ui-xs); color: var(--muted-foreground); border-right: 1px solid var(--divider); background: var(--surface-solid); }
+.scene-dope-name[aria-pressed="true"] { background: var(--accent); color: var(--foreground); box-shadow: inset 3px 0 var(--primary); }
 .scene-dope-name svg { flex-shrink: 0; }
 .scene-dope-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .scene-dope-name small { font-size: var(--text-ui-2xs); color: var(--muted-foreground); }
@@ -445,7 +444,7 @@
 .scene-dope-tick:nth-child(11) { translate: -100% 0; }
 .scene-dope-key { position: absolute; top: 0; bottom: 0; translate: -50% 0; width: 20px; display: grid; place-items: center; z-index: 2; cursor: ew-resize; touch-action: none; }
 .scene-dope-key > i { width: 8px; height: 8px; rotate: 45deg; border: 1px solid var(--muted-foreground); background: var(--muted-foreground); border-radius: 1px; pointer-events: none; }
-.scene-dope-key[aria-pressed="true"] > i { background: var(--primary); border-color: var(--primary); }
+.scene-dope-key[aria-pressed="true"] > i { background: var(--primary); border-color: var(--primary-foreground); box-shadow: 0 0 0 2px var(--primary); }
 .scene-dope-key:hover > i { border-color: var(--foreground); }
 .scene-dope-key:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .scene-dope-playhead { position: absolute; inset-block: 0; width: 1px; background: var(--primary); pointer-events: none; z-index: 1; }
@@ -673,13 +672,6 @@
   border-radius: 6px;
   font-size: var(--text-ui-sm);
 }
-.scene-labeled-tool[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-.scene-labeled-tool:disabled {
-  opacity: 0.35;
-}
 .scene-stage-bar .scene-actions {
   flex-wrap: wrap;
 }
@@ -736,8 +728,9 @@
   display: block;
   margin-top: 14px;
 }
-.scene-object-row:has([aria-pressed="true"]) {
-  background: color-mix(in srgb, var(--primary) 9%, transparent);
+.scene-object-row:has(.scene-object-name[aria-pressed="true"]) {
+  background: var(--accent);
+  box-shadow: inset 3px 0 var(--primary);
 }
 .scene-start {
   display: flex;
@@ -1095,10 +1088,9 @@
   color: var(--foreground);
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
-/* 看不见的行淡下去:自己藏的(`self`)另加斜体,在藏起来的组里的(`inherited`)只淡显 ——
-   后者的眼睛仍是睁着的,它自己那一位没藏。只淡名字那一格,两颗钮保持原样好点。 */
+/* 被隐藏的对象仍可选中和操作，自身隐藏额外标为斜体。 */
 .scene-object-row[data-hidden] .scene-object-name {
-  opacity: 0.5;
+  color: var(--muted-foreground);
 }
 .scene-object-row[data-hidden="self"] .scene-object-name > span {
   font-style: italic;
@@ -1183,7 +1175,7 @@
 .scene-blender-connection > :first-child { flex: 1; min-width: 0; }
 .scene-blender-action { display: flex; align-items: center; gap: 12px; padding: 13px 12px; border-radius: 10px; text-align: left; background: color-mix(in srgb, var(--muted) 55%, transparent); transition: background-color var(--motion-base) var(--motion-ease-enter), color var(--motion-base) var(--motion-ease-enter), opacity var(--motion-base) var(--motion-ease-enter); }
 .scene-blender-action:hover:not(:disabled) { background: var(--accent); }
-.scene-blender-action:disabled { opacity: .45; cursor: default; }
+.scene-blender-action:disabled { color: var(--muted-foreground); cursor: default; }
 .scene-blender-action > span { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 /* 图标不许被文字挤小:说明一长(接收时要念出整个场景名),flex 就按比例压 svg,同样 19px 的
    两枚图标并排时一大一小。 */
@@ -1299,8 +1291,8 @@
 .scene-stage-bar .scene-labeled-tool {
   font-size: var(--text-ui-xs);
 }
-.scene-stage-bar .scene-labeled-tool:hover:not(:disabled),
-.scene-segment button:hover {
+.scene-stage-bar .scene-labeled-tool:hover:not(:disabled, [aria-pressed="true"]),
+.scene-segment button:hover:not(:disabled, [aria-pressed="true"]) {
   background: var(--secondary);
 }
 .scene-preset-list > button > svg,
@@ -1348,15 +1340,18 @@
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
-  /* 背面的球透明度由内联样式给(它跟着深度走),这里只管过渡。 */
+  /* 只改变球的视觉大小，保留 18px 的点击范围和坐标文字对比度。 */
   transition: transform var(--motion-fast) var(--motion-ease-enter), box-shadow var(--motion-fast) var(--motion-ease-enter);
 }
-.scene-axis-ball:hover,
-.scene-axis-ball:focus-visible {
+.scene-axis-ball:not([data-front]) {
+  border-style: dashed;
+  box-shadow: inset 0 0 0 1px var(--viewport-canvas);
+}
+.scene-studio .scene-axis-ball:hover,
+.scene-studio .scene-axis-ball:focus-visible {
   transform: scale(1.22);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 55%, transparent);
   outline: none;
-  opacity: 1 !important;
+  box-shadow: 0 0 0 1px var(--viewport-canvas), 0 0 0 3px #f2f4f8;
 }
 
 /* 折叠箭头。**没孩子的行也占同一格**(渲染成一个空 span),否则名字会随"有没有孩子"

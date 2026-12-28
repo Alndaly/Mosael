@@ -900,9 +900,9 @@ function RunRow({ run, job }: { run: ScheduledTaskRun; job: JobSummary | null })
       <span
         className={cn(
           "grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full border border-border text-muted-foreground",
-          running && "border-[color-mix(in_srgb,var(--primary)_35%,var(--border))] bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] text-primary",
-          !running && run.status === "succeeded" && "border-[color-mix(in_srgb,var(--success)_35%,var(--border))] bg-[color-mix(in_srgb,var(--success)_8%,transparent)] text-success",
-          !running && run.status === "failed" && "border-[color-mix(in_srgb,var(--destructive)_35%,var(--border))] bg-[color-mix(in_srgb,var(--destructive)_8%,transparent)] text-destructive",
+          running && "border-[color-mix(in_srgb,var(--primary)_35%,var(--border))] bg-primary-soft text-primary",
+          !running && run.status === "succeeded" && "border-[color-mix(in_srgb,var(--success)_35%,var(--border))] bg-success-soft text-success",
+          !running && run.status === "failed" && "border-[color-mix(in_srgb,var(--destructive)_35%,var(--border))] bg-destructive-soft text-destructive",
         )}
       >
         {running ? (
@@ -937,10 +937,10 @@ function RunRow({ run, job }: { run: ScheduledTaskRun; job: JobSummary | null })
       <em
         className={cn(
           "shrink-0 rounded-full bg-badge px-2 text-ui-2xs not-italic leading-[18px] text-secondary-foreground",
-          running && "bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-primary",
-          !running && run.status === "succeeded" && "bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-success",
-          !running && run.status === "failed" && "bg-[color-mix(in_srgb,var(--destructive)_12%,transparent)] text-destructive",
-          !running && run.status === "queued" && "bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-primary",
+          running && "bg-primary-soft text-primary",
+          !running && run.status === "succeeded" && "bg-success-soft text-success",
+          !running && run.status === "failed" && "bg-destructive-soft text-destructive",
+          !running && run.status === "queued" && "bg-primary-soft text-primary",
         )}
       >
         {runStatusText(t, running ? "running" : run.status)}

@@ -150,11 +150,11 @@ export function KeyframePairFrame({
     <div
       //: 这一组的抓手:面板与预览里都是它(用例和探针照它比两边的结构 —— 见 docs/CONVENTIONS 那条「预览必须与真面板一致」)。
       data-keyframe-pair={showLast ? "both" : "first"}
-      className={`grid gap-1.5 text-ui-xs font-semibold text-muted-foreground ${disabled ? "opacity-45" : ""}`}
+      className="grid gap-1.5 text-ui-xs font-semibold text-muted-foreground"
     >
       <span>{showLast ? t("genKeyframes") : t("genFirstFrame")}</span>
-      {hintText && <span className="font-normal leading-[1.5] text-muted-foreground/80">{hintText}</span>}
-      {disabled && note && <span className="font-normal leading-[1.5] text-muted-foreground/80">{note}</span>}
+      {hintText && <span className="font-normal leading-[1.5]">{hintText}</span>}
+      {disabled && note && <span className="font-normal leading-[1.5]">{note}</span>}
       {showLast ? (
         <div data-keyframe-row="" className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-center gap-1">
           {first}

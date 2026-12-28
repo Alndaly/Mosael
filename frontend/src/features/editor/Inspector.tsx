@@ -376,7 +376,7 @@ export function Inspector({
                       label={onGainKf ? t("kfRemoveHere") : t("kfAddHere")}
                       disabled={selectedClip.muted}
                       disabledReason={t("clipMuted")}
-                      className={cn("grid h-5 w-5 cursor-pointer place-items-center rounded border-0 bg-transparent disabled:cursor-default disabled:opacity-40", onGainKf ? "text-primary" : gainKeyed ? "text-muted-foreground hover:text-primary" : "text-muted-foreground/50 hover:text-primary")}
+                      className={cn("grid h-5 w-5 cursor-pointer place-items-center rounded border-0 bg-transparent disabled:cursor-default disabled:opacity-40", onGainKf ? "text-primary" : gainKeyed ? "text-foreground hover:text-primary" : "text-muted-foreground hover:text-primary")}
                       onClick={() => {
                         const at = progressNow();
                         const value = gainKeyed ? sampleGain(gainKfs, selectedClip.gain, at) : selectedClip.gain;
@@ -492,7 +492,7 @@ export function Inspector({
                       <IconButton
                         unstyled
                         label={onKf ? t("kfRemoveHere") : t("kfAddHere")}
-                        className={cn("grid h-5 w-5 cursor-pointer place-items-center rounded border-0 bg-transparent", onKf ? "text-primary" : keyed ? "text-muted-foreground hover:text-primary" : "text-muted-foreground/50 hover:text-primary")}
+                        className={cn("grid h-5 w-5 cursor-pointer place-items-center rounded border-0 bg-transparent", onKf ? "text-primary" : keyed ? "text-foreground hover:text-primary" : "text-muted-foreground hover:text-primary")}
                         onClick={() => toggleProp(row.key as KfProp)}
                       >
                         <Diamond size={11} fill={onKf ? "currentColor" : "none"} />

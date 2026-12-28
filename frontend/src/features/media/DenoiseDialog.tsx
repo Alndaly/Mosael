@@ -113,14 +113,14 @@ export function DenoiseDialog({ assetId, onClose }: { assetId: string | null; on
                       aria-hidden
                       className={cn(
                         "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
-                        selected ? "border-primary" : "border-muted-foreground/50",
-                        !one.ready && "opacity-60",
+                        selected ? "border-primary" : "border-muted-foreground",
+                        !one.ready && "border-dashed",
                       )}
                     >
                       {selected && <span className="size-2 rounded-full bg-primary" />}
                     </span>
                     <span className="grid min-w-0 gap-1">
-                      <span className={cn("flex flex-wrap items-center gap-2 text-ui-sm font-medium leading-5", !one.ready && "opacity-60")}>
+                      <span className={cn("flex flex-wrap items-center gap-2 text-ui-sm font-medium leading-5", !one.ready && "text-muted-foreground")}>
                         {one.label}
                         {/* 会去掉音乐的**单独标出来** —— 用户说"降噪"时没想把配乐也拿掉,而说明文字
                             是会被略读的。 */}
@@ -130,7 +130,7 @@ export function DenoiseDialog({ assetId, onClose }: { assetId: string | null; on
                           </span>
                         )}
                       </span>
-                      <span className={cn("text-ui-xs leading-[1.5] text-muted-foreground", !one.ready && "opacity-60")}>
+                      <span className="text-ui-xs leading-[1.5] text-muted-foreground">
                         <InlineMarkdown text={one.description} links={false} />
                       </span>
                       {/* 没准备好时说去哪儿准备 —— 这句话由引擎自己给,这里不认识任何引擎。 */}

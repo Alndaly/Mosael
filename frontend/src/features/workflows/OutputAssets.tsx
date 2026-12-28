@@ -210,7 +210,7 @@ function GroupedAssets({
             {hidden > 0 && index === shown.length - 1 && (
               //: 摆不下的几张:压在最后一格上说还有几张,不挡点击 —— 点开大图照样翻得到它们。
               <span
-                className="pointer-events-none absolute inset-0 grid place-items-center bg-black/45 text-ui-sm font-semibold text-white"
+                className="pointer-events-none absolute inset-0 grid place-items-center bg-black/60 text-ui-sm font-semibold text-white"
                 data-output-more=""
               >
                 +{hidden}

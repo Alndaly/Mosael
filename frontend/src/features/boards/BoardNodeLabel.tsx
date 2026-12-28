@@ -104,7 +104,7 @@ export function BoardNodeLabel({
         </Hint>
       )}
       {secondary && !editing ? (
-        <Truncate data-board-node-label-secondary="" className="shrink-[3] opacity-70" text={secondary}>
+        <Truncate data-board-node-label-secondary="" className="shrink-[3]" text={secondary}>
           · {secondary}
         </Truncate>
       ) : null}

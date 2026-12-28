@@ -1,4 +1,4 @@
-import { FIELD_INVALID, FIELD_SIZE, type FieldSize } from "@/components/ui/control-size";
+import { FIELD_DISABLED, FIELD_INVALID, FIELD_SIZE, type FieldSize } from "@/components/ui/control-size";
 
 /**
  * 「看起来像输入框的下拉触发器」的唯一样式来源。
@@ -21,7 +21,7 @@ import { FIELD_INVALID, FIELD_SIZE, type FieldSize } from "@/components/ui/contr
  * 值长被截断时又贴左,同一排两个下拉一个居中一个靠左。按钮默认的 text-align:center 也得压掉。
  */
 const FIELD_TRIGGER_BASE =
-  "flex w-full min-w-0 items-center justify-start gap-1.5 text-left whitespace-nowrap rounded-md border border-field-border bg-field ring-offset-background data-[placeholder]:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:min-w-0 [&>span]:truncate";
+  "flex w-full min-w-0 items-center justify-start gap-1.5 text-left whitespace-nowrap rounded-md border border-field-border bg-field ring-offset-background data-[placeholder]:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring [&>span]:min-w-0 [&>span]:truncate";
 
 /**
  * 某一档的触发器样式。档位和输入框、按钮是**同一把尺**(control-size.ts 的 FIELD_SIZE)——
@@ -29,8 +29,8 @@ const FIELD_TRIGGER_BASE =
  * 高度、左右留白、字号都对得上。别在调用点用 `h-*` 改高度:`design/fieldScale.test.ts` 会拦。
  */
 export function fieldTriggerClass(size: FieldSize = "md"): string {
-  return `${FIELD_TRIGGER_BASE} ${FIELD_INVALID} ${FIELD_SIZE[size]}`;
+  return `${FIELD_TRIGGER_BASE} ${FIELD_DISABLED} ${FIELD_INVALID} ${FIELD_SIZE[size]}`;
 }
 
-/** 触发器右侧的下拉箭头。尺寸与透明度跟着触发器走,三种控件同一个写法。 */
-export const FIELD_TRIGGER_CHEVRON = "ml-auto h-4 w-4 shrink-0 opacity-50";
+/** 触发器右侧的下拉箭头。箭头使用实色，避免和占位提示叠加变淡,三种控件同一个写法。 */
+export const FIELD_TRIGGER_CHEVRON = "ml-auto h-4 w-4 shrink-0 text-muted-foreground";

@@ -64,7 +64,7 @@ export function RadioGroup<T extends string>({
             data-radio-option={option.value}
             className={cn(
               indicator === "corner" ? "relative block min-w-0" : "flex min-w-0 items-start gap-2",
-              off ? "cursor-not-allowed opacity-50" : "cursor-pointer",
+              off ? "cursor-not-allowed text-muted-foreground" : "cursor-pointer",
             )}
           >
             <span
@@ -80,7 +80,7 @@ export function RadioGroup<T extends string>({
                 checked={value === option.value}
                 disabled={off}
                 onChange={() => onValueChange(option.value)}
-                className="peer absolute inset-0 m-0 cursor-[inherit] appearance-none rounded-full border border-input bg-field transition-colors checked:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+                className="peer absolute inset-0 m-0 cursor-[inherit] appearance-none rounded-full border border-input bg-field transition-colors checked:border-primary disabled:bg-secondary disabled:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
               />
               {/* relative:圆点得画在 input(绝对定位、有底色)上面 —— 不定位的话它排在 input 底下,被那层底色盖住。 */}
               <span aria-hidden className="pointer-events-none relative size-2 rounded-full bg-action opacity-0 transition-opacity peer-checked:opacity-100" />

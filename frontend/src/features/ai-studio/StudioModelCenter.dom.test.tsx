@@ -74,11 +74,11 @@ it("does not scan services on mount or advertise host access to a non-admin", ()
   expect(mocks.overview).not.toHaveBeenCalled();
 });
 
-it("keeps the model navigation and details on the readable dialog surface", () => {
+it("keeps the model navigation and details on the shared dialog surface", () => {
   open();
   const tabs = screen.getByRole("radiogroup", { name: "studioModelTitle" });
   expect(tabs.dataset.slot).toBe("segmented");
-  expect(tabs.closest('[role="dialog"]')?.classList.contains("modal-readable")).toBe(true);
+  expect(tabs.closest('[role="dialog"]')?.classList.contains("modal-surface")).toBe(true);
 });
 
 it("enables a local model only in the supplied chat", async () => {

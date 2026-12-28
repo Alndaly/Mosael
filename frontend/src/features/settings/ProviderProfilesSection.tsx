@@ -496,8 +496,7 @@ export function ProviderProfilesSection({
                      启用的行少一个子元素,末列空着,gap 却照算,于是那些行的图标比停用的行
                      往左错开一格。条件出现的东西不能自己占一条网格轨道。 */
                   bulk.selectMode ? "grid-cols-[auto_28px_minmax(0,1fr)_auto]" : "grid-cols-[28px_minmax(0,1fr)_auto]",
-                  !profile.enabled && "opacity-55",
-                  bulk.isSelected(profile.id) && "rounded-md bg-[color-mix(in_srgb,var(--primary)_7%,transparent)] opacity-100",
+                  bulk.isSelected(profile.id) && "rounded-md bg-[color-mix(in_srgb,var(--primary)_7%,transparent)]",
                 )}
                 key={profile.id}
                 id={providerRowId(profile.id)}
@@ -678,14 +677,16 @@ export function ProviderProfilesSection({
             <SettingsListItem
               key={profile.id}
               compact
-              className={cn("grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2", !profile.enabled && "opacity-55")}
+              className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2"
             >
               <span className="grid h-7 w-7 place-items-center rounded-md bg-accent text-accent-foreground">
                 <Plug size={13} />
               </span>
               <div className="min-w-0">
                 <Truncate as="strong" className="text-ui-md font-semibold">{profile.name}</Truncate>
-                <Truncate as="small" className="text-ui-xs text-muted-foreground">{t("providerManagedByPlugin")}</Truncate>
+                <Truncate as="small" className="text-ui-xs text-muted-foreground">
+                  {!profile.enabled && `${t("providerDisabled")} · `}{t("providerManagedByPlugin")}
+                </Truncate>
               </div>
               <Button
                 variant="ghost"

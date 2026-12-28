@@ -203,7 +203,7 @@ function VoiceRow({
       <Truncate className={cn("text-ui-sm text-foreground", selected && "font-medium")}>{voice.name}</Truncate>
       {/* 第二行是这条音色的"说明":来源 + 参考文本。首行只留名字,读起来才有主次。 */}
       <Truncate className="text-ui-2xs leading-[1.5] text-muted-foreground">
-        <span className="text-muted-foreground/70">{origin}</span>
+        {origin}
         {voice.reference_text?.trim() ? (
           ` · ${voice.reference_text}`
         ) : (

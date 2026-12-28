@@ -970,7 +970,7 @@ export function TranscriptPanel({
           {asrError && <p className="m-0 whitespace-pre-line text-xs text-destructive">{asrError}</p>}
         </div>
       )}
-      <p className="m-0 px-3 pb-0.5 pt-2 text-ui-xs leading-[1.5] text-muted-foreground/80">{t("transcriptUsage")}</p>
+      <p className="m-0 px-3 pb-0.5 pt-2 text-ui-xs leading-[1.5] text-muted-foreground">{t("transcriptUsage")}</p>
       <div
         ref={setScroller}
         data-transcript-scroll

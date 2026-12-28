@@ -516,9 +516,8 @@ function LoginHero() {
           onError={() => setImageOk(false)}
         />
       )}
-      {/* 底部压暗渐变保证文字可读(图片场景);纯渐变兜底时同样成立。 */}
-      <div className="absolute inset-x-0 bottom-0 h-[46%] bg-[linear-gradient(to_top,rgba(10,8,16,0.62)_0%,rgba(10,8,16,0.32)_55%,transparent_100%)]" />
-      <div className="absolute inset-x-0 bottom-0 grid gap-4 p-12 [&_p]:m-0 [&_p]:max-w-[42ch] [&_p]:text-ui-md [&_p]:leading-relaxed [&_p]:text-white/85 [&_strong]:text-4xl [&_strong]:font-semibold [&_strong]:leading-tight [&_strong]:tracking-[-0.015em] [&_strong]:text-white">
+      {/* 渐变跟随文案高度，淡出段留在文字上方，换行后也能覆盖完整标题。 */}
+      <div className="absolute inset-x-0 bottom-0 grid gap-4 bg-[linear-gradient(to_bottom,transparent,rgba(10,8,16,0.6)_6rem,rgba(10,8,16,0.72))] px-12 pb-12 pt-24 [&_p]:m-0 [&_p]:max-w-[42ch] [&_p]:text-ui-md [&_p]:leading-relaxed [&_p]:text-white [&_strong]:text-4xl [&_strong]:font-semibold [&_strong]:leading-tight [&_strong]:tracking-[-0.015em] [&_strong]:text-white">
         <strong>{t("loginHeroTitle")}</strong>
         <p>{t("loginHeroBody")}</p>
       </div>

@@ -96,11 +96,10 @@ function GizmoBall({
           height: BALL * 2,
           // 前后关系靠它:转到某个角度时,背面那个球不该盖住正面的。
           zIndex: Math.round(handle.depth * 100) + 200,
-          // 正向是实心球,负向是空心的(和 Blender 一样);背面的一律淡一档。
-          background: handle.sign > 0 ? handle.color : "var(--panel)",
+          // 坐标控件始终在深色视口上，空心球也使用视口底色。
+          background: handle.sign > 0 ? handle.color : "var(--viewport-canvas)",
           borderColor: handle.color,
-          opacity: front ? 1 : 0.55,
-          color: handle.sign > 0 ? "#12141a" : handle.color,
+          color: handle.sign > 0 ? "var(--viewport-canvas)" : handle.color,
         }}
         onClick={() => onPick(handle.axis, handle.sign)}
       >

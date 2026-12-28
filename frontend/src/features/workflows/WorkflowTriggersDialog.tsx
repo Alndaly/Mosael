@@ -304,8 +304,8 @@ function TriggerEvents({ triggerId }: { triggerId: string }) {
     skipped: t("workflowTriggersStatusSkipped"),
   };
   const toneClass: Record<string, string> = {
-    ok: "text-emerald-600",
-    warn: "text-amber-600",
+    ok: "text-success",
+    warn: "text-warning",
     bad: "text-destructive",
     muted: "text-muted-foreground",
   };

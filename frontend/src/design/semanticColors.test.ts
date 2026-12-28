@@ -6,7 +6,7 @@
  *
  * 三档,按用途分:
  *
- * - **正文** ≥ 4.5:1 —— 浅 / 深两套主题都算;深色主题还在每个内容面和浮起面上各走一遍
+ * - **正文** ≥ 4.5:1 —— 浅 / 深两套主题都算;每个内容面和浮起面都走一遍
  *   (背景、卡片、浮层、次级底、字段、两种面板),以及剪辑时间线四类片段的标签和刻度,
  *   免得只在背景上够、换个面就不够。success / warning 也得在浮层上站得住。
  * - **描边** ≥ 3:1 —— 焦点圈、输入框边线对字段底色:边界要看得见,但不必和正文一样重。
@@ -94,49 +94,85 @@ describe("semantic status colors", () => {
     }
   });
 
-  it("keeps model center selections distinct and small labels readable on both dialog surfaces", () => {
-    const surface = block(".modal-readable");
-    const tabs = block('.modal-readable [data-slot="segmented"]');
-    expect(surface).toContain("--modal-surface: var(--modal-solid)");
-    expect(surface).toContain("--muted-foreground: var(--secondary-foreground)");
-    expect(tabs).toContain("--panel-subtle: var(--panel-inset)");
-    expect(tabs).toContain("--accent: var(--primary)");
-    expect(tabs).toContain("--accent-foreground: var(--primary-foreground)");
-    for (const theme of [block(":root"), block(".dark")]) {
-      const track = token(theme, "panel-inset");
-      const selected = token(theme, "primary");
-      expect(contrast(selected, track)).toBeGreaterThanOrEqual(3);
-      expect(contrast(token(theme, "primary-foreground"), selected)).toBeGreaterThanOrEqual(4.5);
-      for (const fill of [track, token(theme, "modal-solid")])
-        expect(contrast(token(theme, "secondary-foreground"), fill)).toBeGreaterThanOrEqual(4.5);
+  for (const selector of [":root", ".dark"]) {
+    const theme = block(selector);
+    const color = (name: string) => token(theme, name);
+    const worstBackdrop = selector === ":root" ? "#000000" : "#ffffff";
+    const surfaces = ["background", "card", "popover", "secondary", "field", "muted", "accent",
+      "panel-subtle", "panel-inset", "modal-solid", "canvas-window-solid"];
+
+    function readable(label: string, fill: string) {
+      for (const name of ["foreground", "muted-foreground", "primary", "success", "warning", "destructive"]) {
+        expect.soft(contrast(color(name), fill), `${name} on ${label}`).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const edge of ["input", "ring"]) {
+        expect.soft(contrast(color(edge), fill), `${edge} on ${label}`).toBeGreaterThanOrEqual(3);
+      }
     }
-  });
 
-  it("keeps Open Studio text, actions and keyboard focus readable in both themes", () => {
-    for (const theme of [block(":root"), block(".dark")]) {
-      for (const [ink, paper] of [
-        ["foreground", "background"], ["muted-foreground", "card"],
-        ["primary-foreground", "primary"], ["action-foreground", "action"], ["accent-foreground", "accent"],
-        ["destructive-foreground", "destructive"],
-      ]) expect(contrast(token(theme, ink), token(theme, paper)), `${ink} on ${paper}`).toBeGreaterThanOrEqual(4.5);
-      for (const edge of ["ring", "input"])
-        expect(contrast(token(theme, edge), token(theme, "field")), edge).toBeGreaterThanOrEqual(3);
-    }
-  });
+    it(`${selector} separates the note index from the writing surface without a heavy frame`, () => {
+      expect(contrast(color("card"), color("panel-inset"))).toBeGreaterThanOrEqual(1.13);
+      expect(contrast(color("border-strong"), color("panel-inset"))).toBeGreaterThanOrEqual(1.4);
+    });
 
-  it("keeps dark secondary text legible on every content and floating surface", () => {
-    const theme = block(".dark");
-    for (const surface of ["background", "card", "popover", "secondary", "field", "panel-subtle", "panel-inset"])
-      for (const ink of ["foreground", "muted-foreground", "primary", "success", "warning", "destructive"])
-        expect(contrast(token(theme, ink), token(theme, surface)), `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5);
-  });
+    it(`${selector} keeps text, control edges and focus visible across content surfaces`, () => {
+      for (const surface of surfaces) {
+        readable(surface, color(surface));
+        expect(contrast(color("field-border"), color(surface)), surface).toBeGreaterThanOrEqual(3);
+      }
+    });
 
-  it("keeps clip labels readable across all dark timeline media types", () => {
-    const theme = block(".dark");
-    for (const kind of ["video", "audio", "subtitle", "overlay"])
-      expect(contrast(token(theme, `track-${kind}-text`), token(theme, `track-${kind}-bg`)), kind).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(token(theme, "ruler-text"), token(theme, "ruler-bg"))).toBeGreaterThanOrEqual(4.5);
-  });
+    it(`${selector} keeps content readable with the most transparent wallpaper setting`, () => {
+      const glass = block(selector === ":root" ? ':root[data-appearance="glass"]' : ':root[data-appearance="glass"].dark');
+      function glassSurface(name: string, backdrop: string) {
+        const [, tint, opacity] = glass.match(new RegExp(`--${name}: color-mix[(]in srgb, (#[a-f0-9]+) var[(](--glass-[a-z]+-opacity)[)]`))!;
+        const [, base, scale] = css.match(new RegExp(`${opacity}: calc[(]([0-9]+)% [+] var[(]--app-surface-opacity, [0-9.]+[)] [*] ([0-9]+)%[)]`))!;
+        return composite(tint, backdrop, (Number(base) + 0.35 * Number(scale)) / 100);
+      }
+      for (const surface of ["background", "panel", "panel-inset", "popover", "ruler-bg"]) {
+        readable(surface, glassSurface(surface, worstBackdrop));
+      }
+      const paper = glassSurface("panel", glassSurface("background", worstBackdrop));
+      expect(contrast(paper, glassSurface("panel-inset", paper))).toBeGreaterThanOrEqual(1.08);
+    });
+
+    it(`${selector} keeps floating surfaces readable over opposite-color content`, () => {
+      for (const name of ["modal-tint", "canvas-window-tint"]) {
+        const [, r, g, b, alpha] = theme.match(new RegExp(`--${name}: rgb[(]([0-9]+) ([0-9]+) ([0-9]+) / ([0-9.]+)[)]`))!;
+        const tint = "#" + [r, g, b].map((v) => Number(v).toString(16).padStart(2, "0")).join("");
+        const surface = composite(tint, worstBackdrop, Number(alpha));
+        readable(name, surface);
+        if (name === "modal-tint") expect(contrast(color("field-border"), surface)).toBeGreaterThanOrEqual(3);
+        else expect(block(":root")).toContain("--modal-input: var(--input)");
+      }
+    });
+
+    it(`${selector} keeps segmented labels, pressed edges and status badges legible`, () => {
+      expect(contrast(color("primary"), color("panel-inset"))).toBeGreaterThanOrEqual(3);
+      expect(contrast(color("primary"), color("accent"))).toBeGreaterThanOrEqual(3);
+      for (const name of ["action", "primary", "accent", "destructive", "warning"]) {
+        expect(contrast(color(name + "-foreground"), color(name)), name).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const name of ["primary", "success", "warning", "destructive"]) {
+        const fill = css.match(new RegExp(`--color-${name}-soft: color-mix[(]in srgb, var[(]--${name}[)] ([0-9]+)%, var[(]--surface-solid[)][)]`));
+        expect(fill, name).toBeTruthy();
+        const soft = composite(color(name), color("surface-solid"), Number(fill![1]) / 100);
+        expect(contrast(color(name), soft), `${name} on its own tint`).toBeGreaterThanOrEqual(4.5);
+        for (const base of ["card", "popover", "panel-inset", "accent"]) {
+          const tint = composite(color(name), color(base), 0.15);
+          expect.soft(contrast(color(name), tint), `${name} tint on ${base}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    });
+
+    it(`${selector} keeps timeline labels and ticks visible`, () => {
+      for (const kind of ["video", "audio", "subtitle", "overlay"]) {
+        expect(contrast(color(`track-${kind}-text`), color(`track-${kind}-bg`)), kind).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrast(color("ruler-text"), color("ruler-bg"))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(color("ruler-tick"), color("ruler-bg"))).toBeGreaterThanOrEqual(3);
+    });
+  }
 
   it("画布上连线压得住点阵:点阵是底纹,连线对底色 ≥3:1、对点阵也拉得开", () => {
     //: 此前点阵是 xyflow 默认的 #91919a、线是 --border-strong,深色主题下线比点还暗 —— 线糊进了点里。

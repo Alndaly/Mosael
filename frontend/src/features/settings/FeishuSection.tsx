@@ -251,7 +251,7 @@ export function FeishuSection({ workspace }: { workspace: Workspace }) {
         <SettingsListBlock>
           {(bots.data ?? []).map((bot) => (
             <SettingsListItem className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-2" key={bot.id}>
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-primary">
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary-soft text-primary">
                   <MessageSquare size={15} />
                 </span>
                 <div className="min-w-0">
@@ -503,9 +503,9 @@ function StatusBadge({ status }: { status: string }) {
     status === "online"
       ? "bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-[var(--success)]"
       : status === "connecting"
-        ? "bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-primary"
+        ? "bg-primary-soft text-primary"
         : status === "error"
-          ? "bg-[color-mix(in_srgb,var(--destructive)_12%,transparent)] text-destructive"
+          ? "bg-destructive-soft text-destructive"
           : "bg-badge text-secondary-foreground";
   return (
     <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-px text-ui-2xs font-semibold ${tone}`}>

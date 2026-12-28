@@ -5,6 +5,7 @@ import { gotoAdmin, useOpenRequest } from "@/lib/deepLink";
 import type { Workspace } from "@/api/client";
 import { useIsDeploymentAdmin } from "@/app/auth";
 import { useI18n } from "@/app/preferences";
+import { CURRENT_NAV_ITEM } from "@/components/layout/navLabels";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { COMPACT_SIDEBAR_BOUNDS, useResizableSidebar } from "@/lib/useResizableSidebar";
@@ -72,7 +73,7 @@ export function SettingsView({ workspace }: { workspace: Workspace }) {
                     aria-current={section === item.id ? "page" : undefined}
                     className={cn(
                       "flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left text-ui-sm text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      section === item.id && "bg-panel font-semibold text-primary",
+                      section === item.id && CURRENT_NAV_ITEM,
                     )}
                     onClick={() => {
                       setFocusCapability(null);

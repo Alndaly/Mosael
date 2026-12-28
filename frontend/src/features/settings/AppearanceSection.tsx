@@ -166,7 +166,7 @@ export function BackgroundSection() {
                 key={preset.id}
                 type="button"
                 className={cn(
-                  "relative h-14 cursor-pointer overflow-hidden rounded-lg border border-border bg-cover bg-center transition-[box-shadow,transform] duration-100 hover:-translate-y-px [&>span]:absolute [&>span]:bottom-1.5 [&>span]:left-[7px] [&>span]:text-ui-xs [&>span]:font-semibold [&>span]:text-white [&>span]:[text-shadow:0_1px_3px_rgba(0,0,0,0.55)]",
+                  "relative h-14 cursor-pointer overflow-hidden rounded-lg border border-border bg-cover bg-center transition-[box-shadow,transform] duration-100 hover:-translate-y-px [&>span]:absolute [&>span]:bottom-1.5 [&>span]:left-[7px] [&>span]:text-ui-xs [&>span]:font-semibold [&>span]:text-white [&>span]:rounded-sm [&>span]:bg-black/60 [&>span]:px-1.5 [&>span]:py-0.5",
                   appearance.preset === preset.id && "border-primary shadow-[0_0_0_2px_var(--primary)]",
                 )}
                 style={{ backgroundImage: preset.css }}

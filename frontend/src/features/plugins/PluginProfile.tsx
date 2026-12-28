@@ -374,7 +374,7 @@ function CapabilityList({ provides }: { provides: string[] }) {
           <li key={name} data-provides={name} className="flex min-w-0 items-start gap-3 rounded-lg border border-border bg-panel-subtle p-3">
             <span
               aria-hidden
-              className="grid size-8 shrink-0 place-items-center rounded-md bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-primary"
+              className="grid size-8 shrink-0 place-items-center rounded-md bg-primary-soft text-primary"
             >
               <Icon size={16} />
             </span>

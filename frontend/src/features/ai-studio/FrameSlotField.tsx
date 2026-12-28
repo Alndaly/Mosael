@@ -279,18 +279,18 @@ export function FrameSlotField({
   const canEdit = maskRole && Boolean(onEditMask);
 
   return (
-    <div className={`grid gap-1.5 text-ui-xs font-semibold text-muted-foreground ${disabled ? "opacity-45" : ""}`}>
+    <div className="grid gap-1.5 text-ui-xs font-semibold text-muted-foreground">
       <div className="flex items-center justify-between gap-2">
         <span>{t(copy.label)}</span>
         {limit > 1 && (
-          <span className="font-normal tabular-nums text-muted-foreground/70">
+          <span className="font-normal tabular-nums">
             {filled.length}/{limit}
           </span>
         )}
       </div>
-      {hint && <span className="font-normal leading-[1.5] text-muted-foreground/80">{hint}</span>}
+      {hint && <span className="font-normal leading-[1.5]">{hint}</span>}
       {disabled && disabledReason && (
-        <span className="font-normal leading-[1.5] text-muted-foreground/80">{disabledReason}</span>
+        <span className="font-normal leading-[1.5]">{disabledReason}</span>
       )}
       <div
         className="grid gap-1.5"

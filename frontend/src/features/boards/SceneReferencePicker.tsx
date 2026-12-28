@@ -95,7 +95,7 @@ export function SceneReferencePicker({
         >
           <Box size={13} className="shrink-0" />
           <Truncate>{scene?.name ?? t("boardKindScene")}</Truncate>
-          {summary && <Truncate className="shrink-0 opacity-80">· {summary}</Truncate>}
+          {summary && <Truncate className="shrink-0">· {summary}</Truncate>}
         </button>
       </PopoverTrigger>
       </Hint>

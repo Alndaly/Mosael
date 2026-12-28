@@ -1,7 +1,4 @@
 /** @vitest-environment jsdom */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import React from "react";
@@ -205,8 +202,8 @@ describe("当前默认摆在哪:三处都是标题右边的一枚 badge", () => 
 
     //: 颜色必须不同:同一个暖色不能说「选中」和「代价」两件事。
     expect(markerTag!.className).not.toBe(musicTag!.className);
-    expect(markerTag!.className).toContain("var(--success)");
-    expect(musicTag!.className).toContain("var(--warning)");
+    expect(markerTag).toHaveClass("bg-success-soft", "text-success");
+    expect(musicTag).toHaveClass("bg-warning-soft", "text-warning");
 
     //: 但形状必须是同一枚药丸 —— 维护者要的是「同形状、不同颜色」。
     for (const shape of ["inline-flex", "items-center", "rounded-full", "px-1.5", "text-ui-2xs", "font-medium", "leading-5"]) {
@@ -244,75 +241,13 @@ describe("状态与徽标分家:右边只剩状态", () => {
   });
 });
 
-/* ------------------------------------------------------------------------------------------------
- * 新档的对比度:颜色不是「看着还行」,是从 tokens.css 的数值**算**出来的。
- * 标记坐在 `ADMIN_CARD`(`bg-panel`,即 `--panel` → `--card`)上;淡底是 `--success` 的 14%,
- * 半透明叠在卡片上后的**实际**底色才是要测的底色。亮 / 暗各算一遍。
- * ---------------------------------------------------------------------------------------------- */
-const tokensCss = readFileSync(join(import.meta.dirname, "../../design/tokens.css"), "utf8");
-
-/** tokens.css 里某个主题块的内容。 */
-function themeBlock(selector: string): string {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = tokensCss.match(new RegExp(`${escaped} \\{([\\s\\S]*?)\\n\\}`));
-  if (!match) throw new Error(`tokens.css 里没有 ${selector}`);
-  return match[1];
-}
-
-/** 把一个 token 解析成十六进制值;`--panel: var(--card)` 这种别名跟着走。 */
-function hexOf(blockSource: string, name: string): string {
-  let current = name;
-  for (let depth = 0; depth < 5; depth += 1) {
-    const match = blockSource.match(new RegExp(`--${current}:\\s*([^;]+);`));
-    if (!match) throw new Error(`tokens.css 里没有 --${current}`);
-    const value = match[1].trim();
-    const alias = value.match(/^var\(--([\w-]+)\)$/);
-    if (!alias) {
-      if (!/^#[0-9a-fA-F]{6}$/.test(value)) throw new Error(`--${current} 不是十六进制: ${value}`);
-      return value;
-    }
-    current = alias[1];
-  }
-  throw new Error(`--${name} 的别名层数过多`);
-}
-
-function luminance(hex: string): number {
-  const channels = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255);
-  const linear = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-}
-
-function contrast(a: string, b: string): number {
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (light + 0.05) / (dark + 0.05);
-}
-
-/** 把 `alpha` 的前景色叠在不透明的底色上 —— 即 `color-mix(..., transparent)` 实际画出来的颜色。 */
-function over(fg: string, bg: string, alpha: number): string {
-  const channel = (offset: number) =>
-    Math.round(alpha * Number.parseInt(fg.slice(offset, offset + 2), 16) + (1 - alpha) * Number.parseInt(bg.slice(offset, offset + 2), 16));
-  return `#${[1, 3, 5].map((offset) => channel(offset).toString(16).padStart(2, "0")).join("")}`;
-}
-
-describe("positive 档的对比度:亮 / 暗都在真实卡片底上 ≥ 4.5:1", () => {
-  it("颜色只走 --success 的 14% 淡底(不写死 hex),算出来的比值过线", () => {
-    const { container } = render(<AdminTag tone="positive">{CURRENT_DEFAULT}</AdminTag>);
-    const tag = container.querySelector<HTMLElement>("[data-admin-tag]")!;
-    const className = tag.className;
-    expect(className).toContain("text-success");
-    expect(className).not.toMatch(/#[0-9a-f]{6}/i);
-
-    const mix = className.match(/color-mix\(in_srgb,var\(--([\w-]+)\)_(\d+)%,transparent\)/);
-    expect(mix, "淡底不是 color-mix(token, %, transparent)").not.toBeNull();
-    expect(mix![1]).toBe("success");
-    const alpha = Number(mix![2]) / 100;
-
-    for (const theme of [":root", ".dark"]) {
-      const source = themeBlock(theme);
-      const ink = hexOf(source, "success");
-      const panel = hexOf(source, "panel");
-      const ratio = contrast(ink, over(ink, panel, alpha));
-      expect(ratio, `${theme}: --success on --panel`).toBeGreaterThanOrEqual(4.5);
-    }
-  });
+// 两套主题的实际色值和合成对比度统一由 design/semanticColors.test.ts 计算。
+it.each([
+  ["positive", "success"],
+  ["warning", "warning"],
+] as const)("AdminTag %s 使用配套的实色浅底和文字，避免再次透出壁纸", (tone, color) => {
+  const { container } = render(<AdminTag tone={tone}>{CURRENT_DEFAULT}</AdminTag>);
+  const tag = container.querySelector<HTMLElement>("[data-admin-tag]")!;
+  expect(tag).toHaveClass(`bg-${color}-soft`, `text-${color}`);
+  expect(tag.className).not.toMatch(/#[0-9a-f]{6}|color-mix/i);
 });

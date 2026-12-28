@@ -38,7 +38,7 @@ const ICONS = {
   error: { Icon: CircleX, className: "text-destructive" },
   //: 停下不是失败:灰色的一道斜杠,和失败的红色叉分开。
   cancelled: { Icon: Ban, className: "text-muted-foreground" },
-  pending: { Icon: Circle, className: "text-muted-foreground/60" },
+  pending: { Icon: Circle, className: "text-muted-foreground" },
 } as const;
 
 /**

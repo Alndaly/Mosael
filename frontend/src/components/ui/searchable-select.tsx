@@ -248,7 +248,7 @@ export function SearchableSelect({
               <Truncate className={cn(!selected && (missing ? "text-warning" : "text-muted-foreground"))}>
                 {selectedText ?? (missing ? missingLabel : null) ?? placeholder ?? ""}
               </Truncate>
-              {busy ? <Loader2 className={cn(FIELD_TRIGGER_CHEVRON, "animate-mosael-spin opacity-70")} /> : <ChevronDown className={FIELD_TRIGGER_CHEVRON} />}
+              {busy ? <Loader2 className={cn(FIELD_TRIGGER_CHEVRON, "animate-mosael-spin")} /> : <ChevronDown className={FIELD_TRIGGER_CHEVRON} />}
             </button>
           )}
         </PopoverTrigger>

@@ -201,10 +201,10 @@ export function workflowEditorToolbar({
                     "inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border-0 bg-transparent text-xs font-[650] text-muted-foreground transition-[background,color] duration-100 hover:bg-secondary hover:text-foreground",
                     checklistCount > 0 ? "gap-1 px-2" : "w-8 justify-center",
                     analysis.errorCount
-                      ? "bg-[color-mix(in_srgb,var(--destructive)_12%,transparent)] text-destructive hover:bg-[color-mix(in_srgb,var(--destructive)_18%,transparent)] hover:text-destructive"
+                      ? "bg-destructive-soft text-destructive hover:bg-[color-mix(in_srgb,var(--destructive)_18%,transparent)] hover:text-destructive"
                       : analysis.warnCount
-                        ? "bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] text-warning hover:bg-[color-mix(in_srgb,var(--warning)_18%,transparent)] hover:text-warning"
-                        : "bg-[color-mix(in_srgb,var(--success)_10%,transparent)] text-success hover:bg-[color-mix(in_srgb,var(--success)_16%,transparent)] hover:text-success",
+                        ? "bg-warning-soft text-warning hover:bg-[color-mix(in_srgb,var(--warning)_18%,transparent)] hover:text-warning"
+                        : "bg-success-soft text-success hover:bg-[color-mix(in_srgb,var(--success)_16%,transparent)] hover:text-success",
                   )}
                   aria-label={`${t("wfChecklist")}: ${checklistLabel}`}
                 >

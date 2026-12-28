@@ -46,16 +46,23 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-action: var(--action);
+  --color-action-hover: color-mix(in srgb, var(--action), black 10%);
   --color-action-foreground: var(--action-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-badge: var(--badge);
+  /* 状态字与浅底成对使用。按主题实色配底，避免半透明标签叠在壁纸上再次损失对比度。 */
+  --color-primary-soft: color-mix(in srgb, var(--primary) 12%, var(--surface-solid));
+  --color-success-soft: color-mix(in srgb, var(--success) 12%, var(--surface-solid));
+  --color-warning-soft: color-mix(in srgb, var(--warning) 12%, var(--surface-solid));
+  --color-destructive-soft: color-mix(in srgb, var(--destructive) 12%, var(--surface-solid));
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
   --color-border: var(--border);
   --color-divider: var(--divider);
   --color-border-strong: var(--border-strong);
@@ -232,7 +239,7 @@
   --card-foreground: #20283b;
   --popover: #ffffff;
   --popover-foreground: #20283b;
-  --primary: #4466a5;
+  --primary: #355795;
   --action: #4466a5;
   --action-foreground: #ffffff;
   --primary-foreground: #ffffff;
@@ -242,22 +249,23 @@
      不同类型的面板上都能和底色拉开(约 1.2:1),不会像固定 `--secondary` 那样和选中行融成一片。 */
   --badge: color-mix(in srgb, var(--foreground) 10%, transparent);
   --muted: #f0f3f8;
-  --muted-foreground: #626e83;
+  --muted-foreground: #505b6f;
   /* 选中态。必须和 --secondary(悬停)看得出是两档:此前是 #edf2fa,和悬停的 #edf1f7 差一个色阶,
      侧栏「当前页」和「鼠标停着的那项」一样亮,只剩蓝字区分。深色、磨砂两套本来就拉开了。 */
   --accent: #e2ebf9;
   --accent-foreground: #34558e;
-  --destructive: #bd383e;
+  --destructive: #a62b33;
   /* 状态色按正文尺寸校验对比度；不要在组件里回退到 Tailwind 原色。 */
-  --success: #247348;
-  --warning: #8b590e;
+  --success: #1f653a;
+  --warning: #794d09;
+  --warning-foreground: #ffffff;
   --border: #e7eaf0;
   /* Content separators are quieter than control and container boundaries. */
   --divider: #e8ecf2;
-  --input: #8492a8;
-  --field-border: #d8dee7;
+  --input: #68778c;
+  --field-border: #77869a;
   --field: #ffffff;
-  --ring: #4466a5;
+  --ring: #355795;
 
   /* Panel system */
   --panel: var(--card);
@@ -297,10 +305,10 @@
   --overlay-modal: rgb(28 35 48 / 0.16);
   --modal-solid: #fafbfd;
   --modal-surface: var(--modal-solid);
-  --modal-tint: rgb(250 251 253 / 0.78);
+  --modal-tint: rgb(250 251 253 / 0.94);
   --modal-border: rgb(255 255 255 / 0.72);
   --modal-field: rgb(255 255 255 / 0.56);
-  --modal-input: rgb(96 113 140 / 0.24);
+  --modal-input: var(--input);
   /* 浮层里**按钮**的底色。和输入框(--modal-field)分开:输入框是凹进去的一格,按钮是浮起来的
      一块 —— 此前两者共用一个值,描边按钮在弹窗里就长成了一个输入框,轮廓比旁边的实心按钮小一圈。 */
   --modal-control: rgb(255 255 255 / 0.72);
@@ -309,7 +317,7 @@
   /* 画布上的浮窗:比模态更透。**模态压着一层遮罩,浮窗底下是用户正在看的画布** ——
      它挡住的每一块都是用户还想看见的东西,所以背景要真的透得出来,而不是"技术上带 alpha"。 */
   --canvas-window-solid: #fbfcfe;
-  --canvas-window-tint: rgb(251 252 254 / 0.70);
+  --canvas-window-tint: rgb(251 252 254 / 0.84);
   --canvas-window: var(--canvas-window-solid);
   --canvas-window-filter: none;
   /* 一档高度**只用一层柔光**。此前浮窗堆了三层(1px 接触 + 24px 形体 + 56px 远景),
@@ -328,8 +336,8 @@
   --monitor-bg: #191b20;
   --timeline-bg: #f3f6fa;
   --ruler-bg: #ffffff;
-  --ruler-tick: #a2afc2;
-  --ruler-text: #a5b3c8;
+  --ruler-tick: #68778c;
+  --ruler-text: #4b586e;
   --playhead: #e5484d;
   --track-lane: #f0f3f8;
   --track-lane-line: #e1e7ef;
@@ -395,25 +403,26 @@
   --card-foreground: #f2f3f5;
   --popover: #292c30;
   --popover-foreground: #f2f3f5;
-  --primary: #91a9da;
+  --primary: #a2bced;
   --action: #506da8;
   --action-foreground: #ffffff;
   --primary-foreground: #121b35;
   --secondary: #2b2e33;
   --secondary-foreground: #dce0e6;
   --muted: #191b1e;
-  --muted-foreground: #adb2ba;
+  --muted-foreground: #b8bec9;
   --accent: #2b3548;
   --accent-foreground: #cfdbf1;
-  --destructive: #f28d96;
+  --destructive: #f8a2ad;
   --success: #76cfaa;
   --warning: #e8c17a;
+  --warning-foreground: #30230c;
   --border: #2c3036;
   --divider: #292d33;
-  --input: #777f8c;
-  --field-border: #383e46;
+  --input: #909cae;
+  --field-border: #7d8796;
   --field: #181a1d;
-  --ring: #91a9da;
+  --ring: #a2bced;
 
   --panel: var(--card);
   --panel-subtle: #191b1e;
@@ -426,13 +435,12 @@
   --floating-border: color-mix(in srgb, var(--border) 65%, transparent);
   --overlay-modal: rgb(6 9 14 / 0.24);
   --modal-solid: #23262c;
-  --modal-tint: rgb(35 38 44 / 0.78);
+  --modal-tint: rgb(35 38 44 / 0.94);
   --modal-border: rgb(220 230 248 / 0.09);
   --modal-field: rgb(12 15 21 / 0.36);
-  --modal-input: rgb(178 192 215 / 0.20);
   --modal-control: rgb(255 255 255 / 0.05);
   --canvas-window-solid: #24272c;
-  --canvas-window-tint: rgb(36 39 44 / 0.70);
+  --canvas-window-tint: rgb(36 39 44 / 0.84);
   /* 深色下一档高度同样只有一层:`大模糊 + 无 spread`。深色底能用的灰阶很少,
      多层阴影的交界会变成看得见的一圈(2026-10-24 的同心环问题)。现在直接不叠层,
      用 alpha 和模糊半径分高度;边缘从第一像素开始连续衰减,没有台阶可看。 */
@@ -446,8 +454,8 @@
   --monitor-bg: #0b0c0e;
   --timeline-bg: #17191c;
   --ruler-bg: #22252a;
-  --ruler-tick: #777f8c;
-  --ruler-text: #adb2ba;
+  --ruler-tick: #909cae;
+  --ruler-text: #bec3ce;
   --playhead: #ff7d83;
   --track-lane: #1e2023;
   --track-lane-line: #30343a;
@@ -521,7 +529,6 @@
   .modal-surface {
     --field: var(--modal-field);
     --control: var(--modal-control);
-    --field-border: var(--modal-input);
     -webkit-backdrop-filter: var(--modal-filter);
     backdrop-filter: var(--modal-filter);
   }
@@ -544,23 +551,6 @@
   .modal-overlay {
     -webkit-backdrop-filter: var(--modal-overlay-filter);
     backdrop-filter: var(--modal-overlay-filter);
-  }
-  /* 含多层分段导航和密集参数的弹窗。固定底色，避免画布透出改变小字的对比度。 */
-  .modal-readable {
-    --modal-surface: var(--modal-solid);
-    --modal-filter: none;
-    --muted-foreground: var(--secondary-foreground);
-    --border: var(--border-strong);
-    --modal-input: var(--border-strong);
-  }
-  .modal-readable [data-slot="segmented"] {
-    --panel-subtle: var(--panel-inset);
-    --secondary: var(--badge);
-    --accent: var(--primary);
-    --accent-foreground: var(--primary-foreground);
-  }
-  .modal-readable [data-segmented-option][aria-checked="true"] {
-    --ring: var(--primary-foreground);
   }
   /* 加载占位块(components/ui/skeleton 的唯一实现):一块底色 + 一道从左到右扫过的光。
    *
@@ -607,6 +597,13 @@
    否则表面保持不透明以保可读性。字面色值是各主题的实底,避免 var 自引用。 */
 @supports ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
   :root[data-appearance="glass"] {
+    /* 直接覆在壁纸或其他内容上的表面先铺一层底色，再叠加用户设置的透明度。
+       内层卡片和控件保留原有透明度；底色不随壁纸亮度改变。 */
+    --glass-content-opacity: calc(78% + var(--app-surface-opacity, 0.72) * 22%);
+    /* 内凹表面与面板色相近，避免透明叠加抹去两栏的分界。 */
+    --glass-inset-opacity: calc(86% + var(--app-surface-opacity, 0.72) * 14%);
+    --glass-bg: var(--popover);
+    --field-border: var(--input);
     --workspace: transparent;
     --workspace-panel: transparent;
     --workspace-subtle: color-mix(in srgb, var(--panel-subtle) 20%, transparent);
@@ -617,12 +614,13 @@
     --accent: color-mix(in srgb, #d6e1f5 calc(var(--app-surface-opacity, 0.72) * 75%), transparent);
     --timeline-bg: transparent;
     --track-lane: rgb(240 243 248 / 0.12);
-    --ruler-bg: color-mix(in srgb, #ffffff calc(var(--app-surface-opacity, 0.72) * 45%), transparent);
-    --background: color-mix(in srgb, #f6f8fb calc(var(--app-surface-opacity, 0.72) * 100%), transparent);
+    --ruler-bg: color-mix(in srgb, #ffffff var(--glass-content-opacity), transparent);
+    --background: color-mix(in srgb, #f6f8fb var(--glass-content-opacity), transparent);
     --card: color-mix(in srgb, #ffffff calc(var(--app-surface-opacity, 0.72) * 100%), transparent);
-    --popover: color-mix(in srgb, #ffffff calc(var(--app-surface-opacity, 0.72) * 100%), transparent);
+    --panel: color-mix(in srgb, #ffffff var(--glass-content-opacity), transparent);
+    --popover: color-mix(in srgb, #ffffff var(--glass-content-opacity), transparent);
     --panel-subtle: color-mix(in srgb, #f3f6fa calc(var(--app-surface-opacity, 0.72) * 100%), transparent);
-    --panel-inset: color-mix(in srgb, #eaf0f7 calc(var(--app-surface-opacity, 0.72) * 100%), transparent);
+    --panel-inset: color-mix(in srgb, #eaf0f7 var(--glass-inset-opacity), transparent);
     --floating-border: color-mix(in srgb, var(--border) calc(var(--app-surface-opacity, 0.72) * 65%), transparent);
     /* 分隔线也得跟着表面走。上面每一个表面都变成了半透明,于是它们的**最终颜色随背景漂**;
        而 --divider 还是一个实色,两者的相对对比度就跟着背景乱跑。实测极光预设:深蓝段 1.07、
@@ -640,12 +638,13 @@
     --muted: color-mix(in srgb, #24272d calc(var(--app-surface-opacity, 0.72) * 50%), transparent);
     --accent: color-mix(in srgb, #344766 calc(var(--app-surface-opacity, 0.72) * 75%), transparent);
     --track-lane: rgb(30 32 35 / 0.12);
-    --ruler-bg: color-mix(in srgb, #22252a calc(var(--app-surface-opacity, 0.72) * 45%), transparent);
-    --background: color-mix(in srgb, #141517 calc(var(--app-surface-opacity, 0.72) * 100%), transparent);
+    --ruler-bg: color-mix(in srgb, #22252a var(--glass-content-opacity), transparent);
+    --background: color-mix(in srgb, #141517 var(--glass-content-opacity), transparent);
     --card: color-mix(in srgb, #1e2023 calc(var(--app-surface-opacity, 0.72) * 100%), transparent);
-    --popover: color-mix(in srgb, #292c30 calc(var(--app-surface-opacity, 0.72) * 100%), transparent);
+    --panel: color-mix(in srgb, #1e2023 var(--glass-content-opacity), transparent);
+    --popover: color-mix(in srgb, #292c30 var(--glass-content-opacity), transparent);
     --panel-subtle: color-mix(in srgb, #191b1e calc(var(--app-surface-opacity, 0.72) * 100%), transparent);
-    --panel-inset: color-mix(in srgb, #101113 calc(var(--app-surface-opacity, 0.72) * 100%), transparent);
+    --panel-inset: color-mix(in srgb, #101113 var(--glass-inset-opacity), transparent);
   }
 
   /* 磨玻璃**只改两件事:颜色和模糊。几何一律不动。**

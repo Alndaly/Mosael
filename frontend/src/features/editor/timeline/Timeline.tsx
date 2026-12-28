@@ -1266,7 +1266,7 @@ export function Timeline({
               {onRemoveTrack && (
                 <IconButton
                   unstyled
-                  className="grid h-4 w-4 cursor-pointer place-items-center rounded-sm border-0 bg-transparent text-muted-foreground opacity-0 transition-[opacity,color] duration-100 hover:bg-destructive hover:text-white group-hover/label:opacity-100"
+                  className="grid h-4 w-4 cursor-pointer place-items-center rounded-sm border-0 bg-transparent text-muted-foreground opacity-0 transition-[opacity,color] duration-100 hover:bg-destructive hover:text-destructive-foreground group-hover/label:opacity-100 focus-visible:opacity-100"
                   label={(track.clips ?? []).length > 0 ? t("removeTrackWithClips") : t("removeTrack")}
                   onClick={() => onRemoveTrack(track.id, (track.clips ?? []).length)}
                 >

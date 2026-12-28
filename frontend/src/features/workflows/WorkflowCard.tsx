@@ -27,7 +27,7 @@ export function WorkflowCard({ workflow }: { workflow: Workflow }) {
       />
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-3">
       <div className="flex items-center gap-2">
-        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-primary">
+        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-primary-soft text-primary">
           <WorkflowIcon size={13} />
         </span>
         {/* relative z-[2]:浮在整卡那颗透明按钮上面,被截断时悬停看得到全文(点击照样冒泡到卡片)。 */}
@@ -38,7 +38,7 @@ export function WorkflowCard({ workflow }: { workflow: Workflow }) {
           {toPlainText(workflow.description)}
         </Truncate>
       ) : (
-        <p className="m-0 text-ui-xs text-muted-foreground/60">{t("wfNoDescription")}</p>
+        <p className="m-0 text-ui-xs text-muted-foreground">{t("wfNoDescription")}</p>
       )}
       <div className="mt-auto flex items-center gap-1.5 pt-0.5 text-ui-xs text-muted-foreground">
         <span className="tabular-nums">{t("wfNodeCount").replace("{n}", String(nodes.length))}</span>

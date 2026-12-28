@@ -910,7 +910,7 @@ function RecentToolRow({ call }: { call: ToolCall }) {
                 ? `${seconds}s`
                 : t("toolStatusDone")}
         </span>
-        <ChevronDown size={12} className={cn("shrink-0 text-muted-foreground/70 transition-transform", open && "rotate-180")} />
+        <ChevronDown size={12} className={cn("shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </Button>
       {open && (
         <div className="grid gap-1 pb-1.5 pt-1">

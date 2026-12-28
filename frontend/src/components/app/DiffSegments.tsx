@@ -11,7 +11,7 @@ export function DiffSegments({ segments, quietSame = false }: { segments: DiffSe
     <>
       {segments.map((one, index) =>
         one.kind === "del" ? (
-          <del key={index} className="rounded-sm bg-[color-mix(in_srgb,var(--destructive)_12%,transparent)] text-destructive line-through">
+          <del key={index} className="rounded-sm bg-destructive-soft text-destructive line-through">
             {one.text}
           </del>
         ) : one.kind === "ins" ? (

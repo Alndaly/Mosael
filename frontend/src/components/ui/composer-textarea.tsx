@@ -19,7 +19,7 @@ const ComposerTextarea = React.forwardRef<HTMLTextAreaElement, Omit<React.Compon
     <textarea
       ref={ref}
       className={cn(
-        "block max-h-[220px] min-h-11 w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent px-0 pb-1.5 pt-0.5 text-ui-md leading-[1.55] text-foreground shadow-none outline-none field-sizing-content placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+        "block max-h-[220px] min-h-11 w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent px-0 pb-1.5 pt-0.5 text-ui-md leading-[1.55] text-foreground shadow-none outline-none field-sizing-content placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:text-muted-foreground",
         className,
       )}
       {...props}

@@ -12,11 +12,11 @@ import { cn } from "@/lib/utils"
  */
 export function chipClass(selected: boolean): string {
   return cn(
-    "inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap border font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+    "inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap border font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:font-normal disabled:text-muted-foreground disabled:bg-muted",
     CHIP_SIZE,
     selected
-      ? "border-[color-mix(in_srgb,var(--primary)_40%,transparent)] bg-accent text-accent-foreground"
-      : "border-border bg-transparent text-muted-foreground hover:bg-secondary hover:text-foreground",
+      ? "border-primary bg-accent text-accent-foreground"
+      : "border-border-strong bg-transparent text-muted-foreground hover:bg-secondary hover:text-foreground",
   )
 }
 

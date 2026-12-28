@@ -19,6 +19,10 @@ import {
 
 import type { MessageKey } from "@/app/messages";
 
+/** 侧栏当前页保留轻底色。左侧短线在浅色、深色和自定义壁纸上给出同一个位置提示。 */
+export const CURRENT_NAV_ITEM =
+  "relative bg-accent font-semibold text-accent-foreground hover:bg-accent hover:text-accent-foreground before:absolute before:left-0 before:h-4 before:w-[3px] before:rounded-full before:bg-primary";
+
 /**
  * 页面清单**只有这一份**。
  *

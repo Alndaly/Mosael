@@ -472,7 +472,7 @@ export function CommandPalette({
             检索请求在途时不闪空态。 */}
         {groups.length === 0 && !searching && (
           <div className="grid justify-items-center gap-1 px-3 pb-[30px] pt-[26px] text-center [&>span:last-child]:max-w-80 [&>span:last-child]:text-ui-xs [&>span:last-child]:leading-normal [&>span:last-child]:text-muted-foreground [&_strong]:text-ui-sm [&_strong]:font-semibold [&_strong]:text-foreground">
-            <span className="mb-1 grid h-9 w-9 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-primary">
+            <span className="mb-1 grid h-9 w-9 place-items-center rounded-lg bg-primary-soft text-primary">
               <SearchX size={17} />
             </span>
             <strong>{t("cmdkEmpty")}</strong>

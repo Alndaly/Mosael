@@ -25,8 +25,8 @@ export function RefToken({ path, look, chip = false, className }: { path: string
       className={cn(
         "inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-px align-middle text-ui-2xs",
         problem
-          ? "bg-[color-mix(in_srgb,var(--destructive)_12%,transparent)] text-destructive"
-          : "bg-[color-mix(in_srgb,var(--primary)_14%,transparent)] text-primary",
+          ? "bg-destructive-soft text-destructive"
+          : "bg-primary-soft text-primary",
         className,
       )}
     >

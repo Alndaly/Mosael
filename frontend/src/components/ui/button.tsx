@@ -3,16 +3,16 @@ import { Slot } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"
 import { Loader2 } from "lucide-react"
 
-import { COMPACT_ICON, COMPACT_ICON_SQUARE, CONTROL_HEIGHT, CONTROL_ICON, CONTROL_SQUARE, INLINE_ACTION_SIZE, PRESSED, PRESSED_BORDER } from "@/components/ui/control-size"
+import { COMPACT_ICON, COMPACT_ICON_SQUARE, CONTROL_HEIGHT, CONTROL_ICON, CONTROL_SQUARE, INLINE_ACTION_SIZE, PRESSED } from "@/components/ui/control-size"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md border border-transparent text-ui-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md border border-transparent text-ui-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:text-muted-foreground disabled:font-normal disabled:[&_svg]:opacity-70 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-action text-action-foreground  hover:bg-action/90",
+          "bg-action text-action-foreground hover:bg-action-hover",
         destructive:
           "bg-destructive text-destructive-foreground  hover:bg-destructive/90",
         //: 描边和输入框、下拉框是**同一种描边**(field-border):一行里的输入框、下拉框、描边按钮
@@ -21,7 +21,7 @@ const buttonVariants = cva(
         //: 按下(aria-pressed)的样子三种一样:强调底色 + 强调色前景(control-size 的 PRESSED)。别在调用处另写「开着」的颜色,
         //: 也别用 `variant={on ? "secondary" : "ghost"}` 切变体 —— 写 aria-pressed 就够了(棘轮 design/pressedState.test.ts)。
         outline:
-          `border border-field-border bg-control hover:bg-secondary hover:text-foreground ${PRESSED} ${PRESSED_BORDER}`,
+          `border border-field-border bg-control hover:bg-secondary hover:text-foreground ${PRESSED}`,
         secondary:
           `bg-secondary text-secondary-foreground  hover:bg-secondary/80 ${PRESSED}`,
         ghost: `hover:bg-accent hover:text-accent-foreground ${PRESSED}`,
@@ -65,6 +65,8 @@ const buttonVariants = cva(
       },
     },
     compoundVariants: [
+      // 禁用的提交按钮用中性色保留标签的可读性，避免半透明白字叠在浅色背景上。
+      { variant: ["default", "destructive", "outline"], class: "disabled:bg-secondary disabled:border-border-strong" },
       //: 行内动作自带尺寸:不论调用处写没写 size,都是这一套(写在最后,cn 合并时盖过 size 那一档的高度、留白和字号)。
       { variant: "inline", class: INLINE_ACTION_SIZE },
     ],

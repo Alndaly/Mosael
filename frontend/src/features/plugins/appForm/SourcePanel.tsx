@@ -116,12 +116,11 @@ function SourceRow({ item, added, name, onAdd, onRemove }: {
   const main = item.kind === "text" && Boolean(item.role);
   return (
     <li data-source-item={item.key}
-        className={cn("flex min-w-0 items-center gap-2 rounded-md px-1 py-1", added ? "bg-accent/40" : "hover:bg-secondary/60",
-          !allowed && "opacity-60")}>
+        className={cn("flex min-w-0 items-center gap-2 rounded-md px-1 py-1", added ? "bg-accent/40" : "hover:bg-secondary/60")}>
       <KindIcon visual={visualOf(item, main)} />
       <Hint label={item.hint || tech || undefined} hint={item.hint ? tech || undefined : undefined}>
         <span className="grid min-w-0 flex-1 gap-0">
-          <Truncate className="text-ui-sm text-foreground">{name}</Truncate>
+          <Truncate className={cn("text-ui-sm", allowed ? "text-foreground" : "text-muted-foreground")}>{name}</Truncate>
           <Truncate className="text-ui-2xs text-muted-foreground">{valueText(item, t)}</Truncate>
         </span>
       </Hint>

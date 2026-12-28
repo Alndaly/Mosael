@@ -309,7 +309,7 @@ export function SequenceCell({ sequenceId }: { sequenceId: string }) {
           <audio key={heard.id} ref={audioRef} src={assetFileUrl(heard.asset_id ?? "")} muted={muted} preload="auto" />
         )}
         {total > 0 && (
-          <div className="nodrag nopan absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/70 to-transparent px-2.5 pb-2 pt-8 text-white">
+          <div className="nodrag nopan absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/80 via-black/65 via-55% to-transparent px-2.5 pb-2 pt-8 text-white">
             <IconButton
               unstyled
               label={playing ? t("boardSequencePause") : t("boardSequencePlay")}
@@ -317,15 +317,15 @@ export function SequenceCell({ sequenceId }: { sequenceId: string }) {
                 if (!playing && time >= total) setTime(0);
                 setPlaying((on) => !on);
               }}
-              className="grid h-7 w-7 cursor-pointer place-items-center rounded-full border-0 bg-white/15 text-white hover:bg-white/25"
+              className="grid h-7 w-7 cursor-pointer place-items-center rounded-full border-0 bg-white/10 text-white hover:bg-white/20"
             >
               {playing ? <Pause size={13} /> : <Play size={13} className="translate-x-px" />}
             </IconButton>
             <span data-sequence-time="" className="text-ui-xs tabular-nums">
-              {time.toFixed(1)}s <span className="text-white/60">/ {total.toFixed(1)}s</span>
+              {time.toFixed(1)}s <span className="text-white/90">/ {total.toFixed(1)}s</span>
             </span>
             <span className="flex-1" />
-            <Truncate className="text-ui-2xs text-white/55">{t("boardSequenceRoughCut")}</Truncate>
+            <Truncate className="text-ui-2xs text-white/90">{t("boardSequenceRoughCut")}</Truncate>
             <IconButton
               unstyled
               label={muted ? t("boardSequenceUnmute") : t("boardSequenceMute")}

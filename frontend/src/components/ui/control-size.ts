@@ -69,6 +69,10 @@ export const FIELD_SIZE: Record<FieldSize, string> = {
 /** 文本域:和 md 字段同一套留白、字号;高度随内容,最矮 60px(约三行)。 */
 export const FIELD_TEXTAREA = "min-h-[60px] px-3 py-2 text-ui-sm";
 
+/** 禁用字段仍须能读出已填的值。用中性底色、弱描边和指针提示不可编辑。 */
+export const FIELD_DISABLED =
+  "disabled:cursor-not-allowed disabled:bg-secondary disabled:border-border-strong disabled:text-muted-foreground";
+
 /**
  * 字段出错(`aria-invalid="true"`):描边和聚焦环换成危险色。错误那句话在字段下面(FormMessage 的样子:12px 红字)。
  * 输入框、文本域、下拉触发器都挂它 —— 出错时只有下面那行红字、字段本身不变色,眼睛扫一张表单找不到是哪一格。
@@ -99,12 +103,11 @@ export const SEARCH_FIELD: Record<FieldSize, { icon: string; pad: string; traili
 };
 
 /**
- * **按下 / 选中**的样子(`aria-pressed="true"` 的切换按钮,分段控件和胶囊筛选的选中项同一种):强调底色 + 强调色前景;带描边的
- * 那种描边换成强调色的淡一档。悬停时不变回去。此前各处自己写:`bg-secondary text-foreground`、`border-primary/40 bg-accent text-primary`、
+ * **按下 / 选中**的样子(`aria-pressed="true"` 的切换按钮,与胶囊筛选的选中项一致):强调底色 + 强调色前景，
+ * 用实色主色边框区分按下和悬停。悬停时不变回去。此前各处自己写:`bg-secondary text-foreground`、`border-primary/40 bg-accent text-primary`、
  * 主色 12% 的底……同一个「开着」在画板、工作流、剪辑的工具条上三个样子。Button 的 ghost / outline / secondary 三种自带它。
  */
-export const PRESSED = "aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:hover:bg-accent aria-pressed:hover:text-accent-foreground"
-export const PRESSED_BORDER = "aria-pressed:border-[color-mix(in_srgb,var(--primary)_40%,transparent)]"
+export const PRESSED = "aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:hover:bg-accent aria-pressed:hover:text-accent-foreground"
 
 /** 行内动作(Button `variant="inline"`):高 24、上下各收 2px(不撑高所在的那一行),12px 字、14px 图标。 */
 export const INLINE_ACTION_SIZE = "h-6 -my-0.5 gap-1 rounded-sm px-0 py-0 text-ui-xs [&_svg]:size-3.5";

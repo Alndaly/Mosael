@@ -187,7 +187,7 @@ function WorkflowNode({ id, data, selected }: NodeProps) {
         // 运行态压过就绪角标:正在跑/跑挂了是此刻更要紧的信息。
         d.run?.status === "done" && "border-[color-mix(in_srgb,var(--success)_55%,var(--border))]",
         d.run?.status === "failed" && "border-[color-mix(in_srgb,var(--destructive)_70%,var(--border))]",
-        d.run?.status === "skipped" && "opacity-55",
+        d.run?.status === "skipped" && "bg-panel-subtle",
         // 被停下的那一步和画板上取消的格子同一种样子(虚线、灰),不是失败的红框。
         d.run?.status === "cancelled" && "border-dashed border-muted-foreground/60",
         selected && "border-primary shadow-[0_0_0_1px_var(--primary)] hover:border-primary",
@@ -263,8 +263,8 @@ function WorkflowNode({ id, data, selected }: NodeProps) {
           <span
             role="img"
             className={cn(
-              "absolute -right-[7px] -top-[7px] inline-flex h-4 min-w-4 items-center gap-0.5 rounded-full px-1 text-ui-2xs font-bold leading-none text-white",
-              badge.severity === "error" ? "bg-destructive" : "bg-warning",
+              "absolute -right-[7px] -top-[7px] inline-flex h-4 min-w-4 items-center gap-0.5 rounded-full px-1 text-ui-2xs font-bold leading-none",
+              badge.severity === "error" ? "bg-destructive text-destructive-foreground" : "bg-warning text-warning-foreground",
             )}
             aria-label={badge.title}
           >

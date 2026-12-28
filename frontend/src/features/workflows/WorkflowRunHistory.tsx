@@ -410,7 +410,7 @@ export function WorkflowRunHistory({
                       Boolean(s.details);
                     const open = hasDetail && expanded.has(s.nid);
                     return (
-                      <li key={s.nid} className={cn("flex flex-col gap-2", s.status === "skipped" && "opacity-55")}>
+                      <li key={s.nid} className="flex flex-col gap-2">
                         <button
                           type="button"
                           className={cn(

@@ -186,9 +186,9 @@ export function CatalogDialog<T, F extends string = string>({
 export type CatalogTone = "success" | "warning" | "primary" | "muted";
 
 const TONE: Record<CatalogTone, string> = {
-  success: "bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-success",
-  warning: "bg-[color-mix(in_srgb,var(--warning)_16%,transparent)] text-warning",
-  primary: "bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-primary",
+  success: "bg-success-soft text-success",
+  warning: "bg-warning-soft text-warning",
+  primary: "bg-primary-soft text-primary",
   muted: "bg-badge text-secondary-foreground",
 };
 

@@ -166,13 +166,15 @@ export function CurveEditor({
           <button
             key={c.key}
             type="button"
+            aria-pressed={channel === c.key}
             className={cn(
-            "flex-1 cursor-pointer rounded-md border border-border bg-panel py-0.5 text-ui-xs font-semibold text-muted-foreground transition-[border-color,color] duration-100",
-            channel === c.key && "bg-[color-mix(in_srgb,currentColor_8%,transparent)]",
-          )}
-            style={channel === c.key ? { color: c.stroke, borderColor: c.stroke } : undefined}
+              "flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-md border py-0.5 text-ui-xs font-semibold transition-colors duration-100",
+              channel === c.key ? "border-foreground bg-secondary text-foreground" : "border-border bg-panel text-muted-foreground hover:bg-secondary",
+            )}
             onClick={() => setChannel(c.key)}
           >
+            {/* 色点与曲线共用通道色，文字与选中边框跟随主题。 */}
+            <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: c.stroke }} />
             {c.label}
           </button>
         ))}

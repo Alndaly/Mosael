@@ -37,7 +37,7 @@ const ContextMenuSubTrigger = React.forwardRef<
     {...props}
   >
     {children}
-    <ChevronRight className="ml-auto !size-3.5 opacity-50" />
+    <ChevronRight className="ml-auto !size-3.5 text-muted-foreground" />
   </ContextMenuPrimitive.SubTrigger>
 ))
 ContextMenuSubTrigger.displayName = ContextMenuPrimitive.SubTrigger.displayName

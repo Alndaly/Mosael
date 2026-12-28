@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
  * (Radix 是 data-state,CollectionTabs 是 aria-selected),所以这里两个都认。
  */
 export const TAB_TRIGGER =
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap border-b-2 border-transparent px-1 text-ui-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-primary data-[state=active]:text-primary aria-selected:border-primary aria-selected:text-primary"
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap border-b-2 border-transparent px-1 text-ui-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:font-normal disabled:text-muted-foreground disabled:bg-muted data-[state=active]:border-primary data-[state=active]:text-primary aria-selected:border-primary aria-selected:text-primary"
 
 const Tabs = TabsPrimitive.Root
 

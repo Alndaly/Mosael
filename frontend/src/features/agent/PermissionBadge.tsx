@@ -36,7 +36,7 @@ export function permissionTone(permission: string): PermissionTone {
 //: 一张卡上最亮的东西成了一个标签。
 const TONE_CLASS: Record<PermissionTone, string> = {
   danger:
-    "border-[color-mix(in_srgb,var(--destructive)_35%,var(--border))] bg-[color-mix(in_srgb,var(--destructive)_10%,transparent)] text-destructive",
+    "border-[color-mix(in_srgb,var(--destructive)_35%,var(--border))] bg-destructive-soft text-destructive",
   caution:
     "border-[color-mix(in_srgb,var(--warning)_45%,var(--border))] bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] text-foreground",
   neutral: "border-border bg-badge text-secondary-foreground",

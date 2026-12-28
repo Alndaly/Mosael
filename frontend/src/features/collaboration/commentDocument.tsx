@@ -12,13 +12,13 @@ function Mention({ userId, label }: { userId: string; label: string }) {
   return <Popover>
     <PopoverTrigger asChild>
       <button type="button" data-user-mention="" data-user-id={userId}
-        className="inline-flex cursor-pointer rounded-md bg-primary/15 px-1 py-0.5 text-primary hover:bg-primary/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+        className="inline-flex cursor-pointer rounded-md bg-accent px-1 py-0.5 text-accent-foreground hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
         @{label}
       </button>
     </PopoverTrigger>
     <PopoverContent data-board-comment-overlay="" align="start" className="w-56 p-3" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
       <div className="flex items-center gap-2">
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/15 text-ui-xs font-semibold text-primary">{(member?.display_name || label).slice(0, 1).toUpperCase()}</span>
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-ui-xs font-semibold text-accent-foreground">{(member?.display_name || label).slice(0, 1).toUpperCase()}</span>
         <div className="min-w-0 text-ui-xs"><Truncate as="p" className="font-medium">{member?.display_name || label}</Truncate>{member && <Truncate as="p" className="text-muted-foreground">@{member.username}</Truncate>}</div>
       </div>
     </PopoverContent>

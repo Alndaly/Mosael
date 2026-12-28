@@ -38,7 +38,7 @@ import { OverNativeView } from "@/components/app/overNativeView";
 import { DeleteWorkspaceDialog } from "@/components/layout/DeleteWorkspaceDialog";
 import { Hint } from "@/components/ui/tooltip";
 import { Truncate } from "@/components/ui/truncate";
-import { navItemsAt, navLabelKey, navViewOf, type NavItem, type StudioView } from "@/components/layout/navLabels";
+import { CURRENT_NAV_ITEM, navItemsAt, navLabelKey, navViewOf, type NavItem, type StudioView } from "@/components/layout/navLabels";
 import { announceUpdate, showUpdateProgress } from "@/lib/updateNotice";
 import { gotoSettings } from "@/lib/deepLink";
 import { formatCombo } from "@/lib/shortcuts";
@@ -202,7 +202,7 @@ export function AppShell({
                 const last = index === trail.segments.length - 1;
                 return (
                   <React.Fragment key={`${index}:${segment.label}`}>
-                    <span className="text-border-strong">/</span>
+                    <span aria-hidden className="text-muted-foreground">/</span>
                     {last && segment.onRename ? (
                       <Hint label={segment.label} hint={segment.renameLabel}>
                         <button
@@ -233,7 +233,7 @@ export function AppShell({
               })}
               {scoped && projectName && (
                 <>
-                  <span className="text-border-strong">/</span>
+                  <span aria-hidden className="text-muted-foreground">/</span>
                   {onSwitchProject && projects.length > 0 ? (
                     <ProjectSwitcher
                       projects={projects}
@@ -638,8 +638,7 @@ function RailButton({
         className={cn(
         "relative flex h-10 min-h-8 w-full shrink cursor-pointer items-center gap-3 rounded-md border-0 bg-transparent px-3 text-left text-ui-sm font-medium text-muted-foreground transition-colors duration-160 hover:bg-secondary hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring [&>svg]:shrink-0",
         compact && "justify-center px-0",
-        active &&
-          "bg-accent font-semibold text-accent-foreground hover:bg-accent hover:text-accent-foreground",
+        active && CURRENT_NAV_ITEM,
       )}
         onClick={onClick}
         aria-label={label}

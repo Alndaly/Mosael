@@ -449,8 +449,8 @@ function ScriptEditor({ draft, onSubmitChord }: { draft: PodcastDraft; onSubmitC
                   className={cn(
                     "mt-0.5 inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-md border px-1.5 text-ui-2xs font-semibold",
                     turn.speaker === 0
-                      ? "border-[color-mix(in_srgb,var(--primary)_40%,transparent)] bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-primary"
-                      : "border-[color-mix(in_srgb,var(--warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] text-warning",
+                      ? "border-[color-mix(in_srgb,var(--primary)_40%,transparent)] bg-primary-soft text-primary"
+                      : "border-[color-mix(in_srgb,var(--warning)_45%,transparent)] bg-warning-soft text-warning",
                   )}
                   aria-label={t("createScriptSpeakerOf").replace("{n}", String(index + 1)).replace("{name}", name)}
                   onClick={() => update(index, { speaker: otherSpeaker(turn.speaker) })}

@@ -8,20 +8,20 @@ import { cn } from "@/lib/utils";
  * 整张图按比例塞进框里(`meet`),宽的图上下留白、高的图左右留白,不裁。
  *
  * 卡片上只画形状(几十个节点的字缩到卡片大小看不清,只是噪点);详情里大一号,带节点标题和分组名。
- * 颜色按种类:读素材、加载模型、采样、提示词、产出、缺的各一种,注释和别的是淡的;旁路 / 静音的节点画成半透明。
+ * 颜色按种类:读素材、加载模型、采样、提示词、产出、缺的各一种。缩略图用填充区分，详情用描边和淡底，保持标题清晰。
  *
  * 盒子多大由调用方给(`className` 的宽高);给了 `hug` 就由图自己的比例定高(见那个参数)。
  */
 
-const ROLE_FILL: Record<string, string> = {
-  input: "fill-[var(--chart-image)]",
-  model: "fill-primary",
-  sampler: "fill-[var(--chart-video)]",
-  text: "fill-[var(--chart-audio)]",
-  output: "fill-success",
-  missing: "fill-destructive",
-  note: "fill-muted-foreground",
-  other: "fill-muted-foreground",
+const ROLE_COLOR: Record<string, string> = {
+  input: "text-[color:var(--chart-image)]",
+  model: "text-primary",
+  sampler: "text-[color:var(--chart-video)]",
+  text: "text-[color:var(--chart-audio)]",
+  output: "text-success",
+  missing: "text-destructive",
+  note: "text-muted-foreground",
+  other: "text-muted-foreground",
 };
 const ROLE_OPACITY: Record<string, number> = { note: 0.25, other: 0.45 };
 const PADDING = 40;
@@ -94,7 +94,7 @@ export function WorkflowGraphView({
           />
           {detailed && group.title && (
             // 字号是图里的坐标单位(跟着整张图一起缩放),不是界面字号
-            <text x={group.x + 14} y={group.y + 30} fontSize={22} className="fill-muted-foreground font-semibold">
+            <text x={group.x + 14} y={group.y + 30} fontSize={22} className="fill-foreground font-semibold">
               {shortTitle(group.title)}
             </text>
           )}
@@ -109,21 +109,25 @@ export function WorkflowGraphView({
             fill="none"
             className="stroke-muted-foreground"
             strokeWidth={detailed ? 1.5 : 1}
-            strokeOpacity={0.55}
+            strokeOpacity={detailed ? 0.85 : 0.55}
             vectorEffect="non-scaling-stroke"
           />
         ) : null,
       )}
       {nodes.map((node, index) => (
-        <g key={`n${index}`} data-graph-node="" data-role={node.role} data-muted={node.muted ? "" : undefined} opacity={node.muted ? 0.35 : 1}>
+        <g key={`n${index}`} data-graph-node="" data-role={node.role} data-muted={node.muted ? "" : undefined}>
           <rect
             x={node.x}
             y={node.y}
             width={node.w}
             height={node.h}
             rx={10}
-            className={ROLE_FILL[node.role] ?? ROLE_FILL.other}
-            fillOpacity={ROLE_OPACITY[node.role] ?? 0.75}
+            className={ROLE_COLOR[node.role] ?? ROLE_COLOR.other}
+            fill={detailed ? "color-mix(in srgb, currentColor 14%, var(--surface-solid))" : "currentColor"}
+            fillOpacity={detailed ? 1 : (ROLE_OPACITY[node.role] ?? 0.75) * (node.muted ? 0.35 : 1)}
+            stroke={detailed ? "currentColor" : undefined}
+            strokeDasharray={detailed && node.muted ? "4 3" : undefined}
+            vectorEffect="non-scaling-stroke"
           />
           {detailed && node.title && (
             <text x={node.x + 12} y={node.y + 28} fontSize={20} className="fill-foreground font-medium">

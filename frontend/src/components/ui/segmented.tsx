@@ -19,17 +19,17 @@ import { Hint } from "./tooltip"
  */
 export type SegmentedSize = ControlTier
 
-const LIST = "inline-flex shrink-0 items-stretch bg-panel-subtle"
+const LIST = "inline-flex shrink-0 items-stretch bg-panel-inset"
 const ITEM =
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap border-0 bg-transparent font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50"
-const ACTIVE = "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground"
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap border-0 bg-transparent font-medium text-muted-foreground transition-colors hover:bg-badge hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:font-normal disabled:text-muted-foreground disabled:bg-muted"
+const ACTIVE = "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus-visible:ring-primary-foreground"
 
 /** 外壳。`fill`:铺满这一行、每项等宽(对话框里那种一整行的分段)。 */
 export function segmentedListClass(size: SegmentedSize = "md", { fill = false }: { fill?: boolean } = {}): string {
   return cn(LIST, SEGMENTED_SIZE[size].list, fill && "grid w-full auto-cols-fr grid-flow-col")
 }
 
-/** 里面一项。选中的那一项强调底色 + 强调色字,和按下的切换按钮同一种。 */
+/** 选中项使用主色实底及配套前景色，键盘聚焦时内环跟随前景色。 */
 export function segmentedItemClass(active: boolean, size: SegmentedSize = "md"): string {
   return cn(ITEM, SEGMENTED_SIZE[size].item, active && ACTIVE)
 }

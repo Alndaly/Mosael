@@ -22,9 +22,9 @@ import { cn } from "@/lib/utils"
  * 棘轮:`design/controlOverrides.test.ts` 的 OWNERS 认得 `components/ui/`,高度、圆角、图标大小写在这个文件里
  * 是**该写的**;用它的地方只给名字和位置,不再往 className 上压尺寸(灯箱那处因此从存量 1 减到 0)。
  */
-/** 一档浮钮的全部外观:36px 圆、半透明黑底、白字、悬停提亮、白色焦点圈、图标 18、桌面端不当拖拽区。 */
+/** 一档浮钮的全部外观:36px 圆、半透明黑底、白字、悬停加深、内嵌白色焦点圈、图标 18、桌面端不当拖拽区。 */
 export const FLOATING_BUTTON =
-  "grid size-9 cursor-pointer place-items-center rounded-full border-0 bg-[rgb(0_0_0/0.38)] text-[rgb(255_255_255/0.88)] transition-colors hover:bg-[rgb(255_255_255/0.2)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(255_255_255/0.8)] [&_svg]:size-[18px] [.is-desktop_&]:[-webkit-app-region:no-drag]"
+  "grid size-9 cursor-pointer place-items-center rounded-full border-0 bg-black/60 text-white transition-colors hover:bg-black/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white [&_svg]:size-[18px] [.is-desktop_&]:[-webkit-app-region:no-drag]"
 
 /** 一颗浮钮的直径(36px,`size-9`)。图标 18px 写在 {@link FLOATING_BUTTON} 里(调用方不写 `size`)。 */
 export const FLOATING_SIZE = 36

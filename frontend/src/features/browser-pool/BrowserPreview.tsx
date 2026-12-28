@@ -87,7 +87,7 @@ export function BrowserPreview() {
             )}
             <span>{settled ? t("browserPreviewNoPixelsDone") : t("browserPreviewNoPixels")}</span>
           </div>
-          {frame.url && <Truncate as="div" className="text-ui-xs text-muted-foreground/80">{frame.url}</Truncate>}
+          {frame.url && <Truncate as="div" className="text-ui-xs text-muted-foreground">{frame.url}</Truncate>}
         </div>
       )}
     </div>

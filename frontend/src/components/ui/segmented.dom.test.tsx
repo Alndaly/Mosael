@@ -36,7 +36,11 @@ describe("分段控件", () => {
     const [chat, create] = screen.getAllByRole("radio");
     expect(group).toBeTruthy();
     expect(chat.getAttribute("aria-checked")).toBe("true");
-    expect(chat.className.split(/\s+/)).toContain("bg-accent");
+    expect(group.className.split(/\s+/)).toContain("bg-panel-inset");
+    expect(chat.className.split(/\s+/)).toEqual(expect.arrayContaining([
+      "bg-primary", "text-primary-foreground", "focus-visible:ring-primary-foreground",
+    ]));
+    expect(segmentedItemClass(true)).toContain("hover:bg-primary");
     expect(create.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(create);
     expect(onValueChange).toHaveBeenCalledWith("create");

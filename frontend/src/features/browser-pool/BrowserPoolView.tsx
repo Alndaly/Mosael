@@ -374,7 +374,7 @@ export function BrowserPoolView({ workspace }: { workspace: Workspace }) {
                   <div
                     className={cn(
                       "flex min-h-52 flex-col gap-3 overflow-hidden rounded-lg border border-border bg-panel p-5",
-                      !p.enabled && "opacity-55",
+                      !p.enabled && "border-dashed bg-panel-subtle",
                     )}
                   >
                     <div className="flex items-center gap-1.5">
@@ -406,9 +406,9 @@ export function BrowserPoolView({ workspace }: { workspace: Workspace }) {
                         <em
                           className={cn(
                             "rounded-full bg-badge px-1.5 text-ui-2xs not-italic text-secondary-foreground",
-                            p.binding_status === "bound" && "bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-success",
+                            p.binding_status === "bound" && "bg-success-soft text-success",
                             ["login_required", "manual_required", "permission_required"].includes(p.binding_status ?? "") &&
-                              "bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] text-warning",
+                              "bg-warning-soft text-warning",
                           )}
                         >
                           {t(`binding_${p.binding_status}` as never)}

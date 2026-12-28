@@ -1157,7 +1157,7 @@ function StyleGroup({ label, children }: { label: string; children: React.ReactN
   const id = React.useId();
   return (
     <div role="group" aria-labelledby={id} className="grid gap-1.5">
-      <span id={id} className="text-ui-2xs font-medium text-muted-foreground/70">{label}</span>
+      <span id={id} className="text-ui-2xs font-medium text-muted-foreground">{label}</span>
       {children}
     </div>
   );

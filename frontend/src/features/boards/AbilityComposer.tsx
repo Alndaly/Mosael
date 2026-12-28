@@ -215,7 +215,7 @@ export function AbilityComposer({
                         className={cn(
                           "inline-flex h-6 max-w-full cursor-pointer items-center gap-1 rounded-full border px-2 text-ui-2xs transition-colors",
                           on
-                            ? "border-[color-mix(in_srgb,var(--primary)_45%,transparent)] bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-primary"
+                            ? "border-[color-mix(in_srgb,var(--primary)_45%,transparent)] bg-primary-soft text-primary"
                             : "border-border text-muted-foreground hover:border-border-strong hover:text-foreground",
                         )}
                       >

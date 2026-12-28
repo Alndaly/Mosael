@@ -608,7 +608,7 @@ export function Recorder({
             </div>
           )}
           {/* 计时器只在**真的在录**的时候走:不在录就显示 00:00 —— 别把上一轮的秒数留给下一眼看到的人。 */}
-          <span className="timecode absolute bottom-2 right-2.5 tabular-nums text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.7)]">
+          <span className="timecode absolute bottom-2 right-2.5 rounded-sm bg-black/60 px-1.5 py-0.5 tabular-nums text-white">
             {recording ? fmt(secs) : "00:00"}
           </span>
         </div>

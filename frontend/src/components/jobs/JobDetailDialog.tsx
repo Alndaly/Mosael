@@ -131,9 +131,9 @@ export function JobDetailDialog({
               className={cn(
                 "inline-flex items-center gap-1 rounded-full bg-badge px-[9px] py-px text-ui-xs text-secondary-foreground",
                 active &&
-                  "bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-primary",
-                !active && current.status === "succeeded" && "bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-success",
-                !active && current.status === "failed" && "bg-[color-mix(in_srgb,var(--destructive)_12%,transparent)] text-destructive",
+                  "bg-primary-soft text-primary",
+                !active && current.status === "succeeded" && "bg-success-soft text-success",
+                !active && current.status === "failed" && "bg-destructive-soft text-destructive",
               )}
             >
               {active ? (
