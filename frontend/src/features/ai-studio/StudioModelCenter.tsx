@@ -122,10 +122,12 @@ export default function StudioModelCenter({ close, onChat, onSelect, ...creative
   const browse = () => change("market");
   return (
     <>
+      {/* 顶栏位置由最大高度确定，切换分区或收到搜索结果时只向下伸展。 */}
       <ModalShell open title={t("studioModelTitle")} onOpenChange={(open) => { if (!open) close(); }}
-        className="modal-readable h-[min(84vh,660px)] w-[min(94vw,760px)] max-w-none sm:max-w-none" bodyClassName="text-ui-sm"
+        className="modal-readable [--center-limit:min(84dvh,660px)] top-[calc((100dvh-var(--center-limit))/2)] max-h-[var(--center-limit)] translate-y-0 w-[min(94vw,760px)] max-w-none sm:max-w-none"
+        headerClassName="px-5 pt-4 pb-2" bodyClassName="flex-auto px-5 pb-4 text-ui-sm"
         header={
-          <div className="grid min-w-0 gap-3">
+          <div className="grid min-w-0 gap-2">
             {machine && (
               <div className="flex items-center gap-2 text-ui-xs text-muted-foreground">
                 <HardDrive size={14} />
@@ -152,7 +154,8 @@ export default function StudioModelCenter({ close, onChat, onSelect, ...creative
         ) : null}>
         {page === "local" && <StudioModelServices chat={chat} busy={busy} connect={connect}
           pull={(tag) => run(async () => follow(await studioModels.pull(tag)))} browse={browse} />}
-        {page === "market" && data && <StudioModelMarket overview={data} review={review} busy={busy} />}
+        {page === "market" && data && <StudioModelMarket overview={data} review={review} busy={busy}
+          onCreative={() => change("creative")} />}
         {page === "import" && <StudioModelImport review={review} busy={busy} />}
         {page === "library" && data && (
           <StudioModelLibrary overview={data} busy={busy} chat={chat} use={useEntry} remove={remove} browse={browse}

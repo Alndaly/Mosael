@@ -1,7 +1,7 @@
 import React from "react";
 import { FailureCard } from "@/components/failure/FailureCard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Search } from "lucide-react";
+import { ArrowLeft, Download, Heart, Loader2, Search } from "lucide-react";
 
 import { studioModels, type Market, type StudioOverview, type StudioSource } from "@/api/domains/studioModels";
 import { studioKeys } from "@/api/queryKeys";
@@ -10,7 +10,10 @@ import { PathField } from "@/components/settings/PathField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { formatBytes } from "@/lib/bytes";
+import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
+import { CONTROL_HEIGHT } from "@/components/ui/control-size";
+import { cn } from "@/lib/utils";
+import { StudioModelVersions } from "./StudioModelVersions";
 import { StudioModelRow } from "./StudioModelRow";
 
 type ReviewProps = { review: (source: StudioSource, license?: string) => void; busy: boolean };
@@ -44,16 +47,53 @@ export function suggestion({ engines, machine }: StudioOverview): string {
   return mlx ? `mlx-community/Qwen3-${size}-4bit` : `Qwen/Qwen3-${size}-GGUF`;
 }
 
-export function StudioModelMarket({ overview, review, busy }: ReviewProps & { overview: StudioOverview }) {
+function MarketLoading({ label, skeleton }: { label: string; skeleton: boolean }) {
+  return (
+    <div role="status" className="grid gap-1">
+      <span className="flex items-center gap-2 text-ui-xs text-muted-foreground">
+        <Loader2 className="animate-mosael-spin motion-reduce:animate-none" size={14} aria-hidden />{label}
+      </span>
+      {skeleton && [0, 1, 2].map((row) => (
+        <div key={row} aria-hidden className="flex items-center gap-2 border-b py-2 last:border-0">
+          <div className="min-w-0 flex-1">
+            <SkeletonLine className={row === 1 ? "w-2/3" : "w-1/2"} />
+            <SkeletonLine className="w-1/3 text-ui-xs" />
+          </div>
+          <Skeleton className={cn(CONTROL_HEIGHT.sm, "w-24")} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function StudioModelMarket({ overview, review, busy, onCreative }: ReviewProps & {
+  overview: StudioOverview;
+  onCreative?: () => void;
+}) {
   const t = useI18n();
   const [source, setSource] = React.useState<Market>("huggingface");
   const [draft, setDraft] = React.useState("");
   const [query, setQuery] = React.useState("");
   const [repo, setRepo] = React.useState("");
+  const opener = React.useRef<HTMLElement | null>(null);
+  const back = React.useRef<HTMLButtonElement>(null);
+  React.useLayoutEffect(() => {
+    if (repo) {
+      back.current?.focus();
+    } else {
+      opener.current?.focus();
+      opener.current = null;
+    }
+  }, [repo]);
+  const view = (name: string) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setRepo(name);
+  };
   const results = useQuery({
     queryKey: studioKeys.search(source, query),
     queryFn: () => studioModels.search(source, query),
     enabled: !!query && !repo,
+    staleTime: 60_000,
     retry: false,
   });
   const details = useQuery({
@@ -66,12 +106,10 @@ export function StudioModelMarket({ overview, review, busy }: ReviewProps & { ov
     const value = draft.trim();
     if (!value) return;
     const exact = /^[^/\s]+\/[^/\s]+$/.test(value);
-    if (exact && value === repo) void details.refetch();
-    if (!exact && value === query && !repo) void results.refetch();
-    setRepo(exact ? value : "");
-    setQuery(exact ? "" : value);
+    if (exact) return view(value);
+    if (value === query) void results.refetch();
+    setQuery(value);
   };
-  const data = details.data;
   const request = repo ? details : results;
   const recommended = suggestion(overview);
   const toolSample = "Qwen/Qwen3-1.7B-GGUF";
@@ -88,75 +126,81 @@ export function StudioModelMarket({ overview, review, busy }: ReviewProps & { ov
       const format = name === toolSample ? /[-_]q8_0\.gguf$/i : /[-_]q4_k_m\.gguf$/i;
       const preferred = details.variants.find(({ file }) => file === "." || format.test(file));
       if (!preferred) {
-        setRepo(name);
+        view(name);
         return;
       }
       review({ source: details.source, repo: details.repo, revision: details.revision, file: preferred.file }, details.license);
     },
   });
-  const files = (n: number) => t("studioModelFiles").replace("{n}", String(n));
+  const feedback = request.error ? (
+    <FailureCard title={t("studioModelFailedList")} summary={request.error.message}
+      actions={<Button size="sm" variant="outline" onClick={() => void request.refetch()}>{t("retry")}</Button>} />
+  ) : request.isFetching ? (
+    <MarketLoading label={t(repo ? "studioModelLoadingVariants" : "studioModelSearching")} skeleton={!request.data} />
+  ) : null;
   return (
-    <div className="grid min-w-0 gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented size="sm" value={source} aria-label={t("studioModelMarket")}
-          onValueChange={(value) => { setSource(value); setRepo(""); setQuery(""); }}
-          options={[{ value: "huggingface", label: "Hugging Face" }, { value: "modelscope", label: t("studioModelScope") }]} />
-        <Input size="sm" className="min-w-48 flex-1" aria-label={t("studioModelLook")} placeholder={t("studioModelLook")}
-          value={draft} onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); search(); } }} />
-        <Button size="sm" disabled={!draft.trim()} loading={request.isFetching} onClick={search}><Search />{t("studioModelFind")}</Button>
-      </div>
-      <p className="text-ui-xs text-muted-foreground">{t("studioModelTrusted")}</p>
+    <>
       {repo && (
-        <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setRepo("")}>
-          <ArrowLeft />{t("studioModelBack")}
-        </Button>
+        <div className="grid min-w-0 gap-2">
+          <Button ref={back} variant="ghost" size="sm" className="justify-self-start" onClick={() => setRepo("")}>
+            <ArrowLeft />{t("studioModelBack")}
+          </Button>
+          <StudioModelVersions repo={repo} source={source} data={details.data} review={review}
+            busy={busy} onCreative={onCreative} />
+          {feedback}
+        </div>
       )}
-      {request.error && <FailureCard title={t("studioModelFailedList")} summary={request.error.message} />}
-      {!repo && !query && (
-        <section className="rounded-lg border bg-muted/20 p-4">
-          <h3 className="font-semibold">{t("studioModelSuggest")}</h3>
-          <p className="mt-1 text-ui-xs text-muted-foreground">{t("studioModelEstimate")}</p>
-          {quick.error && <FailureCard title={t("studioModelFailed")} summary={quick.error.message} />}
-          <fieldset disabled={busy || quick.isPending} className="min-w-0">
-          {cards.map((name) => (
-            <StudioModelRow key={name} name={name} info={name.includes("0.5B")
-              ? t("studioModelTrial") + " · GGUF" : name === toolSample ? t("studioModelToolSample") : name.startsWith("mlx-") ? "MLX" : "GGUF · llama.cpp"}>
-              <Button size="sm" loading={quick.isPending && quick.variables === name} onClick={() => quick.mutate(name)}>
-                {t("studioModelQuick")}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setRepo(name)}>{t("studioModelVariants")}</Button>
-            </StudioModelRow>
-          ))}
-          </fieldset>
-          {cards.includes(toolSample) && <p className="text-ui-xs text-muted-foreground">{t("studioModelToolResult")}</p>}
-        </section>
-      )}
-      {query && !repo && results.data?.length === 0 && <p>{t("studioModelNothing")}</p>}
-      {!repo && results.data?.map((hit) => (
-        <StudioModelRow key={hit.repo} name={hit.repo}
-          info={[`↓ ${hit.downloads}  ·  ♥ ${hit.likes}`, hit.license, ...hit.tags.slice(0, 3)].filter(Boolean).join(" · ")}>
-          <Button variant="outline" size="sm" onClick={() => setRepo(hit.repo)}>{t("studioModelVariants")}</Button>
-        </StudioModelRow>
-      ))}
-      {data && (
-        <section className="min-w-0">
-          <h3 className="break-all font-semibold">{data.repo} · {data.revision.slice(0, 12)}</h3>
-          <p className="my-1 text-ui-xs text-muted-foreground">{t("studioModelLicense")} · {data.license || t("studioModelNotSpecified")}</p>
-          {!data.variants.length && <p>{t("studioModelNoVariants")}</p>}
-          <fieldset className="min-w-0" disabled={busy}>
-          {data.variants.map((variant) => (
-            <StudioModelRow key={variant.file} name={variant.file === "." ? data.repo : variant.file}
-              info={[variant.engine, formatBytes(variant.size), files(variant.files.length)].join(" · ")}>
-              <Button size="sm" variant="outline"
-                onClick={() => review({ source: data.source, repo: data.repo, revision: data.revision, file: variant.file }, data.license)}>
-                {t("studioModelCheck")}
-              </Button>
-            </StudioModelRow>
-          ))}
-          </fieldset>
-        </section>
-      )}
-    </div>
+      {/* 保留搜索表单和列表，返回时能恢复关键词、结果和原按钮的焦点。 */}
+      <div hidden={!!repo} className="grid min-w-0 gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented size="sm" value={source} aria-label={t("studioModelMarket")}
+            onValueChange={(value) => { setSource(value); setRepo(""); setQuery(""); }}
+            options={[{ value: "huggingface", label: "Hugging Face" }, { value: "modelscope", label: t("studioModelScope") }]} />
+          <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-2">
+            <Input size="sm" className="min-w-0 flex-1" aria-label={t("studioModelLook")} placeholder={t("studioModelLook")}
+              value={draft} onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); search(); } }} />
+            <Button size="sm" disabled={!draft.trim()} loading={results.isFetching} onClick={search}><Search />{t("studioModelFind")}</Button>
+          </div>
+        </div>
+        <p className="text-ui-xs text-muted-foreground">{t("studioModelTrusted")}</p>
+        {!repo && feedback}
+        {!query && (
+          <section className="min-w-0 rounded-lg border bg-muted/20 p-3">
+            <h3 className="font-semibold">{t("studioModelSuggest")}</h3>
+            <p className="mt-1 text-ui-xs text-muted-foreground">{t("studioModelEstimate")}</p>
+            {quick.error && <FailureCard title={t("studioModelFailed")} summary={quick.error.message} />}
+            <fieldset disabled={busy || quick.isPending} className="min-w-0">
+              {cards.map((name) => (
+                <StudioModelRow key={name} name={name} info={name.includes("0.5B")
+                  ? t("studioModelTrial") + " · GGUF" : name === toolSample ? t("studioModelToolSample") : name.startsWith("mlx-") ? "MLX" : "GGUF · llama.cpp"}>
+                  <Button size="sm" loading={quick.isPending && quick.variables === name} onClick={() => quick.mutate(name)}>
+                    {t("studioModelQuick")}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => view(name)}>{t("studioModelVariants")}</Button>
+                </StudioModelRow>
+              ))}
+            </fieldset>
+            {cards.includes(toolSample) && <p className="text-ui-xs text-muted-foreground">{t("studioModelToolResult")}</p>}
+          </section>
+        )}
+        {query && results.data?.length === 0 && <p>{t("studioModelNothing")}</p>}
+        {query && results.data && (
+          <div className="min-w-0">
+            {results.data.map((hit) => (
+              <StudioModelRow key={hit.repo} name={hit.repo} info={
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="inline-flex items-center gap-1"><Download size={12} />{hit.downloads}</span>
+                  <span className="inline-flex items-center gap-1"><Heart size={12} />{hit.likes}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{[hit.license, ...hit.tags.slice(0, 3)].filter(Boolean).join(" · ")}</span>
+                </span>
+              }>
+                <Button variant="outline" size="sm" onClick={() => view(hit.repo)}>{t("studioModelVariants")}</Button>
+              </StudioModelRow>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
   );
 }
