@@ -17,7 +17,13 @@ import httpx
 
 from app.core.http_retry import RetryingClient
 from app.core.outbound_guard import Origin, OutboundBlocked
-from app.domain.studio_models.hub.contracts import Asset, HubError, validate_path, validate_provider, validate_source
+from app.domain.studio_models.hub.contracts import (
+    HubError,
+    ModelFile,
+    validate_path,
+    validate_provider,
+    validate_source,
+)
 
 HF = "https://huggingface.co"
 MS = "https://modelscope.cn"
@@ -33,7 +39,7 @@ class Snapshot:
     revision: str
     license: str
     mlx: bool
-    assets: dict[str, Asset]
+    assets: dict[str, ModelFile]
 
 
 def _wait_seconds(headers: httpx.Headers) -> int:
@@ -155,7 +161,7 @@ def _ms_commit(repo: str) -> str:
     return revision
 
 
-def _entries(source: str, rows: list) -> dict[str, Asset]:
+def _entries(source: str, rows: list) -> dict[str, ModelFile]:
     files = {}
     seen = set()
     if not isinstance(rows, list) or len(rows) > 4096:
@@ -183,7 +189,7 @@ def _entries(source: str, rows: list) -> dict[str, Asset]:
             continue
         if not (re.fullmatch("[0-9a-f]{64}", digest) or re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", blob)):
             continue
-        files[name] = Asset(name, size, digest, blob)
+        files[name] = ModelFile(name, size, digest, blob)
     return files
 
 

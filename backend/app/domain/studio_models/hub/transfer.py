@@ -11,7 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from app.domain.studio_models.hub import sources
-from app.domain.studio_models.hub.contracts import Asset, DownloadCancelled, HubError, Plan, validate_path
+from app.domain.studio_models.hub.contracts import DownloadCancelled, HubError, ModelFile, Plan, validate_path
 from app.domain.studio_models.hub.layout import local_model
 
 _BLOCK = 256 * 1024
@@ -25,7 +25,7 @@ def _check(cancelled: Cancelled | None) -> None:
         raise DownloadCancelled("Model download cancelled.")
 
 
-def _paths(root: Path, asset: Asset) -> tuple[Path, Path]:
+def _paths(root: Path, asset: ModelFile) -> tuple[Path, Path]:
     validate_path(asset.path)
     target = root / asset.path
     directory = root
@@ -50,7 +50,7 @@ def _existing(path: Path) -> int | None:
     return meta.st_size
 
 
-def _digest(asset: Asset, path: Path, size: int, cancelled: Cancelled | None):
+def _digest(asset: ModelFile, path: Path, size: int, cancelled: Cancelled | None):
     digest = hashlib.sha256() if asset.sha256 or len(asset.git_blob) == 64 else hashlib.sha1()
     if asset.git_blob:
         digest.update(f"blob {asset.size}\0".encode())
@@ -73,7 +73,7 @@ def _publish(partial: Path, target: Path) -> None:
 
 def _write(
     plan: Plan,
-    asset: Asset,
+    asset: ModelFile,
     target: Path,
     partial: Path,
     done: int,

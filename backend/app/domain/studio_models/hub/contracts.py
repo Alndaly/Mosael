@@ -16,7 +16,7 @@ class DownloadCancelled(HubError):
 
 
 @dataclass(frozen=True, slots=True)
-class Asset:
+class ModelFile:
     path: str
     size: int
     sha256: str = ""
@@ -30,7 +30,7 @@ class Plan:
     revision: str
     file: str
     engine: str
-    assets: tuple[Asset, ...]
+    assets: tuple[ModelFile, ...]
 
     @property
     def size(self) -> int:
