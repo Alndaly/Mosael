@@ -31,22 +31,17 @@ function mount(
   writeBlocked: { reason: string; brief: string } | null = null,
 ) {
   const open = vi.fn();
-  function Harness() {
-    const [selecting, setSelecting] = React.useState(false);
-    return (
-      <NoteList
-        notes={notes}
-        currentId="a"
-        selecting={selecting}
-        onSelecting={setSelecting}
-        onOpen={open}
-        onAction={action}
-        empty={null}
-        writeBlocked={writeBlocked}
-      />
-    );
-  }
-  const result = render(<Harness />);
+  const result = render(
+    <NoteList
+      notes={notes}
+      currentId="a"
+      onImport={vi.fn()}
+      onOpen={open}
+      onAction={action}
+      empty={null}
+      writeBlocked={writeBlocked}
+    />,
+  );
   const row = (id: string) =>
     result.container.querySelector(`[data-note-id="${id}"] .note-list-row`)!;
   return { row, open, action, ...result };
@@ -68,6 +63,15 @@ it("supports modifier selection, ranges, select-all and Escape without opening n
   expect(screen.queryByLabelText("批量操作")).toBeNull();
   fireEvent.click(row("b"));
   expect(open).toHaveBeenCalledWith("b");
+});
+it("焦点在底栏时也能用 Escape 退出多选并回到列表", () => {
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "多选笔记" }));
+  const selectAll = screen.getByRole("checkbox", { name: "全选当前列表" });
+  selectAll.focus();
+  fireEvent.keyDown(selectAll, { key: "Escape" });
+  expect(screen.getByRole("group", { name: "笔记列表" })).toHaveFocus();
+  expect(screen.queryByLabelText("批量操作")).toBeNull();
 });
 it("targets the selection on right-click and keeps unsuccessful batch items selected", async () => {
   const action = vi.fn(async () => ["a"]);

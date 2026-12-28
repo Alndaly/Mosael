@@ -1,6 +1,6 @@
 import React from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, BookOpen, NotebookText, Bot, CheckSquare, SearchX, MoreHorizontal, FileCode, X, Plus, Star, FileOutput, Import, PanelLeftClose, PanelLeftOpen, History, Info, TextQuote, Trash2, RotateCcw, Send } from "lucide-react";
+import { AlertCircle, BookOpen, NotebookText, Bot, SearchX, MoreHorizontal, FileCode, X, Plus, Star, FileOutput, Import, PanelLeftClose, PanelLeftOpen, History, Info, TextQuote, Trash2, RotateCcw, Send } from "lucide-react";
 import { toast } from "sonner";
 import type { Workspace } from "@/api/client";
 import { ApiError } from "@/api/transport";
@@ -130,7 +130,6 @@ export function NotesView({ workspace, AgentPanel, onNoteChange }: {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => { if (id) rememberNote(workspace.id, id); }, [workspace.id, id]);
   const sidebar = useResizableSidebar("notes", { min: 220, max: 480, fallback: 260 });
-  const [selecting,setSelecting] = React.useState(false);
   const controller = React.useRef<NoteController | null>(null);
 
   const [q, setQ] = React.useState(""); const search = React.useDeferredValue(q);
@@ -252,7 +251,18 @@ export function NotesView({ workspace, AgentPanel, onNoteChange }: {
     if(failed)toast.error(s.partialFailure(failed));
     return done;
   }
-  async function add(markdown = "", title = "") { try { setFilter("all"); setQ(""); setTopic(""); const n = await createNote(workspace.id, { title, markdown }); void qc.invalidateQueries({ queryKey: noteKeys.lists(workspace.id) }); openNote(n.id); if (window.matchMedia("(max-width: 740px)").matches) setFocus(true); } catch (e) { toast.error(errorText(e)); } }
+  function openFromList(noteId: string) {
+    openNote(noteId);
+    if (window.matchMedia("(max-width: 740px)").matches) setFocus(true);
+  }
+  async function add(markdown = "", title = "") {
+    try {
+      setFilter("all"); setQ(""); setTopic("");
+      const n = await createNote(workspace.id, { title, markdown });
+      void qc.invalidateQueries({ queryKey: noteKeys.lists(workspace.id) });
+      openFromList(n.id);
+    } catch (e) { toast.error(errorText(e)); }
+  }
   //: 导入一批 Markdown:按钮多选和拖进来是同一条路。逐篇建,一篇失败不拦后面的;建完打开最后一篇。
   async function importFiles(files: File[]) {
     const accepted = files.filter(isMarkdownFile);
@@ -265,7 +275,7 @@ export function NotesView({ workspace, AgentPanel, onNoteChange }: {
       catch { failed.push(file.name); }
     }
     void qc.invalidateQueries({ queryKey: noteKeys.lists(workspace.id) });
-    if (last) openNote(last.id);
+    if (last) openFromList(last.id);
     const imported = accepted.length - failed.length;
     if (failed.length) toast.error(s.importPartial(imported, failed));
     else if (imported > 1) toast.success(s.imported(imported));
@@ -284,21 +294,29 @@ export function NotesView({ workspace, AgentPanel, onNoteChange }: {
     {drop.active && <div className="notes-drop" aria-hidden="true"><span><Import size={20} />{s.dropHint}</span></div>}
     {/* 「新建笔记」:列表头一颗常驻的 +,右侧正中的空态一颗实心主按钮(空页只留一个入口,见 docs/CONVENTIONS.md)。
         列表空态只写文字,不再摆第三颗 —— 此前一屏三颗「新建笔记」。 */}
-    {!focus && <aside className="notes-index" style={{ "--notes-index-width": `${sidebar.width}px` } as React.CSSProperties}><header><h1>{s.title}</h1><div className="flex shrink-0 items-center gap-1"><IconButton size="icon-xs" label={s.import} disabled={Boolean(writeBlocked)} disabledReason={writeBlocked?.reason} onClick={() => input.current?.click()}><Import size={16} /></IconButton><IconButton size="icon-xs" label={s.selectNotes} aria-pressed={selecting} onClick={()=>setSelecting(!selecting)}><CheckSquare size={16}/></IconButton><IconButton size="icon-xs" label={s.new} disabled={Boolean(writeBlocked)} disabledReason={writeBlocked?.reason} onClick={() => void add()}><Plus size={16} /></IconButton></div></header>
-      <div className="notes-index-body">
-      <Input aria-label={s.search} placeholder={s.search} value={q} onChange={e => setQ(e.target.value)} />
-      <Segmented
-        aria-label={s.title}
-        size="sm"
-        fill
-        className="[&>button]:px-1"
-        value={filter}
-        options={NOTE_FILTERS.map(value => ({ value, label: s[value] }))}
-        onValueChange={key => { setFilter(key); setTopic(""); window.location.hash = "#/notes"; }}
-      />
-      {!!topics.length && <SearchableSelect value={topic} onValueChange={setTopic} options={[{value: "", label: s.topics}, ...topics.map(t => ({value:t,label:t}))]} placeholder={s.topics} />}
-      <NoteList key={`${workspace.id}:${search}:${filter}:${topic}`} notes={shown} currentId={id} selecting={selecting} onSelecting={setSelecting}
-        onOpen={noteId=>{openNote(noteId);if(window.matchMedia("(max-width: 740px)").matches)setFocus(true);}}
+    {!focus && <aside className="notes-index" style={{ "--notes-index-width": `${sidebar.width}px` } as React.CSSProperties}>
+      <header>
+        <h1>{s.title}</h1>
+        <IconButton size="icon-xs" label={s.new} disabled={Boolean(writeBlocked)} disabledReason={writeBlocked?.reason} onClick={() => void add()}>
+          <Plus size={16} />
+        </IconButton>
+      </header>
+      <div className="notes-index-filters">
+        <Input aria-label={s.search} placeholder={s.search} value={q} onChange={e => setQ(e.target.value)} />
+        <Segmented
+          aria-label={s.title}
+          size="sm"
+          fill
+          className="[&>button]:px-1"
+          value={filter}
+          options={NOTE_FILTERS.map(value => ({ value, label: s[value] }))}
+          onValueChange={key => { setFilter(key); setTopic(""); window.location.hash = "#/notes"; }}
+        />
+        {!!topics.length && <SearchableSelect value={topic} onValueChange={setTopic} options={[{value: "", label: s.topics}, ...topics.map(t => ({value:t,label:t}))]} placeholder={s.topics} />}
+      </div>
+      <NoteList key={`${workspace.id}:${search}:${filter}:${topic}`} notes={shown} currentId={id}
+        onImport={() => input.current?.click()}
+        onOpen={openFromList}
         onAction={listAction}
         writeBlocked={writeBlocked}
         empty={notes.isError ? (
@@ -315,14 +333,13 @@ export function NotesView({ workspace, AgentPanel, onNoteChange }: {
         )}
         more={notes.hasNextPage && <Button variant="ghost" onClick={() => void notes.fetchNextPage()}>{s.more}</Button>}
       />
-      </div>
       <input hidden ref={input} type="file" multiple accept=".md,.markdown,.txt" onChange={e => { const files = Array.from(e.target.files || []); e.target.value = ""; if (files.length) void importFiles(files); }} />
     </aside>}
     {!focus && <div {...sidebar.handleProps} className={cn(sidebar.handleProps.className, "notes-resize")} />}
     {selected.data ? <NoteDocument key={`${workspace.id}:${selected.data.id}`} note={selected.data} readOnly={writeBlocked} controller={controller} focus={focus} onFocus={() => setFocus(!focus)}
       agentOpen={showAgent} onToggleAgent={AgentPanel && (() => setAgentOpen(agentOpen === "on" ? "off" : "on"))} onSelectionChange={setSelection} onAskAi={AgentPanel && askAi}
       onAiAction={AgentPanel && aiAction} onQuote={AgentPanel && quoteInChat} /> : (
-        <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
+        <main className="note-document items-center justify-center gap-4 p-8 text-center">
           <BookOpen size={28} className="text-muted-foreground" />
           <h2 className="text-lg font-medium">{selected.isError ? s.unavailable : id ? s.loading : s.empty}</h2>
           {!id && <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">{s.emptyHint}</p>}

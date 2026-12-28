@@ -84,6 +84,47 @@ it("「全部 / 收藏 / 回收站」切走再回来还在原来那一栏", () =
   expect(screen.getByRole("radio", { name: "全部笔记" })).toHaveAttribute("aria-checked", "false");
 });
 
+it("侧栏头部只留新建，列表下方的导入和多选在选择时原位换成批量操作", async () => {
+  api.listNotes.mockResolvedValue([note("n1", "旅行清单")]);
+  const view = mountView();
+  const sidebar = view.container.querySelector(".notes-index") as HTMLElement;
+  const list = within(sidebar).getByRole("group", { name: "笔记列表" });
+  await within(list).findByText("旅行清单");
+  const header = sidebar.querySelector("header")!;
+  expect(within(header).getAllByRole("button")).toEqual([within(header).getByRole("button", { name: "新建笔记" })]);
+  const footer = sidebar.querySelector("footer")!;
+  expect(list.compareDocumentPosition(footer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  const fileInput = sidebar.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const chooseFile = vi.spyOn(fileInput, "click");
+  fireEvent.click(within(footer).getByRole("button", { name: "导入 Markdown" }));
+  expect(chooseFile).toHaveBeenCalledOnce();
+
+  fireEvent.click(within(footer).getByRole("button", { name: "多选笔记" }));
+  expect(list).toHaveFocus();
+  expect(within(sidebar).queryByRole("button", { name: "导入 Markdown" })).toBeNull();
+  fireEvent.click(within(list).getByRole("checkbox", { name: "选择笔记 旅行清单" }));
+  expect(within(footer).getByText("已选 1 篇")).toBeInTheDocument();
+  fireEvent.click(within(footer).getByRole("button", { name: "取消多选" }));
+  expect(within(footer).getByRole("button", { name: "多选笔记" })).toBeEnabled();
+  expect(within(list).queryByRole("checkbox")).toBeNull();
+});
+
+it("从窄屏底栏导入后显示最后一篇，收起列表给正文留出空间", async () => {
+  const media = window.matchMedia("(max-width: 740px)");
+  const match = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+    ...media, media: query, matches: query === "(max-width: 740px)",
+  }));
+  try {
+    const view = mountView();
+    const input = view.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [new File(["清单"], "旅行.md")] } });
+    await waitFor(() => expect(view.container.querySelector(".notes-index")).toBeNull());
+    await waitFor(() => expect(api.getNote).toHaveBeenCalledWith("ws", "new-旅行"));
+  } finally {
+    match.mockRestore();
+  }
+});
+
 it("拖进来几个 .md 各成一篇,别的文件不碰,建完打开最后一篇", async () => {
   const view = mountView();
   const layout = view.container.querySelector(".notes-layout")!;
@@ -160,4 +201,6 @@ it("一篇都没有:列表空态不再摆「新建笔记」,一屏只剩列表�
   const emptyList = (await screen.findByText("还没有笔记")).closest(".note-empty-state") as HTMLElement;
   expect(within(emptyList).queryByRole("button", { name: /新建笔记/ })).toBeNull();
   expect(screen.getAllByRole("button", { name: "新建笔记" })).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "导入 Markdown" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "多选笔记" })).toBeDisabled();
 });

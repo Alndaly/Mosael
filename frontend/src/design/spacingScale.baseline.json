@@ -50,7 +50,6 @@
   "features/media/Recorder.tsx": 3,
   "features/media/ScrubMetadata.tsx": 1,
   "features/media/UrlImportDialog.tsx": 1,
-  "features/notes/notes.css": 1,
   "features/notes/NotesView.tsx": 1,
   "features/notes/SaveToNote.tsx": 1,
   "features/plugins/CodeConfigField.tsx": 1,

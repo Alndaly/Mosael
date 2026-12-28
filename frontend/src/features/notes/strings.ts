@@ -1,5 +1,6 @@
 import { usePreferences } from "@/app/preferences";
 const zh = {
+  importShort: "导入", selectShort: "多选", restoreShort: "恢复",
   noteList: "笔记列表", selectNotes: "多选笔记", selectNote: "选择笔记", cancelSelection: "取消多选", selectVisible: "全选当前列表", selectedCount: (count:number)=>`已选 ${count} 篇`, noneSelected: "还没有勾选笔记", batchActions: "批量操作",
   openNote: "打开笔记", rename: "重命名", duplicate: "创建副本", unfavorite: "取消收藏", copySuffix: "副本", partialFailure: (count:number)=>`${count} 篇笔记操作失败，请重试。`,
   referenceVersion: (version:number)=>`引用自版本 ${version}，当前显示最新正文`, viewReference: "查看引用版本",
@@ -122,6 +123,7 @@ const zh = {
 };
 type Strings = typeof zh;
 const en: Strings = {
+  importShort: "Import", selectShort: "Select", restoreShort: "Restore",
   noteList: "Note list", selectNotes: "Select notes", selectNote: "Select note", cancelSelection: "Cancel selection", selectVisible: "Select current list", selectedCount: (count:number)=>`${count} selected`, noneSelected: "No notes selected yet", batchActions: "Batch actions",
   openNote: "Open note", rename: "Rename", duplicate: "Duplicate", unfavorite: "Remove favorite", copySuffix: "Copy", partialFailure: (count:number)=>`${count} notes could not be updated. Please retry.`,
   referenceVersion: (version:number)=>`Referenced version ${version} · Showing the latest note`, viewReference: "View referenced version",

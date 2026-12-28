@@ -12,15 +12,15 @@
 /* 正文栏的宽度是一个量:标题、正文和顶上那两条提示带都对着它排,不然提示读起来像掉在页面外面。 */
 .notes-layout { --note-column:760px; position:relative; display:flex; height:100%; min-height:0; min-width:0; background:var(--panel); }
 /* 列表宽度由拖边决定(lib/useResizableSidebar,内联 flex-basis);窄屏改成上下排,拖柄收起。 */
-.notes-index { flex:0 0 var(--notes-index-width,260px); min-width:0; display:flex; flex-direction:column; border-inline-end:1px solid var(--divider); }
-.notes-index-body { display:flex; flex:1; min-height:0; flex-direction:column; gap:16px; padding:14px 14px 18px; }
+.notes-index { flex:0 0 var(--notes-index-width,260px); min-width:0; min-height:0; display:flex; flex-direction:column; border-inline-end:1px solid var(--divider); }
+.notes-index-filters { display:flex; flex-direction:column; gap:8px; padding:12px 14px; }
 .notes-resize { z-index:30; }
 /* 遮罩自己接住拖拽:不接的话事件穿到下面的正文,编辑器以为要往里插东西,画出一条放置横线。 */
 .notes-drop { position:absolute; inset:0; z-index:50; display:grid; place-items:center; background:color-mix(in oklab,var(--primary) 10%,var(--background)); }
 .notes-drop span { display:grid; justify-items:center; gap:8px; padding:16px 24px; border:2px dashed var(--primary); border-radius:10px; color:var(--primary); font-size:var(--text-ui-md); font-weight:600; }
 .notes-index header { display:flex; flex-shrink:0; height:48px; align-items:center; justify-content:space-between; padding:0 14px; border-bottom:1px solid var(--divider); }
 .notes-index h1 { font-size:17px; font-weight:650; }
-.notes-list { overflow:auto; min-height:0; flex:1; }
+.notes-list { overflow:auto; min-height:0; flex:1; margin:0 14px 8px; }
 .note-list-row { display:block; width:100%; text-align:left; padding:12px 10px; border-radius:8px; margin-bottom:3px; }
 .note-list-row strong { font-size:var(--text-ui-sm); font-weight:600; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .note-list-row p { font-size:var(--text-ui-xs); color:var(--muted-foreground); margin-top:5px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
@@ -201,9 +201,8 @@
 .note-list-entry .note-list-row strong svg { flex-shrink:0; color:var(--primary); }
 .note-list-check { flex-shrink:0; width:14px; height:14px; margin:16px 0 0 10px; accent-color:var(--primary); cursor:pointer; }
 .notes-list:focus-visible { outline:2px solid var(--ring); outline-offset:2px; border-radius:8px; }
-.note-selection-bar { flex-shrink:0; padding:8px; border-radius:8px; background:var(--workspace-subtle); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--foreground) 6%,transparent); font-size:var(--text-ui-xs); color:var(--muted-foreground); }
-.note-selection-bar > div { display:flex; align-items:center; gap:4px; }
-.note-selection-bar > div:first-child { justify-content:space-between; }
+.note-selection-bar { font-size:var(--text-ui-xs); color:var(--muted-foreground); }
+.note-selection-bar > div { display:flex; align-items:center; justify-content:space-between; gap:4px; flex-wrap:wrap; }
 .note-selection-bar label { display:flex; align-items:center; gap:8px; padding-left:4px; }
 .note-selection-bar input { accent-color:var(--primary); }
 .note-rename-input { width:100%; min-width:0; margin-top:8px; border:0; border-radius:6px; background:var(--secondary); box-shadow:inset 0 0 0 1px var(--field-border); padding:10px 12px; font-size:var(--text-ui-sm); }

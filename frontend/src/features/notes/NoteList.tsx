@@ -7,6 +7,7 @@ import {
   Copy,
   FileOutput,
   FileText,
+  Import,
   Pencil,
   RotateCcw,
   Star,
@@ -54,8 +55,7 @@ export function rangeSelection(
 export function NoteList({
   notes,
   currentId,
-  selecting,
-  onSelecting,
+  onImport,
   onOpen,
   onAction,
   empty,
@@ -64,8 +64,7 @@ export function NoteList({
 }: {
   notes: Note[];
   currentId: string | null;
-  selecting: boolean;
-  onSelecting: (v: boolean) => void;
+  onImport: () => void;
   onOpen: (id: string) => void;
   onAction: (
     action: NoteListAction,
@@ -78,6 +77,8 @@ export function NoteList({
   writeBlocked?: WriteBlock | null;
 }) {
   const s = useNoteStrings();
+  const list = React.useRef<HTMLDivElement>(null);
+  const [selecting, setSelecting] = React.useState(false);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const anchor = React.useRef<string | null>(null);
   const [context, setContext] = React.useState<string[]>([]);
@@ -91,18 +92,13 @@ export function NoteList({
     visibleKey = ids.join(",");
   React.useEffect(() => {
     setSelected((old) => new Set([...old].filter((id) => ids.includes(id))));
+    if (!ids.length) setSelecting(false);
   }, [visibleKey]);
-  React.useEffect(() => {
-    if (!selecting) {
-      setSelected(new Set());
-      anchor.current = null;
-    }
-  }, [selecting]);
   const chosen = notes.filter((n) => selected.has(n.id));
   const targets = notes.filter((n) => context.includes(n.id));
   const allFavorite = targets.length > 0 && targets.every((n) => n.favorite);
   function toggle(id: string, shift = false) {
-    onSelecting(true);
+    setSelecting(true);
     setSelected((old) => {
       if (shift)
         return new Set([...old, ...rangeSelection(ids, anchor.current, id)]);
@@ -116,7 +112,16 @@ export function NoteList({
   function clear() {
     setSelected(new Set());
     anchor.current = null;
-    onSelecting(false);
+    setSelecting(false);
+  }
+  function cancelSelection() {
+    clear();
+    list.current?.focus();
+  }
+  function handleEscape(event: React.KeyboardEvent) {
+    if (event.key !== "Escape" || !selecting || busy || isImeKeystroke(event)) return;
+    event.preventDefault();
+    cancelSelection();
   }
   async function run(action: NoteListAction, rows: Note[], value?: string) {
     if (busy || !rows.length) return;
@@ -149,6 +154,7 @@ export function NoteList({
       <ContextMenu>
         <ContextMenuTrigger asChild disabled={busy}>
           <div
+            ref={list}
             className={`notes-list ${!notes.length ? "notes-list-empty" : ""}`}
             role="group"
             aria-label={s.noteList}
@@ -162,13 +168,10 @@ export function NoteList({
                 )
               )
                 return;
-              if (e.key === "Escape") {
+              handleEscape(e);
+              if (notes.length && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
                 e.preventDefault();
-                clear();
-              }
-              if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
-                e.preventDefault();
-                onSelecting(true);
+                setSelecting(true);
                 setSelected(new Set(ids));
               }
             }}
@@ -283,7 +286,7 @@ export function NoteList({
           <ContextMenuItem
             disabled={!targets.length}
             onSelect={() => {
-              onSelecting(true);
+              setSelecting(true);
               setSelected(new Set(context));
             }}
           >
@@ -291,86 +294,121 @@ export function NoteList({
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
-      {selecting && (
-        <div className="note-selection-bar" aria-label={s.batchActions}>
-          <div>
-            <label>
-              <input
-                type="checkbox"
-                checked={!!notes.length && selected.size === notes.length}
+      <footer className="shrink-0 border-t border-divider p-2">
+        {selecting ? (
+          <div className="note-selection-bar" role="group" aria-label={s.batchActions} onKeyDown={handleEscape}>
+            <div>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!notes.length && selected.size === notes.length}
+                  disabled={busy}
+                  aria-label={s.selectVisible}
+                  onChange={(e) =>
+                    setSelected(e.target.checked ? new Set(ids) : new Set())
+                  }
+                />
+                <span>{s.selectedCount(chosen.length)}</span>
+              </label>
+              <IconButton
+                size="icon-xs"
+                label={s.cancelSelection}
                 disabled={busy}
-                aria-label={s.selectVisible}
-                onChange={(e) =>
-                  setSelected(e.target.checked ? new Set(ids) : new Set())
+                onClick={cancelSelection}
+              >
+                <X size={15} />
+              </IconButton>
+            </div>
+            <div>
+              <IconButton
+                size="icon-xs"
+                label={
+                  chosen.length && chosen.every((n) => n.favorite)
+                    ? s.unfavorite
+                    : s.favorite
                 }
-              />
-              <span>{s.selectedCount(chosen.length)}</span>
-            </label>
-            <IconButton
-              size="icon-xs"
-              label={s.cancelSelection}
-              disabled={busy}
-              onClick={clear}
-            >
-              <X size={15} />
-            </IconButton>
+                disabled={!chosen.length || busy || Boolean(writeBlocked)}
+                loading={running === "favorite" || running === "unfavorite"}
+                disabledReason={writeBlocked?.reason || (!chosen.length && s.noneSelected)}
+                onClick={() =>
+                  void run(
+                    chosen.every((n) => n.favorite) ? "unfavorite" : "favorite",
+                    chosen,
+                  )
+                }
+              >
+                <Star />
+              </IconButton>
+              <IconButton
+                size="icon-xs"
+                label={s.export}
+                disabled={!chosen.length || busy}
+                loading={running === "export"}
+                disabledReason={!chosen.length && s.noneSelected}
+                onClick={() => void run("export", chosen)}
+              >
+                <FileOutput />
+              </IconButton>
+              <Hint disabledReason={writeBlocked?.reason || (!chosen.length && s.noneSelected)}>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  aria-label={chosen[0]?.trashed ? s.restoreTrash : s.moveTrash}
+                  disabled={!chosen.length || busy || Boolean(writeBlocked)}
+                  loading={running === "trash" || running === "restore"}
+                  onClick={() =>
+                    void run(chosen[0]?.trashed ? "restore" : "trash", chosen)
+                  }
+                >
+                  {chosen[0]?.trashed ? <RotateCcw /> : <Trash2 />}
+                  {chosen[0]?.trashed ? s.restoreShort : s.moveTrash}
+                </Button>
+              </Hint>
+              {!!chosen.length && chosen.every((n) => n.trashed) && (
+                <IconButton
+                  size="icon-xs"
+                  className="text-destructive"
+                  label={s.deleteForever}
+                  disabled={busy || Boolean(writeBlocked)}
+                  disabledReason={writeBlocked?.reason}
+                  onClick={() => setRemove(chosen)}
+                >
+                  <Trash2 />
+                </IconButton>
+              )}
+            </div>
           </div>
-          <div>
-            <IconButton
-              label={
-                chosen.length && chosen.every((n) => n.favorite)
-                  ? s.unfavorite
-                  : s.favorite
-              }
-              disabled={!chosen.length || busy || Boolean(writeBlocked)}
-              loading={running === "favorite" || running === "unfavorite"}
-              disabledReason={writeBlocked?.reason || (!chosen.length && s.noneSelected)}
-              onClick={() =>
-                void run(
-                  chosen.every((n) => n.favorite) ? "unfavorite" : "favorite",
-                  chosen,
-                )
-              }
-            >
-              <Star />
-            </IconButton>
-            <IconButton
-              label={s.export}
-              disabled={!chosen.length || busy}
-              loading={running === "export"}
-              disabledReason={!chosen.length && s.noneSelected}
-              onClick={() => void run("export", chosen)}
-            >
-              <FileOutput />
-            </IconButton>
-            <Hint disabledReason={writeBlocked?.reason || (!chosen.length && s.noneSelected)}>
+        ) : (
+          <div className="grid grid-cols-2 gap-1">
+            <Hint label={s.import} disabledReason={writeBlocked?.reason}>
               <Button
                 variant="ghost"
-                size="sm"
-                disabled={!chosen.length || busy || Boolean(writeBlocked)}
-                loading={running === "trash" || running === "restore"}
-                onClick={() =>
-                  void run(chosen[0]?.trashed ? "restore" : "trash", chosen)
-                }
+                size="xs"
+                className="w-full"
+                aria-label={s.import}
+                disabled={Boolean(writeBlocked)}
+                onClick={onImport}
               >
-                {chosen[0]?.trashed ? <RotateCcw /> : <Trash2 />}
-                {chosen[0]?.trashed ? s.restoreTrash : s.moveTrash}
+                <Import />
+                {s.importShort}
               </Button>
             </Hint>
-            {!!chosen.length && chosen.every((n) => n.trashed) && (
-              <IconButton
-                className="text-destructive"
-                label={s.deleteForever}
-                disabled={busy || Boolean(writeBlocked)}
-                disabledReason={writeBlocked?.reason}
-                onClick={() => setRemove(chosen)}
-              >
-                <Trash2 />
-              </IconButton>
-            )}
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-label={s.selectNotes}
+              disabled={!notes.length}
+              onClick={() => {
+                setSelecting(true);
+                list.current?.focus();
+              }}
+            >
+              <CheckSquare />
+              {s.selectShort}
+            </Button>
           </div>
-        </div>
-      )}
+        )}
+      </footer>
       <Dialog
         open={!!rename}
         onOpenChange={(open) => {
