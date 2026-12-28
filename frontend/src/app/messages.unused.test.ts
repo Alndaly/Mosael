@@ -12,7 +12,8 @@
  * 的模板片段算进去,于是把 `studioPromptEditText` 判成了死键 —— 是 tsc 把它挡了下来。
  * 漏判的代价只是少删几条;误删的代价是界面上直接显示键名。
  */
-import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -35,16 +36,16 @@ function sources(dir: string): string[] {
 }
 
 /** 所有分区文件(两种语言),不含只做拼接的 index.ts。 */
-export function tableFiles(): string[] {
+export function tableFiles(root = MESSAGE_TABLES): string[] {
   // 只有**目录**才是语言目录。这个目录下还放着测试/工具文件(它们不是文案表),以前把每个条目
   // 都当语言目录去 readdir,结果整仓 vitest 在收集阶段就 ENOTDIR 挂了 —— 一道棘轮不该因为
   // 旁边多了一个文件就炸。
-  return readdirSync(MESSAGE_TABLES, { withFileTypes: true })
+  return readdirSync(root, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .flatMap((locale) =>
-      readdirSync(join(MESSAGE_TABLES, locale.name))
+      readdirSync(join(root, locale.name))
         .filter((name) => name.endsWith(".ts") && name !== "index.ts")
-        .map((name) => join(MESSAGE_TABLES, locale.name, name)),
+        .map((name) => join(root, locale.name, name)),
     );
 }
 
@@ -94,19 +95,16 @@ describe("分区扫描", () => {
   // messages/ 下每个条目都当语言目录去 readdir,于是一个同目录的测试文件就让整仓 vitest
   // 在收集阶段 ENOTDIR。语言目录才读,旁边的测试/工具文件不该炸。
   it("messages/ 下多一个普通文件也不会 ENOTDIR", () => {
-    const probe = join(MESSAGE_TABLES, `.ratchet-probe-${process.pid}.ts`);
-    writeFileSync(probe, "export {};\n");
+    // 并行的设计检查也在扫描源码。在临时目录造出同样的层级，避免它们读到刚被删除的探针。
+    const root = mkdtempSync(join(tmpdir(), "mosael-messages-"));
     try {
-      let files: string[] = [];
-      expect(() => {
-        files = tableFiles();
-      }).not.toThrow();
-      // 扫到的仍然是语言目录里的分区表,那个探针不在里面。
-      expect(files.length).toBeGreaterThan(0);
-      expect(files).not.toContain(probe);
-      expect(files.every((path) => statSync(path).isFile())).toBe(true);
+      mkdirSync(join(root, "zh-CN"));
+      const table = join(root, "zh-CN", "studio.ts");
+      writeFileSync(table, "export {};\n");
+      writeFileSync(join(root, "probe.ts"), "export {};\n");
+      expect(tableFiles(root)).toEqual([table]);
     } finally {
-      rmSync(probe, { force: true });
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });
