@@ -73,7 +73,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ComposerTextarea } from "@/components/ui/composer-textarea";
 import { Textarea } from "@/components/ui/textarea";
-import { EntityMentionButton, ShotAngleSelect, entityMentionChips } from "@/features/entities/EntityMention";
+import { ShotAngleSelect, entityMentionChips } from "@/features/entities/EntityMention";
 import { EntityPreviewDialog } from "@/features/entities/EntityPreviewDialog";
 import { focusForRequest } from "@/features/entities/entityFocus";
 import { ComposerChips } from "@/features/agent/ComposerChips";
@@ -369,7 +369,7 @@ export function GenerateWorkspace({
   const sessionKey = creationSessionKey(workspace.id);
   const [sessionId, setSessionId] = React.useState<string | null>(() => window.localStorage.getItem(sessionKey));
   const [prompt, setPrompt] = React.useState("");
-  //: 这一次 `@` 到的资产(ADR 0027):提示词描述和参考图由服务端按所选模型收得下的张数挂上。
+  //: 这次引用的资产(ADR 0027)，由服务端按所选模型的能力附上提示词描述和参考图。
   const [mentionedEntities, setMentionedEntities] = React.useState<EntitySummary[]>([]);
   const [previewEntity, setPreviewEntity] = React.useState<EntitySummary | null>(null);
   //: 这次点名用引用资产的哪一套(造型、表情、氛围,ADR 0058 §4):点小条在预览里选,小条上写出选中的那套。
@@ -400,7 +400,7 @@ export function GenerateWorkspace({
   useOpenRequest(CREATION_FILTER_EVENT, (kind) => {
     if (isCreateFilter(kind)) setFilter(kind);
   });
-  //: 资产详情「用它生成」(ADR 0058 §5):把这个资产放进这次的引用小条 —— 和自己点 `@` 挑进来的是同一样东西。
+  //: 资产详情「用它生成」(ADR 0058 §5)带来的引用显示在输入卡上方，同一资产只添加一次。
   useOpenRequest(CREATION_ENTITY_EVENT, (id) => {
     void qc
       .fetchQuery({ queryKey: entityKeys.detail(workspace.id, id), queryFn: () => getEntity(id) })
@@ -530,7 +530,7 @@ export function GenerateWorkspace({
     ? pickedOption
     : pickedOption ?? sessionChoice.option ?? (sessionEngine ? null : pickGenerationOption(pickerModelOptions));
   const poseReferenceSupported = Boolean(selectedModel && supportsParameter(selectedModel, "pose_reference"));
-  //: 与画板同一条判据：正文 @ 的资产参考图会不会被模型的角色/名额接住；多个资产轮流占名额。
+  //: 与画板共用模型的参考图角色和数量限制，多个资产轮流占名额。
   const entityImageWarnings = React.useMemo(() => {
     if (!selectedModel) return [];
     const used = new Map<string, number>();
@@ -1486,8 +1486,6 @@ export function GenerateWorkspace({
             className="mx-auto mb-3.5 mt-1.5 flex w-[min(780px,calc(100%-32px))] flex-col gap-1 rounded-lg border border-border bg-control px-2.5 pb-1.5 pl-3 pt-2.5 transition-colors duration-100 focus-within:border-ring"
             onSubmit={submit}
           >
-            {/* 这一次带上的资产排在输入卡顶上 —— 和对话页的附件同一排、同一种小条(ComposerChips)。
-                此前挑中的资产和「@ 资产」按钮自成一行,夹在正文和底栏中间(用户截图:位置很怪)。 */}
             {!voicedChoice && (
               <ComposerChips
                 chips={entityMentionChips(mentionedEntities, setMentionedEntities, {
@@ -1571,29 +1569,24 @@ export function GenerateWorkspace({
                   )}
                 </>
               }
-              tools={selectedModel && selectedModel.kind !== "audio" && (
+              tools={showImagePromptTools ? (
                 <>
-                  {showImagePromptTools && (
-                    <PromptTemplateButton onPick={(template) => setPrompt((current) => withTemplate(current, template))} />
-                  )}
-                  <EntityMentionButton workspaceId={workspace.id} value={mentionedEntities} onChange={setMentionedEntities} />
-                  {selectedModel.kind === "video" && <LongTakeButton workspaceId={workspace.id} prompt={prompt} />}
-                  {showImagePromptTools && (
-                    <IconButton
-                      variant="ghost"
-                      size="icon-xs"
-                      // createGeneration 是**别的**操作在跑,那是 disable;自己在跑才是 loading。
-                      disabled={!prompt.trim() || chatModelMissing || createGeneration.isPending}
-                      loading={optimizePrompt.isPending}
-                      onClick={() => optimizePrompt.mutate()}
-                      label={t("optimizePrompt")}
-                      disabledReason={chatModelMissing ? t("optimizePromptNeedsChatModel") : undefined}
-                    >
-                      <Wand2 size={14} />
-                    </IconButton>
-                  )}
+                  <PromptTemplateButton onPick={(template) => setPrompt((current) => withTemplate(current, template))} />
+                  <IconButton
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={!prompt.trim() || chatModelMissing || createGeneration.isPending}
+                    loading={optimizePrompt.isPending}
+                    onClick={() => optimizePrompt.mutate()}
+                    label={t("optimizePrompt")}
+                    disabledReason={chatModelMissing ? t("optimizePromptNeedsChatModel") : undefined}
+                  >
+                    <Wand2 size={14} />
+                  </IconButton>
                 </>
-              )}
+              ) : selectedModel?.kind === "video" ? (
+                <LongTakeButton workspaceId={workspace.id} prompt={prompt} />
+              ) : null}
             >
               {/* 提交键说在输入框旁边:回车只是换行 */}
               {voicedCounter && (
@@ -2238,7 +2231,7 @@ function GenerationTurn({
             </MessageFooter>
           </>
         )}
-        {/* `@` 到的资产挂了几张参考图、没挂上的为什么(ADR 0027)。全挂上了就什么都不写。 */}
+        {/* 资产参考图未全部附上时，显示张数和原因(ADR 0027)。 */}
         <EntityReceiptNote receipt={entityReceipt(generation.request)} />
         {voiced && <TruncatedNote generation={generation} />}
       </div>

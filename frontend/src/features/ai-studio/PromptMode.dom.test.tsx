@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +20,7 @@ vi.mock("@/app/preferences", () => ({
 
 import { AiStudio } from "@/features/ai-studio/AiStudio";
 import { ImagePreviewProvider } from "@/components/app/image-preview";
+import { CREATION_ENTITY_EVENT } from "@/lib/aiStudioLink";
 import { readHint } from "@/test/hint";
 
 beforeAll(() => {
@@ -94,6 +95,8 @@ function renderStudio(
     if (url.includes("/api/generation/options")) return json([]);
     if (url.includes("/api/generation/sessions")) return json([SESSION]);
     if (url.includes("/api/generation/jobs")) return json([]);
+    if (url.endsWith("/api/entities/e1")) return json({ id: "e1", name: "张三", kind: "character", references: [], variants: [] });
+    if (url.endsWith("/api/entities/e2")) return json({ id: "e2", name: "老街", kind: "location", references: [], variants: [] });
     if (url.includes("/api/settings/provider-defaults")) {
       return json(chatDefault ? [{ capability: "chat", provider_profile_id: "llm", model: "gpt", is_mine: true }] : []);
     }
@@ -114,6 +117,20 @@ async function sentBody(posts: Array<{ url: string; body: Record<string, unknown
   await waitFor(() => expect(posts.some((one) => one.url.includes("/api/generation/jobs"))).toBe(true));
   return posts.find((one) => one.url.includes("/api/generation/jobs"))!.body;
 }
+
+it("资产详情「用它生成」仍能带入引用，提交时只发送未移除的资产", async () => {
+  const user = userEvent.setup();
+  const { posts } = renderStudio({ modes: ["text-to-image"], parameter_keys: [] });
+  const box = await screen.findByRole("textbox", { name: "genPromptLabel" });
+  fireEvent(window, new CustomEvent(CREATION_ENTITY_EVENT, { detail: "e1" }));
+  fireEvent(window, new CustomEvent(CREATION_ENTITY_EVENT, { detail: "e2" }));
+  expect(await screen.findByRole("button", { name: "@张三" })).toBeEnabled();
+  await user.click(await screen.findByRole("button", { name: "close @老街" }));
+  expect(screen.queryByRole("button", { name: "@老街" })).toBeNull();
+  await user.type(box, "湖边");
+  await user.click(screen.getByRole("button", { name: "generate" }));
+  expect(await sentBody(posts)).toMatchObject({ entity_ids: ["e1"], prompt: "湖边" });
+});
 
 describe("提示词要不要写,照模型说的摆", () => {
   it("不收提示词的模型:不摆提示词框和优化按钮,空着就能提交,发出去的是空串", async () => {

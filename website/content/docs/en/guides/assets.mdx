@@ -1,10 +1,10 @@
 ---
 title: Asset library: characters, locations, props, poses, outfits
-description: Save characters, places, objects, poses and outfits as named assets with reference images and a prompt descriptor, then @-mention them in generations and on boards; the reference library brings in external atlases.
+description: Save characters, places, objects, poses and outfits as named assets with reference images and a prompt descriptor. Use them in AI Studio and on boards, or import external atlases from the reference library.
 seo_title: Asset library: characters, poses, outfits and references
 keywords: character reference images, character assets, locations, props, pose reference, outfit reference, reference library, PoseAtlas
 order: 19
-updated: 2026-11-01
+updated: 2026-12-28
 version: 3.3.0
 ---
 
@@ -46,7 +46,7 @@ Below that, tabs split the rest:
 - **References**: the asset's reference wall, see the next section.
 - **Variants**: its winter clothes, teenage version…, see "Variants".
 - **Settings**: the **prompt descriptor** (for models — for a character: face, hair, clothing, age; for a location: layout,
-  furnishings, light, time and weather; for a prop: shape, color, material, wear. Whenever the asset is `@`-mentioned in a
+  furnishings, light, time and weather; for a prop: shape, color, material, wear. Whenever the asset is referenced in a
   generation, this text is appended to the prompt) and the kind-specific fields — characters have a **voice** (from
   any voice engine — your cloned voice library, Edge or a cloud engine; pick the engine, then the voice; with **Alibaba Bailian (CosyVoice)** the list also has your declared library voices as "Cloned · name", spoken from their copy in your Bailian account — see [Editing → Your own voice through Bailian](/docs/guides/editing)), a **blockout color** for their stand-in figure in 3D blockouts, and **real or fictional** with a
   consent declaration; locations have a linked **3D scene** and "time / weather / light"; props have their **3D model**.
@@ -109,14 +109,14 @@ Characters, locations and props are each one specific thing; **poses** and **out
 any character.
 
 - **Pose**: a set of reference images of one posture seen from different camera angles (grey mannequin line art works best).
-  Its settings also record **posture** (standing, sitting, kneeling, lying) and **people** (single, couple). When you @ a
+  Its settings also record **posture** (standing, sitting, kneeling, lying) and **people** (single, couple). When you use a
   pose, workflows that accept pose references send it as a dedicated **pose reference** — it constrains posture and
   composition without carrying the line-art style into the result. With a pose attached you pick this shot's **camera
   angle** (front / three-quarter / side / back / high angle / low angle) and only the matching image is sent; if there is no
   image for that angle, or the chosen workflow doesn't take pose references, the generation record says it wasn't sent
   instead of quietly turning it into an ordinary reference (the input card has an explicit "send as an ordinary reference"
   option). The camera panel in 3D scenes can tag a shot's angle too, and it comes along when you generate from the scene.
-- **Outfit**: front, back and detail references; @ it together with a character for "this person wearing this".
+- **Outfit** includes front, back and detail references. On a board, use `@` to select both an outfit and a character to show that person wearing it.
 
 ## Real people and consent
 
@@ -126,12 +126,14 @@ without a declaration can't be used for [digital humans](/docs/guides/digital-hu
 images as a talking photo); this is the separate
 consent that deep-synthesis regulations require.
 
-## @-mention assets in generations
+## Use assets in generations
 
-When you write a prompt in a board's generation item, the `@` menu lists characters, locations, props, poses and outfits from the asset
-library (with cover and kind) alongside media; AI Studio has an **@ Asset** button under its prompt; the workflow **AI
-generate** node has an **Assets** field; the agent's `generate_image` / `generate_video` take `entity_ids`. All four do the
-same thing:
+Open an asset's details and click **Generate with it**. AI Studio opens with the asset above the prompt.
+Click its name to preview it or the × beside it to remove it from this request.
+
+On a board, type `@` in a generation item to choose from media and assets. The **AI generate** workflow node
+has an **Assets** field, and the agent's `generate_image` and `generate_video` accept `entity_ids`.
+All four entry points follow the same rules.
 
 1. The asset's **prompt descriptor** is appended to the prompt (a variant contributes its parent's descriptor plus its own).
 2. Reference images are **picked in order**: for characters turnaround > front > full body, for props turnaround > front,

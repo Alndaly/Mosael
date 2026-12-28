@@ -10,7 +10,7 @@ import type { Entity, EntitySummary } from "@/api/client";
 /**
  * 资产库(ADR 0027 / 0057)的页面:页签 + 封面卡片、详情里的设定卡(按组摆的图:换角度、起名字、设封面、组里排先后、
  * 移出、从素材库挂、拖文件进来导入再挂;关键词、配色)、专有字段(真人 / 虚构与授权声明)、「在哪里用过」,
- * 以及素材详情里的「属于哪些资产」、AI Studio 的「引用资产」;
+ * 以及素材详情里的「属于哪些资产」、AI Studio 的资产引用回执，
  * 和社区之间:分享(真人要再确认一次)、状态与新版本、从社区导入、导入的真人「授权待你确认」。
  *
  * 接口一律是假的(api/client 整个换掉):判的是**界面发出去的请求**和**拿回来之后画出来的东西**。
@@ -985,26 +985,7 @@ describe("素材这一侧", () => {
   });
 });
 
-describe("AI 工作台的 @ 资产", () => {
-  it("底栏的 @ 按钮挑资产,交出去的是资产;挑中的变成输入卡顶上的小条,能去掉", async () => {
-    const { EntityMentionButton, entityMentionChips } = await import("./EntityMention");
-    api.listEntities.mockResolvedValue([summary(), summary({ id: "e2", name: "老街", kind: "location" })]);
-    const onChange = vi.fn();
-    mount(<EntityMentionButton workspaceId="ws" value={[]} onChange={onChange} />);
-    const trigger = screen.getByRole("button", { name: "entityMention" });
-    fireEvent.click(trigger);
-    fireEvent.click(await screen.findByText("老街"));
-    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ id: "e2" })]);
-    //: 挑中就收起;FocusScope 在卸载后的下一拍才把焦点还给按钮 —— 等它还完,别让那一拍落到环境拆掉之后。
-    await waitFor(() => expect(document.activeElement).toBe(trigger));
-
-    const removed = vi.fn();
-    const [chip] = entityMentionChips([summary()], removed);
-    expect(chip.label).toBe("@张三");
-    chip.onRemove();
-    expect(removed).toHaveBeenCalledWith([]);
-  });
-
+describe("AI 工作台的资产引用回执", () => {
   it("挂不全参考图时说清楚挂了几张、为什么;全挂上的不说", async () => {
     const { receiptLines } = await import("./entityMeta");
     const lines = receiptLines(

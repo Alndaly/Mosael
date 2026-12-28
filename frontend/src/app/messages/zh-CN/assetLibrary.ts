@@ -199,8 +199,6 @@ export const assetLibrary = {
   entityPickNoMatches: "没有匹配的资产",
   entityPickNone: "资产库里还没有资产",
   entityPickPlaceholder: "挑一个资产",
-  entityMention: "@ 资产",
-  entityMentionHint: "提示词描述拼进提示词,参考图按这个模型收得下的张数挂上(三视图 > 正面 > 全身 > 其余)。",
   entityNote_limit: "这个模型收不下更多参考图",
   entityNote_no_reference_role: "这个模型不收参考图,只拼了提示词描述",
   entityNote_unknown_limits: "不知道这个模型收几张参考图,没有挂",

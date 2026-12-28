@@ -571,7 +571,7 @@ function SceneSamples() {
       <Row label="密集工具条 · xs">
         <div className="flex items-center gap-1 rounded-lg border border-border bg-control px-2 py-1">
           <Button size="xs" variant="ghost">
-            @ 资产
+            提示词模板
           </Button>
           <IconButton size="icon-xs" label="附件">
             <Upload />

@@ -228,7 +228,7 @@ describe("在跑的那一条:按产出的样子占位,说清走到哪儿了,能�
 });
 
 describe("模型选择和引擎参数", () => {
-  it.each([true, false])("创作栏按模型、提示词工具、提交的顺序排列（管理员 %s）", async (admin) => {
+  it.each([true, false])("创作栏只保留模型、提示词工具和提交按钮（管理员 %s）", async (admin) => {
     renderStudio({ admin });
     const model = await screen.findByRole("button", { name: "genSectionEngine" });
     if (admin) await screen.findByRole("button", { name: "studioModelTitle" });
@@ -237,7 +237,6 @@ describe("模型选择和引擎参数", () => {
       "genSectionEngine",
       ...(admin ? ["studioModelTitle"] : []),
       "promptTemplates",
-      "entityMention",
       "optimizePrompt",
       "generate",
     ]);

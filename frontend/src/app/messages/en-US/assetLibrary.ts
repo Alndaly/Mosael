@@ -199,8 +199,6 @@ export const assetLibrary = {
   entityPickNoMatches: "No matching assets",
   entityPickNone: "The asset library is empty",
   entityPickPlaceholder: "Pick an asset",
-  entityMention: "@ Asset",
-  entityMentionHint: "The prompt descriptor is appended and reference images are attached, as many as this model accepts (turnaround > front > full body > the rest).",
   entityNote_limit: "this model can't take more reference images",
   entityNote_no_reference_role: "this model takes no reference images; only the prompt descriptor was added",
   entityNote_unknown_limits: "it isn't known how many reference images this model takes, so none were attached",
