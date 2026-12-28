@@ -465,6 +465,8 @@ def generate_audio(
     voice: str = "",
     model: str = "",
     workspace_id: str = "",
+    connection: str = "",
+    speed: float = 1.0,
 ) -> dict[str, Any]:
     """Confirmation required: generate a NEW spoken-audio asset from text.
 
@@ -472,7 +474,7 @@ def generate_audio(
     generated audio. Requires the user's approval because it may spend AI
     budget; once approved the generated audio appears in the media pool.
 
-    engine and voice go together — there is no default speech engine. engine is an id from
+    engine and voice go together. If both are omitted, a configured deployment default may apply. engine is an id from
     list_speech_engines such as "builtin:edge" (free, built in, nothing to configure — NOT
     "edge-tts"), "builtin:clone" (a cloned voice from the workspace's voice library), or a cloud
     engine the user has connected; voice is one of that engine's voices (e.g. "zh-CN-XiaoxiaoNeural"
@@ -481,7 +483,9 @@ def generate_audio(
     first time, the user has to agree to upload the reference audio — if the card is refused for
     that, ask them to click "Clone on Bailian" in the voice library. Giving only voice works when the
     voice belongs to exactly one engine (a library voice alone means builtin:clone). If the user
-    named no engine, prefer builtin:edge. model is only for cloud engines with several models. Call
+    named no engine, prefer builtin:edge. For paid speech, pass connection and model from the
+    SAME list_speech_engines target. For builtin:clone, model selects a local clone engine.
+    speed is the playback rate from 0.25 through 3.0; 1.0 is normal. Call
     list_speech_engines when unsure which engines are ready — never tell the user to "configure" Edge.
 
     Do NOT use for two-host podcast/dialogue audio — use generate_podcast for that. Do NOT use
@@ -493,7 +497,10 @@ def generate_audio(
             "workspace_id": workspace_id or default_workspace_id(),
             "tool": "generate_audio",
             "requested_by": REQUESTED_BY.get(),
-            "payload": {"text": text, "engine": engine, "voice": voice, "model": model},
+            "payload": {
+                "text": text, "engine": engine, "voice": voice, "model": model,
+                "connection": connection, "speed": speed,
+            },
         },
     )
     return confirmation_reply(confirmation)
@@ -505,7 +512,8 @@ def list_speech_engines(workspace_id: str = "") -> list[dict[str, Any]]:
 
     Each entry: id (what to pass as `engine`, e.g. "builtin:edge"), name, ready (usable right
     now for this user), free (no key, costs nothing — Edge is always ready and free), note, and
-    voices [{id, name}] (pass an id as `voice`). builtin:clone lists the cloned voices in this
+    voices [{id, name}] (pass an id as `voice`). targets lists the connection, connection_name,
+    model and speed_control for each usable account/model pair. builtin:clone lists the cloned voices in this
     workspace's voice library; builtin:alibaba-cosyvoice lists them too, marked cloned (spoken
     through a copy on the user's Bailian account). Call before generate_audio when the user did not
     name an engine and voice, or when a card was refused over the engine.

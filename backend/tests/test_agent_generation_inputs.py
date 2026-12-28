@@ -37,3 +37,80 @@ def test_agent_can_plan_video_from_source_audio() -> None:
     video = next(row for row in response.json()["result"] if row["model"] == "wan2.2-s2v")
     assert video["duration_follows"] == "driving_audio"
     assert video["source_duration_seconds"] == {"driving_audio": [1, 20]}
+
+
+def _audio_workspace():
+    from app.core.db import SessionLocal
+    from tests.util import add_provider
+
+    client = fresh_client()
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    with SessionLocal() as db:
+        add_provider(db, name="First", vendor="elevenlabs", api_key="fake-a", model="eleven_v4", capability_ids=["tts"])
+        second = add_provider(db, name="Second", vendor="elevenlabs", api_key="fake-b",
+                              model="eleven_v3", capability_ids=["tts"]).id
+        db.commit()
+    return client, workspace, second
+
+
+def _invoke(client, name, **arguments):
+    response = client.post(f"/api/agent/tools/{name}", json={"arguments": arguments})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _approve_and_read(client, workspace, card_id):
+    approved = client.post(f"/api/confirmations/{card_id}/approve").json()
+    assert approved["status"] == "executed", approved.get("error")
+    jobs = client.get("/api/generation/jobs", params={"workspace_id": workspace}).json()
+    return next(row for row in jobs if row["id"] == approved["result"]["generation_id"])
+
+
+def test_spoken_audio_preserves_selected_target_and_speed_on_approval(monkeypatch):
+    monkeypatch.setattr("app.domain.voices.voices.dispatch_job", lambda *args: None)
+    client, workspace, second = _audio_workspace()
+    result = _invoke(
+        client, "generate_audio", workspace_id=workspace, text="朗读", engine="builtin:elevenlabs",
+        voice="OZ0L6eISlOejga3XjDFt", connection=second, model="eleven_v3", speed=1.25,
+    )
+    card = client.get(f"/api/confirmations/{result['result']['confirmation_id']}").json()
+    assert card["payload"]["connection"] == second
+    assert card["payload"]["speed"] == 1.25
+    assert "fake-b" not in str(card)
+    row = _approve_and_read(client, workspace, card["id"])
+    assert row["provider_profile_id"] == second
+    assert row["request"]["voice"]["model"] == "eleven_v3"
+    assert row["request"]["speed"] == 1.25
+
+
+def test_invalid_audio_target_or_speed_does_not_open_a_card():
+    client, workspace, second = _audio_workspace()
+    arguments = dict(workspace_id=workspace, text="朗读", engine="builtin:elevenlabs",
+                     voice="OZ0L6eISlOejga3XjDFt", connection=second)
+    for change in ({"speed": 0}, {"speed": 3.1}, {"model": "eleven_v4"}, {"connection": "missing"}):
+        assert "error" in _invoke(client, "generate_audio", **{**arguments, **change})
+
+
+def test_character_voice_keeps_a_selected_model_and_connection():
+    client, workspace, second = _audio_workspace()
+    hero = client.post("/api/entities", json={"workspace_id": workspace, "name": "阿云", "kind": "character"}).json()
+    result = _invoke(client, "set_entity_voice", entity_id=hero["id"], engine="builtin:elevenlabs",
+                     voice="OZ0L6eISlOejga3XjDFt", model="eleven_v3", connection=second)
+    bound = result["result"]["attributes"]["voice"]
+    assert (bound["model"], bound["connection"]) == ("eleven_v3", second)
+
+
+def test_disabling_confirmed_connection_never_charges_other_account(monkeypatch):
+    dispatched = []
+    monkeypatch.setattr("app.domain.voices.voices.dispatch_job", lambda *args: dispatched.append(args))
+    client, workspace, second = _audio_workspace()
+    result = _invoke(
+        client, "generate_audio", workspace_id=workspace, text="朗读", engine="builtin:elevenlabs",
+        voice="OZ0L6eISlOejga3XjDFt", connection=second, speed=1.25,
+    )
+    card_id = result["result"]["confirmation_id"]
+    card = client.get(f"/api/confirmations/{card_id}").json()
+    assert all(item in card["summary"] for item in ("Second", "eleven_v3", "1.25"))
+    client.patch(f"/api/settings/providers/{second}", json={"enabled": False}).raise_for_status()
+    assert client.post(f"/api/confirmations/{card_id}/approve").json()["status"] == "failed"
+    assert not dispatched

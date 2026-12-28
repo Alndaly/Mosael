@@ -171,7 +171,9 @@ def test_每个入口说自己是哪一处() -> None:
     for target, run in (
         ("app.domain.generation.operations.create_generation_job", lambda db: agent_generation._execute_generation(db, card, None)),
         ("app.domain.generation.voiced.create_speech",
-         lambda db: agent_generation._execute_generate_audio(db, SimpleNamespace(**{**vars(card), "payload": {"text": "你好"}}), None)),
+         lambda db: agent_generation._execute_generate_audio(db, SimpleNamespace(**{
+             **vars(card), "payload": {"text": "你好", "engine": "builtin:edge", "voice": "zh-CN-XiaoyiNeural"},
+         }), None)),
         ("app.domain.generation.voiced.create_podcast",
          lambda db: agent_generation._execute_generate_podcast(db, SimpleNamespace(**{**vars(card), "payload": {"text": "聊聊"}}), None)),
     ):

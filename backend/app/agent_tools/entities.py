@@ -13,7 +13,7 @@ from app.agent_tools.registry import confirmation_reply, default_workspace_id, o
 from app.api.schemas import EntityCreate, EntityOut, EntityReferenceAdd, EntitySummaryOut
 from app.domain import reference_library
 from app.domain.entities import projections, use_cases as entities_use_cases
-from app.domain.voices import engine_catalog
+from app.domain.voices.agent_choice import bind_agent_voice
 
 @tool(effect="reads")
 def list_entities(kind: str = "", query: str = "", tag: str = "", workspace_id: str = "") -> list[dict[str, Any]]:
@@ -90,10 +90,13 @@ def create_entity(
 
 
 @tool(effect="writes", permission="edit", authorized_by=("gate:caller-scope",))
-def set_entity_voice(entity_id: str, engine: str, voice: str) -> dict[str, Any]:
+def set_entity_voice(
+    entity_id: str, engine: str, voice: str, model: str = "", connection: str = "",
+) -> dict[str, Any]:
     """Give a CHARACTER in the asset library its voice (a workspace edit, no confirmation). engine and voice come from
     list_speech_engines (e.g. "builtin:edge" + "zh-CN-XiaoyiNeural"). Workflows then speak that character's lines in it
-    (Topic to finished video voices each line by its speaker). Empty voice clears it."""
+    (Topic to finished video voices each line by its speaker). Pin a cloud connection and model from the same target,
+    or choose a local clone model. Empty voice clears it."""
 
     def apply(db, user) -> dict[str, Any]:
         entity = entities_use_cases.entity(db, user, entity_id)
@@ -101,7 +104,9 @@ def set_entity_voice(entity_id: str, engine: str, voice: str) -> dict[str, Any]:
             raise ValueError(f"{entity.name} is a {entity.kind}; only characters have a voice")
         attributes = {key: value for key, value in (entity.attributes or {}).items() if key != "voice"}
         if voice.strip():
-            choice = engine_catalog.voice_choice(db, engine=engine, voice=voice, user_id=user.id)
+            choice = bind_agent_voice(
+                db, engine=engine, voice=voice, user_id=user.id, model=model, connection=connection,
+            )
             attributes["voice"] = choice.to_json()
         return projections.detail(db, entities_use_cases.update(db, user, entity_id, attributes=attributes))
 

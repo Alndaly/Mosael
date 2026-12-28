@@ -373,7 +373,7 @@ def test_配音按音色认出配好了的云端引擎(monkeypatch) -> None:
     monkeypatch.setattr("app.domain.voices.voices.start_synthesis", fake_start_synthesis)
     client = fresh_client()
     ws = client.post("/api/workspaces", json={"name": "W"}).json()
-    client.post(
+    profile = client.post(
         "/api/settings/providers",
         json={"name": "Speech", "vendor": "openai", "config": {"api_key": "sk-tts", "default_model": "tts-model"}},
     ).json()
@@ -391,8 +391,11 @@ def test_配音按音色认出配好了的云端引擎(monkeypatch) -> None:
     assert approved["status"] == "executed", approved.get("error")
     assert approved["result"]["job_id"] == made[0]
     assert approved["result"]["session_id"], "念的那一段记成创作页里的一条新会话(ADR 0055)"
-    #: 没点名模型:那把嗓子不带模型,合成时用连接自己的(语音合成没有「默认模型」那一格,ADR 0087)。
-    assert captured["voice"] == VoiceRef("builtin:openai", voice="cedar")
+    # 没点名模型也要在开卡时锁住这条连接当时的语音目标，批准时不重新选择。
+    assert data["payload"]["connection"] == profile["id"]
+    assert data["payload"]["model"]
+    assert captured["voice"] == VoiceRef("builtin:openai", voice="cedar",
+                                         connection=profile["id"], model=data["payload"]["model"])
 
 
 def test_invalid_payloads_rejected() -> None:

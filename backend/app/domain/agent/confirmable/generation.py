@@ -6,13 +6,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import ValidationError
+from mosael_formats.plugin_manifest import SPEECH
+from pydantic import Field, ValidationError
 from sqlalchemy.orm import Session
 
 from app.domain.agent.confirmable.registry import CardRequest, ConfirmableTool, Summary, confirmable_tool
 from app.domain.agent.errors import ConfirmationError
 from app.ai.providers import podcast_engine, split_to_rounds
 from app.core.unit_of_work import after_commit
+from app.db.models import ProviderProfile
 from app.domain.entities.catalog import parse_entity_ids
 from app.domain.entities.mentions import PoseUse
 from app.domain.generation import operations as generation_operations, runner as generation_runner, voiced
@@ -24,11 +26,11 @@ from app.domain.generation.operations import (
     parse_source_assets,
 )
 from app.domain.generation.origins import AGENT, Origin, STUDIO_ORIGIN
-from app.domain.voices import engine_catalog
+from app.domain.voices.agent_choice import select_agent_voice
 from app.domain.voices.engine_catalog import pick_speech
 from app.domain.voices.voice_ref import VoiceRef
 from app.domain.voices.errors import VoiceError
-from app.domain.voices.remote import RemoteConsentRequired, check_voice, speaks_library_voice
+from app.domain.voices.remote import RemoteConsentRequired
 from app.domain.voices.speech import SpeechProviderUnavailable
 
 
@@ -172,22 +174,31 @@ def _validate_generate_audio(db: Session, workspace_id: str, payload: dict[str, 
             user_id=actor,
             workspace_id=workspace_id,
         )
-        _check_remote_voice(db, payload, workspace_id=workspace_id, actor=actor)
+        selected = _speech_choice(db, payload, workspace_id=workspace_id, actor=actor)
+        payload.update(connection=selected.connection, model=selected.model)
     except (SpeechProviderUnavailable, VoiceError, RemoteConsentRequired) as exc:
         raise ConfirmationError.relay(exc) from exc
 
 
-def _check_remote_voice(db: Session, payload: dict[str, Any], *, workspace_id: str, actor: str | None) -> None:
-    """远端引擎念配音库里的嗓子(ADR 0037):开卡时就问(声明过是谁的、这个账号同意过上传),不等批准之后任务才失败。
-    没同意过的,卡开不出来,那句话告诉智能体请用户去配音库点「复刻到百炼」。"""
+def _speech_choice(db: Session, payload: dict[str, Any], *, workspace_id: str, actor: str | None) -> VoiceRef:
+    return select_agent_voice(
+        db, engine=str(payload.get("engine") or ""), voice=str(payload.get("voice") or ""),
+        model=str(payload.get("model") or ""), connection=str(payload.get("connection") or ""),
+        user_id=actor, workspace_id=workspace_id,
+    )
 
-    engine, voice = str(payload.get("engine") or ""), str(payload.get("voice") or "")
-    if speaks_library_voice(db, engine, voice):
-        check_voice(db, VoiceRef(engine, cloned_voice=voice, model=str(payload.get("model") or "").strip()),
-                    workspace_id=workspace_id, user_id=actor)
+
+def _voiced_summary(db: Session, payload: dict[str, Any], text: str) -> str:
+    """账号名、型号和语速与用户批准的文本放在一起。只展示已校验的连接名称。"""
+    profile_id = payload.get("connection") or payload.get("provider_profile_id")
+    profile = db.get(ProviderProfile, profile_id) if profile_id else None
+    parts = [profile.name if profile else payload.get("engine"), payload.get("model"), payload.get("voice"),
+             f"{float(payload.get('speed') or 1):g}×"]
+    return f"[{' · '.join(str(part) for part in parts if part)}] {text}"
+
 
 def _summarize_generate_audio(db: Session, payload: dict[str, Any]) -> Summary:
-    return "confirm_generateAudio", {"asked": _asked_for(payload)}
+    return "confirm_generateAudio", {"asked": _voiced_summary(db, payload, _asked_for(payload))}
 
 def _execute_generate_audio(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
     """念卡上定好的那一对,记进这段对话的那条创作会话(ADR 0055 §4、ADR 0052,和它出图一样)。卡上的「引擎 + 一格音色」经
@@ -201,10 +212,7 @@ def _execute_generate_audio(db: Session, confirmation: Any, actor: str | None) -
         project_id=payload.get("project_id"),
         created_by=actor,
         text=str(payload.get("text") or ""),
-        voice=engine_catalog.voice_choice(
-            db, engine=str(payload.get("engine") or ""), voice=str(payload.get("voice") or ""),
-            model=str(payload.get("model") or ""), user_id=actor,
-        ),
+        voice=_speech_choice(db, payload, workspace_id=confirmation.workspace_id, actor=actor),
         speed=float(payload.get("speed") or 1.0),
         origin=_origin(confirmation),
     )
@@ -336,10 +344,13 @@ class GenerateAudioRequest(CardRequest):
     engine: str | None = None
     voice: str | None = None
     model: str | None = None
+    connection: str = ""
+    speed: float = Field(default=1.0, ge=0.25, le=3.0, strict=True)
 
 
 confirmable_tool(ConfirmableTool(
     name="generate_audio",
+    capability=SPEECH,
     request=GenerateAudioRequest,
     permission="ai-cost",
     cost="ai",
