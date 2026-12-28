@@ -127,7 +127,7 @@ function job(status: string, extra: Record<string, unknown> = {}) {
   };
 }
 
-function renderStudio({ option = COMFY as unknown, generations = [] as unknown[], jobs = [] as unknown[] } = {}) {
+function renderStudio({ admin = false, option = COMFY as unknown, generations = [] as unknown[], jobs = [] as unknown[] } = {}) {
   const writes: Array<{ url: string; method: string }> = [];
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -136,6 +136,7 @@ function renderStudio({ option = COMFY as unknown, generations = [] as unknown[]
       writes.push({ url, method: init.method });
       return json({});
     }
+    if (url.endsWith("/api/auth/me")) return json({ is_deployment_admin: admin });
     if (url.includes("/api/generation/options?kind=image")) return json([option]);
     if (url.includes("/api/generation/options")) return json([]);
     if (url.includes("/api/generation/sessions")) return json([session()]);
@@ -227,6 +228,21 @@ describe("在跑的那一条:按产出的样子占位,说清走到哪儿了,能�
 });
 
 describe("模型选择和引擎参数", () => {
+  it.each([true, false])("创作栏按模型、提示词工具、提交的顺序排列（管理员 %s）", async (admin) => {
+    renderStudio({ admin });
+    const model = await screen.findByRole("button", { name: "genSectionEngine" });
+    if (admin) await screen.findByRole("button", { name: "studioModelTitle" });
+    const buttons = within(model.closest("form")!).getAllByRole("button");
+    expect(buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual([
+      "genSectionEngine",
+      ...(admin ? ["studioModelTitle"] : []),
+      "promptTemplates",
+      "entityMention",
+      "optimizePrompt",
+      "generate",
+    ]);
+  });
+
   it.each([
     { layout: "宽屏侧栏", narrow: false },
     { layout: "窄屏抽屉", narrow: true },

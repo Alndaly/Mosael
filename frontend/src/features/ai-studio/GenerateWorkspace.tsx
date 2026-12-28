@@ -60,6 +60,7 @@ import { jobSettled } from "@/components/jobs/runStatus";
 import { errorText } from "@/api/errorMessage";
 import type { MessageKey } from "@/app/messages";
 import { MissingModelNotice, UpgradeInLibraryButton } from "@/features/plugins/MissingModelNotice";
+import { ComposerToolbar } from "./ComposerToolbar";
 import { StudioModelButton } from "@/features/ai-studio/StudioModelButton";
 import { LongTakeButton } from "@/features/ai-studio/LongTakeButton";
 import { GenerationDeletedCard, GenerationFailureCard, GenerationStoppedCard } from "@/features/ai-studio/GenerationFailureCard";
@@ -581,8 +582,8 @@ export function GenerateWorkspace({
   //: 所以「没配置」只有这一种样子 —— 不再拿设置页的连接列表另判一遍「选中的这个配没配」:
   //: 那一判只在连接列表还没到或取失败时为真,表现为提示条一闪、或一直挂着。
   //: 下拉里这会儿能挑的(按筛选 / 会话那一族)一个都没有。
-  const noGenerationModels =
-    pickerModelOptions.length === 0 && pickerVoicedOptions.length === 0 && !generationModelsLoading && voicedOptions.loaded;
+  const hasEngineOptions = pickerModelOptions.length > 0 || pickerVoicedOptions.length > 0;
+  const noGenerationModels = !hasEngineOptions && !generationModelsLoading && voicedOptions.loaded;
   //: 去配置时落到哪一页:选中的模型是哪种能力就去哪种;一个都没选时看会话记着的、筛选的那种,再没有才去图像。语音、播客去配音那一页。
   const settingsSection = voicedChoice || isVoicedKind(filter)
     ? "provider-audio"
@@ -606,6 +607,7 @@ export function GenerateWorkspace({
   const isAudioModel = selectedModel?.kind === "audio";
   //: 这个模型对提示词的要求(见 promptMode):不收的不摆框,可以不写的在占位里说清楚。
   const selectedPromptMode = promptMode(selectedModel);
+  const showImagePromptTools = selectedModel?.kind === "image" && selectedPromptMode !== "none";
   //: 输入框占位和空态正文说的是同一句话,按所选模型来:可选的说可选,音频说声音,其余说画面。
   //: 不收提示词的那一句由输入框那一格说,空态不再重复一遍。
   //: 可以不写、而且说得出不写用哪一句的(ComfyUI 工作流里存着一句):占位就说「不写就用工作流里存的那句」,不再是笼统的
@@ -1533,91 +1535,93 @@ export function GenerateWorkspace({
                 }}
               />
             )}
-            {/* 底栏和对话页同一个排法:左边一排小按钮(引用、模板、优化),然后是模型;右边发送。 */}
-            <div className="flex items-center justify-between gap-1.5 pt-0.5">
-              <div className="flex min-w-0 items-center gap-1.5">
-                {selectedModel && selectedModel.kind !== "audio" && (
-                  <EntityMentionButton workspaceId={workspace.id} value={mentionedEntities} onChange={setMentionedEntities} />
-                )}
-                {selectedModel?.kind === "video" && <LongTakeButton workspaceId={workspace.id} prompt={prompt} />}
-                {selectedModel?.kind === "image" && selectedPromptMode !== "none" && (
-                  <PromptTemplateButton onPick={(template) => setPrompt((current) => withTemplate(current, template))} />
-                )}
-                {selectedModel?.kind === "image" && selectedPromptMode !== "none" && (
-                  <IconButton
-                    variant="ghost"
-                    size="icon-xs"
-                    // createGeneration 是**别的**操作在跑,那是 disable;自己在跑才是 loading。
-                    disabled={!prompt.trim() || chatModelMissing || createGeneration.isPending}
-                    loading={optimizePrompt.isPending}
-                    onClick={() => optimizePrompt.mutate()}
-                    label={t("optimizePrompt")}
-                    disabledReason={chatModelMissing ? t("optimizePromptNeedsChatModel") : undefined}
-                  >
-                    <Wand2 size={14} />
-                  </IconButton>
-                )}
-                {(pickerModelOptions.length > 0 || pickerVoicedOptions.length > 0) && (
-                  <span data-engine-chip="" className="inline-flex min-w-0 items-center">
-                    <SearchableSelect
-                      value={selectedModel?.value ?? voicedChoice?.value ?? ""}
-                      onValueChange={selectEngine}
-                      options={enginePickerOptions}
-                      placeholder={t("genPickModel")}
-                      searchPlaceholder={t("genPickModel")}
-                      emptyText={t("cmdkEmpty")}
-                      missingLabel={missingEngine ? missingModelLabel(missingModel.missing, t) : null}
-                      disabled={readOnly}
-                      size="xs"
-                      className="w-auto max-w-[240px]"
-                      ariaLabel={t("genSectionEngine")}
-                      busy={updateSessionEngine.isPending}
+            <ComposerToolbar
+              models={
+                <>
+                  {hasEngineOptions && (
+                    <span data-engine-chip="" className="inline-flex min-w-0 items-center">
+                      <SearchableSelect
+                        value={selectedModel?.value ?? voicedChoice?.value ?? ""}
+                        onValueChange={selectEngine}
+                        options={enginePickerOptions}
+                        placeholder={t("genPickModel")}
+                        searchPlaceholder={t("genPickModel")}
+                        emptyText={t("cmdkEmpty")}
+                        missingLabel={missingEngine ? missingModelLabel(missingModel.missing, t) : null}
+                        disabled={readOnly}
+                        size="xs"
+                        className="w-auto max-w-[240px]"
+                        ariaLabel={t("genSectionEngine")}
+                        busy={updateSessionEngine.isPending}
+                      />
+                    </span>
+                  )}
+                  <StudioModelButton workspaceId={workspace.id} kind={filter} modelOptions={pickerModelOptions}
+                    voicedOptions={pickerVoicedOptions} onSelect={(value, cloneEngine) => {
+                      selectEngine(value);
+                      if (cloneEngine) speech.setCloneEngine(cloneEngine);
+                    }} />
+                  {/* 参数栏开着时,「一个模型都没有」由那边的提示条说,这里不再摆第二个入口。 */}
+                  {!(noGenerationModels && parametersOpen) && !missingEngine && (
+                    <GenerationModelGate
+                      hasModel={hasEngineOptions}
+                      loading={generationModelsLoading}
+                      section={settingsSection}
                     />
-                  </span>
-                )}
-                <StudioModelButton workspaceId={workspace.id} kind={filter} modelOptions={pickerModelOptions}
-                  voicedOptions={pickerVoicedOptions} onSelect={(value, cloneEngine) => {
-                    selectEngine(value);
-                    if (cloneEngine) speech.setCloneEngine(cloneEngine);
-                  }} />
-                {/* 参数栏开着时,「一个模型都没有」由那边的提示条说,这里不再摆第二个入口。 */}
-                {!(noGenerationModels && parametersOpen) && !missingEngine && (
-                  <GenerationModelGate
-                    hasModel={pickerModelOptions.length > 0 || pickerVoicedOptions.length > 0}
-                    loading={generationModelsLoading}
-                    section={settingsSection}
-                  />
-                )}
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {/* 提交键说在输入框旁边:回车只是换行 */}
-                {voicedCounter && (
-                  <span
-                    className={cn("text-ui-2xs tabular-nums text-muted-foreground", voicedCounter.over && "font-semibold text-destructive")}
-                    data-voiced-count=""
-                    aria-live="polite"
-                  >
-                    {voicedCounter.label}
-                  </span>
-                )}
-                <span className="text-ui-2xs text-muted-foreground max-[640px]:hidden" data-submit-hint="">
-                  {t("genSubmitHint").replace("{keys}", formatCombo(SUBMIT_COMBO))}
-                </span>
-                <IconButton
-                  type="submit"
-                  variant="default"
-                  size="icon-sm"
-                  className="shrink-0 rounded-full"
-                  label={t("generate")}
-                  shortcut={formatCombo(SUBMIT_COMBO)}
-                  disabled={submitBlocker !== null}
-                  loading={voicedChoice ? createVoiced.isPending : createGeneration.isPending}
-                  disabledReason={submitBlocker ? t(submitBlocker) : undefined}
+                  )}
+                </>
+              }
+              tools={selectedModel && selectedModel.kind !== "audio" && (
+                <>
+                  {showImagePromptTools && (
+                    <PromptTemplateButton onPick={(template) => setPrompt((current) => withTemplate(current, template))} />
+                  )}
+                  <EntityMentionButton workspaceId={workspace.id} value={mentionedEntities} onChange={setMentionedEntities} />
+                  {selectedModel.kind === "video" && <LongTakeButton workspaceId={workspace.id} prompt={prompt} />}
+                  {showImagePromptTools && (
+                    <IconButton
+                      variant="ghost"
+                      size="icon-xs"
+                      // createGeneration 是**别的**操作在跑,那是 disable;自己在跑才是 loading。
+                      disabled={!prompt.trim() || chatModelMissing || createGeneration.isPending}
+                      loading={optimizePrompt.isPending}
+                      onClick={() => optimizePrompt.mutate()}
+                      label={t("optimizePrompt")}
+                      disabledReason={chatModelMissing ? t("optimizePromptNeedsChatModel") : undefined}
+                    >
+                      <Wand2 size={14} />
+                    </IconButton>
+                  )}
+                </>
+              )}
+            >
+              {/* 提交键说在输入框旁边:回车只是换行 */}
+              {voicedCounter && (
+                <span
+                  className={cn("text-ui-2xs tabular-nums text-muted-foreground", voicedCounter.over && "font-semibold text-destructive")}
+                  data-voiced-count=""
+                  aria-live="polite"
                 >
-                  <Send size={15} />
-                </IconButton>
-              </div>
-            </div>
+                  {voicedCounter.label}
+                </span>
+              )}
+              <span className="text-ui-2xs text-muted-foreground max-[640px]:hidden" data-submit-hint="">
+                {t("genSubmitHint").replace("{keys}", formatCombo(SUBMIT_COMBO))}
+              </span>
+              <IconButton
+                type="submit"
+                variant="default"
+                size="icon-sm"
+                className="shrink-0 rounded-full"
+                label={t("generate")}
+                shortcut={formatCombo(SUBMIT_COMBO)}
+                disabled={submitBlocker !== null}
+                loading={voicedChoice ? createVoiced.isPending : createGeneration.isPending}
+                disabledReason={submitBlocker ? t(submitBlocker) : undefined}
+              >
+                <Send size={15} />
+              </IconButton>
+            </ComposerToolbar>
           </form>
         )}
       </section>
@@ -1663,7 +1667,7 @@ export function GenerateWorkspace({
           )}
           {/* 模型选择器**有模型就摆出来**,哪怕还没选中任何一个:没设默认时它显示「选择模型」等人选,
               而不是拿清单第一项顶上 —— 那样选中的就不是谁的选择(见 pickGenerationOption)。 */}
-          {(pickerModelOptions.length > 0 || pickerVoicedOptions.length > 0) && (
+          {hasEngineOptions && (
             <ParameterSection icon={Cpu} title={t("genSectionEngine")}>
               <ParameterField label={t("wfModelPreset")}>
                 <div data-engine-picker="" className="contents">

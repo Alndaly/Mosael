@@ -10,6 +10,7 @@ import type { AgentPlace } from "@/features/agent/places";
 import type { components } from "@/api/generated/schema";
 import { useI18n } from "@/app/preferences";
 import { Button } from "@/components/ui/button";
+import { Truncate } from "@/components/ui/truncate";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { gotoSettings } from "@/lib/deepLink";
 
@@ -129,11 +130,11 @@ export function ModelPicker({ workspaceId, place, session }: { workspaceId: stri
       <Button
         variant="outline"
         size="xs"
-        className="text-muted-foreground hover:text-foreground"
+        className="min-w-0 text-muted-foreground hover:text-foreground"
         onClick={() => gotoSettings("providers:chat")}
       >
         <Settings2 />
-        {missing ? `${missing} · ${t("agentConfigureModel")}` : t("agentConfigureModel")}
+        <Truncate>{missing ? `${missing} · ${t("agentConfigureModel")}` : t("agentConfigureModel")}</Truncate>
       </Button>
     );
   }

@@ -36,6 +36,7 @@ import { attachmentToken, chatMediaGallery } from "@/features/agent/userMessage"
 import { type AgentUsageEvent } from "@/features/agent/messageUsage";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { DictateButton } from "@/features/agent/DictateButton";
+import { ComposerToolbar } from "./ComposerToolbar";
 import { StudioModelButton } from "./StudioModelButton";
 import { ModelPicker } from "@/features/agent/ModelPicker";
 import { SessionSettingsMenu } from "@/features/agent/SessionSettingsMenu";
@@ -606,7 +607,7 @@ export function ChatWorkspace({
                 />
                 {/* 输入卡**不**避让右下角的提示条(维护者定):提示条就该待在窗口右下角,短暂盖住一角没关系。 */}
                 <form
-                  className={cn(COMPOSER_COLUMN, "mb-3.5 mt-1.5 flex flex-col gap-1 rounded-lg border border-border bg-control pb-1.5 pl-3 pr-2.5 pt-2.5 transition-colors duration-100 focus-within:border-ring")}
+                  className={cn(COMPOSER_COLUMN, "mb-3.5 mt-1.5 flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-control pb-1.5 pl-3 pr-2.5 pt-2.5 transition-colors duration-100 focus-within:border-ring")}
                   onSubmit={submit}
                 >
                   {/* 附件条属于输入框内部(文本框上方),而不是飘在圆角框外的左上角。 */}
@@ -625,69 +626,64 @@ export function ChatWorkspace({
                     placeholder={t("chatPlaceholder")}
                     className="min-h-11"
                   />
-                  <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                    <div className="flex items-center gap-1.5">
-                      {/* 28px —— 和画布助手那一行同一个刻度。见那边的说明。 */}
-                      {/* 📎 选文件或文件夹(压缩包走文件),和画布助手同一个组件。 */}
-                      <ComposerAttachMenu attach={attach} label={t("attachFile")} />
-                      {/* 和工作区助手共用同一个组件:两边各写一份的话,位置、顺序、有无迟早不一致。 */}
-                      <DictateButton
-                        onText={(text) =>
-                          draft.set((current) => appendText(current, text))
-                        }
-                      />
-                      {/* 免提不在这一行:它是"手离开键盘"的模式,而工具行只在助手面板打开时才在屏幕上 ——
-                          恰好在最需要它的时候不见了。改成应用级的浮标(features/agent/VoiceDock),
-                          由设置里的开关决定浮不浮。说话输入留着:那个是"把话填进这个框",本来就属于这里。 */}
-                      {/* 会话详情还在读时先用清单里那份:两者是同一条会话,只差水位。 */}
-                      <ModelPicker workspaceId={workspace.id} place={STUDIO_PLACE} session={session.data ?? activeSession} />
-                      <StudioModelButton key={activeSession?.id || workspace.id} workspaceId={workspace.id}
-                        onChat={async ({ provider_profile_id, model }) => {
-                          await chooseLocal.mutateAsync({ provider_profile_id, model });
-                        }}
-                      />
-                      {/* 分析方式、思考档位、上下文整理收进这里 —— 它们是"配好就不再动"的东西,
-                          和每次都要用的模式/附件/模型平铺在一起只会稀释后者。 */}
-                      <SessionSettingsMenu
-                        workspaceId={workspace.id}
-                        place={STUDIO_PLACE}
-                        session={session.data ?? activeSession}
-                        context={context}
-                        compacting={compactContext.isPending}
-                        onCompact={running ? undefined : () => compactContext.mutate()}
-                      />
-                    </div>
-                    {/* One button that changes meaning, the way ChatGPT does it: while the agent
-                        works it stops the turn, and the moment you type something it becomes send
-                        again — because then the obvious intent is to say that, not to stop. */}
+                  <ComposerToolbar
+                    models={
+                      <>
+                        {/* 会话详情还在读时先用清单里那份:两者是同一条会话,只差水位。 */}
+                        <ModelPicker workspaceId={workspace.id} place={STUDIO_PLACE} session={session.data ?? activeSession} />
+                        <StudioModelButton key={activeSession?.id || workspace.id} workspaceId={workspace.id}
+                          onChat={async ({ provider_profile_id, model }) => {
+                            await chooseLocal.mutateAsync({ provider_profile_id, model });
+                          }}
+                        />
+                        {/* 分析方式、思考档位、上下文整理收进这里 —— 它们是"配好就不再动"的东西,
+                            和每次都要用的模式/附件/模型平铺在一起只会稀释后者。 */}
+                        <SessionSettingsMenu
+                          workspaceId={workspace.id}
+                          place={STUDIO_PLACE}
+                          session={session.data ?? activeSession}
+                          context={context}
+                          compacting={compactContext.isPending}
+                          onCompact={running ? undefined : () => compactContext.mutate()}
+                        />
+                      </>
+                    }
+                    tools={
+                      <>
+                        <ComposerAttachMenu attach={attach} label={t("attachFile")} />
+                        <DictateButton onText={(text) => draft.set((current) => appendText(current, text))} />
+                      </>
+                    }
+                  >
+                    {/* 运行中留空时停止，输入新内容后改为追加消息。 */}
                     <DraftBlank draft={draft}>
-                    {(blank) => running && blank && attach.isEmpty ? (
-                      <IconButton
-                        variant="default"
-                        size="icon-sm"
-                        className="shrink-0 rounded-full"
-                        label={t("chatStop")}
-                        loading={stopTurn.isPending}
-                        onClick={() => stopTurn.mutate()}
-                      >
-                        <Square size={13} fill="currentColor" />
-                      </IconButton>
-                    ) : (
-                      <IconButton
-                        type="submit"
-                        variant="default"
-                        size="icon-sm"
-                        className="shrink-0 rounded-full"
-                        label={running ? t("chatSteer") : t("chatSend")}
-                        hint={running ? t("chatSteerHint") : undefined}
-                        disabled={(blank && attach.isEmpty) || attach.uploading} loading={sendMessage.isPending}
-                        disabledReason={attach.uploading ? t("composerUploading") : undefined}
-                      >
-                        <Send size={15} />
-                      </IconButton>
-                    )}
+                      {(blank) => running && blank && attach.isEmpty ? (
+                        <IconButton
+                          variant="default"
+                          size="icon-sm"
+                          className="shrink-0 rounded-full"
+                          label={t("chatStop")}
+                          loading={stopTurn.isPending}
+                          onClick={() => stopTurn.mutate()}
+                        >
+                          <Square size={13} fill="currentColor" />
+                        </IconButton>
+                      ) : (
+                        <IconButton
+                          type="submit"
+                          variant="default"
+                          size="icon-sm"
+                          className="shrink-0 rounded-full"
+                          label={running ? t("chatSteer") : t("chatSend")}
+                          hint={running ? t("chatSteerHint") : undefined}
+                          disabled={(blank && attach.isEmpty) || attach.uploading} loading={sendMessage.isPending}
+                          disabledReason={attach.uploading ? t("composerUploading") : undefined}
+                        >
+                          <Send size={15} />
+                        </IconButton>
+                      )}
                     </DraftBlank>
-                  </div>
+                  </ComposerToolbar>
                 </form>
               </>
             )}
