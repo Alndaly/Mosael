@@ -2875,7 +2875,7 @@ export interface paths {
         };
         /**
          * Web Search
-         * @description Search the web (DuckDuckGo) → {results: [{title, url, snippet}]}. Read-only.
+         * @description Search with the current user’s configured provider → {results: [{title, url, snippet}]}. Read-only.
          */
         get: operations["web_search_api_websearch_get"];
         put?: never;
@@ -14546,7 +14546,7 @@ export interface components {
              * Writes
              * @default []
              */
-            writes: ("assets" | "sequences" | "transcripts" | "workflows" | "publish_tasks" | "generations" | "boards" | "entities" | "voices" | "projects" | "notes" | "skills" | "scenes" | "models" | "agent_sessions")[];
+            writes: ("assets" | "sequences" | "transcripts" | "workflows" | "publish_tasks" | "generations" | "boards" | "entities" | "voices" | "projects" | "notes" | "skills" | "scenes" | "scheduled_tasks" | "jobs" | "plugins" | "models" | "agent_sessions")[];
             /**
              * Error Summary
              * @description 出了什么事,一句话(按请求方的语言):失败卡上最醒目的那一行,原文 `error` 在「详情」和「复制错误」里。
@@ -15256,7 +15256,7 @@ export interface components {
         };
         /**
          * ExportRequest
-         * @description 导出参数;整个 body 可省略(老调用方/工作流节点按默认档导出)。
+         * @description 时间线的导出选项，智能体也使用相同的参数边界。
          */
         ExportRequest: {
             /**
@@ -16320,7 +16320,7 @@ export interface components {
              */
             announce: "always" | "failures" | "never";
             /** Affects */
-            affects: ("assets" | "sequences" | "transcripts" | "workflows" | "publish_tasks" | "generations" | "boards" | "entities" | "voices" | "projects" | "notes" | "skills" | "scenes" | "models" | "agent_sessions")[];
+            affects: ("assets" | "sequences" | "transcripts" | "workflows" | "publish_tasks" | "generations" | "boards" | "entities" | "voices" | "projects" | "notes" | "skills" | "scenes" | "scheduled_tasks" | "jobs" | "plugins" | "models" | "agent_sessions")[];
             /** View */
             view?: string | null;
             /** Record Field */

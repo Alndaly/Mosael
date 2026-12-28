@@ -7220,7 +7220,7 @@
           "websearch"
         ],
         "summary": "Web Search",
-        "description": "Search the web (DuckDuckGo) → {results: [{title, url, snippet}]}. Read-only.",
+        "description": "Search with the current user’s configured provider → {results: [{title, url, snippet}]}. Read-only.",
         "operationId": "web_search_api_websearch_get",
         "parameters": [
           {
@@ -38194,6 +38194,9 @@
                 "notes",
                 "skills",
                 "scenes",
+                "scheduled_tasks",
+                "jobs",
+                "plugins",
                 "models",
                 "agent_sessions"
               ]
@@ -39696,7 +39699,7 @@
         },
         "type": "object",
         "title": "ExportRequest",
-        "description": "导出参数;整个 body 可省略(老调用方/工作流节点按默认档导出)。"
+        "description": "时间线的导出选项，智能体也使用相同的参数边界。"
       },
       "ExtractionSectionOut": {
         "properties": {
@@ -41558,6 +41561,9 @@
                 "notes",
                 "skills",
                 "scenes",
+                "scheduled_tasks",
+                "jobs",
+                "plugins",
                 "models",
                 "agent_sessions"
               ]

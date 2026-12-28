@@ -13,7 +13,7 @@
 
 <!-- BEGIN generated: tools -->
 
-共 **186** 个工具,其中 **61** 个走确认卡、**1** 个停下来等用户作答。
+共 **203** 个工具,其中 **71** 个走确认卡、**1** 个停下来等用户作答。
 
 | 工具 | 门控 | 说明 |
 | --- | --- | --- |
@@ -45,6 +45,7 @@
 | `browser_type_focused` | 直接执行 | Type into whatever currently has focus in the open page. |
 | `browser_upload` | 直接执行 | Put an asset's file into a page's <input type=file> — the key step when uploading a video. |
 | `browser_wait` | 直接执行 | Wait for an element (selector) / URL substring (url_contains) / page text in the open session. |
+| `cancel_job` | 确认卡 | Confirm cancellation of an active job and its children. Cannot undo charges or prior actions. |
 | `clip_media` | 确认卡 | Confirmation required: cut a stretch of an EXISTING video or audio asset into a NEW asset. |
 | `comfy_canvas_edit` | 确认卡 | Confirmation required: change the workflow open on the workbench canvas. One batch, all or nothing, one Ctrl+Z; |
 | `comfy_canvas_new` | 直接执行 | Open a workflow in a NEW workbench tab; the open ones stay untouched, nothing is saved (the user saves). |
@@ -73,14 +74,18 @@
 | `create_note` | 直接执行 | Create a persistent note when the user asks to save research or writing. Preserve factual |
 | `create_project` | 直接执行 | Runs directly: create a project; returns its id. timeline=true also gives it an empty VIDEO TIMELINE. |
 | `create_scene` | 直接执行 | Create an empty persistent 3D scene. Then use edit_scene to add geometry and camera shots. |
+| `create_scheduled_task` | 确认卡 | Confirm a scheduled task. Future runs act as the owner and may spend money or publish. |
 | `create_skill` | 确认卡 | Confirmation required, every time: save a new skill (a reusable procedure) in this workspace. |
+| `create_voice` | 确认卡 | Request a new local voice from an authorized audio reference or a transcript speaker. |
 | `create_workflow` | 确认卡 | Confirmation required: create a NEW visual workflow. |
 | `crop_image` | 确认卡 | Confirmation required: crop a region of an EXISTING image into a NEW image; the source is never changed. |
 | `delete_assets` | 确认卡 | Confirmation required: PERMANENTLY delete media assets. This cannot be undone. |
 | `delete_entities` | 确认卡 | Confirmation required: PERMANENTLY delete asset-library entries (characters, locations, props, poses, costumes). Cannot be undone. |
 | `delete_projects` | 确认卡 | Confirmation required: PERMANENTLY delete projects and their timelines. |
 | `delete_scenes` | 确认卡 | Confirmation required: PERMANENTLY delete 3D scenes and their previews. Cannot be undone. |
+| `delete_scheduled_task` | 确认卡 | Confirm permanent deletion of your scheduled task. Use update_scheduled_task to pause instead. |
 | `delete_skill` | 确认卡 | Confirmation required, every time: permanently delete one of this workspace's own skills. |
+| `delete_voice` | 确认卡 | Request irreversible deletion of the workspace voice and its remote copies. Check failed copies. |
 | `denoise_audio` | 确认卡 | Confirmation required: reduce background noise in an audio or video asset, producing a |
 | `download_subject_detector_model` | 确认卡 | Confirmation required: download one detector model file onto the detector plugin connection's disk |
 | `dub_subtitles` | 确认卡 | Confirmation required: speak subtitle cues aloud onto a new dub track. |
@@ -90,6 +95,7 @@
 | `edit_scene` | 直接执行 | Edit an actual 3D scene atomically, with undoable immutable revisions. Read get_scene first. |
 | `edit_timeline` | 确认卡 | Confirmation required: the ONLY tool for editing a VIDEO TIMELINE, including audio/BGM clips. |
 | `edit_workflow` | 确认卡 | Confirmation required: edit an EXISTING VISUAL WORKFLOW with granular graph ops. |
+| `enroll_voice` | 确认卡 | Ask the owner to approve uploading an authorized reference to a specific remote cloning account. |
 | `extract_audio` | 确认卡 | Confirmation required: extract the audio track from an EXISTING video into a NEW .m4a asset. |
 | `fetch_url` | 直接执行 | Read-only: fetch one public web page as readable text. |
 | `forget` | 直接执行 | Runs directly: delete one memory entry. |
@@ -132,31 +138,39 @@
 | `list_assets` | 直接执行 | Read-only: list media assets in a workspace, newest first, one page at a time. |
 | `list_board_producers` | 直接执行 | Read-only: list what content items on a creative board can DO — abilities and slot generators. |
 | `list_boards` | 直接执行 | Read-only: list CREATIVE BOARDS (infinite canvases) in a workspace. |
+| `list_capability_providers` | 直接执行 | List selectable providers, effective defaults and setup problems for this user. |
 | `list_entities` | 直接执行 | Read-only: list the asset library — the named CHARACTERS, LOCATIONS and PROPS of this workspace, |
 | `list_fonts` | 直接执行 | Read-only: list the fonts uploaded to this workspace (no AI cost, no card). |
-| `list_generation_models` | 直接执行 | List the AI generation engines available to generate_image / generate_video / generate_sound. |
+| `list_generation_models` | 直接执行 | List configured model/connection pairs before generate_image, generate_video or generate_sound. |
 | `list_jobs` | 直接执行 | Read-only: list recent background jobs (renders, transcriptions, generations, imports). |
 | `list_memories` | 直接执行 | Read-only: list what you already remember in this workspace. |
+| `list_plugin_packages` | 直接执行 | List installed plugin packages, capabilities, permissions, editable fields and MY connections. |
 | `list_projects` | 直接执行 | Read-only: list video projects in a workspace (id, name, active_sequence_id). |
 | `list_provider_models` | 直接执行 | List the AI connections and models this user has actually configured, by capability. |
 | `list_publish_accounts` | 直接执行 | Read-only: the platform accounts already logged in, for publish_asset. |
 | `list_publish_tasks` | 直接执行 | Read-only: recent publish tasks, newest first, with what was published where. |
 | `list_scene_models` | 直接执行 | Read-only: the imported 3D models available in this workspace, with id, name, format and size. |
 | `list_scenes` | 直接执行 | List persistent 3D scenes in the workspace, with object and shot counts. |
+| `list_scheduled_task_runs` | 直接执行 | Inspect recent runs for one visible scheduled task. Use get_job for an authorized run's details. |
+| `list_scheduled_tasks` | 直接执行 | List visible scheduled tasks in this workspace. Only the owner can manage or run one. |
 | `list_sequences` | 直接执行 | Read-only: list a project's VIDEO TIMELINES, most recently edited first. |
 | `list_skills` | 直接执行 | Read-only: every skill in this workspace, disabled ones too — name, title, description, source, enabled, editable. |
 | `list_speech_engines` | 直接执行 | Read-only: the speech engines generate_audio / dub_subtitles can speak with, and their voices. |
 | `list_subject_detector_models` | 直接执行 | Read-only: list model files on a detector plugin connection that provides model_library; use the |
 | `list_subject_detectors` | 直接执行 | Read-only: list available subject detectors (built-in local plus installed subject_detect plugin |
-| `list_workflow_node_types` | 直接执行 | Read-only: list allowed workflow node types, or inspect one type in full. |
+| `list_voices` | 直接执行 | List workspace voices, declarations and your own remote copies, without raw audio or credentials. |
+| `list_workflow_node_types` | 直接执行 | Read-only: discover workflow nodes, input rules, matching agent tools and execution paths. |
 | `list_workflow_templates` | 直接执行 | Read-only: the official workflow templates — id (pass to create_workflow template_id), name, what it does, |
 | `list_workflows` | 直接执行 | Read-only: list VISUAL WORKFLOWS in a workspace. |
 | `list_workspaces` | 直接执行 | Read-only: list the workspaces this user has, newest first. |
 | `listen_to_audio` | 直接执行 | Read-only: LISTEN to 1–4 audio or video assets (a video's soundtrack) — free, local, a few seconds. |
-| `locate_subjects` | 直接执行 | Read-only and FREE local subject localization for an image/video asset (no AI cost, no card). |
+| `locate_subjects` | 直接执行 | Locate subjects in an image or video. Pass provider='builtin:local' to keep the file local. |
+| `manage_plugin_connection` | 确认卡 | Confirm create, update (including enable/disable), or delete of one personal plugin connection. |
+| `manage_voice` | 确认卡 | Request a rename or corrected transcript (update), or transcribe the reference with the user's |
 | `media_script` | 确认卡 | Confirmation required: run a Python media script in an isolated sandbox (no network, no host files). |
 | `notify_agent_session` | 直接执行 | Runs directly: send a message to ANOTHER agent session (@-mention style). |
 | `notify_workspace` | 直接执行 | Runs directly: push an in-app notification to the workspace members. |
+| `open_plugin_settings` | 直接执行 | Show a clickable plugin page link. For new packages the link opens the marketplace. |
 | `preview_frames` | 直接执行 | Read-only: SEE an existing image/video asset or a VIDEO TIMELINE — local, free, no card. |
 | `probe_media` | 直接执行 | Read-only: probe an existing image/audio/video asset locally (no AI cost, no card). |
 | `propose_plan` | 确认卡 | Confirmation required: in PLAN mode, hand the user your plan before changing anything. |
@@ -168,12 +182,13 @@
 | `remember` | 直接执行 | Runs directly: save a durable fact or convention to cross-session memory. |
 | `render_proxy` | 确认卡 | Confirmation required: render a FAST low-resolution (480p, compact) preview of a VIDEO TIMELINE into a new asset. |
 | `render_scene_references` | 直接执行 | Render blockout references of one shot of a 3D scene and save them as assets: |
-| `render_sequence` | 确认卡 | Confirmation required: export an existing VIDEO TIMELINE sequence to mp4. |
+| `render_sequence` | 确认卡 | Confirmation required: export a VIDEO TIMELINE as video (mp4/mov/webm) or audio (mp3/wav/m4a). |
 | `reparse_document` | 确认卡 | Confirmation required: parse a DOCUMENT asset again with a named parser — "本地解析" (local) or a |
 | `review_export` | 直接执行 | Read-only: local technical + visual QA of an exported image/video/audio asset — free, no card. |
 | `run_board_item` | 确认卡 | Run an ABILITY of a content item on a creative board (or its slot generator / 3D render), as if the user pressed it. |
 | `run_code` | 确认卡 | Confirmation required: run a short Python snippet in an ISOLATED sandbox and return `output`. |
 | `run_host_code` | 确认卡 | Confirmation required: run Python directly on the user's computer, NOT isolated. |
+| `run_scheduled_task` | 确认卡 | Confirm running your task now. This approves the workflow revision shown and may spend money. |
 | `run_script` | 确认卡 | Confirmation required: run one local script with a structured interpreter argv (no shell). |
 | `run_workflow` | 确认卡 | Confirmation required: execute an EXISTING visual workflow. |
 | `sandbox_allow_network` | 确认卡 | Confirmation required: let commands in this sandbox use the network (once per sandbox). |
@@ -193,16 +208,18 @@
 | `sleep` | 直接执行 | Runs directly: pause for a few seconds before the next step. |
 | `split_image_grid` | 确认卡 | Confirmation required: split an EXISTING grid image (a 3x3 sticker sheet, a 2x2 storyboard) into NEW images. |
 | `transcribe_asset` | 直接执行 | Runs directly: run speech-to-text on an audio/video asset; returns the job. |
+| `translate_lines` | 直接执行 | Translate 1–500 subtitle lines in order, keeping blank positions and duplicates. |
 | `translate_text` | 直接执行 | Runs directly: translate text into a target language. |
 | `update_asset` | 直接执行 | Runs directly: rename an asset and/or move it into a project. |
 | `update_asset_tags` | 直接执行 | Runs directly: replace an EXISTING media asset's tag list. |
 | `update_plan` | 直接执行 | Runs directly: publish or refresh the task plan for this conversation. |
+| `update_scheduled_task` | 确认卡 | Confirm changes to your scheduled task. Use enabled=false to pause or true to resume. |
 | `update_skill` | 确认卡 | Confirmation required, every time: change one of this workspace's own skills; the card shows before → after. |
 | `update_workflow` | 确认卡 | Confirmation required: rename a workflow or replace its ENTIRE graph. |
 | `use_reference` | 确认卡 | Confirmation required: take ONE entry from a reference library into this workspace, |
 | `use_skill` | 直接执行 | Read-only: load a skill — a written procedure for one kind of task — before doing it. |
 | `view_scene` | 直接执行 | Read-only: LOOK at a 3D scene — returns rendered images you can see. Free, local, ~1 s per view. |
-| `web_search` | 直接执行 | Read-only: search the public web for up-to-date external information. |
+| `web_search` | 直接执行 | Search public web pages using the user’s chosen search provider. May consume search credits. |
 
 <!-- END generated: tools -->
 
