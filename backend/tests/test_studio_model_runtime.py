@@ -191,6 +191,61 @@ def test_engine_size_accommodates_mosael_tools_and_arguments_omit_credentials(tm
     assert "--api-key" not in args
 
 
+def test_chat_template_defaults_match_the_agent_without_thinking(tmp_path):
+    llama = runtime.server.command("llama.cpp", tmp_path / "model.gguf", ALIAS, 12345)
+    mlx = runtime.server.command("mlx", tmp_path / "model", ALIAS, 12345)
+    options = json.loads(llama[llama.index("--chat-template-kwargs") + 1])
+    assert options == {"enable_thinking": False}
+    assert json.loads(mlx[-1]) == options
+
+
+def test_mlx_dead_generation_thread_exits_instead_of_leaving_an_http_server(monkeypatch, tmp_path):
+    """mlx-lm catches a model load error in its generation thread. HTTP can outlive it."""
+    monkeypatch.setattr(packages, "platform_key", lambda: "macos-arm64")
+    monkeypatch.setattr(packages, "base_python", lambda: sys.executable)
+    monkeypatch.setattr(packages, "installed", lambda *a: True)
+    monkeypatch.setattr(runtime.server, "START_TIMEOUT", 4)
+    packages.folder("mlx").mkdir(parents=True)
+    (tmp_path / "config.json").write_text("{}")
+    (tmp_path / "tokenizer.json").write_text("{}")
+    (tmp_path / "model.safetensors").touch()
+    fake = tmp_path / "mlx_lm"
+    fake.mkdir()
+    (fake / "__init__.py").touch()
+    (fake / "server.py").write_text(
+        """
+from http.server import BaseHTTPRequestHandler
+class ModelProvider:
+    model = None
+    def __init__(self, config): pass
+class ResponseGenerator:
+    is_healthy = False
+    def __init__(self, provider, cache):
+        self.model_provider = provider
+LRUPromptCache = int
+class APIHandler(BaseHTTPRequestHandler):
+    def __init__(self, generator, *args):
+        self.response_generator = generator
+        super().__init__(*args)
+    def _set_completion_headers(self, status):
+        self.send_response(status)
+"""
+    )
+    build_command = runtime.server.command
+
+    def command(*args):
+        argv = build_command(*args)
+        argv[0] = sys.executable
+        argv[3] = f"import sys; sys.path.insert(0, {str(tmp_path)!r})\n" + argv[3]
+        return argv
+
+    monkeypatch.setattr(runtime.server, "command", command)
+    # The worker may close its socket while the first status request is in flight.
+    with pytest.raises(runtime.RuntimeFailure, match="exited|readiness"):
+        runtime.start("mlx", tmp_path, model_id=ALIAS, install_if_missing=False)
+    assert not runtime.status("mlx")["running"]
+
+
 _SERVER = r"""
 import json, os, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -257,3 +312,49 @@ def test_bad_start_keeps_credentials_out_of_errors_and_cleans_process(monkeypatc
         runtime.start("llama.cpp", model, model_id=ALIAS)
     assert "do-not-echo" not in str(exc.value)
     assert not runtime.status("llama.cpp")["running"]
+
+
+def test_unexpected_server_alias_is_not_ready(monkeypatch, tmp_path):
+    _source(monkeypatch, _archive())
+    model = tmp_path / "sample.gguf"
+    model.write_bytes(b"GGUF" + bytes(64))
+    monkeypatch.setattr(
+        runtime.server,
+        "command",
+        lambda engine, path, alias, port: [sys.executable, "-I", "-c", _SERVER, str(port), "wrong-model"],
+    )
+    with pytest.raises(runtime.RuntimeFailure, match="selected model"):
+        runtime.start("llama.cpp", model, model_id=ALIAS)
+    assert not runtime.status("llama.cpp")["running"]
+    assert not runtime.status("llama.cpp")["api_key"]
+
+
+def test_switch_rejects_invalid_input_and_can_restart_previous_model_offline(monkeypatch, tmp_path):
+    _source(monkeypatch, _archive())
+    model = tmp_path / "working.gguf"
+    model.write_bytes(b"GGUF" + bytes(64))
+    candidate = tmp_path / "candidate.gguf"
+    other = "ms-" + "b" * 20
+
+    def command(engine, path, alias, port):
+        if path == candidate.resolve():
+            return [sys.executable, "-I", "-c", "raise SystemExit(1)"]
+        return [sys.executable, "-I", "-c", _SERVER, str(port), alias]
+
+    monkeypatch.setattr(runtime.server, "command", command)
+    previous = runtime.start("llama.cpp", model, model_id=ALIAS)
+    candidate.write_bytes(b"not a GGUF file")
+    with pytest.raises(runtime.RuntimeFailure, match="GGUF"):
+        runtime.start("llama.cpp", candidate, model_id=other)
+    assert runtime.status("llama.cpp") == previous
+
+    candidate.write_bytes(b"GGUF" + bytes(64))
+    with pytest.raises(runtime.RuntimeFailure, match="exited"):
+        runtime.start("llama.cpp", candidate, model_id=other)
+    failed = runtime.status("llama.cpp")
+    assert failed["installed"] and not failed["running"]
+    assert not failed["api_key"] and not failed["base_url"]
+    monkeypatch.setattr(packages, "provision", lambda *a: pytest.fail("unexpected reinstall"))
+    restored = runtime.start("llama.cpp", model, model_id=ALIAS, install_if_missing=False)
+    assert restored["running"] and restored["model_id"] == ALIAS
+    assert restored["api_key"] != previous["api_key"]

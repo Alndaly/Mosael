@@ -23,6 +23,9 @@ START_TIMEOUT = 180
 # llama.cpp also caps the slot at the model's training context. Keep enough
 # room for Studio's agent tools without reserving an entire long-context KV cache.
 CONTEXT_LIMIT = 16_384
+# Match Studio's default chat profile. Templates such as Qwen3 opt into
+# reasoning by default and can spend the entire reply budget before a tool result.
+CHAT_TEMPLATE_OPTIONS = json.dumps({"enable_thinking": False})
 
 
 def validate_model(engine: str, model_path: str | Path, model_id: str) -> Path:
@@ -64,7 +67,7 @@ def validate_model(engine: str, model_path: str | Path, model_id: str) -> Path:
 def command(engine: str, path: Path, alias: str, port: int) -> list[str]:
     binary = str(packages.executable(engine))
     if engine == packages.MLX:
-        return [binary, "-I", "-c", mlx_worker.SOURCE, str(path), alias, str(port)]
+        return [binary, "-I", "-c", mlx_worker.SOURCE, str(path), alias, str(port), CHAT_TEMPLATE_OPTIONS]
     return [
         binary,
         "--model",
@@ -79,6 +82,8 @@ def command(engine: str, path: Path, alias: str, port: int) -> list[str]:
         "1",
         "--ctx-size",
         str(CONTEXT_LIMIT),
+        "--chat-template-kwargs",
+        CHAT_TEMPLATE_OPTIONS,
         "--no-webui",
         "--no-agent",
         "--no-slots",

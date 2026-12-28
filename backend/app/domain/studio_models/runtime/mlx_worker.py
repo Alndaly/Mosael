@@ -15,7 +15,7 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 from mlx_lm.server import APIHandler, LRUPromptCache, ModelProvider, ResponseGenerator
 
-path, alias, port = sys.argv[1:]
+path, alias, port, options = sys.argv[1:]
 token = os.environ.pop("MOSAEL_MLX_KEY")
 with open(os.path.join(path, "config.json"), encoding="utf-8") as source:
     metadata = json.load(source)
@@ -31,6 +31,14 @@ class LocalModel(ModelProvider):
         return super().load("default_model", None, "default_model")
 
 
+class LocalServer(ThreadingHTTPServer):
+    def service_actions(self):
+        # mlx-lm catches model-loading failures on its generation thread.
+        # An HTTP listener with no generator can never serve another chat.
+        if not generator.is_healthy:
+            raise SystemExit(1)
+
+
 class LocalAPI(APIHandler):
     def authorized(self):
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), ("Bearer " + token).encode()):
@@ -44,7 +52,8 @@ class LocalAPI(APIHandler):
         if self.path != "/v1/models":
             self.send_error(404)
             return
-        self._set_completion_headers(200 if self.response_generator.is_healthy else 503)
+        ready = self.response_generator.is_healthy and self.response_generator.model_provider.model is not None
+        self._set_completion_headers(200 if ready else 503)
         self.end_headers()
         model = {"object":"model","id":alias,"meta":{"n_ctx":context}}
         self.wfile.write(json.dumps({"object":"list","data":[model]}).encode())
@@ -64,12 +73,12 @@ class LocalAPI(APIHandler):
 
 config = Namespace(
     model=path, pipeline=False, adapter_path=None, draft_model=None,
-    trust_remote_code=False, chat_template="", use_default_chat_template=False, chat_template_args={},
+    trust_remote_code=False, chat_template="", use_default_chat_template=False, chat_template_args=json.loads(options),
     allowed_origins=[], num_draft_tokens=0, temp=0.0, top_p=1.0, top_k=0, min_p=0.0,
     max_tokens=2048, prompt_cache_bytes=256 * 1024**2, decode_concurrency=1, prompt_concurrency=1,
     prefill_step_size=512, kv_bits=None, kv_group_size=64, quantized_kv_start=0,
 )
 generator = ResponseGenerator(LocalModel(config), LRUPromptCache(2))
-with ThreadingHTTPServer(("127.0.0.1", int(port)), partial(LocalAPI, generator)) as server:
+with LocalServer(("127.0.0.1", int(port)), partial(LocalAPI, generator)) as server:
     server.serve_forever()
 """
