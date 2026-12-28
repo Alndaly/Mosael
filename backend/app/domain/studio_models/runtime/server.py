@@ -14,6 +14,7 @@ from pathlib import Path
 
 import httpx
 
+from app.core import chat_transport
 from app.core.child_process import spawn_to_file
 from app.core.http_retry import RetryingClient
 from app.domain.studio_models.runtime import mlx_worker, packages
@@ -67,7 +68,7 @@ def validate_model(engine: str, model_path: str | Path, model_id: str) -> Path:
 def command(engine: str, path: Path, alias: str, port: int) -> list[str]:
     binary = str(packages.executable(engine))
     if engine == packages.MLX:
-        return [binary, "-I", "-c", mlx_worker.SOURCE, str(path), alias, str(port), CHAT_TEMPLATE_OPTIONS]
+        return [binary, "-I", "-c", mlx_worker.SOURCE, str(path), alias, str(port), chat_transport.LOCAL_CHAT_ROUTE, CHAT_TEMPLATE_OPTIONS]
     return [
         binary,
         "--model",
@@ -143,16 +144,7 @@ class Server:
                     pass
                 time.sleep(0.2)
             op.report("engine_probe")
-            result = client.post(
-                self.base_url + "/chat/completions",
-                json={
-                    "model": self.model_id,
-                    "messages": [{"role": "user", "content": "Hi"}],
-                    "max_tokens": 1,
-                    "stream": False,
-                },
-                timeout=60,
-            )
+            result = chat_transport.check_local_generation(client, self.base_url, self.model_id)
             if result.status_code != 200 or not result.json()["choices"][0].get("message"):
                 raise RuntimeFailure("Model failed its local chat check.")
             op.check()

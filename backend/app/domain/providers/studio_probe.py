@@ -7,13 +7,12 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app.core import chat_transport
 from app.core.http_retry import RetryingClient
 from app.core.outbound_guard import OutboundBlocked
 from app.domain.providers import studio_services
 from app.domain.studio_models.tasks import TaskError
 
-_PROMPT = "Repeat only this sentence: A small boat crossed the quiet lake."
-_MAX_TOKENS = 48
 _TIMEOUT = 60
 
 
@@ -46,7 +45,7 @@ def _measure(response: httpx.Response, start: float) -> dict:
         if event.get("error"):
             raise TaskError("The local service could not complete the model test.")
         count = (event.get("usage") or {}).get("completion_tokens")
-        if type(count) is int and 0 < count <= _MAX_TOKENS:
+        if type(count) is int and 0 < count <= chat_transport.PROBE_TOKEN_LIMIT:
             tokens = count
         for choice in event.get("choices") or []:
             content = (choice.get("delta") or {}).get("content")
@@ -74,18 +73,10 @@ def probe(vendor: str, model: str) -> dict:
     if selected is None or selected["location"] != "local" or "://" in model:
         raise TaskError("Only a confirmed local model can run this test. Refresh the service list.")
 
-    payload = {
-        "model": selected["id"],
-        "messages": [{"role": "user", "content": _PROMPT}],
-        "temperature": 0,
-        "max_tokens": _MAX_TOKENS,
-        "stream": True,
-        "stream_options": {"include_usage": True},
-    }
     try:
         with RetryingClient(trust_env=False, follow_redirects=False, max_retries=0, timeout=_TIMEOUT) as client:
             start = monotonic()
-            with client.stream("POST", endpoint.url + "/chat/completions", json=payload) as response:
+            with chat_transport.time_local_generation(client, endpoint.url, model) as response:
                 response.raise_for_status()
                 return _measure(response, start)
     except httpx.HTTPError, OutboundBlocked, ValueError, TypeError, AttributeError, RecursionError:

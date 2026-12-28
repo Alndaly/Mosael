@@ -15,7 +15,7 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 from mlx_lm.server import APIHandler, LRUPromptCache, ModelProvider, ResponseGenerator
 
-path, alias, port, options = sys.argv[1:]
+path, alias, port, chat_route, options = sys.argv[1:]
 token = os.environ.pop("MOSAEL_MLX_KEY")
 with open(os.path.join(path, "config.json"), encoding="utf-8") as source:
     metadata = json.load(source)
@@ -61,7 +61,7 @@ class LocalAPI(APIHandler):
     def do_POST(self):
         if not self.authorized():
             return
-        if self.path != "/v1/chat/completions":
+        if self.path != chat_route:
             self.send_error(404)
             return
         size = self.headers.get("Content-Length", "")

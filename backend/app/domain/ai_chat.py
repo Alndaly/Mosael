@@ -38,7 +38,7 @@ from sqlalchemy.orm import Session
 
 from app.core.i18n import LocalizedError, fragment, tr
 from app.domain.providers.credentials import ResolvedConnection
-from app.core import http_retry, outbound_guard
+from app.core import chat_transport, http_retry, outbound_guard
 from app.domain.providers import models as provider_models, model_limits, structured_output
 from app.domain.providers.parameter_constraints import fixed_sampling_parameters
 from app.domain.providers.presets import served_by_pi
@@ -302,7 +302,6 @@ def chat(
     #: 下游(计量、空内容降级、报错)一行不用动。用量要显式要(`include_usage`),否则流式下没有 usage,账就记不上。
     payload["stream"] = True
     payload["stream_options"] = {"include_usage": True}
-    url = f"{target.base_url.rstrip('/')}/chat/completions"
     headers = http_retry.auth_headers(target.api_key)
     if call is not None:
         call.describe(provider=target.vendor, model=target.model, provider_profile_id=target.profile_id or None)
@@ -314,10 +313,9 @@ def chat(
     before_cut: dict[str, Any] | None = None
     try:
         while True:
-            if client is not None:
-                response = client.post(url, headers=headers, json=payload, timeout=timeout)
-            else:
-                response = http_retry.post(url, headers=headers, json=payload, timeout=timeout, max_retries=max_retries)
+            response = chat_transport.post_conversation(
+                target.base_url, payload, headers=headers, client=client, timeout=timeout, max_retries=max_retries
+            )
             try:
                 response.raise_for_status()
             except httpx.HTTPStatusError:

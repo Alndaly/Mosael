@@ -28,7 +28,7 @@ RATCHET = True
 BACKEND = Path(__file__).resolve().parents[1]
 
 #: 唯一允许出现这个端点字面量的文件。
-OWNER = "app/domain/ai_chat.py"
+OWNER = "app/core/chat_transport.py"
 
 #: 例外:**不是** OpenAI 风格 chat 端点、或不经这条路的地方,写明理由。
 EXEMPT: dict[str, str] = {
@@ -84,3 +84,19 @@ def test_只有一个模块拼_chat_completions_请求() -> None:
 def test_豁免清单里没有过时条目() -> None:
     for rel in EXEMPT:
         assert (BACKEND / rel).exists(), f"豁免了不存在的文件: {rel}"
+
+
+def test_只有统一对话实现能发送任意消息() -> None:
+    # 传输层还为固定短句的启动检查和测速服务。它们不能成为绕过计费、重试和脱敏的对话入口。
+    calls = []
+    for path in (BACKEND / "app").rglob("*.py"):
+        code = path.read_text(encoding="utf-8")
+        if "post_conversation" not in code:
+            continue
+        for node in ast.walk(ast.parse(code)):
+            if (
+                isinstance(node, ast.Attribute) and node.attr == "post_conversation"
+                or isinstance(node, ast.alias) and node.name == "post_conversation"
+            ):
+                calls.append(path.relative_to(BACKEND).as_posix())
+    assert calls == ["app/domain/ai_chat.py"]
