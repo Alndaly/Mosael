@@ -6,8 +6,8 @@
     "en": "PaddleOCR offline text recognition"
   },
   "summary": {
-    "zh": "用本地 PaddleOCR 3 和检测、识别模型，从扫描 PDF 和图片中提取文字。",
-    "en": "Extract text from scanned PDFs and images using local PaddleOCR 3 detection and recognition models."
+    "zh": "离线提取图片和扫描版 PDF 中的文字。",
+    "en": "Read text from images and scanned PDFs offline."
   },
   "default_locale": "zh",
   "version": "1.0.0",

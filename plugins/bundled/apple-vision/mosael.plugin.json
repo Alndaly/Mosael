@@ -6,8 +6,8 @@
     "en": "Apple Vision offline recognition"
   },
   "summary": {
-    "zh": "在 Mac 上识别扫描文档、视频和图片中的文字或主体，需要 Xcode 命令行工具。",
-    "en": "On Mac, recognize text in scans and locate subjects in images and videos. Requires Xcode Command Line Tools."
+    "zh": "在 Mac 上离线识别文字，定位图片和视频中的主体。",
+    "en": "Read text and locate subjects offline on a Mac."
   },
   "default_locale": "zh",
   "version": "1.0.0",

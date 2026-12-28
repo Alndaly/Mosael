@@ -6,8 +6,8 @@
     "en": "Docling local document parsing"
   },
   "summary": {
-    "zh": "将 Word、PowerPoint 和 Excel 导出为 Markdown。配置本地模型后可解析文字 PDF。",
-    "en": "Extract Markdown from DOCX, PPTX and XLSX. Configure local models to parse text PDFs."
+    "zh": "在本机将 Office 文档和文字型 PDF 转成 Markdown。",
+    "en": "Convert Office files and text PDFs to Markdown locally."
   },
   "default_locale": "zh",
   "version": "1.0.0",

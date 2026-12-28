@@ -6,8 +6,8 @@
     "en": "MediaPipe local subject detection"
   },
   "summary": {
-    "zh": "用本机的 MediaPipe 和 TFLite 目标检测模型定位图像和视频中的主体。",
-    "en": "Find subjects in stills and video with a local MediaPipe environment and TFLite detector."
+    "zh": "在本机标出图片和视频中主体的位置。",
+    "en": "Locate subjects in images and video on your device."
   },
   "default_locale": "zh",
   "version": "1.0.0",

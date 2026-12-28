@@ -9,8 +9,8 @@
       },
       "version": "1.0.0",
       "summary": {
-        "zh": "在 Mac 上识别扫描文档、视频和图片中的文字或主体，需要 Xcode 命令行工具。",
-        "en": "On Mac, recognize text in scans and locate subjects in images and videos. Requires Xcode Command Line Tools."
+        "zh": "在 Mac 上离线识别文字，定位图片和视频中的主体。",
+        "en": "Read text and locate subjects offline on a Mac."
       },
       "description": {
         "zh": "在 Mac 上识别扫描文档、视频和图片中的文字或主体，需要 Xcode 命令行工具。",
@@ -587,8 +587,8 @@
       },
       "version": "1.0.0",
       "summary": {
-        "zh": "将 Word、PowerPoint 和 Excel 导出为 Markdown。配置本地模型后可解析文字 PDF。",
-        "en": "Extract Markdown from DOCX, PPTX and XLSX. Configure local models to parse text PDFs."
+        "zh": "在本机将 Office 文档和文字型 PDF 转成 Markdown。",
+        "en": "Convert Office files and text PDFs to Markdown locally."
       },
       "description": {
         "zh": "将 Word、PowerPoint 和 Excel 导出为 Markdown。配置本地模型后可解析文字 PDF。",
@@ -922,8 +922,8 @@
       },
       "version": "1.0.0",
       "summary": {
-        "zh": "用本机的 MediaPipe 和 TFLite 目标检测模型定位图像和视频中的主体。",
-        "en": "Find subjects in stills and video with a local MediaPipe environment and TFLite detector."
+        "zh": "在本机标出图片和视频中主体的位置。",
+        "en": "Locate subjects in images and video on your device."
       },
       "description": {
         "zh": "用本机的 MediaPipe 和 TFLite 目标检测模型定位图像和视频中的主体。",
@@ -1105,8 +1105,8 @@
       },
       "version": "1.0.0",
       "summary": {
-        "zh": "用本地 PaddleOCR 3 和检测、识别模型，从扫描 PDF 和图片中提取文字。",
-        "en": "Extract text from scanned PDFs and images using local PaddleOCR 3 detection and recognition models."
+        "zh": "离线提取图片和扫描版 PDF 中的文字。",
+        "en": "Read text from images and scanned PDFs offline."
       },
       "description": {
         "zh": "用本地 PaddleOCR 3 和检测、识别模型，从扫描 PDF 和图片中提取文字。",
