@@ -90,7 +90,13 @@ describe("创作会话批量删除", () => {
       </QueryClientProvider>,
     );
     await waitFor(() => expect(screen.getByText("片头")).toBeTruthy());
-    fireEvent.click(screen.getByLabelText("mediaSelectMode"));
+    const select = screen.getByRole("button", { name: "mediaSelectMode" });
+    const footer = select.closest("[data-session-actions]");
+    expect(footer).toBeTruthy();
+    expect(footer).toContainElement(screen.getByRole("button", { name: "chatNewGroup" }));
+    expect(footer).not.toContainElement(screen.getByRole("button", { name: "generationNewSession" }));
+    fireEvent.click(select);
+    expect(footer).not.toBeInTheDocument();
     for (const title of ["片头", "海报"]) {
       fireEvent.click(screen.getByText(title).closest("button")!);
     }

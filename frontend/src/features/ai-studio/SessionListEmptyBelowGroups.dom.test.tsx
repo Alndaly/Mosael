@@ -99,6 +99,12 @@ describe("有分组时,空态在分组下面、撑满剩下的高度", () => {
     });
     expect(screen.getByText(TEXT.generationNoSessions)).toBeTruthy();
     expect(precedes(toggle, empty()!)).toBe(true);
+    const footer = screen.getByRole("button", { name: "mediaSelectMode" }).closest("[data-session-actions]");
+    expect(footer).toBeTruthy();
+    expect(precedes(empty()!, footer!)).toBe(true);
+    expect(footer!.closest(".overflow-y-auto")).toBeNull();
+    expect(screen.getByRole("button", { name: "mediaSelectMode" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "chatNewGroup" })).toBeEnabled();
   });
 
   it("分组只表达归属,组内会话不再额外缩进", async () => {

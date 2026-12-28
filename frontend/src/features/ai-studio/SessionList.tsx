@@ -22,6 +22,7 @@ import type { WriteBlock } from "@/components/layout/useWriteBlocked";
 import { useI18n } from "@/app/preferences";
 import { ConfirmDialog, RenameDialog } from "@/components/app/modals";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { Button } from "@/components/ui/button";
 import { GroupToggle } from "@/components/ui/group-toggle";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -490,12 +491,12 @@ export function SessionList<S extends ListedSession>({
 
   return (
     <>
-      <div className="flex min-h-14 shrink-0 items-center justify-between gap-1 border-b border-divider px-3 [&_h2]:m-0 [&_h2]:text-ui-md [&_h2]:font-semibold [&_h2]:text-foreground">
+      <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-1 border-b border-divider px-3 py-2 [&_h2]:m-0 [&_h2]:text-ui-md [&_h2]:font-semibold [&_h2]:text-foreground">
         {selectMode ? (
           // 选择模式下头部换成这一批的动作 —— 和素材/工作流/发布三页同一套语汇。
           <>
             <h2>{t("mediaSelectedCount").replace("{n}", String(selectedIds.size))}</h2>
-            <span className="flex items-center gap-0.5">
+            <span className="ml-auto flex items-center gap-0.5">
               <IconButton
                 variant="ghost"
                 size="icon-xs"
@@ -525,32 +526,13 @@ export function SessionList<S extends ListedSession>({
         ) : (
           <>
             <h2 className="shrink-0 whitespace-nowrap">{t(spec.title)}</h2>
-            <span className="flex items-center gap-0.5">
+            <span className="ml-auto flex items-center gap-0.5">
               {switcher && (
                 <>
                   {switcher}
                   <span className="mx-0.5 h-4 w-px bg-divider" aria-hidden />
                 </>
               )}
-              <IconButton
-                variant="ghost"
-                size="icon-xs"
-                label={t("chatNewGroup")}
-                disabled={Boolean(writeBlocked)}
-                disabledReason={writeBlocked?.reason}
-                onClick={() => setCreatingGroup(true)}
-              >
-                <FolderPlus size={14} />
-              </IconButton>
-              <IconButton
-                variant="ghost"
-                size="icon-xs"
-                label={t("mediaSelectMode")}
-                disabled={manageableSessions.length === 0}
-                onClick={() => enterSelectMode()}
-              >
-                <ListChecks size={14} />
-              </IconButton>
               <IconButton
                 variant="ghost"
                 size="icon-xs"
@@ -685,6 +667,32 @@ export function SessionList<S extends ListedSession>({
         ) : null}
       </DragOverlay>
       </DndContext>
+      {/* 管理动作留在滚动区外。批量选择时只显示顶部的选择操作。 */}
+      {!selectMode && (
+        <div data-session-actions="" className="@container grid shrink-0 grid-cols-[auto_auto] gap-1 border-t border-divider p-2">
+          <Hint disabledReason={writeBlocked?.reason}>
+            <Button
+              variant="ghost"
+              size="xs"
+              className="w-full"
+              disabled={Boolean(writeBlocked)}
+              onClick={() => setCreatingGroup(true)}
+            >
+              <FolderPlus className="hidden @min-[200px]:block" />
+              {t("chatNewGroup")}
+            </Button>
+          </Hint>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={manageableSessions.length === 0}
+            onClick={() => enterSelectMode()}
+          >
+            <ListChecks className="hidden @min-[200px]:block" />
+            {t("mediaSelectMode")}
+          </Button>
+        </div>
+      )}
 
       <RenameDialog
         open={creatingGroup}

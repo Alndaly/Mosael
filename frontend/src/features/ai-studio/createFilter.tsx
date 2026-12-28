@@ -7,9 +7,10 @@
 import { AudioLines, Film, Image as ImageIcon, Mic, Music, type LucideIcon } from "lucide-react";
 
 import type { MessageKey } from "@/app/messages";
-import { useI18n } from "@/app/preferences";
+import { useI18n, usePreferences } from "@/app/preferences";
 import { Chip } from "@/components/ui/chip";
 import { CREATE_FILTERS, type CreateFilter } from "@/lib/aiStudioLink";
+import { cn } from "@/lib/utils";
 
 export const CREATION_KINDS = ["image", "video", "speech", "podcast", "audio"] as const;
 export type CreationKind = (typeof CREATION_KINDS)[number];
@@ -81,29 +82,35 @@ export function KindBadge({ kind }: { kind: string | null | undefined }) {
   );
 }
 
-/**
- * 会话列表上面那一排筛选:全部 · 图像 · 视频 · 语音 · 播客 · 音乐。左栏只有 240px 宽,一行摆不下六个:放不下就折行,
- * 不横着滚 —— 滚动条藏起来的话,后面那两种根本看不见(实测:「播客」「音乐」被裁在栏外)。
- */
+/** 六个类别均分两行。按侧栏实际宽度先收起图标，英文长标签在窄栏改为两列。 */
 export function CreateFilterRow({ value, onChange }: { value: CreateFilter; onChange: (next: CreateFilter) => void }) {
   const t = useI18n();
+  const english = usePreferences().locale === "en-US";
+  const iconClass = english ? "hidden @min-[296px]:block" : "hidden @min-[224px]:block";
   return (
-    <div
-      role="tablist"
-      aria-label={t("createFilterLabel")}
-      className="flex shrink-0 flex-wrap gap-1 px-3 pt-3"
-      data-create-filter=""
-    >
-      {CREATE_FILTERS.map((filter) => {
-        const active = filter === value;
-        const badge = filter === "all" ? null : KIND_BADGES[filter];
-        const Icon = badge?.icon;
-        return (
-          <Chip key={filter} role="tab" selected={active} icon={Icon && <Icon aria-hidden />} onClick={() => onChange(filter)}>
-            {t(FILTER_LABELS[filter])}
-          </Chip>
-        );
-      })}
+    <div className="@container shrink-0">
+      <div
+        role="tablist"
+        aria-label={t("createFilterLabel")}
+        className={cn("grid grid-cols-3 gap-1 px-3 pt-3", english && "@max-[238px]:grid-cols-2")}
+        data-create-filter=""
+      >
+        {CREATE_FILTERS.map((filter) => {
+          const Icon = filter === "all" ? null : KIND_BADGES[filter].icon;
+          return (
+            <Chip
+              key={filter}
+              role="tab"
+              className="justify-center"
+              selected={filter === value}
+              icon={Icon && <Icon className={iconClass} aria-hidden />}
+              onClick={() => onChange(filter)}
+            >
+              {t(FILTER_LABELS[filter])}
+            </Chip>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -168,6 +168,16 @@ describe("两个分区和深链", () => {
 });
 
 describe("筛选与会话小标", () => {
+  it("六种筛选等宽分行，音乐与播客留在同一组", () => {
+    renderStudio();
+    const filters = screen.getByRole("tablist", { name: "createFilterLabel" });
+    expect(filters).toHaveClass("grid", "grid-cols-3");
+    expect(within(filters).getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "createFilterAll", "createKindImage", "createKindVideo",
+      "createKindSpeech", "createKindPodcast", "createKindAudio",
+    ]);
+  });
+
   it("一排筛选按种类在服务端筛,选过的记在本机;每行带种类小标", async () => {
     const user = userEvent.setup();
     const { gets } = renderStudio({
