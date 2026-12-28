@@ -172,7 +172,7 @@ function verifiedDigest(hash: string | undefined, hashType: string | undefined):
   return SHA256.test(digest) && (kind === "" || kind === "sha256") ? digest.toLowerCase() : "";
 }
 
-type DownloadSeed = { url?: string; folder?: string; name?: string; hash?: string; hashType?: string };
+type DownloadSeed = { query?: string; url?: string; folder?: string; name?: string; hash?: string; hashType?: string };
 
 export function ModelLibraryDialog({
   open,
@@ -187,7 +187,7 @@ export function ModelLibraryDialog({
   onOpenChange: (open: boolean) => void;
   instance: Pick<PluginInstance, "id" | "name">;
   workspaceId: string;
-  /** 从工作流库跳过来:停到这一项,或者为缺的那个文件打开下载框。 */
+  /** 从模型中心预填搜索词，或从工作流库定位文件和补齐缺失模型。 */
   focus?: Focused<ModelFocus> | null;
   /** 在用的工作流旁边「在工作流库里看」:连接也认领了工作流库才给。 */
   onShowWorkflow?: (path: string) => void;
@@ -222,6 +222,18 @@ export function ModelLibraryDialog({
     if (focus?.model) setDetailKey(keyOf(focus.model));
     else if (focus?.download) setSeed({ ...focus.download });
   }, [focus]);
+  // 等连接声明下载方式。只读库保留本地筛选，来源搜索由用户自己发起。
+  const searchRoute = library.data ? library.data.download?.route ?? "none" : null;
+  React.useEffect(() => {
+    const term = focus?.search?.trim();
+    if (!term || searchRoute === null) return;
+    const sources = searchRoute === "local" || searchRoute === "manager";
+    setDetailKey(null);
+    setView(ALL_FOLDERS);
+    setFamilies([]);
+    setQuery(sources ? "" : term);
+    setSeed(sources ? { query: term } : null);
+  }, [focus?.search, focus?.at, searchRoute]);
 
   const models = React.useMemo(() => library.data?.models ?? [], [library.data]);
   const folders = React.useMemo(() => folderEntries(library.data?.folders ?? []), [library.data]);
@@ -497,6 +509,7 @@ export function ModelLibraryDialog({
         <>
           {seed && library.data && (
             <ModelDownloadDialog
+              key={focus?.at}
               instance={instance}
               workspaceId={workspaceId}
               library={library.data}
@@ -1370,7 +1383,7 @@ function ModelDownloadDialog({
 }) {
   const t = useI18n();
   const [url, setUrl] = React.useState(seed.url ?? "");
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = React.useState(seed.query ?? "");
   const [sourceFilter, setSourceFilter] = React.useState<SearchSource>("all");
   const [filename, setFilename] = React.useState(seed.name ?? "");
   const [folder, setFolder] = React.useState(seed.folder ?? "");

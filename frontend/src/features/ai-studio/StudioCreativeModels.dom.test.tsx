@@ -35,6 +35,9 @@ vi.mock("@/api/domains/studioCreative", () => ({
   cancelAudioInstall: stub.cancel,
 }));
 vi.mock("@/features/plugins/PluginsView", () => ({ ConnectionCard: () => <div>Connection details</div>, NewConnectionDialog: () => null }));
+vi.mock("@/features/plugins/ModelLibrary", () => ({
+  ModelLibraryDialog: ({ focus }: { focus: { search: string } }) => <div role="dialog">{focus.search}</div>,
+}));
 
 beforeEach(() => {
   stub.admin = true;
@@ -54,13 +57,14 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function show(kind: string) {
+function show(kind: string, visualRepo?: string) {
   const onSelect = vi.fn();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <StudioCreativeModels
         kind={kind}
+        visualRepo={visualRepo}
         workspaceId="workspace"
         voicedOptions={[{ value: "speech-clone", kind: "speech", engine: { id: "builtin:clone", ready: true } } as VoicedOption]}
         modelOptions={[
@@ -73,6 +77,23 @@ function show(kind: string) {
   );
   return onSelect;
 }
+
+it("routes visual searches from audio to an explicitly chosen, enabled ComfyUI library", async () => {
+  stub.packages.mockResolvedValue([{
+    id: "dev.mosael.comfyui", name: "ComfyUI", provides: ["model_library"],
+    instances: [
+      { id: "local", name: "Local", enabled: true },
+      { id: "blocked", name: "Blocked", enabled: true, blocked_reason: "no access" },
+      { id: "inactive", name: "Disabled", enabled: false },
+    ],
+  }]);
+  const onSelect = show("speech", "Tongyi-MAI/Z-Image-Turbo");
+  const search = await screen.findByRole("button", { name: /studioModelSearchIn/ });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(search);
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Z-Image-Turbo");
+  expect(onSelect).not.toHaveBeenCalled();
+});
 
 it("returns the selected local flow to the current draft without switching to another provider", async () => {
   const onSelect = show("image");

@@ -56845,6 +56845,23 @@
             },
             "type": "array",
             "title": "Variants"
+          },
+          "visual_format": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "diffusers",
+                  "comfyui",
+                  "gguf",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visual Format"
           }
         },
         "type": "object",
@@ -56889,6 +56906,11 @@
             },
             "type": "array",
             "title": "Tags"
+          },
+          "visual": {
+            "type": "boolean",
+            "title": "Visual",
+            "default": false
           }
         },
         "type": "object",

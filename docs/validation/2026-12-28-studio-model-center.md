@@ -12,6 +12,16 @@
 4. **已安装** 可查看进度、取消、继续安装、重新启动、停止和移除。关闭窗口后安装继续，不会自动改掉另一个会话。退出应用后受管服务停止，重新进入后点「启动并使用」即可重新加载。移除引用不删除原文件。删除由模型中心下载的模型会清理其专属目录，并移除对应的个人连接。
 5. **创作模型** 可从对话或创作页进入。要把选择带回生成草稿，请从相应创作任务打开。图像和视频走 ComfyUI 的连接与工作流检查。音色复刻仍需参考样本。转写、降噪、分离、文档与主体识别的安装方式各不相同，详见[创作模型实测](2026-12-28-studio-creative.md)。
 
+## 从模型市场进入绘图工作流
+
+市场会搜到绘图、视频和对话模型。搜索结果根据公开任务和标签显示入口，打开后结合固定版本的文件结构判断类型。只有支持的对话模型可以直接安装到 llama.cpp 或 MLX。绘图模型也可能使用 GGUF 扩展名。已识别的绘图 GGUF 不会列为可安装的对话模型，后端生成安装计划时也会复核。
+
+以 `Tongyi-MAI/Z-Image-Turbo` 为例，[官方配置](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo/blob/main/model_index.json)包含文本编码器、生成模型和 VAE 等组件。仓库中缺少对话版本不能用来判断显存是否充足。使用时按以下步骤操作。
+
+1. 搜索 `zimage`，选择「查看接入方式」和「前往创作模型」。即使从语音创作打开，也会定位到「绘图与视频」。
+2. 核对 [ComfyUI 官方工作流](https://docs.comfy.org/tutorials/image/z-image/z-image-turbo) 所需的文件和节点。需要先连接提供模型库的 ComfyUI，并由有管理权限的用户选择已启用的连接。
+3. 在目标连接中查找模型。支持下载的连接会预填来源搜索词 `Z-Image-Turbo`，只读连接会筛选已有文件。请按工作流逐项确认，模型名称不会自动解析成下载地址。此入口不会自行搜索外部来源、下载权重或启动推理。
+
 ## 启动与连接
 
 桌面版管理员在「本机服务」中可以启动已安装的 [Ollama](https://docs.ollama.com/cli) 或 [LM Studio](https://lmstudio.ai/docs/cli/serve/server-start)。仅当本机标准安装路径中有可执行工具，且对应回环地址拒绝连接时显示「启动服务」。启动会重新检测端口，等待服务返回模型列表，不会自动下载、加载或选用模型。Mosael 退出时会关闭自己启动的 Ollama，LM Studio 保留其服务管理权。
@@ -30,6 +40,7 @@
 
 | 路径 | 可复查的结果 |
 | --- | --- |
+| 绘图仓库分流 | 用 Hugging Face 真实搜索结果和文件清单复测。原版 `f332072aa78b` 显示 Diffusers，Comfy-Org 版显示 ComfyUI 组件，unsloth 版显示绘图 GGUF。对照仓库 `Qwen/Qwen3-1.7B-GGUF` 保留一个可安装版本。在 Chromium 回放上述绘图仓库数据，用模拟连接验证模型库预填、长名称和 375 px 窄窗口布局。未下载 Z-Image 权重或测试出图。 |
 | 启动本机服务 | 使用隔离的临时目录和另一个回环端口，在 Chromium 中将模型中心的启动请求交给本机服务代码，实际启动已安装的 Ollama，收到空模型列表。重复请求复用该进程，退出后仅测试进程结束。现有 Ollama 和占用 vLLM 默认端口的其他 HTTP 服务均保持运行。LM Studio 的启动参数及失败处理通过模拟进程验证。 |
 | 已有 Ollama | 从打开面板到显示本地模型约 0.83 秒，到启用当前模型约 1.08 秒。原草稿保留，只请求列表。未在现有服务上拉取权重。LM Studio 与 vLLM 通过接口夹具验证，未在本机部署实机。 |
 | 魔搭冷安装 | Qwen2.5 0.5B Instruct Q2_K 约 415 MB，固定版本 `4537f71740dd2c56a15ffa12e5fbb9f15095f20c`。从确认安装到选入草稿 65.31 秒，含 llama.cpp 下载、校验、启动和试生成。保留原输入。重新从列表选择后，中文问答返回「北京」，界面记录 2.2 秒。 |
@@ -53,7 +64,7 @@
 
 ```sh
 (cd backend && uv run --frozen python -m pytest -q tests/test_studio*.py tests/test_chat_single_implementation.py tests/test_denoise_engines.py)
-pnpm --dir frontend exec vitest run StudioModelCenter.dom.test StudioCreativeModels.dom.test ModelPicker.dom.test
+pnpm --dir frontend exec vitest run StudioModelCenter.dom.test StudioModelMarket.dom.test StudioCreativeModels.dom.test ModelLibrary.dom.test ModelPicker.dom.test
 pnpm --dir frontend exec tsc --noEmit
 pnpm lint
 ```

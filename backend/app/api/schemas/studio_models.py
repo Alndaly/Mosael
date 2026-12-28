@@ -129,6 +129,7 @@ class StudioSearchHit(ApiModel):
     downloads: int
     likes: int
     tags: list[str]
+    visual: bool = False
 
 
 class StudioVariant(ApiModel):
@@ -144,3 +145,4 @@ class StudioRepository(ApiModel):
     revision: str
     license: str
     variants: list[StudioVariant]
+    visual_format: Literal["diffusers", "comfyui", "gguf", "other"] | None = None

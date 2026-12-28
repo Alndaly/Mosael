@@ -17,11 +17,11 @@ export function CreativeRow({ title, detail, children, actions }: {
   return (
     <div className="grid min-w-0 gap-2 border-b py-3 last:border-0">
       <div className="flex min-w-0 flex-wrap items-center gap-3">
-        <div className="grid min-w-0 flex-1 gap-1 break-words">
+        <div className="grid min-w-0 flex-[1_1_12rem] gap-1 [overflow-wrap:anywhere]">
           <div className="text-ui-sm font-medium">{title}</div>
           {detail && <div className="text-ui-xs text-muted-foreground">{detail}</div>}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>}
       </div>
       {children}
     </div>

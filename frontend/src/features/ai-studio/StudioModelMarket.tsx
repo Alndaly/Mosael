@@ -68,7 +68,7 @@ function MarketLoading({ label, skeleton }: { label: string; skeleton: boolean }
 
 export function StudioModelMarket({ overview, review, busy, onCreative }: ReviewProps & {
   overview: StudioOverview;
-  onCreative?: () => void;
+  onCreative: (repo: string) => void;
 }) {
   const t = useI18n();
   const [source, setSource] = React.useState<Market>("huggingface");
@@ -195,7 +195,9 @@ export function StudioModelMarket({ overview, review, busy, onCreative }: Review
                   <span className="min-w-0 [overflow-wrap:anywhere]">{[hit.license, ...hit.tags.slice(0, 3)].filter(Boolean).join(" · ")}</span>
                 </span>
               }>
-                <Button variant="outline" size="sm" onClick={() => view(hit.repo)}>{t("studioModelVariants")}</Button>
+              <Button variant="outline" size="sm" onClick={() => view(hit.repo)}>
+                {t(hit.visual ? "studioModelVisualDetails" : "studioModelVariants")}
+              </Button>
               </StudioModelRow>
             ))}
           </div>

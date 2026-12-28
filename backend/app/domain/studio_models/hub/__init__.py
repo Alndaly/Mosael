@@ -29,6 +29,8 @@ def search(source: str, query: str, limit: int = 20) -> list[dict]:
 
 
 def _variants(snapshot: sources.Snapshot) -> list[dict]:
+    if snapshot.visual_format:
+        return []
     return layout.variants({name: file.size for name, file in snapshot.assets.items()}, mlx=snapshot.mlx)
 
 
@@ -43,6 +45,7 @@ def details(source: str, repo: str, revision: str = "") -> dict:
             "author": repo.partition("/")[0],
             "files": [{"path": f.path, "size": f.size, "sha256": f.sha256} for f in snapshot.assets.values()],
             "variants": _variants(snapshot),
+            "visual_format": snapshot.visual_format,
         }
 
 
@@ -50,6 +53,8 @@ def plan(source: str, repo: str, revision: str, file: str) -> Plan:
     """Re-resolve the exact selected commit; never accept a path, URL, or checksum manifest from the UI."""
     with _errors():
         snapshot = sources.snapshot(source, repo, revision)
+        if snapshot.visual_format:
+            raise HubError("This is a visual generation model. Use Creative Models instead of a chat engine.")
         for item in _variants(snapshot):
             if item["file"] == file:
                 return Plan(

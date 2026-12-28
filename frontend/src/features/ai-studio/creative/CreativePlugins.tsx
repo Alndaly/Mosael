@@ -1,6 +1,6 @@
 import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, Loader2, Plus, RefreshCw, Square } from "lucide-react";
+import { Check, Download, Loader2, Plus, RefreshCw, Search, Square } from "lucide-react";
 
 import type { GenerationOption } from "@/api/domains/generation";
 import { invokePluginTool, listPluginPackages, type PluginPackage } from "@/api/domains/plugins";
@@ -13,9 +13,11 @@ import { useI18n } from "@/app/preferences";
 import { ConfirmDialog } from "@/components/app/modals";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Truncate } from "@/components/ui/truncate";
 import { CreativeError, CreativeRow, PersonalDefault } from "./CreativeRow";
 
 const ConnectionCard = React.lazy(() => import("@/features/plugins/PluginsView").then((module) => ({ default: module.ConnectionCard })));
+const ModelLibraryDialog = React.lazy(() => import("@/features/plugins/ModelLibrary").then((module) => ({ default: module.ModelLibraryDialog })));
 const NewConnectionDialog = React.lazy(() => import("@/features/plugins/PluginsView").then((module) => ({ default: module.NewConnectionDialog })));
 
 const offline = {
@@ -138,23 +140,43 @@ function OfflineSetup({ plugin, pkg, workspaceId }: { plugin: OfflinePlugin; pkg
 
 export type CreativeVisualProps = {
   workspaceId: string;
+  visualRepo?: string;
   modelOptions?: readonly (GenerationOption & { value: string })[];
   onSelect?: (value: string, cloneEngine?: string) => void;
 };
 
-function ComfySetup({ pkg, workspaceId, modelOptions = [], onSelect }: CreativeVisualProps & { pkg: PluginPackage }) {
+function ComfySetup({ pkg, workspaceId, modelOptions = [], onSelect, visualRepo }: CreativeVisualProps & { pkg: PluginPackage }) {
   const t = useI18n();
   const admin = useIsDeploymentAdmin();
   const qc = useQueryClient();
   const [open, setOpen] = React.useState(false);
+  const [library, setLibrary] = React.useState<{ id: string; focus: { search: string; at: number } } | null>(null);
   const instances = pkg.instances ?? [];
-  const connected = new Set(instances.filter((item) => item.enabled && !item.blocked_reason).map((item) => item.id));
+  const enabled = instances.filter((item) => item.enabled && !item.blocked_reason);
+  const connected = new Set(enabled.map((item) => item.id));
+  const libraries = admin && pkg.provides?.includes("model_library") ? enabled : [];
+  const target = libraries.find((item) => item.id === library?.id);
   const local = modelOptions.filter((item) => connected.has(item.plugin_instance_id) && item.adapter_available);
   const refresh = useMutation({
     mutationFn: () => qc.invalidateQueries({ queryKey: generationKeys.options() }),
   });
   return (
     <>
+      {visualRepo && (
+        <CreativeRow title={visualRepo} detail={t(libraries.length ? "studioModelSearchHint" : "studioModelConnectHint")}
+          actions={libraries.map((instance) => (
+            <Button key={instance.id} size="sm" variant="outline" className="min-w-0 max-w-full"
+              onClick={() => setLibrary({ id: instance.id, focus: { search: visualRepo.slice(visualRepo.lastIndexOf("/") + 1), at: Date.now() } })}>
+              <Search /><Truncate>{t("studioModelSearchIn").replace("{name}", instance.name)}</Truncate>
+            </Button>
+          ))} />
+      )}
+      {target && library && (
+        <React.Suspense fallback={<p role="status">{t("creativeChecking")}</p>}>
+          <ModelLibraryDialog open onOpenChange={(next) => { if (!next) setLibrary(null); }}
+            instance={target} workspaceId={workspaceId} focus={library.focus} />
+        </React.Suspense>
+      )}
       <CreativeRow
         title={pkg.name}
         detail={t("creativeComfyHint")}

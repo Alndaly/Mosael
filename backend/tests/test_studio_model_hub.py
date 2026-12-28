@@ -88,6 +88,66 @@ def test_search_limits_and_huggingface_pin(server):
     assert plan.size == len(GGUF) and plan.file == NAME and plan.engine == "llama.cpp"
 
 
+def test_visual_search_uses_provider_tasks_without_fetching_each_repository(server):
+    requests = server(
+        [
+            {"id": "org/tiny", "pipeline_tag": "text-to-image"},
+            {"id": "org/comfy", "tags": ["comfyui", "diffusion-single-file"]},
+            {"id": "org/vid", "tags": ["text-to-video"]},
+            {"id": "org/Z-Image-Turbo-GGUF", "tags": ["image", "video", "gguf"]},
+            {"id": "org/vision", "pipeline_tag": "image-text-to-text", "tags": ["text-to-image", "gguf"]},
+        ],
+        {"data": {"models": [
+            {"id": "org/a", "tasks": ["text-to-image-synthesis"]},
+            {"id": "org/b", "tags": ["task:image-to-video"]},
+            {"id": "org/c", "tags": ["custom_tag:comfyui", "custom_tag:diffusion-single-file"]},
+            {"id": "org/d", "tags": ["library:diffusers", "task:text-to-audio"]},
+        ]}},
+    )
+    assert [hit["visual"] for hit in hub.search("huggingface", "x")] == [True, True, True, False, False]
+    assert [hit["visual"] for hit in hub.search("modelscope", "x")] == [True, True, True, False]
+    assert len(requests) == 2
+
+
+@pytest.mark.parametrize(("extra", "metadata", "expected"), [
+    ({"model_index.json": b"{}", "transformer/config.json": b"{}", "vae/config.json": b"{}"}, {}, "diffusers"),
+    ({"split_files/diffusion_models/dit.safetensors": _tensor()}, {}, "comfyui"),
+    ({}, {"library_name": "ggml", "pipeline_tag": "text-to-image"}, "gguf"),
+    ({}, {"gguf": {"architecture": "lumina2"}}, "gguf"),
+])
+def test_repository_and_pinned_plan_agree_on_visual_models(server, extra, metadata, expected):
+    record = _metadata({**extra, NAME: GGUF, **_mlx()}, tags=["mlx"], **metadata)
+    requests = server(record, record, record)
+    detail = hub.details("huggingface", REPO)
+    assert detail["visual_format"] == expected
+    assert detail["variants"] == []
+    for file in (NAME, "."):
+        with pytest.raises(hub.HubError, match="visual"):
+            hub.plan("huggingface", REPO, SHA, file)
+    assert len(requests) == 3 and all("/api/models/" in r.url.path for r in requests)
+
+
+def test_visual_tasks_without_a_specific_format_and_chat_models_with_image_tags(server):
+    chat = _metadata({NAME: GGUF}, pipeline_tag="image-text-to-text", tags=["image", "text-to-image", "gguf"])
+    server(_metadata({}, pipeline_tag="text-to-video"), chat, chat)
+    assert hub.details("huggingface", REPO)["visual_format"] == "other"
+    assert hub.details("huggingface", REPO)["visual_format"] is None
+    assert hub.plan("huggingface", REPO, SHA, NAME).engine == "llama.cpp"
+
+
+@pytest.mark.parametrize(("name", "expected"), [
+    ("z-image-turbo-Q4_K_M.gguf", "gguf"),
+    ("z_image_turbo_bf16.safetensors", "other"),
+])
+def test_modelscope_visual_weights_are_not_chat_models_even_without_task_metadata(server, name, expected):
+    files = {"Data": {"Files": [{"Path": name, "Type": "blob", "Size": len(GGUF), "Sha256": _sha(GGUF)}]}}
+    requests = server(files, {"data": {}}, files)
+    assert hub.details("modelscope", REPO, SHA)["visual_format"] == expected
+    with pytest.raises(hub.HubError, match="visual"):
+        hub.plan("modelscope", REPO, SHA, name)
+    assert len(requests) == 3
+
+
 def test_modelscope_public_search_and_pinned_download(server, tmp_path):
     requests = server(
         {"success": True, "data": {"models": [{"id": REPO, "downloads": 5, "tags": ["gguf"]}]}},

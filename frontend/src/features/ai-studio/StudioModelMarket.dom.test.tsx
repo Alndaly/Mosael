@@ -26,12 +26,12 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function open() {
+function open(onCreative = vi.fn()) {
   const review = vi.fn();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   render(
     <QueryClientProvider client={client}>
-      <StudioModelMarket overview={overview} busy={false} review={review} />
+      <StudioModelMarket overview={overview} busy={false} review={review} onCreative={onCreative} />
     </QueryClientProvider>,
   );
   return review;
@@ -92,4 +92,21 @@ it("retries the failed request in place and distinguishes a repository with no u
   expect(market.details).toHaveBeenLastCalledWith("huggingface", repository.repo);
   expect(screen.queryByText("Offline")).toBeNull();
   expect(screen.queryByText("studioModelCheck")).toBeNull();
+  expect(screen.queryByText("studioModelOpenCreative")).toBeNull();
+});
+
+it.each(["diffusers", "comfyui", "gguf", "other"])("explains a visual %s repository and sends its name to creative models", async (format) => {
+  const repo = "Tongyi-MAI/Z-Image-Turbo";
+  const onCreative = vi.fn();
+  market.search.mockResolvedValue([{ ...repository, repo, visual: true, tags: [], likes: 0, downloads: 7 }]);
+  market.details.mockResolvedValue({ ...repository, repo, visual_format: format, variants: [] });
+  const review = open(onCreative);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "zimage" } });
+  fireEvent.click(screen.getByText("studioModelFind"));
+  fireEvent.click(await screen.findByText("studioModelVisualDetails"));
+  fireEvent.click(await screen.findByText("studioModelOpenCreative"));
+  expect(onCreative).toHaveBeenCalledWith(repo);
+  expect(screen.queryByText("studioModelNoVariants")).toBeNull();
+  expect(screen.queryByText("studioModelCheck")).toBeNull();
+  expect(review).not.toHaveBeenCalled();
 });

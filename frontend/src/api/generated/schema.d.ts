@@ -22489,6 +22489,8 @@ export interface components {
             license: string;
             /** Variants */
             variants: components["schemas"]["StudioVariant"][];
+            /** Visual Format */
+            visual_format?: ("diffusers" | "comfyui" | "gguf" | "other") | null;
         };
         /** StudioSearchHit */
         StudioSearchHit: {
@@ -22507,6 +22509,11 @@ export interface components {
             likes: number;
             /** Tags */
             tags: string[];
+            /**
+             * Visual
+             * @default false
+             */
+            visual: boolean;
         };
         /** StudioSelection */
         StudioSelection: {

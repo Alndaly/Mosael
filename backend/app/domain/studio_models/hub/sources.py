@@ -24,6 +24,7 @@ from app.domain.studio_models.hub.contracts import (
     validate_provider,
     validate_source,
 )
+from app.domain.studio_models.hub.visual import visual_format
 
 HF = "https://huggingface.co"
 MS = "https://modelscope.cn"
@@ -40,6 +41,7 @@ class Snapshot:
     license: str
     mlx: bool
     assets: dict[str, ModelFile]
+    visual_format: str | None
 
 
 def _wait_seconds(headers: httpx.Headers) -> int:
@@ -143,6 +145,7 @@ def search_models(source: str, query: str, limit: int) -> list[dict]:
                 "downloads": int(row.get("downloads") or 0),
                 "likes": int(row.get("likes") or 0),
                 "tags": tags[:40],
+                "visual": visual_format(row) is not None,
                 "license": _license(row),
                 "gated": bool(row.get("gated")),
                 "author": repo.partition("/")[0],
@@ -210,8 +213,9 @@ def snapshot(source: str, repo: str, revision: str, *, include_license: bool = F
         # This endpoint silently truncates large folders. Never construct a partial plan.
         if len(rows) >= 3000:
             raise HubError("ModelScope file list may be incomplete. Choose a smaller repository.")
+        files = _entries(source, rows)
         return Snapshot(
-            commit, _ms_license(repo) if include_license else "", "mlx" in repo.lower(), _entries(source, rows)
+            commit, _ms_license(repo) if include_license else "", "mlx" in repo.lower(), files, visual_format({}, files)
         )
     suffix = f"/revision/{revision}" if revision else ""
     model = _get(source, f"{HF}/api/models/{repo}{suffix}?blobs=true")
@@ -220,7 +224,8 @@ def snapshot(source: str, repo: str, revision: str, *, include_license: bool = F
         raise HubError("The model revision changed. Refresh the model listing.")
     validate_source(source, repo, commit)
     mlx = "mlx" in repo.lower() or model.get("library_name") == "mlx" or "mlx" in (model.get("tags") or ())
-    return Snapshot(commit, _license(model), mlx, _entries(source, model["siblings"]))
+    files = _entries(source, model["siblings"])
+    return Snapshot(commit, _license(model), mlx, files, visual_format(model, files))
 
 
 def download_url(source: str, repo: str, revision: str, path: str) -> str:

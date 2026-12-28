@@ -1,6 +1,5 @@
-import { ArrowRight, Box, FileStack, GitCommitHorizontal, HardDrive, PackageOpen, Scale } from "lucide-react";
-import type { Market, StudioSource } from "@/api/domains/studioModels";
-import type { components } from "@/api/generated/schema";
+import { ArrowRight, Box, FileStack, GitCommitHorizontal, HardDrive, Images, PackageOpen, Scale } from "lucide-react";
+import type { Market, StudioRepository, StudioSource } from "@/api/domains/studioModels";
 import { useI18n } from "@/app/preferences";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { Badge } from "@/components/ui/badge";
@@ -8,13 +7,20 @@ import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/lib/bytes";
 import { StudioModelRow } from "./StudioModelRow";
 
+const visualHints = {
+  diffusers: "studioModelVisualDiffusers",
+  comfyui: "studioModelVisualComfy",
+  gguf: "studioModelVisualGguf",
+  other: "studioModelVisualOther",
+} as const;
+
 export function StudioModelVersions({ repo, source, data, busy, review, onCreative }: {
   repo: string;
   source: Market;
-  data?: components["schemas"]["StudioRepository"];
+  data?: StudioRepository;
   busy: boolean;
   review: (source: StudioSource, license?: string) => void;
-  onCreative?: () => void;
+  onCreative: (repo: string) => void;
 }) {
   const t = useI18n();
   return (
@@ -40,7 +46,15 @@ export function StudioModelVersions({ repo, source, data, busy, review, onCreati
           </div>
         </div>
       </div>
-      {data && (data.variants.length ? (
+      {data?.visual_format ? (
+        <div className="grid gap-2">
+          <h4 className="flex items-center gap-2 font-semibold"><Images size={16} />{t("creativeVisual")}</h4>
+          <p className="text-muted-foreground">{t(visualHints[data.visual_format])}</p>
+          <Button size="sm" className="justify-self-start" onClick={() => onCreative(data.repo)}>
+            {t("studioModelOpenCreative")}<ArrowRight />
+          </Button>
+        </div>
+      ) : data && (data.variants.length ? (
         <fieldset className="min-w-0" disabled={busy}>
           <legend className="flex items-center gap-2 font-semibold">
             {t("studioModelAvailableVariants")}<Badge variant="secondary">{data.variants.length}</Badge>
@@ -64,11 +78,7 @@ export function StudioModelVersions({ repo, source, data, busy, review, onCreati
           <p className="mt-1 text-ui-xs text-muted-foreground">{t("studioModelTrusted")}</p>
         </fieldset>
       ) : (
-        <EmptyState size="compact" className="max-w-md gap-2" icon={<PackageOpen size={16} />} title={t("studioModelNoVariants")}
-          body={t("studioModelOtherFormats")}
-          action={onCreative && (
-            <Button size="sm" variant="outline" onClick={onCreative}>{t("studioModelOpenCreative")}<ArrowRight /></Button>
-          )} />
+        <EmptyState size="compact" className="max-w-md gap-2" icon={<PackageOpen size={16} />} title={t("studioModelNoVariants")} />
       ))}
     </section>
   );

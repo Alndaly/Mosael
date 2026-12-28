@@ -8,6 +8,7 @@ export type StudioEntry = Schemas["StudioModelEntry"];
 export type StudioPlan = Schemas["StudioModelPlan"];
 export type StudioSource = Schemas["StudioModelSource"];
 export type StudioService = Schemas["StudioLocalService"];
+export type StudioRepository = Schemas["StudioRepository"];
 export type StudioTask = Schemas["StudioInstallTask"];
 export type Market = Schemas["StudioSearchHit"]["source"];
 

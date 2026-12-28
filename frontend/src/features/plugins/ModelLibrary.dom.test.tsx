@@ -234,7 +234,7 @@ beforeEach(() => {
   Object.defineProperty(window, "matchMedia", { configurable: true, value: wideMatchMedia });
   Element.prototype.scrollIntoView ??= () => {};
   for (const fn of [api.getModelLibrary, api.getModelDetail, api.resolveModelLink, api.startModelDownload, api.getJob,
-    api.cancelJob]) fn.mockReset();
+    api.cancelJob, api.searchModelSources]) fn.mockReset();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   api.getModelLibrary.mockResolvedValue(library());
 });
@@ -928,6 +928,34 @@ describe("模型库", () => {
     const dialog = await screen.findByRole("dialog", { name: "modelDownloadTitle" });
     expect(dialog.textContent).toContain("modelDownloadWanted");
     expect(api.resolveModelLink).not.toHaveBeenCalled();
+  });
+
+  it("模型中心仅预填来源搜索，点击搜索才请求候选，不把仓库名当下载地址或文件名", async () => {
+    api.searchModelSources.mockResolvedValue({ candidates: [], failed: [] });
+    wrap(<ModelLibraryDialog open onOpenChange={() => undefined} instance={instance} workspaceId="w1"
+                             focus={{ search: "Z-Image-Turbo", at: 1 }} />);
+    const dialog = within(await screen.findByRole("dialog", { name: "modelDownloadTitle" }));
+    expect(dialog.getByRole("textbox", { name: "modelDownloadSearchLabel" })).toHaveValue("Z-Image-Turbo");
+    expect(dialog.getByPlaceholderText("modelDownloadLinkPlaceholder")).toHaveValue("");
+    expect(dialog.queryByText("modelDownloadWanted")).toBeNull();
+    expect(dialog.getByRole("button", { name: /modelDownloadConfirm/ })).toBeDisabled();
+    expect(api.searchModelSources).not.toHaveBeenCalled();
+    expect(api.resolveModelLink).not.toHaveBeenCalled();
+    expect(api.startModelDownload).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "modelDownloadSearch" }));
+    await waitFor(() => expect(api.searchModelSources).toHaveBeenCalledWith("i1", "Z-Image-Turbo", ""));
+  });
+
+  it("不支持下载的连接只在模型库中筛选，不打开来源搜索", async () => {
+    api.getModelLibrary.mockResolvedValue(library({ download: { route: "none", note: "" } }));
+    wrap(<ModelLibraryDialog open onOpenChange={() => undefined} instance={instance} workspaceId="w1"
+                             focus={{ search: "pony", at: 1 }} />);
+    expect(await screen.findByRole("textbox", { name: "modelLibrarySearch" })).toHaveValue("pony");
+    expect(names()).toEqual(["pony_style.safetensors"]);
+    expect(screen.queryByRole("dialog", { name: "modelDownloadTitle" })).toBeNull();
+    expect(api.searchModelSources).not.toHaveBeenCalled();
+    expect(api.resolveModelLink).not.toHaveBeenCalled();
+    expect(api.startModelDownload).not.toHaveBeenCalled();
   });
 
   it("下好了让模型库重新列一遍", async () => {

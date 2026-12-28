@@ -30,6 +30,7 @@ export default function StudioModelCenter({ close, onChat, onSelect, ...creative
   const t = useI18n();
   const qc = useQueryClient();
   const [page, setPage] = React.useState<Page>(onChat ? "local" : "creative");
+  const [visualRepo, setVisualRepo] = React.useState("");
   const [prompt, setPrompt] = React.useState<Prompt | null>(null);
   const [plan, setPlan] = React.useState<(StudioPlan & { license?: string }) | null>(null);
   const [following, setFollowing] = React.useState("");
@@ -110,8 +111,9 @@ export default function StudioModelCenter({ close, onChat, onSelect, ...creative
       },
     });
   };
-  const change = (next: Page) => {
+  const change = (next: Page, repo = "") => {
     setPage(next);
+    setVisualRepo(repo);
     setFollowing("");
     reset();
   };
@@ -136,14 +138,14 @@ export default function StudioModelCenter({ close, onChat, onSelect, ...creative
                   .replace("{disk}", formatBytes(machine.free)).replace("{cores}", String(machine.cores))}
               </div>
             )}
-            <div className="overflow-x-auto">
-              <Segmented<Page> aria-label={t("studioModelTitle")} value={page} onValueChange={change} size="sm" fill
-                options={[
-                  { value: "local", label: t("studioModelLocal") }, { value: "market", label: t("studioModelMarket") },
-                  { value: "import", label: t("studioModelImport") }, { value: "library", label: t("studioModelLibrary") },
-                  { value: "creative", label: t("studioModelCreative") },
-                ]} />
-            </div>
+            {/* 五项在窄窗口排成 3 + 2，保留原有的键盘顺序。 */}
+            <Segmented<Page> aria-label={t("studioModelTitle")} value={page} onValueChange={change} size="sm"
+              className="grid min-w-0 grid-cols-6 min-[32rem]:flex [&>button]:col-span-2 [&>button]:flex-1 [&>button:nth-child(n+4)]:col-span-3"
+              options={[
+                { value: "local", label: t("studioModelLocal") }, { value: "market", label: t("studioModelMarket") },
+                { value: "import", label: t("studioModelImport") }, { value: "library", label: t("studioModelLibrary") },
+                { value: "creative", label: t("studioModelCreative") },
+              ]} />
           </div>
         }
         footerLayout="plain"
@@ -155,14 +157,14 @@ export default function StudioModelCenter({ close, onChat, onSelect, ...creative
         {page === "local" && <StudioModelServices chat={chat} busy={busy} connect={connect}
           pull={(tag) => run(async () => follow(await studioModels.pull(tag)))} browse={browse} />}
         {page === "market" && data && <StudioModelMarket overview={data} review={review} busy={busy}
-          onCreative={() => change("creative")} />}
+          onCreative={(repo) => change("creative", repo)} />}
         {page === "import" && <StudioModelImport review={review} busy={busy} />}
         {page === "library" && data && (
           <StudioModelLibrary overview={data} busy={busy} chat={chat} use={useEntry} remove={remove} browse={browse}
             stop={(key) => run(async () => { await studioModels.stop(key); await overview.refetch(); })}
             cancel={(key) => run(async () => { await studioModels.cancel(key); await overview.refetch(); })} />
         )}
-        {page === "creative" && <StudioCreativeModels {...creative} onSelect={onSelect && ((value, cloneEngine) => {
+        {page === "creative" && <StudioCreativeModels {...creative} visualRepo={visualRepo} onSelect={onSelect && ((value, cloneEngine) => {
           onSelect(value, cloneEngine);
           close();
         })} />}
