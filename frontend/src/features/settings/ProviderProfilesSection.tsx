@@ -299,6 +299,8 @@ export function ProviderProfilesSection({
 
   const vendorLabel = (value: string) => (vendors.data ?? []).find((item) => item.vendor === value)?.label ?? value;
   const preset = (vendors.data ?? []).find((item) => item.vendor === vendor) ?? null;
+  // 仅在对话设置中解释原生模型在智能体、画板和工作流之外的可用性限制。
+  const showNativeChatHint = preset?.native_chat && (!capability || capability === "chat");
   const keyLink = providerKeyLink(vendor);
 
   return (
@@ -328,16 +330,18 @@ export function ProviderProfilesSection({
         }
       >
         <Form {...form}>
-          <form id={profileFormId} className="grid gap-2" onSubmit={submit} noValidate>
+          <form id={profileFormId} className="grid gap-3" onSubmit={submit} noValidate>
             <FormField
               control={form.control}
               name="vendor"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t("providerVendorLabel")}</FormLabel>
+                <FormItem className="gap-1">
+                  <FormLabel className="leading-[1.4]">{t("providerVendorLabel")}</FormLabel>
                   {editing ? (
                     // 供应商类型是解析主键、编辑时不可改;只读显示,避免非预设 vendor 的空下拉
-                    <Input value={vendorLabel(field.value)} disabled readOnly />
+                    <FormControl>
+                      <Input value={vendorLabel(field.value)} disabled readOnly />
+                    </FormControl>
                   ) : (
                     <FormControl>
                       <OptionPicker
@@ -370,13 +374,11 @@ export function ProviderProfilesSection({
                   {!editing && vendors.isSuccess && !vendorOptions.length && (
                     <FormDescription>{t("providerVendorsEmpty")}</FormDescription>
                   )}
-                  {preset?.capabilities && (
-                    <FormDescription className="mt-0.5 leading-[1.4] text-muted-foreground">{preset.capabilities}</FormDescription>
-                  )}
-                  {/* 对话由 pi 原生 Provider 承载的那几家(订阅授权、Gemini)只在智能体、画板、工作流里能用。不说的话,
-                      配好之后在字幕翻译里找不到它,人会以为是自己配错了。只在对话分区说:在视频分区加 Google 的人不关心这句。 */}
-                  {preset?.native_chat && (!capability || capability === "chat") && (
-                    <FormDescription className="mt-0.5 leading-[1.4] text-muted-foreground">{t("providerNativeChatHint")}</FormDescription>
+                  {(preset?.capabilities || showNativeChatHint) && (
+                    <FormDescription className="grid gap-1 leading-[1.4]">
+                      {preset?.capabilities && <span>{preset.capabilities}</span>}
+                      {showNativeChatHint && <span>{t("providerNativeChatHint")}</span>}
+                    </FormDescription>
                   )}
                 </FormItem>
               )}
@@ -385,8 +387,8 @@ export function ProviderProfilesSection({
               control={form.control}
               name="name"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t("providerNameLabel")}</FormLabel>
+                <FormItem className="gap-1">
+                  <FormLabel className="leading-[1.4]">{t("providerNameLabel")}</FormLabel>
                   <FormControl>
                     <Input placeholder={t("providerName")} {...field} />
                   </FormControl>
@@ -406,9 +408,9 @@ export function ProviderProfilesSection({
                 control={form.control}
                 name={`config.${spec.key}` as const}
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="gap-1">
                     <div className="flex items-center gap-2">
-                      <FormLabel>
+                      <FormLabel className="leading-[1.4]">
                         {spec.storage === "api_key" && !spec.required ? t("providerOptionalApiKey") : spec.label}
                       </FormLabel>
                       {spec.storage === "api_key" && keyLink && (

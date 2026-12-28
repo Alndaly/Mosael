@@ -183,6 +183,21 @@ describe("添加供应商", () => {
     });
   });
 
+  it("说明紧跟控件，字段组之间留出更大的间距，多段供应商说明只关联一次", async () => {
+    const { dialog } = await start([{
+      ...chat, vendor: "minimax", label: "MiniMax", native_chat: true, capabilities: "模型支持对话", fields: [key, { ...endpoint, hint: "默认服务地址" }],
+    }]);
+    const address = await dialog.findByLabelText("Endpoint");
+    const form = address.closest("form")!;
+    expect(form).toHaveClass("gap-3");
+    for (const field of form.children) expect(field).toHaveClass("gap-1");
+    expect(dialog.getByText("默认服务地址").parentElement).toBe(address.parentElement);
+    const description = dialog.getByText("模型支持对话").closest("p")!;
+    expect(description).toHaveTextContent("providerNativeChatHint");
+    expect(description).not.toHaveClass("mt-0.5");
+    expect(form.querySelectorAll(`[id="${description.id}"]`)).toHaveLength(1);
+  });
+
   it("方舟对话允许直接填写模型接入点 ID，服务地址仍然使用预设", async () => {
     const { user, dialog, submit } = await start([{
       ...chat, vendor: "bytedance", label: "火山方舟", capability_ids: ["chat", "image", "video"],

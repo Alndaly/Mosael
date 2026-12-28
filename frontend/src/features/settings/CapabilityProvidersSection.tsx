@@ -46,7 +46,7 @@ import {
 } from "@/components/settings/settings-layout";
 import { PageLoadError } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ProviderKeyField } from "./ProviderKeyField";
 import { clearStockKey, setStockKey } from "@/api/domains/stock";
 import { CONTROL_HEIGHT } from "@/components/ui/control-size";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -460,7 +460,6 @@ function VoiceDefaultGroup({ choices }: { choices: Choices }) {
 
 /** 密钥与搜索选择分开保存。注册密钥不会改变用户发出查询的目的地。 */
 function SearchKeyRow({ provider, name, configured }: { provider: string; name: string; configured: boolean }) {
-  const t = useI18n();
   const qc = useQueryClient();
   const [draft, setDraft] = React.useState("");
   const save = useMutation({
@@ -476,19 +475,15 @@ function SearchKeyRow({ provider, name, configured }: { provider: string; name: 
   return (
     <SettingsItemRow label={<ControlLabel>{name}</ControlLabel>}
       notes={save.isError ? <SettingsItemNote tone="destructive">{String(save.error)}</SettingsItemNote> : undefined}>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-        <Input type="password" autoComplete="off" size="sm" className="w-52" aria-label={`${name} API Key`}
-          disabled={save.isPending} value={draft} onChange={(event) => setDraft(event.target.value)}
-          placeholder={configured ? t("stockKeyKeepPlaceholder") : t("stockKeyPlaceholder").replace("{provider}", name)} />
-        <Button size="sm" disabled={save.isPending || !draft.trim()}
-          loading={save.isPending && save.variables === "save"} onClick={() => save.mutate("save")}>
-          {t("stockKeySave")}
-        </Button>
-        {configured && <Button size="sm" variant="outline" disabled={save.isPending}
-          loading={save.isPending && save.variables === "clear"} onClick={() => save.mutate("clear")}>
-          {t("stockKeyClear")}
-        </Button>}
-      </div>
+      <ProviderKeyField
+        label={`${name} API Key`}
+        configured={configured}
+        pending={save.isPending ? save.variables : null}
+        value={draft}
+        onChange={setDraft}
+        onSave={() => save.mutate("save")}
+        onClear={() => save.mutate("clear")}
+      />
     </SettingsItemRow>
   );
 }

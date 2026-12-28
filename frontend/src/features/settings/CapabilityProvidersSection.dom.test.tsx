@@ -1079,6 +1079,27 @@ it("一个引擎都没登记时也照实说没有 —— 不写「0 个引擎都
   expect(card().textContent).not.toContain("0 个");
 });
 
+it("搜索密钥组与相邻设置同宽，空白和已保存的密钥都采用表单高度", async () => {
+  listCapabilityChoices.mockResolvedValue([{
+    capability: "web_search", label: "网页搜索", description: "选择检索服务", automatic: "builtin:duckduckgo", options: [
+      { id: "builtin:duckduckgo", name: "DuckDuckGo", builtin: true, missing: [] },
+      { id: "builtin:brave", name: "Brave Search", builtin: true, missing: ["需要密钥"] },
+      { id: "builtin:tavily", name: "Tavily", builtin: true, missing: [] },
+    ],
+  }]);
+  render(<QueryClientProvider client={new QueryClient()}><CapabilityProvidersSection /></QueryClientProvider>);
+  for (const provider of ["Brave Search", "Tavily"]) {
+    const input = await screen.findByLabelText(`${provider} API Key`);
+    const group = input.closest<HTMLElement>('[data-slot="provider-key-field"]')!;
+    expect(group?.className).toContain(SETTINGS_FIELD_WIDTH);
+    expect(input.className).toContain(CONTROL_HEIGHT.md);
+    expect(input.className).toContain("min-w-0");
+    for (const button of within(group).getAllByRole("button")) {
+      expect(button.className).toContain(CONTROL_HEIGHT.md);
+    }
+  }
+});
+
 it("网页检索密钥属于用户，保存后不自动把查询交给付费服务", async () => {
   listCapabilityChoices.mockResolvedValue([{
     capability: "web_search", label: "网页搜索", description: "选择检索服务", automatic: "builtin:duckduckgo", options: [

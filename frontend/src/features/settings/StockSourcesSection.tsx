@@ -7,10 +7,11 @@ import { errorText } from "@/api/errorMessage";
 import { stockKeys } from "@/api/queryKeys";
 import type { MessageKey } from "@/app/messages";
 import { useI18n } from "@/app/preferences";
-import { SettingsGroup, SettingsRow } from "@/components/settings/settings-layout";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SETTINGS_FIELD_WIDTH, SettingsGroup, SettingsRow } from "@/components/settings/settings-layout";
+import { CONTROL_HEIGHT } from "@/components/ui/control-size";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { ProviderKeyField } from "./ProviderKeyField";
 
 /**
  * 「设置 → 网络素材」(ADR 0117 §4):三家平台的钥匙。
@@ -46,7 +47,7 @@ export function StockSourcesSection() {
       <SettingsGroup title={t("settingsStockProviders")}>
         {[0, 1, 2].map((index) => (
           <SettingsRow key={index} label={<Skeleton className="h-4 w-24" />}>
-            <Skeleton className="h-8 w-40" />
+            <Skeleton className={cn(CONTROL_HEIGHT.md, SETTINGS_FIELD_WIDTH)} />
           </SettingsRow>
         ))}
       </SettingsGroup>
@@ -76,41 +77,19 @@ export function StockSourcesSection() {
           }
         >
           {provider.requires_key ? (
-            <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-              <Input
-                type="password"
-                autoComplete="off"
-                size="sm"
-                aria-label={t("stockKeyPlaceholder").replace("{provider}", provider.label)}
-                className="w-52"
-                value={drafts[provider.id] ?? ""}
-                placeholder={provider.configured ? t("stockKeyKeepPlaceholder") : t("stockKeyPlaceholder").replace("{provider}", provider.label)}
-                onChange={(event) => setDrafts((current) => ({ ...current, [provider.id]: event.target.value }))}
-              />
-              <Button
-                size="sm"
-                loading={save.isPending && save.variables?.provider === provider.id}
-                disabled={!drafts[provider.id]?.trim()}
-                onClick={() => save.mutate({ provider: provider.id, key: drafts[provider.id] ?? "" })}
-              >
-                {t("stockKeySave")}
-              </Button>
-              {provider.configured && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  loading={clear.isPending && clear.variables === provider.id}
-                  onClick={() => clear.mutate(provider.id)}
-                >
-                  {t("stockKeyClear")}
-                </Button>
-              )}
-              <small className="basis-full text-right text-ui-xs text-muted-foreground">
-                {provider.configured
-                  ? t("stockKeyConfigured").replace("{hint}", provider.key_hint || "…")
-                  : t("stockKeyMissing")}
-              </small>
-            </div>
+            <ProviderKeyField
+              label={t("stockKeyPlaceholder").replace("{provider}", provider.label)}
+              configured={provider.configured}
+              pending={save.isPending && save.variables.provider === provider.id
+                ? "save" : clear.isPending && clear.variables === provider.id ? "clear" : null}
+              value={drafts[provider.id] ?? ""}
+              onChange={(value) => setDrafts((current) => ({ ...current, [provider.id]: value }))}
+              onSave={() => save.mutate({ provider: provider.id, key: drafts[provider.id] ?? "" })}
+              onClear={() => clear.mutate(provider.id)}
+              note={provider.configured
+                ? t("stockKeyConfigured").replace("{hint}", provider.key_hint || "…")
+                : t("stockKeyMissing")}
+            />
           ) : (
             <small className="text-ui-sm text-muted-foreground">{t("stockKeyFreeReady")}</small>
           )}
