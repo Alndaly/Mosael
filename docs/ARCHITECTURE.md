@@ -843,6 +843,8 @@ MCP·stdio 在环境变量,MCP·http 在 `Accept-Language` —— 清单里的�
 
 ## 智能体与 MCP
 
+[能力提供方与智能体接入调研](analysis/2026-12-28-capability-providers-and-agent.md)对照了应用界面、工作流和智能体的可选参数与授权范围。[逐项清单](analysis/2026-12-28-agent-coverage.md)可按连接、模型、工具名或工作流节点查阅对应源码。
+
 智能体通过 MCP 工具读写系统(查素材、改时间线、跑工作流、生成内容)。
 **不可撤销或对外的操作先出确认卡**(`tool_confirmations` 表 + 前端卡片),用户批准后才执行;库内可撤销的变更由工具清单的 `confirmation` 标记决定,多数直接执行 —— 见 [MCP.md](MCP.md)。
 
