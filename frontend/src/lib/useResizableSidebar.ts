@@ -34,7 +34,7 @@ export const COMPACT_SIDEBAR_BOUNDS: SidebarBounds = { min: 168, max: 420, fallb
  * 还偏了 3px),而"看起来不一样"这件事没有任何测试拦得住。
  */
 export const HANDLE_PILL =
-  "before:absolute before:inset-0 before:m-auto before:rounded-sm before:bg-input " +
+  "before:absolute before:inset-0 before:m-auto before:rounded-sm before:bg-foreground/20 " +
   "before:transition-colors before:duration-100 before:content-[''] " +
   "hover:before:bg-primary active:before:bg-primary";
 

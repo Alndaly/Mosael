@@ -22,14 +22,14 @@ export type SegmentedSize = ControlTier
 const LIST = "inline-flex shrink-0 items-stretch bg-panel-inset"
 const ITEM =
   "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap border-0 bg-transparent font-medium text-muted-foreground transition-colors hover:bg-badge hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:font-normal disabled:text-muted-foreground disabled:bg-muted"
-const ACTIVE = "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus-visible:ring-primary-foreground"
+const ACTIVE = "bg-panel font-semibold text-accent-foreground inset-ring-1 inset-ring-foreground/10 hover:bg-panel hover:text-accent-foreground"
 
 /** 外壳。`fill`:铺满这一行、每项等宽(对话框里那种一整行的分段)。 */
 export function segmentedListClass(size: SegmentedSize = "md", { fill = false }: { fill?: boolean } = {}): string {
   return cn(LIST, SEGMENTED_SIZE[size].list, fill && "grid w-full auto-cols-fr grid-flow-col")
 }
 
-/** 选中项使用主色实底及配套前景色，键盘聚焦时内环跟随前景色。 */
+/** 选中项像轨道上的一片面板，使用强调色文字。键盘焦点独立于选中态。 */
 export function segmentedItemClass(active: boolean, size: SegmentedSize = "md"): string {
   return cn(ITEM, SEGMENTED_SIZE[size].item, active && ACTIVE)
 }

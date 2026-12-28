@@ -291,7 +291,7 @@ export function NotesView({ workspace, AgentPanel, onNoteChange }: {
         aria-label={s.title}
         size="sm"
         fill
-        className="bg-panel [&>button]:px-1"
+        className="[&>button]:px-1"
         value={filter}
         options={NOTE_FILTERS.map(value => ({ value, label: s[value] }))}
         onValueChange={key => { setFilter(key); setTopic(""); window.location.hash = "#/notes"; }}
@@ -323,7 +323,7 @@ export function NotesView({ workspace, AgentPanel, onNoteChange }: {
       agentOpen={showAgent} onToggleAgent={AgentPanel && (() => setAgentOpen(agentOpen === "on" ? "off" : "on"))} onSelectionChange={setSelection} onAskAi={AgentPanel && askAi}
       onAiAction={AgentPanel && aiAction} onQuote={AgentPanel && quoteInChat} /> : (
         <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-          <BookOpen size={28} className="text-primary" />
+          <BookOpen size={28} className="text-muted-foreground" />
           <h2 className="text-lg font-medium">{selected.isError ? s.unavailable : id ? s.loading : s.empty}</h2>
           {!id && <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">{s.emptyHint}</p>}
           {(!id || selected.isError) && (

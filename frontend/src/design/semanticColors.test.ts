@@ -1,5 +1,5 @@
 /**
- * 语义色的对比度:正文不低于 4.5:1,描边不低于 3:1,点阵这类底纹允许 1.3–1.8。
+ * 语义色的对比度:正文不低于 4.5:1,焦点不低于 3:1,点阵这类底纹允许 1.3–1.8。
  *
  * 颜色是写在 tokens.css 里的数字。改一个前景色、或给按钮换一组前景 / 底色,屏幕上未必看得出,
  * 可读性却已经没了。这条把**算出来的对比度**钉住,不靠「看着还行」。
@@ -9,7 +9,7 @@
  * - **正文** ≥ 4.5:1 —— 浅 / 深两套主题都算;每个内容面和浮起面都走一遍
  *   (背景、卡片、浮层、次级底、字段、两种面板),以及剪辑时间线四类片段的标签和刻度,
  *   免得只在背景上够、换个面就不够。success / warning 也得在浮层上站得住。
- * - **描边** ≥ 3:1 —— 焦点圈、输入框边线对字段底色:边界要看得见,但不必和正文一样重。
+ * - **聚焦环与勾选控件** ≥ 3:1。常态字段描边和分隔线按层级控制强度。
  * - **底纹** 1.3–1.8 —— 画布点阵对底色:下限是「看得见」,上限是「只是底纹,别抢线」;
  *   连线对底色 ≥ 3:1,对点阵还要 ≥ 2:1(线不能糊进点里)。
  *
@@ -101,8 +101,8 @@ describe("semantic status colors", () => {
     const surfaces = ["background", "card", "popover", "secondary", "field", "muted", "accent",
       "panel-subtle", "panel-inset", "modal-solid", "canvas-window-solid"];
 
-    function readable(label: string, fill: string) {
-      for (const name of ["foreground", "muted-foreground", "primary", "success", "warning", "destructive"]) {
+    function readable(label: string, fill: string, muted = "muted-foreground") {
+      for (const name of ["foreground", muted, "primary", "success", "warning", "destructive"]) {
         expect.soft(contrast(color(name), fill), `${name} on ${label}`).toBeGreaterThanOrEqual(4.5);
       }
       for (const edge of ["input", "ring"]) {
@@ -110,15 +110,15 @@ describe("semantic status colors", () => {
       }
     }
 
-    it(`${selector} separates the note index from the writing surface without a heavy frame`, () => {
-      expect(contrast(color("card"), color("panel-inset"))).toBeGreaterThanOrEqual(1.13);
-      expect(contrast(color("border-strong"), color("panel-inset"))).toBeGreaterThanOrEqual(1.4);
-    });
-
-    it(`${selector} keeps text, control edges and focus visible across content surfaces`, () => {
+    it(`${selector} keeps resting fields quiet and focus distinct`, () => {
       for (const surface of surfaces) {
         readable(surface, color(surface));
-        expect(contrast(color("field-border"), color(surface)), surface).toBeGreaterThanOrEqual(3);
+      }
+      for (const surface of ["field", "card", "background", "modal-solid", "popover"]) {
+        const edge = contrast(color("field-border"), color(surface));
+        expect(edge, surface).toBeGreaterThanOrEqual(1.3);
+        expect(edge, surface).toBeLessThan(2.5);
+        expect(edge, surface).toBeLessThan(contrast(color("ring"), color(surface)));
       }
     });
 
@@ -130,10 +130,9 @@ describe("semantic status colors", () => {
         return composite(tint, backdrop, (Number(base) + 0.35 * Number(scale)) / 100);
       }
       for (const surface of ["background", "panel", "panel-inset", "popover", "ruler-bg"]) {
-        readable(surface, glassSurface(surface, worstBackdrop));
+        readable(surface, glassSurface(surface, worstBackdrop), "overlay-muted-foreground");
       }
-      const paper = glassSurface("panel", glassSurface("background", worstBackdrop));
-      expect(contrast(paper, glassSurface("panel-inset", paper))).toBeGreaterThanOrEqual(1.08);
+      expect(block(':root[data-appearance="glass"]')).toContain("--muted-foreground: var(--overlay-muted-foreground)");
     });
 
     it(`${selector} keeps floating surfaces readable over opposite-color content`, () => {
@@ -141,14 +140,17 @@ describe("semantic status colors", () => {
         const [, r, g, b, alpha] = theme.match(new RegExp(`--${name}: rgb[(]([0-9]+) ([0-9]+) ([0-9]+) / ([0-9.]+)[)]`))!;
         const tint = "#" + [r, g, b].map((v) => Number(v).toString(16).padStart(2, "0")).join("");
         const surface = composite(tint, worstBackdrop, Number(alpha));
-        readable(name, surface);
-        if (name === "modal-tint") expect(contrast(color("field-border"), surface)).toBeGreaterThanOrEqual(3);
-        else expect(block(":root")).toContain("--modal-input: var(--input)");
+        readable(name, surface, name === "modal-tint" ? "muted-foreground" : "overlay-muted-foreground");
+        if (name === "canvas-window-tint") {
+          expect(block(".canvas-overlay-surface")).toContain("--muted-foreground: var(--overlay-muted-foreground)");
+          expect(block(":root")).toContain("--modal-input: var(--field-border)");
+        }
       }
     });
 
     it(`${selector} keeps segmented labels, pressed edges and status badges legible`, () => {
-      expect(contrast(color("primary"), color("panel-inset"))).toBeGreaterThanOrEqual(3);
+      expect(contrast(color("accent-foreground"), color("card"))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(color("card"), color("panel-inset"))).toBeLessThan(1.4);
       expect(contrast(color("primary"), color("accent"))).toBeGreaterThanOrEqual(3);
       for (const name of ["action", "primary", "accent", "destructive", "warning"]) {
         expect(contrast(color(name + "-foreground"), color(name)), name).toBeGreaterThanOrEqual(4.5);

@@ -66,7 +66,7 @@ const buttonVariants = cva(
     },
     compoundVariants: [
       // 禁用的提交按钮用中性色保留标签的可读性，避免半透明白字叠在浅色背景上。
-      { variant: ["default", "destructive", "outline"], class: "disabled:bg-secondary disabled:border-border-strong" },
+      { variant: ["default", "destructive", "outline"], class: "disabled:bg-secondary disabled:border-divider" },
       //: 行内动作自带尺寸:不论调用处写没写 size,都是这一套(写在最后,cn 合并时盖过 size 那一档的高度、留白和字号)。
       { variant: "inline", class: INLINE_ACTION_SIZE },
     ],

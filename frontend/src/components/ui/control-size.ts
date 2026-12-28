@@ -71,7 +71,7 @@ export const FIELD_TEXTAREA = "min-h-[60px] px-3 py-2 text-ui-sm";
 
 /** 禁用字段仍须能读出已填的值。用中性底色、弱描边和指针提示不可编辑。 */
 export const FIELD_DISABLED =
-  "disabled:cursor-not-allowed disabled:bg-secondary disabled:border-border-strong disabled:text-muted-foreground";
+  "disabled:cursor-not-allowed disabled:bg-secondary disabled:border-divider disabled:text-muted-foreground";
 
 /**
  * 字段出错(`aria-invalid="true"`):描边和聚焦环换成危险色。错误那句话在字段下面(FormMessage 的样子:12px 红字)。
@@ -104,10 +104,10 @@ export const SEARCH_FIELD: Record<FieldSize, { icon: string; pad: string; traili
 
 /**
  * **按下 / 选中**的样子(`aria-pressed="true"` 的切换按钮,与胶囊筛选的选中项一致):强调底色 + 强调色前景，
- * 用实色主色边框区分按下和悬停。悬停时不变回去。此前各处自己写:`bg-secondary text-foreground`、`border-primary/40 bg-accent text-primary`、
+ * 用半透明描边区分按下和悬停。悬停时不变回去。此前各处自己写:`bg-secondary text-foreground`、`border-primary/40 bg-accent text-primary`、
  * 主色 12% 的底……同一个「开着」在画板、工作流、剪辑的工具条上三个样子。Button 的 ghost / outline / secondary 三种自带它。
  */
-export const PRESSED = "aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:hover:bg-accent aria-pressed:hover:text-accent-foreground"
+export const PRESSED = "aria-pressed:border-primary/30 aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:hover:bg-accent aria-pressed:hover:text-accent-foreground"
 
 /** 行内动作(Button `variant="inline"`):高 24、上下各收 2px(不撑高所在的那一行),12px 字、14px 图标。 */
 export const INLINE_ACTION_SIZE = "h-6 -my-0.5 gap-1 rounded-sm px-0 py-0 text-ui-xs [&_svg]:size-3.5";

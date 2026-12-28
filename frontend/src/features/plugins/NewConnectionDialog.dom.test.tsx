@@ -178,7 +178,7 @@ describe("在哪跑:三格等宽", () => {
     //: 选中的那一格自己带强调底色:药丸就是格子本身,填满它,不是只包住文字。
     const selected = group.querySelector('[aria-checked="true"]');
     expect(selected).toBe(cells[0]);
-    expect(cells[0].className.split(/\s+/)).toEqual(expect.arrayContaining(["bg-primary", "text-primary-foreground"]));
+    expect(cells[0].className.split(/\s+/)).toEqual(expect.arrayContaining(["bg-panel", "text-accent-foreground"]));
   });
 
   //: 窄弹窗(网页版把窗口拖窄时)一格不到 90px:「连一台服务器」「Let Mosael install it」都装不下一行。

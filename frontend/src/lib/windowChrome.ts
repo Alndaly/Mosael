@@ -48,8 +48,8 @@ export function installWindowChrome(
     const pushOverlay = () =>
       desktop.setTitleOverlay!(
         root.classList.contains("dark")
-          ? { color: "#1e2023", symbolColor: "#f2f3f5" }
-          : { color: "#ffffff", symbolColor: "#626e83" },
+          ? { color: "#1e2023", symbolColor: "#e5e8ed" }
+          : { color: "#ffffff", symbolColor: "#5e6a7c" },
       );
     pushOverlay();
     observer = new MutationObserver(pushOverlay);

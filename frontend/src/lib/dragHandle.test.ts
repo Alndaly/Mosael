@@ -44,7 +44,7 @@ describe("拖柄只有一份定义", () => {
   });
 
   it("拖柄的外观、方向、位置是拼出来的,不是各写各的", () => {
-    expect(HANDLE_PILL).toContain("before:bg-input");
+    expect(HANDLE_PILL).toContain("before:bg-foreground/20");
     expect(HANDLE_PILL).toContain("hover:before:bg-primary");
     expect(HANDLE_COLUMN).toContain(HANDLE_PILL);
     expect(HANDLE_ROW).toContain(HANDLE_PILL);

@@ -12,13 +12,13 @@
 /* 正文栏的宽度是一个量:标题、正文和顶上那两条提示带都对着它排,不然提示读起来像掉在页面外面。 */
 .notes-layout { --note-column:760px; position:relative; display:flex; height:100%; min-height:0; min-width:0; background:var(--panel); }
 /* 列表宽度由拖边决定(lib/useResizableSidebar,内联 flex-basis);窄屏改成上下排,拖柄收起。 */
-.notes-index { flex:0 0 var(--notes-index-width,260px); min-width:0; display:flex; flex-direction:column; background:var(--panel-inset); border-inline-end:1px solid var(--border-strong); }
+.notes-index { flex:0 0 var(--notes-index-width,260px); min-width:0; display:flex; flex-direction:column; border-inline-end:1px solid var(--divider); }
 .notes-index-body { display:flex; flex:1; min-height:0; flex-direction:column; gap:16px; padding:14px 14px 18px; }
 .notes-resize { z-index:30; }
 /* 遮罩自己接住拖拽:不接的话事件穿到下面的正文,编辑器以为要往里插东西,画出一条放置横线。 */
 .notes-drop { position:absolute; inset:0; z-index:50; display:grid; place-items:center; background:color-mix(in oklab,var(--primary) 10%,var(--background)); }
 .notes-drop span { display:grid; justify-items:center; gap:8px; padding:16px 24px; border:2px dashed var(--primary); border-radius:10px; color:var(--primary); font-size:var(--text-ui-md); font-weight:600; }
-.notes-index header { display:flex; flex-shrink:0; height:48px; align-items:center; justify-content:space-between; padding:0 14px; border-bottom:1px solid var(--border-strong); }
+.notes-index header { display:flex; flex-shrink:0; height:48px; align-items:center; justify-content:space-between; padding:0 14px; border-bottom:1px solid var(--divider); }
 .notes-index h1 { font-size:17px; font-weight:650; }
 .notes-list { overflow:auto; min-height:0; flex:1; }
 .note-list-row { display:block; width:100%; text-align:left; padding:12px 10px; border-radius:8px; margin-bottom:3px; }
@@ -76,13 +76,13 @@
 .note-prose a { color:var(--primary); text-decoration:underline; text-underline-offset:3px; }
 .note-prose .is-editor-empty:first-child:before { content:attr(data-placeholder); float:left; height:0; color:var(--muted-foreground); pointer-events:none; }
 .note-raw { display:block; width:100%; field-sizing:content; min-height:calc(100dvh - 230px); resize:none; overflow:hidden; background:transparent; border:0; outline:0; line-height:1.8; font-family:var(--font-mono); font-size:var(--text-ui-sm); overflow-wrap:anywhere; }
-.note-properties { padding:18px; width:260px; flex-shrink:0; min-height:0; overflow:auto; background:var(--panel-inset); font-size:var(--text-ui-xs); }
+.note-properties { padding:18px; width:260px; flex-shrink:0; min-height:0; overflow:auto; font-size:var(--text-ui-xs); }
 .note-properties label { display:block; margin:20px 0 8px; color:var(--muted-foreground); }
 .note-source { padding:12px 0; overflow-wrap:anywhere; }.note-source blockquote { color:var(--muted-foreground); margin:8px 0; line-height:1.6; }
 .notes-layout button { transition:color var(--motion-base),background-color var(--motion-base); cursor:pointer; }
 .notes-layout button:disabled { cursor:default; }
 .note-format button:disabled { color:var(--muted-foreground); opacity:.75; }
-@media(min-width:951px) { .note-properties { border-inline-start:1px solid var(--border-strong); } }
+@media(min-width:951px) { .note-properties { border-inline-start:1px solid var(--divider); } }
 @media(max-width:1000px) { .note-properties { width:220px; } }
 @media(max-width:740px) { .notes-layout { flex-direction:column; }.notes-index { border-inline-end:0; flex-basis:auto; max-height:230px; }.note-properties { width:100%; max-height:250px; }.note-body { padding:0 20px 40px; scroll-padding-top:110px; }.note-document-header { padding:0 12px; }.note-format { gap:6px; margin-bottom:24px; }.note-format-group + .note-format-group { padding-left:6px; }.notes-resize { display:none; } }
 @media(prefers-reduced-motion:reduce) { .notes-layout button,.note-format::before { transition:none; } }
@@ -95,7 +95,7 @@
 
 .notes-list-empty { display:flex; align-items:center; justify-content:center; }
 .note-empty-state { display:flex; width:100%; max-width:230px; flex-direction:column; align-items:center; gap:12px; text-align:center; text-wrap:balance; padding:28px 16px; margin:auto; }
-.note-empty-icon { display:grid; place-items:center; width:52px; height:52px; border-radius:16px; background:var(--panel); color:var(--primary); margin-bottom:3px; }
+.note-empty-icon { display:grid; place-items:center; width:52px; height:52px; border-radius:16px; background:var(--panel-subtle); color:var(--muted-foreground); margin-bottom:3px; }
 .note-empty-state strong { font-size:var(--text-ui-sm); font-weight:550; }.note-empty-state p { font-size:var(--text-ui-xs); line-height:1.75; color:var(--muted-foreground); }
 
 @container (max-width:380px) {
@@ -139,7 +139,7 @@
 @media(max-width:1250px) { .note-document-header { padding-inline:12px; } }
 .note-heading-option { display:inline-flex; align-items:center; gap:8px; }
 .note-heading-option > span { font:500 var(--text-ui-xs) var(--font-mono); color:var(--muted-foreground); }
-.note-format button[aria-pressed=true] { background:var(--primary); color:var(--primary-foreground); }
+.note-format button[aria-pressed=true] { background:var(--accent); color:var(--accent-foreground); }
 .note-list-row { padding:12px; }
 .note-list-row p { line-height:1.65; }
 .note-prose h4 { font-size:1.05em; }.note-prose h5 { font-size:1em; }.note-prose h6 { font-size:.95em; color:var(--muted-foreground); }
@@ -194,7 +194,7 @@
    (已选中一直是画在整行上的)。三档共用同一块底,宽度就只有一个说法。 */
 .note-list-entry { display:flex; align-items:flex-start; min-width:0; border-radius:8px; margin-bottom:3px; transition:background-color var(--motion-base) var(--motion-ease-enter),color var(--motion-base) var(--motion-ease-enter); }
 .note-list-entry:hover { background:color-mix(in srgb,var(--foreground) 3%,transparent); }
-.note-list-entry:has(.note-list-row[aria-current=true]),.note-list-entry[data-selected=true] { background:var(--panel); color:var(--accent-foreground); box-shadow:inset 3px 0 var(--primary); }
+.note-list-entry:has(.note-list-row[aria-current=true]),.note-list-entry[data-selected=true] { background:var(--accent); color:var(--accent-foreground); }
 .note-list-entry .note-list-row { flex:1; min-width:0; margin:0; }
 .note-list-entry .note-list-row strong { display:flex; align-items:center; gap:6px; }
 .note-list-entry .note-list-row strong span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
@@ -259,7 +259,7 @@
 .note-history-day h3 { padding:0 10px 6px; font-size:var(--text-ui-2xs); font-weight:600; color:var(--muted-foreground); }
 .note-history-item { display:grid; gap:4px; width:100%; padding:9px 10px; border-radius:8px; text-align:left; }
 .note-history-item:hover { background:color-mix(in srgb,var(--foreground) 4%,transparent); }
-.note-history-item[aria-current=true] { background:var(--accent); color:var(--accent-foreground); box-shadow:inset 3px 0 var(--primary); }
+.note-history-item[aria-current=true] { background:var(--accent); color:var(--accent-foreground); }
 .note-history-item:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
 .note-history-item-head { display:flex; align-items:center; gap:8px; min-width:0; font-size:var(--text-ui-sm); }
 .note-history-item-head time { font-weight:550; font-variant-numeric:tabular-nums; }

@@ -12,13 +12,7 @@ import { WINDOW_CHROME_HEIGHT } from "@/lib/windowChrome";
  * collisionPadding 就以调用方为准。
  */
 export const FLOATING_COLLISION_PADDING = { top: WINDOW_CHROME_HEIGHT + 8, right: 8, bottom: 8, left: 8 } as const;
-/**
- * 浮层的表面。`floating-surface` 这个类名不是装饰:tokens.css 用它把 `--divider` 换成
- * 贴着**这层**表面算的那一版 —— 页面的分隔色画到 popover 上就消失了(深色下
- * `--popover: #292c30` 对 `--divider: #292d33`,实测对比 1.013),而菜单里的分组线正是它画的。
- * 和 `.modal-surface` 改写 `--field`/`--control` 是同一个手法:表面负责宣布"在我这层,这几个
- * 语义色该取什么值",调用方照旧写 `border-divider`。
- */
+/** 菜单使用浮层分组线，透明度略低于页面的分栏线。 */
 export const FLOATING_SURFACE = "floating-surface rounded-lg border border-floating-border bg-popover text-popover-foreground shadow-[var(--shadow-floating)]";
 export const FLOATING_MOTION = "duration-160 ease-enter data-[state=closed]:ease-exit data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 motion-reduce:animate-none motion-reduce:transition-none";
 export const MODAL_SURFACE = "modal-surface rounded-2xl border border-[var(--modal-border)] bg-[var(--modal-surface)] text-popover-foreground shadow-[var(--shadow-modal)]";

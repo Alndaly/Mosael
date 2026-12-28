@@ -38,9 +38,10 @@ describe("分段控件", () => {
     expect(chat.getAttribute("aria-checked")).toBe("true");
     expect(group.className.split(/\s+/)).toContain("bg-panel-inset");
     expect(chat.className.split(/\s+/)).toEqual(expect.arrayContaining([
-      "bg-primary", "text-primary-foreground", "focus-visible:ring-primary-foreground",
+      "bg-panel", "text-accent-foreground", "focus-visible:ring-ring",
     ]));
-    expect(segmentedItemClass(true)).toContain("hover:bg-primary");
+    expect(segmentedItemClass(true)).toContain("hover:bg-panel");
+    expect(segmentedItemClass(true)).not.toContain("bg-primary");
     expect(create.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(create);
     expect(onValueChange).toHaveBeenCalledWith("create");

@@ -15,8 +15,8 @@ export function chipClass(selected: boolean): string {
     "inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap border font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:font-normal disabled:text-muted-foreground disabled:bg-muted",
     CHIP_SIZE,
     selected
-      ? "border-primary bg-accent text-accent-foreground"
-      : "border-border-strong bg-transparent text-muted-foreground hover:bg-secondary hover:text-foreground",
+      ? "border-primary/30 bg-accent text-accent-foreground"
+      : "border-divider bg-transparent text-muted-foreground hover:bg-secondary hover:text-foreground",
   )
 }
 
