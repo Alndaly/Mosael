@@ -31,6 +31,7 @@ def generate_image(
     entity_ids: list[str] | None = None,
     shot_angle: str = "",
     pose_as_reference: bool = False,
+    source_assets: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Confirmation required: generate or edit an image asset.
 
@@ -59,6 +60,10 @@ def generate_image(
     leave prompt empty and pass the image in source_asset_ids; a prompt sent to
     it is rejected. "optional" runs with or without one.
 
+    For inpainting use source_assets instead of source_asset_ids. Preserve the asset roles:
+    [{"asset_id": "...", "role": "reference_image"}, {"asset_id": "...", "role": "mask"}].
+    Call list_generation_models first. Only use a mask if that model declares a mask slot.
+
     parameters carries the model's own settings — size, num_images, seed,
     negative_prompt and so on. Which keys a model accepts, and the allowed
     values, come from list_generation_models; call it first whenever the user
@@ -73,6 +78,8 @@ def generate_image(
     asset (update_asset_tags), or edit a
     workflow/timeline.
     """
+    if source_assets and source_asset_ids:
+        raise ValueError("Use either source_assets or source_asset_ids")
     confirmation = open_card(
         {
             "workspace_id": workspace_id or default_workspace_id(),
@@ -84,7 +91,7 @@ def generate_image(
                 "provider_profile_id": provider_profile_id,
                 "model": model,
                 "parameters": parameters or {},
-                "source_assets": [
+                "source_assets": source_assets or [
                     {"asset_id": str(one), "role": "reference_image"} for one in (source_asset_ids or [])
                 ],
                 "entity_ids": [str(one) for one in (entity_ids or [])],

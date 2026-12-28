@@ -130,6 +130,16 @@ def _check_pose(payload: dict[str, Any]) -> None:
 def _validate_generate_image(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:
     _check_pose(payload)
     _check_generation_text(db, payload, actor, "image")
+    try:
+        sources = parse_source_assets(payload.get("source_assets"), kind="image")
+        if any(item["role"] == "mask" for item in sources):
+            generation_operations.check_parameters(
+                db, user_id=actor, kind="image", provider=payload.get("provider") or "",
+                model=payload.get("model") or "", provider_profile_id=payload.get("provider_profile_id") or None,
+                parameters=payload.get("parameters") or {}, source_assets=sources,
+            )
+    except GenerationDomainError as exc:
+        raise ConfirmationError.relay(exc) from exc
 
 def _summarize_generate_image(db: Session, payload: dict[str, Any]) -> Summary:
     return "confirm_generateImage", {"asked": _asked_for(payload)}
@@ -303,6 +313,11 @@ def _execute_generate_podcast(db: Session, confirmation: Any, actor: str | None)
     )
     return {"job_id": job.id, "generation_id": record.id, "session_id": record.session_id}
 
+class ImageSource(CardRequest):
+    asset_id: str = Field(min_length=1, pattern=r"\S")
+    role: Literal["reference_image", "mask"] = "reference_image"
+
+
 class GenerateImageRequest(CardRequest):
     """`generate_image` 这张卡收的参数(和工具那侧拼的一致,见 tests/test_card_requests)。"""
 
@@ -311,7 +326,7 @@ class GenerateImageRequest(CardRequest):
     provider_profile_id: str | None = None
     model: str | None = None
     parameters: Any = None
-    source_assets: Any = None
+    source_assets: list[ImageSource] | None = None
     entity_ids: Any = None
     pose: dict[str, Any] | None = None
 

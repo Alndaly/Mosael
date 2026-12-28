@@ -552,9 +552,9 @@ def check_parameters(
     model: str,
     parameters: dict[str, Any],
     provider_profile_id: str | None = None,
+    source_assets: list[dict[str, str]] | None = None,
 ) -> None:
-    """按**选中的那个模型**判一遍参数(validate_parameters),不建任务、不看素材。和 check_text_inputs 同一种解析:
-    模型本身解析不出来不在这里说,那由执行时的漏斗说清楚 —— 这里只管参数。"""
+    """按选中模型校验参数。传入素材时同时校验角色，未声明支持的蒙版不能静默忽略。"""
     provider = provider.strip()
     model = model.strip()
     try:
@@ -563,12 +563,22 @@ def check_parameters(
         resolved = resolve_generation_model(
             db, user_id=user_id, provider=provider, model=model, kind=kind, provider_profile_id=provider_profile_id,
         )
-    except (GenerationDomainError, GenerationResolutionError):
+    except (GenerationDomainError, GenerationResolutionError) as exc:
+        if source_assets:
+            raise GenerationDomainError.relay(exc) from exc
         return
     capabilities = resolved.capabilities if resolved.capabilities_known else None
     #: 和漏斗判同一份:补上声明的默认值之后的参数(见 with_declared_defaults)。
-    validate_parameters(resolved.provider, model, kind, with_declared_defaults(parameters, capabilities, kind),
-                        capabilities=capabilities)
+    values = with_declared_defaults(parameters, capabilities, kind)
+    if source_assets:
+        if not capabilities or not capabilities.get("parameter_keys"):
+            raise GenerationDomainError(
+                "genErr_roleUnsupported", provider=provider, model=model, role=_join(sorted({asset["role"] for asset in source_assets})),
+                supported=tr("genErr_none"),
+            )
+        validate_against_capabilities(resolved.provider, model, kind, values, source_assets, capabilities=capabilities)
+    else:
+        validate_parameters(resolved.provider, model, kind, values, capabilities=capabilities)
 
 
 def _default_model(db: Session, kind: str, user_id: str | None) -> tuple[str, str, str | None]:

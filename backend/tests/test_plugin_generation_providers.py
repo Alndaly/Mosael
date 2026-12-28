@@ -706,3 +706,36 @@ def test_插件跑着的时候不攥着数据库连接(plugged, monkeypatch: pyt
         tools.invoke_host(db, instance_id, "generation", {"op": "generate"}, hooks=hooks, record=True)
         tools.invoke_host(db, instance_id, "generation", {"op": "models"}, record=False)
     assert seen == [False, False], "插件进程跑着的时候,会话还攥着一个读事务"
+
+
+def test_agent_mask_reaches_the_plugin_in_its_own_slot(monkeypatch, request):
+    monkeypatch.setitem(MODELS[0], "inputs", [
+        {"role": "reference_image", "max": 1, "required": True},
+        {"role": "mask", "max": 1},
+    ])
+    client, instance = request.getfixturevalue("plugged")
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    sources = [
+        {"asset_id": _image_asset(client, workspace), "role": role} for role in ("reference_image", "mask")
+    ]
+    arguments = {"workspace_id": workspace, "provider_profile_id": _profile_id(instance), "provider": VENDOR,
+                 "model": MODELS[0]["id"], "prompt": "重绘背景", "source_assets": sources}
+    reply = client.post("/api/agent/tools/generate_image", json={"arguments": arguments}).json()
+    card_id = reply["result"]["confirmation_id"]
+    assert client.get(f"/api/confirmations/{card_id}").json()["payload"]["source_assets"] == sources
+    approval = client.post(f"/api/confirmations/{card_id}/approve").json()
+    assert approval["status"] == "executed", approval.get("error")
+    assert wait_status(client, approval["result"]["job_id"], timeout=30) == "succeeded"
+    [request_log] = _requests(_data_dir())
+    assert [slot["role"] for slot in request_log["input"]["inputs"]] == ["reference_image", "mask"]
+
+
+def test_agent_rejects_a_mask_for_a_model_without_a_mask_slot(plugged):
+    client, instance = plugged
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    arguments = {"workspace_id": workspace, "provider_profile_id": _profile_id(instance), "provider": VENDOR,
+                 "model": MODELS[0]["id"], "prompt": "重绘背景",
+                 "source_assets": [{"asset_id": _image_asset(client, workspace), "role": "mask"}]}
+    reply = client.post("/api/agent/tools/generate_image", json={"arguments": arguments}).json()
+    assert "error" in reply and "mask" in reply["error"]
+    assert not _requests(_data_dir())
