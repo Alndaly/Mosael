@@ -10235,6 +10235,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/studio/models/services/{vendor}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Local Service */
+        post: operations["start_local_service_api_studio_models_services__vendor__start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/studio/models/probe": {
         parameters: {
             query?: never;
@@ -22270,6 +22287,11 @@ export interface components {
             url: string;
             /** Status */
             status: string;
+            /**
+             * Can Start
+             * @default false
+             */
+            can_start: boolean;
             /** Models */
             models: components["schemas"]["StudioLocalModel"][];
         };
@@ -45473,6 +45495,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudioLocalService"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_local_service_api_studio_models_services__vendor__start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendor: "ollama" | "lmstudio";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioLocalService"];
                 };
             };
             /** @description Validation Error */

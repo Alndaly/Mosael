@@ -18,6 +18,8 @@ const slot = (key: string) => `${root}/${encodeURIComponent(key)}`;
 export const studioModels = {
   overview: () => api<StudioOverview>(root),
   discover: () => api<StudioService[]>(`${root}/discover`),
+  startService: (vendor: "ollama" | "lmstudio") =>
+    api<StudioService>(`${root}/services/${vendor}/start`, { method: "POST" }),
   probe: (selection: Schemas["StudioLocalTarget"]) => api<Schemas["StudioModelTiming"]>(`${root}/probe`, post(selection)),
   connect: (selection: Schemas["StudioServiceSelection"]) => api<StudioChoice>(`${root}/connect`, post(selection)),
   search: (source: Market, query: string) =>

@@ -12,7 +12,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-from app.domain.studio_models.runtime import packages, server
+from app.domain.studio_models.runtime import external, packages, server
 from app.domain.studio_models.runtime.control import Cancelled, Operation, Progress, RuntimeFailure
 
 
@@ -121,6 +121,7 @@ def shutdown() -> None:
     """Ask setup operations to terminate as well as stopping resident processes."""
     for slot in _slots.values():
         slot.interrupt.set()
+    external.shutdown()
     for slot in _slots.values():
         with slot.transition:
             slot.close()

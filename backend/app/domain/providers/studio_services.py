@@ -14,6 +14,7 @@ from app.core.outbound_guard import OutboundBlocked
 from app.domain.providers import connections, models, selection
 from app.domain.providers.chat_endpoints import CHAT_ENDPOINTS, ChatEndpoint
 from app.domain.studio_models import library, runtime
+from app.domain.studio_models.runtime import external
 from app.domain.studio_models.tasks import Cancelled, Progress, TaskError
 
 _SERVICES = {entry.vendor: entry for entry in CHAT_ENDPOINTS if entry.local}
@@ -46,6 +47,8 @@ def _models(endpoint: ChatEndpoint) -> list[dict]:
 
 
 def _normalize(rows: list, api: str) -> list[dict]:
+    if not isinstance(rows, list):
+        raise ValueError("Expected a model list.")
     items = {}
     field = {"ollama": "name", "lmstudio": "key", "compatible": "id"}[api]
     for row in rows:
@@ -83,16 +86,38 @@ def _is_cloud(name: str) -> bool:
     return bool(re.search(r"(?:^|[:/-])cloud(?:$|[-:])", name, re.I))
 
 
+def _refused(error: BaseException | None) -> bool:
+    # httpx wraps the OS error. httpcore can preserve it only as __context__.
+    seen: set[int] = set()
+    while error is not None and id(error) not in seen:
+        if isinstance(error, OSError):
+            return isinstance(error, ConnectionRefusedError)
+        seen.add(id(error))
+        error = error.__cause__ or error.__context__
+    return False
+
+
 def _probe(endpoint: ChatEndpoint) -> dict:
-    info = {"vendor": endpoint.vendor, "label": endpoint.label, "url": endpoint.url}
+    info = {"vendor": endpoint.vendor, "label": endpoint.label, "url": endpoint.url, "can_start": False}
     try:
         return {**info, "models": _models(endpoint), "status": "ready"}
     except OutboundBlocked:
         problem = "blocked"
     except httpx.HTTPStatusError as exc:
-        problem = "auth" if exc.response.status_code in {401, 403} else "unsupported"
-    except httpx.HTTPError:
+        code = exc.response.status_code
+        if code in {401, 403}:
+            problem = "auth"
+        elif code == 404:
+            problem = "endpoint_missing"
+        else:
+            problem = "server_error" if code >= 500 else "unsupported"
+    except httpx.TimeoutException:
+        problem = "timeout"
+    except httpx.ConnectError as exc:
         problem = "offline"
+        info["can_start"] = _refused(exc) and external.available(endpoint.vendor)
+    except httpx.HTTPError:
+        problem = "unsupported"
     except ValueError, KeyError, TypeError, AttributeError:
         problem = "unsupported"
     return {**info, "models": [], "status": problem}
@@ -101,6 +126,10 @@ def _probe(endpoint: ChatEndpoint) -> dict:
 def discover() -> list[dict]:
     with ThreadPoolExecutor(max_workers=3, thread_name_prefix="studio-probe") as pool:
         return list(pool.map(_probe, _SERVICES.values()))
+
+
+def start_service(vendor: str) -> dict:
+    return external.start(vendor, lambda: _probe(_SERVICES[vendor]))
 
 
 def activate(db: Session, owner_id: str, vendor: str, model: str, *, allow_remote: bool) -> dict:

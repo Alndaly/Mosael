@@ -98,6 +98,34 @@ def test_malformed_items_do_not_hide_usable_models_or_guess_where_they_run(serve
     assert found["models"][0]["quant"] == "Q4"
 
 
+def test_only_the_final_catalog_404_means_a_missing_endpoint(servers):
+    calls, replies = servers
+    del replies["1234/api/v1/models"], replies["8000/v1/models"]
+    replies["1234/v1/models"] = {"data": [{"id": "test-chat"}]}
+    client = fresh_client()
+    results = {s["vendor"]: s for s in client.get("/api/studio/models/discover").json()}
+    assert results["vllm"]["status"] == "endpoint_missing"
+    assert not results["vllm"]["can_start"]
+    assert results["lmstudio"]["models"][0]["id"] == "test-chat"
+    assert calls.index("1234/api/v1/models") < calls.index("1234/v1/models")
+
+
+@pytest.mark.parametrize("reply, expected", [
+    (401, "auth"), (403, "auth"), (404, "endpoint_missing"), (503, "server_error"),
+    (200, "unsupported"), (httpx.ReadTimeout, "timeout"), (httpx.RemoteProtocolError, "unsupported"),
+])
+def test_a_responding_or_slow_port_does_not_offer_start(monkeypatch, reply, expected):
+    def send(self, request, **kwargs):
+        if isinstance(reply, int):
+            return httpx.Response(reply, json={"unrelated": True}, request=request)
+        raise reply("unavailable", request=request)
+
+    monkeypatch.setattr(services.RetryingClient, "send", send)
+    row = services._probe(services._SERVICES["ollama"])
+    assert row["status"] == expected
+    assert not row["can_start"]
+
+
 def test_unavailable_or_renamed_compatible_model_does_not_create_a_connection(servers):
     _, replies = servers
     replies["11434/v1/models"] = {"data": [{"id": "different"}]}

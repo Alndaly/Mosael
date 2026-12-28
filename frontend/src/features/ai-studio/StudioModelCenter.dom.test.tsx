@@ -10,7 +10,7 @@ import { suggestion } from "./StudioModelMarket";
 
 const mocks = vi.hoisted(() => ({
   admin: true,
-  overview: vi.fn(), discover: vi.fn(), plan: vi.fn(), install: vi.fn(), probe: vi.fn(),
+  overview: vi.fn(), discover: vi.fn(), startService: vi.fn(), plan: vi.fn(), install: vi.fn(), probe: vi.fn(),
   details: vi.fn(), select: vi.fn(), connect: vi.fn(), cancel: vi.fn(), remove: vi.fn(),
 }));
 
@@ -85,6 +85,50 @@ it("enables a local model only in the supplied chat", async () => {
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
   expect(mocks.connect).toHaveBeenCalledWith({ vendor: "ollama", model: "tiny", allow_remote: false });
   expect(onChat).toHaveBeenCalledWith(choice);
+});
+
+const offline = { ...service, status: "offline", models: [], can_start: true };
+const otherServer = { vendor: "vllm", label: "vLLM", url: "http://127.0.0.1:8000/v1",
+  status: "endpoint_missing", models: [], can_start: false };
+
+it.each(["ollama", "lmstudio"])("starts %s on request and updates just its row without selecting a model", async (vendor) => {
+  mocks.discover.mockResolvedValue([{ ...offline, vendor }, otherServer]);
+  mocks.startService.mockResolvedValue({ ...service, vendor });
+  const { onChat, close } = open();
+  const start = await screen.findByText("studioModelStartService");
+  expect(mocks.startService).not.toHaveBeenCalled();
+  fireEvent.click(start);
+  await screen.findByText("tiny");
+  expect(mocks.startService).toHaveBeenCalledWith(vendor);
+  expect(screen.queryByText("studioModelStartService")).toBeNull();
+  expect(screen.getByText("studioModelEndpointMissing")).toBeTruthy();
+  expect(mocks.connect).not.toHaveBeenCalled();
+  expect(onChat).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["endpoint_missing", "studioModelEndpointMissing"],
+  ["timeout", "studioModelTimeout"],
+  ["auth", "studioModelAuth"],
+  ["server_error", "studioModelServerError"],
+  ["unsupported", "studioModelUnsupported"],
+])("explains %s without offering to launch over an existing service", async (status, message) => {
+  mocks.discover.mockResolvedValue([{ ...otherServer, status }, { ...offline, can_start: false }]);
+  open();
+  await screen.findByText(message);
+  expect(screen.queryByText("studioModelStartService")).toBeNull();
+});
+
+it("allows a fresh check after a failed service launch", async () => {
+  mocks.discover.mockResolvedValueOnce([offline]);
+  mocks.startService.mockRejectedValue(new Error("Service failed to start"));
+  open();
+  fireEvent.click(await screen.findByText("studioModelStartService"));
+  await screen.findByText("Service failed to start");
+  fireEvent.click(screen.getByText("studioModelRefresh"));
+  await screen.findByText("tiny");
+  expect(screen.queryByText("Service failed to start")).toBeNull();
 });
 
 it("asks for consent before enabling a forwarded model and only offers local probes", async () => {

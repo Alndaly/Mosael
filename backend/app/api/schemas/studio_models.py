@@ -118,6 +118,7 @@ class StudioLocalService(ApiModel):
     label: str
     url: str
     status: str
+    can_start: bool = False
     models: list[StudioLocalModel]
 
 

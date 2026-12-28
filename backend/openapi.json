@@ -30121,6 +30121,52 @@
         }
       }
     },
+    "/api/studio/models/services/{vendor}/start": {
+      "post": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Start Local Service",
+        "operationId": "start_local_service_api_studio_models_services__vendor__start_post",
+        "parameters": [
+          {
+            "name": "vendor",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ollama",
+                "lmstudio"
+              ],
+              "type": "string",
+              "title": "Vendor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioLocalService"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/studio/models/probe": {
       "post": {
         "tags": [
@@ -56329,6 +56375,11 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "can_start": {
+            "type": "boolean",
+            "title": "Can Start",
+            "default": false
           },
           "models": {
             "items": {
