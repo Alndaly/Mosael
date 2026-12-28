@@ -9,6 +9,7 @@ from typing import Any
 
 from app.agent_tools.registry import confirmation_reply, default_workspace_id, open_card, REQUESTED_BY, tool, use_case
 from app.api.schemas import GenerationOptionOut
+from app.ai.providers import podcast_engine
 from app.domain.generation_catalog import GENERATION_KINDS
 from app.domain.entities.shot_angles import SHOT_ANGLES
 from app.domain.generation.resolution import generation_options
@@ -16,6 +17,7 @@ from app.domain.generation_catalog.descriptors.shared import SOURCE_ROLE_HELP, S
 from app.domain.providers import choices
 from app.domain.providers.defaults import DEFAULT_ROLES
 from app.domain.voices import use_cases as voices_use_cases
+from app.domain.voices.agent_choice import podcast_targets
 
 @tool(effect="confirms")
 def generate_image(
@@ -172,7 +174,15 @@ def list_provider_models(capability: str = "", surface: str = "") -> dict[str, A
                     "reasoning_effort": item.get("reasoning_effort"),
                 }
             )
-    return {"surface": surface or "all", "capabilities": known, "models": models}
+    result: dict[str, Any] = {"surface": surface or "all", "capabilities": known, "models": models}
+    if capability == "podcast":
+        engine = podcast_engine()
+        result.update(
+            connections=use_case(lambda db, user: podcast_targets(db, user.id)),
+            speakers=[{"id": speaker.id, "label": speaker.label} for speaker in engine.speakers],
+            max_rounds=engine.max_rounds, max_round_chars=engine.max_round_chars,
+        )
+    return result
 
 
 @tool(effect="reads")
@@ -529,12 +539,19 @@ def generate_podcast(
     mode: str = "summarize",
     speakers: list[str] | None = None,
     workspace_id: str = "",
+    turns: list[dict[str, Any]] | None = None,
+    speed: float = 1.0,
+    provider_profile_id: str = "",
 ) -> dict[str, Any]:
     """Confirmation required: generate a NEW two-speaker podcast/dialogue audio asset.
 
     Use when the user wants a podcast-style two-person discussion, reading, or
     research audio. mode is summarize/read/research: summarize/read use text,
-    research uses topic. This is not the same adapter as ordinary TTS and uses
+    research uses topic. In read mode, instead of text you may supply ordered turns
+    [{speaker: 0 or 1, text: "..."}] to select the speaker per line. speakers lists their
+    voice IDs in order. Call list_provider_models(capability="podcast") for speaker IDs,
+    script limits and connections[].profile_id to use as provider_profile_id. speed applies to the
+    entire dialogue (0.25–3.0, normal 1.0). This is not the same adapter as ordinary TTS and uses
     its own provider configuration. Do NOT use for one-speaker narration —
     use generate_audio for that.
     """
@@ -543,7 +560,10 @@ def generate_podcast(
             "workspace_id": workspace_id or default_workspace_id(),
             "tool": "generate_podcast",
             "requested_by": REQUESTED_BY.get(),
-            "payload": {"text": text, "topic": topic, "mode": mode, "speakers": speakers or []},
+            "payload": {
+                "text": text, "topic": topic, "mode": mode, "speakers": speakers or [],
+                "turns": turns or [], "speed": speed, "provider_profile_id": provider_profile_id,
+            },
         },
     )
     return confirmation_reply(confirmation)

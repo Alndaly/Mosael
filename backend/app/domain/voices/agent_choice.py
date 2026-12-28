@@ -4,6 +4,8 @@ from typing import Any, cast
 
 from sqlalchemy.orm import Session
 
+from app.ai.providers import podcast_engine
+from app.domain.providers.speech_targets import speech_connections
 from app.domain.voices import engine_catalog, remote
 from app.domain.voices.errors import VoiceError
 from app.domain.voices.speech import CLONE_ENGINE
@@ -52,3 +54,12 @@ def select_agent_voice(
     if choice.cloned_voice and remote.clones_remotely(engine):
         remote.check_voice(db, choice, workspace_id=workspace_id, user_id=user_id)
     return choice
+
+
+def podcast_targets(db: Session, user_id: str | None) -> list[dict[str, str]]:
+    """播客凭证属于连接，即使账号未单独登记型号也应可选。"""
+    return [
+        {"profile_id": profile.id, "name": profile.name}
+        for profile in speech_connections(db, user_id, {podcast_engine().engine_id})
+        if profile.api_key and profile.extra.get("appid")
+    ]

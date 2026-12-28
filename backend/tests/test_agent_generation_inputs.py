@@ -114,3 +114,28 @@ def test_disabling_confirmed_connection_never_charges_other_account(monkeypatch)
     client.patch(f"/api/settings/providers/{second}", json={"enabled": False}).raise_for_status()
     assert client.post(f"/api/confirmations/{card_id}/approve").json()["status"] == "failed"
     assert not dispatched
+
+
+def test_read_podcast_preserves_ordered_turns_and_account(monkeypatch):
+    monkeypatch.setattr("app.domain.voices.voices.dispatch_job", lambda *args: None)
+    client = fresh_client()
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    profile = client.post("/api/settings/providers", json={
+        "name": "播客 B", "vendor": "volcano-podcast", "config": {"api_key": "fake-token", "appid": "fake-app"},
+    }).json()
+    listing = _invoke(client, "list_provider_models", capability="podcast")["result"]
+    assert listing["connections"] == [{"profile_id": profile["id"], "name": "播客 B"}]
+    speakers = [row["id"] for row in listing["speakers"][:2]]
+    turns = [{"speaker": 1, "text": "我先说。"}, {"speaker": 1, "text": "我继续。"}, {"speaker": 0, "text": "好。"}]
+    given = dict(workspace_id=workspace, mode="read", speakers=speakers, turns=turns, speed=1.15,
+                 provider_profile_id=profile["id"])
+    result = _invoke(client, "generate_podcast", **given)
+    card = client.get(f"/api/confirmations/{result['result']['confirmation_id']}").json()
+    assert all(line["text"] in card["summary"] for line in turns)
+    row = _approve_and_read(client, workspace, card["id"])
+    assert row["provider_profile_id"] == profile["id"]
+    assert row["request"]["turns"] == turns
+    assert row["request"]["speed"] == 1.15
+    for change in ({"text": "不能同时传"}, {"speed": 5}, {"speakers": speakers[:1]}, {"mode": "summarize"},
+                   {"provider_profile_id": "missing"}, {"turns": [{"speaker": True, "text": "错"}]}):
+        assert "error" in _invoke(client, "generate_podcast", **{**given, **change})

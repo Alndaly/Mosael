@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from mosael_formats.plugin_manifest import SPEECH
 from pydantic import Field, ValidationError
@@ -26,7 +26,9 @@ from app.domain.generation.operations import (
     parse_source_assets,
 )
 from app.domain.generation.origins import AGENT, Origin, STUDIO_ORIGIN
-from app.domain.voices.agent_choice import select_agent_voice
+from app.domain.providers import models as provider_models
+from app.domain.voices.agent_choice import podcast_targets, select_agent_voice
+from app.domain.voices.voices import podcast_speakers
 from app.domain.voices.engine_catalog import pick_speech
 from app.domain.voices.voice_ref import VoiceRef
 from app.domain.voices.errors import VoiceError
@@ -219,33 +221,72 @@ def _execute_generate_audio(db: Session, confirmation: Any, actor: str | None) -
     return {"job_id": job.id, "generation_id": record.id, "session_id": record.session_id}
 
 def _validate_generate_podcast(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:
-    mode = str(payload.get("mode") or "summarize")
-    if mode not in {"summarize", "read", "research"}:
-        raise ConfirmationError("Unsupported podcast mode")
-    if mode == "research":
-        required = payload.get("topic")
-    else:
-        required = payload.get("text") or payload.get("prompt")
-    if not str(required or "").strip():
-        raise ConfirmationError("Podcast generation requires text or topic")
+    mode = payload.get("mode") or "summarize"
+    text = str(payload.get("text") or "").strip()
+    topic = str(payload.get("topic") or "").strip()
+    speakers = podcast_speakers([speaker.strip() for speaker in payload.get("speakers") or []])
+    turns = payload.get("turns") or []
+    engine = podcast_engine()
+    if turns and (mode != "read" or text or topic):
+        raise ConfirmationError("Supply turns alone in read mode")
+    if mode == "read":
+        if not turns and not text:
+            raise ConfirmationError("providerErr_podcastReadNeedsText")
+        if not turns:
+            dual = len(speakers) != 1
+            lines = split_to_rounds(text, dual=dual, max_rounds=engine.max_rounds, max_round_chars=engine.max_round_chars)
+            turns = [{"speaker": index % 2 if dual else 0, "text": line} for index, line in enumerate(lines)]
+        if len(turns) > engine.max_rounds:
+            raise ConfirmationError("providerErr_podcastTooManyTurns", limit=engine.max_rounds)
+        for turn in turns:
+            if turn["speaker"] >= len(speakers):
+                raise ConfirmationError("voiceErr_podcastTurnSpeaker")
+            if not turn["text"].strip():
+                raise ConfirmationError("providerErr_podcastReadNeedsText")
+            if len(turn["text"]) > engine.max_round_chars:
+                raise ConfirmationError("providerErr_podcastTurnTooLong", limit=engine.max_round_chars)
+        payload["turns"] = turns
+        payload["text"] = ""
+    elif mode == "research" and not topic:
+        raise ConfirmationError("providerErr_podcastNeedsTopic")
+    elif mode == "summarize" and not text:
+        raise ConfirmationError("providerErr_podcastNeedsInputText")
+    elif len(set(speakers)) != 2:
+        raise ConfirmationError("providerErr_podcastNeedsTwoSpeakers")
+    payload["speakers"] = speakers
+    profile_id = str(payload.get("provider_profile_id") or "").strip()
+    if not profile_id:
+        default = provider_models.resolve_default(db, "podcast", actor)
+        profile_id = default.provider_profile_id if default else ""
+    _require_podcast_target(db, profile_id, actor)
+    payload["provider_profile_id"] = profile_id
+
+
+def _require_podcast_target(db: Session, profile_id: str, actor: str | None) -> None:
+    if not any(row["profile_id"] == profile_id for row in podcast_targets(db, actor)):
+        raise ConfirmationError("providerErr_podcastCredentialsMissing")
+
 
 def _summarize_generate_podcast(db: Session, payload: dict[str, Any]) -> Summary:
-    return "confirm_generatePodcast", {"asked": _asked_for(payload)}
+    speakers = payload.get("speakers") or []
+    turns = payload.get("turns") or []
+    if turns:
+        text = "\n".join(f"{speakers[turn['speaker']]} · {turn['text']}" for turn in turns)
+    else:
+        text = payload["topic"] if payload.get("mode") == "research" else payload["text"]
+        text = f"[{' / '.join(speakers)}] {text}"
+    return "confirm_generatePodcast", {"asked": _voiced_summary(db, payload, text)}
+
 
 def _execute_generate_podcast(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
-    """一段双人播客,记进这段对话的那条创作会话(ADR 0055 §4、ADR 0052)。「照读」给的是一段字(不是逐段的稿子):按句拆成两人轮流的几段
-    再交进去 —— 领域只认逐段的稿子(`turns`)。"""
+    """按开卡时确定的逐句脚本、发音人和目标连接生成。"""
     payload = confirmation.payload
-
     mode = str(payload.get("mode") or "summarize")
-    text = str(payload.get("text") or payload.get("prompt") or "")
-    speakers = [str(one) for one in (payload.get("speakers") or []) if str(one or "").strip()]
-    turns = None
-    if mode == "read":
-        dual = len(speakers) != 1
-        turns = [{"speaker": index % 2 if dual else 0, "text": line}
-                 for index, line in enumerate(split_to_rounds(
-                     text, dual=dual, max_rounds=podcast_engine().max_rounds, max_round_chars=podcast_engine().max_round_chars))]
+    text = str(payload.get("text") or "")
+    speakers = payload.get("speakers") or []
+    turns = payload.get("turns") or []
+    if payload.get("provider_profile_id"):
+        _require_podcast_target(db, payload["provider_profile_id"], actor)
     record, job = voiced.create_podcast(
         db,
         workspace_id=confirmation.workspace_id,
@@ -361,13 +402,21 @@ confirmable_tool(ConfirmableTool(
 ))
 
 
+class PodcastTurn(CardRequest):
+    speaker: int = Field(ge=0, le=1, strict=True)
+    text: str = Field(min_length=1, max_length=280)
+
+
 class GeneratePodcastRequest(CardRequest):
     """`generate_podcast` 这张卡收的参数(和工具那侧拼的一致,见 tests/test_card_requests)。"""
 
-    text: str | None = None
-    topic: str | None = None
-    mode: str | None = None
-    speakers: Any = None
+    text: str = Field(default="", max_length=20000)
+    topic: str = Field(default="", max_length=20000)
+    mode: Literal["read", "summarize", "research"] = "summarize"
+    speakers: list[str] = Field(default_factory=list, max_length=2)
+    turns: list[PodcastTurn] = Field(default_factory=list, max_length=60)
+    speed: float = Field(default=1.0, ge=0.25, le=3.0, strict=True)
+    provider_profile_id: str = ""
 
 
 confirmable_tool(ConfirmableTool(
