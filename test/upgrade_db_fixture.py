@@ -1,6 +1,6 @@
-"""Build and verify the oldest supported (v2.17.4) database for the packaged upgrade smoke.
+"""Build and verify the oldest supported (v3.0.0) database for the packaged upgrade smoke.
 
-The 108 tables in the v2.17.4 schema baseline have the same columns as v2.17.3.
+The baseline comes from a clean v3.0.0 database, including all 111 tables.
 The fixture seeds rows for the rolling-window migrations that still transform old data.
 """
 
