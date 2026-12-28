@@ -53,6 +53,8 @@ def test_每个内置模型声明的边界值都能通过自己的适配器校�
             resolutions = list(capabilities.get("resolutions") or [])
             if resolutions:
                 parameters["resolution"] = resolutions[-1]
+        if ["first_frame"] in (capabilities.get("requires_source") or []):
+            parameters["first_frame_url"] = "https://cdn.example/frame.jpg"
         provider.validate_request(
             GenerationRequest(
                 kind=item["kind"],

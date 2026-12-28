@@ -91,3 +91,82 @@ def test_bfl_rejects_untrusted_poll_url_on_submit(url, monkeypatch, tmp_path):
     monkeypatch.setattr(generation, "RetryingClient", lambda **kw: httpx.Client(transport=httpx.MockTransport(respond), **kw))
     with pytest.raises(GenerationAdapterError):
         generation.BflImageAdapter().generate(REQUEST, CONTEXT, tmp_path)
+
+
+@pytest.mark.parametrize("model", [MODEL, "flux-2-pro"])
+def test_bfl_preserves_reference_order_and_separate_mask(model, tmp_path):
+    import base64
+
+    from PIL import Image
+
+    from app.ai.providers.contracts.generation import SourceAsset
+    from app.domain.generation.operations import validate_against_capabilities
+
+    def asset(name, color):
+        path = tmp_path / (name + ".png")
+        Image.new("RGB", (64, 64), color).save(path)
+        return SourceAsset(name, path)
+
+    reference = asset("reference_image", "red")
+    mask = asset("mask", "white")
+    first = "https://cdn.example/input.png"
+    second = base64.b64encode(reference.path.read_bytes()).decode()
+    params = {"reference_image_url": first}
+    if model == MODEL:
+        sources = (reference, mask)
+        expected = {"images": [first, second], "mask": base64.b64encode(mask.path.read_bytes()).decode(),
+                    "aspect_ratio": "match_first_image", "resolution": "1MP", "mode": "quality"}
+    else:
+        sources = (reference,)
+        params["seed"] = 0
+        expected = {"input_image": first, "input_image_2": second, "seed": 0}
+    validate_against_capabilities("bfl", model, "image", params, [{"role": s.role} for s in sources])
+    req = GenerationRequest("image", model, "edit", parameters=params, sources=sources)
+
+    def respond(request):
+        assert request.url.path == f"/v1/{model}"
+        assert json.loads(request.content) == {"prompt": "edit", "output_format": "png", **expected}
+        return httpx.Response(200, json={"id": "abc123", "polling_url": POLL})
+
+    adapter = get_generation_adapter("bfl", "image")
+    adapter.validate_request(req)
+    with httpx.Client(transport=httpx.MockTransport(respond), base_url="https://api.bfl.ai/v1") as client:
+        assert adapter.submit(client, req) == POLL
+
+
+@pytest.mark.parametrize(("model", "references", "masked", "valid"), [
+    (MODEL, 10, False, True), (MODEL, 10, True, False), (MODEL, 9, True, True), (MODEL, 0, True, False),
+    ("flux-2-pro", 8, False, True), ("flux-2-pro", 9, False, False), ("flux-2-pro", 1, True, False),
+])
+def test_bfl_mask_counts_toward_input_limit(model, references, masked, valid):
+    from app.domain.generation.operations import GenerationDomainError, validate_against_capabilities
+
+    params = {"reference_image_url": [f"https://cdn.example/{i}.png" for i in range(references)]}
+    if masked:
+        params["mask_url"] = "https://cdn.example/mask.png"
+    req = GenerationRequest("image", model, "test", parameters=params)
+    adapter = get_generation_adapter("bfl", "image")
+    if valid:
+        validate_against_capabilities("bfl", model, "image", params, [])
+        adapter.validate_request(req)
+    else:
+        with pytest.raises(GenerationDomainError):
+            validate_against_capabilities("bfl", model, "image", params, [])
+        with pytest.raises(GenerationAdapterError):
+            adapter.validate_request(req)
+
+
+def test_bfl_mask_must_match_local_target_aspect_ratio(tmp_path):
+    from PIL import Image
+
+    from app.ai.providers.contracts.generation import SourceAsset
+
+    reference = SourceAsset("reference_image", tmp_path / "source.png")
+    mask = SourceAsset("mask", tmp_path / "mask.png")
+    Image.new("RGB", (480, 320)).save(reference.path)
+    Image.new("RGB", (320, 320)).save(mask.path)
+    adapter = get_generation_adapter("bfl", "image")
+    req = GenerationRequest("image", MODEL, "edit", sources=(reference, mask))
+    with httpx.Client(transport=httpx.MockTransport(lambda _: pytest.fail("unexpected request"))) as client:
+        with pytest.raises(GenerationAdapterError, match="aspect ratio"):
+            adapter.submit(client, req)

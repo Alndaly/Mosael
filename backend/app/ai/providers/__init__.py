@@ -36,6 +36,7 @@ from app.ai.providers.contracts.generation import (
     allowed_source_url_parameters,
     roles_supplied_via_url,
 )
+from app.ai.providers.contracts.queue_models import QUEUE_MODELS
 from app.ai.providers.contracts.podcast import (
     PodcastAction,
     PodcastConnection,
@@ -79,6 +80,7 @@ from app.ai.providers.registry import (
 )
 
 __all__ = [
+    "QUEUE_MODELS",
     "direct_media_url",
     "DRIVING_AUDIO",
     "FIRST_CLIP",

@@ -277,6 +277,8 @@ def _source_rules(capabilities: dict[str, Any]) -> list[str]:
         rules.append("必须给" + "或".join(label(one) for one in options))
     for role, companions in (capabilities.get("requires_companion") or {}).items():
         rules.append(f"{label(role)}要搭配" + "或".join(label(one) for one in companions))
+    if total := capabilities.get("max_total_sources"):
+        rules.append(f"全部输入素材合计最多 {total} 份")
     floor = capabilities.get("min_reference_images")
     if floor:
         rules.append(f"给参考图就至少给 {floor} 张(第一张是正面图)")

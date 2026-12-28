@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.ai.queue_models import KLING_MODES, REPLICATE_FLUX, REPLICATE_KLING
+from app.ai.providers.contracts.queue_models import KLING_MODES, REPLICATE_FLUX, REPLICATE_KLING
 from app.ai.providers.adapters.shared.polling import poll_until_ready
 from app.ai.providers.adapters.shared.queued_media import QueuedMediaAdapter
 from app.ai.providers.contracts.generation import GenerationAdapterError, GenerationRequest

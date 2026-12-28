@@ -1305,6 +1305,14 @@ def _check_source_counts(
                 "genErr_tooManySources", provider=provider, model=model, cap=cap, label=_label(role), count=count
             )
 
+    # 部分端点的素材共用总张数，蒙版也占一个名额。外链和本地素材一起算。
+    total_cap = capabilities.get("max_total_sources")
+    if total_cap and counts.total() > total_cap:
+        raise GenerationDomainError(
+            "genErr_tooManySources", provider=provider, model=model, cap=total_cap,
+            label=_join(_label(role) for role in limits), count=counts.total(),
+        )
+
     # 参考图还有个**下限**,而且只有可灵有:它的多图参考是先拿几张图建一个主体,
     # 而建主体要 1 张正面图 + 至少 1 张其他角度。只给一张的话,那一步会在提交之后才失败,
     # 报的还是可灵那边关于 refer_images 的话 —— 用户根本不知道自己少挂了一张。

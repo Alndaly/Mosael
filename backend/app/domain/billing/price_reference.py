@@ -936,6 +936,12 @@ _QUEUE_PRICES = [
     _p("fal", "fal-ai/kling-video/v3/standard/text-to-video", "video", "video_second", "0.126", "USD",
        _FAL + "kling-video/v3/standard/text-to-video/api", checked="2026-12",
        remark=("标准版有声价，关闭音频为 $0.084/秒", "Standard with audio, $0.084/s with audio off")),
+    *[
+        _p("fal", f"fal-ai/kling-video/v3/{tier}/image-to-video", "video", "video_second", amount, "USD",
+           _FAL + f"kling-video/v3/{tier}/image-to-video/api", checked="2026-12",
+           remark=(f"有声价，关闭音频为 ${silent}/秒", f"With audio, ${silent}/s with audio off"))
+        for tier, amount, silent in (("standard", "0.126", "0.084"), ("pro", "0.168", "0.112"))
+    ],
     _p("replicate", "stability-ai/stable-audio-2.5", "audio", "audio", "0.20", "USD",
        _REPLICATE + "stability-ai/stable-audio-2.5", checked="2026-12"),
     _p("replicate", "kwaivgi/kling-v3-video", "video", "video_second", "0.252", "USD",

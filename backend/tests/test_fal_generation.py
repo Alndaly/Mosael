@@ -12,6 +12,7 @@ from app.ai.providers.contracts.generation import (
     GenerationAdapterError,
     GenerationRequest,
     RemoteTaskWatch,
+    SourceAsset,
     watching_remote_tasks,
 )
 from app.domain.generation.operations import GenerationDomainError, validate_against_capabilities
@@ -19,6 +20,8 @@ from app.domain.generation_catalog import builtin_models_for, known_capabilities
 
 FLUX = "fal-ai/flux-2/klein/9b"
 KLING = "fal-ai/kling-video/v3/standard/text-to-video"
+I2V = "fal-ai/kling-video/v3/standard/image-to-video"
+I2V_PRO = "fal-ai/kling-video/v3/pro/image-to-video"
 MUSIC = "fal-ai/stable-audio-25/text-to-audio"
 SFX = "fal-ai/elevenlabs/sound-effects/v2"
 
@@ -103,7 +106,7 @@ def test_capability_refs_expose_only_the_selected_media_kind():
     from tests.util import fresh_client
 
     client = fresh_client()
-    for kind, expected in (("image", {FLUX}), ("audio", {MUSIC, SFX}), ("video", {KLING})):
+    for kind, expected in (("image", {FLUX}), ("audio", {MUSIC, SFX}), ("video", {KLING, I2V, I2V_PRO})):
         response = client.get(f"/api/generation/capability-refs?kind={kind}")
         assert response.status_code == 200, response.text
         data = response.json()
@@ -170,3 +173,59 @@ def test_fal_refuses_unsafe_or_failed_requests(monkeypatch, cause, tmp_path):
     assert all(url.startswith("https://queue.fal.run/") for url in calls)
     assert key not in str(caught.value)
     assert key not in str(settled)
+
+
+@pytest.mark.parametrize("model", [I2V, I2V_PRO])
+def test_fal_kling_keyframes_share_catalog_and_wire_format(model, tmp_path):
+    import base64
+    import json
+
+    from PIL import Image
+
+    start = tmp_path / "start.png"
+    Image.new("RGB", (600, 300)).save(start)
+    end = "https://cdn.example/last.png"
+    params = {"last_frame_url": end, "duration_seconds": 15, "generate_audio": False, "cfg_scale": 0}
+    validate_against_capabilities("fal", model, "video", params, [{"role": "first_frame"}])
+    req = GenerationRequest("video", model, "waves", negative_prompt="noise", parameters=params,
+                            sources=(SourceAsset("first_frame", start),))
+
+    def respond(request):
+        assert request.url.path == f"/{model}"
+        assert json.loads(request.content) == {
+            "prompt": "waves", "negative_prompt": "noise", "cfg_scale": 0, "duration": "15",
+            "generate_audio": False, "end_image_url": end,
+            "start_image_url": "data:image/png;base64," + base64.b64encode(start.read_bytes()).decode(),
+        }
+        return httpx.Response(200, json={"request_id": "job-2"})
+
+    adapter = get_generation_adapter("fal", "video")
+    adapter.validate_request(req)
+    with httpx.Client(transport=httpx.MockTransport(respond), base_url="https://queue.fal.run") as client:
+        assert adapter.submit(client, req) == "/fal-ai/kling-video/requests/job-2/status"
+
+
+@pytest.mark.parametrize("params", [
+    {}, {"last_frame_url": "https://cdn.example/last.png"},
+    {"first_frame_url": ["https://cdn.example/a", "https://cdn.example/b"]},
+    {"first_frame_url": "https://cdn.example/a", "cfg_scale": 1.01},
+    {"image_url": "https://cdn.example/a", "aspect_ratio": "16:9"},
+])
+def test_fal_rejects_invalid_keyframes_before_charging(params):
+    with pytest.raises(GenerationDomainError):
+        validate_against_capabilities("fal", I2V, "video", params, [])
+    with pytest.raises(GenerationAdapterError):
+        get_generation_adapter("fal", "video").validate_request(GenerationRequest("video", I2V, "test", parameters=params))
+
+
+@pytest.mark.parametrize("size", [(299, 300), (900, 300)])
+def test_fal_checks_local_start_image_before_submit(size, tmp_path):
+    from PIL import Image
+
+    first = SourceAsset("first_frame", tmp_path / "source.png")
+    Image.new("RGB", size).save(first.path)
+    adapter = get_generation_adapter("fal", "video")
+    req = GenerationRequest("video", I2V, "waves", sources=(first,))
+    with httpx.Client(transport=httpx.MockTransport(lambda _: pytest.fail("unexpected request"))) as client:
+        with pytest.raises(GenerationAdapterError, match="Kling"):
+            adapter.submit(client, req)

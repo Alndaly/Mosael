@@ -10,8 +10,11 @@ import re
 from typing import Any
 
 from app.ai.providers.adapters.shared.polling import poll_until_ready
-from app.ai.providers.adapters.shared.queued_media import QueuedMediaAdapter
-from app.ai.providers.contracts.generation import GenerationAdapterError, GenerationRequest
+from app.ai.providers.adapters.shared.queued_media import QueuedMediaAdapter, image_dimensions
+from app.ai.providers.contracts.generation import (
+    MASK, REFERENCE_IMAGE, GenerationAdapterError, GenerationRequest, source_url_values, source_value, source_values,
+)
+from app.ai.providers.contracts.queue_models import BFL_FLUX_PRO
 from app.core.http_retry import RetryingClient
 
 _API = "https://api.bfl.ai/v1"
@@ -23,6 +26,34 @@ def _receipt_id(path: object) -> str:
     if not match:
         raise GenerationAdapterError("providerErr_noTaskId", vendor="BFL")
     return match[1]
+
+
+def _bfl_image(value: str) -> str:
+    # BFL 直接接收 URL 或裸 base64。不能对有逗号的普通 URL 做切割。
+    return value.partition(",")[2] if value.startswith("data:image/") else value
+
+
+def _payload(request: GenerationRequest) -> dict[str, Any]:
+    params = request.parameters
+    body: dict[str, Any] = {"prompt": request.prompt, "output_format": "png"}
+    references = [_bfl_image(value) for value in source_values(request, REFERENCE_IMAGE)]
+    if request.model == BFL_FLUX_PRO:
+        for i, image in enumerate(references, 1):
+            body["input_image" if i == 1 else f"input_image_{i}"] = image
+        if "seed" in params:
+            body["seed"] = int(params["seed"])
+        return body
+
+    body.update(
+        resolution=params.get("resolution", "1MP"),
+        aspect_ratio=params.get("aspect_ratio", "match_first_image" if references else "1:1"),
+        mode="quality",
+    )
+    if references:
+        body["images"] = references
+    if mask := source_value(request, MASK):
+        body["mask"] = _bfl_image(mask)
+    return body
 
 
 class BflImageAdapter(QueuedMediaAdapter):
@@ -37,14 +68,18 @@ class BflImageAdapter(QueuedMediaAdapter):
         return RetryingClient(base_url=_API, headers={"x-key": key}, timeout=60, follow_redirects=False)
 
     def submit(self, client: RetryingClient, request: GenerationRequest) -> str:
-        body = {
-            "prompt": request.prompt,
-            "resolution": request.parameters.get("resolution", "1MP"),
-            "aspect_ratio": request.parameters.get("aspect_ratio", "1:1"),
-            "mode": "quality",
-            "output_format": "png",
-        }
-        submitted = self.read_object(client.post(f"/{request.model}", json=body))
+        if request.model != BFL_FLUX_PRO:
+            if any(source.path.stat().st_size > 20 * 1024 * 1024 for source in request.sources):
+                raise self.failure("FLUX.3.1: max 20 MB per image")
+            mask = request.source_for(MASK)
+            first = request.source_for(REFERENCE_IMAGE)
+            # 和 source_values 相同，指定了参考图 URL 时第一张是外链，比例交给上游判断。
+            if mask and first and not source_url_values(request.parameters, REFERENCE_IMAGE, request.kind):
+                width, height = image_dimensions(first, self.vendor_label)
+                mw, mh = image_dimensions(mask, self.vendor_label)
+                if width * mh != height * mw:
+                    raise self.failure("Mask and first reference image must have the same aspect ratio")
+        submitted = self.read_object(client.post(f"/{request.model}", json=_payload(request)))
         path = submitted.get("polling_url")
         if _receipt_id(path) != submitted.get("id"):
             raise GenerationAdapterError("providerErr_noTaskId", vendor=self.vendor_label)

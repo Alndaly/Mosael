@@ -102,7 +102,7 @@ from app.domain.generation_catalog.descriptors.audio import (
     ALIBABA_AUDIOGEN_CAPABILITIES,
 )
 from app.domain.generation_catalog.descriptors.builtin import BUILTIN_MODELS
-from app.ai.queue_models import QUEUE_MODELS
+from app.ai.providers import QUEUE_MODELS
 from app.ai.stability_models import STABLE_AUDIO_MODELS
 from app.ai.providers import get_generation_adapter
 

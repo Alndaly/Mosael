@@ -9,10 +9,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.ai.queue_models import FLUX, IMAGE_SIZES, KLING, MUSIC, SFX
+from app.ai.providers.contracts.queue_models import FLUX, IMAGE_SIZES, KLING, KLING_I2V, KLING_PRO_I2V, MUSIC, SFX
 from app.ai.providers.adapters.shared.polling import poll_until_ready
-from app.ai.providers.adapters.shared.queued_media import QueuedMediaAdapter
-from app.ai.providers.contracts.generation import GenerationAdapterError, GenerationRequest
+from app.ai.providers.adapters.shared.queued_media import QueuedMediaAdapter, image_dimensions
+from app.ai.providers.contracts.generation import (
+    FIRST_FRAME, LAST_FRAME, GenerationAdapterError, GenerationRequest, source_value,
+)
 from app.core.http_retry import RetryingClient
 
 QUEUE = "https://queue.fal.run"
@@ -29,7 +31,21 @@ def _payload(request: GenerationRequest) -> dict[str, Any]:
             body["image_size"] = IMAGE_SIZES[params["aspect_ratio"]]
         if "num_images" in params:
             body["num_images"] = int(params["num_images"])
-    elif request.model == KLING:
+    elif request.model in (KLING, KLING_I2V, KLING_PRO_I2V):
+        if request.model != KLING:
+            for source in request.sources:
+                width, height = image_dimensions(source.path, VENDOR)
+                if min(width, height) < 300 or not 0.4 <= width / height <= 2.5:
+                    raise GenerationAdapterError(
+                        "providerErr_generationFailed", vendor=VENDOR, detail="Kling: ≥300×300, 0.4 ≤ width/height ≤ 2.5",
+                    )
+            body["start_image_url"] = source_value(request, FIRST_FRAME)
+            if end := source_value(request, LAST_FRAME):
+                body["end_image_url"] = end
+            if request.negative_prompt:
+                body["negative_prompt"] = request.negative_prompt
+            if "cfg_scale" in params:
+                body["cfg_scale"] = float(params["cfg_scale"])
         if "duration_seconds" in params:
             body["duration"] = str(int(params["duration_seconds"]))
         for name in ("aspect_ratio", "generate_audio"):
