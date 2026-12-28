@@ -738,7 +738,6 @@ function PluginSettingsLink({ id }: { id: string }) {
   const t = useI18n();
   return (
     <Button
-      type="button"
       variant="link"
       size="sm"
       className="max-w-full"
