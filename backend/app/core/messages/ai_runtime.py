@@ -6,6 +6,58 @@ key → {语言: 文案}。规矩见 core/i18n 与 tests/test_backend_i18n.py。
 from __future__ import annotations
 
 MESSAGES: dict[str, dict[str, str]] = {
+    "creativeErr_python": {
+        "zh": "找不到 Python，请重新安装桌面端运行环境。",
+        "en": "Python is missing. Reinstall the desktop runtime.",
+    },
+    "creativeErr_venv": {
+        "zh": "无法创建独立的 Python 环境。请检查磁盘空间和目录权限。",
+        "en": "Could not create the isolated Python environment.",
+    },
+    "creativeErr_pip": {
+        "zh": "运行依赖安装失败。请检查磁盘空间和 Python 包镜像后重试。",
+        "en": "Check available disk space and the Python package mirror, then retry.",
+    },
+    "creativeErr_digest": {
+        "zh": "模型 SHA-256 校验失败。请检查下载来源后重试。",
+        "en": "Model SHA-256 mismatch. Check the download and retry.",
+    },
+    "creativeErr_tar": {
+        "zh": "文字识别模型包的内容与预期不符。",
+        "en": "Invalid OCR model package.",
+    },
+    "creativeErr_missing": {
+        "zh": "找不到内置插件，请恢复随应用提供的插件后重试。",
+        "en": "Missing built-in plugin. Restore the bundled plugins and retry.",
+    },
+    "creativeErr_changed": {
+        "zh": "当前插件与内置版本不一致。请先恢复内置版本。",
+        "en": "The installed plugin differs from the bundled version. Restore it before setup.",
+    },
+    "creativeErr_admin": {
+        "zh": "安装需要部署管理员权限。",
+        "en": "Administrator permission is required.",
+    },
+    "creativeErr_busy": {
+        "zh": "这台设备上正在安装该引擎，请稍候。",
+        "en": "Another installation of this engine is in progress.",
+    },
+    "creativeErr_check": {
+        "zh": "环境检查失败。请确认已满足该引擎的系统要求后重试。",
+        "en": "Environment check failed.",
+    },
+    "creativeErr_keepConnection": {
+        "zh": "已保留现有连接。请在连接中检查配置、权限和启用状态。",
+        "en": "Your existing connection was kept. Check its configuration, permissions and enabled status.",
+    },
+    "creativeErr_unknown": {
+        "zh": "不支持该创作引擎。",
+        "en": "Unknown creative engine.",
+    },
+    "creativeErr_permission": {
+        "zh": "继续安装需要允许内置插件运行本机进程。",
+        "en": "Permission to run a local process is required.",
+    },
     # ---- i18n 分区 B2(ai/ 下的供应商与运行时):这一批新加的 key 放在这行下面 ----
     # ---- 生成供应商(ai/providers):上游原话放在 {detail} 里,不翻 ----
     # 文案里**不写字面花括号**:任务失败原因那条路(render_message)总会 format 一遍,字面的 { } 会被吃掉;

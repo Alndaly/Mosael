@@ -1,3 +1,4 @@
+import { engineKeys } from "@/api/queryKeys";
 import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Download, Loader2, RotateCw, Trash2 } from "lucide-react";
@@ -38,19 +39,19 @@ export function DenoiseEnginesSection() {
   const t = useI18n();
   const qc = useQueryClient();
   const engines = useQuery({
-    queryKey: ["denoise-engines"],
+    queryKey: engineKeys.denoise(),
     queryFn: listDenoiseEngines,
     refetchInterval: (query) => pollWhileUnsettled(query.state.data),
   });
   const install = useMutation({
     mutationFn: (engine: string) => installDenoiseEngine(engine),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["denoise-engines"] }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: engineKeys.denoise() }),
     onError: (error: Error) => toast.error(error.message),
   });
   const setDefault = useMutation({
     mutationFn: (engine: string) => setDefaultDenoiseEngine(engine),
     //: **从后端重新读整张列表**:默认只有一个,原来那一个也得跟着改口(回包只是改完的那一行)。
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["denoise-engines"] }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: engineKeys.denoise() }),
     //: 后端会拒(没装好 / 不认识的 id)—— 原因原样说出来,点了没反应的控件等于坏了。
     onError: (error: Error) => toast.error(error.message),
   });
@@ -59,7 +60,7 @@ export function DenoiseEnginesSection() {
     mutationFn: (engine: string) => removeDenoiseEngine(engine),
     onSuccess: () => {
       setRemoveTarget(null);
-      void qc.invalidateQueries({ queryKey: ["denoise-engines"] });
+      void qc.invalidateQueries({ queryKey: engineKeys.denoise() });
       toast.success(t("modelRemoved"));
     },
     onError: (error: Error) => toast.error(error.message),

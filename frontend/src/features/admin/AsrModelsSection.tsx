@@ -1,3 +1,4 @@
+import { engineKeys } from "@/api/queryKeys";
 import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -25,26 +26,26 @@ export function AsrModelsSection() {
   const t = useI18n();
   const qc = useQueryClient();
   const models = useQuery({
-    queryKey: ["asr-models"],
+    queryKey: engineKeys.transcription(),
     queryFn: listAsrModels,
     refetchInterval: (query) => pollWhileUnsettled(query.state.data),
   });
   const download = useMutation({
     mutationFn: (id: string) => downloadAsrModel(id),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["asr-models"] }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: engineKeys.transcription() }),
     onError: (error: Error) => toast.error(error.message),
   });
   const [removeTarget, setRemoveTarget] = React.useState<string | null>(null);
   const cancel = useMutation({
     mutationFn: (id: string) => cancelAsrModel(id),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["asr-models"] }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: engineKeys.transcription() }),
     onError: (error: Error) => toast.error(error.message),
   });
   const remove = useMutation({
     mutationFn: (id: string) => removeAsrModel(id),
     onSuccess: () => {
       setRemoveTarget(null);
-      void qc.invalidateQueries({ queryKey: ["asr-models"] });
+      void qc.invalidateQueries({ queryKey: engineKeys.transcription() });
       toast.success(t("modelRemoved"));
     },
     onError: (error: Error) => toast.error(error.message),
@@ -53,7 +54,7 @@ export function AsrModelsSection() {
     mutationFn: (id: string) => setDefaultAsrModel(id),
     //: **从后端重新读整张列表**,不是只把本地这一行改成默认:默认只有一个,原来那一个也得跟着改口。
     //: (后端的回包就是改完之后的那一行,但其余行只有再问一次才知道。)
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["asr-models"] }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: engineKeys.transcription() }),
     //: 接口拒了(没安装 / 不认识的 id)要把原因原样说出来 —— 点了没反应的控件等于坏了。
     //: 界面上未安装的选项已经禁用(后端仍会回 409,见 routes/asr.set_default_asr_model),这里兜住那一路。
     onError: (error: Error) => toast.error(error.message),

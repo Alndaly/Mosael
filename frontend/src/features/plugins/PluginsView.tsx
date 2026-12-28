@@ -1,3 +1,4 @@
+import { pluginKeys } from "@/api/queryKeys";
 import { CollectionDetail, COLLECTION_DETAIL_PAGE, COLLECTION_DETAIL_HEADING, DETAIL_INDEX_ITEM, DETAIL_INDEX_SELECTED, DETAIL_INDEX_TEXT } from "@/components/layout/CollectionDetail";
 import { invalidateResources } from "@/api/resourceKeys";
 import { PageHeading } from "@/components/layout/StudioPage";
@@ -106,7 +107,7 @@ export function PluginsView({ workspaceId }: { workspaceId: string }) {
   const t = useI18n();
   const qc = useQueryClient();
 
-  const packages = useQuery({ queryKey: ["plugins"], queryFn: () => listPluginPackages() });
+  const packages = useQuery({ queryKey: pluginKeys.packages(), queryFn: () => listPluginPackages() });
   // 插件目录由后端算、后端报:Windows 上它不是 `~/.mosael/`,文案里写死找不到地方。
   const pluginsDir = useQuery({
     queryKey: ["plugins-dir"],
@@ -551,8 +552,10 @@ export function PackageDetail({
  * 凭据照旧填在建好的连接上。
  */
 export function NewConnectionDialog({
-  pkg, open, onOpenChange, onCreated,
+  pkg, open, onOpenChange, onCreated, initialWhere = "server",
 }: {
+  /** 模型中心从本机安装进入，插件页保留服务器连接入口。 */
+  initialWhere?: Where;
   pkg: PluginPackage;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -563,7 +566,7 @@ export function NewConnectionDialog({
   const qc = useQueryClient();
   const declared = (pkg.services ?? [])[0];
   const [draft, setDraft] = React.useState<Record<string, string>>({});
-  const [where, setWhere] = React.useState<Where>("server");
+  const [where, setWhere] = React.useState<Where>(initialWhere);
   const [directory, setDirectory] = React.useState("");
   const [python, setPython] = React.useState("");
   const [confirming, setConfirming] = React.useState(false);
@@ -575,7 +578,7 @@ export function NewConnectionDialog({
     if (open && used) {
       setUsed(false);
       setDraft({});
-      setWhere("server");
+      setWhere(initialWhere);
       setDirectory("");
       setPython("");
     }

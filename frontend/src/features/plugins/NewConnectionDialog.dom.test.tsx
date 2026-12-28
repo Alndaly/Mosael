@@ -298,6 +298,16 @@ describe("草稿", () => {
 });
 
 describe("让 Mosael 装", () => {
+  it("模型中心预选托管安装，确认之前不创建服务", async () => {
+    mount(<NewConnectionDialog pkg={COMFY} open onOpenChange={vi.fn()} onCreated={vi.fn()} initialWhere="managed" />);
+    expect(screen.getByText("localServiceNewManagedDesc")).toBeTruthy();
+    expect(api.createPluginInstance).not.toHaveBeenCalled();
+    fireEvent.click(addButton());
+    await waitFor(() => expect(api.createPluginInstance).toHaveBeenCalledWith(COMFY.id, expect.objectContaining({
+      local_service: { mode: "managed", directory: "", python: "", confirm_run_code: false },
+    })));
+  });
+
   it("没有路径、不摆服务器地址;不确认就建,建好也不替人开始装", async () => {
     const { onCreated } = dialog();
     fireEvent.click(radio("localServiceModeManaged"));

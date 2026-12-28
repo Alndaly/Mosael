@@ -1,3 +1,4 @@
+import { engineKeys } from "@/api/queryKeys";
 import React from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Download, Info } from "lucide-react";
@@ -34,7 +35,7 @@ export function DenoiseDialog({ assetId, onClose }: { assetId: string | null; on
   const t = useI18n();
   const isAdmin = useIsDeploymentAdmin();
   const open = assetId !== null;
-  const engines = useQuery({ queryKey: ["denoise-engines"], queryFn: listDenoiseEngines, enabled: open, staleTime: 30_000 });
+  const engines = useQuery({ queryKey: engineKeys.denoise(), queryFn: listDenoiseEngines, enabled: open, staleTime: 30_000 });
   const [engine, setEngine] = React.useState("");
   const [strength, setStrength] = React.useState<DenoiseStrength>("medium");
   // 空 = 内置的那个(后端 auto 挑的就是它)。显示时落到清单里第一个不去音乐的。

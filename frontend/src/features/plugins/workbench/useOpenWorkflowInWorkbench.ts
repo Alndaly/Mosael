@@ -1,3 +1,4 @@
+import { pluginKeys } from "@/api/queryKeys";
 import React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -39,7 +40,7 @@ export function useOpenWorkflowInWorkbench({
   const queryClient = useQueryClient();
   const embedded = workbenchAvailable();
   const packages = useQuery({
-    queryKey: ["plugins"],
+    queryKey: pluginKeys.packages(),
     queryFn: () => listPluginPackages(),
     enabled: embedded && Boolean(instanceId),
     staleTime: 60_000,

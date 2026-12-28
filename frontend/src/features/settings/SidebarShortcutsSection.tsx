@@ -1,3 +1,4 @@
+import { pluginKeys } from "@/api/queryKeys";
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
@@ -40,7 +41,7 @@ type PageGroup = { id: StudioView; page: SidebarShortcut };
 export function SidebarShortcutsSection() {
   const t = useI18n();
   const shortcuts = useSidebarShortcuts();
-  const packages = useQuery({ queryKey: ["plugins"], queryFn: () => listPluginPackages(), retry: false });
+  const packages = useQuery({ queryKey: pluginKeys.packages(), queryFn: () => listPluginPackages(), retry: false });
   const [page, setPage] = React.useState("");
   const [pluginId, setPluginId] = React.useState("page");
   const [capability, setCapability] = React.useState("comfyui-workbench");

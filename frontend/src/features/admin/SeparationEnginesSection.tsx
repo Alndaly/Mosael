@@ -1,3 +1,4 @@
+import { engineKeys } from "@/api/queryKeys";
 import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Download, Loader2, RotateCw, Trash2 } from "lucide-react";
@@ -33,13 +34,13 @@ export function SeparationEnginesSection() {
   const t = useI18n();
   const qc = useQueryClient();
   const engines = useQuery({
-    queryKey: ["separation-engines"],
+    queryKey: engineKeys.separation(),
     queryFn: listSeparationEngines,
     refetchInterval: (query) => pollWhileUnsettled(query.state.data),
   });
   const install = useMutation({
     mutationFn: (engine: string) => installSeparationEngine(engine),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["separation-engines"] }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: engineKeys.separation() }),
     onError: (error: Error) => toast.error(error.message),
   });
   const [removeTarget, setRemoveTarget] = React.useState<string | null>(null);
@@ -47,7 +48,7 @@ export function SeparationEnginesSection() {
     mutationFn: (engine: string) => removeSeparationEngine(engine),
     onSuccess: () => {
       setRemoveTarget(null);
-      void qc.invalidateQueries({ queryKey: ["separation-engines"] });
+      void qc.invalidateQueries({ queryKey: engineKeys.separation() });
       toast.success(t("modelRemoved"));
     },
     onError: (error: Error) => toast.error(error.message),

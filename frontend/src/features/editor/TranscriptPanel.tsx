@@ -7,7 +7,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { AudioLines, BookPlus, Captions, ListChecks, Loader2, MessageSquareText, Mic, Scissors, Split, SplitSquareVertical, Trash2, UserRound, X } from "lucide-react";
 
 import { getAssetTranscript, listAsrModels, listJobs, transcribeAsset, type Clip, type Sequence } from "@/api/client";
-import { transcriptKeys, jobKeys } from "@/api/queryKeys";
+import { engineKeys, transcriptKeys, jobKeys } from "@/api/queryKeys";
 import { asrEngineMissing, pendingTranscribeIds } from "@/features/editor/transcribeQueue";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -446,7 +446,7 @@ export function TranscriptPanel({
   // 有要转的才去问引擎在不在:问一次要在后端起子进程探 torch,没有要转的就不必惊动它。
   // 和设置页「转写」同一个缓存键 —— 在那边装好,回到这里就跟着变。
   const asrModels = useQuery({
-    queryKey: ["asr-models"],
+    queryKey: engineKeys.transcription(),
     queryFn: listAsrModels,
     enabled: pendingIds.length > 0,
     refetchInterval: (query) => pollWhileUnsettled(query.state.data),

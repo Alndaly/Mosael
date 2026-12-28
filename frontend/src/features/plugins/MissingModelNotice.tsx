@@ -1,3 +1,4 @@
+import { pluginKeys } from "@/api/queryKeys";
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -53,7 +54,7 @@ export function MissingModelNotice({
 export function UpgradeInLibraryButton({ instanceId, workspaceId }: { instanceId: string; workspaceId: string }) {
   const t = useI18n();
   const [open, setOpen] = React.useState(false);
-  const packages = useQuery({ queryKey: ["plugins"], queryFn: () => listPluginPackages() });
+  const packages = useQuery({ queryKey: pluginKeys.packages(), queryFn: () => listPluginPackages() });
   const instance = (packages.data ?? []).flatMap((one) => one.instances ?? []).find((one) => one.id === instanceId) ?? null;
   return (
     <>

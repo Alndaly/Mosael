@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { refreshPluginInstance } from "@/api/client";
 import type { PluginPackage } from "@/api/domains/plugins";
-import { boardKeys, generationJobKeys, generationKeys, providerKeys } from "@/api/queryKeys";
+import { boardKeys, generationJobKeys, generationKeys, pluginKeys, providerKeys } from "@/api/queryKeys";
 import { invalidateResources } from "@/api/resourceKeys";
 
 /**
@@ -16,7 +16,7 @@ import { invalidateResources } from "@/api/resourceKeys";
  * 前缀匹配(见 api/queryKeys):键写到最短,每一份细分的缓存都能匹配到。
  */
 export const PLUGIN_DEPENDENT_KEYS = [
-  ["plugins"],
+  pluginKeys.packages(),
   ["plugin-models"],
   // 工作流 / 画板:插件工具是节点和格子的能力;「用哪个连接」的下拉从插件连接列出。
   ["workflow-node-types"],
@@ -81,7 +81,7 @@ export function refreshConnectionCatalog(qc: QueryClient, instanceId: string): P
 }
 
 /** 连接列表住在插件目录那一份缓存里(`["plugins"]`,每个包里一串 `instances`)。 */
-export const PLUGIN_PACKAGES_KEY = ["plugins"] as const;
+export const PLUGIN_PACKAGES_KEY = pluginKeys.packages();
 
 /**
  * 把一个连接的改动**当场**写进插件目录那份缓存,返回改动前的数据(失败时回滚用)。
