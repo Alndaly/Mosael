@@ -1096,3 +1096,28 @@ it("网页检索密钥属于用户，保存后不自动把查询交给付费服�
   await waitFor(() => expect((box as HTMLInputElement).value).toBe(""));
   expect(setCapabilityDefault).not.toHaveBeenCalled();
 });
+
+it.each(["stockKeySave", "stockKeyClear"])("网页搜索 %s 等待时只标记本次操作，防止重复提交", async (action) => {
+  listCapabilityChoices.mockResolvedValue([{
+    capability: "web_search", label: "网页搜索", description: "选择检索服务", automatic: "builtin:duckduckgo", options: [
+      { id: "builtin:duckduckgo", name: "DuckDuckGo", builtin: true, missing: [] },
+      { id: "builtin:tavily", name: "Tavily", builtin: true, missing: [] },
+    ],
+  }]);
+  const saving = action === "stockKeySave";
+  const request = saving ? searchKeys.setStockKey : searchKeys.clearStockKey;
+  let release!: () => void;
+  request.mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve; }));
+  render(<QueryClientProvider client={new QueryClient()}><CapabilityProvidersSection /></QueryClientProvider>);
+  const input = await screen.findByLabelText("Tavily API Key");
+  fireEvent.change(input, { target: { value: "replace-key" } });
+  const active = screen.getByRole("button", { name: action });
+  const other = screen.getByRole("button", { name: saving ? "stockKeyClear" : "stockKeySave" });
+  fireEvent.click(active);
+  await waitFor(() => expect(active.getAttribute("aria-busy")).toBe("true"));
+  expect(other.hasAttribute("aria-busy")).toBe(false);
+  for (const element of [active, other, input]) expect(element.hasAttribute("disabled")).toBe(true);
+  release();
+  await waitFor(() => expect(active.hasAttribute("aria-busy")).toBe(false));
+  expect(input.hasAttribute("disabled")).toBe(false);
+});

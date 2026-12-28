@@ -480,10 +480,12 @@ function SearchKeyRow({ provider, name, configured }: { provider: string; name: 
         <Input type="password" autoComplete="off" size="sm" className="w-52" aria-label={`${name} API Key`}
           disabled={save.isPending} value={draft} onChange={(event) => setDraft(event.target.value)}
           placeholder={configured ? t("stockKeyKeepPlaceholder") : t("stockKeyPlaceholder").replace("{provider}", name)} />
-        <Button size="sm" disabled={save.isPending || !draft.trim()} onClick={() => save.mutate("save")}>
+        <Button size="sm" disabled={save.isPending || !draft.trim()}
+          loading={save.isPending && save.variables === "save"} onClick={() => save.mutate("save")}>
           {t("stockKeySave")}
         </Button>
-        {configured && <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate("clear")}>
+        {configured && <Button size="sm" variant="outline" disabled={save.isPending}
+          loading={save.isPending && save.variables === "clear"} onClick={() => save.mutate("clear")}>
           {t("stockKeyClear")}
         </Button>}
       </div>
