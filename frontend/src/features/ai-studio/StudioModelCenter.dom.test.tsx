@@ -64,10 +64,12 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); });
 it("does not scan services on mount or advertise host access to a non-admin", () => {
   mocks.admin = false;
   const view = render(<StudioModelButton workspaceId="mine" />);
-  expect(screen.queryByText("studioModelTitle")).toBeNull();
+  expect(screen.queryByRole("button", { name: "studioModelTitle" })).toBeNull();
   mocks.admin = true;
   view.rerender(<StudioModelButton workspaceId="mine" />);
-  expect(screen.getByText("studioModelTitle")).toBeTruthy();
+  const trigger = screen.getByRole("button", { name: "studioModelTitle" });
+  expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+  expect(trigger.textContent).toBe("");
   expect(mocks.discover).not.toHaveBeenCalled();
   expect(mocks.overview).not.toHaveBeenCalled();
 });

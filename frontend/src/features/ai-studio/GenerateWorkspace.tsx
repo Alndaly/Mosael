@@ -60,7 +60,7 @@ import { jobSettled } from "@/components/jobs/runStatus";
 import { errorText } from "@/api/errorMessage";
 import type { MessageKey } from "@/app/messages";
 import { MissingModelNotice, UpgradeInLibraryButton } from "@/features/plugins/MissingModelNotice";
-import { ComposerToolbar } from "./ComposerToolbar";
+import { COMPOSER_PICKER_WIDTH, ComposerToolbar } from "./ComposerToolbar";
 import { StudioModelButton } from "@/features/ai-studio/StudioModelButton";
 import { LongTakeButton } from "@/features/ai-studio/LongTakeButton";
 import { GenerationDeletedCard, GenerationFailureCard, GenerationStoppedCard } from "@/features/ai-studio/GenerationFailureCard";
@@ -1550,7 +1550,7 @@ export function GenerateWorkspace({
                         missingLabel={missingEngine ? missingModelLabel(missingModel.missing, t) : null}
                         disabled={readOnly}
                         size="xs"
-                        className="w-auto max-w-[240px]"
+                        className={COMPOSER_PICKER_WIDTH}
                         ariaLabel={t("genSectionEngine")}
                         busy={updateSessionEngine.isPending}
                       />

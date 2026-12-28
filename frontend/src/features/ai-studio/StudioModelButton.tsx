@@ -2,7 +2,7 @@ import React from "react";
 import { Boxes } from "lucide-react";
 import { useIsDeploymentAdmin } from "@/app/auth";
 import { useI18n } from "@/app/preferences";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import type { StudioCenterProps } from "./StudioModelCenter";
 
 const Center = React.lazy(() => import("./StudioModelCenter"));
@@ -15,10 +15,10 @@ export function StudioModelButton(props: Omit<StudioCenterProps, "close">) {
   if (!admin) return null;
   return (
     <>
-      <Button variant="ghost" size="xs" onClick={() => setOpen(true)}>
+      <IconButton variant="ghost" size="icon-xs" label={t("studioModelTitle")}
+        aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
         <Boxes />
-        {t("studioModelTitle")}
-      </Button>
+      </IconButton>
       {open && (
         <React.Suspense fallback={null}>
           <Center {...props} close={() => setOpen(false)} />

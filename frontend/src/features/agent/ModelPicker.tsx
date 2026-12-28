@@ -11,6 +11,7 @@ import type { components } from "@/api/generated/schema";
 import { useI18n } from "@/app/preferences";
 import { Button } from "@/components/ui/button";
 import { Truncate } from "@/components/ui/truncate";
+import { cn } from "@/lib/utils";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { gotoSettings } from "@/lib/deepLink";
 
@@ -28,7 +29,12 @@ const SEP = "::";
  *
  * 草稿(还没有会话)上照样能选:记在草稿上,第一句话发出去建会话时一起带上(见 useSessionSettings)。
  */
-export function ModelPicker({ workspaceId, place, session }: { workspaceId: string; place: AgentPlace; session: AgentSession | null }) {
+export function ModelPicker({ workspaceId, place, session, className }: {
+  workspaceId: string;
+  place: AgentPlace;
+  session: AgentSession | null;
+  className?: string;
+}) {
   const t = useI18n();
 
   const providers = useQuery({
@@ -107,7 +113,7 @@ export function ModelPicker({ workspaceId, place, session }: { workspaceId: stri
     return (
       <SearchableSelect
         size="xs"
-        className="w-auto max-w-[220px]"
+        className={className ?? "w-auto max-w-[220px]"}
         disabled
         busy
         ariaLabel={t("agentModelLabel")}
@@ -130,7 +136,7 @@ export function ModelPicker({ workspaceId, place, session }: { workspaceId: stri
       <Button
         variant="outline"
         size="xs"
-        className="min-w-0 text-muted-foreground hover:text-foreground"
+        className={cn("min-w-0 text-muted-foreground hover:text-foreground", className)}
         onClick={() => gotoSettings("providers:chat")}
       >
         <Settings2 />
@@ -151,7 +157,7 @@ export function ModelPicker({ workspaceId, place, session }: { workspaceId: stri
       missingLabel={missingLabel}
       //: 输入框底栏那一档(xs,28px);默认的触发器 —— 此前自己画了一颗「像下拉的按钮」,箭头、留白、聚焦样子都和别的下拉不一样
       size="xs"
-      className="w-auto max-w-[220px]"
+      className={className ?? "w-auto max-w-[220px]"}
       ariaLabel={t("agentModelLabel")}
       placeholder={t("agentModelPlaceholder")}
       //: 没有会话时这一下要先建会话再写,不止一个来回 —— 转圈说明"收到了,在办"

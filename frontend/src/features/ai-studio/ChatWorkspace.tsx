@@ -36,7 +36,7 @@ import { attachmentToken, chatMediaGallery } from "@/features/agent/userMessage"
 import { type AgentUsageEvent } from "@/features/agent/messageUsage";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { DictateButton } from "@/features/agent/DictateButton";
-import { ComposerToolbar } from "./ComposerToolbar";
+import { COMPOSER_PICKER_WIDTH, ComposerToolbar } from "./ComposerToolbar";
 import { StudioModelButton } from "./StudioModelButton";
 import { ModelPicker } from "@/features/agent/ModelPicker";
 import { SessionSettingsMenu } from "@/features/agent/SessionSettingsMenu";
@@ -630,7 +630,8 @@ export function ChatWorkspace({
                     models={
                       <>
                         {/* 会话详情还在读时先用清单里那份:两者是同一条会话,只差水位。 */}
-                        <ModelPicker workspaceId={workspace.id} place={STUDIO_PLACE} session={session.data ?? activeSession} />
+                        <ModelPicker workspaceId={workspace.id} place={STUDIO_PLACE} session={session.data ?? activeSession}
+                          className={COMPOSER_PICKER_WIDTH} />
                         <StudioModelButton key={activeSession?.id || workspace.id} workspaceId={workspace.id}
                           onChat={async ({ provider_profile_id, model }) => {
                             await chooseLocal.mutateAsync({ provider_profile_id, model });
