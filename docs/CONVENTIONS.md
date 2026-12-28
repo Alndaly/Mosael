@@ -542,7 +542,7 @@ python3 scripts/sync-ratchet-docs.py
 | 仓库链接只能指向 **main**,而且只能指向真实存在的路径。 | `frontend/src/design/repoLinks.test.ts` |
 | 选项来自服务端的下拉,要么走 OptionPicker(过阈值自动换成可搜索的那版),要么给出理由。 | `frontend/src/design/searchableLists.test.ts` |
 | 渲染外来数据的那几块各自有错误边界(components/app/errorBoundary 的 SectionBoundary):出错只换掉自己。 | `frontend/src/design/sectionBoundaries.test.ts` |
-| 语义色的对比度:正文不低于 4.5:1,描边不低于 3:1,点阵这类底纹允许 1.3–1.8。 | `frontend/src/design/semanticColors.test.ts` |
+| 语义色的对比度:正文不低于 4.5:1,焦点不低于 3:1,点阵这类底纹允许 1.3–1.8。 | `frontend/src/design/semanticColors.test.ts` |
 | 棘轮:**后端时间一律经过 `parseServerTime` 解析**。 | `frontend/src/design/serverTimes.test.ts` |
 | 加载占位一律走 components/ui/skeleton 的扫光,不再有各写各的 animate-pulse 灰块。 | `frontend/src/design/skeletons.test.ts` |
 | 同级元素之间的间距(`gap`)只用一套刻度。 | `frontend/src/design/spacingScale.test.ts` |
