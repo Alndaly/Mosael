@@ -10,19 +10,16 @@
 @layer components {
 
 /* 正文栏的宽度是一个量:标题、正文和顶上那两条提示带都对着它排,不然提示读起来像掉在页面外面。 */
-.notes-layout { --note-column:740px; position:relative; display:flex; height:100%; min-height:0; min-width:0; background:transparent; }
+.notes-layout { --note-column:760px; position:relative; display:flex; height:100%; min-height:0; min-width:0; background:var(--panel); }
 /* 列表宽度由拖边决定(lib/useResizableSidebar,内联 flex-basis);窄屏改成上下排,拖柄收起。 */
-.notes-index { flex:0 0 var(--notes-index-width,260px); min-width:0; display:flex; flex-direction:column; background:var(--workspace-subtle); }
+.notes-index { flex:0 0 var(--notes-index-width,260px); min-width:0; display:flex; flex-direction:column; background:var(--panel-inset); border-inline-end:1px solid var(--border-strong); }
 .notes-index-body { display:flex; flex:1; min-height:0; flex-direction:column; gap:16px; padding:14px 14px 18px; }
 .notes-resize { z-index:30; }
 /* 遮罩自己接住拖拽:不接的话事件穿到下面的正文,编辑器以为要往里插东西,画出一条放置横线。 */
 .notes-drop { position:absolute; inset:0; z-index:50; display:grid; place-items:center; background:color-mix(in oklab,var(--primary) 10%,var(--background)); }
 .notes-drop span { display:grid; justify-items:center; gap:8px; padding:16px 24px; border:2px dashed var(--primary); border-radius:10px; color:var(--primary); font-size:var(--text-ui-md); font-weight:600; }
-.notes-index header { display:flex; flex-shrink:0; height:48px; align-items:center; justify-content:space-between; padding:0 14px; border-bottom:1px solid var(--divider); }
+.notes-index header { display:flex; flex-shrink:0; height:48px; align-items:center; justify-content:space-between; padding:0 14px; border-bottom:1px solid var(--border-strong); }
 .notes-index h1 { font-size:17px; font-weight:650; }
-.notes-filter { display:flex; flex-wrap:wrap; gap:4px; }
-.notes-filter button { padding:5px 8px; border-radius:6px; color:var(--muted-foreground); }
-.notes-filter button[aria-pressed=true] { background:color-mix(in srgb,var(--foreground) 5%,transparent); color:var(--foreground); }
 .notes-list { overflow:auto; min-height:0; flex:1; }
 .note-list-row { display:block; width:100%; text-align:left; padding:12px 10px; border-radius:8px; margin-bottom:3px; }
 .note-list-row strong { font-size:var(--text-ui-sm); font-weight:600; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -43,9 +40,7 @@
 /* 格式工具条是密集工具条:和 Button 的 xs 档同高(28px)。此前写死 30px,不在按钮刻度上。 */
 .note-format button { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:6px; }
 .note-format button:hover { background:color-mix(in srgb,var(--foreground) 5%,transparent); color:var(--foreground); }
-.note-format button[aria-pressed=true] { background:color-mix(in srgb,var(--primary) 10%,transparent); color:var(--primary); }
 .note-format button:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
-.note-format button:disabled { opacity:.3; }
 .note-paper > .note-title:first-child { margin-top:24px; }
 .note-prose > :first-child { margin-top:0; }
 .note-prose img { display:block; max-width:100%; height:auto; margin:20px auto; border-radius:10px; }
@@ -81,12 +76,15 @@
 .note-prose a { color:var(--primary); text-decoration:underline; text-underline-offset:3px; }
 .note-prose .is-editor-empty:first-child:before { content:attr(data-placeholder); float:left; height:0; color:var(--muted-foreground); pointer-events:none; }
 .note-raw { display:block; width:100%; field-sizing:content; min-height:calc(100dvh - 230px); resize:none; overflow:hidden; background:transparent; border:0; outline:0; line-height:1.8; font-family:var(--font-mono); font-size:var(--text-ui-sm); overflow-wrap:anywhere; }
-.note-properties { padding:18px; width:260px; flex-shrink:0; min-height:0; overflow:auto; background:var(--workspace-subtle); font-size:var(--text-ui-xs); }
+.note-properties { padding:18px; width:260px; flex-shrink:0; min-height:0; overflow:auto; background:var(--panel-inset); font-size:var(--text-ui-xs); }
 .note-properties label { display:block; margin:20px 0 8px; color:var(--muted-foreground); }
 .note-source { padding:12px 0; overflow-wrap:anywhere; }.note-source blockquote { color:var(--muted-foreground); margin:8px 0; line-height:1.6; }
-.notes-layout button { transition:color var(--motion-base),background-color var(--motion-base); cursor:pointer; }.notes-layout button:disabled { opacity:.5; cursor:default; }
+.notes-layout button { transition:color var(--motion-base),background-color var(--motion-base); cursor:pointer; }
+.notes-layout button:disabled { cursor:default; }
+.note-format button:disabled { color:var(--muted-foreground); opacity:.75; }
+@media(min-width:951px) { .note-properties { border-inline-start:1px solid var(--border-strong); } }
 @media(max-width:1000px) { .note-properties { width:220px; } }
-@media(max-width:740px) { .notes-layout { flex-direction:column; }.notes-index { flex-basis:auto; max-height:230px; }.note-properties { width:100%; max-height:250px; }.note-body { padding:0 20px 40px; scroll-padding-top:110px; }.note-document-header { padding:0 12px; }.note-format { gap:6px; margin-bottom:24px; }.note-format-group + .note-format-group { padding-left:6px; }.notes-resize { display:none; } }
+@media(max-width:740px) { .notes-layout { flex-direction:column; }.notes-index { border-inline-end:0; flex-basis:auto; max-height:230px; }.note-properties { width:100%; max-height:250px; }.note-body { padding:0 20px 40px; scroll-padding-top:110px; }.note-document-header { padding:0 12px; }.note-format { gap:6px; margin-bottom:24px; }.note-format-group + .note-format-group { padding-left:6px; }.notes-resize { display:none; } }
 @media(prefers-reduced-motion:reduce) { .notes-layout button,.note-format::before { transition:none; } }
 @media(max-width:740px) {
   .notes-show-list > .notes-index { flex:1; max-height:none; }
@@ -97,18 +95,13 @@
 
 .notes-list-empty { display:flex; align-items:center; justify-content:center; }
 .note-empty-state { display:flex; width:100%; max-width:230px; flex-direction:column; align-items:center; gap:12px; text-align:center; text-wrap:balance; padding:28px 16px; margin:auto; }
-.note-empty-icon { display:grid; place-items:center; width:52px; height:52px; border-radius:16px; background:color-mix(in srgb,var(--foreground) 4%,transparent); color:var(--muted-foreground); margin-bottom:3px; }
+.note-empty-icon { display:grid; place-items:center; width:52px; height:52px; border-radius:16px; background:var(--panel); color:var(--primary); margin-bottom:3px; }
 .note-empty-state strong { font-size:var(--text-ui-sm); font-weight:550; }.note-empty-state p { font-size:var(--text-ui-xs); line-height:1.75; color:var(--muted-foreground); }
 
 @container (max-width:380px) {
   .note-format .note-format-history { margin-left:0; }
 }
 
-.note-paper { padding-top:20px; }
-
-.notes-layout { --field-border:color-mix(in srgb,var(--border) 65%,transparent); --field:color-mix(in srgb,var(--foreground) 2%,transparent); }
-.notes-index-body > input { height:36px; font-size:var(--text-ui-xs); }
-.notes-layout { --note-column:760px; }
 .note-paper { padding-top:28px; }
 .note-title { margin-bottom:30px; }
 .note-paper > .note-title:first-child { margin-top:8px; }
@@ -146,7 +139,7 @@
 @media(max-width:1250px) { .note-document-header { padding-inline:12px; } }
 .note-heading-option { display:inline-flex; align-items:center; gap:8px; }
 .note-heading-option > span { font:500 var(--text-ui-xs) var(--font-mono); color:var(--muted-foreground); }
-.note-format button[aria-pressed=true],.notes-filter button[aria-pressed=true] { background:var(--accent); color:var(--accent-foreground); }
+.note-format button[aria-pressed=true] { background:var(--primary); color:var(--primary-foreground); }
 .note-list-row { padding:12px; }
 .note-list-row p { line-height:1.65; }
 .note-prose h4 { font-size:1.05em; }.note-prose h5 { font-size:1em; }.note-prose h6 { font-size:.95em; color:var(--muted-foreground); }
@@ -156,7 +149,7 @@
 /* Node tools stay attached to their content, with the same quiet surfaces as the page. */
 .note-image-node { margin:24px 0; min-width:0; }
 .note-prose .note-image-node img { margin:0 auto; cursor:pointer; }
-.note-image-node.is-selected .note-image-frame > img { outline:1px solid color-mix(in srgb,var(--primary) 45%,transparent); outline-offset:4px; }
+.note-image-node.is-selected .note-image-frame > img { outline:2px solid var(--ring); outline-offset:4px; }
 /* 图和「看大图」的框:按图片收紧、居中,按钮压在图的右上角;悬停或键盘走到时露出来(没有悬停的设备上一直在)。 */
 .note-image-frame { position:relative; display:block; width:fit-content; max-width:100%; margin:0 auto; }
 .note-image-frame[hidden] { display:none; }
@@ -169,8 +162,8 @@
 .note-image-node img[hidden],.note-image-edit[hidden],.note-image-unavailable[hidden],.note-code-header [hidden] { display:none; }
 .note-image-link-row { display:flex; align-items:center; gap:8px; }
 .note-image-link-row > svg { width:16px; height:16px; flex-shrink:0; color:var(--muted-foreground); }
-.note-image-edit input { min-width:0; width:100%; flex:1; padding:6px 8px; border:0; border-radius:5px; background:transparent; color:var(--foreground); outline:none; }
-.note-image-edit input:focus { background:var(--background); box-shadow:0 0 0 1px color-mix(in srgb,var(--primary) 35%,transparent); }
+.note-image-edit input { min-width:0; width:100%; flex:1; padding:6px 8px; border:0; border-radius:5px; background:var(--field); color:var(--foreground); box-shadow:inset 0 0 0 1px var(--field-border); }
+.note-image-edit input:focus { background:var(--background); outline:2px solid var(--ring); outline-offset:1px; }
 .note-image-link-row input { font-family:var(--font-mono); }
 .note-image-alt { display:flex; align-items:center; gap:8px; margin:5px 0 0 24px; color:var(--muted-foreground); white-space:nowrap; }
 .note-image-unavailable { padding:32px 16px; background:var(--workspace-subtle); border-radius:8px; color:var(--muted-foreground); text-align:center; cursor:pointer; }
@@ -201,20 +194,19 @@
    (已选中一直是画在整行上的)。三档共用同一块底,宽度就只有一个说法。 */
 .note-list-entry { display:flex; align-items:flex-start; min-width:0; border-radius:8px; margin-bottom:3px; transition:background-color var(--motion-base) var(--motion-ease-enter),color var(--motion-base) var(--motion-ease-enter); }
 .note-list-entry:hover { background:color-mix(in srgb,var(--foreground) 3%,transparent); }
-.note-list-entry:has(.note-list-row[aria-current=true]) { background:var(--accent); }
+.note-list-entry:has(.note-list-row[aria-current=true]),.note-list-entry[data-selected=true] { background:var(--panel); color:var(--accent-foreground); box-shadow:inset 3px 0 var(--primary); }
 .note-list-entry .note-list-row { flex:1; min-width:0; margin:0; }
 .note-list-entry .note-list-row strong { display:flex; align-items:center; gap:6px; }
 .note-list-entry .note-list-row strong span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .note-list-entry .note-list-row strong svg { flex-shrink:0; color:var(--primary); }
-.note-list-entry[data-selected=true] { background:var(--accent); color:var(--accent-foreground); }
 .note-list-check { flex-shrink:0; width:14px; height:14px; margin:16px 0 0 10px; accent-color:var(--primary); cursor:pointer; }
-.notes-list:focus-visible { outline:1px solid color-mix(in srgb,var(--primary) 40%,transparent); outline-offset:2px; border-radius:8px; }
+.notes-list:focus-visible { outline:2px solid var(--ring); outline-offset:2px; border-radius:8px; }
 .note-selection-bar { flex-shrink:0; padding:8px; border-radius:8px; background:var(--workspace-subtle); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--foreground) 6%,transparent); font-size:var(--text-ui-xs); color:var(--muted-foreground); }
 .note-selection-bar > div { display:flex; align-items:center; gap:4px; }
 .note-selection-bar > div:first-child { justify-content:space-between; }
 .note-selection-bar label { display:flex; align-items:center; gap:8px; padding-left:4px; }
 .note-selection-bar input { accent-color:var(--primary); }
-.note-rename-input { width:100%; min-width:0; margin-top:8px; border:0; border-radius:6px; background:var(--secondary); padding:10px 12px; font-size:var(--text-ui-sm); }
+.note-rename-input { width:100%; min-width:0; margin-top:8px; border:0; border-radius:6px; background:var(--secondary); box-shadow:inset 0 0 0 1px var(--field-border); padding:10px 12px; font-size:var(--text-ui-sm); }
 /* 文档顶栏下面的提示条(引用了旧版本 / 在回收站 / 保存失败)是同一种东西:整条铺满、浅底,
    里面那一行和正文同宽同轴。回收站那条此前是缩进的圆角卡片、横跨整个编辑区,和另两条不像一家。 */
 .note-reference-notice,.note-trash-notice { flex-shrink:0; padding:8px clamp(20px,5vw,72px); color:var(--muted-foreground); font-size:var(--text-ui-xs); background:var(--workspace-subtle); }
@@ -267,7 +259,7 @@
 .note-history-day h3 { padding:0 10px 6px; font-size:var(--text-ui-2xs); font-weight:600; color:var(--muted-foreground); }
 .note-history-item { display:grid; gap:4px; width:100%; padding:9px 10px; border-radius:8px; text-align:left; }
 .note-history-item:hover { background:color-mix(in srgb,var(--foreground) 4%,transparent); }
-.note-history-item[aria-current=true] { background:var(--accent); color:var(--accent-foreground); }
+.note-history-item[aria-current=true] { background:var(--accent); color:var(--accent-foreground); box-shadow:inset 3px 0 var(--primary); }
 .note-history-item:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
 .note-history-item-head { display:flex; align-items:center; gap:8px; min-width:0; font-size:var(--text-ui-sm); }
 .note-history-item-head time { font-weight:550; font-variant-numeric:tabular-nums; }
@@ -278,7 +270,7 @@
 .note-history-change > span { display:inline-flex; gap:4px; }
 .note-history-added { color:var(--success); }
 .note-history-removed { color:var(--destructive); }
-.note-history-item[aria-current=true] .note-history-how { color:inherit; opacity:.8; }
+.note-history-item[aria-current=true] .note-history-how { color:inherit; }
 .note-history-badge { padding:1px 7px; border-radius:999px; font-size:var(--text-ui-2xs); line-height:1.6; white-space:nowrap; background:color-mix(in srgb,var(--primary) 12%,transparent); color:var(--primary); }
 .note-history-only { margin:12px 10px 0; font-size:var(--text-ui-xs); line-height:1.7; color:var(--muted-foreground); }
 .note-history-main { display:grid; grid-template-rows:auto auto minmax(0,1fr); min-width:0; min-height:0; }

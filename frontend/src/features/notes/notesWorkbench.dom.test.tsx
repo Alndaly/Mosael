@@ -77,11 +77,11 @@ it("切走再回来,打开的还是刚才那篇", async () => {
 
 it("「全部 / 收藏 / 回收站」切走再回来还在原来那一栏", () => {
   const first = mountView();
-  fireEvent.click(screen.getByRole("button", { name: "回收站" }));
+  fireEvent.click(screen.getByRole("radio", { name: "回收站" }));
   first.unmount();
   mountView();
-  expect(screen.getByRole("button", { name: "回收站" })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("button", { name: "全部笔记" })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("radio", { name: "回收站" })).toHaveAttribute("aria-checked", "true");
+  expect(screen.getByRole("radio", { name: "全部笔记" })).toHaveAttribute("aria-checked", "false");
 });
 
 it("拖进来几个 .md 各成一篇,别的文件不碰,建完打开最后一篇", async () => {
@@ -115,7 +115,7 @@ it("切到收藏按参数向服务端取;主题下拉的选项来自服务端,�
   api.listNoteTopics.mockResolvedValue(["远处的专题"]);
   mountView();
   await waitFor(() => expect(api.listNotes).toHaveBeenCalledWith("ws", "", { trashed: false, favorite: false, topic: "" }, 0));
-  fireEvent.click(screen.getByRole("button", { name: "收藏" }));
+  fireEvent.click(screen.getByRole("radio", { name: "收藏" }));
   await waitFor(() => expect(api.listNotes).toHaveBeenLastCalledWith("ws", "", { trashed: false, favorite: true, topic: "" }, 0));
   //: 已加载的一页里一篇都没有,下拉照样列得出服务端说有的那个专题。
   expect(await screen.findByText("专题")).toBeInTheDocument();

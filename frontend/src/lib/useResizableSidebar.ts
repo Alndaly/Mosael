@@ -34,10 +34,9 @@ export const COMPACT_SIDEBAR_BOUNDS: SidebarBounds = { min: 168, max: 420, fallb
  * 还偏了 3px),而"看起来不一样"这件事没有任何测试拦得住。
  */
 export const HANDLE_PILL =
-  "before:absolute before:inset-0 before:m-auto before:rounded-sm before:bg-border " +
+  "before:absolute before:inset-0 before:m-auto before:rounded-sm before:bg-input " +
   "before:transition-colors before:duration-100 before:content-[''] " +
-  "hover:before:bg-[color-mix(in_srgb,var(--primary)_70%,transparent)] " +
-  "active:before:bg-[color-mix(in_srgb,var(--primary)_70%,transparent)]";
+  "hover:before:bg-primary active:before:bg-primary";
 
 /** 竖着拖(拉宽侧栏):7px 热区里一根 36px 的短竖条。 */
 export const HANDLE_COLUMN = `w-2 cursor-col-resize touch-none before:h-9 before:w-0.5 ${HANDLE_PILL}`;

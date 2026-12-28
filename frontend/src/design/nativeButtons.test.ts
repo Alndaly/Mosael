@@ -128,7 +128,7 @@ const NATIVE_STOCK: Record<string, number> = {
   "features/notes/NoteHistoryDialog.tsx": 3,
   "features/notes/NoteList.tsx": 1,
   "features/notes/NoteSources.tsx": 2,
-  "features/notes/NotesView.tsx": 6,
+  "features/notes/NotesView.tsx": 5,
   "features/notes/SaveToNote.tsx": 2,
   "features/notes/TableSizePicker.tsx": 1,
   "features/plugins/appForm/FormsBar.tsx": 1,

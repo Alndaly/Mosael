@@ -1,6 +1,6 @@
 import React from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, BookOpen, Bot, CheckSquare, SearchX, MoreHorizontal, FileCode, X, Plus, Star, FileOutput, Import, PanelLeftClose, PanelLeftOpen, History, Info, TextQuote, Trash2, RotateCcw, Send } from "lucide-react";
+import { AlertCircle, BookOpen, NotebookText, Bot, CheckSquare, SearchX, MoreHorizontal, FileCode, X, Plus, Star, FileOutput, Import, PanelLeftClose, PanelLeftOpen, History, Info, TextQuote, Trash2, RotateCcw, Send } from "lucide-react";
 import { toast } from "sonner";
 import type { Workspace } from "@/api/client";
 import { ApiError } from "@/api/transport";
@@ -23,6 +23,7 @@ import { ConfirmDialog } from "@/components/app/modals";
 import { Button } from "@/components/ui/button";
 import { DraftTextarea } from "@/components/ui/draft-text";
 import { Input } from "@/components/ui/input";
+import { Segmented } from "@/components/ui/segmented";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { IconButton } from "@/components/ui/icon-button";
@@ -271,6 +272,14 @@ export function NotesView({ workspace, AgentPanel, onNoteChange }: {
   }
   // 只拖图片/音视频时不接:那是往正文里插图(编辑器自己处理),不是导入笔记。
   const drop = useFileDrop(files => void importFiles(files), isMarkdownFile, types => types.some(type => !/^(image|video|audio)\//.test(type)));
+  const filtering = Boolean(search || topic);
+  const { icon: EmptyIcon, title: emptyTitle, hint: emptyHint } = {
+    search: { icon: SearchX, title: s.noResults, hint: s.searchHint },
+    trash: { icon: Trash2, title: s.trashEmpty, hint: s.trashHint },
+    favorite: { icon: Star, title: s.favoriteEmpty, hint: s.favoriteHint },
+    all: { icon: NotebookText, title: s.listEmpty, hint: s.listEmptyHint },
+  }[filtering ? "search" : filter];
+
   return <div ref={measureLayout} className={`notes-layout ${!focus ? "notes-show-list" : ""}`} {...(writeBlocked ? {} : drop.handlers)}>
     {drop.active && <div className="notes-drop" aria-hidden="true"><span><Import size={20} />{s.dropHint}</span></div>}
     {/* 「新建笔记」:列表头一颗常驻的 +,右侧正中的空态一颗实心主按钮(空页只留一个入口,见 docs/CONVENTIONS.md)。
@@ -278,18 +287,52 @@ export function NotesView({ workspace, AgentPanel, onNoteChange }: {
     {!focus && <aside className="notes-index" style={{ "--notes-index-width": `${sidebar.width}px` } as React.CSSProperties}><header><h1>{s.title}</h1><div className="flex shrink-0 items-center gap-1"><IconButton size="icon-xs" label={s.import} disabled={Boolean(writeBlocked)} disabledReason={writeBlocked?.reason} onClick={() => input.current?.click()}><Import size={16} /></IconButton><IconButton size="icon-xs" label={s.selectNotes} aria-pressed={selecting} onClick={()=>setSelecting(!selecting)}><CheckSquare size={16}/></IconButton><IconButton size="icon-xs" label={s.new} disabled={Boolean(writeBlocked)} disabledReason={writeBlocked?.reason} onClick={() => void add()}><Plus size={16} /></IconButton></div></header>
       <div className="notes-index-body">
       <Input aria-label={s.search} placeholder={s.search} value={q} onChange={e => setQ(e.target.value)} />
-      <nav className="notes-filter">{([["all", s.all], ["favorite", s.favorite], ["trash", s.trash]] as const).map(([key, label]) => <button key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); setTopic(""); window.location.hash = "#/notes"; }}>{label}</button>)}</nav>
+      <Segmented
+        aria-label={s.title}
+        size="sm"
+        fill
+        className="bg-panel [&>button]:px-1"
+        value={filter}
+        options={NOTE_FILTERS.map(value => ({ value, label: s[value] }))}
+        onValueChange={key => { setFilter(key); setTopic(""); window.location.hash = "#/notes"; }}
+      />
       {!!topics.length && <SearchableSelect value={topic} onValueChange={setTopic} options={[{value: "", label: s.topics}, ...topics.map(t => ({value:t,label:t}))]} placeholder={s.topics} />}
       <NoteList key={`${workspace.id}:${search}:${filter}:${topic}`} notes={shown} currentId={id} selecting={selecting} onSelecting={setSelecting}
         onOpen={noteId=>{openNote(noteId);if(window.matchMedia("(max-width: 740px)").matches)setFocus(true);}}
-        onAction={listAction} writeBlocked={writeBlocked} empty={notes.isError?<PageLoadError size="compact" icon={<BookOpen size={15} />} error={notes.error} onRetry={() => void notes.refetch()} />:notes.isPending?<p className="p-3 text-xs text-muted-foreground">{s.loading}</p>:<div className="note-empty-state"><span className="note-empty-icon">{search || topic ? <SearchX size={24} strokeWidth={1.5} /> : filter === "trash" ? <Trash2 size={24} strokeWidth={1.5} /> : filter === "favorite" ? <Star size={24} strokeWidth={1.5} /> : <BookOpen size={24} strokeWidth={1.5} />}</span><strong>{search || topic ? s.noResults : filter === "trash" ? s.trashEmpty : filter === "favorite" ? s.favoriteEmpty : s.listEmpty}</strong><p>{search || topic ? s.searchHint : filter === "trash" ? s.trashHint : filter === "favorite" ? s.favoriteHint : s.listEmptyHint}</p>{search || topic ? <Button variant="ghost" size="sm" onClick={() => { setQ(""); setTopic(""); }}>{s.clearSearch}</Button> : null}</div>} more={notes.hasNextPage&&<Button variant="ghost" onClick={()=>void notes.fetchNextPage()}>{s.more}</Button>} />
+        onAction={listAction}
+        writeBlocked={writeBlocked}
+        empty={notes.isError ? (
+          <PageLoadError size="compact" icon={<BookOpen size={15} />} error={notes.error} onRetry={() => void notes.refetch()} />
+        ) : notes.isPending ? (
+          <p className="p-3 text-xs text-muted-foreground">{s.loading}</p>
+        ) : (
+          <div className="note-empty-state">
+            <span className="note-empty-icon"><EmptyIcon size={24} strokeWidth={1.5} /></span>
+            <strong>{emptyTitle}</strong>
+            <p>{emptyHint}</p>
+            {filtering && <Button variant="ghost" size="sm" onClick={() => { setQ(""); setTopic(""); }}>{s.clearSearch}</Button>}
+          </div>
+        )}
+        more={notes.hasNextPage && <Button variant="ghost" onClick={() => void notes.fetchNextPage()}>{s.more}</Button>}
+      />
       </div>
       <input hidden ref={input} type="file" multiple accept=".md,.markdown,.txt" onChange={e => { const files = Array.from(e.target.files || []); e.target.value = ""; if (files.length) void importFiles(files); }} />
     </aside>}
     {!focus && <div {...sidebar.handleProps} className={cn(sidebar.handleProps.className, "notes-resize")} />}
     {selected.data ? <NoteDocument key={`${workspace.id}:${selected.data.id}`} note={selected.data} readOnly={writeBlocked} controller={controller} focus={focus} onFocus={() => setFocus(!focus)}
       agentOpen={showAgent} onToggleAgent={AgentPanel && (() => setAgentOpen(agentOpen === "on" ? "off" : "on"))} onSelectionChange={setSelection} onAskAi={AgentPanel && askAi}
-      onAiAction={AgentPanel && aiAction} onQuote={AgentPanel && quoteInChat} /> : <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-8 text-center"><BookOpen size={28} className="text-muted-foreground" /><h2 className="text-lg font-medium">{selected.isError ? s.unavailable : id ? s.loading : s.empty}</h2><p className="max-w-sm text-sm leading-relaxed text-muted-foreground">{!id && s.emptyHint}</p>{(!id || selected.isError) && <Hint disabledReason={writeBlocked?.reason}><Button disabled={Boolean(writeBlocked)} onClick={() => void add()}><Plus size={15} />{s.new}</Button></Hint>}</main>}
+      onAiAction={AgentPanel && aiAction} onQuote={AgentPanel && quoteInChat} /> : (
+        <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
+          <BookOpen size={28} className="text-primary" />
+          <h2 className="text-lg font-medium">{selected.isError ? s.unavailable : id ? s.loading : s.empty}</h2>
+          {!id && <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">{s.emptyHint}</p>}
+          {(!id || selected.isError) && (
+            <Hint disabledReason={writeBlocked?.reason}>
+              <Button disabled={Boolean(writeBlocked)} onClick={() => void add()}><Plus size={15} />{s.new}</Button>
+            </Hint>
+          )}
+        </main>
+      )}
     {showAgent && (
       // 停靠:占一栏,正文真的让出宽度。放不下时改成盖在正文右侧;浮动时面板自己 fixed,外层 contents 不占位。
       <div data-testid="notes-agent-slot"
