@@ -8,6 +8,7 @@ import { errorText } from "@/api/errorMessage";
 import { AssetPreviewModalById } from "@/features/media/AssetPreviewModalById";
 import { gotoJob, gotoRecord, OPEN_PLUGIN_IN_MARKET } from "@/lib/deepLink";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/ui/tooltip";
 import { Truncate } from "@/components/ui/truncate";
 import { AnsweredChoiceStatus } from "@/features/agent/AnsweredChoice";
@@ -736,13 +737,15 @@ function longTextOf(value: Record<string, unknown> | string): string {
 function PluginSettingsLink({ id }: { id: string }) {
   const t = useI18n();
   return (
-    <button
+    <Button
       type="button"
-      className="max-w-full truncate text-primary hover:underline"
+      variant="link"
+      size="sm"
+      className="max-w-full"
       onClick={() => gotoRecord("/plugins", OPEN_PLUGIN_IN_MARKET, id)}
     >
-      {t("pluginsTitle")} · {id} · {t("pluginManage")}
-    </button>
+      <Truncate>{t("pluginsTitle")} · {id} · {t("pluginManage")}</Truncate>
+    </Button>
   );
 }
 
