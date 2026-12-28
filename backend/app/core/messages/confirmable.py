@@ -11,6 +11,33 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "这一轮已经结束，不能再发起需要确认的操作。",
         "en": "This turn has ended; it can no longer propose a confirmation.",
     },
+    "confirmErr_voiceChanged": {
+        "zh": "音色或目标账号信息已变化，请重新确认。",
+        "en": "The voice or destination account changed. Review a new request.",
+    },
+    "confirm_voiceSelf": {"zh": "这是我本人的声音", "en": "this is my own voice"},
+    "confirm_voiceAuthorized": {"zh": "我已取得本人同意", "en": "I have permission from the speaker"},
+    "confirm_voiceFictional": {"zh": "这是虚构的声音", "en": "this is a fictional voice"},
+    "confirm_voiceCreate": {
+        "zh": "用《{asset}》在本地创建音色「{name}」。批准即声明「{kind}」。",
+        "en": "Create local voice “{name}” from “{asset}”. By approving, I declare that {kind}.",
+    },
+    "confirm_voiceTranscribe": {
+        "zh": "按默认转写设置重新识别「{name}」并覆盖参考文本，可能发送参考音频和产生费用。",
+        "en": "Replace the transcript of “{name}” using default transcription. May send audio externally and incur charges.",
+    },
+    "confirm_voiceUpdate": {
+        "zh": "更新音色「{name}」的资料，保存后的名称为「{new_name}」。",
+        "en": "Update “{name}” and save its details under “{new_name}”.",
+    },
+    "confirm_voiceEnroll": {
+        "zh": "同意将「{name}」的参考音频上传至账号「{account}」({connection})，用 {model} 复刻。可能产生费用，并会记住对该账号的上传授权。",
+        "en": "Allow uploading “{name}” to “{account}” ({connection}) for cloning with {model}. Charges may apply. Upload consent for this account will be saved.",
+    },
+    "confirm_voiceDelete": {
+        "zh": "永久删除音色「{name}」及其远端副本，无法撤销。",
+        "en": "Permanently delete voice “{name}” and its remote copies. This cannot be undone.",
+    },
     "confirmErr_noActor": {"zh": "这张卡没有能替谁做的人(账号已经不在了)", "en": "There's no one to act for on this card (the account is gone)."},
     # ---- 智能体改技能(ADR 0043) ----
     "confirm_createSkill": {"zh": "新建技能「{title}」({name}){warning}", "en": "Create the skill “{title}” ({name}){warning}"},

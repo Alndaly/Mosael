@@ -148,6 +148,7 @@ ARGS: dict[str, dict[str, Any]] = {
     "computer_observe": {"target": "mosael", "include": ["tree"]},
     "read_document": {"asset_id": "no-such-asset", "first": 1, "last": 2},
     "analyze_document_pages": {"asset_id": "no-such-asset", "pages": [1], "question": "版式怎样"},
+    "list_voices": {},
     "list_capability_providers": {"capability": "transcription"},
     "translate_lines": {"texts": ["hello"], "target": "zh", "engine": "no-such-engine"},
     "transcribe_asset": {"asset_id": "no-such-asset"},

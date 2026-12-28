@@ -9,6 +9,7 @@ from __future__ import annotations
 from app.agent_tools import (  # noqa: F401 — 导入即登记
     computer,
     media,
+    voice_library,
     generation,
     knowledge,
     skills,
