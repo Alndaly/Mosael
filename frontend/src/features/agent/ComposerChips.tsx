@@ -100,7 +100,7 @@ export function ComposerChips({
           {/* 原样显示,不渲染 markdown:这里要看的是"我到底带上去了什么",而渲染过的版本
               和真正发出去的那段字不是一一对应的。弹窗自己就是一层表面,里面不再套底色框;
               同色系底框只会看起来像多出一层内边距,用一条左边条分组。 */}
-          <pre className="m-0 max-h-[60vh] overflow-auto whitespace-pre-wrap break-words border-l-2 border-border-strong pl-3 font-sans text-ui-sm leading-relaxed text-foreground">
+          <pre className="m-0 max-h-[60vh] overflow-auto whitespace-pre-wrap break-words border-l border-divider pl-3 font-sans text-ui-sm leading-relaxed text-foreground">
             {reading?.body}
           </pre>
         </DialogContent>

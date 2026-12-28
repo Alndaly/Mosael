@@ -188,7 +188,7 @@ function ParsedBody({ assetId, extraction, failed }: { assetId: string; extracti
       </div>
       {pages.length > 0 && (
         //: 原版:每一页的页面图,和解析出的文字对照着看。
-        <div ref={pagesRef} data-document-pages="" className="min-h-0 min-w-0 overflow-y-auto border-l border-divider bg-workspace-subtle px-4 py-4">
+        <div ref={pagesRef} data-document-pages="" className="min-h-0 min-w-0 overflow-y-auto border-l border-divider px-4 py-4">
           <div className="grid gap-4">
             {pages.map((image, index) => (
               <figure key={image} data-document-page={image} className="m-0 grid gap-1.5">

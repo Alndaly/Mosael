@@ -271,7 +271,7 @@ export function ComfyWorkbench({ barHeight }: { barHeight: number }) {
       data-comfy-workbench-bar=""
       style={{ height: barHeight }}
       className={cn(
-        "fixed inset-x-0 top-0 z-[200] flex items-center gap-2 border-b border-border bg-panel px-2.5 [-webkit-app-region:drag]",
+        "fixed inset-x-0 top-0 z-[200] flex items-center gap-2 border-b border-divider bg-panel px-2.5 [-webkit-app-region:drag]",
         WINDOW_CHROME_INSET,
       )}
     >
@@ -369,7 +369,7 @@ export function ComfyWorkbench({ barHeight }: { barHeight: number }) {
         onCopy={copySelection}
         aria-label={t("workbenchColumn")}
         style={{ top: barHeight, width: column.width }}
-        className="fixed bottom-0 right-0 z-[200] flex flex-col border-l border-border bg-panel"
+        className="fixed bottom-0 right-0 z-[200] flex flex-col border-l border-divider bg-panel"
       >
         <div
           {...column.handleProps}

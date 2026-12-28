@@ -285,7 +285,7 @@ export function WorkflowRunHistory({
       <div className="flex min-h-0 flex-1 flex-col">
         {/* ── 运行列表 ── 少量记录按内容占高;多了在面板高度的 45% 内滚。
             详情因此总是紧跟所选记录,不会被固定分栏推到面板底部。 */}
-        <div className="flex max-h-[45%] shrink-0 flex-col gap-0.5 overflow-y-auto border-b border-border px-2 py-1.5">
+        <div className="flex max-h-[45%] shrink-0 flex-col gap-0.5 overflow-y-auto border-b border-divider px-2 py-1.5">
           {/* **四种状态都要说出来**:读取中、读取失败、确实没有、有。此前只处理了后两种,
               于是接口一 500(一条失败原因里的花括号把整个列表打挂),面板就是一片空白 ——
               看起来和"一次都没跑过"一模一样,而用户明明跑过很多次。 */}
@@ -491,7 +491,7 @@ export function WorkflowRunHistory({
                   出片其实各自都建了任务,parent_job_id 指着这次运行 —— 数据一直在,只是工作流
                   这一侧从没去取。摆出来,而不是发明一种新的事件。 */}
               {(children.data ?? []).length > 0 && (
-                <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-3">
+                <div className="flex min-w-0 flex-col gap-2 border-t border-divider pt-3">
                   <span className="text-ui-2xs font-medium text-muted-foreground">{t("jobDetailChildren")}</span>
                   <JobChildrenList>{children.data ?? []}</JobChildrenList>
                 </div>

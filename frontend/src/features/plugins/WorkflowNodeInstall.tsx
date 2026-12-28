@@ -87,7 +87,7 @@ export function NodeInstallNote({
   const restartable = Boolean(manager) && (installedNow || notLoaded);
   if (manager && !shown.length && !restartable && !restarting && !restartError) return null;
   return (
-    <div className="grid min-w-0 gap-2 border-t border-border pt-2 text-ui-xs text-muted-foreground">
+    <div className="grid min-w-0 gap-2 border-t border-divider pt-2 text-ui-xs text-muted-foreground">
       {!manager && <p className="m-0 leading-relaxed">{t("workflowInstallNoManager")}</p>}
       {shown.map((job) => (
         <div key={job.id} className="grid min-w-0 gap-1">

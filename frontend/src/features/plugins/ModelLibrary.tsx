@@ -1336,8 +1336,8 @@ function SearchCandidateRow({
   }, [address]);
   return (
     <li className={cn(
-      "grid min-w-0 gap-0.5 rounded-md border p-2 text-ui-xs transition-colors",
-      selected ? "border-primary bg-accent" : "border-border-strong bg-card hover:border-primary hover:bg-panel-subtle",
+      "grid min-w-0 gap-0.5 p-2 text-ui-xs transition-colors",
+      selected ? "bg-accent" : "hover:bg-panel-subtle",
     )}>
       <button
         type="button"
@@ -1529,7 +1529,7 @@ function ModelDownloadDialog({
                   {visibleCandidates.length === 0 ? (
                     <p className="m-0 text-ui-xs text-muted-foreground">{t("modelDownloadSearchEmptySource")}</p>
                   ) : (
-                  <ul className="m-0 grid max-h-[240px] list-none gap-1 overflow-y-auto p-0">
+                  <ul className="m-0 grid max-h-[240px] list-none divide-y divide-divider overflow-y-auto rounded-md bg-panel p-0">
                     {visibleCandidates.map((candidate) => (
                       <SearchCandidateRow
                         key={`${candidate.source}:${candidate.url}`}
@@ -1584,7 +1584,7 @@ function ModelDownloadDialog({
         {resolve.isError && <p className="m-0 break-words text-ui-sm text-destructive">{errorText(resolve.error)}</p>}
         {resolved && (
           <>
-            <dl className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 rounded-lg border border-border bg-card p-3">
+            <dl className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 border-y border-divider py-3">
               <Fact label={t("modelDownloadSource")}>{sourceLabel(t, resolved)}</Fact>
               <Fact label={t("modelDownloadSize")}>
                 {resolved.size != null ? formatBytes(resolved.size) : t("modelDownloadSizeUnknown")}

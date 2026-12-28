@@ -142,7 +142,7 @@ export function VideoPanel({
         <RefreshCw /> {t("browserToolsVideoRefresh")}
       </Button>
       {downloads.length > 0 && (
-        <section className="grid gap-2 border-t border-border pt-3" data-video-downloads="">
+        <section className="grid gap-2 border-t border-divider pt-3" data-video-downloads="">
           <h3 className="m-0 text-ui-xs font-semibold text-muted-foreground">{t("browserToolsDownloads")}</h3>
           {downloads.map((entry) => (
             <div key={entry.jobId} className="grid gap-1.5" data-download-status={entry.status}>

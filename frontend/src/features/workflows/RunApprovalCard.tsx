@@ -85,7 +85,7 @@ export function RunApprovalCard({ row, workflowId }: { row: RunApproval; workflo
         </Button>
       )}
       {/* 操作区:元信息(什么时候算超时 · 到底发到飞书没有)/ 备注 / 决定。 */}
-      <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-2">
+      <div className="flex min-w-0 flex-col gap-2 border-t border-divider pt-2">
         <p className="m-0 flex flex-wrap items-center gap-1 text-ui-2xs">
           <span>{expiry(row, t)}</span>
           {delivery && (

@@ -50,9 +50,9 @@ export function ToolDrawer({
       data-page-tools-drawer=""
       aria-label={title}
       style={{ top, width: DRAWER_WIDTH }}
-      className="fixed bottom-0 right-0 z-[200] flex flex-col border-l border-border bg-panel"
+      className="fixed bottom-0 right-0 z-[200] flex flex-col border-l border-divider bg-panel"
     >
-      <header className="flex h-11 flex-none items-center gap-2 border-b border-border px-3">
+      <header className="flex h-11 flex-none items-center gap-2 border-b border-divider px-3">
         <Truncate as="h2" className="m-0 flex-1 text-ui-sm font-semibold">{title}</Truncate>
         {actions}
         <IconButton size="icon-xs" onClick={onClose} label={t("browserToolsClose")}>
@@ -60,7 +60,7 @@ export function ToolDrawer({
         </IconButton>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">{children}</div>
-      {footer && <footer className="flex flex-none items-center justify-end gap-2 border-t border-border p-3">{footer}</footer>}
+      {footer && <footer className="flex flex-none items-center justify-end gap-2 border-t border-divider p-3">{footer}</footer>}
     </aside>
     </HintRegion.Provider>,
     document.body,

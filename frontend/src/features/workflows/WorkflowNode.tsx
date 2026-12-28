@@ -174,8 +174,7 @@ function WorkflowNode({ id, data, selected }: NodeProps) {
         // **不能用 overflow-hidden。** 有些东西是**故意挂在卡片外面**的:右上角的告警角标
         // (-top-[7px] -right-[7px])、左右两侧的连接点(left-[-12px])。裁掉之后角标只剩半个、
         // 连接点变成贴边的半圆 —— 而它们正是要突出到边界之外才看得见。
-        // 预览夹在标题层和接点层之间,本来就不碰圆角;真正需要圆角的是最底下那一层,
-        // 由它自己 rounded-b 处理(见参数层)。
+        // 参数与接点共用卡片底色。只有预览位于末尾时才需裁剪底部圆角。
         // **节点不投影**:画布上的卡片靠边框和底色分界,浮层才需要 elevation。
         "group/node relative flex min-w-[192px] max-w-[280px] flex-col rounded-[var(--wf-node-radius)] [--wf-node-radius:var(--radius-lg)] border border-border bg-panel transition-[border-color] duration-100 hover:border-border-strong",
         // **两侧都有接点时才撑宽。** 单侧接点(比如只有输出的 LLM)撑到 210px 的话,那一列被
@@ -250,7 +249,7 @@ function WorkflowNode({ id, data, selected }: NodeProps) {
         // **名字在前**:此前这里只有值,于是「分离人声与背景音」跑完,卡片上孤零零一个
         // `demucs` —— 它是引擎名、是文件名还是别的什么,只能猜。名字由节点自己声明。
         //: 内边距在外面这一层:写在截断的元素上,第三行会从下内边距里露出半截。
-        <div className={cn("border-t border-border bg-[color-mix(in_srgb,var(--muted)_45%,transparent)] px-3 py-1.5", !showIo && "rounded-b-[calc(var(--wf-node-radius)-1px)]")}>
+        <div className="border-t border-divider px-3 py-1.5">
           <Truncate as="p" lines={2} className="m-0 whitespace-pre-wrap text-ui-2xs leading-[1.45] text-muted-foreground">
             <span className="font-medium text-foreground">{d.runSummary.label}</span>
             {" "}
@@ -290,10 +289,7 @@ function WorkflowNode({ id, data, selected }: NodeProps) {
         <Handle type="source" position={Position.Right} className={cn(WORKFLOW_HANDLE_CLASS, selected && "border-primary")} style={{ top: 28 }} />
       )}
       {showIo && (
-        // 接口区做成卡片"页脚条":压进左右 padding、贴住底边、subtle 底色 —
-        // 端口行读作独立的接线区,而不是悬在卡片下半的零散小字(空的一侧也不再是大片留白)。
-        // 圆角同上:卡片圆角 − 1px 边框。差 1px 就会在底部两角露出一线卡片底色。
-        <div className="flex justify-between gap-4 rounded-b-[calc(var(--wf-node-radius)-1px)] border-t border-border bg-panel-subtle px-3 py-[6px]">
+        <div className="flex justify-between gap-4 border-t border-divider px-3 py-[6px]">
           <div className="flex min-w-0 flex-col gap-1">
             {inputs.map((key) => (
               <div className="relative flex min-h-4 items-center" key={key}>

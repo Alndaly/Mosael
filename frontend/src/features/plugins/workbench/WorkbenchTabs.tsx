@@ -37,7 +37,7 @@ export function WorkbenchTabs<T extends string>({
       role="tablist"
       aria-label={label}
       data-workbench-tabs="icons"
-      className="relative flex h-11 flex-none items-stretch gap-0.5 overflow-hidden border-b border-border px-1.5"
+      className="relative flex h-11 flex-none items-stretch gap-0.5 overflow-hidden border-b border-divider px-1.5"
     >
       {tabs.map((tab) => {
         const selected = tab.value === active;

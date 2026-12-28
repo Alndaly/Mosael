@@ -70,7 +70,7 @@ export function MarkerPin({ data, selected }: NodeProps) {
         </PopoverTrigger>
       </Hint>
       <PopoverContent align="start" className="w-72 overflow-hidden p-0" onCloseAutoFocus={onCloseAutoFocus} onClick={(event) => event.stopPropagation()}>
-        <div className="flex h-11 items-center gap-2 border-b border-border px-3">
+        <div className="flex h-11 items-center gap-2 border-b border-divider px-3">
           <Flag size={14} className="text-primary" />
           <span className="flex-1 text-ui-xs font-medium">{t("markerConfigure")}</span>
           <IconButton variant="ghost" size="icon-xs" label={t("close")} onClick={() => setOpen(false)}><X size={14} /></IconButton>
@@ -88,7 +88,7 @@ export function MarkerPin({ data, selected }: NodeProps) {
             onChange={(shortcut) => onChange({ ...marker, shortcut })}
           />
         </div>
-        <div className="border-t border-border px-3 py-2">
+        <div className="border-t border-divider px-3 py-2">
           <Button
             variant="ghost"
             size="sm"

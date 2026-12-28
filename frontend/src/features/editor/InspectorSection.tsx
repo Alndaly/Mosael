@@ -22,7 +22,7 @@ export function InspectorSection({
   children?: React.ReactNode;
 }) {
   return (
-    <section className={cn("grid gap-3 border-t border-border pt-4", className)}>
+    <section className={cn("grid gap-3 border-t border-divider pt-4", className)}>
       {(title || action) && (
         <div className="flex min-w-0 items-center justify-between gap-2">
           {title && <h3 className="m-0 inline-flex items-center gap-1.5 text-ui-sm font-semibold text-muted-foreground">{title}</h3>}

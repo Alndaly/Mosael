@@ -384,7 +384,7 @@ export function ChatComposer({
           //: **截断不许无声。** 摆不下的条数如实写在列表下面(和画布那份同一个说法)。菜单上限只管
           //: 高度、不管条数,所以这一行是"还有别的"的凭据,而不是"只能看这么多"的托词。
           hidden > 0 ? (
-            <div className="border-t border-border px-2 pb-0.5 pt-1 text-ui-2xs text-muted-foreground">
+            <div className="border-t border-divider px-2 pb-0.5 pt-1 text-ui-2xs text-muted-foreground">
               {t("boardPickMore").replace("{n}", String(hidden))}
             </div>
           ) : null

@@ -89,7 +89,7 @@ export function AgentWidgetFrame({ widget }: { widget: AgentWidget }) {
   return (
     <figure className="m-0 min-w-0 overflow-hidden rounded-lg border border-border" data-agent-widget={widget.id}>
       {/* cacheKey 用组件自己的 id:重挂(流式 → 落库)后高度从上次谈好的接着来 */}
-      <figcaption className="flex h-8 min-w-0 items-center gap-1.5 border-b border-border pl-2.5 pr-1 text-ui-xs text-muted-foreground">
+      <figcaption className="flex h-8 min-w-0 items-center gap-1.5 border-b border-divider pl-2.5 pr-1 text-ui-xs text-muted-foreground">
         <AppWindow size={13} className="flex-none" aria-hidden />
         <Truncate className="min-w-0 flex-1">{title}</Truncate>
         <IconButton label={copied ? t("copied") : t("agentWidgetCopySource")} size="icon-xs" onClick={copy}>

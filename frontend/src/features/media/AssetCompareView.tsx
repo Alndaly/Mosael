@@ -185,7 +185,7 @@ function Pane({
       {/* 元信息贴在窗格里而不是侧栏:挑图时视线在图上,把名字和尺寸放远了等于没有。
           「保存到本地」也摆在这儿(比较视图自己就是一个预览窗,不走灯箱和详情弹窗那两条路):
           压在画面上会跟着缩放平移跑,贴在窗格里才点得准。 */}
-      <div className="flex items-center gap-2 border-t border-border bg-panel px-2.5 py-1.5">
+      <div className="flex items-center gap-2 border-t border-divider bg-panel px-2.5 py-1.5">
         <div className="grid min-w-0 flex-1 gap-px">
           <Truncate className="text-ui-sm font-semibold text-foreground">
             {asset.name || asset.original_filename}
@@ -406,7 +406,7 @@ export function AssetCompareView({ assets, onClose }: { assets: Asset[]; onClose
           右上,全屏时都收回。这层是全屏覆盖,顶到了标题栏位置,不让位就会压在系统按钮上。
           顺带让它可拖窗(按钮自身 no-drag),否则盖住标题栏后窗口就挪不动了。 */}
       <div style={{ minHeight: WINDOW_CHROME_HEIGHT }} className={cn(
-        "flex items-center gap-1.5 border-b border-border px-3 py-2 [.is-desktop_&]:[-webkit-app-region:drag] [.is-desktop_&_:is(button,a,input,[role=button])]:[-webkit-app-region:no-drag]",
+        "flex items-center gap-1.5 border-b border-divider px-3 py-2 [.is-desktop_&]:[-webkit-app-region:drag] [.is-desktop_&_:is(button,a,input,[role=button])]:[-webkit-app-region:no-drag]",
         WINDOW_CHROME_INSET,
       )}>
         <span className="mr-auto text-ui-sm font-semibold text-foreground">
@@ -504,7 +504,7 @@ export function AssetCompareView({ assets, onClose }: { assets: Asset[]; onClose
        * 角标常驻而不是只在 hover 时出现:它回答的是"现在比的是哪两张",这个问题在鼠标
        * 不在条子上的时候同样要能回答。左右两半的 A/B 提示才是 hover 才给的。 */}
       {mode !== "grid" && images.length > 2 && (
-        <div className="flex gap-1.5 overflow-x-auto border-t border-border px-2 py-1.5">
+        <div className="flex gap-1.5 overflow-x-auto border-t border-divider px-2 py-1.5">
           {images.map((asset, index) => {
             const slot = pair[0] === index ? 0 : pair[1] === index ? 1 : null;
             return (

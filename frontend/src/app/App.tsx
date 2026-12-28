@@ -224,7 +224,7 @@ export function PublishViewBar() {
       {...APP_CHROME}
       style={{ height: PUBLISH_BAR_HEIGHT }}
       className={cn(
-        "fixed inset-x-0 top-0 z-[200] flex items-center gap-2 border-b border-border bg-panel px-2.5 [-webkit-app-region:drag] supports-[backdrop-filter]:bg-[var(--glass-chrome)] supports-[backdrop-filter]:[-webkit-backdrop-filter:blur(14px)_saturate(1.4)] supports-[backdrop-filter]:[backdrop-filter:blur(14px)_saturate(1.4)]",
+        "fixed inset-x-0 top-0 z-[200] flex items-center gap-2 border-b border-divider bg-panel px-2.5 [-webkit-app-region:drag] supports-[backdrop-filter]:bg-[var(--glass-chrome)] supports-[backdrop-filter]:[-webkit-backdrop-filter:blur(14px)_saturate(1.4)] supports-[backdrop-filter]:[backdrop-filter:blur(14px)_saturate(1.4)]",
         WINDOW_CHROME_INSET,
       )}
     >

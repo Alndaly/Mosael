@@ -178,7 +178,7 @@ export function VideoCompareView({ assets, onClose }: { assets: Asset[]; onClose
       <div
         style={{ minHeight: WINDOW_CHROME_HEIGHT }}
         className={cn(
-          "flex items-center gap-1.5 border-b border-border px-3 py-2 [.is-desktop_&]:[-webkit-app-region:drag] [.is-desktop_&_:is(button,a,input,select,[role=button])]:[-webkit-app-region:no-drag]",
+          "flex items-center gap-1.5 border-b border-divider px-3 py-2 [.is-desktop_&]:[-webkit-app-region:drag] [.is-desktop_&_:is(button,a,input,select,[role=button])]:[-webkit-app-region:no-drag]",
           WINDOW_CHROME_INSET,
         )}
       >
@@ -227,7 +227,7 @@ export function VideoCompareView({ assets, onClose }: { assets: Asset[]; onClose
                   </span>
                 )}
               </div>
-              <div className="flex min-w-0 items-center gap-2 border-t border-border bg-panel px-2.5 py-1.5">
+              <div className="flex min-w-0 items-center gap-2 border-t border-divider bg-panel px-2.5 py-1.5">
                 <div className="grid min-w-0 flex-1 gap-px">
                   <Truncate className="text-ui-sm font-semibold">{asset.name}</Truncate>
                   <Truncate className="timecode text-ui-2xs text-muted-foreground">{metaOf(asset)}</Truncate>
@@ -257,7 +257,7 @@ export function VideoCompareView({ assets, onClose }: { assets: Asset[]; onClose
       </div>
 
       {/* 一套播放控制管所有条。 */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-t border-divider px-3 py-2">
         <IconButton variant="outline" size="sm" label={t("videoCompareRestart")} onClick={() => seekAll(0)}>
           <SkipBack size={13} />
         </IconButton>

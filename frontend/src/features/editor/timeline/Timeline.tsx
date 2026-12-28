@@ -1175,8 +1175,8 @@ export function Timeline({
         </div>
       </div>
       <div className="grid min-h-0 grid-cols-[112px_minmax(0,1fr)] overflow-hidden">
-        <div className="overflow-hidden border-r border-border bg-workspace-panel" ref={labelsRef}>
-          <div className="workspace-sticky sticky top-0 z-[6] border-b border-border bg-panel" style={{ height: RULER_HEIGHT }} />
+        <div className="overflow-hidden border-r border-divider bg-workspace-panel" ref={labelsRef}>
+          <div className="workspace-sticky sticky top-0 z-[6] border-b border-divider bg-panel" style={{ height: RULER_HEIGHT }} />
           {tracks.map((track, trackIndex) => (
             <div className="group/label flex flex-col justify-center gap-1 border-b border-[var(--track-lane-line)] px-2 text-ui-xs font-semibold text-muted-foreground" key={track.id} style={{ height: TRACK_HEIGHT }}>
               <div className="flex min-w-0 items-center gap-1.5">
@@ -1290,7 +1290,7 @@ export function Timeline({
           <ContextMenuTrigger asChild>
           <div className="relative min-w-full" ref={canvasRef} style={{ width: contentWidth }} onContextMenu={handleCanvasContextMenu}>
             <div
-              className="workspace-sticky sticky top-0 z-[5] cursor-ew-resize touch-none overflow-hidden border-b border-border bg-[var(--ruler-bg)]"
+              className="workspace-sticky sticky top-0 z-[5] cursor-ew-resize touch-none overflow-hidden border-b border-divider bg-[var(--ruler-bg)]"
               data-testid="timeline-ruler"
               style={{ height: RULER_HEIGHT }}
               onPointerDown={handleRulerPointerDown}

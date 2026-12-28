@@ -152,7 +152,7 @@ export function CommentComposer({
       onDoubleClick={(event) => event.stopPropagation()}
     >
       <EditorContent editor={editor} />
-      <div className="flex items-center justify-between border-t border-border px-2 py-1.5">
+      <div className="flex items-center justify-between border-t border-divider px-2 py-1.5">
         <span className="text-ui-2xs text-muted-foreground">{t("commentMentionHint")}</span>
         <div className="flex items-center gap-1">
           <IconButton variant="ghost" size="icon-xs" onClick={onCancel} label={t("cancel")}>

@@ -258,7 +258,7 @@ export function SubagentSessionView({ run, workspaceId }: { run: SubagentRun; wo
   return (
     // min-w-0 一路给下去:内容里有宽表格、长 id,少一层收缩许可就从右边溢出去(真机截图)。
     <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)]">
-      <div className="flex min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
+      <div className="flex min-w-0 items-center gap-2 border-b border-divider px-3 py-1.5">
         <div className="inline-flex h-7 items-stretch overflow-hidden rounded-full border border-border bg-panel [&>button+button]:border-l [&>button+button]:border-border" role="tablist">
           {(["chat", "trace"] as const).map((item) => (
             <button

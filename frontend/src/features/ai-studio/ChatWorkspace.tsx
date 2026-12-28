@@ -704,7 +704,7 @@ export function ChatWorkspace({
       </section>
 
       {environmentOpen && <div id={environmentId}
-        className={cn("min-h-0 min-w-0 overflow-hidden border-l border-divider bg-workspace-subtle", narrow && "workspace-overlay absolute bottom-0 right-0 z-30 w-[min(360px,100%)] shadow-xl")}
+        className={cn("min-h-0 min-w-0 overflow-hidden border-l border-divider bg-workspace-panel", narrow && "workspace-overlay absolute bottom-0 right-0 z-30 w-[min(360px,100%)] shadow-xl")}
         style={narrow ? { top: toolbarHeight } : undefined}
       ><ChatInspector
         headerHeight={narrow ? 56 : toolbarHeight}

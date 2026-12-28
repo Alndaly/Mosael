@@ -169,7 +169,7 @@ export function CurveEditor({
             aria-pressed={channel === c.key}
             className={cn(
               "flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-md border py-0.5 text-ui-xs font-semibold transition-colors duration-100",
-              channel === c.key ? "border-foreground bg-secondary text-foreground" : "border-border bg-panel text-muted-foreground hover:bg-secondary",
+              channel === c.key ? "border-primary/30 bg-accent text-accent-foreground" : "border-border bg-panel text-muted-foreground hover:bg-secondary",
             )}
             onClick={() => setChannel(c.key)}
           >

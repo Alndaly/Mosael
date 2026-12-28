@@ -116,7 +116,7 @@ function PageList({
         data-page-list={!shape.collapsed ? "expanded" : shape.peek ? "peek" : "collapsed"}
         aria-label={t("browserPagesTitle")}
         className={cn(
-          "fixed bottom-0 left-0 z-[190] flex flex-col overflow-hidden border-r border-border bg-panel",
+          "fixed bottom-0 left-0 z-[190] flex flex-col overflow-hidden border-r border-divider bg-panel",
           shape.peek && "shadow-[var(--shadow-raised)]",
         )}
         style={{ top, width, transition: motion.transition("width") }}

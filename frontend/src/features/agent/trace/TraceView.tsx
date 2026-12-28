@@ -104,7 +104,7 @@ function TraceOverview({
   if (!model) {
     // 时长投影下可能一条带时间戳的记录都没有(全是老数据)—— 说清楚是没得画,而不是画了个空的。
     return (
-      <div className="border-b border-border px-3 py-2 text-ui-2xs text-muted-foreground">
+      <div className="border-b border-divider px-3 py-2 text-ui-2xs text-muted-foreground">
         {t("traceNoTiming")}
       </div>
     );
@@ -114,7 +114,7 @@ function TraceOverview({
   const laneNames = [t("traceLaneInput"), t("traceLaneModel"), t("traceLaneTools")];
 
   return (
-    <div className="grid gap-1 border-b border-border px-3 py-2">
+    <div className="grid gap-1 border-b border-divider px-3 py-2">
       {[0, 1, 2].map((lane) => (
         <div key={lane} className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-2">
           <Truncate className="text-ui-2xs uppercase tracking-[0.06em] text-muted-foreground">{laneNames[lane]}</Truncate>
@@ -254,8 +254,8 @@ function TraceInspector({ event, turn, onClose }: { event: TraceEvent; turn: Tra
   const active = tabs.includes(tab) ? tab : "summary";
 
   return (
-    <aside className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)] border-l border-border bg-panel">
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+    <aside className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)] border-l border-divider bg-panel">
+      <div className="flex items-center gap-2 border-b border-divider px-3 py-2">
         <span className="text-ui-2xs uppercase tracking-[0.06em] text-muted-foreground">
           {t("traceTurnStep").replace("{turn}", String(event.turn)).replace("{step}", String(event.step))}
         </span>
@@ -263,7 +263,7 @@ function TraceInspector({ event, turn, onClose }: { event: TraceEvent; turn: Tra
           <X size={13} />
         </IconButton>
       </div>
-      <div className="flex gap-1 border-b border-border px-2 py-1.5" role="tablist">
+      <div className="flex gap-1 border-b border-divider px-2 py-1.5" role="tablist">
         {tabs.map((item) => (
           <button
             key={item}
@@ -384,7 +384,7 @@ export function TraceView({
   return (
     <div className={cn("grid min-h-0", selected ? "grid-cols-[minmax(0,1fr)_minmax(220px,280px)]" : "grid-cols-[minmax(0,1fr)]")}>
       <div className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto]">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
+        <div className="flex flex-wrap items-center gap-2 border-b border-divider px-3 py-1.5">
           <div className="inline-flex h-7 items-stretch overflow-hidden rounded-full border border-border bg-panel [&>button+button]:border-l [&>button+button]:border-border" role="tablist">
             {(["sequence", "duration"] as const).map((item) => (
               <button
@@ -439,7 +439,7 @@ export function TraceView({
               <React.Fragment key={event.key}>
                 {first && (
                   // 轮头是分隔,上间距要比行距**大**才分得开。此前它比行距还小,反倒像被挤扁的一行。
-                  <div className="workspace-sticky sticky top-0 z-[1] mt-2 flex items-center gap-2 border-t border-border bg-panel px-3 pb-1 pt-2 text-ui-2xs uppercase tracking-[0.06em] text-muted-foreground first:mt-0 first:border-t-0">
+                  <div className="workspace-sticky sticky top-0 z-[1] mt-2 flex items-center gap-2 border-t border-divider bg-panel px-3 pb-1 pt-2 text-ui-2xs uppercase tracking-[0.06em] text-muted-foreground first:mt-0 first:border-t-0">
                     <span>{t("traceTurn").replace("{n}", String(event.turn))}</span>
                     {(() => {
                       const usage = turns.find((item) => item.turn === event.turn)?.usage;

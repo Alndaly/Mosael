@@ -543,7 +543,7 @@ export function PromptEditor({
       <menu.Portal
         className="fixed left-0 top-0 z-50 max-h-[min(360px,calc(100dvh-16px))] w-[360px] max-w-[calc(100vw-16px)] rounded-xl p-1.5"
         header={
-          <div className="grid gap-1 border-b border-border px-1 pb-1.5 pt-0.5">
+          <div className="grid gap-1 border-b border-divider px-1 pb-1.5 pt-0.5">
             {/* 快捷分类。**只摆真的有东西的那几档** —— 一个按下去必然空的筛选钮,
                 比没有这个钮更让人困惑。 */}
             <div className="flex flex-wrap items-center gap-1">
@@ -576,7 +576,7 @@ export function PromptEditor({
         }
         footer={
           hidden > 0 ? (
-            <div className="border-t border-border px-2 pb-0.5 pt-1 text-ui-2xs text-muted-foreground">
+            <div className="border-t border-divider px-2 pb-0.5 pt-1 text-ui-2xs text-muted-foreground">
               {t("boardPickMore").replace("{n}", String(hidden))}
             </div>
           ) : null

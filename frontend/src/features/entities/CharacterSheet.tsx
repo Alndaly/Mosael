@@ -400,7 +400,7 @@ function SheetSection({
   const lit = Boolean(onFiles) && (drop.active || busy);
   return (
     <section
-      className="grid min-w-0 gap-3 border-t border-border pt-3 first-of-type:border-t-0 first-of-type:pt-0"
+      className="grid min-w-0 gap-3 border-t border-divider pt-3 first-of-type:border-t-0 first-of-type:pt-0"
       aria-label={section.label}
       data-sheet-section={section.section}
     >

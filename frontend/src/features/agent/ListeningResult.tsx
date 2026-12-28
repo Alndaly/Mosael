@@ -78,7 +78,7 @@ function Clip({ report }: { report: Report }) {
   const [pictureFailed, setPictureFailed] = React.useState(false);
   const window = report.requested ?? { start: 0, end: null };
   return (
-    <li className="grid gap-2 border-t border-border pt-3 first:border-t-0 first:pt-0">
+    <li className="grid gap-2 border-t border-divider pt-3 first:border-t-0 first:pt-0">
       <div className="flex min-w-0 items-baseline gap-2">
         <Truncate className="flex-1 text-ui-sm text-foreground">{report.name}</Truncate>
         <ClipFacts report={report} />
@@ -116,7 +116,7 @@ function Clip({ report }: { report: Report }) {
 function Comparison({ pairs, names }: { pairs: Pair[]; names: Map<string, string> }) {
   const t = useI18n();
   return (
-    <ul className="m-0 grid list-none gap-1 border-t border-border p-0 pt-3">
+    <ul className="m-0 grid list-none gap-1 border-t border-divider p-0 pt-3">
       {pairs.map((pair) => {
         const parts = [
           pair.brightness_ratio != null ? `${t("listenResultBrightness")} ×${pair.brightness_ratio.toFixed(2)}` : null,

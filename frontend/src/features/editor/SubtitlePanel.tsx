@@ -365,7 +365,7 @@ export function SubtitlePanel({
           右边按内容定宽、不折行。左右之间那条 border-l 就是「设置」组前面那条发丝线。 */}
       <div
         data-subtitle-actions=""
-        className={cn(ACTION_BAR, "border-b border-border px-3 py-2")}
+        className={cn(ACTION_BAR, "border-b border-divider px-3 py-2")}
       >
         <div data-actions-scroll="" className={ACTION_SCROLL}>
           <div data-actions-track="" className={ACTION_TRACK}>
@@ -505,7 +505,7 @@ export function SubtitlePanel({
         {subtitles.length > 0 && (
           <div
             ref={listRef}
-            className="grid content-start divide-y divide-border"
+            className="grid content-start divide-y divide-divider"
             style={{ paddingTop: rows.padTop, paddingBottom: rows.padBottom }}
           >
             {subtitles.slice(rows.start, rows.end).map((clip) => (
@@ -586,7 +586,7 @@ const SubtitleRow = React.memo(function SubtitleRow({
   const hasText = Boolean(translationSource(clip.text_override ?? ""));
   return (
     <div ref={rowRef} className={cn(
-      // **不在行上留 border-l**:父容器的 divide-border 选择器特异性更高,会把子项的
+      // **不在行上留 border-l**:父容器的 divide-divider 选择器特异性更高,会把子项的
       // 整圈 border-color 一起改掉 —— "透明的左边框"于是显形成一条实线(实测计算样式
       // 里 border-l-transparent 被覆盖成了主题边框色)。选中态的色条用绝对定位画,
       // 不占边框,谁也覆盖不了它。

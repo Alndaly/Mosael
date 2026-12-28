@@ -83,7 +83,7 @@ export function VoiceList({
   return (
     <>
       {/* 分隔线,不是一行一个边框:这是一个列表,不是一叠卡片。 */}
-      <div className="grid divide-y divide-border">
+      <div className="grid divide-y divide-divider">
         {voices.map((voice) => (
           <VoiceRow
             key={voice.id}

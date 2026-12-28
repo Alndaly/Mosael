@@ -65,7 +65,7 @@ export function SheetTraits({
 
 function Trait({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
-    <section className="grid min-w-0 gap-2 border-t border-border pt-3 first-of-type:border-t-0 first-of-type:pt-0" aria-label={title}>
+    <section className="grid min-w-0 gap-2 border-t border-divider pt-3 first-of-type:border-t-0 first-of-type:pt-0" aria-label={title}>
       <div className="grid gap-1">
         <h3 className="m-0 text-ui-md font-semibold">{title}</h3>
         <p className="m-0 text-ui-xs leading-relaxed text-muted-foreground">{hint}</p>

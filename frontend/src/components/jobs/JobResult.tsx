@@ -141,7 +141,7 @@ export function JobResult({ job }: { job: Job }) {
   });
 
   return (
-    <div className="grid min-w-0 gap-1.5 border-t border-border pt-2" data-job-result="">
+    <div className="grid min-w-0 gap-1.5 border-t border-divider pt-2" data-job-result="">
       <span className="text-ui-xs font-semibold text-muted-foreground">{t("jobDetailResult")}</span>
       {check && (check.decode_ok === false ? (
         //: 导出检查失败是「一次失败」,走全应用同一张卡;别再单写一行红字和原因(棘轮)。

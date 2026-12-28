@@ -39,7 +39,7 @@ export function CommentCard({ comment, members, currentUserId, onDelete, onClose
     onSubmit={draft => save.mutateAsync(draft)} onCancel={() => setEditing(false)} />;
   return <div data-board-comment-overlay="" className={cn(CANVAS_WINDOW_SURFACE_CLASS, "nodrag nopan pointer-events-auto w-72 overflow-hidden text-left")}
     onPointerDown={event => event.stopPropagation()} onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
-    <div className="flex h-11 items-center gap-1 border-b border-border px-3">
+    <div className="flex h-11 items-center gap-1 border-b border-divider px-3">
       <Truncate className="flex-1 text-ui-xs font-medium">{comment.author?.display_name || comment.author?.username || t("teamSystemActor")}</Truncate>
       {own && <IconButton variant="ghost" size="icon-xs" label={t("commentEdit")} onClick={() => setEditing(true)}><Pencil size={13} /></IconButton>}
       {own && onDelete && <IconButton variant="ghost" size="icon-xs" data-delete-comment="" label={t("delete")} loading={remove.isPending}

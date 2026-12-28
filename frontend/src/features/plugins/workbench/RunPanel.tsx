@@ -205,7 +205,7 @@ function OtherRuns({ others }: { others: ReturnType<typeof runsByWorkflow>["othe
   const [open, setOpen] = React.useState(false);
   const count = others.reduce((sum, one) => sum + one.runs.length, 0);
   return (
-    <section aria-label={t("workbenchRunOthers")} className="grid gap-2 border-t border-border pt-3">
+    <section aria-label={t("workbenchRunOthers")} className="grid gap-2 border-t border-divider pt-3">
       <button
         type="button"
         aria-expanded={open}
@@ -338,7 +338,7 @@ function RunCard({
                         </span>
                       )}
                     </IconButton>
-                    <div className="flex min-h-7 items-center gap-1 border-t border-border px-1.5 py-1">
+                    <div className="flex min-h-7 items-center gap-1 border-t border-divider px-1.5 py-1">
                       <Truncate className="min-w-0 flex-1 text-ui-2xs text-muted-foreground">{name}</Truncate>
                       {group.node && marks && first && (isResult ? (
                         <>

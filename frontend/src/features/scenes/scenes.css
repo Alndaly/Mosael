@@ -140,10 +140,10 @@
   color: var(--foreground);
 }
 .scene-tool[aria-pressed="true"],
-.scene-labeled-tool[aria-pressed="true"],
-.scene-segment button[aria-pressed="true"] {
-  color: var(--primary-foreground);
-  background: var(--primary);
+.scene-labeled-tool[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 30%, transparent);
 }
 .scene-tool:disabled,
 .scene-labeled-tool:disabled {
@@ -243,8 +243,7 @@
   height: var(--scene-control-height);
   padding: 3px;
   border-radius: 8px;
-  background: var(--workspace-subtle);
-  border: 1px solid var(--border);
+  background: var(--panel-inset);
 }
 
 .scene-segment button {
@@ -254,6 +253,13 @@
   font-size: var(--text-ui-xs);
   white-space: nowrap;
   color: var(--muted-foreground);
+}
+
+.scene-segment button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--accent-foreground);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent);
 }
 
 .scene-viewport {

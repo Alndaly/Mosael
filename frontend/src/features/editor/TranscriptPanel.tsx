@@ -857,7 +857,7 @@ export function TranscriptPanel({
           分隔线和它后面那组仍包在同一个单元里(ACTION_UNIT):滚到哪,线都跟着自己的组。 */}
       <div
         data-transcript-actions=""
-        className={cn(ACTION_BAR, "border-b border-border px-3 py-3")}
+        className={cn(ACTION_BAR, "border-b border-divider px-3 py-3")}
       >
         <div data-actions-scroll="" className={ACTION_SCROLL}>
           <div data-actions-track="" className={ACTION_TRACK}>
@@ -1006,7 +1006,7 @@ export function TranscriptPanel({
       </div>
 
       {selected.size > 0 && (
-        <div className="flex items-center gap-1.5 border-t border-border bg-panel px-2.5 py-1.5">
+        <div className="flex items-center gap-1.5 border-t border-divider bg-panel px-2.5 py-1.5">
           <span className="flex-1 text-xs tabular-nums text-muted-foreground">
             {t("selectedWordsInfo").replace("{n}", String(selected.size)).replace("{s}", selectedSeconds.toFixed(1))}
           </span>

@@ -105,7 +105,7 @@ export function SessionSettingsMenu({
           <PermissionModePicker workspaceId={workspaceId} place={place} session={session} />
         </div>
         {session && (session.auto_allow_tools?.length ?? 0) > 0 && (
-          <div className="grid gap-1.5 border-t border-border pt-2.5" data-session-allowances="">
+          <div className="grid gap-1.5 border-t border-divider pt-2.5" data-session-allowances="">
             <span className="text-ui-xs font-medium text-muted-foreground">{t("permAllowancesTitle")}</span>
             <p className="m-0 text-ui-2xs leading-snug text-muted-foreground">{t("permAllowancesHint")}</p>
             <div className="grid max-h-32 gap-1 overflow-y-auto">
@@ -130,7 +130,7 @@ export function SessionSettingsMenu({
           </div>
         )}
         {session && (session.command_allowances?.length ?? 0) > 0 && (
-          <div className="grid gap-1.5 border-t border-border pt-2.5" data-command-allowances="">
+          <div className="grid gap-1.5 border-t border-divider pt-2.5" data-command-allowances="">
             <span className="text-ui-xs font-medium text-muted-foreground">{t("permCommandAllowancesTitle")}</span>
             <p className="m-0 text-ui-2xs leading-snug text-muted-foreground">{t("permCommandAllowancesHint")}</p>
             <div className="grid max-h-32 gap-1 overflow-y-auto">
@@ -167,7 +167,7 @@ export function SessionSettingsMenu({
             拆开放会让读数变成一个没有下文的数字,而按钮变成一个不知道该不该按的操作。
             输入框那一行因此不再重复显示它。 */}
         {context && context.window > 0 && (
-          <div className="grid gap-2 border-t border-border pt-2.5">
+          <div className="grid gap-2 border-t border-divider pt-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-ui-xs font-medium text-muted-foreground">{t("agentContextTitle")}</span>
               <ContextMeter context={context} compacting={compacting} />

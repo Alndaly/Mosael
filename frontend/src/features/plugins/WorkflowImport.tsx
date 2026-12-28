@@ -175,7 +175,7 @@ export function WorkflowImportDialog({
           {((found.missing_nodes?.length ?? 0) > 0 || (found.missing_models?.length ?? 0) > 0) && (
             <p className="m-0 text-ui-xs text-muted-foreground">{t("workflowImportAfter")}</p>
           )}
-          <div className="grid gap-3 border-t border-border pt-4">
+          <div className="grid gap-3 border-t border-divider pt-4">
             <p className="m-0 text-ui-sm leading-relaxed text-muted-foreground">
               {t("workflowWriteWhere").replace("{server}", instance.name)}
             </p>

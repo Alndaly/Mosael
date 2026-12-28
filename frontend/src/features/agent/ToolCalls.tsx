@@ -1002,7 +1002,7 @@ function ToolStepGroup({
         onToggle={() => setChosenOpen(!open)}
       />
       {open && (
-        <div className={cn(AGENT_TURN_BLOCKS_CLASS, "ml-[13px] mt-1 border-l border-border pl-1.5")} data-turn-process="">
+        <div className={cn(AGENT_TURN_BLOCKS_CLASS, "ml-[13px] mt-1 border-l border-divider pl-1.5")} data-turn-process="">
           <ToolCalls tools={tools} />
         </div>
       )}

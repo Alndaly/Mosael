@@ -622,7 +622,7 @@ export function ProviderProfilesSection({
               {/* 展开区整行独占:模型行本身就是"名字 + 能力 + 开关 + 两个按钮",
                   挤进那一列会窄到读不出任何东西。 */}
               {expanded.has(profile.id) && (
-                <div className="col-span-full border-t border-border pt-2">
+                <div className="col-span-full border-t border-divider pt-2">
                   <ProviderModelList
                     profileId={profile.id}
                     vendor={profile.vendor}

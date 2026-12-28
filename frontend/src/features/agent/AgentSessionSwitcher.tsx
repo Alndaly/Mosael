@@ -149,7 +149,7 @@ export function AgentSessionSwitcher<T extends AgentSessionChoice>({
           </button>
         </PopoverTrigger>
         <MenuContent align="start" className="z-[120] gap-0 overflow-hidden p-0" label={t("wfAgentSessions")}>
-          <label className="flex h-9 items-center gap-2 border-b border-border px-2.5 text-muted-foreground focus-within:text-foreground">
+          <label className="flex h-9 items-center gap-2 border-b border-divider px-2.5 text-muted-foreground focus-within:text-foreground">
             <Search size={13} className="shrink-0" aria-hidden="true" />
             <input
               autoFocus

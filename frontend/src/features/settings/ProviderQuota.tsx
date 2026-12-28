@@ -146,7 +146,7 @@ export function ProviderQuota({ profileId }: { profileId: string }) {
           <div className="grid gap-2">
             {/* 计划名与「重新查询」同处一行:标题行右侧本来就是放操作的地方,而把刷新挂在
                 列表末尾会让它跟最后一条指标黏在一起,像是那一条的附属。 */}
-            <div className="flex items-center justify-between gap-2 border-b border-border pb-1.5">
+            <div className="flex items-center justify-between gap-2 border-b border-divider pb-1.5">
               <Truncate className="text-ui-2xs uppercase tracking-wide text-muted-foreground">
                 {quota.data?.plan ? humanizePlan(quota.data.plan) : t("agentContextTitle")}
               </Truncate>

@@ -434,7 +434,7 @@ export function BrowserPoolView({ workspace }: { workspace: Workspace }) {
                         在一张 ~276px 的卡里**任何语言都放不下**,中文只是勉强擦过去而已。
                         所以次要动作一律图标化 —— 它们本就是 ghost,名字退到悬停说明和读屏上(IconButton),
                         宽度从此与语言无关。 */}
-                    <div className="mt-auto flex min-h-11 items-center gap-2 border-t border-border pt-4">
+                    <div className="mt-auto flex min-h-11 items-center gap-2 border-t border-divider pt-4">
                       {/* 登录态决定主按钮是什么:已登录 → 打开;其余(需登录/待人工/检测中) → 去登录。 */}
                       <Hint disabledReason={openDisabled ? openBlockedBy : undefined}>
                       <Button

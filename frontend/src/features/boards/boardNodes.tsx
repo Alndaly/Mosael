@@ -849,7 +849,7 @@ function DocumentNode({ data, selected }: NodeProps) {
           标签已经这么写了;那时整格就是一块安静的空状态,和空的图片格一样。 */}
       {writing && <WritingCover item={item} onStop={stop} data-document-writing="" />}
       {referenced && !writing && (
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-divider px-3">
         {fromAsset ? <FileText size={16} className="shrink-0 text-primary" /> : <BookOpen size={16} className="shrink-0 text-primary" />}
         <Truncate className="flex-1 text-ui-sm font-medium">
           {ref?.title || item.text || t("boardKindDocument")}
@@ -901,7 +901,7 @@ function DocumentNode({ data, selected }: NodeProps) {
       )}
       {fromAsset && (
         //: 文档素材:底边写着它是一份原件,右边一个「打开」去素材详情看原版和全文。
-        <footer className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-2">
+        <footer className="flex shrink-0 items-center gap-2 border-t border-divider px-3 py-2">
           <Truncate className="flex-1 text-ui-2xs text-muted-foreground">{t("documentFromAsset")}</Truncate>
           <Hint label={t("documentOpenAsset")}>
             <a
@@ -915,7 +915,7 @@ function DocumentNode({ data, selected }: NodeProps) {
         </footer>
       )}
       {item.note_id && (
-        <footer className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-2">
+        <footer className="flex shrink-0 items-center gap-2 border-t border-divider px-3 py-2">
           {/* 版本号说的是「钉在第几版」:底栏只写 v3 这么短,意思在悬停里。 */}
           <span className="min-w-0 flex-1 text-ui-2xs text-muted-foreground">
             <Hint label={t("documentPinned")}>
@@ -986,7 +986,7 @@ export function SceneNode({ data, selected }: NodeProps) {
         <div className={cn("min-h-0 flex-1 overflow-hidden", CELL_INNER_TOP_RADIUS)}>
           {item.scene_id && workspaceId ? <SceneOverview key={item.scene_id} workspaceId={workspaceId} sceneId={item.scene_id} fallback={fallback} /> : fallback}
         </div>
-        <footer className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-2">
+        <footer className="flex shrink-0 items-center gap-2 border-t border-divider px-3 py-2">
           <Box size={15} className="shrink-0 text-muted-foreground" />
           <Truncate className="flex-1 text-ui-sm">{item.text || t("boardKindScene")}</Truncate>
         </footer>
@@ -1056,7 +1056,7 @@ export function EntityNode({ data, selected }: NodeProps) {
           </span>
         )}
       </div>
-      <footer className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-2">
+      <footer className="flex shrink-0 items-center gap-2 border-t border-divider px-3 py-2">
         <KindIcon size={15} className="shrink-0 text-muted-foreground" />
         <Truncate className="flex-1 text-ui-sm">{found?.name || t("boardKindEntity")}</Truncate>
         {found && !commentMode && (

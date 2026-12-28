@@ -233,7 +233,7 @@ export function EntityMentionButton({
               ))}
             </div>
           )}
-          <p className="m-0 border-t border-border px-1.5 pt-1 text-ui-2xs text-muted-foreground">{t("entityMentionHint")}</p>
+          <p className="m-0 border-t border-divider px-1.5 pt-1 text-ui-2xs text-muted-foreground">{t("entityMentionHint")}</p>
         </PopoverContent>
       </Popover>
     </>

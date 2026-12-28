@@ -73,7 +73,7 @@ function CodeCard({ children }: React.ComponentProps<"pre"> & { node?: unknown }
         "[&>div:last-child>div:first-child]:!hidden",
       )}
     >
-      <div className="flex h-7 items-center gap-1 border-b border-border px-2.5 text-ui-2xs text-muted-foreground">
+      <div className="flex h-7 items-center gap-1 border-b border-divider px-2.5 text-ui-2xs text-muted-foreground">
         <span className="font-mono lowercase">{language}</span>
         <span className="ml-auto flex items-center gap-1.5">
           <IconButton

@@ -110,7 +110,7 @@ function ChildRow({ child }: { child: Job }) {
           )}
           {/* 子任务自己还能有子任务(逐镜生成里每一镜又排了代理转码)。同一个组件往下套一层。 */}
           {(grandchildren.data ?? []).length > 0 && (
-            <div className="grid min-w-0 gap-1 border-t border-border pt-1.5">
+            <div className="grid min-w-0 gap-1 border-t border-divider pt-1.5">
               <span className="text-ui-2xs font-semibold text-muted-foreground">{t("jobDetailChildren")}</span>
               <JobChildrenList>{grandchildren.data ?? []}</JobChildrenList>
             </div>

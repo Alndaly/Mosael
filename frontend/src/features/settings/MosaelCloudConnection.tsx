@@ -125,7 +125,7 @@ function SignedInRow({
           </IconButton>
         </div>
         {canExpand && expanded && (
-          <div className="col-span-full border-t border-border pt-2">
+          <div className="col-span-full border-t border-divider pt-2">
             {offersCapability ? (
               <ProviderModelList profileId={profile.id} vendor={profile.vendor} />
             ) : (

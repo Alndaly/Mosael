@@ -48,7 +48,7 @@ export function SceneModelLibrary({
     <>
       <ModalShell open={open} onOpenChange={onOpenChange} title={t("sceneModelLibraryTitle")}>
         {models.length ? (
-          <ul className="divide-y divide-border" data-scene-model-library>
+          <ul className="divide-y divide-divider" data-scene-model-library>
             {models.map((model) => {
               const placedHere = inDraft.has(model.id);
               return (

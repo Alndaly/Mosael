@@ -77,7 +77,7 @@ export function SkillDetailView({
       className="grid h-[min(68vh,620px)] min-h-0 grid-cols-1 grid-rows-[auto_180px_minmax(0,1fr)] overflow-hidden md:grid-cols-[240px_minmax(0,1fr)] md:grid-rows-[auto_minmax(0,1fr)]"
       data-slot="skill-detail"
     >
-      <header className="col-span-full flex min-w-0 items-start gap-3 border-b border-border px-6 pb-5 pt-1">
+      <header className="col-span-full flex min-w-0 items-start gap-3 border-b border-divider px-6 pb-5 pt-1">
         <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary" aria-hidden>
           <Sparkles size={20} />
         </div>
@@ -121,7 +121,7 @@ export function SkillDetailView({
         </div>
       </header>
 
-      <aside className="flex min-h-0 min-w-0 flex-col border-b border-border bg-muted md:border-r md:border-b-0">
+      <aside className="flex min-h-0 min-w-0 flex-col border-b border-divider md:border-r md:border-b-0">
         <div className="flex items-center justify-between gap-2 px-3 py-2.5">
           <span className="text-ui-xs font-medium text-muted-foreground">{t("agentSkillsFiles")}</span>
           <span className="text-ui-2xs tabular-nums text-muted-foreground">
@@ -147,7 +147,7 @@ export function SkillDetailView({
       <section className="flex min-h-0 min-w-0 flex-col bg-panel">
         {active ? (
           <>
-            <div className="flex min-w-0 items-center gap-2 border-b border-border px-4 py-2.5">
+            <div className="flex min-w-0 items-center gap-2 border-b border-divider px-4 py-2.5">
               {active.binary ? (
                 <FileWarning size={14} className="shrink-0 text-muted-foreground" aria-hidden />
               ) : active.script ? (

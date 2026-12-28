@@ -481,7 +481,7 @@ export function ModelSettingsDialog({
           /* 对话那一组。**整组由能力决定出不出现** —— 和下面生成那组对称,两组同一个规格:
              一条分隔线起头、一个组标题、组内才是各项。此前上下文、高级、生成参数三块平级摆着,
              同样的标题字号,读者得自己在脑子里分组。 */
-          <div className="grid gap-3 border-t border-border pt-4">
+          <div className="grid gap-3 border-t border-divider pt-4">
             <span className="text-ui-md font-medium text-foreground">{t("modelSettingsChatGroup")}</span>
             <div className="grid gap-1">
               <label className="text-ui-sm font-medium text-foreground" htmlFor="ctx">
@@ -633,7 +633,7 @@ export function ModelSettingsDialog({
         {/* 「生成」组头只说一遍:双能力模型的两个 kind 共享这一组,kind 落在字段名后面,
             而不是把整组(标题、分隔线、间距)原样再来一遍。 */}
         {current && generationKinds.length > 0 && (
-          <div className="grid gap-3 border-t border-border pt-3">
+          <div className="grid gap-3 border-t border-divider pt-3">
             <span className="text-ui-md font-medium text-foreground">{t("modelSettingsGenerationGroup")}</span>
             {generationKinds.map((kind) => (
               <CapabilityRefField
@@ -781,7 +781,7 @@ function ProfileBody({
         </ProfileField>
         <CapabilityProfileForm kind={kind} value={descriptor} onChange={setDescriptor} />
         {error && <p className="m-0 text-ui-xs leading-[1.45] text-destructive">{error}</p>}
-        <p className="m-0 border-t border-border pt-4 text-ui-xs leading-[1.45] text-muted-foreground">{t("generationProfilesDisclaimer")}</p>
+        <p className="m-0 border-t border-divider pt-4 text-ui-xs leading-[1.45] text-muted-foreground">{t("generationProfilesDisclaimer")}</p>
       </div>
     </ModalShell>
   );

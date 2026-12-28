@@ -338,7 +338,7 @@ export function SequenceCell({ sequenceId }: { sequenceId: string }) {
         )}
       </div>
 
-      <div className="flex h-[76px] shrink-0 items-stretch gap-1.5 border-t border-border p-2">
+      <div className="flex h-[76px] shrink-0 items-stretch gap-1.5 border-t border-divider p-2">
         <div
           ref={stripRef}
           data-sequence-strip=""

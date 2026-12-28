@@ -169,13 +169,13 @@ export function JobDetailDialog({
           {live.data && <JobResult job={live.data} />}
 
           {(children.data ?? []).length > 0 && (
-            <div className="grid min-w-0 gap-1 border-t border-border pt-2">
+            <div className="grid min-w-0 gap-1 border-t border-divider pt-2">
               <span className="text-ui-xs font-semibold text-muted-foreground">{t("jobDetailChildren")}</span>
               <JobChildrenList>{children.data ?? []}</JobChildrenList>
             </div>
           )}
 
-          <div className="grid min-w-0 gap-1 border-t border-border pt-2">
+          <div className="grid min-w-0 gap-1 border-t border-divider pt-2">
             <span className="text-ui-xs font-semibold text-muted-foreground">{t("jobDetailEvents")}</span>
             {(events.data ?? []).length === 0 && <EmptyState size="compact" icon={<Activity size={15} />} title={t("jobDetailNoEvents")} />}
             <JobEventList events={events.data ?? []} locale={locale} />

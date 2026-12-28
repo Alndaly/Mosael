@@ -54,7 +54,7 @@ export function BrowserPreview() {
   return (
     <div style={{ bottom: panelled.size ? 16 + 244 + 12 : 16 }}
       className={cn(FLOATING_SURFACE, "fixed right-4 z-[80] w-[320px] max-w-[calc(100vw-32px)] overflow-hidden")}>
-      <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-1.5">
+      <div className="flex items-center gap-1.5 border-b border-divider px-2.5 py-1.5">
         <MonitorPlay size={13} className="shrink-0 text-primary" />
         <span className="shrink-0 text-ui-sm font-semibold">{t("browserPreviewTitle")}</span>
         {frame.label && (

@@ -116,7 +116,7 @@ export function BoardComposerShell({
         className={cn("grid min-h-0 content-start gap-2 overflow-y-auto px-3 pb-2 pt-3", scrolls && "nowheel")}
       >
         {upstream ? (
-          <div data-board-composer-upstream="" className="flex min-w-0 flex-wrap items-center gap-1 border-b border-border pb-1.5">
+          <div data-board-composer-upstream="" className="flex min-w-0 flex-wrap items-center gap-1 border-b border-divider pb-1.5">
             {upstream}
           </div>
         ) : null}

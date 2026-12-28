@@ -72,7 +72,7 @@ export function LocalNsfwRow() {
   const size = formatBytes(data.size_bytes);
   const downloadable = data.status === "missing" || data.status === "failed";
   return (
-    <section aria-label={t("modelLocalNsfw")} data-local-nsfw={data.status} className="grid gap-1.5 border-t border-border pt-3">
+    <section aria-label={t("modelLocalNsfw")} data-local-nsfw={data.status} className="grid gap-1.5 border-t border-divider pt-3">
       <span className="flex items-center gap-1.5 text-ui-xs font-medium text-foreground">
         <ScanEye size={13} aria-hidden className="text-muted-foreground" />
         {t("modelLocalNsfw")}
