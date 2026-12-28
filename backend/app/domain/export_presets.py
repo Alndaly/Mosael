@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 #: resolution 是目标短边档位,只降不升。
 RESOLUTION_PRESETS = {"1080p": 1080, "720p": 720, "480p": 480}
@@ -25,6 +25,8 @@ ExportResolution = Literal["original", "1080p", "720p", "480p"]
 
 class ExportOptions(BaseModel):
     """导出参数;整个 body 可省略(老调用方/工作流节点按默认档导出)。"""
+
+    model_config = ConfigDict(allow_inf_nan=False)
 
     resolution: ExportResolution = "original"
     fps: float | None = Field(default=None, ge=1, le=120)

@@ -54,4 +54,4 @@ def speech_target(db, voice: VoiceRef, *, user_id: str | None):
     return profile, speech_model_for(db, profile, engine_cls)
 
 
-__all__ = ["speech_model_for", "speech_models_for", "speech_target"]
+__all__ = ["speech_model_for", "speech_target"]

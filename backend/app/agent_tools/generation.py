@@ -194,18 +194,12 @@ def list_provider_models(capability: str = "", surface: str = "") -> dict[str, A
 
 @tool(effect="reads")
 def list_generation_models(kind: str = "") -> list[dict[str, Any]]:
-    """List the AI generation engines available to generate_image / generate_video / generate_sound.
-
-    Read-only, no confirmation. Returns what the user has actually configured — each entry
-    is one connection plus one model on it (a ComfyUI entry's "model" is a saved workflow).
-    Call this before generate_image/generate_video/generate_sound when the user names a specific
-    engine or asks what is available. kind filters to "image", "video" or "audio" (music, songs,
-    background music, sound effects, soundtrack for a video); empty returns all of them.
-    Each entry's "prompt" says whether the model needs a prompt: "required", "optional", or
-    "none" (it takes none — an upscale workflow; send it no prompt). Numeric parameters
-    report min/max or discrete choices. For duration_seconds, special_values are additional
-    legal values outside the range. Respect source_duration_seconds limits and duration_follows
-    when a source clip controls the output length.
+    """List configured model/connection pairs before generate_image, generate_video or generate_sound.
+    Filter kind by image, video or audio (music, songs, sound effects, soundtrack). Empty lists all.
+    For ComfyUI, model is a saved workflow. Check available, modes and the prompt requirement
+    (required, optional or none). Parameters specify choices or numeric min/max. For duration_seconds,
+    special_values are also legal outside the range. Respect source_duration_seconds limits and
+    duration_follows when a source clip controls output length.
     """
 
     kinds = [kind] if kind in GENERATION_KINDS else list(GENERATION_KINDS)

@@ -416,7 +416,7 @@ class Test原声处理归配音本身:
             with pytest.raises(DubError, match="到此为止"):
                 confirmations._execute_approved(db, db.get(ToolConfirmation, card.id))
         assert captured["original_audio"] == "mute"
-        assert captured["voice"] == VoiceRef("builtin:clone", cloned_voice=voice)
+        assert captured["voice"] == VoiceRef("builtin:clone", cloned_voice=voice, model="f5-tts")
 
         with SessionLocal() as db, pytest.raises(errors.ConfirmationError, match="original_audio"):
             confirmations.request_confirmation(

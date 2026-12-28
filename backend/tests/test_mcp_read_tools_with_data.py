@@ -23,9 +23,9 @@ from typing import Any, Callable
 from app.agent_tools import entities, knowledge, media, registry, scenes, workflows
 from app.core.db import SessionLocal
 from app.core.security import find_session
-from app.db.models import BrowserProfile, PublishAccount, PublishTask, Scene3DModel
+from app.db.models import BrowserProfile, PublishAccount, PublishTask, Scene3DModel, ScheduledTask, ScheduledTaskRun
 from app.domain import jobs as jobs_domain
-from tests.util import fresh_client, insert_asset
+from tests.util import fresh_client, insert_asset, make_voice
 
 #: 列表类只读工具里**不在这里跑**的 → 理由。只减不增。
 UNSEEDED: dict[str, str] = {
@@ -74,6 +74,7 @@ def _seed(client, monkeypatch) -> dict[str, str]:
     ids["note"] = knowledge.create_note(title="脚本", markdown="第一场:清晨")["id"]
     ids["scene"] = scenes.create_scene(name="客厅")["id"]
     ids["entity"] = entities.create_entity(kind="character", name="小林", prompt="黑色短发")["id"]
+    ids["voice"] = make_voice(ws)
     _seed_reference_library(monkeypatch)
     ids["session"] = client.post("/api/agent/sessions", json={"home": {"kind": "studio"}, "workspace_id": ws}).json()["id"]
     with SessionLocal() as db:
@@ -84,6 +85,12 @@ def _seed(client, monkeypatch) -> dict[str, str]:
         db.flush()
         db.add(PublishTask(workspace_id=ws, account_id=account.id, asset_id=ids["asset"], title="成片"))
         ids["job"] = jobs_domain.create_job(db, workspace_id=ws, kind="tts", created_by=me, payload={"subject": "配音"}).id
+        task = ScheduledTask(workspace_id=ws, owner_user_id=me, name="定时整理", kind="workflow",
+                             trigger_type="daily", schedule={"time": "09:30"}, payload={"workflow_id": ids["workflow"]})
+        db.add(task)
+        db.flush()
+        ids["task"] = task.id
+        db.add(ScheduledTaskRun(scheduled_task_id=task.id, job_id=ids["job"]))
         db.commit()
     return ids
 
@@ -110,6 +117,11 @@ READS: dict[str, tuple[Callable[[dict[str, str]], dict[str, Any]], int]] = {
     "search_references": (lambda ids: {"query": "坐"}, 1),
     "list_scene_models": (lambda ids: {}, 1),
     "list_agent_sessions": (lambda ids: {}, 1),
+    "list_capability_providers": (lambda ids: {"capability": "document_parse"}, 1),
+    "list_plugin_packages": (lambda ids: {}, 1),
+    "list_scheduled_tasks": (lambda ids: {"workspace_id": ids["workspace"]}, 1),
+    "list_scheduled_task_runs": (lambda ids: {"task_id": ids["task"], "workspace_id": ids["workspace"]}, 1),
+    "list_voices": (lambda ids: {"workspace_id": ids["workspace"]}, 1),
     "list_jobs": (lambda ids: {}, 1),
     "list_publish_accounts": (lambda ids: {}, 1),
     "list_publish_tasks": (lambda ids: {}, 1),
