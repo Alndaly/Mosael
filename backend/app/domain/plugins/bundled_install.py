@@ -36,6 +36,8 @@ def install(db: Session, plugins_dir: Path) -> list[str]:
             staging = plugins_dir / f".{plugin.id}.installing"
             shutil.rmtree(staging, ignore_errors=True)
             shutil.copytree(plugin.source, staging, ignore=shutil.ignore_patterns("__pycache__"))
+            for helper in plugin.helpers():
+                shutil.copyfile(helper, staging / helper.name)
             (staging / DIGEST_FILENAME).write_text(digest, encoding="utf-8")
             if target.exists():
                 shutil.rmtree(target)

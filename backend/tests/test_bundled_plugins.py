@@ -114,3 +114,21 @@ def test_问哪几个是随包的不读插件的文件(shipped, monkeypatch: pyt
     assert bundled.is_bundled("test.bundled")
     listed = second_client("tester").get("/api/plugins")
     assert listed.status_code == 200 and any(one["bundled"] for one in listed.json())
+
+
+def test_shipped_helpers_follow_the_package_fingerprint(shipped) -> None:
+    plugin, target = shipped
+    shared = plugin.parent / "_shared"
+    shared.mkdir()
+    (shared / "transport.py").write_text("VERSION = 1", encoding="utf-8")
+    (plugin / "bundled.includes").write_text("transport.py\n", encoding="utf-8")
+    with SessionLocal() as db:
+        assert bundled_install.install(db, settings.plugins_dir) == ["test.bundled"]
+        assert (target / "transport.py").read_text(encoding="utf-8") == "VERSION = 1"
+        assert bundled_install.install(db, settings.plugins_dir) == []
+        (shared / "transport.py").write_text("VERSION = 2", encoding="utf-8")
+        assert bundled_install.install(db, settings.plugins_dir) == ["test.bundled"]
+        assert (target / "transport.py").read_text(encoding="utf-8") == "VERSION = 2"
+        (plugin / "bundled.includes").write_text("../outside.py", encoding="utf-8")
+        with pytest.raises(ValueError):
+            bundled_install.install(db, settings.plugins_dir)

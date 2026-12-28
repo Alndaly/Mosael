@@ -44,6 +44,25 @@ class BundledPlugin:
     id: str
     source: Path
 
+    def helpers(self) -> tuple[Path, ...]:
+        """仅为随安装包交付的插件展开共享模块。第三方安装不解析此文件。"""
+        index = self.source / "bundled.includes"
+        if not index.is_file():
+            return ()
+        root = self.source.parent / "_shared"
+        paths = []
+        for entry in index.read_text(encoding="utf-8").splitlines():
+            name = entry.strip()
+            if not name:
+                continue
+            if not name.endswith(".py") or not name[:-3].isidentifier():
+                raise ValueError(f"Invalid bundled helper: {name}")
+            helper = root / name
+            if helper.is_symlink() or not helper.is_file() or (self.source / name).exists():
+                raise ValueError(f"Missing or shadowed bundled helper: {name}")
+            paths.append(helper)
+        return tuple(paths)
+
     @property
     def digest(self) -> str:
         """内容指纹。**用到才算**:只有启动对账要它。
@@ -51,7 +70,14 @@ class BundledPlugin:
         此前在 `plugins()` 里给每个随包插件现算一遍 —— 而 `plugins()` 还被插件页列表、市场、卸载
         判定拿来问「哪几个是随包的」,于是每次打开插件页都把 ComfyUI 整个目录读一遍、哈希一遍。
         """
-        return _digest(self.source)
+        helpers = self.helpers()
+        own = _digest(self.source)
+        if not helpers:
+            return own
+        combined = hashlib.sha256(own.encode("ascii"))
+        for helper in helpers:
+            combined.update(hashlib.sha256(helper.read_bytes()).digest())
+        return combined.hexdigest()
 
 
 def _digest(root: Path) -> str:
