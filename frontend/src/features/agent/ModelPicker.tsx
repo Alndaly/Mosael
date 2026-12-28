@@ -75,7 +75,8 @@ export function ModelPicker({ workspaceId, place, session }: { workspaceId: stri
   const options = offering.flatMap((profile) =>
     [...(byProfile.get(profile.id) ?? new Map<string, string>())].map(([model, label]) => ({
       value: `${profile.id}${SEP}${model}`,
-      label: offering.length > 1 ? `${profile.name} · ${label}` : label,
+      label: offering.length === 1 ? label
+        : profile.name.endsWith(` · ${label}`) ? profile.name : `${profile.name} · ${label}`,
     })),
   );
 

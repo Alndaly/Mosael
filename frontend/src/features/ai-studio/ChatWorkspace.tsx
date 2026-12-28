@@ -36,9 +36,10 @@ import { attachmentToken, chatMediaGallery } from "@/features/agent/userMessage"
 import { type AgentUsageEvent } from "@/features/agent/messageUsage";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { DictateButton } from "@/features/agent/DictateButton";
+import { StudioModelButton } from "./StudioModelButton";
 import { ModelPicker } from "@/features/agent/ModelPicker";
 import { SessionSettingsMenu } from "@/features/agent/SessionSettingsMenu";
-import { AGENT_DRAFT_EVENT, useAgentSessions, useCurrentAgentSession } from "@/features/agent/currentAgentSession";
+import { AGENT_DRAFT_EVENT, useAgentSessions, useCurrentAgentSession, useUpdateAgentSession } from "@/features/agent/currentAgentSession";
 import { canGoHome, openedIn } from "@/features/agent/homeLabel";
 import { STUDIO_PLACE } from "@/features/agent/places";
 import { goHome } from "@/features/ai-studio/goToPlace";
@@ -143,6 +144,7 @@ export function ChatWorkspace({
   const current = useCurrentAgentSession(workspace.id, STUDIO_PLACE);
   const everything = useAgentSessions(workspace.id, { pollList: 4000 });
   const activeSession = current.session;
+  const chooseLocal = useUpdateAgentSession(workspace.id, STUDIO_PLACE, activeSession);
   //: 同事共享来的对话**只能看**(判据在 currentAgentSession.isViewOnly):输入区换成一句只读说明 —— 模型、
   //: 会话设置、附件都在输入区里,一起不给;排队条、停止、拍板的按钮也是主人的。消息、轨迹、花费照看。
   const readOnly = current.readOnly;
@@ -639,6 +641,11 @@ export function ChatWorkspace({
                           由设置里的开关决定浮不浮。说话输入留着:那个是"把话填进这个框",本来就属于这里。 */}
                       {/* 会话详情还在读时先用清单里那份:两者是同一条会话,只差水位。 */}
                       <ModelPicker workspaceId={workspace.id} place={STUDIO_PLACE} session={session.data ?? activeSession} />
+                      <StudioModelButton key={activeSession?.id || workspace.id} workspaceId={workspace.id}
+                        onChat={async ({ provider_profile_id, model }) => {
+                          await chooseLocal.mutateAsync({ provider_profile_id, model });
+                        }}
+                      />
                       {/* 分析方式、思考档位、上下文整理收进这里 —— 它们是"配好就不再动"的东西,
                           和每次都要用的模式/附件/模型平铺在一起只会稀释后者。 */}
                       <SessionSettingsMenu

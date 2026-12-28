@@ -60,6 +60,7 @@ import { jobSettled } from "@/components/jobs/runStatus";
 import { errorText } from "@/api/errorMessage";
 import type { MessageKey } from "@/app/messages";
 import { MissingModelNotice, UpgradeInLibraryButton } from "@/features/plugins/MissingModelNotice";
+import { StudioModelButton } from "@/features/ai-studio/StudioModelButton";
 import { LongTakeButton } from "@/features/ai-studio/LongTakeButton";
 import { GenerationDeletedCard, GenerationFailureCard, GenerationStoppedCard } from "@/features/ai-studio/GenerationFailureCard";
 import { OpenInWorkbench } from "@/features/plugins/workbench/OpenInWorkbench";
@@ -1612,6 +1613,11 @@ export function GenerateWorkspace({
                     </IconButton>
                   </>
                 )}
+                <StudioModelButton workspaceId={workspace.id} kind={filter} modelOptions={pickerModelOptions}
+                  voicedOptions={pickerVoicedOptions} onSelect={(value, cloneEngine) => {
+                    selectEngine(value);
+                    if (cloneEngine) speech.setCloneEngine(cloneEngine);
+                  }} />
                 {/* 参数栏开着时,「一个模型都没有」由那边的提示条说,这里不再摆第二个入口。 */}
                 {!(noGenerationModels && parametersOpen) && !missingEngine && (
                   <GenerationModelGate

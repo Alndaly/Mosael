@@ -410,6 +410,23 @@ export const publishKeys = {
   tasks: (workspaceId: string) => ["publish-tasks", workspaceId] as const,
 };
 
+export const pluginKeys = {
+  packages: () => ["plugins"] as const,
+};
+
+export const engineKeys = {
+  transcription: () => ["asr-models"] as const,
+  denoise: () => ["denoise-engines"] as const,
+  separation: () => ["separation-engines"] as const,
+};
+
+export const studioKeys = {
+  creative: (plugin: string) => ["studio-models", "creative", plugin] as const,
+  overview: () => ["studio-models", "overview"] as const,
+  services: () => ["studio-models", "services"] as const,
+  search: (source: string, query: string) => ["studio-models", "search", source, query] as const,
+  details: (source: string, repo: string) => ["studio-models", "details", source, repo] as const,
+};
 
 export const QUERY_FAMILIES = [
   "activity",
@@ -534,6 +551,7 @@ export const QUERY_FAMILIES = [
   "sequences",
   "session-groups",
   "shot-jobs",
+  "studio-models",
   "task-runs",
   "transcript",
   "tts-config",
@@ -580,4 +598,3 @@ export const workflowKeys = {
 export const agentHookKeys = {
   list: (workspaceId: string) => ["agent-hooks", workspaceId] as const,
 };
-

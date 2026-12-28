@@ -2,6 +2,8 @@
 import { agentHooks } from "./agentHooks";
 import { agentMemory } from "./agentMemory";
 import { agentSkills } from "./agentSkills";
+import { studioModels } from "./studioModels";
+import { studioCreative } from "./studioCreative";
 import { aiStudio } from "./aiStudio";
 import { assetLibrary } from "./assetLibrary";
 import { browserTools } from "./browserTools";
@@ -32,6 +34,8 @@ export const enUS = {
   ...nodeToolbar,
   ...otherUi,
   ...aiStudio,
+  ...studioModels,
+  ...studioCreative,
   ...plugins,
   ...localServices,
   ...canvasMarkers,

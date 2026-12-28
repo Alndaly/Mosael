@@ -234,6 +234,21 @@ describe("模型选择器", () => {
     expect(document.querySelector(`[data-option="${"p1"}::${id}"]`)?.textContent).toBe("DeepSeek V4.1 Flash");
   });
 
+  it("多连接下受管模型的名字只显示一次", async () => {
+    api.mockImplementation(async (path: string) => path.includes("provider-defaults") ? [] : [
+      { id: "p1", name: "llama.cpp · tiny.gguf", enabled: true },
+      { id: "p2", name: "Ollama", enabled: true },
+    ]);
+    listCapabilityModels.mockResolvedValue([
+      { provider_profile_id: "p1", model: "ms-test", display_name: "tiny.gguf" },
+      { provider_profile_id: "p2", model: "tiny" },
+    ]);
+    mount({ id: "s1", provider_profile_id: "p1", model: "ms-test" });
+    await ready();
+    expect([...document.querySelectorAll("[data-option]")].map((option) => option.textContent))
+      .toEqual(["llama.cpp · tiny.gguf", "Ollama · tiny"]);
+  });
+
   it("只列会对话、配置了的模型 —— 不是每条连接的整份目录", async () => {
     //: 付费实测:百炼一条连接的目录 277 行,生视频的 wan2.2-s2v、作曲的 fun-music、没配置的 kimi-k3 都摊在对话模型的下拉里。
     api.mockImplementation((path: string) =>
