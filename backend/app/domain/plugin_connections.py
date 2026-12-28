@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.unit_of_work import after_commit, unit_of_work
 from app.db.models import PluginInstance, PluginPackage, User
+from app.domain import local_services, model_library
 from app.domain.plugins import host_capabilities, instances as inst, tools
 from app.domain.plugins.errors import PluginDomainError
 from app.domain.plugins.manifest import manifest_of
@@ -115,8 +116,6 @@ def _refresh(instance_id: str, user_id: str, refresh: bool) -> None:
 
 
 def _cleanup(instance_id: str) -> None:
-    from app.domain import local_services, model_library
-
     local_services.forget_instance(instance_id)
     model_library.drop_cache(instance_id)
 
