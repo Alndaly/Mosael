@@ -1304,13 +1304,16 @@ function candidateSourceLabel(t: Translate, source: string): string {
 function SearchCandidateRow({
   candidate,
   pending,
+  selected,
   onPick,
 }: {
   candidate: SearchCandidate;
   pending: boolean;
+  selected: boolean;
   onPick: () => void;
 }) {
   const t = useI18n();
+  const sourceId = React.useId();
   const confidence = candidate.confidence ?? (candidate.exact ? "exact" : "likely");
   const badge = confidence === "confirmed"
     ? <CatalogBadge tone="success">{t("workbenchSearchConfirmed")}</CatalogBadge>
@@ -1332,22 +1335,28 @@ function SearchCandidateRow({
     }
   }, [address]);
   return (
-    <li className="grid min-w-0 gap-0.5 rounded-md border border-border p-2 text-ui-xs transition-colors hover:bg-secondary/60">
+    <li className={cn(
+      "grid min-w-0 gap-0.5 rounded-md border p-2 text-ui-xs transition-colors",
+      selected ? "border-primary bg-accent" : "border-border-strong bg-card hover:border-primary hover:bg-panel-subtle",
+    )}>
       <button
         type="button"
-        disabled={pending}
+        aria-pressed={selected}
+        aria-disabled={pending || undefined}
         aria-busy={pending || undefined}
         aria-label={t("modelDownloadSearchPick").replace("{name}", candidate.filename)}
-        className="grid min-w-0 gap-0.5 bg-transparent text-left disabled:opacity-60"
-        onClick={onPick}
+        aria-describedby={sourceId}
+        className="grid min-w-0 cursor-pointer gap-0.5 rounded-sm bg-transparent text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-busy:cursor-progress"
+        onClick={pending ? undefined : onPick}
       >
         <span className="flex min-w-0 items-center gap-1.5">
-          {pending && <Loader2 size={12} className="shrink-0 animate-mosael-spin" aria-hidden />}
+          {pending && <Loader2 size={14} className="shrink-0 animate-mosael-spin text-primary" aria-hidden />}
+          {selected && <Check size={14} className="shrink-0 text-accent-foreground" strokeWidth={2.5} aria-hidden />}
           <Truncate className="min-w-0 flex-1 font-medium text-foreground">{candidate.filename}</Truncate>
           {badge}
         </span>
         <Truncate className="text-muted-foreground">{candidate.title || candidate.repo}</Truncate>
-        <span className="text-ui-2xs text-muted-foreground">{facts.join(" · ")}</span>
+        <span id={sourceId} className="text-ui-2xs text-muted-foreground">{facts.join(" · ")}</span>
       </button>
       {address && (
         <Truncate as="span" className="text-ui-2xs text-muted-foreground">
@@ -1356,7 +1365,7 @@ function SearchCandidateRow({
             target="_blank"
             rel="noreferrer noopener"
             aria-label={t("modelDownloadSearchPage").replace("{name}", candidate.filename)}
-            className="underline-offset-2 hover:text-foreground hover:underline"
+            className="rounded-sm underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             {addressLabel}
           </a>
@@ -1387,24 +1396,26 @@ function ModelDownloadDialog({
   const [sourceFilter, setSourceFilter] = React.useState<SearchSource>("all");
   const [filename, setFilename] = React.useState(seed.name ?? "");
   const [folder, setFolder] = React.useState(seed.folder ?? "");
-  type ResolveInput = string | { link: string; name?: string };
   const resolve = useMutation({
-    mutationFn: (input: ResolveInput) => resolveModelLink(instance.id, typeof input === "string" ? input : input.link),
-    onSuccess: (found, input) => {
-      const picked = typeof input === "string" ? null : input;
-      setUrl(picked?.link ?? url);
-      setFilename((current) => picked?.name || found?.filename || current || seed.name || "");
-      setFolder((current) => found?.folder || current || seed.folder || "");
-    },
+    mutationFn: (link: string) => resolveModelLink(instance.id, link),
   });
+  const { mutate } = resolve;
+  const resolveLink = React.useCallback((link: string, name?: string) => {
+    setUrl(link);
+    // 每次解析单独绑定回调，换选或手改链接后，旧请求不再更新表单。
+    mutate(link, {
+      onSuccess: (found) => {
+        setFilename((current) => name || found?.filename || current || seed.name || "");
+        setFolder((current) => found?.folder || current || seed.folder || "");
+      },
+    });
+  }, [mutate, seed.name, seed.folder]);
   const search = useMutation({
     mutationFn: () => searchModelSources(instance.id, query.trim(), folder || seed.folder || ""),
   });
-  const resolveRef = React.useRef(resolve.mutate);
-  resolveRef.current = resolve.mutate;
   React.useEffect(() => {
-    if (seed.url) resolveRef.current(seed.url);
-  }, [seed.url]);
+    if (seed.url) resolveLink(seed.url);
+  }, [seed.url, resolveLink]);
 
   const taken = React.useMemo(
     () => new Set((library.models ?? []).filter((model) => model.folder === folder).map((model) => norm(model.name))),
@@ -1523,12 +1534,9 @@ function ModelDownloadDialog({
                       <SearchCandidateRow
                         key={`${candidate.source}:${candidate.url}`}
                         candidate={candidate}
-                        pending={
-                          resolve.isPending
-                          && typeof resolve.variables === "object"
-                          && resolve.variables?.link === candidate.url
-                        }
-                        onPick={() => resolve.mutate({ link: candidate.url, name: candidate.filename })}
+                        pending={resolve.isPending && resolve.variables === candidate.url}
+                        selected={Boolean(resolved) && resolve.variables === candidate.url}
+                        onPick={() => resolveLink(candidate.url, candidate.filename)}
                       />
                     ))}
                   </ul>
@@ -1553,13 +1561,16 @@ function ModelDownloadDialog({
               className="min-w-0 flex-1"
               value={url}
               placeholder={t("modelDownloadLinkPlaceholder")}
-              onChange={(event) => setUrl(event.target.value)}
+              onChange={(event) => {
+                resolve.reset();
+                setUrl(event.target.value);
+              }}
               onKeyDown={(event) => {
                 if (isImeKeystroke(event)) return;
-                if (event.key === "Enter" && url.trim()) resolve.mutate(url.trim());
+                if (event.key === "Enter" && url.trim()) resolveLink(url.trim());
               }}
             />
-            <Button variant="outline" disabled={!url.trim()} loading={resolve.isPending} onClick={() => resolve.mutate(url.trim())}>
+            <Button variant="outline" disabled={!url.trim()} loading={resolve.isPending} onClick={() => resolveLink(url.trim())}>
               {t("modelDownloadResolve")}
             </Button>
           </div>
@@ -1573,7 +1584,7 @@ function ModelDownloadDialog({
         {resolve.isError && <p className="m-0 break-words text-ui-sm text-destructive">{errorText(resolve.error)}</p>}
         {resolved && (
           <>
-            <dl className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 rounded-lg bg-secondary/50 p-3">
+            <dl className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 rounded-lg border border-border bg-card p-3">
               <Fact label={t("modelDownloadSource")}>{sourceLabel(t, resolved)}</Fact>
               <Fact label={t("modelDownloadSize")}>
                 {resolved.size != null ? formatBytes(resolved.size) : t("modelDownloadSizeUnknown")}

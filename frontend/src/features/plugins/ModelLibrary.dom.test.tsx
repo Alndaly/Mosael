@@ -21,7 +21,8 @@
 
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -1048,7 +1049,13 @@ describe("模型库", () => {
     expect((screen.getByRole("button", { name: /modelDownloadConfirm/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("选用一个搜索候选时只有那一行转圈,不是整列一起转", async () => {
+  function delayNextResolution() {
+    let finish!: (value: unknown) => void;
+    api.resolveModelLink.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    return () => act(async () => finish({ url: "https://cdn.example/late", source: "huggingface", folder: "loras" }));
+  }
+
+  async function openSearchCandidates() {
     api.searchModelSources.mockResolvedValue({
       filename: "flux",
       candidates: [
@@ -1068,16 +1075,88 @@ describe("模型库", () => {
       failed: [],
       hash: { state: "unavailable", reason: "no_file", note: "" },
     });
-    //: 解析一直不返回:看的是点击之后的忙碌范围,不是下载结果。
-    api.resolveModelLink.mockReturnValue(new Promise(() => undefined));
     await openLibrary();
     fireEvent.click(screen.getByRole("button", { name: /modelLibraryDownload/ }));
     fireEvent.change(await screen.findByRole("textbox", { name: "modelDownloadSearchLabel" }), { target: { value: "flux" } });
     fireEvent.click(screen.getByRole("button", { name: "modelDownloadSearch" }));
     const candidates = await screen.findAllByRole("button", { name: "modelDownloadSearchPick" });
     expect(candidates).toHaveLength(2);
-    fireEvent.click(candidates[0]);
-    await waitFor(() => expect(candidates.filter((one) => one.getAttribute("aria-busy") === "true")).toHaveLength(1));
+    return candidates;
+  }
+
+  it("键盘选用候选时保留焦点，只标记已解析的当前项，手改链接后立即清除选中和下载许可", async () => {
+    const user = userEvent.setup();
+    api.resolveModelLink.mockImplementation(async (_id, url) => ({ url, source: "huggingface", folder: "checkpoints" }));
+    const [first, second] = await openSearchCandidates();
+    expect(first).toHaveAttribute("aria-pressed", "false");
+    expect(first).toHaveAccessibleDescription("modelDownloadSourceHuggingface");
+    first.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(first).toHaveAttribute("aria-pressed", "true"));
+    expect(first).toHaveFocus();
+    expect(second).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(second);
+    await waitFor(() => expect(second).toHaveAttribute("aria-pressed", "true"));
+    expect(first).toHaveAttribute("aria-pressed", "false");
+    const confirm = screen.getByRole("button", { name: /modelDownloadConfirm/ });
+    expect(confirm).toBeEnabled();
+    const link = screen.getByPlaceholderText("modelDownloadLinkPlaceholder");
+    fireEvent.change(link, { target: { value: "https://example.org/another.gguf" } });
+    expect(second).toHaveAttribute("aria-pressed", "false");
+    expect(confirm).toBeDisabled();
+    expect(screen.queryByDisplayValue("two.safetensors")).toBeNull();
+    expect(api.startModelDownload).not.toHaveBeenCalled();
+  });
+
+  it("只有当前解析的候选转圈，上一条迟到的结果不能改回下载目标", async () => {
+    const finishFirst = delayNextResolution();
+    api.resolveModelLink.mockResolvedValueOnce({ url: "https://cdn.example/two", source: "huggingface", folder: "checkpoints" });
+    const [first, second] = await openSearchCandidates();
+    fireEvent.click(first);
+    await waitFor(() => expect(first).toHaveAttribute("aria-busy", "true"));
+    expect(second).not.toHaveAttribute("aria-busy");
+    expect(first).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(second);
+    await waitFor(() => expect(second).toHaveAttribute("aria-pressed", "true"));
+    await finishFirst();
+    expect(first).not.toHaveAttribute("aria-busy");
+    expect(first).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByPlaceholderText("modelDownloadLinkPlaceholder")).toHaveValue("https://huggingface.co/a/two/resolve/main/two.safetensors");
+    expect(screen.getByDisplayValue("two.safetensors")).toBeInTheDocument();
+  });
+
+  it("解析失败不保留选中，手改链接后未完成的解析也不能覆盖新输入", async () => {
+    api.resolveModelLink.mockRejectedValueOnce(new Error("source unavailable"));
+    const finishSecond = delayNextResolution();
+    const [first, second] = await openSearchCandidates();
+    fireEvent.click(first);
+    expect(await screen.findByText("source unavailable")).toBeInTheDocument();
+    expect(first).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(second);
+    await waitFor(() => expect(second).toHaveAttribute("aria-busy", "true"));
+    const link = screen.getByPlaceholderText("modelDownloadLinkPlaceholder");
+    fireEvent.change(link, { target: { value: "https://example.org/another.gguf" } });
+    await finishSecond();
+    expect(link).toHaveValue("https://example.org/another.gguf");
+    expect(second).not.toHaveAttribute("aria-busy");
+    expect(second).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: /modelDownloadConfirm/ })).toBeDisabled();
+  });
+
+  it("取消解析中的下载对话框再打开，迟到的解析不会污染新的链接", async () => {
+    const finish = delayNextResolution();
+    const [first] = await openSearchCandidates();
+    fireEvent.click(first);
+    await waitFor(() => expect(first).toHaveAttribute("aria-busy", "true"));
+    const dialog = screen.getByRole("dialog", { name: "modelDownloadTitle" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "cancel" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /modelLibraryDownload/ }));
+    const link = await screen.findByPlaceholderText("modelDownloadLinkPlaceholder");
+    await finish();
+    expect(link).toHaveValue("");
+    expect(screen.getByRole("button", { name: /modelDownloadConfirm/ })).toBeDisabled();
+    expect(api.startModelDownload).not.toHaveBeenCalled();
   });
 
   it("按来源筛选搜索候选:选 ModelScope 后只留下 ModelScope 的文件", async () => {
