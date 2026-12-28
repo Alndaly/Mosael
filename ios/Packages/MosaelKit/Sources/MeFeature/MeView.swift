@@ -104,7 +104,7 @@ public struct MeView: View {
                     .font(.title2.weight(.bold))
                     .foregroundStyle(.white)
                     .frame(width: 56, height: 56)
-                    .background(.white.opacity(0.18), in: .circle)
+                    .background(.black.opacity(0.12), in: .circle)
                     .overlay(Circle().stroke(.white.opacity(0.16), lineWidth: 1))
 
                 VStack(alignment: .leading, spacing: Spacing.inline) {
@@ -116,7 +116,7 @@ public struct MeView: View {
                         Circle().fill(connectionStatus(stored.route).tint).frame(width: 7, height: 7)
                         Text(routeLine(stored.route))
                             .font(.footnote)
-                            .foregroundStyle(.white.opacity(0.82))
+                            .foregroundStyle(.white)
                             .lineLimit(1)
                     }
                 }
@@ -132,7 +132,7 @@ public struct MeView: View {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color.mosaelAccent, BrandPalette.violet, Color.mosaelAccent.opacity(0.88)],
+                        colors: [BrandPalette.indigo, BrandPalette.cardViolet, BrandPalette.indigo],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
@@ -173,7 +173,7 @@ public struct MeView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("工作区", bundle: .module)
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(.white)
                 Text(workspace.name)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
@@ -183,12 +183,12 @@ public struct MeView: View {
             if interactive {
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.white)
             }
         }
         .padding(.horizontal, Spacing.section)
         .padding(.vertical, Spacing.block)
-        .background(.white.opacity(0.14), in: .rect(cornerRadius: 12))
+        .background(.black.opacity(0.12), in: .rect(cornerRadius: 12))
         .contentShape(.rect)
     }
 

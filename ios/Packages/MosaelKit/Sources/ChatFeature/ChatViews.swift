@@ -544,7 +544,7 @@ struct ConversationView: View {
                     Image(systemName: "arrow.up")
                         .font(.body.weight(.semibold))
                         .frame(width: 32, height: 32)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(canSend ? Color.mosaelOnAccent : .white)
                         .background(canSend ? Color.mosaelAccent : Color.secondary.opacity(0.4), in: .circle)
                 }
                 .disabled(!canSend)
@@ -917,7 +917,7 @@ struct Bubble: View {
                 }
                 .padding(.horizontal, mine ? Spacing.section : 0)
                 .padding(.vertical, mine ? Spacing.block : 0)
-                .foregroundStyle(mine ? .white : .primary)
+                .foregroundStyle(mine ? Color.mosaelOnAccent : .primary)
                 .background {
                     if mine {
                         RoundedRectangle(cornerRadius: 18).fill(Color.mosaelAccent)

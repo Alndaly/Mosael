@@ -307,12 +307,12 @@ struct AudioArtwork: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             LinearGradient(
-                colors: [Color.mosaelAccent.opacity(0.85), Color(red: 0.76, green: 0.50, blue: 0.94)],
+                colors: [BrandPalette.indigo, BrandPalette.cardViolet],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             )
             Image(systemName: "waveform")
                 .font(.system(size: 54, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.28))
+                .foregroundStyle(.black.opacity(0.18))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             VStack(alignment: .leading, spacing: Spacing.inline) {
                 Text(prompt.isEmpty ? String(localized: "音频", bundle: .module) : prompt)
@@ -321,7 +321,7 @@ struct AudioArtwork: View {
                     .lineLimit(3)
                 Text(modelLabel)
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.72))
+                    .foregroundStyle(.white)
                     .lineLimit(1)
             }
             .padding(Spacing.block)

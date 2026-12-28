@@ -427,7 +427,7 @@ private struct AssetAudio: View {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
                     .font(.body.weight(.semibold))
                     .frame(width: 32, height: 32)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.mosaelOnAccent)
                     .background(Color.mosaelAccent, in: .circle)
             }
             .buttonStyle(.plain)

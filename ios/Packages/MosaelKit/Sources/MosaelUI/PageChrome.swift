@@ -85,7 +85,7 @@ public struct FilterChip: View {
         Button(action: action) {
             Text(title)
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(isSelected ? .white : .secondary)
+                .foregroundStyle(isSelected ? Color.mosaelOnAccent : .primary)
                 .padding(.horizontal, Spacing.section)
                 .padding(.vertical, Spacing.inline + 2)
                 .background(isSelected ? AnyShapeStyle(Color.mosaelAccent) : AnyShapeStyle(.quaternary), in: .capsule)
