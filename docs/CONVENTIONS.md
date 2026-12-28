@@ -424,7 +424,7 @@ python3 scripts/sync-ratchet-docs.py
 | 吞掉异常不许再变多。 | `backend/tests/test_no_new_silent_swallows_on_the_clone_path.py` |
 | 报错不许再按位置裁子进程的输出。 | `backend/tests/test_no_new_tail_cutting_error_messages.py` |
 | 棘轮:节点**声明的输出**和执行体**真正返回的键**是同一批。 | `backend/tests/test_node_outputs_match_the_executor.py` |
-| 对象存储是**一个插件、五个服务商选项**,各家的差异只住在 providers.py 那一张表里。 | `backend/tests/test_object_storage_plugin.py` |
+| 对象存储是**一个插件、多个服务商选项**，由 providers.py 统一注册接口和桶类型。 | `backend/tests/test_object_storage_plugin.py` |
 | 官方模板建出来的图:画布上看到的连线,就是引擎真正等的先后和真正会跑的节点。 | `backend/tests/test_official_templates_hold_together.py` |
 | 棘轮:插件字段的说明里写着「可以不填」,清单里就得声明 `required: false`。 | `backend/tests/test_optional_plugin_fields_are_not_required.py` |
 | 后端发出去的每一个请求、每一跳,都过同一道出站检查(core/outbound_guard)。 | `backend/tests/test_outbound_requests_pass_one_gate.py` |

@@ -2,7 +2,7 @@
 
 ## 它不认识任何一家
 
-S3、火山 TOS、阿里云 OSS、腾讯云 COS 的 HTTP 接口**是同一套**(PUT/GET 对象、分片上传、列目录、
+以 S3 形式访问的对象存储服务的 HTTP 接口**是同一套**(PUT/GET 对象、分片上传、列目录、
 虚拟主机式寻址、XML 错误体),**只有签名和几处默认值不同**。那些不同全在 providers.py 那张表里;
 签名是一个方言对象,回答三件事:
 
@@ -12,6 +12,7 @@ S3、火山 TOS、阿里云 OSS、腾讯云 COS 的 HTTP 接口**是同一套**(
 
 `path` 交过去的是**未转义**的请求路径 —— 各家对路径的规范化不同(SigV4 签转义后的,COS 签原文),
 由方言自己处理;发请求用的 URL 由这里统一转义。
+上传流程或列举协议不兼容时，由 providers.py 注册独立桶类型，复用这里的传输、重试、进度与取消。
 
 此前这份主体在四个插件包里各有一份字节相同的拷贝,靠一条棘轮钉着不漂;现在四家是同一个插件的
 四个选项(见 providers.py),拷贝本身没有了。
@@ -249,6 +250,11 @@ class Bucket:
         if not self.access_key or not self.secret:
             raise StorageError(line(locale, "没有配置访问密钥", "No access keys configured"))
         raw = endpoint.strip()
+        if provider.fixed_endpoint and raw:
+            expected = provider.endpoint_for(self.region)
+            if raw.rstrip("/") not in (expected, "https://" + expected):
+                raise StorageError(line(locale, f"请将接入点留空或使用 https://{expected}",
+                                        f"Leave the endpoint blank or use https://{expected}"))
         if not raw:
             if provider.endpoint_for is None:
                 raise StorageError(line(locale, "S3 兼容服务要填接入点(如 minio.example.com 或 http://localhost:9000)",
@@ -289,15 +295,23 @@ class Bucket:
 
     # —— 发请求 ——
 
+    def _authorize(self, method: str, path: str, params: dict[str, str], headers: dict[str, str],
+                   body: bytes | None) -> tuple[dict[str, str], dict[str, str]]:
+        """部分服务用请求头签名，部分服务将本次请求的临时权限附在查询串。"""
+        signed = self.dialect.sign(self, method=method, path=path, params=params,
+                                   headers=headers, body=body, now=_now())
+        return params, signed
+
+    def _explain(self, exc: Exception) -> str:
+        return explain(exc, host=self.host, bucket=self.bucket, locale=self.locale)
+
     def _send(self, method: str, path: str, *, params: dict[str, str] | None = None,
               headers: dict[str, str] | None = None, body: bytes | None = None) -> tuple[bytes, dict[str, str]]:
         """签名、发出、按需重试(每次重签 —— 签名里有时间)。失败翻成 StorageError。"""
-        params = params or {}
-        url = self.base + quote(path) + (f"?{query_string(params)}" if params else "")
         attempt = 0
         while True:
-            signed = self.dialect.sign(self, method=method, path=path, params=params,
-                                       headers={"host": self.host, **(headers or {})}, body=body, now=_now())
+            query, signed = self._authorize(method, path, params or {}, {"host": self.host, **(headers or {})}, body)
+            url = self.base + quote(path) + (f"?{query_string(query)}" if query else "")
             try:
                 return _request(url, method=method, headers=signed, body=body)
             except (_HttpFailure, urllib.error.URLError, TimeoutError, ConnectionError) as exc:
@@ -305,7 +319,7 @@ class Bucket:
                     attempt += 1
                     _sleep(2 ** (attempt - 1))
                     continue
-                raise StorageError(explain(exc, host=self.host, bucket=self.bucket, locale=self.locale)) from exc
+                raise StorageError(self._explain(exc)) from exc
 
     # —— 上传 ——
 

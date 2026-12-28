@@ -11,11 +11,20 @@
 | 腾讯云 COS | `cos.<地域>.myqcloud.com` | 原生 `q-sign-algorithm=sha1` | 不限 |
 | 火山引擎 TOS | `tos-<地域>.volces.com` | `TOS4-HMAC-SHA256` | 7 天 |
 | Amazon S3 | `s3.<地域>.amazonaws.com` | SigV4 | 7 天 |
+| Google Cloud Storage | `storage.googleapis.com` | XML API，HMAC V4 | 7 天 |
+| Azure Blob Storage | `<帐户>.blob.core.windows.net` | HTTPS 服务 SAS | 插件限制为 7 天 |
 | S3 兼容服务 | 必填(如 `http://localhost:9000`) | SigV4,路径式寻址 | 7 天 |
 
 腾讯云的桶名要填**带 APPID 的全名**,如 `examplebucket-1250000000`。S3 兼容服务(MinIO、Cloudflare R2……)
 走路径式寻址(`<接入点>/<桶>/<对象>`)—— 自建服务多半没给每个桶配泛域名;接入点可以写 `http://`。
-Cloudflare R2 的地域填 `auto`。
+[Cloudflare R2](https://developers.cloudflare.com/r2/api/s3/presigned-urls/) 的地域填 `auto`，端点填 `<帐户>.r2.cloudflarestorage.com`。MinIO 的地域通常为 `us-east-1`，以实际配置为准。
+
+## Google Cloud Storage 与 Azure Blob
+
+两者的地域都可填 `auto`，接入点留空。插件使用官方 HTTPS 主机。默认签发 1 小时的读取链接，最长 7 天。链接到期前，拿到链接的人都能读取该文件。
+
+- **Google Cloud Storage** 需要服务帐号的 [HMAC 访问 ID 和密钥](https://cloud.google.com/storage/docs/authentication/hmackeys)，桶名栏填实际的桶名。请仅为该桶授予上传、读取和列举所需的权限。插件调用 [XML API](https://cloud.google.com/storage/docs/authentication/signatures)，使用 [V4 的 X-Amz 扩展](https://cloud.google.com/storage/docs/authentication/canonical-requests)，支持分片上传和分页列举。服务帐号 JSON 文件无法用作 HMAC 密钥。
+- **Azure Blob Storage** 在桶名栏填容器名，在访问密钥 ID 栏填存储帐户名，密钥栏填该帐户的 Base64 帐户密钥。要求公有云标准终结点和已启用的共享密钥授权。请使用专用存储帐户，密钥可访问整个帐户。插件在本机生成[服务 SAS](https://learn.microsoft.com/zh-cn/rest/api/storageservices/create-service-sas)。对外只返回单个 Blob 的只读权限，内部写入和列举权限单独签发，每次有效 10 分钟。此方式不接受预先生成的 SAS 或 Microsoft Entra 令牌。
 
 ## 它解决的那个具体问题
 
@@ -35,7 +44,7 @@ Mosael 是**本地优先**的:素材库里的文件在你自己的盘上,没有�
 
 | 工具 | 名字 | 干什么 |
 | --- | --- | --- |
-| `storage_upload` | 上传到对象存储 | 传一份素材上去,交回限时直链 + 公共读地址。**流式**:大文件分片上传、边传边报进度,取消时停在片与片之间并清掉已传的分片 |
+| `storage_upload` | 上传到对象存储 | 传一份素材上去,交回限时直链 + 公共读地址。**流式**:大文件分片上传、边传边报进度,可以在分片之间取消 |
 | `storage_presign` | 签一条限时直链 | 给桶里已有的对象签一条限时直链 |
 | `storage_fetch` | 从对象存储取回 | 把桶里的对象拉回素材库(**交地址,由宿主搬字节** —— 进度、取消、重试都归它)。对象路径声明成 `format: "external_id"`:按桶里的地址取回是导入,不是内容变换,工作流和对话里用,不上画板 |
 | `storage_list` | 列出桶里的对象 | 列出某个前缀下的对象,一页最多 1000 条,还有下一页时交回 `next_cursor` |
@@ -43,8 +52,7 @@ Mosael 是**本地优先**的:素材库里的文件在你自己的盘上,没有�
 默认对象键是 `mosael/<内容指纹>/<原文件名>`:两份都叫 `image.png` 的素材不会互相覆盖,
 同样的内容重传落在同一个键上。
 
-上传超过 64MB 走分片(Initiate → UploadPart × N → Complete,四家同一套),每片单独重试
-(限流、服务端临时错误、网络断开),失败或取消就 Abort —— 分片留在桶里是要收存储费的,而且在控制台里看不见。
+超过 64 MiB 的文件分片上传，每片可重试。S3 类服务取消后会中止此次分片上传。Azure Blob 用 [Put Block](https://learn.microsoft.com/zh-cn/rest/api/storageservices/put-block) 上传分块，只在全部完成后提交清单。取消时保留已有文件，未提交的分块由 Azure 回收。
 
 失败按原因说人话:桶在别的地域时点名该填哪个地域、密钥不对、没权限、时钟偏差、桶不存在……并带上原始错误码。
 
@@ -53,20 +61,18 @@ Mosael 是**本地优先**的:素材库里的文件在你自己的盘上,没有�
 插件进程是按 stdio 协议跑的短命脚本。装一整个 SDK 只为签几种请求,代价是安装体积、版本冲突,
 以及一条我们控制不了的供应链。签名本身是一页纸的算法,纯 `hmac` + `hashlib`:
 
-- `tools/sigv4.py` —— SigV4 系三家(S3 / TOS / OSS)**同源但不同字**:算法名、日期头、scope 结尾、
+- `tools/sigv4.py` —— SigV4 系列(S3 / GCS / TOS / OSS)**同源但不同字**:算法名、日期头、scope 结尾、
   密钥派生链的第一步、预签名的参数名各不相同;阿里云 V4 的结构也不同(只签默认那几类头、
   `AdditionalHeaders` 那一行、没有值的查询参数只写名字)。
 - `tools/qsign.py` —— 腾讯云 COS 的原生签名,和 SigV4 不是一系。
+- `tools/azure_blob.py` 负责 Azure Blob 的服务 SAS、分块提交和容器分页。
 
-每一种签名(包括分片上传的四种请求)都拿官方 SDK 在同样输入下算出的向量对过
+`backend/tests/test_object_storage_plugin.py` 核对 Azure SDK 与 Botocore 生成的签名向量，覆盖 Azure、GCS、R2 和 MinIO。其他签名测试见
 (`backend/tests/test_*_signature_matches_the_sdk.py`、`test_object_storage_multipart_matches_the_sdk.py`)。
 
-## 一个插件,不是五个
+## 扩展方式
 
-此前是四个插件包(阿里云 OSS / 腾讯云 COS / 火山引擎 TOS / Amazon S3),上传、列目录这些主体在包之间
-逐字节拷贝、靠一条测试钉着不漂。而它们之间的差异只有 `tools/providers.py` 那一张表 ——
-签名方言、默认接入点、预签名上限、寻址方式。现在主体(`tools/storage.py`)一行都不认识「阿里云」,
-加一家就是往表里加一行。
+`tools/providers.py` 注册签名、默认主机、有效期和桶类型。`tools/storage.py` 负责 HTTP、重试、取消和进度。兼容 S3 的服务共享默认实现，其他协议可在独立模块注册自定义桶类型。
 
 从还带着四个老插件的版本升级时,一次性迁移 `merge-object-storage-plugins` 会把它们原地合进来:连接 id
 不变,配置、密钥(不解密,只改键名)、授权、工具开关、「素材外链」的默认、直链缓存、工作流和画板上的节点
@@ -74,5 +80,5 @@ Mosael 是**本地优先**的:素材库里的文件在你自己的盘上,没有�
 
 ## 权限与密钥
 
-建一个**只对这一个桶有读写权限**的子用户 / RAM 用户,别用主账号密钥。插件读得到的只有这个连接的
+支持桶级授权的服务请使用仅限目标桶的子用户或服务帐号。Azure 共享密钥的权限范围见上方说明。插件读得到的只有这个连接的
 配置和那一对密钥 —— 它没有数据库、没有 API 令牌、没有媒体目录(那是隔离边界的一部分)。

@@ -6,11 +6,11 @@
     "en": "Object Storage"
   },
   "summary": {
-    "zh": "把素材传到你的对象存储(OSS、COS、TOS、S3),换回一条公网直链。",
-    "en": "Upload assets to your object storage (OSS, COS, TOS, S3) and get a public link back."
+    "zh": "上传素材、列举对象并签发临时读取链接，支持 OSS、COS、TOS、S3、GCS 和 Azure Blob。",
+    "en": "Upload and list objects and create temporary read links for OSS, COS, TOS, S3, Google Cloud Storage and Azure Blob."
   },
   "default_locale": "zh",
-  "version": "1.0.5",
+  "version": "1.1.0",
   "author": {
     "name": "Mosael",
     "url": "https://mosael.com"
@@ -34,8 +34,8 @@
     {
       "id": "object_storage",
       "description": {
-        "zh": "把素材库里的文件传到你的对象存储(阿里云 OSS / 腾讯云 COS / 火山引擎 TOS / Amazon S3 / S3 兼容服务),换回一条**公网直链** —— 有些供应商只收链接不收本地文件(方舟 Seedance 的参考视频就是一例)。也能列出桶里的对象、给已有对象签直链、把对象拉回素材库。",
-        "en": "Upload assets to your object storage (Alibaba Cloud OSS / Tencent Cloud COS / Volcengine TOS / Amazon S3 / any S3-compatible service) and get a public link back — some providers only accept a URL, not a local file (Seedance's reference video is one). Also lists a bucket, signs links for existing objects and pulls objects back into the library."
+        "zh": "将素材上传到阿里云 OSS、腾讯云 COS、火山引擎 TOS、Amazon S3、Google Cloud Storage、Azure Blob 或兼容 S3 的服务，获取临时读取链接。可列举对象、给已有对象签发链接或将对象导入素材库。",
+        "en": "Upload library assets to OSS, COS, TOS, S3, Google Cloud Storage, Azure Blob or an S3-compatible service. List objects, create temporary read links or import objects into the library."
       }
     }
   ],
@@ -52,8 +52,8 @@
         "type": "enum",
         "required": true,
         "help": {
-          "zh": "连哪一家。一个连接对一个桶;要用几个桶就建几个连接,在「设置 → 能力提供方 → 素材外链」里选默认用哪一个。",
-          "en": "Which service. One connection is one bucket; create one connection per bucket and pick the default under Settings → Capability providers → Asset links."
+          "zh": "每个连接对应一个桶或容器，可以在「设置 → 能力提供方 → 素材外链」选择默认连接。",
+          "en": "Connect one bucket or container per connection. Choose the default under Settings → Capability providers → Asset links."
         },
         "options": [
           {
@@ -82,6 +82,14 @@
             "label": "Amazon S3"
           },
           {
+            "value": "google-cloud-storage",
+            "label": "Google Cloud Storage"
+          },
+          {
+            "value": "azure-blob",
+            "label": "Azure Blob Storage"
+          },
+          {
             "value": "s3-compatible",
             "label": {
               "zh": "S3 兼容服务",
@@ -93,14 +101,14 @@
       {
         "key": "STORAGE_BUCKET",
         "label": {
-          "zh": "桶名",
-          "en": "Bucket"
+          "zh": "桶名或容器名",
+          "en": "Bucket or container"
         },
         "type": "string",
         "required": true,
         "help": {
-          "zh": "桶的名字。腾讯云要填带 APPID 的全名,如 examplebucket-1250000000(控制台存储桶列表里的那一列)。",
-          "en": "The bucket name. For Tencent COS use the full name with the APPID suffix, e.g. examplebucket-1250000000."
+          "zh": "Azure 填容器名，腾讯云填带 APPID 的桶名，例如 examplebucket-1250000000。",
+          "en": "Use the container name for Azure. For Tencent COS include the APPID, e.g. examplebucket-1250000000."
         }
       },
       {
@@ -112,8 +120,8 @@
         "type": "string",
         "required": true,
         "help": {
-          "zh": "桶所在的地域 ID:阿里云如 cn-hangzhou,腾讯云如 ap-guangzhou,火山引擎如 cn-beijing,AWS 如 us-east-1。S3 兼容服务按它自己的说法(Cloudflare R2 填 auto,MinIO 通常是 us-east-1)。",
-          "en": "The bucket's region ID: cn-hangzhou (Alibaba), ap-guangzhou (Tencent), cn-beijing (Volcengine), us-east-1 (AWS). For an S3-compatible service use its own value (auto for Cloudflare R2, usually us-east-1 for MinIO)."
+          "zh": "填写桶所在地域，例如 cn-hangzhou、ap-guangzhou、cn-beijing、us-east-1。GCS、Azure 和 Cloudflare R2 可填 auto，MinIO 通常填 us-east-1。",
+          "en": "Use the bucket region, e.g. cn-hangzhou, ap-guangzhou, cn-beijing or us-east-1. For GCS, Azure or Cloudflare R2 use auto. MinIO usually uses us-east-1."
         }
       },
       {
@@ -125,8 +133,8 @@
         "type": "string",
         "required": false,
         "help": {
-          "zh": "云厂商通常留空,按地域自动拼(oss-<地域>.aliyuncs.com、cos.<地域>.myqcloud.com、tos-<地域>.volces.com、s3.<地域>.amazonaws.com);要填就填完整域名,不是地域名。S3 兼容服务必填,如 <账号>.r2.cloudflarestorage.com 或 http://localhost:9000,按路径式访问。",
-          "en": "Usually empty for the cloud providers — built from the region (oss-<region>.aliyuncs.com, cos.<region>.myqcloud.com, tos-<region>.volces.com, s3.<region>.amazonaws.com); if set, give a full host, not a region. Required for an S3-compatible service, e.g. <account>.r2.cloudflarestorage.com or http://localhost:9000 (path-style)."
+          "zh": "云厂商通常留空。GCS 和 Azure 只连接官方 HTTPS 域名。兼容 S3 的服务必填，例如 <账号>.r2.cloudflarestorage.com 或 http://localhost:9000。",
+          "en": "Usually blank. GCS and Azure use official HTTPS endpoints only. S3-compatible services require an endpoint, e.g. <account>.r2.cloudflarestorage.com or http://localhost:9000."
         }
       }
     ],
@@ -134,13 +142,13 @@
       {
         "key": "STORAGE_ACCESS_KEY_ID",
         "label": {
-          "zh": "访问密钥 ID",
-          "en": "Access key ID"
+          "zh": "访问密钥 ID 或存储帐户名",
+          "en": "Access key ID or storage account name"
         },
         "required": true,
         "help": {
-          "zh": "阿里云 AccessKey ID / 腾讯云 SecretId / 火山引擎 Access Key ID / AWS Access Key ID。建一个只对这个桶有读写权限的子用户,用它的密钥,别用主账号的。",
-          "en": "Alibaba AccessKey ID / Tencent SecretId / Volcengine Access Key ID / AWS Access Key ID. Create a sub-user scoped to this bucket and use its key — not the root account's."
+          "zh": "GCS 填服务帐号的 HMAC 访问 ID，Azure 填存储帐户名。其他服务填 Access Key ID 或 SecretId。",
+          "en": "Use the service account HMAC access ID for GCS, the storage account name for Azure, or the access key ID / SecretId for other providers."
         }
       },
       {
@@ -151,8 +159,8 @@
         },
         "required": true,
         "help": {
-          "zh": "和上面那个 ID 成对的密钥:阿里云 AccessKey Secret / 腾讯云 SecretKey / 火山引擎 Secret Access Key / AWS Secret Access Key。",
-          "en": "The secret paired with the ID above: Alibaba AccessKey Secret / Tencent SecretKey / Volcengine Secret Access Key / AWS Secret Access Key."
+          "zh": "GCS 填 HMAC 密钥，Azure 填专用存储帐户的帐户密钥（可访问整个帐户，需启用共享密钥授权）。其他服务填与 ID 配对的密钥。",
+          "en": "Use the GCS HMAC secret or the secret paired with the key ID. Azure needs the account key of a dedicated storage account with Shared Key access enabled. It grants account-wide permissions."
         }
       }
     ]
@@ -208,8 +216,8 @@
               },
               "type": "integer",
               "description": {
-                "zh": "直链有效期(秒),默认 3600。阿里云 / 火山 / AWS 最长 7 天,超过按 7 天签。",
-                "en": "How long the link stays valid, in seconds (3600 by default). Alibaba / Volcengine / AWS cap it at 7 days."
+                "zh": "直链有效期(秒),默认 3600。除腾讯云 COS 外，插件最长签 7 天。",
+                "en": "How long the link stays valid, in seconds (3600 by default). The plugin caps links at 7 days except on Tencent COS."
               },
               "x-advanced": true
             }
@@ -280,8 +288,8 @@
               },
               "type": "integer",
               "description": {
-                "zh": "有效期(秒),默认 3600。阿里云 / 火山 / AWS 最长 7 天。",
-                "en": "Seconds; 3600 by default. Alibaba / Volcengine / AWS cap it at 7 days."
+                "zh": "有效期(秒),默认 3600。除腾讯云 COS 外，插件最长签 7 天。",
+                "en": "Seconds; 3600 by default. The plugin caps links at 7 days except on Tencent COS."
               }
             }
           },

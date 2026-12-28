@@ -10,13 +10,10 @@ Mosael 是本地优先的:素材库里的文件在你自己的盘上,**没有公
 它声明了 `public_url`,宿主在「只收链接」的那一格遇到本地素材时自动调它(见
 backend/app/domain/generation/public_links.py)。
 
-## 一个插件,五个选项
+## 一个连接对应一个桶或容器
 
-阿里云 OSS / 腾讯云 COS / 火山引擎 TOS / Amazon S3 / S3 兼容服务,连哪一家是**连接的配置**
-(`STORAGE_PROVIDER`),不是五个插件。此前它们是四个包,主体和签名在包之间逐字节拷贝、靠一条棘轮
-钉着不漂;而差异只有 providers.py 那一张表。
-
-签名是纯标准库手写的(sigv4.py、qsign.py)—— 插件进程里没有 boto3,也不该为了签几个请求装一整个 SDK。
+服务商在 providers.py 注册，连接以 STORAGE_PROVIDER 选择。主流程不区分服务商。
+插件进程只使用标准库，凭据由宿主注入。
 """
 from __future__ import annotations
 
@@ -32,7 +29,7 @@ def _bucket(locale: str) -> storage.Bucket:
     provider = PROVIDERS.get(name)
     if provider is None:
         raise StorageError(line(locale, "这个连接还没选是哪一家对象存储", "This connection has no storage provider chosen"))
-    return storage.Bucket(
+    return provider.bucket_class(
         provider=provider,
         bucket=os.environ.get("STORAGE_BUCKET", ""),
         region=os.environ.get("STORAGE_REGION", ""),

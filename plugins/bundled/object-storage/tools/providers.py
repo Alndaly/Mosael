@@ -1,6 +1,6 @@
 """各家对象存储的**差异**,就这一张表。
 
-HTTP 接口是同一套(PUT/GET 对象、分片上传、列目录、XML 错误体),不同的只有这几格:签名方言、
+标准协议复用 storage.Bucket，其他协议在这里注册独立桶类型。可配置签名方言、
 默认接入点怎么拼、预签名最长能签多久、用不用路径式寻址、列目录用 V1 还是 V2。它们全写在这里,
 主体(storage.py)一行都不认识「阿里云」。
 
@@ -23,8 +23,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+import azure_blob
 import qsign
 import sigv4
+import storage
 
 #: SigV4 系预签名的上限(7 天)。三家(S3 / OSS / TOS)是同一个数。
 SEVEN_DAYS = 7 * 24 * 3600
@@ -46,6 +48,8 @@ class Provider:
     #: 正文是 JSON 而不是 XML(列目录、分片、错误体)。火山 TOS 的原生接口就是这样 —— 官方 SDK `tos`
     #: 用 json.loads 读列目录、用 json.dumps 发 CompleteMultipartUpload。
     json_api: bool = False
+    bucket_class: type[storage.Bucket] = storage.Bucket
+    fixed_endpoint: bool = False
 
 
 PROVIDERS: dict[str, Provider] = {
@@ -56,6 +60,13 @@ PROVIDERS: dict[str, Provider] = {
         Provider("volcengine-tos", "tos", sigv4.TOS, lambda region: f"tos-{region}.volces.com", SEVEN_DAYS,
                  json_api=True),
         Provider("aws-s3", "s3", sigv4.AWS, lambda region: f"s3.{region}.amazonaws.com", SEVEN_DAYS),
+        # GCS XML API 官方支持 HMAC 的 x-amz 扩展，包括 X-Amz- 开头的签名查询串。
+        # https://cloud.google.com/storage/docs/authentication/signatures
+        # https://cloud.google.com/storage/docs/authentication/canonical-requests
+        Provider("google-cloud-storage", "gs", sigv4.AWS, lambda region: "storage.googleapis.com",
+                 SEVEN_DAYS, path_style=True, fixed_endpoint=True),
+        Provider("azure-blob", "azure", azure_blob.ServiceSAS, None, SEVEN_DAYS,
+                 path_style=True, bucket_class=azure_blob.BlobBucket),
         Provider("s3-compatible", "s3", sigv4.AWS, None, SEVEN_DAYS, path_style=True),
     )
 }

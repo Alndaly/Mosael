@@ -1,4 +1,4 @@
-"""对象存储是**一个插件、五个服务商选项**,各家的差异只住在 providers.py 那一张表里。
+"""对象存储是**一个插件、多个服务商选项**，由 providers.py 统一注册接口和桶类型。
 
 此前是四个插件包(阿里云 OSS / 腾讯云 COS / 火山引擎 TOS / Amazon S3),`storage.py` 和 `sigv4.py`
 在包之间逐字节拷贝、靠一条棘轮钉着不漂 —— 差异其实只有「签名方言、默认接入点、预签名上限、寻址方式」
@@ -25,6 +25,7 @@ import json
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -429,3 +430,137 @@ def test_市场索引里只剩一个对象存储_随应用内置() -> None:
     assert entries["dev.mosael.object-storage"]["bundled"] is True
     for gone in ("aliyun-oss", "aws-s3", "tencent-cos", "volcengine-tos"):
         assert f"dev.mosael.{gone}" not in entries, gone
+
+
+# botocore 1.45.8 的 S3SigV4QueryAuth 签出的原始向量。GCS XML 接口明确支持 HMAC 的 x-amz 扩展。
+@pytest.mark.parametrize(("provider", "endpoint", "host", "region", "signature"), [
+    ("google-cloud-storage", "", "https://storage.googleapis.com", "auto",
+     "6bf7fbb5eeba19f205d221eee11593d9a1d2945395386843342a7ec1ff375e96"),
+    ("s3-compatible", "testacct.r2.cloudflarestorage.com", "https://testacct.r2.cloudflarestorage.com", "auto",
+     "70f4ce99d595a5c4a13c6dc765745584ccf012907bead61d87cd6295cc5bee62"),
+    ("s3-compatible", "http://localhost:9000", "http://localhost:9000", "us-east-1",
+     "8d5d2cb9c388eff2924d372603da87027aeae9176746ec4100be041df6dc729b"),
+])
+def test_xml_storage_urls_match_sdk_and_keep_bucket_in_path(m, monkeypatch, provider, endpoint, host, region, signature):
+    _env(monkeypatch, STORAGE_PROVIDER=provider, STORAGE_BUCKET="assets", STORAGE_REGION=region, STORAGE_ENDPOINT=endpoint)
+    reporter = m.storage.Reporter(stream=False)
+    key = "dir/中文 file.mp4"
+    url = m.main.fetch({"key": key}, "zh", reporter)["artifact"]["url"]
+    assert url.startswith(f"{host}/assets/dir/%E4%B8%AD%E6%96%87%20file.mp4?")
+    credential = f"ak/20260923/{region}/s3/aws4_request"
+    assert parse_qs(urlsplit(url).query) == {
+        "X-Amz-Algorithm": ["AWS4-HMAC-SHA256"], "X-Amz-Credential": [credential],
+        "X-Amz-Date": ["20260923T080000Z"], "X-Amz-Expires": ["3600"],
+        "X-Amz-SignedHeaders": ["host"], "X-Amz-Signature": [signature],
+    }
+    signed = m.main.presign({"key": key, "expires": 999999}, "zh", reporter)
+    assert signed["expires_in"] == 604800 and "X-Amz-Expires=604800" in signed["url"]
+    container = m.main._bucket("zh")
+    container.put(key, b"example")
+    assert m.sent[-1]["url"] == url.partition("?")[0]
+    assert f"Credential={credential}," in m.sent[-1]["headers"]["authorization"]
+    container.listing(cursor="a+/b")
+    assert m.sent[-1]["url"] == f"{host}/assets?continuation-token=a%2B%2Fb&list-type=2&max-keys=100"
+
+
+# azure-storage-blob 12.31.1，按 2023-11-03 版 service SAS 的 generate_blob_sas / generate_container_sas 核对。
+_BLOB_KEY = "ZXhhbXBsZS10ZXN0LWtleS0xMjM0NTY3ODkw"
+_BLOB_NAME = "dir/中文 file.mp4"
+
+
+@pytest.fixture
+def azure(m, monkeypatch):
+    _env(monkeypatch, STORAGE_PROVIDER="azure-blob", STORAGE_REGION="auto", STORAGE_BUCKET="assets",
+         STORAGE_ACCESS_KEY_ID="testaccount", STORAGE_ACCESS_KEY_SECRET=_BLOB_KEY)
+    return m.main._bucket("zh")
+
+
+def test_azure_public_read_sas_can_never_write_or_list(m, azure, tmp_path):
+    path = tmp_path / "clip.mp4"
+    path.write_bytes(b"example")
+    uploaded = m.main.upload({"asset_id": str(path), "key": _BLOB_NAME}, "zh", m.storage.Reporter(stream=False))
+    base = "https://testaccount.blob.core.windows.net/assets/dir/%E4%B8%AD%E6%96%87%20file.mp4"
+    assert uploaded["public_url"] == base
+    assert uploaded["url"].startswith(base + "?")
+    assert parse_qs(urlsplit(uploaded["url"]).query) == {
+        "sp": ["r"], "sr": ["b"], "spr": ["https"], "sv": ["2023-11-03"],
+        "se": ["2026-09-23T09:00:00Z"], "sig": ["3e+5q8tTSZ8zTsJRoZkVAYSSmKgwPblTaAEGLC7V9BM="],
+    }
+    request, = m.sent
+    assert request["method"] == "PUT" and request["url"].startswith(base + "?")
+    assert request["headers"]["x-ms-blob-type"] == "BlockBlob"
+    q = parse_qs(urlsplit(request["url"]).query)
+    assert q["sig"] == ["0j4Uo8N4GqTrvYtohyuR/wBhskJzfXjxNorWQ18eNL0="] and q["sp"] == ["w"]
+    assert _BLOB_KEY not in str(uploaded) + str(m.sent)
+    assert azure.clamp_expires(900000) == 604800
+
+
+def test_azure_list_uses_temporary_container_permission_and_preserves_cursor(m, azure):
+    m.replies.append((b"<EnumerationResults><Blobs><Blob><Name>dir/a.png</Name><Properties>"
+                      b"<Content-Length>145</Content-Length><Last-Modified>today</Last-Modified>"
+                      b"</Properties></Blob></Blobs><NextMarker>+/ABC</NextMarker></EnumerationResults>", {}))
+    assert azure.listing("dir/", 1, "marker+/") == ([{"key": "dir/a.png", "size": 145, "last_modified": "today"}], "+/ABC")
+    url = urlsplit(m.sent[0]["url"])
+    assert url.path == "/assets"
+    q = parse_qs(url.query)
+    assert (q["sp"], q["sr"], q["sig"]) == (["l"], ["c"], ["IVERoIZevJS8037rrefpZMjeqSezslVePtKQ/HgaSDU="])
+    assert (q["prefix"], q["marker"], q["maxresults"], q["comp"], q["restype"]) == (
+        ["dir/"], ["marker+/"], ["1"], ["list"], ["container"],
+    )
+
+
+def test_azure_blocks_commit_in_order_and_cancel_without_touching_previous_blob(m, azure, tmp_path, monkeypatch):
+    import xml.etree.ElementTree as ET
+
+    monkeypatch.setattr(m.storage, "MULTIPART_THRESHOLD", 3)
+    monkeypatch.setattr(m.storage, "PART_BYTES", 3)
+    path = tmp_path / "clip.mp4"
+    path.write_bytes(b"abcdefg")
+    reporter = m.storage.Reporter(stream=False)
+    azure.upload_file("out.mp4", str(path), content_type="video/mp4", reporter=reporter)
+    assert [req["body"] for req in m.sent[:-1]] == [b"abc", b"def", b"g"]
+    queries = [parse_qs(urlsplit(req["url"]).query) for req in m.sent]
+    assert [q["comp"][0] for q in queries] == ["block", "block", "block", "blocklist"]
+    ids = [q["blockid"][0] for q in queries[:-1]]
+    assert len(set(ids)) == 3 and len(set(map(len, ids))) == 1
+    assert [block.text for block in ET.fromstring(m.sent[-1]["body"])] == ids
+    assert m.sent[-1]["headers"]["x-ms-blob-content-type"] == "video/mp4"
+    m.sent.clear()
+    monkeypatch.setattr(reporter, "cancelled", lambda: len(m.sent) >= 1)
+    with pytest.raises(m.storage.Cancelled):
+        azure.upload_file("out.mp4", str(path), content_type="video/mp4", reporter=reporter)
+    assert len(m.sent) == 1 and "comp=block&" in m.sent[0]["url"]
+
+
+def test_azure_error_never_echoes_internal_sas(m, azure):
+    m.replies.append(m.storage._HttpFailure(403, "<Error><Code>AuthenticationFailed</Code>"
+                                          "<Message>https://example.test?sig=should-not-leak</Message></Error>"))
+    with pytest.raises(m.storage.StorageError, match="403") as caught:
+        azure.put("a", b"example")
+    assert "should-not-leak" not in str(caught.value)
+
+
+@pytest.mark.parametrize(("key", "value"), [
+    ("STORAGE_ACCESS_KEY_ID", "account@other"), ("STORAGE_ACCESS_KEY_SECRET", "?sv=...&sig=..."),
+    ("STORAGE_BUCKET", "../account"), ("STORAGE_ENDPOINT", "http://example.org"),
+])
+def test_azure_rejects_invalid_credentials_and_untrusted_host(m, azure, monkeypatch, key, value):
+    monkeypatch.setenv(key, value)
+    with pytest.raises(m.storage.StorageError):
+        m.main._bucket("zh")
+    assert m.sent == []
+
+
+def test_gcs_rejects_custom_or_http_hosts(m, monkeypatch):
+    _env(monkeypatch, STORAGE_PROVIDER="google-cloud-storage", STORAGE_BUCKET="assets", STORAGE_REGION="auto")
+    for endpoint in ["http://storage.googleapis.com", "https://storage.googleapis.com.evil.example"]:
+        monkeypatch.setenv("STORAGE_ENDPOINT", endpoint)
+        with pytest.raises(m.storage.StorageError):
+            m.main._bucket("zh")
+    assert not m.sent
+
+
+def test_storage_provider_options_match_registry(m):
+    options = {entry["value"] for entry in _manifest().field_for("STORAGE_PROVIDER").options}
+    assert options == set(m.providers.PROVIDERS)
+    assert {"azure-blob", "google-cloud-storage"} <= options
