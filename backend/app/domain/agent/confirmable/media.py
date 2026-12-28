@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import Field
 from sqlalchemy.orm import Session
 
 from app.core.i18n import fragment, tr, t
@@ -15,6 +16,7 @@ from app.db.models import Project, Sequence, Asset
 from app.domain.sequences import operations as seq_ops
 from app.domain.sequences.errors import SequenceDomainError
 from app.ai.providers.contracts.denoise import DenoiseError, checked_strength
+from app.domain.export_presets import ExportOptions
 from app.domain import render
 from app.domain.media_script import sandbox as media_script_sandbox
 from app.domain.media_script.errors import MediaScriptError
@@ -35,13 +37,13 @@ from app.domain.capabilities import CapabilityUnavailable
 from app.domain.documents import CAPABILITY
 from app.domain.documents.extraction import start_parse
 from app.domain.documents.local import DocumentParseError
-from app.domain.voices import engine_catalog, subtitle_dub
+from app.domain.voices import subtitle_dub
 from app.domain.voices.engine_catalog import pick_speech
-from app.domain.voices.voice_ref import VoiceRef
+from app.domain.voices.agent_choice import select_agent_voice
 from app.domain.voices.errors import VoiceError
 from app.domain.voices.original_audio import DEFAULT_ORIGINAL_AUDIO, ORIGINAL_AUDIO_MODES
-from app.domain.voices.remote import RemoteConsentRequired, check_voice, speaks_library_voice
-from app.domain.voices.speech import CLONE_ENGINE, SpeechProviderUnavailable
+from app.domain.voices.remote import RemoteConsentRequired
+from app.domain.voices.speech import SpeechProviderUnavailable
 from app.domain.voices.subtitle_dub import DEFAULT_MATCH_DURATION, dub_targets
 from app.media.masks import LUMINANCE, SOURCES
 
@@ -188,7 +190,9 @@ def _summarize_render_sequence(db: Session, payload: dict[str, Any]) -> Summary:
 def _execute_render_sequence(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
     payload = confirmation.payload
 
-    job = render.start_export(db, str(payload["sequence_id"]), created_by=actor)
+    request = RenderSequenceRequest.model_validate(payload)
+    params = request.model_dump(exclude={"sequence_id"}, exclude_none=True, exclude_unset=True)
+    job = render.start_export(db, request.sequence_id, params or None, created_by=actor)
     return {"job_id": job.id}
 
 
@@ -233,14 +237,14 @@ def _validate_dub_subtitles(db: Session, workspace_id: str, payload: dict[str, A
             user_id=actor,
             workspace_id=workspace_id,
         )
-        #: 配音库里的嗓子交给远端引擎念(ADR 0037):开卡时就问这个账号同意过上传没有,不等批准之后才失败。
-        remote_clone = speaks_library_voice(db, engine, voice)
-        if remote_clone:
-            check_voice(db, VoiceRef(engine, cloned_voice=voice), workspace_id=workspace_id, user_id=actor)
+        choice = select_agent_voice(
+            db, engine=engine, voice=voice, model=payload.get("model") or "",
+            connection=payload.get("connection") or "", user_id=actor, workspace_id=workspace_id,
+        )
     except (SpeechProviderUnavailable, VoiceError, RemoteConsentRequired) as exc:
         raise ConfirmationError.relay(exc) from exc
-    library = engine == CLONE_ENGINE or remote_clone
-    payload.update(engine=engine, voice_id=voice if library else "", engine_voice="" if library else voice)
+    payload.update(engine=choice.engine, voice_id=choice.cloned_voice, engine_voice=choice.voice,
+                   connection=choice.connection, model=choice.model)
 
 
 def _summarize_dub_subtitles(db: Session, payload: dict[str, Any]) -> str:
@@ -270,8 +274,9 @@ def _execute_dub_subtitles(db: Session, confirmation: Any, actor: str | None) ->
     named = [str(one) for one in (payload.get("clip_ids") or []) if str(one).strip()]
     clip_ids = dub_targets(db, sequence_id, named, str(payload.get("track_id") or ""))
     #: 卡上存的是开卡时定好的「引擎 + 一格音色」(`engine_voice` 或 `voice_id`,二者只有一个),到这里才变成一把嗓子。
-    choice = engine_catalog.voice_choice(
-        db, engine=str(payload.get("engine") or ""),
+    choice = select_agent_voice(
+        db, engine=str(payload.get("engine") or ""), workspace_id=confirmation.workspace_id,
+        connection=payload.get("connection") or "", model=payload.get("model") or "",
         voice=str(payload.get("engine_voice") or payload.get("voice_id") or ""), user_id=actor,
     )
     job = subtitle_dub.start_subtitle_dub(
@@ -281,7 +286,7 @@ def _execute_dub_subtitles(db: Session, confirmation: Any, actor: str | None) ->
         match_duration=bool(payload.get("match_duration", DEFAULT_MATCH_DURATION)),
         line=str(payload.get("line") or "all"),
         created_by=actor,
-        voice=engine_catalog.voice_for_synthesis(db, choice, user_id=actor, workspace_id=confirmation.workspace_id),
+        voice=choice,
         speed=float(payload.get("speed") or 1.0),
         original_audio=str(payload.get("original_audio") or DEFAULT_ORIGINAL_AUDIO),
     )
@@ -784,7 +789,7 @@ confirmable_tool(ConfirmableTool(
 ))
 
 
-class RenderSequenceRequest(CardRequest):
+class RenderSequenceRequest(ExportOptions, CardRequest):
     """`render_sequence` 这张卡收的参数(和工具那侧拼的一致,见 tests/test_card_requests)。"""
 
     sequence_id: str
@@ -879,6 +884,9 @@ class DubSubtitlesRequest(CardRequest):
     voice_id: str | None = None
     engine: str | None = None
     engine_voice: str | None = None
+    model: str = ""
+    connection: str = ""
+    speed: float = Field(default=1.0, ge=0.25, le=3.0)
     original_audio: str | None = None
 
 

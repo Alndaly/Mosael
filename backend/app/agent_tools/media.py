@@ -30,6 +30,7 @@ from app.domain.analysis import detector_models as detector_model_library
 from app.domain.analysis import detectors as detector_capability
 from app.domain.analysis import feedback as media_feedback
 from app.domain.analysis import subjects as analysis_subjects
+from app.domain.export_presets import ExportFormat, ExportQuality, ExportResolution
 from app.domain.media_script import sandbox as media_script_domain
 from app.domain.analysis import use_cases as analysis_use_cases
 from app.domain.analysis.listening import listen_to_assets
@@ -43,6 +44,9 @@ from app.domain.sequences.op_args import LINKED_MARK
 from app.domain.sequences.operations import edit_operation_usage
 from app.domain.sequences.overview import describe_sequence
 from app.domain.fonts import use_cases as fonts_use_cases
+from app.api.schemas.capabilities import CapabilityChoicesOut
+from app.api.schemas.translate import TranslateRequest
+from app.domain import capabilities
 from app.domain.translate import translate_for_member
 from app.domain.voices import use_cases as voice_use_cases
 from app.domain.voices.subtitle_dub import DEFAULT_MATCH_DURATION
@@ -226,8 +230,15 @@ def edit_timeline(sequence_id: str, operations: list[dict[str, Any]], workspace_
 
 
 @tool(effect="confirms")
-def render_sequence(sequence_id: str, workspace_id: str = "") -> dict[str, Any]:
-    """Confirmation required: export an existing VIDEO TIMELINE sequence to mp4.
+def render_sequence(
+    sequence_id: str, workspace_id: str = "", *, resolution: ExportResolution = "original",
+    quality: ExportQuality = "standard", fps: Annotated[float, Field(ge=1, le=120)] | None = None,
+    format: ExportFormat = "mp4", ai_label: bool = False, loudness_normalize: bool = False,
+) -> dict[str, Any]:
+    """Confirmation required: export a VIDEO TIMELINE as video (mp4/mov/webm) or audio (mp3/wav/m4a).
+
+    Omit fps to preserve frame rate. Resolution only scales down. Audio-only exports ignore
+    picture options. Enable loudness_normalize only when requested as it changes the mix.
 
     Use after inspect_sequence/edit_timeline when the user wants a rendered video
     file from a sequence_id. Requires the user's approval because rendering
@@ -240,7 +251,10 @@ def render_sequence(sequence_id: str, workspace_id: str = "") -> dict[str, Any]:
             "workspace_id": workspace_id or default_workspace_id(),
             "tool": "render_sequence",
             "requested_by": REQUESTED_BY.get(),
-            "payload": {"sequence_id": sequence_id},
+            "payload": {
+                "sequence_id": sequence_id, "resolution": resolution, "quality": quality,
+                "fps": fps, "format": format, "ai_label": ai_label, "loudness_normalize": loudness_normalize,
+            },
         },
     )
     return confirmation_reply(confirmation)
@@ -851,8 +865,39 @@ def update_asset_tags(asset_id: str, tags: list[str]) -> dict[str, Any]:
     return {"asset_id": asset["id"], "name": asset["name"], "tags": asset.get("tags", [])}
 
 
+@tool(effect="reads")
+def list_capability_providers(capability: str = "") -> list[dict[str, Any]]:
+    """List selectable providers, effective defaults and setup problems for this user.
+
+    Filter by transcription, translation, speech, document_parse, subject_detect, audio_denoise,
+    audio_separation or public_url. Use the option id, not its translated name. A plugin can
+    receive the input file or text. Ask before sending private content to external services.
+    For voice targets use list_speech_engines. For media generation use list_generation_models.
+    """
+    def available(db, user):
+        return [capabilities.choices(db, user.id, one) for one in capabilities.registered()
+                if not capability or one.name == capability]
+
+    return use_case(available, out=CapabilityChoicesOut)
+
+
 @tool(effect="reads", cost="ai")
-def translate_text(text: str, target: str, engine: str = "", workspace_id: str = "") -> dict[str, Any]:
+def translate_lines(texts: list[str], target: str, engine: str = "", workspace_id: str = "",
+                    profile_id: str = "") -> dict[str, Any]:
+    """Translate 1–500 subtitle lines in order, keeping blank positions and duplicates.
+
+    Choose a translation engine via list_capability_providers. profile_id selects a chat
+    connection for builtin:chat. May send text externally and consume the user's AI budget.
+    """
+    request = TranslateRequest(workspace_id=workspace_id or default_workspace_id(), texts=texts,
+                               target_lang=target, engine=engine, profile_id=profile_id or None)
+    return {"translations": use_case(translate_for_member, request.workspace_id, request.texts,
+                                      request.target_lang, engine=request.engine, profile_id=request.profile_id)}
+
+
+@tool(effect="reads", cost="ai")
+def translate_text(text: str, target: str, engine: str = "", workspace_id: str = "",
+                   profile_id: str = "") -> dict[str, Any]:
     """Runs directly: translate text into a target language.
 
     target is a language code ("zh", "en", "ja"); the source language is auto-detected.
@@ -864,20 +909,22 @@ def translate_text(text: str, target: str, engine: str = "", workspace_id: str =
 
     workspace_id = workspace_id or default_workspace_id()
     # engine 原样交出去:旧 id 由能力表一处归一(capabilities.canonical_id),认不出的由它报错。
-    translations = use_case(translate_for_member, workspace_id, [text], target, engine=engine)
+    translations = translate_lines([text], target, engine, workspace_id, profile_id)["translations"]
     return {"text": (translations or [""])[0]}
 
 
 @tool(effect="writes", permission="ai-cost", cost="ai", authorized_by=("gate:caller-scope",))
-def transcribe_asset(asset_id: str) -> dict[str, Any]:
+def transcribe_asset(asset_id: str, engine: str = "", language: str = "") -> dict[str, Any]:
     """Runs directly: run speech-to-text on an audio/video asset; returns the job.
 
     Use when the user wants a transcript, subtitles, or the spoken content of a clip.
+    Choose an engine id from list_capability_providers (transcription), or omit it for the
+    configured default. Plugins can receive audio. Omit language for auto detection.
     Returns a job — poll it with get_job. Do NOT use for images or to describe what a
     video looks like; that is analyze_asset.
     """
 
-    return use_case(voice_use_cases.start_transcription, asset_id, out=JobOut)
+    return use_case(voice_use_cases.start_transcription, asset_id, engine=engine, language=language, out=JobOut)
 
 
 @tool(effect="confirms")
@@ -892,6 +939,9 @@ def dub_subtitles(
     engine_voice: str = "",
     original_audio: str = "duck",
     workspace_id: str = "",
+    connection: str = "",
+    model: str = "",
+    speed: Annotated[float, Field(ge=0.25, le=3.0)] = 1.0,
 ) -> dict[str, Any]:
     """Confirmation required: speak subtitle cues aloud onto a new dub track.
 
@@ -909,6 +959,8 @@ def dub_subtitles(
     a cue replaces its old dub. original_audio once the dub is in: duck (lowered while the dub
     speaks), mute (translated dubbing: original footage silent under the dub, music stays), keep,
     or separate (drop only the original voice; fails without a separation engine).
+    Set connection and model from list_speech_engines to lock the account and voice model.
+    Speed ranges from 0.25 to 3.0. Set match_duration=false to preserve the chosen speed.
     Do NOT use to create the subtitles themselves — use edit_timeline's insert_text_clip.
     """
     confirmation = open_card(
@@ -926,6 +978,7 @@ def dub_subtitles(
                 "engine": engine,
                 "engine_voice": engine_voice,
                 "original_audio": original_audio,
+                "connection": connection, "model": model, "speed": speed,
             },
         },
     )

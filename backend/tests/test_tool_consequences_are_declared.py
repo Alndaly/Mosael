@@ -80,7 +80,9 @@ def test_paid_reads_are_not_handed_to_subagents() -> None:
 
     specs = {one.name: one for one in manifest.builtin_specs(None, None, None)}
     paid = [one for one in _declared_tools() if one.effect == "reads" and one.cost != "none"]
-    assert {one.name for one in paid} == {"analyze_asset", "translate_text", "analyze_document_pages"}
+    assert {one.name for one in paid} == {
+        "analyze_asset", "translate_text", "translate_lines", "analyze_document_pages", "locate_subjects",
+    }
     handed_out = sorted(one.name for one in paid if specs[one.name].read_only)
     assert handed_out == [], "paid reads must not be read_only: " + ", ".join(handed_out)
     # 反方向:免费只读仍然交给子智能体(别把整类都关了)。
