@@ -262,6 +262,8 @@
 
 ### AI Studio 安装队列
 
+`app/domain/studio_models/library.py:_transitions` 按用户和模型记录正在提交安装、启动、停机或移除的操作。请求结束即释放，防止同一进程里并发清理正在使用的文件。多个后端进程不共享这份集合，不应并行管理同一个模型目录。
+
 `app/domain/studio_models/tasks.py:_runs` 按用户和安装目标保存进度、中止信号和最近结果。进程退出会中止当前传输和受管子进程。保存在模型目录内的清单与可续传片段独立于这些进度记录，重启后用户可以明确继续安装。进度轮询与取消必须落到启动任务的后端进程。
 
 `app/domain/studio_models/runtime/__init__.py` 的 `_slots` 在导入时固定两个引擎，各有一把切换锁、一个中止信号和至多一个受管进程。
@@ -270,6 +272,7 @@
 
 ## 六、守着上面那些状态的锁
 
+- `app/domain/studio_models/library.py:_lock` 保护模型操作的登记和释放。
 - `app/domain/studio_models/tasks.py:_lock` 保护安装任务状态与并发上限。
 
 这些锁自己不存东西,只让同一个进程里的几条线程轮流碰上面某一份状态:那份状态归哪一类,锁就归哪一类,不另成约束。

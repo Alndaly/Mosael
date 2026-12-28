@@ -8,7 +8,7 @@ from pydantic import ConfigDict, StrictBool
 
 from app.api.deps import CurrentUser, DbSession
 from app.api.schemas.base import ApiModel
-from app.api.schemas.studio_models import StudioInstallTask
+from app.api.schemas import StudioInstallTask
 from app.core.i18n import tr
 from app.domain.permissions import ensure_deployment_admin
 from app.domain.studio_models import creative, tasks

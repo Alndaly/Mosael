@@ -53,6 +53,9 @@ from app.api.routes.luts import router as luts_router
 from app.api.routes.plugins import router as plugins_router
 from app.api.routes.reference_library import router as reference_library_router
 from app.api.routes.local_services import router as local_services_router
+from app.api.routes.studio_creative import router as studio_creative_router
+from app.api.routes.studio_models import router as studio_models_router
+from app.domain.studio_models import runtime as studio_runtime, tasks as studio_tasks
 from app.api.routes.projects import router as projects_router
 from app.api.routes.scenes import router as scenes_router
 from app.api.routes.blender import router as blender_router
@@ -182,6 +185,8 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     catalog_watch.stop_watching()
     await remote_access.stop()
     # Mosael 起的本机服务不留在后台(ADR 0041 拍板 4):最先停 —— 先请它自己退、10 秒后强杀,几个一起停。
+    studio_tasks.shutdown()
+    studio_runtime.shutdown()
     local_services.stop_all()
     stop_scheduler_loop()
     if settings.feishu_autostart:
@@ -638,6 +643,8 @@ def create_app() -> FastAPI:
     app.include_router(agent_credentials_router, prefix="/api", dependencies=protected)
     app.include_router(agent_browser_router, prefix="/api", dependencies=protected)
     app.include_router(browser_profiles_router, prefix="/api", dependencies=protected)
+    app.include_router(studio_creative_router, prefix="/api", dependencies=[*protected, Depends(require_local_login)])
+    app.include_router(studio_models_router, prefix="/api", dependencies=[*protected, Depends(require_local_login)])
     app.include_router(local_services_router, prefix="/api", dependencies=[*protected, Depends(require_local_login)])
     # 社区分享的只读反代(Cloud 只接受官网同源;见 domain/cloud_binding)。
     app.include_router(cloud_router, prefix="/api", dependencies=protected)

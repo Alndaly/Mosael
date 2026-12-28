@@ -2079,6 +2079,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/separation/engines/{engine}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Separation Engine */
+        post: operations["cancel_separation_engine_api_separation_engines__engine__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/separation/engines/{engine}": {
         parameters: {
             query?: never;
@@ -2163,6 +2180,23 @@ export interface paths {
          *     往**后端主机**上放一个可执行文件是部署级动作,要部署管理员 —— 和装分离引擎、下转写模型同一条。
          */
         post: operations["install_denoise_engine_api_denoise_engines__engine__install_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/denoise/engines/{engine}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Denoise Engine */
+        post: operations["cancel_denoise_engine_api_denoise_engines__engine__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10148,6 +10182,263 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/studio/creative/{plugin}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Creative Status */
+        get: operations["creative_status_api_studio_creative__plugin__get"];
+        put?: never;
+        /** Install Creative */
+        post: operations["install_creative_api_studio_creative__plugin__post"];
+        /** Cancel Creative */
+        delete: operations["cancel_creative_api_studio_creative__plugin__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Studio Models */
+        get: operations["studio_models_api_studio_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discover Local Models */
+        get: operations["discover_local_models_api_studio_models_discover_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Probe Local Model */
+        post: operations["probe_local_model_api_studio_models_probe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect Local Model */
+        post: operations["connect_local_model_api_studio_models_connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Studio Models */
+        get: operations["search_studio_models_api_studio_models_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Studio Model Details */
+        get: operations["get_studio_model_details_api_studio_models_details_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Plan Studio Model */
+        post: operations["plan_studio_model_api_studio_models_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Install Studio Model */
+        post: operations["install_studio_model_api_studio_models_install_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pull Ollama Model */
+        post: operations["pull_ollama_model_api_studio_models_pull_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models/select": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Select Studio Model */
+        post: operations["select_studio_model_api_studio_models_select_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models/{key}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Studio Model */
+        post: operations["start_studio_model_api_studio_models__key__start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models/{key}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Studio Model */
+        post: operations["stop_studio_model_api_studio_models__key__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models/{key}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Studio Install */
+        post: operations["cancel_studio_install_api_studio_models__key__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/models/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Studio Model */
+        delete: operations["remove_studio_model_api_studio_models__key__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/plugins/instances/{instance_id}/local-service": {
         parameters: {
             query?: never;
@@ -14573,6 +14864,11 @@ export interface components {
             currency: string;
             /** Micros */
             micros: number;
+        };
+        /** CreativeInstall */
+        CreativeInstall: {
+            /** Confirm Run Code */
+            confirm_run_code: boolean;
         };
         /** CutClipRangeRequest */
         CutClipRangeRequest: {
@@ -21892,6 +22188,335 @@ export interface components {
             /** Lines */
             lines: number;
         };
+        /** StudioChatChoice */
+        StudioChatChoice: {
+            /** Provider Profile Id */
+            provider_profile_id: string;
+            /** Model */
+            model: string;
+            /**
+             * Location
+             * @enum {string}
+             */
+            location: "local" | "remote" | "unknown";
+        };
+        /** StudioEngine */
+        StudioEngine: {
+            /** Engine */
+            engine: string;
+            /** Version */
+            version: string;
+            /** Running */
+            running: boolean;
+            /** Installed */
+            installed: boolean;
+            /** Supported */
+            supported: boolean;
+            /** Reason */
+            reason: string | null;
+        };
+        /** StudioInstallTask */
+        StudioInstallTask: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "running" | "complete" | "failed" | "cancelled";
+            /** Stage */
+            stage: string;
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+            /** Error */
+            error: string;
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            } | null;
+            /** Cancelling */
+            cancelling: boolean;
+        };
+        /** StudioLocalModel */
+        StudioLocalModel: {
+            /** Id */
+            id: string;
+            /**
+             * Location
+             * @enum {string}
+             */
+            location: "local" | "remote" | "unknown";
+            /** Format */
+            format: string;
+            /** Quant */
+            quant: string;
+            /** Size */
+            size: number;
+        };
+        /** StudioLocalService */
+        StudioLocalService: {
+            /**
+             * Vendor
+             * @enum {string}
+             */
+            vendor: "ollama" | "lmstudio" | "vllm";
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
+            /** Status */
+            status: string;
+            /** Models */
+            models: components["schemas"]["StudioLocalModel"][];
+        };
+        /** StudioLocalTarget */
+        StudioLocalTarget: {
+            /**
+             * Vendor
+             * @enum {string}
+             */
+            vendor: "ollama" | "lmstudio" | "vllm";
+            /** Model */
+            model: string;
+        };
+        /** StudioMachine */
+        StudioMachine: {
+            /** Os */
+            os: string;
+            /** Arch */
+            arch: string;
+            /** Cores */
+            cores: number;
+            /** Memory */
+            memory: number;
+            /** Free */
+            free: number;
+        };
+        /** StudioModelEntry */
+        StudioModelEntry: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "huggingface" | "modelscope" | "local";
+            /** File */
+            file: string;
+            /**
+             * Repo
+             * @default
+             */
+            repo: string;
+            /**
+             * Revision
+             * @default
+             */
+            revision: string;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Engine */
+            engine: string;
+            /** Size */
+            size: number;
+            /** Files */
+            files: number;
+            /** Stored */
+            stored: number;
+            /** Managed */
+            managed: boolean;
+            /** Ready */
+            ready: boolean;
+            /** Running */
+            running: boolean;
+        };
+        /** StudioModelInstall */
+        StudioModelInstall: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "huggingface" | "modelscope" | "local";
+            /** File */
+            file: string;
+            /**
+             * Repo
+             * @default
+             */
+            repo: string;
+            /**
+             * Revision
+             * @default
+             */
+            revision: string;
+            /** Expected Key */
+            expected_key: string;
+        };
+        /** StudioModelOverview */
+        StudioModelOverview: {
+            machine: components["schemas"]["StudioMachine"];
+            /** Engines */
+            engines: components["schemas"]["StudioEngine"][];
+            /** Library */
+            library: components["schemas"]["StudioModelEntry"][];
+            /** Tasks */
+            tasks: components["schemas"]["StudioInstallTask"][];
+        };
+        /** StudioModelPlan */
+        StudioModelPlan: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "huggingface" | "modelscope" | "local";
+            /** File */
+            file: string;
+            /**
+             * Repo
+             * @default
+             */
+            repo: string;
+            /**
+             * Revision
+             * @default
+             */
+            revision: string;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Engine */
+            engine: string;
+            /** Size */
+            size: number;
+            /** Files */
+            files: number;
+            /** Stored */
+            stored: number;
+            /** Managed */
+            managed: boolean;
+            /** Ready */
+            ready: boolean;
+            /** Running */
+            running: boolean;
+            /** Additional */
+            additional: number;
+            /** Reserve */
+            reserve: number;
+            /** Free */
+            free: number;
+            /** Low Memory */
+            low_memory: boolean;
+            /** Supported */
+            supported: boolean;
+            /** Reason */
+            reason: string;
+            /** Replaces */
+            replaces: boolean;
+        };
+        /** StudioModelSource */
+        StudioModelSource: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "huggingface" | "modelscope" | "local";
+            /** File */
+            file: string;
+            /**
+             * Repo
+             * @default
+             */
+            repo: string;
+            /**
+             * Revision
+             * @default
+             */
+            revision: string;
+        };
+        /** StudioModelTiming */
+        StudioModelTiming: {
+            /** First Ms */
+            first_ms: number;
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Tokens Per Second */
+            tokens_per_second: number | null;
+        };
+        /** StudioOllamaPull */
+        StudioOllamaPull: {
+            /** Model */
+            model: string;
+        };
+        /** StudioRepository */
+        StudioRepository: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "huggingface" | "modelscope";
+            /** Repo */
+            repo: string;
+            /** Revision */
+            revision: string;
+            /** License */
+            license: string;
+            /** Variants */
+            variants: components["schemas"]["StudioVariant"][];
+        };
+        /** StudioSearchHit */
+        StudioSearchHit: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "huggingface" | "modelscope";
+            /** Repo */
+            repo: string;
+            /** License */
+            license: string;
+            /** Downloads */
+            downloads: number;
+            /** Likes */
+            likes: number;
+            /** Tags */
+            tags: string[];
+        };
+        /** StudioSelection */
+        StudioSelection: {
+            /** Key */
+            key: string;
+        };
+        /** StudioServiceSelection */
+        StudioServiceSelection: {
+            /**
+             * Vendor
+             * @enum {string}
+             */
+            vendor: "ollama" | "lmstudio" | "vllm";
+            /** Model */
+            model: string;
+            /**
+             * Allow Remote
+             * @default false
+             */
+            allow_remote: boolean;
+        };
+        /** StudioVariant */
+        StudioVariant: {
+            /** File */
+            file: string;
+            /** Engine */
+            engine: string;
+            /** Size */
+            size: number;
+            /** Files */
+            files: string[];
+        };
         /** SubtitleCueInput */
         SubtitleCueInput: {
             /** Text */
@@ -28571,6 +29196,35 @@ export interface operations {
             };
         };
     };
+    cancel_separation_engine_api_separation_engines__engine__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engine: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     remove_separation_engine_api_separation_engines__engine__delete: {
         parameters: {
             query?: never;
@@ -28683,6 +29337,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DenoiseEngineOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_denoise_engine_api_denoise_engines__engine__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engine: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -44636,6 +45319,543 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BrowserSessionOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    creative_status_api_studio_creative__plugin__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plugin: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioInstallTask"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    install_creative_api_studio_creative__plugin__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plugin: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreativeInstall"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioInstallTask"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_creative_api_studio_creative__plugin__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plugin: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioInstallTask"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    studio_models_api_studio_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioModelOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discover_local_models_api_studio_models_discover_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioLocalService"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    probe_local_model_api_studio_models_probe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioLocalTarget"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioModelTiming"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_local_model_api_studio_models_connect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioServiceSelection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioChatChoice"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_studio_models_api_studio_models_search_get: {
+        parameters: {
+            query: {
+                source: string;
+                query: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioSearchHit"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_studio_model_details_api_studio_models_details_get: {
+        parameters: {
+            query: {
+                source: string;
+                repo: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioRepository"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_studio_model_api_studio_models_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioModelSource"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioModelPlan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    install_studio_model_api_studio_models_install_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioModelInstall"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioInstallTask"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pull_ollama_model_api_studio_models_pull_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioOllamaPull"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioInstallTask"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    select_studio_model_api_studio_models_select_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioSelection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioChatChoice"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_studio_model_api_studio_models__key__start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioInstallTask"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_studio_model_api_studio_models__key__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_studio_install_api_studio_models__key__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioInstallTask"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_studio_model_api_studio_models__key__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -16,6 +16,8 @@ from app.domain.providers.presets import provider_definition
 from app.domain import cloud_binding
 from app.domain.authority import ensure_vouched_to_spend
 from app.domain.providers import cloud_vendor
+from app.domain.studio_models import library as studio_library
+from app.domain.studio_models import runtime as studio_runtime
 
 
 
@@ -84,6 +86,15 @@ def resolve_connection(
     # 在一次工作流运行里:用这条连接就是花主人的钥匙和额度,被执行的每一版图都要有主人担保(ADR 0047)。
     # 这是兜底 —— 开跑前已经按同一条判过(workflows.engine.start_workflow_job);运行中途才定下来的连接在这里拦。
     ensure_vouched_to_spend(db, profile.owner_user_id, connection=profile.name)
+    if model := (profile.extra or {}).get("studio_model"):
+        # Never reuse a port or a token after a model switch, shutdown or restart.
+        engine = profile.extra.get("studio_engine")
+        if engine not in studio_library.ENGINES or profile.vendor != "vllm":
+            return None
+        state = studio_runtime.status(engine)
+        if not state["running"] or state["model_id"] != model or not state["api_key"]:
+            return None
+        return replace(_without_key(profile), base_url=state["base_url"], api_key=state["api_key"])
     if cloud_vendor.is_cloud(profile.vendor):
         return _cloud_connection(db, profile)
     credential = pick(db, profile.id, user_id)

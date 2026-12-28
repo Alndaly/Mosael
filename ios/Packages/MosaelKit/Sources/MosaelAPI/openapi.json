@@ -5336,6 +5336,41 @@
         }
       }
     },
+    "/api/separation/engines/{engine}/cancel": {
+      "post": {
+        "tags": [
+          "separation"
+        ],
+        "summary": "Cancel Separation Engine",
+        "operationId": "cancel_separation_engine_api_separation_engines__engine__cancel_post",
+        "parameters": [
+          {
+            "name": "engine",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Engine"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/separation/engines/{engine}": {
       "delete": {
         "tags": [
@@ -5486,6 +5521,41 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/denoise/engines/{engine}/cancel": {
+      "post": {
+        "tags": [
+          "denoise"
+        ],
+        "summary": "Cancel Denoise Engine",
+        "operationId": "cancel_denoise_engine_api_denoise_engines__engine__cancel_post",
+        "parameters": [
+          {
+            "name": "engine",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Engine"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -29355,6 +29425,711 @@
         }
       }
     },
+    "/api/studio/creative/{plugin}": {
+      "get": {
+        "tags": [
+          "studio"
+        ],
+        "summary": "Creative Status",
+        "operationId": "creative_status_api_studio_creative__plugin__get",
+        "parameters": [
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plugin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInstallTask",
+                  "title": "Response Creative Status Api Studio Creative  Plugin  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "studio"
+        ],
+        "summary": "Install Creative",
+        "operationId": "install_creative_api_studio_creative__plugin__post",
+        "parameters": [
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plugin"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreativeInstall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInstallTask"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "studio"
+        ],
+        "summary": "Cancel Creative",
+        "operationId": "cancel_creative_api_studio_creative__plugin__delete",
+        "parameters": [
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plugin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInstallTask"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models": {
+      "get": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Studio Models",
+        "operationId": "studio_models_api_studio_models_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioModelOverview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models/discover": {
+      "get": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Discover Local Models",
+        "operationId": "discover_local_models_api_studio_models_discover_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StudioLocalService"
+                  },
+                  "type": "array",
+                  "title": "Response Discover Local Models Api Studio Models Discover Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models/probe": {
+      "post": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Probe Local Model",
+        "operationId": "probe_local_model_api_studio_models_probe_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioLocalTarget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioModelTiming"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models/connect": {
+      "post": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Connect Local Model",
+        "operationId": "connect_local_model_api_studio_models_connect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioServiceSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioChatChoice"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models/search": {
+      "get": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Search Studio Models",
+        "operationId": "search_studio_models_api_studio_models_search_get",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Query"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StudioSearchHit"
+                  },
+                  "title": "Response Search Studio Models Api Studio Models Search Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models/details": {
+      "get": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Get Studio Model Details",
+        "operationId": "get_studio_model_details_api_studio_models_details_get",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRepository"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models/plan": {
+      "post": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Plan Studio Model",
+        "operationId": "plan_studio_model_api_studio_models_plan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioModelSource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioModelPlan"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models/install": {
+      "post": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Install Studio Model",
+        "operationId": "install_studio_model_api_studio_models_install_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioModelInstall"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInstallTask"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models/pull": {
+      "post": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Pull Ollama Model",
+        "operationId": "pull_ollama_model_api_studio_models_pull_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioOllamaPull"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInstallTask"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models/select": {
+      "post": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Select Studio Model",
+        "operationId": "select_studio_model_api_studio_models_select_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioChatChoice"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models/{key}/start": {
+      "post": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Start Studio Model",
+        "operationId": "start_studio_model_api_studio_models__key__start_post",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInstallTask"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models/{key}/stop": {
+      "post": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Stop Studio Model",
+        "operationId": "stop_studio_model_api_studio_models__key__stop_post",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models/{key}/cancel": {
+      "post": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Cancel Studio Install",
+        "operationId": "cancel_studio_install_api_studio_models__key__cancel_post",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInstallTask"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studio/models/{key}": {
+      "delete": {
+        "tags": [
+          "studio-models"
+        ],
+        "summary": "Remove Studio Model",
+        "operationId": "remove_studio_model_api_studio_models__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/plugins/instances/{instance_id}/local-service": {
       "get": {
         "tags": [
@@ -38256,6 +39031,20 @@
         ],
         "title": "CostAmountOut",
         "description": "一个币种下的一笔钱(domain/billing/usage.CostAmount)。\n\n金额的汇总**一律是这种东西的列表**,每个币种一笔:人民币和美元不相加,也不按汇率换算。\n列表顺序固定为计过价次数多的币种在前 —— 第一笔就是「主要用的那种钱」。"
+      },
+      "CreativeInstall": {
+        "properties": {
+          "confirm_run_code": {
+            "type": "boolean",
+            "title": "Confirm Run Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirm_run_code"
+        ],
+        "title": "CreativeInstall"
       },
       "CutClipRangeRequest": {
         "properties": {
@@ -51313,6 +52102,780 @@
           "lines"
         ],
         "title": "StoredToolResult"
+      },
+      "StudioChatChoice": {
+        "properties": {
+          "provider_profile_id": {
+            "type": "string",
+            "title": "Provider Profile Id"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "location": {
+            "type": "string",
+            "enum": [
+              "local",
+              "remote",
+              "unknown"
+            ],
+            "title": "Location"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider_profile_id",
+          "model",
+          "location"
+        ],
+        "title": "StudioChatChoice"
+      },
+      "StudioEngine": {
+        "properties": {
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "installed": {
+            "type": "boolean",
+            "title": "Installed"
+          },
+          "supported": {
+            "type": "boolean",
+            "title": "Supported"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "engine",
+          "version",
+          "running",
+          "installed",
+          "supported"
+        ],
+        "title": "StudioEngine"
+      },
+      "StudioInstallTask": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "complete",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          },
+          "result": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Result"
+          },
+          "cancelling": {
+            "type": "boolean",
+            "title": "Cancelling"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "state",
+          "stage",
+          "done",
+          "total",
+          "error",
+          "cancelling"
+        ],
+        "title": "StudioInstallTask"
+      },
+      "StudioLocalModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "location": {
+            "type": "string",
+            "enum": [
+              "local",
+              "remote",
+              "unknown"
+            ],
+            "title": "Location"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "quant": {
+            "type": "string",
+            "title": "Quant"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "location",
+          "format",
+          "quant",
+          "size"
+        ],
+        "title": "StudioLocalModel"
+      },
+      "StudioLocalService": {
+        "properties": {
+          "vendor": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "lmstudio",
+              "vllm"
+            ],
+            "title": "Vendor"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/StudioLocalModel"
+            },
+            "type": "array",
+            "title": "Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vendor",
+          "label",
+          "url",
+          "status",
+          "models"
+        ],
+        "title": "StudioLocalService"
+      },
+      "StudioLocalTarget": {
+        "properties": {
+          "vendor": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "lmstudio",
+              "vllm"
+            ],
+            "title": "Vendor"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vendor",
+          "model"
+        ],
+        "title": "StudioLocalTarget"
+      },
+      "StudioMachine": {
+        "properties": {
+          "os": {
+            "type": "string",
+            "title": "Os"
+          },
+          "arch": {
+            "type": "string",
+            "title": "Arch"
+          },
+          "cores": {
+            "type": "integer",
+            "title": "Cores"
+          },
+          "memory": {
+            "type": "integer",
+            "title": "Memory"
+          },
+          "free": {
+            "type": "integer",
+            "title": "Free"
+          }
+        },
+        "type": "object",
+        "required": [
+          "os",
+          "arch",
+          "cores",
+          "memory",
+          "free"
+        ],
+        "title": "StudioMachine"
+      },
+      "StudioModelEntry": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "huggingface",
+              "modelscope",
+              "local"
+            ],
+            "title": "Source"
+          },
+          "file": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "File"
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 250,
+            "title": "Repo",
+            "default": ""
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Revision",
+            "default": ""
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "stored": {
+            "type": "integer",
+            "title": "Stored"
+          },
+          "managed": {
+            "type": "boolean",
+            "title": "Managed"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "file",
+          "key",
+          "name",
+          "engine",
+          "size",
+          "files",
+          "stored",
+          "managed",
+          "ready",
+          "running"
+        ],
+        "title": "StudioModelEntry"
+      },
+      "StudioModelInstall": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "huggingface",
+              "modelscope",
+              "local"
+            ],
+            "title": "Source"
+          },
+          "file": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "File"
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 250,
+            "title": "Repo",
+            "default": ""
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Revision",
+            "default": ""
+          },
+          "expected_key": {
+            "type": "string",
+            "pattern": "^ms-[a-f0-9]{20}$",
+            "title": "Expected Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "file",
+          "expected_key"
+        ],
+        "title": "StudioModelInstall"
+      },
+      "StudioModelOverview": {
+        "properties": {
+          "machine": {
+            "$ref": "#/components/schemas/StudioMachine"
+          },
+          "engines": {
+            "items": {
+              "$ref": "#/components/schemas/StudioEngine"
+            },
+            "type": "array",
+            "title": "Engines"
+          },
+          "library": {
+            "items": {
+              "$ref": "#/components/schemas/StudioModelEntry"
+            },
+            "type": "array",
+            "title": "Library"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/StudioInstallTask"
+            },
+            "type": "array",
+            "title": "Tasks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "machine",
+          "engines",
+          "library",
+          "tasks"
+        ],
+        "title": "StudioModelOverview"
+      },
+      "StudioModelPlan": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "huggingface",
+              "modelscope",
+              "local"
+            ],
+            "title": "Source"
+          },
+          "file": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "File"
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 250,
+            "title": "Repo",
+            "default": ""
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Revision",
+            "default": ""
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "stored": {
+            "type": "integer",
+            "title": "Stored"
+          },
+          "managed": {
+            "type": "boolean",
+            "title": "Managed"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "additional": {
+            "type": "integer",
+            "title": "Additional"
+          },
+          "reserve": {
+            "type": "integer",
+            "title": "Reserve"
+          },
+          "free": {
+            "type": "integer",
+            "title": "Free"
+          },
+          "low_memory": {
+            "type": "boolean",
+            "title": "Low Memory"
+          },
+          "supported": {
+            "type": "boolean",
+            "title": "Supported"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "replaces": {
+            "type": "boolean",
+            "title": "Replaces"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "file",
+          "key",
+          "name",
+          "engine",
+          "size",
+          "files",
+          "stored",
+          "managed",
+          "ready",
+          "running",
+          "additional",
+          "reserve",
+          "free",
+          "low_memory",
+          "supported",
+          "reason",
+          "replaces"
+        ],
+        "title": "StudioModelPlan"
+      },
+      "StudioModelSource": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "huggingface",
+              "modelscope",
+              "local"
+            ],
+            "title": "Source"
+          },
+          "file": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "File"
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 250,
+            "title": "Repo",
+            "default": ""
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Revision",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "file"
+        ],
+        "title": "StudioModelSource"
+      },
+      "StudioModelTiming": {
+        "properties": {
+          "first_ms": {
+            "type": "integer",
+            "title": "First Ms"
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "title": "Elapsed Ms"
+          },
+          "tokens_per_second": {
+            "type": "number",
+            "title": "Tokens Per Second"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first_ms",
+          "elapsed_ms"
+        ],
+        "title": "StudioModelTiming"
+      },
+      "StudioOllamaPull": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model"
+        ],
+        "title": "StudioOllamaPull"
+      },
+      "StudioRepository": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "huggingface",
+              "modelscope"
+            ],
+            "title": "Source"
+          },
+          "repo": {
+            "type": "string",
+            "title": "Repo"
+          },
+          "revision": {
+            "type": "string",
+            "title": "Revision"
+          },
+          "license": {
+            "type": "string",
+            "title": "License"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/StudioVariant"
+            },
+            "type": "array",
+            "title": "Variants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "repo",
+          "revision",
+          "license",
+          "variants"
+        ],
+        "title": "StudioRepository"
+      },
+      "StudioSearchHit": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "huggingface",
+              "modelscope"
+            ],
+            "title": "Source"
+          },
+          "repo": {
+            "type": "string",
+            "title": "Repo"
+          },
+          "license": {
+            "type": "string",
+            "title": "License"
+          },
+          "downloads": {
+            "type": "integer",
+            "title": "Downloads"
+          },
+          "likes": {
+            "type": "integer",
+            "title": "Likes"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "repo",
+          "license",
+          "downloads",
+          "likes",
+          "tags"
+        ],
+        "title": "StudioSearchHit"
+      },
+      "StudioSelection": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^ms-[a-f0-9]{20}$",
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "StudioSelection"
+      },
+      "StudioServiceSelection": {
+        "properties": {
+          "vendor": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "lmstudio",
+              "vllm"
+            ],
+            "title": "Vendor"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Model"
+          },
+          "allow_remote": {
+            "type": "boolean",
+            "title": "Allow Remote",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "vendor",
+          "model"
+        ],
+        "title": "StudioServiceSelection"
+      },
+      "StudioVariant": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "title": "File"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "engine",
+          "size",
+          "files"
+        ],
+        "title": "StudioVariant"
       },
       "SubtitleCueInput": {
         "properties": {
