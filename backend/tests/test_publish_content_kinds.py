@@ -444,6 +444,7 @@ def test_agent_publish_card_can_publish_wechat_article_without_asset(monkeypatch
     from types import SimpleNamespace
 
     import app.domain.agent.confirmable.external as external
+    monkeypatch.setattr(external.publish_uc, "ensure_can_publish", lambda *_: None)
     from app.domain.agent.confirmable.external import PublishAssetRequest
 
     captured: dict = {}
@@ -514,10 +515,11 @@ def test_x_image_text_is_one_weighted_body_without_title() -> None:
     assert create("https://example.com/" + "x" * 300).status_code == 200
 
 
-def test_publish_asset_agent_tool_accepts_explicit_action() -> None:
+def test_publish_asset_agent_tool_accepts_explicit_action(monkeypatch) -> None:
     from types import SimpleNamespace
 
     from app.domain.agent.confirmable import external
+    monkeypatch.setattr(external.publish_uc, "ensure_can_publish", lambda *_: None)
 
     captured: dict[str, object] = {}
 

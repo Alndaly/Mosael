@@ -8,48 +8,68 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import Field
 from sqlalchemy.orm import Session
 
-from app.core.i18n import fragment
+from app.core.i18n import LocalizedError, fragment
 from app.domain.agent.confirmable.registry import CardRequest, ConfirmableTool, Summary, confirmable_tool
 from app.domain.agent.errors import ConfirmationError
 from sqlalchemy import select
 
-from app.db.models import PublishAccount, Asset as AssetModel
-from app.domain.publish import PLATFORM_ACTIONS, content_kinds, publish_actions, start_publish
+from app.db.models import Asset, PublishAccount, User
+from app.domain import sharing
+from app.domain.publish import (
+    PLATFORM_ACTIONS, content_kinds, normalize_options, publish_actions, start_publish, use_cases as publish_uc,
+)
 from app.domain.workflows.executors.basic import run_http, run_python
 
 
 def _summarize_publish_asset(db: Session, payload: dict[str, Any]) -> Summary:
     title = str(payload.get("title") or "").strip()
     what = fragment("confirm_publishTitled", title=title) if title else fragment("confirm_publishUntitled")
+    if payload.get("_publish_account"):
+        return "confirm_publishCollection", {
+            "what": what, "count": payload["_count"], "account": payload["_publish_account"],
+            "kind": payload["_kind"], "visibility": payload["_visibility"],
+        }
     return "confirm_publishAsset", {"what": what}
 
-def _execute_publish_asset(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
-    payload = confirmation.payload
+def _publication(
+    db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None,
+) -> tuple[PublishAccount, list[Asset], str, dict[str, Any]]:
 
-    account = db.get(PublishAccount, str(payload["account_id"]))
-    if account is None or account.workspace_id != confirmation.workspace_id:
-        raise ConfirmationError("confirmErr_publishAccountNotFound")
-    asset_id = str(payload.get("asset_id") or "").strip()
-    asset = db.get(AssetModel, asset_id) if asset_id else None
-    if asset_id and (asset is None or asset.workspace_id != confirmation.workspace_id):
-        raise ConfirmationError("confirmErr_assetNotFound")
+    user = db.get(User, actor) if actor else None
+    if user is None:
+        raise ConfirmationError("confirmErr_noActor")
+    publish_uc.ensure_can_publish(db, user, workspace_id)
+    single = str(payload.get("asset_id") or "").strip()
+    ids = [one.strip() for one in payload.get("asset_ids") or []]
+    if (single and ids) or any(not one for one in ids):
+        raise ConfirmationError("confirmErr_publishAssetList")
+    try:
+        account, assets = publish_uc.publishing_inputs(
+            db, workspace_id, str(payload["account_id"]), [single] if single else ids,
+        )
+    except publish_uc.NotInWorkspace as exc:
+        if exc.key == "routeErr_publishAccountNotInWorkspace":
+            raise ConfirmationError("confirmErr_publishAccountNotFound") from exc
+        raise ConfirmationError("confirmErr_assetNotFound") from exc
     kind = str(payload.get("content_kind") or "").strip()
     if not kind:
-        if asset is not None:
-            kind = "video"
-        elif "article" in content_kinds(account.platform):
-            kind = "article"
-        else:
-            kind = "video" if "video" in content_kinds(account.platform) else ""
-    if kind == "video" and asset is None:
+        kind = "article" if not assets and "article" in content_kinds(account.platform) else "video"
+    if kind == "article" and len(assets) > 1:
+        raise ConfirmationError("publishErr_articleTooManyAssets", count=len(assets))
+    if kind == "video" and not assets:
         raise ConfirmationError("confirmErr_assetNotFound")
-    body = str(payload.get("body") or "")
+    if any(asset.kind != ("video" if kind == "video" else "image") for asset in assets):
+        raise ConfirmationError("confirmErr_publishMediaKind", kind=kind)
     action = str(payload.get("action") or "").strip()
-    options: dict[str, Any] = {}
+    options = dict(payload.get("options") or {})
+    option_action = str(options.pop("action", "") or "").strip()
+    if action and option_action and option_action != action:
+        raise ConfirmationError("confirmErr_publishActionsConflict")
+    action = action or option_action
     if action:
-
         if action not in publish_actions(account.platform):
             raise ConfirmationError(
                 "confirmErr_publishActionUnsupported",
@@ -58,16 +78,37 @@ def _execute_publish_asset(db: Session, confirmation: Any, actor: str | None) ->
             )
         if account.platform in PLATFORM_ACTIONS:
             options["action"] = action
+    return account, assets, kind, options
+
+
+def _validate_publication(db: Session, workspace_id: str, payload: dict[str, Any], actor: str | None) -> None:
+    if not (payload.get("asset_ids") is not None or payload.get("options") or payload.get("tags")):
+        return
+    try:
+        account, assets, kind, options = _publication(db, workspace_id, payload, actor)
+        sharing.ensure_usable(db, "publish_account", account, actor)
+        selected = normalize_options(account.platform, options)
+    except LocalizedError as exc:
+        raise ConfirmationError.relay(exc) from exc
+    payload.update(_publish_account=f"{account.platform} / {account.name}", _count=len(assets), _kind=kind,
+                   _visibility=selected.get("visibility") or selected.get("action") or "—")
+
+
+def _execute_publish_asset(db: Session, confirmation: Any, actor: str | None) -> dict[str, Any]:
+    payload = confirmation.payload
+    account, assets, kind, options = _publication(db, confirmation.workspace_id, payload, actor)
+    body = str(payload.get("body") or "")
     task = start_publish(
         db,
         workspace_id=confirmation.workspace_id,
         account=account,
-        assets=[asset] if asset is not None else [],
+        assets=assets,
         kind=kind,
         title=str(payload.get("title") or ""),
         description=str(payload.get("description") or "") if kind == "video" else "",
         body=body if kind != "video" else "",
-        tags=[],
+        tags=list(payload.get("tags") or []),
+        short_title=str(payload.get("short_title") or ""),
         options=options or None,
         # 批准这张卡的人 —— 智能体自己不是主体,它用的是批准者的授权(见 confirmations._execute_approved)。
         actor=actor,
@@ -254,9 +295,13 @@ class PublishAssetRequest(CardRequest):
 
     account_id: str
     asset_id: str | None = None
-    title: str | None = None
-    description: str | None = None
-    body: str | None = None
+    asset_ids: list[str] | None = Field(default=None, max_length=64)
+    tags: list[str] | None = Field(default=None, max_length=24)
+    short_title: str | None = Field(default=None, max_length=80)
+    options: dict[str, Any] | None = None
+    title: str | None = Field(default=None, max_length=300)
+    description: str | None = Field(default=None, max_length=5000)
+    body: str | None = Field(default=None, max_length=40000)
     content_kind: str | None = None
     action: str | None = None
 
@@ -269,6 +314,8 @@ confirmable_tool(ConfirmableTool(
     writes=("publish_tasks",),
     gate="publish",
     gate_label="公开发布",
+    always_asks=lambda payload: bool(payload.get("_publish_account")),
+    validate=_validate_publication,
     summarize=_summarize_publish_asset,
     execute=_execute_publish_asset,
 ))

@@ -9,7 +9,7 @@ from typing import Any
 
 from app.agent_tools.registry import confirmation_reply, default_workspace_id, open_card, REQUESTED_BY, tool, use_case
 from app.api.schemas import PublishAccountOut, PublishTaskOut
-from app.domain.publish import use_cases as publish_uc
+from app.domain.publish import content_kinds, content_limits, option_specs, publish_actions, use_cases as publish_uc
 
 @tool(effect="confirms")
 def publish_asset(
@@ -21,11 +21,18 @@ def publish_asset(
     content_kind: str = "",
     action: str = "",
     workspace_id: str = "",
+    asset_ids: list[str] | None = None,
+    tags: list[str] | None = None,
+    short_title: str = "",
+    options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Confirmation required: publish an asset or article to a platform with a logged-in account.
 
     This posts PUBLICLY under the user's account — it always waits for their approval.
-    Get account_id from list_publish_accounts. For videos, pass asset_id (and optional description).
+    Get account_id, kinds, limits, actions and options from list_publish_accounts.
+    Use asset_ids in publication order. For content_kind="image-text", include images, body and tags.
+    For "video", pass one video (asset_id or asset_ids, never both) and optional description.
+    Only pass supported platform options (e.g. visibility) and short_title when applicable.
     For article platforms such as WeChat Official Account (微信公众号), pass `body` (Markdown or
     formatted HTML) and title; `asset_id` can be empty and the article is saved to drafts.
     Pass explicit `action` when the platform offers a choice (e.g. WeChat: draft).
@@ -39,6 +46,10 @@ def publish_asset(
             "payload": {
                 "account_id": account_id,
                 "asset_id": asset_id,
+                "asset_ids": asset_ids,
+                "tags": tags,
+                "short_title": short_title,
+                "options": options,
                 "title": title,
                 "description": description,
                 "body": body,
@@ -55,7 +66,17 @@ def list_publish_accounts(workspace_id: str = "") -> list[dict[str, Any]]:
     """Read-only: the platform accounts already logged in, for publish_asset."""
 
     workspace_id = workspace_id or default_workspace_id()
-    return use_case(publish_uc.list_accounts, workspace_id, out=PublishAccountOut)
+    accounts = use_case(publish_uc.list_accounts, workspace_id, out=PublishAccountOut)
+    for account in accounts:
+        platform = account["platform"]
+        account["actions"] = list(publish_actions(platform))
+        account["content_limits"] = {kind: content_limits(platform, kind) for kind in content_kinds(platform)}
+        account["options"] = [
+            {"key": entry["key"], "type": entry["type"], "default": entry.get("default"),
+             "choices": [item["value"] for item in entry.get("choices", [])]}
+            for entry in option_specs(platform)
+        ]
+    return accounts
 
 
 @tool(effect="reads")

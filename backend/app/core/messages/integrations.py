@@ -1055,6 +1055,16 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "永久删除 {count} 个 3D 场景({names}),连同它们的预览图;导入的 3D 模型留在工作区 —— 撤不回来",
         "en": "Permanently delete {count} 3D scenes ({names}) and their previews; imported 3D models stay in the workspace — this cannot be undone",
     },
+    "confirm_publishCollection": {
+        "zh": "⚠️ 用账号 {account} **发布**{what}，{kind}，按所列顺序使用 {count} 份素材，可见范围 {visibility}",
+        "en": "⚠️ **Publish** {what} from {account} ({kind}) using {count} assets in order. Visibility {visibility}",
+    },
+    "confirmErr_publishAssetList": {
+        "zh": "请按发布顺序填写素材 ID，不能留空或同时传单份和多份素材。",
+        "en": "Provide ordered, non-empty asset IDs. Do not combine asset_id with asset_ids.",
+    },
+    "confirmErr_publishMediaKind": {"zh": "请为 {kind} 选择相符类型的素材。", "en": "Choose matching media for {kind}."},
+    "confirmErr_publishActionsConflict": {"zh": "两处指定的发布动作不一致。", "en": "The requested publishing actions conflict."},
     "confirm_publishAsset": {"zh": "⚠️ 用你的账号**公开发布**{what}", "en": "⚠️ **Publish publicly** with your account: {what}"},
     "confirm_publishTitled": {"zh": "「{title}」", "en": "\u300c{title}\u300d"},
     "confirm_publishUntitled": {"zh": "一条内容", "en": "one item"},
