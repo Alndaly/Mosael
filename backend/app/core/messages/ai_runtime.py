@@ -370,6 +370,7 @@ MESSAGES: dict[str, dict[str, str]] = {
     "runtimeErr_unknownAsrEngine": {"zh": "不认识的转写引擎:{engine}", "en": "Unknown transcription engine: {engine}"},
     "runtimeErr_unknownSeparationEngine": {"zh": "不认识的分离引擎:{engine}", "en": "Unknown separation engine: {engine}"},
     "runtimeErr_alreadyDownloading": {"zh": "{name} 已经在下载中", "en": "{name} is already downloading"},
+    "runtimeErr_notInstalling": {"zh": "当前没有正在安装的引擎", "en": "No installation is running for this engine."},
     "runtimeErr_alreadyInstalling": {"zh": "这个引擎已经在安装中", "en": "This engine is already being installed"},
     "runtimeErr_engineNotInstalled": {"zh": "这个引擎没有安装,没有可删除的文件", "en": "This engine isn't installed, so there are no files to remove"},
     "runtimeErr_deepfilterUnsupportedPlatform": {

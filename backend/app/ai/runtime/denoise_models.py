@@ -27,6 +27,7 @@ from typing import Any
 
 from app.ai.runtime.errors import RuntimeSetupError, failure_message
 from app.ai.runtime.install_state import FAILED, InstallProgress, InstallStore
+from app.core import abort
 from app.core.config import settings
 from app.ai import media_transfer
 
@@ -159,10 +160,24 @@ def remove(engine: str) -> dict[str, Any]:
     return install_status(engine)
 
 
+def cancel_install(engine: str) -> None:
+    if engine not in INSTALLABLE:
+        raise KeyError(engine)
+    _store.cancel(engine)
+
+
 def _run_install(engine: str) -> None:
+    scope = _store.scope(engine)
     try:
-        _install_deepfilter()
+        with abort.scope(scope):
+            if scope.aborted:
+                _store.clear(engine)
+                return
+            _install_deepfilter()
     except Exception as exc:  # noqa: BLE001 — 失败要留在状态里给用户看,不是吞掉
+        if scope.aborted:
+            _store.clear(engine)
+            return
         logger.warning("安装降噪引擎 %s 失败:%s", engine, exc)
         _store.set(engine, InstallProgress(FAILED, *failure_message(exc)))
         return
@@ -186,6 +201,8 @@ def _install_deepfilter() -> Path:
         if os.name != "nt":
             staging.chmod(0o755)
         # 校验通过才挪到正式位置:deepfilter_ready 只看这个路径,半截或被换过的文件永远到不了这里。
+        if (scope := abort.current()) and scope.aborted:
+            raise abort.RequestAborted("Cancelled")
         staging.replace(target)
     finally:
         staging.unlink(missing_ok=True)

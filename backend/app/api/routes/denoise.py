@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
+from app.ai.runtime import denoise_models
 from app.api.deps import CurrentUser, DbSession
 from app.api.schemas import DenoiseDefaultUpdate, DenoiseEngineOut
 from app.core.i18n import get_current_locale, tr, translate_fields
@@ -67,6 +68,17 @@ def install_denoise_engine(engine: str, db: DbSession, user: CurrentUser) -> dic
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return translate_fields(row, _TRANSLATED, get_current_locale())
+
+
+@router.post("/denoise/engines/{engine}/cancel", status_code=204)
+def cancel_denoise_engine(engine: str, db: DbSession, user: CurrentUser) -> None:
+    ensure_deployment_admin(db, user)
+    try:
+        denoise_models.cancel_install(engine.removeprefix("builtin:"))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=tr("routeErr_denoiseEngineNotInstallable")) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.delete("/denoise/engines/{engine}", response_model=DenoiseEngineOut)

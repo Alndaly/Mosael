@@ -12,7 +12,9 @@ from __future__ import annotations
 import threading
 from dataclasses import dataclass, field
 from typing import Any
+
 from app.ai.runtime.errors import RuntimeSetupError
+from app.core import abort
 
 INSTALLING = "installing"
 FAILED = "failed"
@@ -30,6 +32,7 @@ class InstallStore:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._live: dict[str, InstallProgress] = {}
+        self._scopes: dict[str, abort.AbortScope] = {}
 
     def get(self, engine: str) -> InstallProgress | None:
         with self._lock:
@@ -38,11 +41,14 @@ class InstallStore:
 
     def set(self, engine: str, progress: InstallProgress) -> None:
         with self._lock:
+            if progress.status != INSTALLING:
+                self._scopes.pop(engine, None)
             self._live[engine] = progress
 
     def clear(self, engine: str) -> None:
         with self._lock:
             self._live.pop(engine, None)
+            self._scopes.pop(engine, None)
 
     def begin(self, engine: str, message: str, **params: str) -> None:
         """标成"正在装"。已经在装就拒 —— 两个线程同时装同一个东西会互相踩。"""
@@ -52,6 +58,20 @@ class InstallStore:
 
                 raise RuntimeSetupError("runtimeErr_alreadyInstalling")
             self._live[engine] = InstallProgress(INSTALLING, message, dict(params))
+            self._scopes[engine] = abort.AbortScope()
+
+    def scope(self, engine: str) -> abort.AbortScope:
+        # 登记发生在线程启动前，取消与首次创建进程相撞也能被观察到。
+        with self._lock:
+            return self._scopes.setdefault(engine, abort.AbortScope())
+
+    def cancel(self, engine: str) -> None:
+        with self._lock:
+            scope = self._scopes.get(engine)
+            if scope is None:
+                raise RuntimeSetupError("runtimeErr_notInstalling")
+            self._live[engine] = InstallProgress(INSTALLING, "dlMsg_cancelling")
+        scope.kill()
 
     def status_fields(self, engine: str, *, ready: bool) -> dict[str, Any]:
         """给设置页的那几个字段。装好了就是 installed,不管内存里记着什么。"""

@@ -37,6 +37,7 @@ from app.ai.runtime.errors import RuntimeSetupError, failure_message, venv_failu
 from app.ai.runtime.install_state import FAILED, INSTALLING, InstallProgress, InstallStore
 from app.core import interpreter, pip_install
 from app.core.child_process import run_logged
+from app.core import abort
 from app.core.config import settings
 from app.core.text import blame_line
 from app.ai.runtime import config as runtime_config
@@ -316,11 +317,25 @@ def start_install(engine: str) -> dict[str, Any]:
     return _status_dict(engine)
 
 
+def cancel_install(engine: str) -> None:
+    if engine not in ENGINES:
+        raise KeyError(engine)
+    _store.cancel(engine)
+
+
 def _run_install(engine: str) -> None:
+    scope = _store.scope(engine)
     try:
-        _store.set(engine, InstallProgress(INSTALLING, "dlMsg_installingDeps", {"engine": engine}))
-        ensure_runtime(engine)
+        with abort.scope(scope):
+            if scope.aborted:
+                _store.clear(engine)
+                return
+            _store.set(engine, InstallProgress(INSTALLING, "dlMsg_installingDeps", {"engine": engine}))
+            ensure_runtime(engine)
     except Exception as exc:  # noqa: BLE001 — 失败要留在状态里给用户看,不是吞掉
+        if scope.aborted:
+            _store.clear(engine)
+            return
         logger.warning("安装分离引擎 %s 失败:%s", engine, exc)
         #: 原因**原样带出来**:pip 说不清时用户至少能把那句话搜一下。
         _store.set(engine, InstallProgress(FAILED, *failure_message(exc)))

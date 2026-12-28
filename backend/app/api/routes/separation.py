@@ -37,6 +37,17 @@ def install_separation_engine(engine: str, db: DbSession, user: CurrentUser) -> 
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
+@router.post("/separation/engines/{engine}/cancel", status_code=204)
+def cancel_separation_engine(engine: str, db: DbSession, user: CurrentUser) -> None:
+    ensure_deployment_admin(db, user)
+    try:
+        separation_models.cancel_install(engine)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=tr("routeErr_unknownSeparationEngine")) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 @router.delete("/separation/engines/{engine}", response_model=SeparationEngineOut)
 def remove_separation_engine(engine: str, db: DbSession, user: CurrentUser) -> dict:
     """删掉这个分离引擎的托管运行环境与权重。
