@@ -30,7 +30,7 @@ from app.db.models import AgentMessage, AgentSession, ToolConfirmation
 from app.domain.agent import host, stream as agent_stream
 from tests.turn_runtime_fake import use_fake_turn_runtime
 from tests.test_agent_queue import _session, _wait_idle
-from tests.util import fresh_client, user_id
+from tests.util import add_provider, fresh_client, user_id
 
 
 # ---------------------------------------------------------------------------
@@ -326,6 +326,33 @@ def test_没配对话模型_气泡直接说原因_并带上去设置的线索() 
     assert last.error
     assert "还没有选好对话模型" in last.content, f"气泡上没说原因:{last.content}"
     assert (last.payload or {}).get("error_code") == "no_chat_model", "界面要据此给一个去设置的按钮"
+
+
+def test_旧会话的本机连接已删除_不调用默认云端并提示重选(monkeypatch) -> None:
+    submitted = []
+
+    def turn(*_args, **kwargs):
+        submitted.append(kwargs["model"])
+        raise AssertionError("不应发出模型调用")
+
+    use_fake_turn_runtime(monkeypatch, run=turn)
+    client = fresh_client()
+    ws = client.post("/api/workspaces", json={"name": "W"}).json()
+    with SessionLocal() as db:
+        add_provider(db, name="云端", vendor="openai", api_key="test-key", base_url="https://api.invalid/v1", model="cloud")
+        local = add_provider(db, name="本地", vendor="ollama", base_url="http://127.0.0.1:11434/v1", model="offline")
+        local_id = local.id
+        db.commit()
+    sid = client.post("/api/agent/sessions", json={
+        "home": {"kind": "studio"}, "workspace_id": ws["id"], "provider_profile_id": local_id, "model": "offline",
+    }).json()["id"]
+    assert client.delete(f"/api/settings/providers/{local_id}").is_success
+    client.post(f"/api/agent/sessions/{sid}/messages", json={"content": "本机笔记"})
+    _wait_idle(sid)
+    last = _last_assistant(sid)
+    assert not submitted
+    assert last.error and "重新选择" in last.content
+    assert (last.payload or {}).get("error_code") == "no_chat_model"
 
 
 def _fake_sidecar(monkeypatch, *events: dict) -> None:

@@ -118,40 +118,31 @@ NO_CHAT_MODEL = "no_chat_model"
 def resolve_chat_provider(
     db: Session, provider_profile_id: str | None, model: str, *, user_id: str | None
 ) -> tuple[dict | None, str | None, object | None]:
-    """pi 适配器的供应商三级解析:会话选定 → 「对话」能力默认 → 第一个启用供应商。
-    AI Studio 与飞书共用 — 飞书早先裸调 run_turn 不带 provider,配好了供应商也
-    永远报「未配置」,就是漏了这一步。返回 (provider_dict, model, profile)。"""
-
-
-    profile = None
+    """显式指定连接就只用它。仅未指定连接的会话跟随本人的对话默认。"""
     if provider_profile_id:
         profile = providers_selection.resolve_connection(db, "", provider_profile_id, user_id=user_id)
-    if profile is None:
-        # 默认解析已经是模型粒度的:拿到的是一行模型,连接就在它身上。
+        if profile is None:
+            # 旧会话可能绑定本机模型。即使有可用的个人默认，也不能把内容换发给云端。
+            key = "agentErr_pinnedConnectionUnavailable"
+            raise SidecarError(key, human=tr(key), code=NO_CHAT_MODEL)
+    else:
         default = provider_models.resolve_default(db, "chat", user_id)
-        if default is not None:
-            profile = provider_credentials.resolve_connection(db, default.profile, user_id)
-            model = model or default.model_id
-    if profile is None:
-        # **不再回退到"第一个启用的连接"。** 那个兜底的失败方式跑出来过:界面显示 DeepSeek、
-        # 回答却是「我是 Kimi」—— 碰巧第一个是订阅计划连接,而订阅走它自己的 provider 定义
-        # (自带身份、自带思考)。没有默认就说没有,这句话用户看得懂;悄悄换一个他看不懂。
-        # **气泡上就说原因**(`human`):不带的话气泡退回「执行失败,请稍后重试」,原因藏在「错误详情」里 —— 而重试永远不会好。
-        # `code` 让界面在气泡上给一个去设置的按钮。
-        raise SidecarError("agentErr_noChatModelChosen", human=tr("agentErr_noChatModelChosen"), code=NO_CHAT_MODEL)
-    if not (model or "").strip():
-        # 没指定模型时用这条连接下第一个能对话的模型。default_model 那个字段正在退场 ——
-        # 它是"一档案一模型"时代的写法,同一条连接有多个对话模型时它给不出答案。
-        for candidate in provider_models.list_models(db, profile.id, enabled_only=True):
-            if "chat" in provider_models.effective_capabilities(candidate):
-                model = candidate.model_id
-                break
-    agent_model = (model or provider_models.model_id_for(db, profile, "chat")).strip()
-    # A profile with no usable model would otherwise reach the sidecar as model=""
-    # and come back as a silent empty turn.
+        profile = provider_credentials.resolve_connection(db, default.profile, user_id) if default else None
+        if default is None or profile is None:
+            key = "agentErr_noChatModelChosen"
+            raise SidecarError(key, human=tr(key), code=NO_CHAT_MODEL)
+        model = model or default.model_id
+
+    agent_model = (model or "").strip() or provider_models.model_id_for(db, profile, "chat", user_id)
     if not agent_model:
         message = tr("agentErr_connectionNoModel", name=profile.name)
         raise SidecarError(message, human=message, code=NO_CHAT_MODEL)
+
+    # 动态目录和临时模型可以没有配置行。已有行明确停用时，不能把旧会话当成绕过停用的入口。
+    configured = provider_models.get_model(db, profile.id, agent_model)
+    if configured is not None and not configured.enabled:
+        key = "agentErr_pinnedModelDisabled"
+        raise SidecarError(key, human=tr(key), code=NO_CHAT_MODEL)
     provider_dict = sidecar_provider(db, profile, agent_model)
     return provider_dict, agent_model, profile
 
@@ -987,7 +978,7 @@ def _prepare_turn(run: _TurnRun) -> bool:
         # prompt) must still write an error message and reset session.status — otherwise the
         # worker dies silently and the session hangs in "running" forever.
         try:
-            # pi 适配器的对话模型:优先用会话选定的供应商+模型,否则回退第一个启用供应商及其默认模型
+            # pi 适配器的对话模型:会话指定连接时只用该连接，未指定时读取个人默认
             provider_dict: dict | None = None
             agent_model: str | None = None
             if session.adapter == "pi":

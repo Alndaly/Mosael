@@ -44,14 +44,16 @@ export function ModelPicker({ workspaceId, place, session }: { workspaceId: stri
     queryFn: () => listCapabilityModels("chat"),
     staleTime: 60_000,
   });
-  const enabled = (providers.data ?? []).filter((profile) => profile.enabled);
+  // 无密钥的本机连接和可刷新登录的订阅同样可用，不能用密钥提示或到期时间判断。
+  const enabled = (providers.data ?? []).filter((profile) =>
+    profile.enabled && !profile.config_unreadable && !(profile.auth_type === "oauth" && profile.oauth_linked === false),
+  );
   const defaultChat = (defaults.data ?? []).find((item) => item.capability === "chat");
   // 「这轮实际用哪个模型」只有一处算法(effectiveModel),思考档位那边用的是同一个。
   const { settings, update } = useSessionSettings(workspaceId, place, session);
   const effective = useEffectiveChatModel(settings);
 
-  //: 按连接分组,连接的顺序照设置页。会话上选过的、能力默认指着的那个总在里面 —— 列表没读出来(或者那一行后来停用了)
-  //: 也认得出「现在用的是哪个」,不显示成「选择模型」。
+  // 只有清单读取失败才借用已知选择。读取成功后，停用的模型不能再出现在备选项里。
   // 每个连接下「模型 id → 给人看的名字」。目录里的 display_name 是模型自己的名字;
   // 没有它时退回 id。这里不能只存 id —— Mosael Cloud 的模型 id 是 UUID,直接摆出来就是
   // 用户截图里那串哈希。
@@ -65,8 +67,10 @@ export function ModelPicker({ workspaceId, place, session }: { workspaceId: stri
     const bucket = byProfile.get(profileId);
     if (bucket && !bucket.has(model)) bucket.set(model, model);
   };
-  if (defaultChat?.provider_profile_id) addFallback(defaultChat.provider_profile_id, defaultChat.model);
-  if (settings.provider_profile_id) addFallback(settings.provider_profile_id, settings.model);
+  if (chatModels.isError) {
+    addFallback(defaultChat?.provider_profile_id, defaultChat?.model);
+    addFallback(settings.provider_profile_id, settings.model);
+  }
   const offering = enabled.filter((profile) => (byProfile.get(profile.id)?.size ?? 0) > 0);
   const options = offering.flatMap((profile) =>
     [...(byProfile.get(profile.id) ?? new Map<string, string>())].map(([model, label]) => ({
@@ -112,6 +116,13 @@ export function ModelPicker({ workspaceId, place, session }: { workspaceId: stri
       />
     );
   }
+  const { providerProfileId: currentProfileId, model: currentModel } = effective;
+  const current = currentProfileId && currentModel ? `${currentProfileId}${SEP}${currentModel}` : "";
+  const unavailable = providers.isSuccess && currentProfileId && !byProfile.has(currentProfileId);
+  // 目录里找不到不代表不能用，临时模型允许没有配置行。保留选择，直到用户亲自改选。
+  const unlisted = current && chatModels.isSuccess && !byProfile.get(currentProfileId)?.has(currentModel);
+  const missing = unavailable ? t("agentPinnedConnectionMissing") : unlisted ? t("agentPinnedModelUnlisted") : "";
+  const missingLabel = missing ? [missing, effective.label || currentModel].filter(Boolean).join(" · ") : undefined;
   if (options.length === 0) {
     return (
       <Button
@@ -121,14 +132,10 @@ export function ModelPicker({ workspaceId, place, session }: { workspaceId: stri
         onClick={() => gotoSettings("providers:chat")}
       >
         <Settings2 />
-        {t("agentConfigureModel")}
+        {missing ? `${missing} · ${t("agentConfigureModel")}` : t("agentConfigureModel")}
       </Button>
     );
   }
-  const { providerProfileId: currentProfileId, model: currentModel } = effective;
-  const current = currentProfileId && currentModel ? `${currentProfileId}${SEP}${currentModel}` : "";
-  const currentLabel = options.find((option) => option.value === current)?.label ?? t("agentModelPlaceholder");
-
   // 供应商(如火山)可能一次暴露几十个模型,普通下拉会顶穿屏幕 → 可搜索、封顶高度的选择器。
   return (
     <SearchableSelect
@@ -138,12 +145,13 @@ export function ModelPicker({ workspaceId, place, session }: { workspaceId: stri
       searchPlaceholder={t("agentModelPlaceholder")}
       emptyText={t("cmdkEmpty")}
       //: 有连接读不出来时说一声 —— 少了几个模型总比"整个控件不见了"好,但也不能一声不吭。
-      hint={failed ? t("agentModelSomeUnavailable") : undefined}
+      hint={failed ? t("agentModelSomeUnavailable") : missingLabel && !unavailable ? t("agentPinnedModelUnlistedHint") : undefined}
+      missingLabel={missingLabel}
       //: 输入框底栏那一档(xs,28px);默认的触发器 —— 此前自己画了一颗「像下拉的按钮」,箭头、留白、聚焦样子都和别的下拉不一样
       size="xs"
       className="w-auto max-w-[220px]"
       ariaLabel={t("agentModelLabel")}
-      placeholder={currentLabel}
+      placeholder={t("agentModelPlaceholder")}
       //: 没有会话时这一下要先建会话再写,不止一个来回 —— 转圈说明"收到了,在办"
       busy={update.isPending}
     />

@@ -8,6 +8,14 @@ from __future__ import annotations
 MESSAGES: dict[str, dict[str, str]] = {
     # -- B3·智能体、时间线、工作流、沙箱、场景渲染 --
     # 智能体:对话回合、排队消息、放行判断者、订阅登录、记忆、计划
+    "agentErr_pinnedConnectionUnavailable": {
+        "zh": "本次对话选定的连接已停用、已删除或缺少凭据。消息未发送给其他模型。请恢复连接或重新选择对话模型。",
+        "en": "The selected connection is disabled, removed or missing credentials. No other model received this message. Restore the connection or choose another chat model.",
+    },
+    "agentErr_pinnedModelDisabled": {
+        "zh": "本次对话选定的模型已停用。请在设置中启用它，或重新选择对话模型。",
+        "en": "The selected model is disabled. Enable it in Settings or choose another chat model.",
+    },
     "agentErr_noChatModelChosen": {
         "zh": "还没有选好对话模型:在输入框旁边选一个,或到设置里把它设成你的默认模型。",
         "en": "No chat model is selected yet. Pick one next to the message box, or set a default model in Settings.",

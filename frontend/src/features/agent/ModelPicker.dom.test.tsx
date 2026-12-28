@@ -44,6 +44,7 @@ vi.mock("@/components/ui/searchable-select", async () => {
     options,
     value,
     placeholder,
+    missingLabel,
     ariaLabel,
     busy,
     disabled,
@@ -53,6 +54,7 @@ vi.mock("@/components/ui/searchable-select", async () => {
     options: { value: string; label: string }[];
     value: string;
     placeholder?: string;
+    missingLabel?: string;
     ariaLabel?: string;
     busy?: boolean;
     disabled?: boolean;
@@ -61,7 +63,7 @@ vi.mock("@/components/ui/searchable-select", async () => {
     <>
       <Hint label={hint}>
         <button type="button" aria-label={ariaLabel} aria-busy={busy || undefined} disabled={disabled}>
-          {options.find((option) => option.value === value)?.label ?? placeholder}
+          {options.find((option) => option.value === value)?.label ?? missingLabel ?? placeholder}
         </button>
       </Hint>
       {options.map((option) => (
@@ -81,6 +83,9 @@ vi.mock("@/app/preferences", () => ({
       agentConfigureModel: "去配置模型",
       cmdkEmpty: "没有结果",
       agentModelSomeUnavailable: "有连接的模型列表没读出来",
+      agentPinnedConnectionMissing: "连接不可用，请重新选择",
+      agentPinnedModelUnlisted: "不在启用列表",
+      agentPinnedModelUnlistedHint: "如已停用请重新选择。临时模型仍可使用。",
     })[key] ?? key,
 }));
 vi.mock("@/features/agent/effectiveModel", () => ({
@@ -159,6 +164,57 @@ describe("模型选择器", () => {
     expect(trigger.textContent).toContain("deepseek-v4-flash");
     //: 少了东西要说一声,不能一声不吭。
     expect(await readHint(trigger)).toBe("有连接的模型列表没读出来");
+  });
+
+  it.each([false, true])("本机连接停用或移除时说明原因，仍可改选新连接（保留记录 %s）", async (present) => {
+    api.mockImplementation(async (path: string) =>
+      path.includes("provider-defaults")
+        ? [{ capability: "chat", provider_profile_id: "p2", model: "cloud" }]
+        : [...(present ? [{ id: "p1", name: "本机", enabled: false }] : []), { id: "p2", name: "云端", enabled: true }],
+    );
+    listCapabilityModels.mockResolvedValue([{ provider_profile_id: "p2", model: "cloud" }]);
+    mount({ id: "s1", provider_profile_id: "p1", model: "private" });
+    const picker = await ready();
+    expect(picker.textContent).toContain("连接不可用，请重新选择");
+    expect(document.querySelector('[data-option="p1::private"]')).toBeNull();
+    expect(sessions.updateAgentSession).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "cloud" }));
+    await waitFor(() => expect(sessions.updateAgentSession).toHaveBeenCalledWith("s1", {
+      provider_profile_id: "p2", model: "cloud",
+    }));
+  });
+
+  it("没有替代连接也保留失效状态和配置入口", async () => {
+    api.mockResolvedValue([]);
+    listCapabilityModels.mockResolvedValue([]);
+    mount();
+    const button = await screen.findByRole("button", { name: /去配置模型/ });
+    expect(button.textContent).toContain("连接不可用，请重新选择");
+  });
+
+  it("未列出的旧型号只保留当前显示和提示，不塞回可选列表或禁止临时型号", async () => {
+    api.mockImplementation(async (path: string) => path.includes("provider-defaults")
+      ? [] : [{ id: "p1", name: "本机", enabled: true }]);
+    listCapabilityModels.mockResolvedValue([{ provider_profile_id: "p1", model: "installed" }]);
+    mount({ id: "s1", provider_profile_id: "p1", model: "temporary" });
+    const picker = await ready();
+    expect(picker.textContent).toContain("temporary");
+    expect(picker.textContent).toContain("不在启用列表");
+    expect(await readHint(picker)).toContain("临时模型仍可使用");
+    expect(document.querySelector('[data-option="p1::temporary"]')).toBeNull();
+  });
+
+  it("无密钥本机服务和可刷新凭据的网关保留可选，取消授权的连接不再列出", async () => {
+    api.mockImplementation(async (path: string) => path.includes("provider-defaults")
+      ? [] : [
+        { id: "p1", name: "本机", enabled: true, is_mine: false, auth_type: "api_key" },
+        { id: "p2", name: "订阅", enabled: true, auth_type: "oauth", oauth_linked: true, oauth_expired: true },
+        { id: "p3", name: "取消授权", enabled: true, auth_type: "oauth", oauth_linked: false },
+      ]);
+    listCapabilityModels.mockResolvedValue(["p1", "p2", "p3"].map((id) => ({ provider_profile_id: id, model: id })));
+    mount(null);
+    await ready();
+    expect([...document.querySelectorAll("[data-option]")].map((node) => node.textContent)).toEqual(["本机 · p1", "订阅 · p2"]);
   });
 
   it("目录给了 display_name 就显示名字:不把 Mosael Cloud 的 UUID 摆给用户", async () => {
