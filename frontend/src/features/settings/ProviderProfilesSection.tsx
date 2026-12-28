@@ -61,6 +61,12 @@ function fieldsForMode(fields: VendorPreset["fields"], editing: boolean) {
   return (fields ?? []).filter((field) => !editing || field.storage !== "default_model");
 }
 
+/** 新建时留空沿用预设，编辑时清空必填项仍要报错。已保存的密钥留空表示不变。 */
+function requiresInput(spec: NonNullable<VendorPreset["fields"]>[number], editing: boolean) {
+  if (!spec.required) return false;
+  return spec.secret ? !editing : editing || !spec.default?.trim();
+}
+
 /** 只提交所选供应商声明的字段。新建时空值使用服务端默认值，编辑时允许清空非密钥字段。 */
 function cleanConfig(config: ProfileForm["config"], fields: VendorPreset["fields"], editing: boolean) {
   const cleaned: ProfileForm["config"] = {};
@@ -126,8 +132,7 @@ export function ProviderProfilesSection({
       .superRefine((data, ctx) => {
         const preset = (vendors.data ?? []).find((item) => item.vendor === data.vendor);
         for (const spec of fieldsForMode(preset?.fields, Boolean(editing))) {
-          if (!spec.required) continue;
-          if (editing && spec.secret) continue;
+          if (!requiresInput(spec, Boolean(editing))) continue;
           if ((data.config?.[spec.key] ?? "").trim()) continue;
           ctx.addIssue({ code: z.ZodIssueCode.custom, message: t("fieldRequired"), path: ["config", spec.key] });
         }
@@ -416,7 +421,7 @@ export function ProviderProfilesSection({
                     <FormControl>
                       <Input
                         type={spec.secret ? "password" : "text"}
-                        aria-required={spec.required && !(editing && spec.secret)}
+                        aria-required={requiresInput(spec, Boolean(editing))}
                         placeholder={spec.secret && editing ? t("providerKeyKeepPlaceholder") : spec.default || ""}
                         {...field}
                         value={field.value ?? ""}

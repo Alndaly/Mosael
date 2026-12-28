@@ -215,7 +215,7 @@ def profile_for(vendor: str, model_id: str) -> ThinkingProfile:
         return _DEEPSEEK if name.startswith("deepseek-v4") else UNKNOWN
     if vendor == "xai":
         return _GROK if name.startswith("grok-4") else UNKNOWN
-    if vendor == "google":
+    if vendor in {"google", "google-vertex"}:
         return _gemini(name)
     if vendor == "openai-compatible":
         return _by_model_name(name)

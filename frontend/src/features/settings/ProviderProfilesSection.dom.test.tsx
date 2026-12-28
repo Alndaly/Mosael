@@ -96,6 +96,28 @@ describe("添加供应商", () => {
     return { user, dialog, submit: () => user.click(dialog.getByRole("button", { name: "providerAdd" })) };
   }
 
+  it.each([
+    ["amazon-bedrock", "providerOpenConsole", "https://console.aws.amazon.com/bedrock"],
+    ["google-vertex", "providerGetKey", "https://console.cloud.google.com/agent-platform/api-keys"],
+  ])("原生企业对话 %s 指向官方凭证入口，保持预设的区域", async (vendor, link, url) => {
+    const region = [{ key: "region", storage: "extra", label: "AWS Region", default: "us-east-1", required: true }];
+    const fields = vendor === "amazon-bedrock" ? [key, ...region] : [key];
+    const { user, dialog, submit } = await start([{ ...chat, vendor, fields, label: vendor, native_chat: true }]);
+    expect(await dialog.findByRole("link", { name: link })).toHaveAttribute("href", url);
+    expect(dialog.getByText("providerNativeChatHint")).toBeInTheDocument();
+    if (vendor === "amazon-bedrock") {
+      const input = dialog.getByLabelText("AWS Region");
+      expect(input).toHaveAttribute("placeholder", "us-east-1");
+      expect(input).toHaveAttribute("aria-required", "false");
+    }
+    await user.type(dialog.getByLabelText("providerNameLabel"), "cloud");
+    await user.type(dialog.getByLabelText(/^API Key/), "test-only");
+    await submit();
+    await waitFor(() => expect(submitted()).toBeTruthy());
+    const config = { api_key: "test-only" };
+    expect(JSON.parse(submitted()!.init!.body!)).toEqual({ vendor, name: "cloud", config });
+  });
+
   it("长列表在弹窗内可滚动，按标识、模型和端点都能找到尚未渲染的匹配项", async () => {
     const { user, dialog } = await start([
       ...filler,

@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from sqlalchemy import delete, select
@@ -333,6 +334,12 @@ def _apply_config(
     missing = [spec.label for spec in specs if spec.required and not spec.secret and not submitted(spec).strip()]
     if missing:
         raise ConnectionConfigError("providerErr_missingRequiredConfig", fields=", ".join(missing))
+    if profile.vendor == "amazon-bedrock":
+        # 只收标准 AWS 区域。主机由应用构造，地区字段不能把个人密钥送去任意地址。
+        region = (profile.extra or {}).get("region", "")
+        if not re.fullmatch(r"[a-z]{2}-[a-z]+-[1-9][0-9]*", region):
+            raise ConnectionConfigError("providerErr_invalidBedrockRegion")
+        profile.base_url = f"https://bedrock-runtime.{region}.amazonaws.com"
 
 
 def _sync_model_row(db: Session, profile: ProviderProfile, incoming: dict[str, str]) -> None:

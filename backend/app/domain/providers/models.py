@@ -94,6 +94,7 @@ PRESET_FALLBACK_CAPABILITIES: tuple[str, ...] = ("chat",)
 #: 手动加进来的 `imagen-4.0-generate-001` 会被认成对话模型,出现在智能体的模型下拉里。
 _CHAT_MODEL_RULES: dict[str, Callable[[str], bool]] = {
     "google": gemini_models.is_chat_model,
+    "google-vertex": gemini_models.is_chat_model,
 }
 
 
@@ -163,7 +164,7 @@ def evidenced_capabilities(
     if declared:
         return declared
     preset = capability_ids_for_vendor(vendor)
-    if len(preset) == 1:
+    if len(preset) == 1 and preset[0] != "chat":
         return preset
     return [
         capability

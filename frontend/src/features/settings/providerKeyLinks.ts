@@ -14,6 +14,7 @@ const keyPages = new Map([
   ["fal", "https://fal.ai/dashboard/keys"],
   ["fireworks", "https://app.fireworks.ai/settings/users/api-keys"],
   ["google", "https://aistudio.google.com/app/apikey"],
+  ["google-vertex", "https://console.cloud.google.com/agent-platform/api-keys"],
   ["groq", "https://console.groq.com/keys"],
   ["hedra", "https://www.hedra.com/develop/api-keys"],
   ["huggingface", "https://huggingface.co/settings/tokens"],
@@ -39,6 +40,7 @@ const keyPages = new Map([
 
 // 需要先选择资源、项目或服务的入口只标为控制台。
 const consoles = new Map([
+  ["amazon-bedrock", "https://console.aws.amazon.com/bedrock"],
   ["azure-openai", "https://portal.azure.com/"],
   ["baichuan", "https://platform.baichuan-ai.com/"],
   ["cerebras", "https://cloud.cerebras.ai/platform"],

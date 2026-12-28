@@ -746,9 +746,45 @@ def _chat_definition(endpoint: ChatEndpoint) -> ProviderDefinition:
     )
 
 
+# 两个云端目录分别取决于地区和账户授权。只提供手填模型，不请求伪造的 /models 或拿付费对话探活。
+_NATIVE_CLOUD_CHAT = (
+    ProviderDefinition(
+        vendor="amazon-bedrock",
+        pi_provider="amazon-bedrock",
+        label="Amazon Bedrock (Converse)",
+        base_url="https://bedrock-runtime.us-east-1.amazonaws.com",
+        capabilities="原生 Converse 流式对话。请填写 Bedrock API Key 和已获授权的模型或推理配置 ID。",
+        capability_ids=("chat",),
+        model_catalog="none",
+        fields=(
+            ProviderField("api_key", "Bedrock API Key", storage="api_key", secret=True, required=True),
+            ProviderField("region", "AWS Region", default="us-east-1", required=True,
+                          hint="填写调用 Bedrock 的 AWS 区域，例如 us-west-2。"),
+            ProviderField("default_model", "模型或推理配置 ID", storage="default_model",
+                          hint="请从 Bedrock 控制台复制支持 ConverseStream 的 ID，并确认本区域可用。"),
+        ),
+    ),
+    ProviderDefinition(
+        vendor="google-vertex",
+        pi_provider="google-vertex",
+        label="Google Vertex AI (Express)",
+        base_url="https://aiplatform.googleapis.com",
+        capabilities="使用 Google Cloud Express 模式密钥通过 Vertex AI 全球端点调用 Gemini 对话模型。",
+        capability_ids=("chat",),
+        model_catalog="none",
+        fields=(
+            ProviderField("api_key", "Vertex AI Express API Key", storage="api_key", secret=True, required=True),
+            ProviderField("default_model", "Gemini 模型 ID", storage="default_model",
+                          hint="填写 Express 模式下可用的 Gemini 对话模型短名，不带项目或位置路径。"),
+        ),
+    ),
+)
+
+
 _PROVIDER_DEFINITIONS = (
     *(ProviderDefinition.from_mapping(vendor, preset) for vendor, preset in _VENDOR_PRESETS.items()),
     *(_chat_definition(endpoint) for endpoint in CHAT_ENDPOINTS),
+    *_NATIVE_CLOUD_CHAT,
 )
 _PROVIDER_DEFINITIONS_BY_VENDOR = {definition.vendor: definition for definition in _PROVIDER_DEFINITIONS}
 

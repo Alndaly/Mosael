@@ -530,6 +530,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "没有这家供应商:{vendor}",
         "en": "There is no provider called {vendor}.",
     },
+    "providerErr_invalidBedrockRegion": {
+        "zh": "请填写标准 AWS 区域，例如 us-east-1。",
+        "en": "Enter a standard AWS Region such as us-east-1.",
+    },
     "providerErr_missingRequiredConfig": {
         "zh": "缺少必要配置: {fields}",
         "en": "Missing required settings: {fields}",

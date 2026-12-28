@@ -491,9 +491,14 @@ def sidecar_env(base: dict[str, str] | None = None) -> dict[str, str]:
         upper = key.upper()
         if upper.startswith("MOSAEL_") and key not in _SIDECAR_ENV_ALLOW:
             continue
+        # Bedrock 和 Vertex 只接受本轮用户配置，环境里的区域、端点或身份可能覆盖连接。
+        if upper.startswith(("AWS_", "GOOGLE_", "GCLOUD_")):
+            continue
         if any(marker in upper for marker in _SECRET_ENV_MARKERS):
             continue
         out[key] = value
+    out["AWS_EC2_METADATA_DISABLED"] = "true"
+    out["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"] = "true"
     return out
 
 

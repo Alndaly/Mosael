@@ -523,7 +523,7 @@ export function buildModels(
  * 随凭据变,Codex 走自己的 responses API),照抄进来就等于把六家协议维护在这边,上游一改就
  * 悄悄失效。后端 VENDOR_PRESETS 里的 `pi_provider` 就是这张表的键。
  *
- * 大多是订阅计划(OAuth,见 buildSubscriptionModels);Google 是 API Key 连接(见 buildApiKeyModels)——
+ * 大多是订阅计划(OAuth,见 buildSubscriptionModels);Google、Vertex AI、Bedrock 是 API Key 连接(见 buildApiKeyModels)——
  * Gemini 的原生协议要把每次函数调用带回来的思考签名原样发回去,OpenAI 兼容层做不到。
  */
 const PI_PROVIDERS: Record<string, () => Promise<Provider>> = {
@@ -534,8 +534,12 @@ const PI_PROVIDERS: Record<string, () => Promise<Provider>> = {
     (await import("@earendil-works/pi-ai/providers/github-copilot")).githubCopilotProvider(),
   xai: async () => (await import("@earendil-works/pi-ai/providers/xai")).xaiProvider(),
   openrouter: async () => (await import("@earendil-works/pi-ai/providers/openrouter")).openrouterProvider(),
+  "amazon-bedrock": async () => (await import("@earendil-works/pi-ai/providers/amazon-bedrock")).amazonBedrockProvider(),
+  "google-vertex": async () => (await import("@earendil-works/pi-ai/providers/google-vertex")).googleVertexProvider(),
   google: async () => (await import("@earendil-works/pi-ai/providers/google")).googleProvider(),
 };
+
+const usesCloudApiKey = (id: string) => id === "google-vertex" || id === "amazon-bedrock";
 
 async function piProvider(id: string): Promise<Provider> {
   const factory = PI_PROVIDERS[id];
@@ -551,6 +555,7 @@ export async function buildSubscriptionModels(
   modelId: string | undefined,
   credentials: CredentialStore,
 ): Promise<{ models: Models; model: Model<Api> | undefined; provider: Provider }> {
+  if (usesCloudApiKey(piProviderId)) throw new Error("这条连接只支持 API Key");
   const provider = await piProvider(piProviderId);
   const models = createModels({ credentials });
   models.setProvider(provider);
@@ -574,7 +579,7 @@ const positive = (value: unknown): number | undefined =>
   typeof value === "number" && value > 0 ? value : undefined;
 
 /**
- * API Key 连接,由 pi 的原生 Provider 承载(Google Gemini)。
+ * API Key 连接,由 pi 的原生 Provider 承载。
  *
  * 钥匙随回合帧发下来,只活在这个短命进程里:放进 pi 的内存凭据存储,pi 的 apiKey 鉴权从 `credential.key` 取。
  * **钥匙空着就当场报错**,不交给 pi —— pi 找不到存下的凭据时会去读环境变量(GEMINI_API_KEY),那是这台机器上
@@ -592,12 +597,29 @@ export async function buildApiKeyModels(
 ): Promise<{ models: Models; model: Model<Api> }> {
   const apiKey = (frame.apiKey ?? "").trim();
   if (!apiKey) throw new Error("这条连接还没有填 API Key");
+  if (usesCloudApiKey(piProviderId)) checkCloudConnection(piProviderId, modelId, frame.baseUrl, apiKey);
   const provider = await piProvider(piProviderId);
   const credentials = new InMemoryCredentialStore();
   await credentials.modify(provider.id, async () => ({ type: "api_key", key: apiKey }));
   const models = createModels({ credentials });
   models.setProvider(provider);
   return { models, model: nativeModel(provider, modelId, frame) };
+}
+
+/** 企业云连接只允许用户自己的密钥。Vertex SDK 会把占位符理解为使用机器的默认身份。 */
+function checkCloudConnection(id: string, modelId: string, baseUrl: string, apiKey: string) {
+  if (apiKey === "gcp-vertex-credentials" || /^<[^>]+>$/.test(apiKey)) {
+    throw new Error("这条连接需要有效的 API Key");
+  }
+  if (id === "google-vertex") {
+    if (baseUrl !== "https://aiplatform.googleapis.com") throw new Error("Vertex AI Express 需要全球服务地址");
+    return;
+  }
+  const endpoint = /^https:\/\/bedrock-runtime\.([a-z]{2}-[a-z]+-[1-9][0-9]*)\.amazonaws\.com$/;
+  const region = endpoint.exec(baseUrl)?.[1];
+  // AWS SDK 优先使用 ARN 中的区域，不能绕过用户选择。
+  const arnRegion = /^arn:aws(?:-[a-z0-9-]+)?:bedrock:([^:]+):/.exec(modelId)?.[1];
+  if (!region || (arnRegion && region !== arnRegion)) throw new Error("请核对 Bedrock 连接和模型的区域");
 }
 
 function nativeModel(provider: Provider, modelId: string, frame: ProviderFrame): Model<Api> {
@@ -621,7 +643,7 @@ function nativeModel(provider: Provider, modelId: string, frame: ProviderFrame):
     provider: provider.id,
     baseUrl: provider.baseUrl ?? sibling.baseUrl,
     reasoning: Boolean(frame.thinkingLevelMap),
-    input: sibling.input,
+    input: provider.id === "amazon-bedrock" ? ["text"] : sibling.input,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow,
     maxTokens: fallbackMaxTokens(contextWindow, frame.thinkingLevelMap),
@@ -672,7 +694,8 @@ type StreamOptions = Parameters<Models["streamSimple"]>[2];
  * 只动 Gemini 的原生协议:别家关不掉的模型(Kimi k3 这类)走的是 OpenAI 兼容那条,「不发」本来就是 pi 的行为。
  */
 export function leaveThinkingToModel(model: Model<Api>, options: StreamOptions): StreamOptions {
-  if (model.api !== "google-generative-ai" || options?.reasoning || model.thinkingLevelMap?.off !== null) {
+  const gemini = model.api === "google-generative-ai" || model.api === "google-vertex";
+  if (!gemini || options?.reasoning || model.thinkingLevelMap?.off !== null) {
     return options;
   }
   const upstream = options?.onPayload;
