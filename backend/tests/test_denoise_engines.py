@@ -14,8 +14,10 @@ import hashlib
 import json
 import shutil
 import stat
+import struct
 import subprocess
 import sys
+import wave
 from pathlib import Path
 
 import pytest
@@ -171,7 +173,7 @@ class TestDeepFilterNet安装:
 @pytest.mark.skipif(sys.platform == "win32", reason="用一个 sh 脚本冒充二进制")
 class TestDeepFilterNet适配器:
     def _fake_binary(self, tmp_path: Path) -> tuple[Path, Path]:
-        """冒充 deep-filter:记下参数,把输入原样写到 --output-dir 里同名文件。"""
+        """模拟 0.5.6 的延迟补偿。输出在尾部少 1440 个采样，保留首帧时间。"""
         log = tmp_path / "args.txt"
         script = tmp_path / "deep-filter"
         script.write_text(
@@ -179,7 +181,7 @@ class TestDeepFilterNet适配器:
             f'echo "$@" > "{log}"\n'
             'out=""; prev=""\n'
             'for a in "$@"; do if [ "$prev" = "--output-dir" ]; then out="$a"; fi; prev="$a"; last="$a"; done\n'
-            'cp "$last" "$out/$(basename "$last")"\n'
+            'ffmpeg -v error -y -i "$last" -af "areverse,atrim=start_sample=1440,areverse" "$out/$(basename "$last")"\n'
         )
         script.chmod(0o755)
         return script, log
@@ -205,7 +207,30 @@ class TestDeepFilterNet适配器:
             capture_output=True, text=True, check=True,
         ).stdout.strip()
         assert rate == "48000", "交给模型前要转成它的原生采样率"
+        with wave.open(str(out), "rb") as wav:
+            assert wav.getnframes() == 48000
+            wav.setpos(48000 - 480)
+            assert any(wav.readframes(480)), "最后一段有效语音不能被静音代替"
         assert not (tmp_path / "result" / "clean-deepfilter").exists(), "中间目录要清掉"
+
+    @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg required")
+    @pytest.mark.parametrize("frames", [87, 20_000])
+    def test_短片段与非整步长立体声保留原始帧数和声道顺序(self, monkeypatch, tmp_path, frames) -> None:
+        from app.ai.providers.adapters.local.deepfilter_denoise import DeepFilterDenoiseAdapter
+        from app.ai.runtime import denoise_models as dm
+
+        binary, _ = self._fake_binary(tmp_path)
+        monkeypatch.setattr(dm, "deepfilter_path", lambda: binary)
+        source = tmp_path / "stereo.wav"
+        pcm = b"".join(struct.pack("<hh", n, -n) for n in range(frames))
+        with wave.open(str(source), "wb") as wav:
+            wav.setparams((2, 2, 48000, frames, "NONE", "not compressed"))
+            wav.writeframes(pcm)
+        out = DeepFilterDenoiseAdapter().denoise(DenoiseRequest(source), tmp_path / "clean.wav")
+        with wave.open(str(out), "rb") as wav:
+            assert wav.getnchannels() == 2
+            assert wav.getnframes() == frames
+            assert wav.readframes(frames) == pcm
 
     def test_没装时说清去哪装(self, monkeypatch, tmp_path) -> None:
         from app.ai.providers import registry

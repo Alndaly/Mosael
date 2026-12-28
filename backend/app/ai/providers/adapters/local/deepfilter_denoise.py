@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import wave
 from pathlib import Path
 
 from app.ai.providers.contracts.denoise import (
@@ -35,6 +36,52 @@ from app.core.config import settings
 _ATTEN_LIMIT_DB = {LIGHT: 12, MEDIUM: 24, STRONG: 100}
 #: 模型的原生采样率。先转好再交给它 —— 不让它自己的重采样决定音质。
 _MODEL_RATE = 48000
+# deep-filter 0.5.6 processes 10 ms hops. --compensate-delay consumes three
+# hops at the start and never flushes them at the end.
+_HOP = _MODEL_RATE // 100
+_LOOKAHEAD = 3 * _HOP
+
+
+def _copy_frames(reader: wave.Wave_read, writer: wave.Wave_write, count: int) -> None:
+    frame_size = reader.getnchannels() * reader.getsampwidth()
+    writer.setparams(reader.getparams())
+    writer.setnframes(count)
+    while count > 0:
+        block = reader.readframes(min(count, _MODEL_RATE * 5))
+        if not block:
+            raise EOFError("Unexpected end of PCM stream")
+        writer.writeframesraw(block)
+        count -= len(block) // frame_size
+
+
+def _extend_for_lookahead(source: Path, target: Path) -> int:
+    # 全零输入会令引擎跳过推理，直接补静音仍会吞掉最后几个音节。
+    # 对末尾做镜像延拓，按帧保留声道顺序，再补齐最后一个不完整的步长。
+    with wave.open(str(source), "rb") as reader, wave.open(str(target), "wb") as writer:
+        frames = reader.getnframes()
+        _copy_frames(reader, writer, frames)
+        if not frames:
+            return 0
+        extra = _LOOKAHEAD + (-frames % _HOP)
+        frame_size = reader.getsampwidth() * reader.getnchannels()
+        reader.setpos(max(0, frames - extra))
+        tail = reader.readframes(extra)
+        mirrored = b"".join(tail[i : i + frame_size] for i in range(len(tail) - frame_size, -1, -frame_size))
+        writer.writeframes((mirrored * (1 + extra // frames))[:extra * frame_size])
+        return frames
+
+
+def _keep_original_duration(produced: Path, out_path: Path, frames: int) -> None:
+    # Most recordings already end on a full hop and need no extra copy.
+    result = produced
+    with wave.open(str(produced), "rb") as reader:
+        if reader.getnframes() < frames:
+            raise EOFError("DeepFilterNet returned incomplete audio")
+        if reader.getnframes() > frames:
+            result = produced.with_name("trimmed.wav")
+            with wave.open(str(result), "wb") as writer:
+                _copy_frames(reader, writer, frames)
+    result.replace(out_path)
 
 
 class DeepFilterDenoiseAdapter:
@@ -55,15 +102,18 @@ class DeepFilterDenoiseAdapter:
         work = out_path.parent / f"{out_path.stem}-deepfilter"
         (work / "out").mkdir(parents=True, exist_ok=True)
         # 二进制按**输入文件名**写输出,所以输入放进自己的目录、起一个固定的名字。
+        resampled = work / "resampled.wav"
         prepared = work / "input.wav"
         try:
             converted = run_logged(
                 [settings.ffmpeg, "-y", "-v", "error", "-i", str(request.audio_path),
-                 "-ar", str(_MODEL_RATE), "-c:a", "pcm_s16le", str(prepared)],
+                 "-ar", str(_MODEL_RATE), "-c:a", "pcm_s16le", str(resampled)],
                 capture_output=True, text=True, timeout=DENOISE_TIMEOUT_SECONDS, what="降噪前转采样率",
             )
             if converted.returncode != 0:
                 raise subprocess_failure("providerErr_denoiseConvertFailed", converted.stderr, tool="ffmpeg")
+            frames = _extend_for_lookahead(resampled, prepared)
+            resampled.unlink()
             result = run_logged(
                 [
                     str(binary),
@@ -78,13 +128,14 @@ class DeepFilterDenoiseAdapter:
                 timeout=DENOISE_TIMEOUT_SECONDS,
                 what="DeepFilterNet 降噪",
             )
+            produced = work / "out" / prepared.name
+            if result.returncode != 0 or not produced.is_file():
+                raise subprocess_failure("providerErr_denoiseFailed", result.stderr or result.stdout, tool="DeepFilterNet")
+            _keep_original_duration(produced, out_path, frames)
+            return out_path
         except subprocess.TimeoutExpired as exc:
             raise DenoiseError("providerErr_denoiseTimeout") from exc
-        produced = work / "out" / prepared.name
-        if result.returncode != 0 or not produced.is_file():
+        except (EOFError, wave.Error) as exc:
+            raise subprocess_failure("providerErr_denoiseFailed", str(exc), tool="DeepFilterNet") from exc
+        finally:
             shutil.rmtree(work, ignore_errors=True)
-            raise subprocess_failure("providerErr_denoiseFailed", result.stderr or result.stdout, tool="DeepFilterNet")
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(produced), out_path)
-        shutil.rmtree(work, ignore_errors=True)
-        return out_path
