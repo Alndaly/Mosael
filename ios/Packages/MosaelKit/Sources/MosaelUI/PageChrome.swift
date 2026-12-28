@@ -71,6 +71,7 @@ public struct SearchField: View {
 
 /// 选中的筛选胶囊:和输入框同一套圆角与高度,未选中是 quaternary,选中是品牌色。
 public struct FilterChip: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     private let title: String
     private let isSelected: Bool
     private let action: () -> Void
@@ -82,10 +83,11 @@ public struct FilterChip: View {
     }
 
     public var body: some View {
+        let inactiveLabel = Color.primary.opacity(contrast == .increased ? 1 : 0.65)
         Button(action: action) {
             Text(title)
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(isSelected ? Color.mosaelOnAccent : .primary)
+                .foregroundStyle(isSelected ? Color.mosaelOnAccent : inactiveLabel)
                 .padding(.horizontal, Spacing.section)
                 .padding(.vertical, Spacing.inline + 2)
                 .background(isSelected ? AnyShapeStyle(Color.mosaelAccent) : AnyShapeStyle(.quaternary), in: .capsule)

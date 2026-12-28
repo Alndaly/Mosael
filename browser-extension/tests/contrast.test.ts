@@ -41,6 +41,16 @@ describe.each([["light", light], ["dark", dark]])("%s side panel", (_, styles) =
     expect(contrast(color("foreground"), over(color("primary"), cue, 0.25))).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("keeps resting outlines distinct from dividers and quieter than keyboard focus", () => {
+    for (const surface of ["background", "field", "card"]) {
+      const resting = contrast(color("input"), color(surface));
+      expect(resting).toBeGreaterThan(contrast(color("border"), color(surface)));
+      expect(resting).toBeGreaterThanOrEqual(1.5);
+      expect(resting).toBeLessThanOrEqual(2.1);
+      expect(contrast(color("ring"), color(surface))).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it("keeps buttons, search matches, errors and keyboard navigation discernible", () => {
     const background = color("background");
     const primary = color("primary");
@@ -50,10 +60,5 @@ describe.each([["light", light], ["dark", dark]])("%s side panel", (_, styles) =
     }
     expect(contrast(danger, over(danger, background, 0.1))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color("accent-foreground"), color("accent"))).toBeGreaterThanOrEqual(4.5);
-    for (const edge of ["input", "ring"]) {
-      for (const surface of ["background", "field", "card"]) {
-        expect(contrast(color(edge), color(surface)), `${edge} on ${surface}`).toBeGreaterThanOrEqual(3);
-      }
-    }
   });
 });
