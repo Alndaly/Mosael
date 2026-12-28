@@ -1,5 +1,17 @@
 /** Bilingual highlights for major releases; publication status always comes from GitHub. */
 export const releaseCopy: Record<string, { zh: string[]; en: string[] }> = {
+  "v3.4.0": {
+    zh: [
+      "**在 AI Studio 里安装本机模型。** 管理员可以从草稿旁的模型中心搜索 Hugging Face 或魔搭，安装支持的 GGUF 或 MLX 对话模型，也可以直接导入已有文件。切换模型时保留草稿。",
+      "**本机音色复刻新增两款 Qwen3-TTS Base。** 0.6B 和 1.7B 可以同时安装，在配音时按需切换。旧会话若指定了已下架的 Fish Speech，重新合成前请改选引擎，已有音频保留。",
+      "**让智能体按你的要求处理字幕和配音。** 指定转写引擎、批量翻译字幕，再为不同角色选择音色和语速。也可以接入 Deepgram、DeepL 或 Azure Speech，按任务选择服务。",
+    ],
+    en: [
+      "**Install local models in AI Studio.** Open Model center beside your draft. Admins can search Hugging Face or ModelScope for supported GGUF and MLX chat models or import existing files. Switching models keeps your draft intact.",
+      "**Clone voices locally with Qwen3-TTS Base.** Install both 0.6B and 1.7B and switch between them as you dub a scene. For sessions that used the retired Fish Speech engine, choose another engine before generating again. Existing audio stays intact.",
+      "**Ask the agent to subtitle and dub a clip.** Pick a transcription engine, translate captions in batches and choose a voice and speed for each character. You can connect services such as Deepgram, DeepL and Azure Speech for individual tasks.",
+    ],
+  },
   "v3.3.0": {
     zh: [
       "**导出沿用监看器的画法。** 在预览里就能检查 LUT 调色、淡入淡出、花字和图层顺序。符合条件的纯剪辑时间线可跳过逐帧合成，同一画面用作底图和画中画时也能复用解码结果。",
