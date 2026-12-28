@@ -46,6 +46,7 @@ MUTATING = {
     "update_asset_tags",
     "notify_workspace",
     "transcribe_asset",
+    "web_search",
     "update_plan",
 }
 
@@ -73,7 +74,7 @@ def test_genuinely_read_only_tools_stay_available() -> None:
     """别把子智能体废掉:它存在的意义就是替主智能体去翻素材、读文档、查网页。"""
     client = fresh_client()
     specs = _specs(client)
-    for name in ("list_assets", "web_search", "fetch_url", "browser_read"):
+    for name in ("list_assets", "fetch_url", "browser_read"):
         assert specs[name]["read_only"] is True, f"{name} 是只读的,不该被挡在子智能体外面"
 
 

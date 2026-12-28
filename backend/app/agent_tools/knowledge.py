@@ -227,9 +227,9 @@ def edit_note(note_id: str, operations: list[dict[str, Any]], workspace_id: str 
     return confirmation_reply(confirmation)
 
 
-@tool(effect="reads")
+@tool(effect="reads", cost="ai")
 def web_search(query: str, count: int = 5) -> list[dict[str, Any]]:
-    """Read-only: search the public web for up-to-date external information.
+    """Search public web pages using the user’s chosen search provider. May consume search credits.
 
     Use when the user needs current facts beyond local Mosael data. Returns up to
     count results as {title, url, snippet}; follow up with fetch_url to read a
@@ -237,7 +237,7 @@ def web_search(query: str, count: int = 5) -> list[dict[str, Any]]:
     workflows — use list_assets/list_projects/list_workflows.
     """
 
-    return search(query, max(1, min(int(count), 10)))
+    return use_case(lambda db, user: search(db, user.id, query, count))
 
 
 @tool(effect="reads")

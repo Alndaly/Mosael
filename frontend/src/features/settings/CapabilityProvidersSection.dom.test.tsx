@@ -44,8 +44,8 @@ const listed = [
 ];
 
 /**
- * 后端能力表**今天**登记的 8 项(`domain/capabilities.registered()`,按名字排):
- * 降噪、分离人声、文档解析、素材外链、配音、主体定位、转写、翻译。骨架在数据到之前只能照**同一条常量**的组数铺 ——
+ * 后端能力表**今天**登记的 9 项(`domain/capabilities.registered()`,按名字排):
+ * 降噪、分离人声、文档解析、素材外链、配音、主体定位、转写、翻译、网页搜索。骨架在数据到之前只能照**同一条常量**的组数铺 ——
  * 这里把它抄成真实数据的样子,两边组数对不上就是骨架没跟上能力表(测试会红)。
  */
 const registered = [
@@ -57,7 +57,10 @@ const registered = [
   { capability: "subject_detect", label: "主体定位", description: "定位画面主体", current: null, automatic: null, options: [] },
   { capability: "transcription", label: "转写", description: "听写成字", current: null, automatic: null, options: [] },
   { capability: "translation", label: "翻译", description: "译成中文", current: null, automatic: null, options: [] },
+  { capability: "web_search", label: "网页搜索", description: "按账号检索", current: null, automatic: null, options: [] },
 ];
+const searchKeys = vi.hoisted(() => ({ setStockKey: vi.fn(), clearStockKey: vi.fn() }));
+vi.mock("@/api/domains/stock", () => searchKeys);
 const { listCapabilityChoices, setCapabilityDefault } = vi.hoisted(() => ({ listCapabilityChoices: vi.fn(), setCapabilityDefault: vi.fn() }));
 vi.mock("@/api/domains/capabilities", () => ({ listCapabilityChoices, setCapabilityDefault }));
 const speechApi = vi.hoisted(() => ({
@@ -166,7 +169,7 @@ const skeletonGroups = (container: HTMLElement) =>
  * 下面几条把这件事钉在结构上。
  */
 it("骨架的组数和真实能力表的组数一致 —— 加载完原地换上,不多不少", async () => {
-  //: 8 = 后端能力表今天登记的项数(`domain/capabilities.registered()`)。骨架照同一条常量铺;
+  //: 9 = 后端能力表今天登记的项数(`domain/capabilities.registered()`)。骨架照同一条常量铺;
   //: 常量与真实数据组数对不上时这条会红,提醒去补 `CAPABILITY_SKELETON_GROUPS` 那一行。
   const { container, answer } = renderPendingSkeleton();
   expect(skeletonGroups(container)).toHaveLength(registered.length);
@@ -206,7 +209,7 @@ it("每组高度不同:有下拉的组多一块和下拉同宽同高的控件,�
   const groups = skeletonGroups(container);
   const withPicker = groups.filter((group) => group.querySelector("[data-capability-skeleton-control]"));
   const withoutPicker = groups.filter((group) => !group.querySelector("[data-capability-skeleton-control]"));
-  //: 别 8 组一模一样:分离人声真页没有下拉,配音那一行是两个控件(骨架占一块)。
+  //: 别 9 组一模一样:分离人声真页没有下拉,配音那一行是两个控件(骨架占一块)。
   expect(withPicker.length).toBeGreaterThan(0);
   expect(withoutPicker.length).toBeGreaterThan(0);
   for (const group of withPicker) {
@@ -337,11 +340,11 @@ it("真实页的数据到了:标题/说明/控件行/「用在哪」都在,骨�
 });
 
 /**
- * 维护者原话:「能力提供方这个页面 UI 非常差劲 —— 排版很乱让人无从下手」。截图里八项能力一组挨一组,
- * 组间只有一条发丝线,整页读起来是一份长列表,看不出「这是 8 个彼此独立的能力」。
+ * 维护者原话:「能力提供方这个页面 UI 非常差劲 —— 排版很乱让人无从下手」。截图里九项能力一组挨一组,
+ * 组间只有一条发丝线,整页读起来是一份长列表,看不出「这是 9 个彼此独立的能力」。
  * 下面几条把这个新排版钉在结构上(一项能力一张卡片 + 标题行写当前选择 + 操作是控件行 + 用在哪收起)。
  */
-it("每一项能力是一张卡片:八张卡片各自分区,不再靠组间发丝线", async () => {
+it("每一项能力是一张卡片:九张卡片各自分区,不再靠组间发丝线", async () => {
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
       <CapabilityProvidersSection />
@@ -1074,4 +1077,22 @@ it("一个引擎都没登记时也照实说没有 —— 不写「0 个引擎都
   await waitFor(() => expect(availability(card())).not.toBeNull());
   expect(availability(card())!.textContent).toBe("capabilityVoiceEnginesNone");
   expect(card().textContent).not.toContain("0 个");
+});
+
+it("网页检索密钥属于用户，保存后不自动把查询交给付费服务", async () => {
+  listCapabilityChoices.mockResolvedValue([{
+    capability: "web_search", label: "网页搜索", description: "选择检索服务", automatic: "builtin:duckduckgo", options: [
+      { id: "builtin:duckduckgo", name: "DuckDuckGo", builtin: true, missing: [] },
+      { id: "builtin:brave", name: "Brave Search", builtin: true, missing: ["需要密钥"] },
+    ],
+  }]);
+  searchKeys.setStockKey.mockResolvedValue({ provider: "brave", configured: true });
+  render(<QueryClientProvider client={new QueryClient()}><CapabilityProvidersSection /></QueryClientProvider>);
+  const box = await screen.findByLabelText("Brave Search API Key");
+  expect(box.getAttribute("type")).toBe("password");
+  fireEvent.change(box, { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "stockKeySave" }));
+  await waitFor(() => expect(searchKeys.setStockKey).toHaveBeenCalledWith("brave", "secret"));
+  await waitFor(() => expect((box as HTMLInputElement).value).toBe(""));
+  expect(setCapabilityDefault).not.toHaveBeenCalled();
 });

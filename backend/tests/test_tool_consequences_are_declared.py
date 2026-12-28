@@ -74,14 +74,14 @@ def test_gates_are_the_closed_set() -> None:
 
 
 def test_paid_reads_are_not_handed_to_subagents() -> None:
-    """只读但不免费的三个工具,不能当「只读工具」交给子智能体:子智能体的中间过程用户不看,
+    """只读但可能计费的工具,不能当「只读工具」交给子智能体:子智能体的中间过程用户不看,
     一次无人值守的回合替人花多少钱,没有人点头。花费声明在工具上(`cost`),不再靠名字猜。"""
     from app.domain.agent.tools import manifest
 
     specs = {one.name: one for one in manifest.builtin_specs(None, None, None)}
     paid = [one for one in _declared_tools() if one.effect == "reads" and one.cost != "none"]
     assert {one.name for one in paid} == {
-        "analyze_asset", "translate_text", "translate_lines", "analyze_document_pages", "locate_subjects",
+        "analyze_asset", "translate_text", "translate_lines", "analyze_document_pages", "locate_subjects", "web_search",
     }
     handed_out = sorted(one.name for one in paid if specs[one.name].read_only)
     assert handed_out == [], "paid reads must not be read_only: " + ", ".join(handed_out)

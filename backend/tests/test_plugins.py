@@ -557,8 +557,8 @@ def test_插件工具一律不进子智能体() -> None:
     plugin_specs = {n.split("__")[-1]: s for n, s in specs.items() if n.startswith("plugin__")}
     assert plugin_specs["shout"]["read_only"] is False
     assert plugin_specs["noisy"]["read_only"] is False
-    # 内置工具的只读仍然等价于"没有确认门",这条改动不该动到它们。
-    assert specs["web_search"]["read_only"] is True
+    # 即使不走确认卡，可使用个人付费搜索额度的工具也不能交给只读子智能体。
+    assert specs["web_search"]["read_only"] is False
     assert specs["render_sequence"]["read_only"] is False
 
 

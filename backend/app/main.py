@@ -368,7 +368,7 @@ def _wire_seams() -> None:
     from app.domain.generation import public_links
     from app.domain import audio_capabilities
     from app.domain.voices import transcription
-    from app.domain import translate
+    from app.domain import translate, websearch
     from app.domain.voices import speech
 
     capabilities.register(public_links.CAPABILITY)
@@ -378,6 +378,7 @@ def _wire_seams() -> None:
     capabilities.register(audio_capabilities.SEPARATION)
     capabilities.register(transcription.CAPABILITY)
     capabilities.register(translate.CAPABILITY)
+    capabilities.register(websearch.CAPABILITY)
     capabilities.register(speech.CAPABILITY)
     # 生成、工具清单也在这张表里(ADR 0032 §1:只剩一张),只是不参与挑选;表里挂着插件实例变了之后宿主侧怎么
     # 对齐的钩子。插件域不 import 能力表,由这里把查钩子的函数交给它的转发器。
@@ -439,6 +440,7 @@ def _wire_seams() -> None:
     audio_capabilities.register_uses()
     transcription.register_uses()
     translate.register_uses()
+    websearch.register_uses()
     speech.register_uses()
     #: 生成、工具清单不走挑法(没有候选、没有默认),用在哪也照样说得出。
     from app.core.i18n import fragment

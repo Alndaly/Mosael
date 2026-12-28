@@ -76,6 +76,8 @@ TRANSCRIPTION = "transcription"
 #: `translation`:把一批文字译成目标语言(ADR 0032 第三步)。认领的工具收一批句子、交回同样条数的译文;字幕轨的
 #: 分批、边翻边写回、记账都是宿主的事。
 TRANSLATION = "translation"
+#: 网页检索：收查询词和结果条数，返回标题、外链和摘要。
+WEB_SEARCH = "web_search"
 #: `speech`:用一个音色把一段文字念出来(ADR 0032 第四步)。认领的工具按 `op` 回答两件事:有哪些音色、念一句;
 #: 登记成素材、贴到时间线、字幕逐句配音的对齐都是宿主的事。
 SPEECH = "speech"
@@ -96,7 +98,7 @@ REFERENCE_LIBRARY = "reference_library"
 CATALOG_CAPABILITIES = frozenset({GENERATION, TOOLS, MODEL_LIBRARY, WORKFLOW_LIBRARY, REFERENCE_LIBRARY})
 #: **调用类能力**:认领它们的工具是一个普通工具,智能体、工作流、画板照样点得到;能力只是加在它上面的一份契约
 #: (`CALL_CONTRACTS`),宿主自己的入口(文档「重新解析」、降噪按钮……)调的也是它。
-CALL_CAPABILITIES = frozenset({DOCUMENT_PARSE, SUBJECT_DETECT, AUDIO_DENOISE, AUDIO_SEPARATION, TRANSCRIPTION, TRANSLATION, SPEECH})
+CALL_CAPABILITIES = frozenset({DOCUMENT_PARSE, SUBJECT_DETECT, AUDIO_DENOISE, AUDIO_SEPARATION, TRANSCRIPTION, TRANSLATION, SPEECH, WEB_SEARCH})
 #: 由某一个工具认领的能力(两类合起来):只能是进程插件、恰好一个工具认领。
 CLAIMED_CAPABILITIES = CATALOG_CAPABILITIES | CALL_CAPABILITIES
 
@@ -128,6 +130,7 @@ CALL_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
     AUDIO_DENOISE: {"file": {"asset": ("audio", "video"), "audio": "original"}},
     AUDIO_SEPARATION: {"file": {"asset": ("audio", "video"), "audio": "original"}},
     TRANSCRIPTION: {"file": {"asset": ("audio", "video"), "audio": "speech"}},
+    WEB_SEARCH: {"query": {"type": "string"}, "count": {"type": "integer"}},
     TRANSLATION: {"texts": {"type": "array"}, "target": {"type": "string"}},
     SPEECH: {"op": {"type": "string"}},
 }
@@ -945,6 +948,7 @@ __all__ = [
     "KEY_RE",
     "TRANSCRIPTION",
     "TRANSLATION",
+    "WEB_SEARCH",
     "SPEECH",
     "MANIFEST_FILENAME",
     "Manifest",

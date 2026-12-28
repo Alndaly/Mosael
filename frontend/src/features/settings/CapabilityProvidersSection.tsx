@@ -3,8 +3,8 @@
  * 文档解析(本地解析还是 MinerU……)、降噪、分离人声(本机引擎还是插件)。一项能力一组,照后端的能力表列
  * (GET /api/settings/capabilities),每组下面收着「用在哪」。
  *
- * **一项能力一张卡片。** 此前组与组之间只有一条发丝线,八组摞在一起像一份长列表 —— 维护者原话:「能力提供方
- * 这个页面 UI 非常差劲,排版很乱让人无从下手」。八项能力是八件互不相干的事,卡片自带的分区比一条线清楚。
+ * **一项能力一张卡片。** 此前组与组之间只有一条发丝线,九组摞在一起像一份长列表 —— 维护者原话:「能力提供方
+ * 这个页面 UI 非常差劲,排版很乱让人无从下手」。九项能力是九件互不相干的事,卡片自带的分区比一条线清楚。
  * 卡片外壳用 `SettingsGroup card`(共享的 `SETTINGS_CARD`),不在这里另造一套框。
  *
  * **"现在用谁"写在标题行**(「降噪 · 内置降噪」)。此前要先在组说明下面找到那个灰标签、再看右边的下拉才知道
@@ -46,6 +46,8 @@ import {
 } from "@/components/settings/settings-layout";
 import { PageLoadError } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { clearStockKey, setStockKey } from "@/api/domains/stock";
 import { CONTROL_HEIGHT } from "@/components/ui/control-size";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Separator } from "@/components/ui/separator";
@@ -57,7 +59,7 @@ const UNSET = "__unset__";
 const KEY = capabilityKeys.choices();
 
 /**
- * 一页并列着八项能力:卡片与卡片之间留一个分区间距(不是发丝线)。
+ * 一页并列着九项能力:卡片与卡片之间留一个分区间距(不是发丝线)。
  * 装在一个容器里,而不是直接作为 `SettingsSectionStack` 的孩子 —— 那一层会给相邻的
  * `[data-slot=settings-group]` 画线,卡片自己已经有边框了。
  */
@@ -135,12 +137,12 @@ type CapabilitySkeletonShape = {
 };
 
 /**
- * 骨架**照真实页的分组**铺:后端能力表今天登记的 8 项(`domain/capabilities.registered()`,按名字排)——
- * 降噪、分离人声、文档解析、素材外链、配音、主体定位、转写、翻译。这里只记每组的形状(标题多长、说明几行、
+ * 骨架**照真实页的分组**铺:后端能力表今天登记的 9 项(`domain/capabilities.registered()`,按名字排)——
+ * 降噪、分离人声、文档解析、素材外链、配音、主体定位、转写、翻译、网页搜索。这里只记每组的形状(标题多长、说明几行、
  * 有没有下拉、用在哪几处),不写能力的名字和文案:那些只有后端那一份(见 `api/domains/capabilities`)。
  *
  * **组数必须和能力表一致**:骨架多一组少一组,数据到了页面就会跳一下。后端新登记一项能力时来这里补一行 ——
- * `CapabilityProvidersSection.dom.test.tsx` 拿它和真实数据的 8 组对齐。
+ * `CapabilityProvidersSection.dom.test.tsx` 拿它和真实数据的 9 组对齐。
  */
 export const CAPABILITY_SKELETON_GROUPS: readonly CapabilitySkeletonShape[] = [
   //: 降噪:说明两行,有下拉,底下还收着一行「用在 3 处」。
@@ -159,6 +161,7 @@ export const CAPABILITY_SKELETON_GROUPS: readonly CapabilitySkeletonShape[] = [
   { title: "w-16", current: "w-16", description: ["w-4/5", "w-1/3"], picker: true, uses: 0 },
   //: 翻译:一行,有下拉,没有用法。
   { title: "w-16", current: "w-16", description: ["w-1/2"], picker: true, uses: 0 },
+  { title: "w-20", current: "w-20", description: ["w-3/5", "w-2/5"], picker: true, uses: 1 },
 ];
 
 /**
@@ -167,7 +170,7 @@ export const CAPABILITY_SKELETON_GROUPS: readonly CapabilitySkeletonShape[] = [
  * 不另写一套间距。灰条只是把真页的字换成了 <Skeleton>。
  *
  * 读屏那边:第一组里放一句 `role="status"` + `aria-busy` + `aria-live` 的 sr-only 说明,灰条整块 `aria-hidden` ——
- * 一屏占位不该被念成「这里有八组能力」。
+ * 一屏占位不该被念成「这里有九组能力」。
  */
 function CapabilitySkeletonGroup({ shape, label }: { shape: CapabilitySkeletonShape; label?: string }) {
   return (
@@ -455,6 +458,39 @@ function VoiceDefaultGroup({ choices }: { choices: Choices }) {
   );
 }
 
+/** 密钥与搜索选择分开保存。注册密钥不会改变用户发出查询的目的地。 */
+function SearchKeyRow({ provider, name, configured }: { provider: string; name: string; configured: boolean }) {
+  const t = useI18n();
+  const qc = useQueryClient();
+  const [draft, setDraft] = React.useState("");
+  const save = useMutation({
+    mutationFn: async (action: "save" | "clear") => {
+      if (action === "clear") await clearStockKey(provider);
+      else await setStockKey(provider, draft.trim());
+    },
+    onSuccess: async () => {
+      setDraft("");
+      await qc.invalidateQueries({ queryKey: KEY });
+    },
+  });
+  return (
+    <SettingsItemRow label={<ControlLabel>{name}</ControlLabel>}
+      notes={save.isError ? <SettingsItemNote tone="destructive">{String(save.error)}</SettingsItemNote> : undefined}>
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+        <Input type="password" autoComplete="off" size="sm" className="w-52" aria-label={`${name} API Key`}
+          disabled={save.isPending} value={draft} onChange={(event) => setDraft(event.target.value)}
+          placeholder={configured ? t("stockKeyKeepPlaceholder") : t("stockKeyPlaceholder").replace("{provider}", name)} />
+        <Button size="sm" disabled={save.isPending || !draft.trim()} onClick={() => save.mutate("save")}>
+          {t("stockKeySave")}
+        </Button>
+        {configured && <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate("clear")}>
+          {t("stockKeyClear")}
+        </Button>}
+      </div>
+    </SettingsItemRow>
+  );
+}
+
 function CapabilityGroup({ choices }: { choices: Choices }) {
   const t = useI18n();
   const qc = useQueryClient();
@@ -531,6 +567,9 @@ function CapabilityGroup({ choices }: { choices: Choices }) {
           />
         )}
       </SettingsItemRow>
+      {choices.capability === "web_search" && options.filter((item) => item.builtin && item.id !== "builtin:duckduckgo").map((item) => (
+        <SearchKeyRow key={item.id} provider={item.id.slice("builtin:".length)} name={item.name} configured={!item.missing?.length} />
+      ))}
       {unready.length > 0 && (
         //: **没配好的那几家收成一行**:一家一条铺满卡片时,这一页看起来像"到处都坏着",而真正能用的
         //: 那一家反而被埋掉了(维护者按「配音」那一项的收法点的这个)。收起时只有一句数量 + 看原因,

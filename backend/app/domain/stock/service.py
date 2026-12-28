@@ -56,18 +56,35 @@ def provider_info(db: Session, user_id: str, provider: str) -> StockProviderInfo
     )
 
 
-def set_key(db: Session, user_id: str, provider: str, api_key: str) -> StockCredential:
+# 网页检索和素材检索的 API Key 都按当前用户加密保存，搜索语料和结果类型各自独立。
+WEB_KEY_LABELS = {"brave": "Brave Search", "tavily": "Tavily"}
+
+
+def web_key(db: Session, user_id: str, provider: str) -> str:
+    if provider not in WEB_KEY_LABELS:
+        raise StockError("stockErr_unknownProvider", provider=provider)
+    return _credential(db, provider, user_id)
+
+
+def _key_owner(provider: str) -> tuple[str, str]:
+    if provider in WEB_KEY_LABELS:
+        return provider, WEB_KEY_LABELS[provider]
     adapter = _adapter(provider)
     if not adapter.requires_key:
         raise StockError("stockErr_noKeyNeeded", provider=adapter.label)
+    return adapter.id, adapter.label
+
+
+def set_key(db: Session, user_id: str, provider: str, api_key: str) -> StockCredential:
+    name, label = _key_owner(provider)
     key = (api_key or "").strip()
-    if not key:
-        raise StockError("stockErr_emptyKey", provider=adapter.label)
+    if not key or (name in WEB_KEY_LABELS and (not key.isascii() or not key.isprintable())):
+        raise StockError("stockErr_emptyKey", provider=label)
     if len(key) > 300:
         raise StockError("stockErr_keyTooLong")
-    row = db.get(StockCredential, {"provider": adapter.id, "owner_user_id": user_id})
+    row = db.get(StockCredential, {"provider": name, "owner_user_id": user_id})
     if row is None:
-        row = StockCredential(provider=adapter.id, owner_user_id=user_id, api_key=key)
+        row = StockCredential(provider=name, owner_user_id=user_id, api_key=key)
         db.add(row)
     else:
         row.api_key = key
@@ -76,8 +93,8 @@ def set_key(db: Session, user_id: str, provider: str, api_key: str) -> StockCred
 
 
 def clear_key(db: Session, user_id: str, provider: str) -> None:
-    adapter = _adapter(provider)
-    row = db.get(StockCredential, {"provider": adapter.id, "owner_user_id": user_id})
+    name, _ = _key_owner(provider)
+    row = db.get(StockCredential, {"provider": name, "owner_user_id": user_id})
     if row is not None:
         db.delete(row)
 

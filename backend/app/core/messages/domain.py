@@ -1019,6 +1019,16 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "{provider} 这次没有正常回答({detail}),请稍后再试",
         "en": "{provider} didn't answer properly ({detail}); please try again.",
     },
+    "capability_webSearch": {"zh": "网页搜索", "en": "Web search"},
+    "capability_webSearch_desc": {
+        "zh": "智能体会把公开检索词交给所选服务。DuckDuckGo 无需密钥，其他服务可能消耗个人额度。保存密钥后请选择要使用的服务。",
+        "en": "The agent sends public search terms to the selected service. DuckDuckGo needs no key. Other services may use your credits. Choose a provider after saving its key.",
+    },
+    "webProvider_duckduckgo": {"zh": "DuckDuckGo", "en": "DuckDuckGo"},
+    "webProvider_brave": {"zh": "Brave Search", "en": "Brave Search"},
+    "webProvider_tavily": {"zh": "Tavily", "en": "Tavily"},
+    "webErr_missingKey": {"zh": "请填写个人 API 密钥", "en": "Enter your personal API key"},
+    "webErr_invalidResult": {"zh": "搜索服务返回的结果无效", "en": "The search service returned invalid results."},
     "webErr_emptyQuery": {
         "zh": "query 不能为空",
         "en": "query can't be empty.",
