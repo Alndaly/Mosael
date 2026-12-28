@@ -34,6 +34,8 @@ ARGS: dict[str, dict[str, Any]] = {
     "list_workspaces": {},
     "list_jobs": {},
     "list_scheduled_tasks": {},
+    "list_plugin_packages": {},
+    "open_plugin_settings": {"package_id": "dev.mosael.manim"},
     "list_scheduled_task_runs": {"task_id": "missing"},
     "get_current_time": {},
     "list_assets": {},

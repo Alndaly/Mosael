@@ -6,6 +6,26 @@ key → {语言: 文案}。规矩见 core/i18n 与 tests/test_backend_i18n.py。
 from __future__ import annotations
 
 MESSAGES: dict[str, dict[str, str]] = {
+    "pluginAgent_badPackage": {"zh": "请使用插件包标识。", "en": "Use a package ID."},
+    "pluginAgent_marketUnavailable": {"zh": "插件市场暂时不可用，请先查看本机插件。", "en": "The marketplace is unavailable. Check installed plugins."},
+    "pluginAgent_useSettings": {
+        "zh": "请核对插件声明的可选值。文本、地址、权限和密钥请在插件页填写。",
+        "en": "Check allowed values. Use the Plugins page for text fields, addresses, permissions and credentials.",
+    },
+    "pluginAgent_badChanges": {"zh": "更新要指定改动，删除不能同时修改。", "en": "Supply changes for update only."},
+    "pluginAgent_changed": {"zh": "插件、连接或操作人已改变，请重新确认。", "en": "The plugin, connection or operator changed. Review this action again."},
+    "pluginAgent_create": {"zh": "创建", "en": "Create"},
+    "pluginAgent_update": {"zh": "修改", "en": "Update"},
+    "pluginAgent_enabled": {"zh": "启用", "en": "enabled"},
+    "pluginAgent_disabled": {"zh": "停用", "en": "disabled"},
+    "pluginAgent_delete": {
+        "zh": "永久删除 {package} 的个人连接「{name}」，清除这条连接的凭据和授权，保留安装文件。",
+        "en": "Permanently delete your {package} connection “{name}” and its credentials and grants. Keep installed files.",
+    },
+    "pluginAgent_change": {
+        "zh": "{operation} {package} 的个人连接「{name}」 · {state} · {changes}",
+        "en": "{operation} your {package} connection “{name}” · {state} · {changes}",
+    },
     # ---- B1 · 01_plugins ----
     "pkgSource_pypiTitle": {"zh": "PyPI 镜像", "en": "PyPI mirror"},
     "pkgSource_npmTitle": {"zh": "npm 镜像", "en": "npm registry"},

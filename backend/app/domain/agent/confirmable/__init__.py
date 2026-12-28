@@ -13,6 +13,6 @@
 from app.domain.agent.confirmable import (  # noqa: F401,E402  (registration)
     automation, blender, coding_sandbox, computer, deletion, detectors, external, files, generation, media,
     voice_library,
-    notes, plan, plugin_tools, references, scripts, skills, schedules,
+    notes, plan, plugin_management, plugin_tools, references, scripts, skills, schedules,
 )
 

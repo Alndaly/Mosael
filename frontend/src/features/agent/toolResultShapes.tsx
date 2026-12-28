@@ -6,7 +6,7 @@ import { Maximize2, Play } from "lucide-react";
 import { assetThumbnailUrl } from "@/api/client";
 import { errorText } from "@/api/errorMessage";
 import { AssetPreviewModalById } from "@/features/media/AssetPreviewModalById";
-import { gotoJob, gotoRecord } from "@/lib/deepLink";
+import { gotoJob, gotoRecord, OPEN_PLUGIN_IN_MARKET } from "@/lib/deepLink";
 import { cn } from "@/lib/utils";
 import { Hint } from "@/components/ui/tooltip";
 import { Truncate } from "@/components/ui/truncate";
@@ -624,6 +624,7 @@ export type ResultShape =
   | "updated"
   | "refs"
   | "pluginOutput"
+  | "pluginSettings"
   | "nestedResults"
   | "genModels"
   | "records"
@@ -687,6 +688,11 @@ export function detectShape(value: unknown): ResultShape {
       if ("status" in value || "skipped" in value) return "answer";
     }
     if (isListening(value)) return "listening";
+    if (
+      value.requires_user_action === true &&
+      typeof value.plugin_settings === "string" &&
+      /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}$/.test(value.plugin_settings)
+    ) return "pluginSettings";
     if (Array.isArray(value.assets) && "count" in value) return "assetBundle";
     if (Array.isArray(value.updated) && "count" in value) return "updated";
     if ("status" in value && "output" in value && "error" in value) return "pluginOutput";
@@ -727,8 +733,23 @@ function longTextOf(value: Record<string, unknown> | string): string {
   return "";
 }
 
+function PluginSettingsLink({ id }: { id: string }) {
+  const t = useI18n();
+  return (
+    <button
+      type="button"
+      className="max-w-full truncate text-primary hover:underline"
+      onClick={() => gotoRecord("/plugins", OPEN_PLUGIN_IN_MARKET, id)}
+    >
+      {t("pluginsTitle")} · {id} · {t("pluginManage")}
+    </button>
+  );
+}
+
 export function ToolResultCard({ value }: { value: unknown }): React.ReactElement | null {
   switch (detectShape(value)) {
+    case "pluginSettings":
+      return <PluginSettingsLink id={(value as { plugin_settings: string }).plugin_settings} />;
     case "answer":
       return <AskUserAnswer value={value as Record<string, unknown>} />;
     case "listening":

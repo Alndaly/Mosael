@@ -36,6 +36,7 @@ export const RESOURCE_QUERY_KEYS: Record<Resource, readonly QueryFamily[]> = {
   publish_tasks: ["publish-tasks"],
   scheduled_tasks: ["scheduled-tasks", "task-runs"],
   jobs: ["jobs"],
+  plugins: ["plugins", "plugin-market", "plugin-permissions", "plugin-credentials", "capability-providers", "capability-models", "reference-library"],
   //: 生成记录和创作会话(ADR 0055);同上,一次生成也是一份产出。
   generations: ["generation-jobs", "generation-sessions", "workflow-library", "workflow-outputs"],
   //: 画板列表和开着的那张板的详情(BoardsView 按版本号合进本地,见 queryKeys 的 boardKeys)。

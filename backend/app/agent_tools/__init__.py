@@ -19,6 +19,7 @@ from app.agent_tools import (  # noqa: F401 — 导入即登记
     scenes,
     entities,
     plugins,
+    plugin_management,
     workflows,
     conversation,
     publish,
