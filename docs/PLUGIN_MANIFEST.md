@@ -1107,7 +1107,7 @@ return {"summary": "已导入 3 个文件" if locale.startswith("zh") else "Impo
 | `instance.config` | 明文配置:`key` `label` `type` `options` `required` `help` `default`;`type` 见「配置项的类型」(`json` / `code` 给代码编辑器,`code` 另写 `language`);`multiline: true` 给多行框 |
 | `instance.credentials` | 密钥,字段同上;`secret` 默认 true |
 | `permissions` | 自由字符串,逐项授权 |
-| `provides` | 这个插件能替宿主做成哪几件事:完整的能力名见下面「声明『我能替宿主做成什么』」一节的表(`public_url` / `generation` / `tools` / `document_parse` / `subject_detect` / `audio_denoise` / `audio_separation` / `transcription` / `translation` / `speech` / `model_library` / `workflow_library` / `reference_library`) |
+| `provides` | 这个插件能替宿主做成哪几件事:完整的能力名见下面「声明『我能替宿主做成什么』」一节的表(`public_url` / `generation` / `tools` / `document_parse` / `subject_detect` / `audio_denoise` / `audio_separation` / `transcription` / `translation` / `web_search` / `speech` / `model_library` / `workflow_library` / `reference_library`) |
 | `toolsets` | 给别的智能体看的高层描述;第一条的 `description` 是市场里的长介绍(版本 7 之前叫 `skills`) |
 | `services` | 清单版本 8:这个插件能让宿主在本机起停的常驻服务,每条 `{key, title, tool}`(见「本机服务」) |
 | 包里的 `skills/` 目录 | 不是清单字段:插件带的技能(SKILL.md 文件夹),装包时校验,见「带技能」 |
@@ -1208,7 +1208,7 @@ Amazon S3 / S3 兼容服务是**一个插件的五个选项**(枚举配置 `STOR
 候选是**宿主自带的实现**(本机引擎,可以有好几个)加上这个人自己的、启用着的、声明了它的连接;挑哪一家、挑不出来时
 说哪句话,全在那一份挑法里 ——「设置 → 能力提供方」一页照这张表列出每一项。
 
-**插件工具只有一种**(ADR 0033):认领调用类能力(文档解析、降噪、分离、转写、翻译、配音)的工具**照样是一个普通工具**
+**插件工具只有一种**(ADR 0033):认领调用类能力(文档解析、主体检测、降噪、分离、转写、翻译、网页搜索、配音)的工具**照样是一个普通工具**
 —— 在插件页的工具表里、能勾、智能体和工作流节点面板里点得到;能力只是加在它上面的一份**契约**。宿主凡是有入口用这项
 能力的地方(文档「重新解析」、工作流节点的引擎下拉、画板的能力、智能体的工具参数、素材库的操作)都能**点名你这一家**,
 而它们调的就是这个工具。插件页上这类工具的行上有一枚能力徽标,展开能看到「用在哪」。
@@ -1224,6 +1224,7 @@ Amazon S3 / S3 兼容服务是**一个插件的五个选项**(枚举配置 `STOR
 | `audio_denoise` | ffmpeg 频谱降噪、DeepFilterNet、RNNoise | 第一个不会去掉配乐、跑得起来的本机引擎 | 调用类 |
 | `audio_separation` | BS-RoFormer、Demucs | 第一个本机引擎(BS-RoFormer) | 调用类 |
 | `transcription` | Qwen3-ASR、FunASR、sherpa-onnx、WhisperX | 第一个装好了运行环境的本机引擎(按这个顺序)—— 声音交给云端必须是用户自己定过的 | 调用类 |
+| `web_search` | DuckDuckGo、Brave Search、Tavily | DuckDuckGo。用户需明确选择付费服务或插件 | 调用类 |
 | `translation` | Google 免费翻译、对话模型 | Google 免费翻译(对话模型要花钱,点名或定成默认才用) | 调用类 |
 | `speech` | 本机克隆、Edge、OpenAI、火山、百炼(qwen-tts / CosyVoice) | **没有默认**:引擎和音色成对选,每个入口都点名 | 调用类 |
 | `generation` | —— | 每个连接都是一家供应商(见下一节) | 目录类 |
@@ -1304,6 +1305,22 @@ Amazon S3 / S3 兼容服务是**一个插件的五个选项**(枚举配置 `STOR
   `zh-TW`、`ja`、`ko`、`fr`、`de`、`es`、`ru` 这类代码;字幕翻译里的空串宿主自己留位,不会发给你;
 - 出:`{"texts": ["……", "……"]}` —— **条数和顺序都要和收到的一样**,第 i 条译文就是第 i 句的;对不上整批作废,
   宿主不把错位的译文写进字幕轨。
+
+#### `web_search` 网页搜索
+
+在插件清单和一个工具的 `provides` 中同时声明 `web_search`。工具的输入结构要声明 `query` 为字符串、`count` 为整数。宿主去掉查询两端的空白，发送的条数限制为 1 到 10。
+
+```json
+{"query": "视频剪辑中的声音设计", "count": 3}
+```
+
+工具返回按相关度排序的 `results` 数组。没有匹配时返回空数组。每项提供非空标题、HTTP 或 HTTPS 网址和摘要。
+
+```json
+{"results": [{"title": "声音设计基础", "url": "https://example.org/sound", "snippet": "如何选择环境声"}]}
+```
+
+宿主按网址去重，跳过无效项目，最多取 `count` 条。插件自行管理服务所需凭据，宿主不传入个人的内置搜索密钥。请根据实际消耗声明工具的费用和副作用。
 
 #### `speech` —— 用一个音色把文字念出来
 

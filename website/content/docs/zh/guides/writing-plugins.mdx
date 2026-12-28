@@ -294,6 +294,8 @@ Mosael 会调这个工具两种操作 —— `models`(这个连接有哪些模�
 | --- | --- | --- |
 | `document_parse` | 把一份文档解析成 Markdown（结果存成那份文档的一次解析） | `file`：`format: asset`，`x-media: document` |
 | `audio_denoise` / `audio_separation` | 降噪 / 拆成人声与背景音 | `file`：音频或视频，`x-audio: original` |
+| `subject_detect` | 定位图片或视频中的主体 | `file` 为图片或视频素材，返回归一化位置 |
+| `web_search` | 搜索网页 | `query`（字符串）和 `count`（整数），返回 `results` 数组，每项含 `title`、`url`、`snippet` |
 | `transcription` | 语音转逐字稿 | `file`：音频或视频，`x-audio: speech` |
 | `translation` | 把一批文字译成目标语言 | `texts`（数组）和 `target` |
 | `speech` | 用一个音色念文字 | `op`：`voices` 列音色、`speak` 念一段 |

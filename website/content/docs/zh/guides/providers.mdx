@@ -57,7 +57,7 @@ version: 3.3.0
 
 ### 对话模型怎么填
 
-除了 DeepSeek、Kimi、百炼、MiniMax、OpenAI、Google AI Studio、火山方舟、订阅登录和自定义 OpenAI 兼容接口，还可选择下列 26 个对话预设。服务商、地区和账号权限共同决定可用型号。工具调用和图片输入要看具体模型。
+除了 DeepSeek、Kimi、百炼、MiniMax、OpenAI、Google AI Studio、火山方舟、订阅登录和自定义 OpenAI 兼容接口，还可选择下列对话预设。服务商、地区和账号权限共同决定可用型号。工具调用和图片输入要看具体模型。
 
 | 添加方式 | 服务商 | 操作 |
 | --- | --- | --- |
@@ -65,9 +65,13 @@ version: 3.3.0
 | 手填模型 | 智谱开放平台、Z.ai、腾讯混元（TokenHub）、讯飞星火（Spark X2）、百川智能、Mistral AI、Cohere | 复制账号已开通的模型 ID。这些预设不自动拉取目录 |
 | 专属资源 | Azure OpenAI | 在 [Azure 控制台](https://portal.azure.com/) 找到资源，地址填 `https://<resource>.openai.azure.com/openai/v1`，将占位符换成资源名。模型填**部署名称** |
 | 专属账号 | Cloudflare Workers AI | 用 [API 令牌](https://dash.cloudflare.com/profile/api-tokens)，地址填 `https://api.cloudflare.com/client/v4/accounts/<account_id>/ai/v1`，换入账号 ID，再手填完整模型 ID |
+| 原生对话 | Amazon Bedrock | 从控制台生成 [Bedrock API Key](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-use.html)，填写调用区域和该区域可用的模型或推理配置 ID。默认区域为 `us-east-1`，模型需支持 [ConverseStream](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html) |
+| 原生对话 | Google Vertex AI (Express) | 填写 [Express 模式密钥](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/express-mode/api-reference) 和可用的 Gemini 对话模型短名。使用全球端点，无需项目或位置路径 |
 | 自托管 | Ollama、LM Studio、vLLM | 先启动模型服务。默认地址分别为 `http://127.0.0.1:11434/v1`、`http://127.0.0.1:1234/v1`、`http://127.0.0.1:8000/v1`。服务未开启鉴权时可留空密钥 |
 
 `127.0.0.1` 指运行 Mosael 后端的机器。远程部署时，请使用后端能访问的模型服务地址。
+
+Bedrock 和 Vertex AI 需要手动添加模型，可用于智能体、画板和工作流。字幕翻译等直接调用对话接口的功能需要另配支持该方式的连接。每人使用自己的 API Key，Mosael 不读取机器上的 AWS 配置身份或 Google 应用默认凭证。短期密钥到期后请在设置中更新。
 
 ### 火山方舟和火山引擎语音
 
@@ -256,15 +260,25 @@ AI Studio 用订阅模型分析已有图片或视频时，会继续使用**当�
 | 能力 | 本机 / 内置 | 默认 |
 | --- | --- | --- |
 | 降噪 | 内置降噪、DeepFilterNet、RNNoise | 内置降噪（两个语音模型会去掉音乐，不自动选） |
-| 分离人声 | Demucs（本机） | Demucs |
+| 分离人声 | BS-RoFormer、Demucs（本机） | BS-RoFormer |
+| 主体检测 | 本机人脸、运动和显著区域检测 | 内置本地检测 |
+| 网页搜索 | DuckDuckGo、Brave Search、Tavily | DuckDuckGo，无需 API Key |
 | 文档解析 | 本地解析 | 本地解析；MinerU 这类云端解析必须你自己选，不会自动选 |
 | 素材外链 | 无，要对象存储插件的连接 | 只配好一家时自动用它；配了几家没选时，生成时先问你 |
-| 配音 | 本地克隆（Qwen3-TTS Base 0.6B / 1.7B、F5-TTS）、Qwen3-TTS CustomVoice 预置音色、Edge、OpenAI、火山、阿里云百炼、ElevenLabs、MiniMax、硅基流动 | 部署管理员可选一个可用的内置引擎及其音色。工作区的克隆音色无法设为全局默认，默认克隆引擎在「管理 → 引擎」中选择 |
-| 转写 | FunASR、sherpa-onnx、WhisperX（本机） | 装好了运行环境的第一个（按 FunASR、sherpa-onnx、WhisperX 的顺序）；没装的会指向「管理 → 引擎」 |
+| 配音 | 本地克隆（Qwen3-TTS Base 0.6B / 1.7B、F5-TTS）、Qwen3-TTS CustomVoice 预置音色、Edge、OpenAI、火山、阿里云百炼、ElevenLabs、MiniMax、硅基流动 | 部署管理员可设全机通用的引擎和音色。个人账号、插件连接和工作区音色在配音时选择 |
+| 转写 | Qwen3-ASR、FunASR、sherpa-onnx、WhisperX（本机） | 未指定时按左列顺序选已安装运行环境的第一个，缺少的引擎可到「管理 → 引擎」安装 |
 | 翻译 | Google 翻译（免费）、对话模型 | Google 翻译；对话模型花钱，要你选了、并用你自己的对话连接 |
 
 **插件不会被悄悄选上**（素材外链只配了一家时除外）：装了转写、翻译或文档解析插件，要在这里设成默认，或在用到的地方点名。
 剪辑页的转写和字幕翻译、工作流节点的引擎下拉、输入框的语音输入（默认跟随转写；也可以在「设置 → 智能体 → 语音对话」里单独选）、文档的「重新解析」都照这一页来。插件作者怎么在这些能力上登记，见[开发插件](/docs/guides/writing-plugins)。
+
+转写和降噪选择「跟随系统」会跟随管理员的调整。直接选定某个引擎后，即使它和当前系统默认相同，也会保留个人选择。
+
+### 更换网页搜索服务
+
+在「设置 → 能力提供方 → 网页搜索」保存自己的 [Brave Search](https://api-dashboard.search.brave.com/app/documentation/web-search/get-started) 或 [Tavily](https://docs.tavily.com/documentation/api-reference/endpoint/search) 密钥，再到「用哪一家」选定服务。保存密钥不会切换搜索服务。也可以选已启用的搜索插件。
+
+智能体的 `web_search` 会将查询交给选定的服务，可能消耗该账号的额度。Tavily 使用基础搜索，不请求原始页面或生成式回答。密钥失效或服务出错时不会把查询转发给另一家。要恢复免密钥搜索，请选回 DuckDuckGo。
 
 ## 出站代理
 

@@ -63,7 +63,7 @@ Click the chevron on a provider row to see that connection's model list.
 
 ### Choosing a chat model
 
-In addition to DeepSeek, Kimi, Alibaba Bailian, MiniMax, OpenAI, Google AI Studio, Volcengine Ark, subscription sign-in and custom OpenAI-compatible endpoints, you can choose from these 26 chat presets. Model access depends on your provider, account and region. Check the specific model for tool calling and image input.
+In addition to DeepSeek, Kimi, Alibaba Bailian, MiniMax, OpenAI, Google AI Studio, Volcengine Ark, subscription sign-in and custom OpenAI-compatible endpoints, you can choose from these chat presets. Model access depends on your provider, account and region. Check the specific model for tool calling and image input.
 
 | Setup | Providers | What to enter |
 | --- | --- | --- |
@@ -71,9 +71,13 @@ In addition to DeepSeek, Kimi, Alibaba Bailian, MiniMax, OpenAI, Google AI Studi
 | Manual model ID | Zhipu GLM, Z.ai, Tencent Hunyuan (TokenHub), iFlytek Spark X2, Baichuan, Mistral AI, Cohere | Copy a model ID enabled on your account. These presets skip automatic catalog lookup |
 | Resource endpoint | Azure OpenAI | Find your resource in the [Azure portal](https://portal.azure.com/). Replace the resource name in `https://<resource>.openai.azure.com/openai/v1`. Enter the **deployment name** as the model |
 | Account endpoint | Cloudflare Workers AI | Create an [API token](https://dash.cloudflare.com/profile/api-tokens), replace the account ID in `https://api.cloudflare.com/client/v4/accounts/<account_id>/ai/v1` and enter the full model ID manually |
+| Native chat | Amazon Bedrock | Generate a [Bedrock API key](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-use.html). Enter your AWS Region (default `us-east-1`) and a model or inference profile ID that supports [ConverseStream](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html) in that region |
+| Native chat | Google Vertex AI (Express) | Use an [Express mode key](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/express-mode/api-reference) and the short name of an enabled Gemini chat model. This uses the global endpoint without a project or location path |
 | Self-hosted | Ollama, LM Studio, vLLM | Start the model server first. The defaults are `http://127.0.0.1:11434/v1`, `http://127.0.0.1:1234/v1` and `http://127.0.0.1:8000/v1` respectively. Leave the key blank if the server allows unauthenticated access |
 
 `127.0.0.1` refers to the machine running the Mosael backend. For a remote deployment, use a model server address the backend can reach.
+
+Add Bedrock and Vertex AI models manually for the agent, boards and workflows. Features that call a chat endpoint directly, such as subtitle translation, require a separate compatible connection. Each user supplies their own API key. Mosael does not use the host's AWS profile or Google Application Default Credentials. Update short-lived keys in Settings when they expire.
 
 ### Volcengine Ark and Volcengine Speech
 
@@ -280,11 +284,13 @@ plugin market filtered to that capability.
 | Capability | Local / built in | Default |
 | --- | --- | --- |
 | Noise reduction | Built-in, DeepFilterNet, RNNoise | Built-in (the two speech models remove music, so they're never picked automatically) |
-| Vocal separation | Demucs (local) | Demucs |
+| Vocal separation | BS-RoFormer, Demucs (local) | BS-RoFormer |
+| Subject detection | Local face, motion and saliency detection | Built-in local detector |
+| Web search | DuckDuckGo, Brave Search, Tavily | DuckDuckGo, no key required |
 | Document parsing | Local parsing | Local parsing; a cloud parser such as MinerU is only used when you choose it |
 | Asset links | None — needs an object-storage plugin connection | With exactly one set up it's used automatically; with several and none chosen, you're asked at generation time |
-| Speech | Local cloning (Qwen3-TTS Base 0.6B / 1.7B, F5-TTS), Qwen3-TTS CustomVoice presets, Edge, OpenAI, Volcengine, Alibaba Bailian, ElevenLabs, MiniMax, SiliconFlow | An admin can select an available built-in engine and voice. Workspace clones can't be deployment-wide defaults. Choose the default clone engine under **Admin → Engines**. |
-| Transcription | FunASR, sherpa-onnx, WhisperX (local) | The first one with its runtime installed (in that order); missing runtimes point to Admin → Engines |
+| Speech | Local cloning (Qwen3-TTS Base 0.6B / 1.7B, F5-TTS), Qwen3-TTS CustomVoice presets, Edge, OpenAI, Volcengine, Alibaba Bailian, ElevenLabs, MiniMax, SiliconFlow | An admin can select an engine and voice available to the whole machine. Choose personal accounts, plugin connections and workspace voices when generating speech. |
+| Transcription | Qwen3-ASR, FunASR, sherpa-onnx, WhisperX (local) | The first available runtime in that order. Install missing runtimes under Admin → Engines |
 | Translation | Google Translate (free), Chat model | Google Translate; the chat model costs money, so it's used only when chosen, with your own chat connection |
 
 **Plugins are never picked silently** (except asset links with a single storage): a transcription, translation or document-parsing plugin
@@ -292,6 +298,14 @@ must be made the default here or named where it's used. Transcription and subtit
 workflow nodes, voice input in the composer (follows transcription by default; it can be set separately under
 Settings → Agent → Spoken replies) and a document's **Parse again** all follow this page. How plugin authors register for these
 capabilities is in [Writing a plugin](/docs/guides/writing-plugins).
+
+For transcription and noise reduction, **Use machine default** follows changes made by the admin. Choosing an engine explicitly keeps your choice even when it matches the current default.
+
+### Change the web search provider
+
+In **Settings → Capability providers → Web search**, save your personal [Brave Search](https://api-dashboard.search.brave.com/app/documentation/web-search/get-started) or [Tavily](https://docs.tavily.com/documentation/api-reference/endpoint/search) key, then select the service in **Provider**. Saving a key leaves the current provider unchanged. You can also select an enabled search plugin.
+
+The agent's `web_search` sends the query to the selected provider and may spend credits on that account. Tavily uses basic search without raw pages or a generated answer. If a key expires or a request fails, Mosael does not forward the query to another service. Select DuckDuckGo to resume keyless search.
 
 ## Outbound proxy
 

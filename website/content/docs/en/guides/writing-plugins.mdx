@@ -313,6 +313,8 @@ engines in **Settings → Capability providers**, node engine dropdowns, the edi
 | --- | --- | --- |
 | `document_parse` | Parse a document into Markdown (stored as another parse of that document) | `file`: `format: asset`, `x-media: document` |
 | `audio_denoise` / `audio_separation` | Denoise / split into voice and background | `file`: audio or video, `x-audio: original` |
+| `subject_detect` | Locate subjects in an image or video | Provide an image or video asset in `file` and return normalized positions |
+| `web_search` | Search the web | Take `query` (string) and `count` (integer). Return a `results` array of objects with `title`, `url` and `snippet` |
 | `transcription` | Speech to a timed transcript | `file`: audio or video, `x-audio: speech` |
 | `translation` | Translate a batch of texts | `texts` (array) and `target` |
 | `speech` | Read text with a voice | `op`: `voices` lists voices, `speak` reads |
