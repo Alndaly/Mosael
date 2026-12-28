@@ -11,9 +11,10 @@ from pydantic import Field
 from typing import Annotated
 from typing import Any
 
-from app.agent_tools.registry import confirmation_reply, default_workspace_id, open_card, REQUESTED_BY, tool, use_case
+from app.agent_tools.registry import confirmation_reply, default_workspace_id, open_card, REQUESTED_BY, SESSION_ID, tool, use_case
 from app.api.schemas import BoardOut, BoardProducerOut, BoardSummaryOut, WorkflowNodeTypeOut, WorkflowOut
 from app.core.i18n import get_current_locale
+from app.domain.agent.tools import workflow_nodes
 from app.domain.boards import use_cases as boards_use_cases
 from app.domain.job_center import use_cases as job_center_use_cases
 from app.domain.workflows import use_cases as workflows_use_cases
@@ -76,24 +77,40 @@ def get_workflow(workflow_id: str) -> dict[str, Any]:
 
 
 @tool(effect="reads", kit="canvas")
-def list_workflow_node_types(node_type: str = "") -> list[dict[str, Any]] | dict[str, Any]:
-    """Read-only: list allowed workflow node types, or inspect one type in full.
+def list_workflow_node_types(node_type: str = "", query: str = "") -> list[dict[str, Any]] | dict[str, Any]:
+    """Read-only: discover workflow nodes, input rules, matching agent tools and execution paths.
 
-    With no node_type, returns a compact catalog (type, label, category, config field
-    names and outputs). Pass one catalog type back as node_type to get its complete
-    config schema and output metadata before creating/configuring that node. Reference
-    upstream outputs downstream as {{node_id.output}}.
-    Do NOT use for video timeline tracks/clips or media asset tags.
+    Omit node_type for a compact catalog. Filter with query (node type, label, description or field).
+    Pass an exact node_type for config, required_fields, outputs, body_scope and routes. Related
+    agent_tools may differ from the node. Check capability_search(name) for their own inputs.
+    To reproduce the node exactly, inspect an existing graph or create_workflow with a listed
+    template_id, edit_workflow if needed, then run_workflow(workflow_id, params). Keep executor
+    permissions, approvals and budget checks. Reference outputs as {{node_id.output}}.
     """
 
     rows = use_case(workflows_use_cases.node_types, get_current_locale(), out=WorkflowNodeTypeOut)
     wanted = node_type.strip()
+    needle = query.strip().casefold()
     if wanted:
         match = next((row for row in rows if row.get("type") == wanted), None)
         if match is None:
             known = ", ".join(str(row.get("type") or "") for row in rows[:20])
             raise ValueError(f"Unknown workflow node type {wanted!r}. Known types: {known}")
-        return match
+        return {
+            **match,
+            "required_fields": [key for key, field in (match.get("config") or {}).items() if field.get("required")],
+            "routes": use_case(
+                workflow_nodes.routes_for, wanted, session_id=SESSION_ID.get(), locale=get_current_locale(),
+            ),
+        }
+    if needle:
+        rows = [
+            row for row in rows if any(
+                needle in str(value).casefold()
+                for value in (row["type"], row["label"], row["description"], row.get("plugin_name"), row.get("tool_name"),
+                              *(row.get("config") or {}))
+            )
+        ]
     return [
         {
             "type": row.get("type", ""),

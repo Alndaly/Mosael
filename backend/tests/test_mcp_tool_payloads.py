@@ -270,7 +270,10 @@ def test_节点类型先返回轻量目录_指定类型才返回完整配置(mon
             "tool_name": "",
         }
     ]
-    monkeypatch.setattr(workflows, "use_case", lambda *_a, **_k: rows)
+    routes = {"agent_tools": [], "workflow": [{"name": "run_workflow", "confirmation": True}]}
+    monkeypatch.setattr(workflows, "use_case", lambda fn, *_a, **_k: (
+        rows if fn == workflows.workflows_use_cases.node_types else routes
+    ))
 
     node_types = workflows.list_workflow_node_types()
     assert node_types == [
@@ -284,4 +287,5 @@ def test_节点类型先返回轻量目录_指定类型才返回完整配置(mon
             "tool_name": "",
         }
     ]
-    assert workflows.list_workflow_node_types("llm") == rows[0]
+    assert workflows.list_workflow_node_types(query="语言模型") == node_types
+    assert workflows.list_workflow_node_types("llm") == {**rows[0], "required_fields": [], "routes": routes}

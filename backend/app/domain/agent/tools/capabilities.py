@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from app.domain.agent import plugin_lookup
 from app.domain.agent.plugin_schema import compact_property
+from app.domain.agent.tools.workflow_mapping import NODE_TO_TOOL, NOT_A_TOOL
 from app.domain.agent.tools.manifest import (
     PLUGIN_TOOL_PREFIX,
     ToolSpec,
@@ -37,6 +38,10 @@ _SEARCH_HINTS = {
     "edit_board": "画板 无限画布 格子 空槽 连线 分组 修改 删除",
     "run_board_item": "画板 格子 能力 空槽 生成 运行 导出",
     "list_workflow": "工作流 节点 连线 画布 模板 列表",
+    "list_workflow_node_types": (
+        "工作流 节点 模板 能力 参数 输入 规则 配置 执行 路径 工具 拆镜头 镜头报告 飞书 审批 预算 暂停 循环 分支 "
+        + " ".join([*NODE_TO_TOOL, *NOT_A_TOOL])
+    ),
     "get_workflow": "工作流 节点 连线 读取",
     "create_workflow": "工作流 新建 创建 节点 连线",
     "edit_workflow": "工作流 节点 连线 修改 删除 编辑",
