@@ -126,7 +126,7 @@ function Highlight({ value, query }: { value: string; query: string }): React.Re
   return (
     <>
       {value.slice(0, index)}
-      <mark className="rounded-sm bg-primary/25 px-0.5 text-inherit">{value.slice(index, index + normalized.length)}</mark>
+      <mark className="rounded-sm bg-primary px-0.5 text-primary-foreground">{value.slice(index, index + normalized.length)}</mark>
       {value.slice(index + normalized.length)}
     </>
   );
@@ -553,7 +553,7 @@ function App(): React.ReactElement {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background px-4">
         <span className="block size-10 shrink-0" aria-hidden="true">
           <img src="mosael-icon-light.png" alt="" className="size-full object-contain" draggable={false} />
         </span>
@@ -655,7 +655,7 @@ function App(): React.ReactElement {
               </section>
 
               <section>
-                <div className="sticky top-16 z-20 flex flex-col items-stretch gap-3 min-[430px]:flex-row min-[430px]:items-center min-[430px]:justify-between border-b border-border bg-background/90 px-4 py-3 backdrop-blur-xl">
+                <div className="sticky top-16 z-20 flex flex-col items-stretch gap-3 min-[430px]:flex-row min-[430px]:items-center min-[430px]:justify-between border-b border-border bg-background px-4 py-3">
                   <div className="min-w-0"><div className="font-bold">{t("transcript")}</div><div className="mt-1 truncate text-xs text-muted-foreground">{transcriptLanguage}</div></div>
                   {transcript ? (
                   <div className="flex items-center gap-2 min-[430px]:shrink-0">
@@ -690,8 +690,8 @@ function App(): React.ReactElement {
                   {filteredCues.map(({ cue, index, translated }) => (
                     <li key={`${cue.start}-${index}`} ref={(node) => { if (node) cueRefs.current.set(index, node); else cueRefs.current.delete(index); }}>
                       <div className={cn(
-                        "flex w-full items-start rounded-xl px-3 py-2.5 text-left",
-                        activeCueIndex === index && "bg-primary/15",
+                        "flex w-full items-start rounded-xl border-s-2 border-transparent px-3 py-2.5 text-left",
+                        activeCueIndex === index && "border-primary bg-primary/15",
                       )}>
                         <Button
                           variant="ghost"
@@ -709,7 +709,7 @@ function App(): React.ReactElement {
                                 variant="ghost"
                                 className={cn(
                                   "inline h-auto min-w-0 rounded-sm px-0.5 py-0 align-baseline font-normal leading-[inherit] text-inherit",
-                                  context && context.currentTime >= token.start && context.currentTime < token.end && "bg-primary/25",
+                                  context && context.currentTime >= token.start && context.currentTime < token.end && "bg-primary/25 underline underline-offset-2",
                                 )}
                                 disabled={!context.playable}
                                 onClick={() => run(async () => { await sendToTab(activeTab, { type: "SEEK", seconds: token.start }, t); setContext((current) => current ? { ...current, currentTime: token.start } : current); })}

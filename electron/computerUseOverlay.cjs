@@ -36,7 +36,7 @@ const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif";
 /** 一圈红边：只描边，不填色，不接鼠标。 */
 function computerUseBorderHtml() {
   return `<!doctype html><html><body style="margin:0;background:transparent;overflow:hidden">
-  <div style="position:fixed;inset:0;border:3px solid rgba(239,68,68,0.92);box-sizing:border-box"></div>
+  <div style="position:fixed;inset:0;border:3px solid #ef4444;outline:1px solid #fff;outline-offset:-4px;box-sizing:border-box"></div>
   </body></html>`;
 }
 

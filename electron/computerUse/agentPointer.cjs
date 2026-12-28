@@ -35,7 +35,7 @@ const POINTER_HTML = `<!doctype html><html><body style="margin:0;background:tran
   #hand.shown{opacity:1}
   #arrow{position:absolute;left:-2px;top:-2px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
   #name{position:absolute;left:16px;top:20px;padding:2px 8px;border-radius:999px;white-space:nowrap;
-    background:rgb(239,68,68);color:#fff;font:600 11px/16px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    background:#ba292d;color:#fff;font:600 11px/16px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
     box-shadow:0 1px 3px rgba(0,0,0,.3)}
   #ripple{position:absolute;left:-16px;top:-16px;width:32px;height:32px;border-radius:999px;
     border:2px solid rgba(239,68,68,.95);opacity:0;box-sizing:border-box}

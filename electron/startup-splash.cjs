@@ -68,7 +68,7 @@ function splashHtml(strings) {
   #log { font: 11px/1.5 ui-monospace, Menlo, Consolas, monospace; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: end; }
   footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
   #elapsed { color: var(--muted); font-variant-numeric: tabular-nums; }
-  button { font: inherit; padding: 4px 14px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+  button { font: inherit; padding: 4px 14px; border-radius: 6px; border: 1px solid var(--muted); background: transparent; color: var(--fg); cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 </style>
 </head>
