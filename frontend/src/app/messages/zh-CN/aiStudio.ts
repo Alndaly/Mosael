@@ -180,7 +180,6 @@ export const aiStudio = {
   toolInput: "输入",
   agentFailedTitle: "智能体执行失败",
   agentMediaDeleted: "{n} 个素材已删除",
-  generationEngineChipHint: "打开右边的「引擎参数」:换模型、调这个模型的参数",
   generationEngineSettings: "引擎参数",
   generationAdapterUnavailable: "{engine} 还没有接入生成适配器,暂时不能运行。",
   generationFailedTitle: "生成失败",

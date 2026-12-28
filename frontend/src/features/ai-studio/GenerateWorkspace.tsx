@@ -360,10 +360,8 @@ export function GenerateWorkspace({
   const [sessionListOpen, setSessionListOpen] = useSessionListOpen();
   const narrowLayout = useMediaMatch("(max-width: 1180px)");
   const [parametersOpen, setParametersOpen] = useRightPanelOpen(narrowLayout);
-  //: 右栏「引擎参数」(焦点要落进去)。底下那枚模型按钮点了:开着的就把模型那一块亮一下(engineFlash 是这一次的时刻)。
   const enginePanel = React.useRef<HTMLElement>(null);
   const enginePanelId = React.useId();
-  const [engineFlash, setEngineFlash] = React.useState(0);
   //: 创作页(ADR 0055):一份会话列表,上面一排筛选(全部 · 图像 · 视频 · 语音 · 播客 · 音乐),记在本机。
   const [filter, setFilter] = usePersistentTab<CreateFilter>(CREATE_FILTER_KEY, "all", CREATE_FILTERS);
   //: 「上次开着哪条」一个键:筛选只是看哪几条,不是另一页。
@@ -1052,32 +1050,11 @@ export function GenerateWorkspace({
     }
   }, [settled, qc, workspace.id, activeSession?.id]);
 
-  //: 输入框底下那枚模型按钮:打开右边的「引擎参数」,焦点落到模型选择上。**已经开着也要有反应** —— 此前它只会
-  //: setParametersOpen(true),栏开着时点了什么都不发生(维护者:「点击底部这个 ComfyUI 开头的这一串没有任何反应」)。
-  //: 现在开着就把模型那一块亮一下,焦点照样过去;收起栏用栏头的 ×、或顶上那颗「引擎参数」。
-  const showEngineSettings = () => {
-    setParametersOpen(true);
-    setEngineFlash(Date.now());
-  };
   //: 记着的模型用不了时的「换一个模型」:打开右栏、直接打开模型下拉
   const pickAnotherModel = () => {
     setParametersOpen(true);
     window.requestAnimationFrame(() => enginePanel.current?.querySelector<HTMLElement>("[data-engine-picker] button")?.click());
   };
-  React.useEffect(() => {
-    if (!engineFlash) return;
-    //: 等栏挂出来(收着的时候它是 hidden,里面的东西接不住焦点)
-    const frame = window.requestAnimationFrame(() => {
-      enginePanel.current?.querySelector<HTMLElement>("[data-engine-picker] button")?.focus();
-    });
-    const timer = window.setTimeout(() => setEngineFlash(0), 1200);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-    };
-  }, [engineFlash]);
-
-  //: 输入框底下那枚模型按钮写什么:生成模型的两层名字,或者语音 / 播客的引擎名(副名说是哪一种)。
   //: 底栏右边那个数:要念的字数 / 上限,照稿念的段数 / 上限。
   const voicedCounter = voicedChoice ? voicedCount(voicedChoice.kind, prompt, podcast, t) : null;
   const submit = (event: React.FormEvent) => {
@@ -1580,38 +1557,23 @@ export function GenerateWorkspace({
                     <Wand2 size={14} />
                   </IconButton>
                 )}
-                {/* 模型是一个能点的东西(和对话页的模型选择器同一种样子):点开右边的「引擎参数」,焦点落到模型选择上;
-                    栏开着时这枚按钮是「按下」的样子(和顶上那颗「引擎参数」一样),点它把模型那一块亮一下。 */}
                 {(pickerModelOptions.length > 0 || pickerVoicedOptions.length > 0) && (
-                  <>
-                    <span data-engine-chip="" className="inline-flex min-w-0 items-center">
-                      <SearchableSelect
-                        value={selectedModel?.value ?? voicedChoice?.value ?? ""}
-                        onValueChange={selectEngine}
-                        options={enginePickerOptions}
-                        placeholder={t("genPickModel")}
-                        searchPlaceholder={t("genPickModel")}
-                        emptyText={t("cmdkEmpty")}
-                        missingLabel={missingEngine ? missingModelLabel(missingModel.missing, t) : null}
-                        disabled={readOnly}
-                        size="xs"
-                        className="w-auto max-w-[240px]"
-                        ariaLabel={t("genSectionEngine")}
-                        busy={updateSessionEngine.isPending}
-                      />
-                    </span>
-                    <IconButton
-                      variant="ghost"
-                      size="icon-xs"
-                      label={t("generationEngineSettings")}
-                      data-engine-settings=""
-                      data-active={panelOpen ? "" : undefined}
-                      aria-controls={enginePanelId}
-                      onClick={showEngineSettings}
-                    >
-                      <SlidersHorizontal size={14} />
-                    </IconButton>
-                  </>
+                  <span data-engine-chip="" className="inline-flex min-w-0 items-center">
+                    <SearchableSelect
+                      value={selectedModel?.value ?? voicedChoice?.value ?? ""}
+                      onValueChange={selectEngine}
+                      options={enginePickerOptions}
+                      placeholder={t("genPickModel")}
+                      searchPlaceholder={t("genPickModel")}
+                      emptyText={t("cmdkEmpty")}
+                      missingLabel={missingEngine ? missingModelLabel(missingModel.missing, t) : null}
+                      disabled={readOnly}
+                      size="xs"
+                      className="w-auto max-w-[240px]"
+                      ariaLabel={t("genSectionEngine")}
+                      busy={updateSessionEngine.isPending}
+                    />
+                  </span>
                 )}
                 <StudioModelButton workspaceId={workspace.id} kind={filter} modelOptions={pickerModelOptions}
                   voicedOptions={pickerVoicedOptions} onSelect={(value, cloneEngine) => {
@@ -1702,11 +1664,6 @@ export function GenerateWorkspace({
           {/* 模型选择器**有模型就摆出来**,哪怕还没选中任何一个:没设默认时它显示「选择模型」等人选,
               而不是拿清单第一项顶上 —— 那样选中的就不是谁的选择(见 pickGenerationOption)。 */}
           {(pickerModelOptions.length > 0 || pickerVoicedOptions.length > 0) && (
-            <div
-              data-engine-section=""
-              data-flash={engineFlash ? "" : undefined}
-              className="-m-2 rounded-lg p-2 transition-colors duration-600 data-[flash]:bg-accent data-[flash]:duration-160"
-            >
             <ParameterSection icon={Cpu} title={t("genSectionEngine")}>
               <ParameterField label={t("wfModelPreset")}>
                 <div data-engine-picker="" className="contents">
@@ -1751,7 +1708,6 @@ export function GenerateWorkspace({
                 />
               )}
             </ParameterSection>
-            </div>
           )}
           {voicedChoice?.kind === "speech" && <SpeechSettings voice={speech} workspaceId={workspace.id} />}
           {voicedChoice?.kind === "podcast" && (

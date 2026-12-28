@@ -11,7 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
  *   「已停止」,不是一张红色的失败卡;
  * - 「loading 的这个卡片 UI 也很丑」:在跑的那一条按产出的样子占位(几张、什么比例),下面一行写排队中 / 生成中、进度、
  *   插件报的那一句、已用多久;
- * - 「点击底部这个 ComfyUI 开头的这一串没有任何反应」:栏开着时点它也要有反应 —— 焦点落到右栏的模型选择上;
+ * - 底栏可直接换模型,宽屏侧栏和窄屏抽屉都只用顶部的引擎参数开关。
  * - 「右侧引擎参数配置明显和实际的精简表单不符」:有精简表单的工作流,右栏就是那张表(标题、说明、表上的每一项,按表上的顺序和
  *   名字;主提示词说明就是下面的输入框,可以不写时说不写用哪一句)。
  */
@@ -25,6 +25,7 @@ vi.mock("@/app/preferences", () => ({
 import { AiStudio } from "@/features/ai-studio/AiStudio";
 import { ImagePreviewProvider } from "@/components/app/image-preview";
 
+let narrowLayout = false;
 beforeAll(() => {
   Object.assign(Element.prototype, {
     hasPointerCapture: () => false,
@@ -40,7 +41,7 @@ beforeAll(() => {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     value: (query: string) => ({
-      matches: false,
+      matches: narrowLayout && query === "(max-width: 1180px)",
       media: query,
       onchange: null,
       addEventListener: () => {},
@@ -53,6 +54,7 @@ beforeAll(() => {
 });
 const originalFetch = globalThis.fetch;
 afterEach(() => {
+  narrowLayout = false;
   globalThis.fetch = originalFetch;
 });
 beforeEach(() => {
@@ -224,39 +226,30 @@ describe("在跑的那一条:按产出的样子占位,说清走到哪儿了,能�
   });
 });
 
-describe("输入框底下那枚模型按钮", () => {
-  it("栏开着时点它:焦点落到右栏的模型选择上,模型那一块亮一下 —— 不再是点了什么都不发生", async () => {
+describe("模型选择和引擎参数", () => {
+  it.each([
+    { layout: "宽屏侧栏", narrow: false },
+    { layout: "窄屏抽屉", narrow: true },
+  ])("$layout 只保留顶部的参数开关,收起后仍能在底栏直接换模型", async ({ narrow }) => {
+    narrowLayout = narrow;
     renderStudio();
-    const chip = await waitFor(() => {
-      const found = document.querySelector<HTMLButtonElement>("[data-engine-settings]");
-      expect(found).not.toBeNull();
-      return found!;
-    });
-    const panel = screen.getByRole("complementary", { name: "generationEngineSettings" });
-    expect(panel).not.toHaveClass("hidden");
-    expect(chip.hasAttribute("data-active"), "栏开着:按钮是按下的样子").toBe(true);
-    expect(chip.getAttribute("aria-controls")).toBe(panel.id);
-    fireEvent.click(chip);
-    //: 亮一下只亮 1.2 秒(到点自己熄):点下去当场就亮,就在这里看 —— 不放到等焦点之后,免得和熄灯的计时器比谁先到。
-    expect(panel.querySelector("[data-engine-section]")!.hasAttribute("data-flash")).toBe(true);
-    const picker = panel.querySelector<HTMLElement>("[data-engine-picker] button")!;
-    await waitFor(() => expect(document.activeElement).toBe(picker));
-  });
-
-  it("栏收着时点它:把栏打开,焦点照样过去", async () => {
-    renderStudio();
-    const chip = await waitFor(() => {
-      const found = document.querySelector<HTMLButtonElement>("[data-engine-settings]");
-      expect(found).not.toBeNull();
-      return found!;
-    });
+    const picker = await screen.findByRole("button", { name: "genSectionEngine" });
+    const toggle = screen.getByRole("button", { name: "generationEngineSettings" });
     const panel = screen.getByRole("complementary", { name: "generationEngineSettings", hidden: true });
-    fireEvent.click(within(panel).getByRole("button", { name: "close" }));
+    expect(toggle).toHaveAttribute("aria-expanded", String(!narrow));
+    if (!narrow) fireEvent.click(within(panel).getByRole("button", { name: "close" }));
     expect(panel).toHaveClass("hidden");
-    expect(chip.hasAttribute("data-active")).toBe(false);
-    fireEvent.click(chip);
+
+    fireEvent.click(picker);
+    expect(picker).toHaveAttribute("aria-expanded", "true");
+    expect(panel).toHaveClass("hidden");
+    fireEvent.click(picker);
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-controls", panel.id);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(panel).not.toHaveClass("hidden");
-    await waitFor(() => expect(document.activeElement).toBe(panel.querySelector("[data-engine-picker] button")));
+    expect(panel.querySelector("[data-engine-picker] button")).toBeEnabled();
   });
 });
 

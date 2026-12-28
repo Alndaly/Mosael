@@ -177,7 +177,6 @@ export const aiStudio = {
   toolInput: "Input",
   agentFailedTitle: "Agent run failed",
   agentMediaDeleted: "{n} deleted",
-  generationEngineChipHint: "Opens Engine settings on the right: switch models and adjust this model's parameters",
   generationEngineSettings: "Engine settings",
   generationAdapterUnavailable: "{engine} has no generation adapter yet.",
   generationFailedTitle: "Generation failed",
