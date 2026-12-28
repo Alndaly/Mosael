@@ -77,7 +77,13 @@ def test_only_a_desktop_admin_can_start_installed_and_stopped_services(desktop, 
     assert [s["vendor"] for s in rows if s["can_start"]] == ["ollama"]
     assert client.post(ROOT + "/services/lmstudio/start").status_code == 422
     monkeypatch.setattr(settings, "local_desktop", False)
-    assert client.post(url).status_code == 403
+    for language, message in (
+        ("zh-CN", "请在 Mosael 桌面端启动本机服务。"),
+        ("en-US", "Starting a local service requires the desktop app."),
+    ):
+        response = client.post(url, headers={"Accept-Language": language})
+        assert response.status_code == 403
+        assert response.json()["detail"] == message
     assert not any(s["can_start"] for s in client.get(ROOT + "/discover").json())
     assert not desktop.calls
 

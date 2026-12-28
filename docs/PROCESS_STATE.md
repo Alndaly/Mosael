@@ -270,7 +270,8 @@
 同一引擎的安装、切换、停止与卸载必须交给同一桌面后端进程。临时端口和令牌随进程失效，不能从数据库恢复。
 关闭桌面后端时调用 `runtime.shutdown()` 中断安装并收回本进程启动的服务，保留已验证的安装包和用户权重。
 
-`app/domain/studio_models/runtime/external.py:_launchers` 分别管理 Ollama、LM Studio 的启动请求。每个服务同一时间只处理一次启动，获得锁后复查端口。退出时只回收本进程启动的 Ollama。LM Studio 由官方命令行工具通知其守护进程提供服务，生命周期由 LM Studio 管理。已有服务不受影响。
+`app/domain/studio_models/runtime/external.py` 的 `_launchers` 在导入时固定 Ollama 和 LM Studio 两个启动器。每个启动器各自持有启动锁，获得锁后复查端口。同一服务的启动请求必须交给同一桌面后端进程。
+Ollama 启动器保存本进程启动的子进程句柄，退出时只回收该子进程。LM Studio 由官方命令行工具通知其守护进程提供服务，生命周期由 LM Studio 管理。已有服务不受影响。
 
 ## 六、守着上面那些状态的锁
 

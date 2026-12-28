@@ -7,6 +7,10 @@ from __future__ import annotations
 
 MESSAGES: dict[str, dict[str, str]] = {
     # ---- B1 · 02_routes ----
+    "routeErr_localServiceRequiresDesktop": {
+        "zh": "请在 Mosael 桌面端启动本机服务。",
+        "en": "Starting a local service requires the desktop app.",
+    },
     "routeErr_lutFileMissing": {
         "zh": "这个调色文件在磁盘上找不到了,重新上传一次。",
         "en": "This LUT file is missing on disk. Upload it again.",

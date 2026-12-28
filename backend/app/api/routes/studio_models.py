@@ -27,6 +27,7 @@ from app.api.schemas import (
     StudioServiceSelection,
 )
 from app.core.config import settings
+from app.core.i18n import tr
 from app.domain.permissions import ensure_deployment_admin
 from app.domain.providers import studio_probe, studio_services
 from app.domain.studio_models import hub, library, tasks
@@ -61,7 +62,7 @@ def discover_local_models(db: DbSession, user: CurrentUser):
 def start_local_service(vendor: Literal["ollama", "lmstudio"], db: DbSession, user: CurrentUser):
     ensure_deployment_admin(db, user)
     if not settings.local_desktop:
-        raise HTTPException(status_code=403, detail="Starting a local service requires the desktop app.")
+        raise HTTPException(status_code=403, detail=tr("routeErr_localServiceRequiresDesktop"))
     with _checked():
         return studio_services.start_service(vendor)
 
