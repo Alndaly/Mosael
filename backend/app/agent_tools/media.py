@@ -735,17 +735,18 @@ def download_subject_detector_model(provider_id: str, url: str, folder: str, fil
     return confirmation_reply(confirmation)
 
 
-@tool(effect="reads")
+@tool(effect="reads", cost="ai")
 def locate_subjects(asset_id: str, times: list[float] | None = None, count: int = 4, method: str = "auto",
                     provider: str = "") -> dict[str, Any]:
-    """Read-only and FREE local subject localization for an image/video asset (no AI cost, no card).
+    """Locate subjects in an image or video. Pass provider='builtin:local' to keep the file local.
 
     Returns normalized half-frame boxes and centers (-1 left/top, 0 center, 1 right/bottom), plus a
     recommended focus {x, y}. method='auto' tries bundled YuNet faces, then video motion, then
     saliency; choose method='face'|'motion'|'saliency' to override. Use focus values directly as
     focus_x / focus_y in apply_motion_preset or set_clip_transform. For complex segmentation use
     media_script; for semantic description use analyze_asset. provider selects a plugin detector
-    from list_subject_detectors; omit for auto/built-in.
+    from list_subject_detectors. Omitting it follows the user's default, which may send the file
+    to a plugin and incur fees. Resolve the detector and check consent before using a remote service.
     """
     return use_case(
         lambda db, user: analysis_subjects.locate_subjects(

@@ -10,6 +10,7 @@ from PIL import Image
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.db.models import PluginInstance, PluginPackage, User
+from app.domain import capabilities
 from app.domain.analysis import detector_models, detectors, subjects as analysis_subjects
 from tests.util import fresh_client, insert_asset
 
@@ -107,3 +108,31 @@ def test_detector_model_download_goes_through_confirmation(monkeypatch) -> None:
     assert approved["status"] == "executed"
     assert approved["result"]["job_id"] == "job-1"
     assert approved["result"]["provider_id"] == instance_id
+
+
+def test_explicit_local_never_passes_the_asset_to_the_default_plugin(monkeypatch, tmp_path) -> None:
+    client = fresh_client()
+    owner = client.get("/api/auth/me").json()["id"]
+    workspace = client.post("/api/workspaces", json={"name": "W"}).json()["id"]
+    instance = _instance(owner)
+    source = settings.media_dir / f"{uuid4().hex}.png"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (64, 64), (120, 80, 40)).save(source)
+    asset = insert_asset(workspace, kind="image", name="图", file_key=source.relative_to(settings.data_dir).as_posix())
+    received = []
+
+    def plugin(_db, provider, capability, arguments, *, files, collect, **kwargs):
+        received.append((provider, files["file"]))
+        collect({"frames": [{"seconds": 0.0, "subjects": []}], "focus": {"x": 0, "y": 0}}, tmp_path)
+
+    monkeypatch.setattr(detectors.plugins_tools, "invoke_host", plugin)
+    with SessionLocal() as db:
+        capabilities.set_default(db, owner, detectors.CAPABILITY, instance)
+        db.commit()
+    for selected in ("builtin:local", "local", "  local  ", ""):
+        result = client.post("/api/agent/tools/locate_subjects", json={"arguments": {
+            "asset_id": asset, "provider": selected, "method": "saliency",
+        }})
+        assert result.status_code == 200, result.text
+        assert result.json()["result"]["provider"] == ("builtin:local" if selected else instance)
+    assert received == [(instance, source)]

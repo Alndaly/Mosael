@@ -38,12 +38,13 @@ CAPABILITY = Capability(
     description_key="capability_subject_detect_desc",
     error=SubjectDetectorUnavailable,
     builtins=(Builtin(id=LOCAL_DETECTOR, name_key="subjectDetector_local"),),
+    aliases=(("local", LOCAL_DETECTOR),),
     auto_single=False,
 )
 
 
 def register_uses() -> None:
-    register_use(Use(SUBJECT_DETECT, "app", fragment("capUse_subjectLocate")))
+    register_use(Use(SUBJECT_DETECT, "agent", fragment("capUse_subjectLocate")))
 
 
 def _provider_view(db: Session, provider: capabilities.Provider) -> dict[str, Any]:
@@ -127,8 +128,8 @@ def detect(
     db: Session, user: User, asset: Asset, source: Any, *, kind: str, times: list[float] | None,
     count: int, method: str, provider_id: str = "",
 ) -> dict[str, Any]:
-    named = None if provider_id.strip() in ("", "local", LOCAL_DETECTOR) else provider_id.strip()
-    provider = capabilities.pick(db, user.id, CAPABILITY, named, subject=asset.name)
+    # 只有未指定提供方才继承个人默认。显式本机选择禁止把源文件交给插件。
+    provider = capabilities.pick(db, user.id, CAPABILITY, provider_id, subject=asset.name)
     if provider.builtin:
         result = local_subjects.locate(source, kind, times=times, count=count, method=method)
         return {**result, "provider": provider.id, "provider_name": provider.name}
