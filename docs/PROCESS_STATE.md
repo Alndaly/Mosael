@@ -260,7 +260,13 @@
 - `app/ai/providers/registry.py:_GENERATION_SOURCES` — 生成 Adapter 的动态来源(`plugin:<包 id>` → 插件生成
   供应商)。装了哪些插件在库里,这张表只记「去哪儿问」。
 
+### AI Studio 安装队列
+
+`app/domain/studio_models/tasks.py:_runs` 按用户和安装目标保存进度、中止信号和最近结果。进程退出会中止当前传输和受管子进程。保存在模型目录内的清单与可续传片段独立于这些进度记录，重启后用户可以明确继续安装。进度轮询与取消必须落到启动任务的后端进程。
+
 ## 六、守着上面那些状态的锁
+
+- `app/domain/studio_models/tasks.py:_lock` 保护安装任务状态与并发上限。
 
 这些锁自己不存东西,只让同一个进程里的几条线程轮流碰上面某一份状态:那份状态归哪一类,锁就归哪一类,不另成约束。
 
