@@ -545,6 +545,23 @@
     -webkit-backdrop-filter: var(--modal-overlay-filter);
     backdrop-filter: var(--modal-overlay-filter);
   }
+  /* 含多层分段导航和密集参数的弹窗。固定底色，避免画布透出改变小字的对比度。 */
+  .modal-readable {
+    --modal-surface: var(--modal-solid);
+    --modal-filter: none;
+    --muted-foreground: var(--secondary-foreground);
+    --border: var(--border-strong);
+    --modal-input: var(--border-strong);
+  }
+  .modal-readable [data-slot="segmented"] {
+    --panel-subtle: var(--panel-inset);
+    --secondary: var(--badge);
+    --accent: var(--primary);
+    --accent-foreground: var(--primary-foreground);
+  }
+  .modal-readable [data-segmented-option][aria-checked="true"] {
+    --ring: var(--primary-foreground);
+  }
   /* 加载占位块(components/ui/skeleton 的唯一实现):一块底色 + 一道从左到右扫过的光。
    *
    * **放在 components 层,不是 utilities。** 这里给的 position / overflow / 底色都是**默认值**:

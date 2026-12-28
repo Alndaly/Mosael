@@ -99,7 +99,7 @@ export function Segmented<T extends string>({
     refs.current[next]?.focus()
   }
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn(segmentedListClass(size, { fill }), className)} {...rest}>
+    <div data-slot="segmented" role="radiogroup" aria-label={ariaLabel} className={cn(segmentedListClass(size, { fill }), className)} {...rest}>
       {options.map((option, index) => {
         const active = option.value === value
         const iconOnly = option.label === undefined

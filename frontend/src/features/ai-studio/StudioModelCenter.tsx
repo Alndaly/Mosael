@@ -123,7 +123,7 @@ export default function StudioModelCenter({ close, onChat, onSelect, ...creative
   return (
     <>
       <ModalShell open title={t("studioModelTitle")} onOpenChange={(open) => { if (!open) close(); }}
-        className="h-[min(84vh,660px)] w-[min(94vw,760px)] max-w-none sm:max-w-none" bodyClassName="text-ui-sm"
+        className="modal-readable h-[min(84vh,660px)] w-[min(94vw,760px)] max-w-none sm:max-w-none" bodyClassName="text-ui-sm"
         header={
           <div className="grid min-w-0 gap-3">
             {machine && (

@@ -30,7 +30,7 @@ const css = readFileSync(join(import.meta.dirname, "tokens.css"), "utf8");
 
 function block(selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = css.match(new RegExp(`${escaped} \\{([\\s\\S]*?)\\n\\}`));
+  const match = css.match(new RegExp(`${escaped} \\{([\\s\\S]*?)\\n\\s*\\}`));
   if (!match) throw new Error(`Missing ${selector} token block`);
   return match[1];
 }
@@ -91,6 +91,24 @@ describe("semantic status colors", () => {
       for (const surface of ["card", "modal-solid"]) {
         expect(contrast(token(theme, "border-strong"), token(theme, surface)), `strong rule on ${surface}`).toBeGreaterThanOrEqual(1.4);
       }
+    }
+  });
+
+  it("keeps model center selections distinct and small labels readable on both dialog surfaces", () => {
+    const surface = block(".modal-readable");
+    const tabs = block('.modal-readable [data-slot="segmented"]');
+    expect(surface).toContain("--modal-surface: var(--modal-solid)");
+    expect(surface).toContain("--muted-foreground: var(--secondary-foreground)");
+    expect(tabs).toContain("--panel-subtle: var(--panel-inset)");
+    expect(tabs).toContain("--accent: var(--primary)");
+    expect(tabs).toContain("--accent-foreground: var(--primary-foreground)");
+    for (const theme of [block(":root"), block(".dark")]) {
+      const track = token(theme, "panel-inset");
+      const selected = token(theme, "primary");
+      expect(contrast(selected, track)).toBeGreaterThanOrEqual(3);
+      expect(contrast(token(theme, "primary-foreground"), selected)).toBeGreaterThanOrEqual(4.5);
+      for (const fill of [track, token(theme, "modal-solid")])
+        expect(contrast(token(theme, "secondary-foreground"), fill)).toBeGreaterThanOrEqual(4.5);
     }
   });
 
