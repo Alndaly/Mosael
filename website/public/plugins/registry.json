@@ -2,6 +2,203 @@
   "channel": "main",
   "plugins": [
     {
+      "id": "dev.mosael.apple-vision",
+      "name": {
+        "zh": "Apple Vision 离线识别",
+        "en": "Apple Vision offline recognition"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "在 Mac 上识别扫描文档、视频和图片中的文字或主体，需要 Xcode 命令行工具。",
+        "en": "On Mac, recognize text in scans and locate subjects in images and videos. Requires Xcode Command Line Tools."
+      },
+      "description": {
+        "zh": "在 Mac 上识别扫描文档、视频和图片中的文字或主体，需要 Xcode 命令行工具。",
+        "en": "On Mac, recognize text in scans and locate subjects in images and videos. Requires Xcode Command Line Tools."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://developer.apple.com/documentation/vision",
+      "homepage": "https://developer.apple.com/documentation/vision",
+      "download": "",
+      "permissions": [
+        "process:spawn"
+      ],
+      "runtime": "process",
+      "provides": [
+        "document_parse",
+        "subject_detect"
+      ],
+      "tools": [
+        {
+          "name": "check_environment",
+          "label": {
+            "zh": "检查本机环境",
+            "en": "Check local environment"
+          },
+          "description": {
+            "zh": "检测本机依赖和已配置的模型，不联网安装。",
+            "en": "Check local dependencies and configured models without installing anything."
+          },
+          "effects": "none"
+        },
+        {
+          "name": "document_parse",
+          "label": {
+            "zh": "文档解析",
+            "en": "Parse document"
+          },
+          "description": {
+            "zh": "在 Mac 上识别扫描文档、视频和图片中的文字或主体，需要 Xcode 命令行工具。",
+            "en": "On Mac, recognize text in scans and locate subjects in images and videos. Requires Xcode Command Line Tools."
+          },
+          "effects": "none"
+        },
+        {
+          "name": "subject_detect",
+          "label": {
+            "zh": "主体定位",
+            "en": "Locate subjects"
+          },
+          "description": {
+            "zh": "在 Mac 上识别扫描文档、视频和图片中的文字或主体，需要 Xcode 命令行工具。",
+            "en": "On Mac, recognize text in scans and locate subjects in images and videos. Requires Xcode Command Line Tools."
+          },
+          "effects": "none"
+        }
+      ],
+      "bundled": true
+    },
+    {
+      "id": "dev.mosael.azure-document",
+      "name": {
+        "zh": "Azure Document Intelligence 文档解析",
+        "en": "Azure Document Intelligence document parsing"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "将文档或扫描件解析为 Markdown。",
+        "en": "Extract Markdown from documents and scans."
+      },
+      "description": {
+        "zh": "将文档或扫描件解析为 Markdown。所选内容将发送至 Azure Document Intelligence，可能计费。",
+        "en": "Extract Markdown from documents and scans. Selected inputs are sent to Azure Document Intelligence and may incur charges."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/prebuilt/layout",
+      "homepage": "https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/prebuilt/layout",
+      "download": "",
+      "permissions": [
+        "network:azure-document"
+      ],
+      "runtime": "process",
+      "provides": [
+        "document_parse"
+      ],
+      "tools": [
+        {
+          "name": "document_parse",
+          "label": {
+            "zh": "文档解析",
+            "en": "document parsing"
+          },
+          "description": {
+            "zh": "将文档或扫描件解析为 Markdown。",
+            "en": "Extract Markdown from documents and scans."
+          },
+          "effects": "external"
+        }
+      ],
+      "bundled": true
+    },
+    {
+      "id": "dev.mosael.azure-speech",
+      "name": {
+        "zh": "Azure Speech 配音",
+        "en": "Azure Speech"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "按音色合成配音，支持语速调整。",
+        "en": "Synthesize speech with selectable voices and speed."
+      },
+      "description": {
+        "zh": "按音色合成配音，支持语速调整。所选内容将发送至 Azure Speech，可能计费。",
+        "en": "Synthesize speech with selectable voices and speed. Selected inputs are sent to Azure Speech and may incur charges."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/rest-text-to-speech",
+      "homepage": "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/rest-text-to-speech",
+      "download": "",
+      "permissions": [
+        "network:azure-speech"
+      ],
+      "runtime": "process",
+      "provides": [
+        "speech"
+      ],
+      "tools": [
+        {
+          "name": "speech",
+          "label": {
+            "zh": "配音",
+            "en": "speech"
+          },
+          "description": {
+            "zh": "按音色合成配音，支持语速调整。",
+            "en": "Synthesize speech with selectable voices and speed."
+          },
+          "effects": "external"
+        }
+      ],
+      "bundled": true
+    },
+    {
+      "id": "dev.mosael.azure-translator",
+      "name": {
+        "zh": "Azure Translator 字幕翻译",
+        "en": "Azure Translator subtitle translation"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "逐行翻译并保留原文的顺序和空行。",
+        "en": "Translate lines in order and preserve blank slots."
+      },
+      "description": {
+        "zh": "逐行翻译并保留原文的顺序和空行。所选内容将发送至 Azure Translator，可能计费。",
+        "en": "Translate lines in order and preserve blank slots. Selected inputs are sent to Azure Translator and may incur charges."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://learn.microsoft.com/en-us/azure/ai-services/translator/text-translation/reference/v3/translate",
+      "homepage": "https://learn.microsoft.com/en-us/azure/ai-services/translator/text-translation/reference/v3/translate",
+      "download": "",
+      "permissions": [
+        "network:azure-translator"
+      ],
+      "runtime": "process",
+      "provides": [
+        "translation"
+      ],
+      "tools": [
+        {
+          "name": "translation",
+          "label": {
+            "zh": "字幕翻译",
+            "en": "subtitle translation"
+          },
+          "description": {
+            "zh": "逐行翻译并保留原文的顺序和空行。",
+            "en": "Translate lines in order and preserve blank slots."
+          },
+          "effects": "external"
+        }
+      ],
+      "bundled": true
+    },
+    {
       "id": "dev.mosael.baidu-pan",
       "name": {
         "zh": "百度网盘",
@@ -80,6 +277,49 @@
         }
       ],
       "bundled": false
+    },
+    {
+      "id": "dev.mosael.bailian-asr",
+      "name": {
+        "zh": "阿里云百炼 转写",
+        "en": "Alibaba Cloud Bailian transcription"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "将音视频转写为带词级时间的字幕。",
+        "en": "Transcribe audio and video with word timestamps."
+      },
+      "description": {
+        "zh": "将音视频转写为带词级时间的字幕。所选内容将发送至 阿里云百炼，可能计费。使用百炼北京临时文件上传，仅用于低频调用。",
+        "en": "Transcribe audio and video with word timestamps. Selected inputs are sent to Alibaba Cloud Bailian and may incur charges. Uses Beijing temporary upload for occasional use."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://help.aliyun.com/zh/model-studio/qwen-audio-asr-filetrans-http-api",
+      "homepage": "https://help.aliyun.com/zh/model-studio/qwen-audio-asr-filetrans-http-api",
+      "download": "",
+      "permissions": [
+        "network:bailian-asr"
+      ],
+      "runtime": "process",
+      "provides": [
+        "transcription"
+      ],
+      "tools": [
+        {
+          "name": "transcription",
+          "label": {
+            "zh": "转写",
+            "en": "transcription"
+          },
+          "description": {
+            "zh": "将音视频转写为带词级时间的字幕。",
+            "en": "Transcribe audio and video with word timestamps."
+          },
+          "effects": "external"
+        }
+      ],
+      "bundled": true
     },
     {
       "id": "dev.mosael.blender",
@@ -254,6 +494,345 @@
       "bundled": true
     },
     {
+      "id": "dev.mosael.deepgram",
+      "name": {
+        "zh": "Deepgram 转写",
+        "en": "Deepgram transcription"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "将音视频转写为带词级时间的字幕。",
+        "en": "Transcribe audio and video with word timestamps."
+      },
+      "description": {
+        "zh": "将音视频转写为带词级时间的字幕。所选内容将发送至 Deepgram，可能计费。",
+        "en": "Transcribe audio and video with word timestamps. Selected inputs are sent to Deepgram and may incur charges."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://developers.deepgram.com/reference/speech-to-text/listen-pre-recorded",
+      "homepage": "https://developers.deepgram.com/reference/speech-to-text/listen-pre-recorded",
+      "download": "",
+      "permissions": [
+        "network:deepgram"
+      ],
+      "runtime": "process",
+      "provides": [
+        "transcription"
+      ],
+      "tools": [
+        {
+          "name": "transcription",
+          "label": {
+            "zh": "转写",
+            "en": "transcription"
+          },
+          "description": {
+            "zh": "将音视频转写为带词级时间的字幕。",
+            "en": "Transcribe audio and video with word timestamps."
+          },
+          "effects": "external"
+        }
+      ],
+      "bundled": true
+    },
+    {
+      "id": "dev.mosael.deepl",
+      "name": {
+        "zh": "DeepL 字幕翻译",
+        "en": "DeepL subtitle translation"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "逐行翻译并保留原文的顺序和空行。",
+        "en": "Translate lines in order and preserve blank slots."
+      },
+      "description": {
+        "zh": "逐行翻译并保留原文的顺序和空行。所选内容将发送至 DeepL，可能计费。",
+        "en": "Translate lines in order and preserve blank slots. Selected inputs are sent to DeepL and may incur charges."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://developers.deepl.com/api-reference/translate/request-translation",
+      "homepage": "https://developers.deepl.com/api-reference/translate/request-translation",
+      "download": "",
+      "permissions": [
+        "network:deepl"
+      ],
+      "runtime": "process",
+      "provides": [
+        "translation"
+      ],
+      "tools": [
+        {
+          "name": "translation",
+          "label": {
+            "zh": "字幕翻译",
+            "en": "subtitle translation"
+          },
+          "description": {
+            "zh": "逐行翻译并保留原文的顺序和空行。",
+            "en": "Translate lines in order and preserve blank slots."
+          },
+          "effects": "external"
+        }
+      ],
+      "bundled": true
+    },
+    {
+      "id": "dev.mosael.docling",
+      "name": {
+        "zh": "Docling 本地文档解析",
+        "en": "Docling local document parsing"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "将 Word、PowerPoint 和 Excel 导出为 Markdown。配置本地模型后可解析文字 PDF。",
+        "en": "Extract Markdown from DOCX, PPTX and XLSX. Configure local models to parse text PDFs."
+      },
+      "description": {
+        "zh": "将 Word、PowerPoint 和 Excel 导出为 Markdown。配置本地模型后可解析文字 PDF。",
+        "en": "Extract Markdown from DOCX, PPTX and XLSX. Configure local models to parse text PDFs."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://docling-project.github.io/docling/usage/advanced_options/",
+      "homepage": "https://docling-project.github.io/docling/usage/advanced_options/",
+      "download": "",
+      "permissions": [
+        "process:spawn"
+      ],
+      "runtime": "process",
+      "provides": [
+        "document_parse"
+      ],
+      "tools": [
+        {
+          "name": "check_environment",
+          "label": {
+            "zh": "检查本机环境",
+            "en": "Check local environment"
+          },
+          "description": {
+            "zh": "检测本机依赖和已配置的模型，不联网安装。",
+            "en": "Check local dependencies and configured models without installing anything."
+          },
+          "effects": "none"
+        },
+        {
+          "name": "document_parse",
+          "label": {
+            "zh": "文档解析",
+            "en": "Parse document"
+          },
+          "description": {
+            "zh": "将 Word、PowerPoint 和 Excel 导出为 Markdown。配置本地模型后可解析文字 PDF。",
+            "en": "Extract Markdown from DOCX, PPTX and XLSX. Configure local models to parse text PDFs."
+          },
+          "effects": "none"
+        }
+      ],
+      "bundled": true
+    },
+    {
+      "id": "dev.mosael.elevenlabs-audio",
+      "name": {
+        "zh": "ElevenLabs 转写与音频处理",
+        "en": "ElevenLabs speech & audio"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "转写、对白降噪和人声伴奏双轨分离。",
+        "en": "Transcription, speech isolation and two-stem separation."
+      },
+      "description": {
+        "zh": "转写、对白降噪和人声伴奏双轨分离。所选内容将发送至 ElevenLabs，可能计费。",
+        "en": "Transcription, speech isolation and two-stem separation. Selected inputs are sent to ElevenLabs and may incur charges."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://elevenlabs.io/docs/api-reference/speech-to-text/convert",
+      "homepage": "https://elevenlabs.io/docs/api-reference/speech-to-text/convert",
+      "download": "",
+      "permissions": [
+        "network:elevenlabs-audio"
+      ],
+      "runtime": "process",
+      "provides": [
+        "transcription",
+        "audio_denoise",
+        "audio_separation"
+      ],
+      "tools": [
+        {
+          "name": "transcription",
+          "label": {
+            "zh": "转写",
+            "en": "transcription"
+          },
+          "description": {
+            "zh": "将音视频转写为带词级时间的字幕。",
+            "en": "Transcribe audio and video with word timestamps."
+          },
+          "effects": "external"
+        },
+        {
+          "name": "audio_denoise",
+          "label": {
+            "zh": "人声清理",
+            "en": "isolate speech"
+          },
+          "description": {
+            "zh": "消除背景声音，适合对白，可能去除音乐。",
+            "en": "Isolate speech. Background music may be removed."
+          },
+          "effects": "external"
+        },
+        {
+          "name": "audio_separation",
+          "label": {
+            "zh": "双轨分离",
+            "en": "stem separation"
+          },
+          "description": {
+            "zh": "分别返回人声与伴奏。",
+            "en": "Separate vocals and backing audio."
+          },
+          "effects": "external"
+        }
+      ],
+      "bundled": true
+    },
+    {
+      "id": "dev.mosael.google-document",
+      "name": {
+        "zh": "Google Document AI 文档解析",
+        "en": "Google Document AI document parsing"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "将文档或扫描件解析为 Markdown。",
+        "en": "Extract Markdown from documents and scans."
+      },
+      "description": {
+        "zh": "将文档或扫描件解析为 Markdown。所选内容将发送至 Google Document AI，可能计费。",
+        "en": "Extract Markdown from documents and scans. Selected inputs are sent to Google Document AI and may incur charges."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://cloud.google.com/document-ai/docs/reference/rest/v1/projects.locations.processors/process",
+      "homepage": "https://cloud.google.com/document-ai/docs/reference/rest/v1/projects.locations.processors/process",
+      "download": "",
+      "permissions": [
+        "network:google-document"
+      ],
+      "runtime": "process",
+      "provides": [
+        "document_parse"
+      ],
+      "tools": [
+        {
+          "name": "document_parse",
+          "label": {
+            "zh": "文档解析",
+            "en": "document parsing"
+          },
+          "description": {
+            "zh": "将文档或扫描件解析为 Markdown。",
+            "en": "Extract Markdown from documents and scans."
+          },
+          "effects": "external"
+        }
+      ],
+      "bundled": true
+    },
+    {
+      "id": "dev.mosael.google-speech",
+      "name": {
+        "zh": "Google Cloud 配音",
+        "en": "Google Cloud speech"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "按音色合成配音，支持语速调整。",
+        "en": "Synthesize speech with selectable voices and speed."
+      },
+      "description": {
+        "zh": "按音色合成配音，支持语速调整。所选内容将发送至 Google Cloud，可能计费。",
+        "en": "Synthesize speech with selectable voices and speed. Selected inputs are sent to Google Cloud and may incur charges."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://cloud.google.com/text-to-speech/docs/reference/rest/v1/text/synthesize",
+      "homepage": "https://cloud.google.com/text-to-speech/docs/reference/rest/v1/text/synthesize",
+      "download": "",
+      "permissions": [
+        "network:google-speech"
+      ],
+      "runtime": "process",
+      "provides": [
+        "speech"
+      ],
+      "tools": [
+        {
+          "name": "speech",
+          "label": {
+            "zh": "配音",
+            "en": "speech"
+          },
+          "description": {
+            "zh": "按音色合成配音，支持语速调整。",
+            "en": "Synthesize speech with selectable voices and speed."
+          },
+          "effects": "external"
+        }
+      ],
+      "bundled": true
+    },
+    {
+      "id": "dev.mosael.google-translation",
+      "name": {
+        "zh": "Google Cloud 字幕翻译",
+        "en": "Google Cloud subtitle translation"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "逐行翻译并保留原文的顺序和空行。",
+        "en": "Translate lines in order and preserve blank slots."
+      },
+      "description": {
+        "zh": "逐行翻译并保留原文的顺序和空行。所选内容将发送至 Google Cloud，可能计费。",
+        "en": "Translate lines in order and preserve blank slots. Selected inputs are sent to Google Cloud and may incur charges."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://cloud.google.com/translate/docs/reference/rest/v3/projects.locations/translateText",
+      "homepage": "https://cloud.google.com/translate/docs/reference/rest/v3/projects.locations/translateText",
+      "download": "",
+      "permissions": [
+        "network:google-translation"
+      ],
+      "runtime": "process",
+      "provides": [
+        "translation"
+      ],
+      "tools": [
+        {
+          "name": "translation",
+          "label": {
+            "zh": "字幕翻译",
+            "en": "subtitle translation"
+          },
+          "description": {
+            "zh": "逐行翻译并保留原文的顺序和空行。",
+            "en": "Translate lines in order and preserve blank slots."
+          },
+          "effects": "external"
+        }
+      ],
+      "bundled": true
+    },
+    {
       "id": "dev.mosael.manim",
       "name": {
         "zh": "Manim 教学动画",
@@ -336,6 +915,61 @@
       "bundled": false
     },
     {
+      "id": "dev.mosael.mediapipe",
+      "name": {
+        "zh": "MediaPipe 本地主体定位",
+        "en": "MediaPipe local subject detection"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "用本机的 MediaPipe 和 TFLite 目标检测模型定位图像和视频中的主体。",
+        "en": "Find subjects in stills and video with a local MediaPipe environment and TFLite detector."
+      },
+      "description": {
+        "zh": "用本机的 MediaPipe 和 TFLite 目标检测模型定位图像和视频中的主体。",
+        "en": "Find subjects in stills and video with a local MediaPipe environment and TFLite detector."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector/python",
+      "homepage": "https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector/python",
+      "download": "",
+      "permissions": [
+        "process:spawn"
+      ],
+      "runtime": "process",
+      "provides": [
+        "subject_detect"
+      ],
+      "tools": [
+        {
+          "name": "check_environment",
+          "label": {
+            "zh": "检查本机环境",
+            "en": "Check local environment"
+          },
+          "description": {
+            "zh": "检测本机依赖和已配置的模型，不联网安装。",
+            "en": "Check local dependencies and configured models without installing anything."
+          },
+          "effects": "none"
+        },
+        {
+          "name": "subject_detect",
+          "label": {
+            "zh": "主体定位",
+            "en": "Locate subjects"
+          },
+          "description": {
+            "zh": "用本机的 MediaPipe 和 TFLite 目标检测模型定位图像和视频中的主体。",
+            "en": "Find subjects in stills and video with a local MediaPipe environment and TFLite detector."
+          },
+          "effects": "none"
+        }
+      ],
+      "bundled": true
+    },
+    {
       "id": "dev.mosael.mineru",
       "name": {
         "zh": "MinerU 文档解析",
@@ -387,14 +1021,14 @@
         "zh": "对象存储",
         "en": "Object Storage"
       },
-      "version": "1.0.5",
+      "version": "1.1.0",
       "summary": {
-        "zh": "把素材传到你的对象存储(OSS、COS、TOS、S3),换回一条公网直链。",
-        "en": "Upload assets to your object storage (OSS, COS, TOS, S3) and get a public link back."
+        "zh": "上传素材、列举对象并签发临时读取链接，支持 OSS、COS、TOS、S3、GCS 和 Azure Blob。",
+        "en": "Upload and list objects and create temporary read links for OSS, COS, TOS, S3, Google Cloud Storage and Azure Blob."
       },
       "description": {
-        "zh": "把素材库里的文件传到你的对象存储(阿里云 OSS / 腾讯云 COS / 火山引擎 TOS / Amazon S3 / S3 兼容服务),换回一条**公网直链** —— 有些供应商只收链接不收本地文件(方舟 Seedance 的参考视频就是一例)。也能列出桶里的对象、给已有对象签直链、把对象拉回素材库。",
-        "en": "Upload assets to your object storage (Alibaba Cloud OSS / Tencent Cloud COS / Volcengine TOS / Amazon S3 / any S3-compatible service) and get a public link back — some providers only accept a URL, not a local file (Seedance's reference video is one). Also lists a bucket, signs links for existing objects and pulls objects back into the library."
+        "zh": "将素材上传到阿里云 OSS、腾讯云 COS、火山引擎 TOS、Amazon S3、Google Cloud Storage、Azure Blob 或兼容 S3 的服务，获取临时读取链接。可列举对象、给已有对象签发链接或将对象导入素材库。",
+        "en": "Upload library assets to OSS, COS, TOS, S3, Google Cloud Storage, Azure Blob or an S3-compatible service. List objects, create temporary read links or import objects into the library."
       },
       "author": "Mosael",
       "author_url": "https://mosael.com",
@@ -457,6 +1091,61 @@
           "description": {
             "zh": "列出桶里某个前缀下的对象(路径、大小、修改时间)。一页最多 1000 条,还有下一页时交回 next_cursor。",
             "en": "List objects under a prefix (key, size, last modified). Up to 1000 per page; next_cursor is returned when there is more."
+          },
+          "effects": "none"
+        }
+      ],
+      "bundled": true
+    },
+    {
+      "id": "dev.mosael.paddleocr",
+      "name": {
+        "zh": "PaddleOCR 离线文字识别",
+        "en": "PaddleOCR offline text recognition"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "用本地 PaddleOCR 3 和检测、识别模型，从扫描 PDF 和图片中提取文字。",
+        "en": "Extract text from scanned PDFs and images using local PaddleOCR 3 detection and recognition models."
+      },
+      "description": {
+        "zh": "用本地 PaddleOCR 3 和检测、识别模型，从扫描 PDF 和图片中提取文字。",
+        "en": "Extract text from scanned PDFs and images using local PaddleOCR 3 detection and recognition models."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://www.paddleocr.ai/main/en/version3.x/pipeline_usage/OCR.html",
+      "homepage": "https://www.paddleocr.ai/main/en/version3.x/pipeline_usage/OCR.html",
+      "download": "",
+      "permissions": [
+        "process:spawn"
+      ],
+      "runtime": "process",
+      "provides": [
+        "document_parse"
+      ],
+      "tools": [
+        {
+          "name": "check_environment",
+          "label": {
+            "zh": "检查本机环境",
+            "en": "Check local environment"
+          },
+          "description": {
+            "zh": "检测本机依赖和已配置的模型，不联网安装。",
+            "en": "Check local dependencies and configured models without installing anything."
+          },
+          "effects": "none"
+        },
+        {
+          "name": "document_parse",
+          "label": {
+            "zh": "文档解析",
+            "en": "Parse document"
+          },
+          "description": {
+            "zh": "用本地 PaddleOCR 3 和检测、识别模型，从扫描 PDF 和图片中提取文字。",
+            "en": "Extract text from scanned PDFs and images using local PaddleOCR 3 detection and recognition models."
           },
           "effects": "none"
         }
@@ -572,6 +1261,49 @@
         }
       ],
       "bundled": false
+    },
+    {
+      "id": "dev.mosael.tencent-asr",
+      "name": {
+        "zh": "腾讯云 ASR 转写",
+        "en": "Tencent Cloud ASR transcription"
+      },
+      "version": "1.0.0",
+      "summary": {
+        "zh": "将音视频转写为带词级时间的字幕。",
+        "en": "Transcribe audio and video with word timestamps."
+      },
+      "description": {
+        "zh": "将音视频转写为带词级时间的字幕。所选内容将发送至 腾讯云 ASR，可能计费。",
+        "en": "Transcribe audio and video with word timestamps. Selected inputs are sent to Tencent Cloud ASR and may incur charges."
+      },
+      "author": "Mosael",
+      "author_url": "https://mosael.com",
+      "docs": "https://cloud.tencent.com/document/api/1093/52097",
+      "homepage": "https://cloud.tencent.com/document/api/1093/52097",
+      "download": "",
+      "permissions": [
+        "network:tencent-asr"
+      ],
+      "runtime": "process",
+      "provides": [
+        "transcription"
+      ],
+      "tools": [
+        {
+          "name": "transcription",
+          "label": {
+            "zh": "转写",
+            "en": "transcription"
+          },
+          "description": {
+            "zh": "将音视频转写为带词级时间的字幕。",
+            "en": "Transcribe audio and video with word timestamps."
+          },
+          "effects": "external"
+        }
+      ],
+      "bundled": true
     },
     {
       "id": "dev.mosael.text-toolkit",

@@ -33,7 +33,13 @@ const BROWSE = "components/community/browse.tsx";
 const HELPER = "components/community/listed-shares.ts";
 const UPLOAD_FORM = "components/community/upload-form.tsx";
 
-const PNG_COUNT = { plugins: 10, workflows: 19 };
+// 明确列出必须随官方目录交付的插件。增加条目无需改数量，误删或改名会指出是哪一个。
+const requiredPlugins = [
+  "apple-vision", "azure-document", "azure-speech", "azure-translator", "baidu-pan",
+  "bailian-asr", "blender", "comfyui", "deepgram", "deepl", "docling", "elevenlabs-audio",
+  "google-document", "google-speech", "google-translation", "manim", "mediapipe", "mineru",
+  "object-storage", "paddleocr", "poseatlas", "remotion", "tencent-asr", "text-toolkit", "tikhub",
+];
 
 function tmpdir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -67,8 +73,10 @@ test("① 导出脚本产出 cloud 认的 bundle,同一份仓库两次导出逐�
 
   const bundle = JSON.parse(fs.readFileSync(first, "utf8"));
   assert.deepEqual(Object.keys(bundle), ["plugins", "workflows"], "bundle 顶层只允许 plugins / workflows");
-  assert.equal(bundle.plugins.length, PNG_COUNT.plugins, "导出的插件数量不对");
-  assert.equal(bundle.workflows.length, PNG_COUNT.workflows, "导出的工作流数量不对");
+  for (const slug of requiredPlugins) {
+    assert.ok(bundle.plugins.some((entry) => entry.slug === slug), `导出的插件缺少 ${slug}`);
+  }
+  assert.equal(bundle.workflows.length, 19, "导出的工作流数量不对");
 
   const pluginSlugs = bundle.plugins.map((entry) => entry.slug);
   const workflowSlugs = bundle.workflows.map((entry) => entry.slug);
