@@ -21,6 +21,7 @@ from app.agent_tools import (  # noqa: F401 — 导入即登记
     workflows,
     conversation,
     publish,
+    schedules,
 )
 from app.domain.agent.tools import catalog
 

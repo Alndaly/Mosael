@@ -1055,6 +1055,37 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "永久删除 {count} 个 3D 场景({names}),连同它们的预览图;导入的 3D 模型留在工作区 —— 撤不回来",
         "en": "Permanently delete {count} 3D scenes ({names}) and their previews; imported 3D models stay in the workspace — this cannot be undone",
     },
+    "confirm_cancelJobTree": {
+        "zh": "取消 {kind} 作业 {id} 及其子任务。已产生的费用和外部操作无法撤销。",
+        "en": "Cancel the {kind} job {id} and its children. Prior charges and external actions cannot be reversed.",
+    },
+    "confirmErr_dispatchFinished": {"zh": "这项作业已结束。", "en": "This job has already ended."},
+    "confirm_schedule_create": {"zh": "创建", "en": "Create"},
+    "confirm_schedule_update": {"zh": "修改", "en": "Update"},
+    "confirm_schedule_delete": {"zh": "永久删除", "en": "Permanently delete"},
+    "confirm_schedule_run": {"zh": "立即执行并认可当前版本", "en": "Run now and approve this revision of"},
+    "confirm_schedule_on": {"zh": "启用", "en": "enabled"},
+    "confirm_schedule_off": {"zh": "停用", "en": "disabled"},
+    "confirm_scheduledOperation": {
+        "zh": "{operation}定时任务「{name}」 · {target} · {when} · {state}。任务运行可使用你的额度和外部账号。",
+        "en": "{operation} scheduled task “{name}” · {target} · {when} · {state}. Runs can use your credits and connected accounts.",
+    },
+    "confirmErr_dispatchTarget": {
+        "zh": "请指定当前工作区内可用的任务目标。",
+        "en": "Select an available target in this workspace.",
+    },
+    "confirmErr_dispatchSchedule": {
+        "zh": "请检查时区和排程。单次运行要带时区偏移，每周运行从周一（0）起算。",
+        "en": "Check the schedule and time zone. Include an offset for a one-time run. Weekly days start at Monday (0).",
+    },
+    "confirmErr_dispatchEmpty": {
+        "zh": "请指定有效的任务名称与修改内容。触发密钥请在定时任务页面管理。",
+        "en": "Supply a name and valid changes. Manage webhook secrets on the Scheduled Tasks page.",
+    },
+    "confirmErr_dispatchChanged": {
+        "zh": "任务、处理目标或操作人已改变，请重新检查并确认。",
+        "en": "The task, target or operator changed. Review and confirm again.",
+    },
     "confirm_publishCollection": {
         "zh": "⚠️ 用账号 {account} **发布**{what}，{kind}，按所列顺序使用 {count} 份素材，可见范围 {visibility}",
         "en": "⚠️ **Publish** {what} from {account} ({kind}) using {count} assets in order. Visibility {visibility}",

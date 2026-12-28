@@ -132,3 +132,37 @@ def run_now(db: Session, user: User, task_id: str) -> tuple[ScheduledTask, Sched
     approvals.attest_bound_workflow(db, task, user.id)
     run, job = ops.trigger_scheduled_task(db, task)
     return annotate(db, user, task), run, job
+
+
+def task_summaries(
+    db: Session, user: User, workspace_id: str, project_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """面向自动化的只读投影。任务配置里可能有提示词、链接与外部系统的参数，不整包给模型。"""
+    return [
+        {
+            "id": task.id, "workspace_id": task.workspace_id, "project_id": task.project_id,
+            "name": task.name, "kind": task.kind, "trigger_type": task.trigger_type, "enabled": task.enabled,
+            "schedule": {k: task.schedule[k] for k in ("seconds", "run_at", "weekday", "time") if k in task.schedule},
+            "timezone": task.timezone, "next_run_at": task.next_run_at, "last_run_at": task.last_run_at,
+            "target": {k: task.payload[k] for k in ("workflow_id", "sequence_id", "model", "kind") if k in task.payload},
+            "is_mine": task.is_mine, "awaiting_approval": task.awaiting_approval,
+        }
+        for task in list_tasks(db, user, workspace_id, project_id)
+    ]
+
+
+def run_summaries(db: Session, user: User, workspace_id: str, task_id: str) -> list[dict[str, Any]]:
+    """按当前工作区与共享可见性检查，具体产物继续通过任务中心按权限读取。"""
+    ensure_workspace_access(db, user, workspace_id)
+    visible = db.scalar(select(ScheduledTask.id).where(
+        ScheduledTask.id == task_id,
+        ScheduledTask.workspace_id == workspace_id,
+        sharing.visible_filter(SHARE_KIND, user, workspace_id),
+    ))
+    if visible is None:
+        raise NotVisible("Scheduled task not found")
+    return [
+        {"id": run.id, "job_id": run.job_id, "status": run.status,
+         "started_at": run.started_at, "finished_at": run.finished_at}
+        for run in list_runs(db, user, task_id)
+    ]

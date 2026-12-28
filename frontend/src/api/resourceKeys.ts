@@ -34,6 +34,8 @@ export const RESOURCE_QUERY_KEYS: Record<Resource, readonly QueryFamily[]> = {
   //: 「表单 1 · 4 项」「能填什么 2」还是旧的),而它 staleTime 30 秒、又不在获焦时重拉。
   workflows: ["workflows", "workflow-runs", "node-installs", "workflow-library"],
   publish_tasks: ["publish-tasks"],
+  scheduled_tasks: ["scheduled-tasks", "task-runs"],
+  jobs: ["jobs"],
   //: 生成记录和创作会话(ADR 0055);同上,一次生成也是一份产出。
   generations: ["generation-jobs", "generation-sessions", "workflow-library", "workflow-outputs"],
   //: 画板列表和开着的那张板的详情(BoardsView 按版本号合进本地,见 queryKeys 的 boardKeys)。
