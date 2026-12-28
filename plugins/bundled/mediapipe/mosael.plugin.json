@@ -1,0 +1,149 @@
+{
+  "id": "dev.mosael.mediapipe",
+  "manifest_version": 8,
+  "name": {
+    "zh": "MediaPipe 本地主体定位",
+    "en": "MediaPipe local subject detection"
+  },
+  "summary": {
+    "zh": "用本机的 MediaPipe 和 TFLite 目标检测模型定位图像和视频中的主体。",
+    "en": "Find subjects in stills and video with a local MediaPipe environment and TFLite detector."
+  },
+  "default_locale": "zh",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mosael",
+    "url": "https://mosael.com"
+  },
+  "homepage": "https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector/python",
+  "docs": "https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector/python",
+  "runtime": {
+    "kind": "process",
+    "entry": "main.py"
+  },
+  "permissions": [
+    "process:spawn"
+  ],
+  "provides": [
+    "subject_detect"
+  ],
+  "toolsets": [
+    {
+      "id": "mediapipe",
+      "description": {
+        "zh": "用本机的 MediaPipe 和 TFLite 目标检测模型定位图像和视频中的主体。",
+        "en": "Find subjects in stills and video with a local MediaPipe environment and TFLite detector."
+      }
+    }
+  ],
+  "instance": {
+    "config": [
+      {
+        "key": "PYTHON_EXECUTABLE",
+        "type": "string",
+        "label": {
+          "zh": "本机 Python 解释器",
+          "en": "Local Python interpreter"
+        },
+        "help": {
+          "zh": "填写已安装依赖的可信 Python 解释器绝对路径。留空使用插件运行环境。",
+          "en": "Absolute path to a trusted Python with the required packages. Empty uses the plugin interpreter."
+        },
+        "required": false
+      },
+      {
+        "key": "MODEL_FILE",
+        "type": "string",
+        "label": {
+          "zh": "目标检测模型文件",
+          "en": "Object detector model file"
+        },
+        "help": {
+          "zh": "选用兼容 MediaPipe 的 .tflite 文件，例如 EfficientDet-Lite0。",
+          "en": "Absolute path to a MediaPipe-compatible .tflite file, such as EfficientDet-Lite0."
+        },
+        "required": true
+      }
+    ]
+  },
+  "tools": {
+    "expose": "all",
+    "declare": [
+      {
+        "name": "check_environment",
+        "effects": "none",
+        "timeout_seconds": 300,
+        "label": {
+          "zh": "检查本机环境",
+          "en": "Check local environment"
+        },
+        "description": {
+          "zh": "检测本机依赖和已配置的模型，不联网安装。",
+          "en": "Check local dependencies and configured models without installing anything."
+        },
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "subject_detect",
+        "effects": "none",
+        "provides": [
+          "subject_detect"
+        ],
+        "timeout_seconds": 1800,
+        "label": {
+          "zh": "主体定位",
+          "en": "Locate subjects"
+        },
+        "description": {
+          "zh": "用本机的 MediaPipe 和 TFLite 目标检测模型定位图像和视频中的主体。",
+          "en": "Find subjects in stills and video with a local MediaPipe environment and TFLite detector."
+        },
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "format": "asset",
+              "x-media": [
+                "image",
+                "video"
+              ],
+              "title": {
+                "zh": "素材",
+                "en": "Asset"
+              }
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "default": 4,
+              "title": {
+                "zh": "视频取样帧数",
+                "en": "Video sample count"
+              }
+            },
+            "times": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "maxItems": 12,
+              "title": {
+                "zh": "指定视频秒数",
+                "en": "Video sample times in seconds"
+              }
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      }
+    ]
+  }
+}

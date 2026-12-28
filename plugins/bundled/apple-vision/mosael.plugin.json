@@ -1,0 +1,172 @@
+{
+  "id": "dev.mosael.apple-vision",
+  "manifest_version": 8,
+  "name": {
+    "zh": "Apple Vision 离线识别",
+    "en": "Apple Vision offline recognition"
+  },
+  "summary": {
+    "zh": "在 Mac 上识别扫描文档、视频和图片中的文字或主体，需要 Xcode 命令行工具。",
+    "en": "On Mac, recognize text in scans and locate subjects in images and videos. Requires Xcode Command Line Tools."
+  },
+  "default_locale": "zh",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mosael",
+    "url": "https://mosael.com"
+  },
+  "homepage": "https://developer.apple.com/documentation/vision",
+  "docs": "https://developer.apple.com/documentation/vision",
+  "runtime": {
+    "kind": "process",
+    "entry": "main.py"
+  },
+  "permissions": [
+    "process:spawn"
+  ],
+  "provides": [
+    "document_parse",
+    "subject_detect"
+  ],
+  "toolsets": [
+    {
+      "id": "apple_vision",
+      "description": {
+        "zh": "在 Mac 上识别扫描文档、视频和图片中的文字或主体，需要 Xcode 命令行工具。",
+        "en": "On Mac, recognize text in scans and locate subjects in images and videos. Requires Xcode Command Line Tools."
+      }
+    }
+  ],
+  "instance": {
+    "config": []
+  },
+  "tools": {
+    "expose": "all",
+    "declare": [
+      {
+        "name": "check_environment",
+        "effects": "none",
+        "timeout_seconds": 300,
+        "label": {
+          "zh": "检查本机环境",
+          "en": "Check local environment"
+        },
+        "description": {
+          "zh": "检测本机依赖和已配置的模型，不联网安装。",
+          "en": "Check local dependencies and configured models without installing anything."
+        },
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "document_parse",
+        "effects": "none",
+        "provides": [
+          "document_parse"
+        ],
+        "timeout_seconds": 1800,
+        "label": {
+          "zh": "文档解析",
+          "en": "Parse document"
+        },
+        "description": {
+          "zh": "在 Mac 上识别扫描文档、视频和图片中的文字或主体，需要 Xcode 命令行工具。",
+          "en": "On Mac, recognize text in scans and locate subjects in images and videos. Requires Xcode Command Line Tools."
+        },
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "format": "asset",
+              "x-media": [
+                "document",
+                "image"
+              ],
+              "title": {
+                "zh": "素材",
+                "en": "Asset"
+              }
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      },
+      {
+        "name": "subject_detect",
+        "effects": "none",
+        "provides": [
+          "subject_detect"
+        ],
+        "timeout_seconds": 1800,
+        "label": {
+          "zh": "主体定位",
+          "en": "Locate subjects"
+        },
+        "description": {
+          "zh": "在 Mac 上识别扫描文档、视频和图片中的文字或主体，需要 Xcode 命令行工具。",
+          "en": "On Mac, recognize text in scans and locate subjects in images and videos. Requires Xcode Command Line Tools."
+        },
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "format": "asset",
+              "x-media": [
+                "image",
+                "video"
+              ],
+              "title": {
+                "zh": "素材",
+                "en": "Asset"
+              }
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "default": 4,
+              "title": {
+                "zh": "视频取样帧数",
+                "en": "Video sample count"
+              }
+            },
+            "times": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "maxItems": 12,
+              "title": {
+                "zh": "指定视频秒数",
+                "en": "Video sample times in seconds"
+              }
+            },
+            "method": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "face",
+                "saliency"
+              ],
+              "default": "auto",
+              "title": {
+                "zh": "检测方式",
+                "en": "Detection method"
+              }
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      }
+    ]
+  }
+}

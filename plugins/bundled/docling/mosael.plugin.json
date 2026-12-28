@@ -1,0 +1,124 @@
+{
+  "id": "dev.mosael.docling",
+  "manifest_version": 8,
+  "name": {
+    "zh": "Docling 本地文档解析",
+    "en": "Docling local document parsing"
+  },
+  "summary": {
+    "zh": "将 Word、PowerPoint 和 Excel 导出为 Markdown。配置本地模型后可解析文字 PDF。",
+    "en": "Extract Markdown from DOCX, PPTX and XLSX. Configure local models to parse text PDFs."
+  },
+  "default_locale": "zh",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mosael",
+    "url": "https://mosael.com"
+  },
+  "homepage": "https://docling-project.github.io/docling/usage/advanced_options/",
+  "docs": "https://docling-project.github.io/docling/usage/advanced_options/",
+  "runtime": {
+    "kind": "process",
+    "entry": "main.py"
+  },
+  "permissions": [
+    "process:spawn"
+  ],
+  "provides": [
+    "document_parse"
+  ],
+  "toolsets": [
+    {
+      "id": "docling",
+      "description": {
+        "zh": "将 Word、PowerPoint 和 Excel 导出为 Markdown。配置本地模型后可解析文字 PDF。",
+        "en": "Extract Markdown from DOCX, PPTX and XLSX. Configure local models to parse text PDFs."
+      }
+    }
+  ],
+  "instance": {
+    "config": [
+      {
+        "key": "PYTHON_EXECUTABLE",
+        "type": "string",
+        "label": {
+          "zh": "本机 Python 解释器",
+          "en": "Local Python interpreter"
+        },
+        "help": {
+          "zh": "填写已安装依赖的可信 Python 解释器绝对路径。留空使用插件运行环境。",
+          "en": "Absolute path to a trusted Python with the required packages. Empty uses the plugin interpreter."
+        },
+        "required": false
+      },
+      {
+        "key": "ARTIFACTS_DIR",
+        "type": "string",
+        "label": {
+          "zh": "PDF 模型目录",
+          "en": "PDF model directory"
+        },
+        "help": {
+          "zh": "选填。如需解析文字 PDF，填写 docling-tools models download 的输出目录。扫描件请用 OCR。",
+          "en": "Optional. For text PDFs, set the output directory of docling-tools models download. Use OCR for scans."
+        },
+        "required": false
+      }
+    ]
+  },
+  "tools": {
+    "expose": "all",
+    "declare": [
+      {
+        "name": "check_environment",
+        "effects": "none",
+        "timeout_seconds": 300,
+        "label": {
+          "zh": "检查本机环境",
+          "en": "Check local environment"
+        },
+        "description": {
+          "zh": "检测本机依赖和已配置的模型，不联网安装。",
+          "en": "Check local dependencies and configured models without installing anything."
+        },
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "document_parse",
+        "effects": "none",
+        "provides": [
+          "document_parse"
+        ],
+        "timeout_seconds": 1800,
+        "label": {
+          "zh": "文档解析",
+          "en": "Parse document"
+        },
+        "description": {
+          "zh": "将 Word、PowerPoint 和 Excel 导出为 Markdown。配置本地模型后可解析文字 PDF。",
+          "en": "Extract Markdown from DOCX, PPTX and XLSX. Configure local models to parse text PDFs."
+        },
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "format": "asset",
+              "x-media": "document",
+              "title": {
+                "zh": "素材",
+                "en": "Asset"
+              }
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      }
+    ]
+  }
+}
