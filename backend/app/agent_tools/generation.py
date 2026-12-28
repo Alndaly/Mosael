@@ -185,7 +185,10 @@ def list_generation_models(kind: str = "") -> list[dict[str, Any]]:
     engine or asks what is available. kind filters to "image", "video" or "audio" (music, songs,
     background music, sound effects, soundtrack for a video); empty returns all of them.
     Each entry's "prompt" says whether the model needs a prompt: "required", "optional", or
-    "none" (it takes none — an upscale workflow; send it no prompt).
+    "none" (it takes none — an upscale workflow; send it no prompt). Numeric parameters
+    report min/max or discrete choices. For duration_seconds, special_values are additional
+    legal values outside the range. Respect source_duration_seconds limits and duration_follows
+    when a source clip controls the output length.
     """
 
     kinds = [kind] if kind in GENERATION_KINDS else list(GENERATION_KINDS)
@@ -212,6 +215,11 @@ def list_generation_models(kind: str = "") -> list[dict[str, Any]]:
                     # 写不写 —— 不说的话它只能照「生成都要提示词」的老习惯硬编一句,而那句会被拒。
                     "prompt": capabilities.get("prompt") or "required",
                     "source_rules": _source_rules(capabilities),
+                    **{
+                        key: capabilities[key]
+                        for key in ("duration_follows", "source_duration_seconds", "max_prompt_chars", "max_lyrics_chars")
+                        if key in capabilities
+                    },
                 }
             )
     return out
@@ -277,36 +285,41 @@ def _parameter_help(capabilities: dict[str, Any]) -> dict[str, Any]:
             suffix = f";最多 {cap} 份" if cap and int(cap) > 1 else ""
             help_[key] = f"{SOURCE_ROLE_LABELS.get(key, key)}({key})的 asset_id —— {SOURCE_ROLE_HELP[key]}{suffix}"
             continue
-        if key in (capabilities.get("boolean_parameters") or []):
-            default = capabilities.get(f"default_{key}")
-            help_[key] = {"choices": [True, False], "default": default} if default is not None else {"choices": [True, False]}
-            continue
-        #: 模型自己声明的参数(parameter_schema)也带范围。`megapixels` 此前落到
-        #: 「自由取值」,智能体于是不知道 0.4 / 0.6 / 1 这些档位;别的声明参数同理。
-        schema = (capabilities.get("parameter_schema") or {}).get(key)
-        if isinstance(schema, dict):
-            choices = schema.get("enum")
-            default = schema.get("default")
-            if isinstance(choices, list) and choices:
-                help_[key] = {"choices": choices, "default": default} if default is not None else {"choices": choices}
-            elif schema.get("minimum") is not None or schema.get("maximum") is not None:
-                help_[key] = {
-                    **({"min": schema["minimum"]} if schema.get("minimum") is not None else {}),
-                    **({"max": schema["maximum"]} if schema.get("maximum") is not None else {}),
-                    **({"default": default} if default is not None else {}),
-                }
-            else:
-                help_[key] = {"default": default} if default is not None else "自由取值"
-            continue
-        choices = (capabilities.get("parameter_choices") or {}).get(key)
-        if choices is None:
-            choices = capabilities.get(_PARAMETER_CHOICES.get(key, ""))
-        default = capabilities.get(f"default_{key}")
-        if choices:
-            help_[key] = {"choices": choices, "default": default} if default is not None else {"choices": choices}
-        else:
-            help_[key] = "自由取值"
+        help_[key] = _value_help(capabilities, key)
     return help_
+
+
+def _value_help(capabilities: dict[str, Any], key: str) -> dict[str, Any] | str:
+    """同一份说明覆盖宿主控件和插件参数。保留离散档位，避免把 5 / 10 秒误报成 5 到 10 秒。"""
+    schema = (capabilities.get("parameter_schema") or {}).get(key) or {}
+    default = schema.get("default", capabilities.get(f"default_{key}"))
+    info = {"default": default} if default is not None else {}
+    choices = schema.get("enum") or (capabilities.get("parameter_choices") or {}).get(key)
+    if key in (capabilities.get("boolean_parameters") or ()) or schema.get("type") == "boolean":
+        choices = [True, False]
+    elif not choices and key in _PARAMETER_CHOICES:
+        choices = capabilities.get(_PARAMETER_CHOICES[key])
+    if choices:
+        info["choices"] = choices
+    else:
+        low = schema.get("minimum", capabilities.get(f"min_{key}"))
+        high = schema.get("maximum", capabilities.get(f"max_{key}"))
+        if key == "num_images":
+            low = 1
+        if low is not None:
+            info["min"] = low
+        if high is not None:
+            info["max"] = high
+    if key == "duration_seconds":
+        if capabilities.get("duration_special_values"):
+            info["special_values"] = capabilities["duration_special_values"]
+        if capabilities.get("duration_by_resolution"):
+            info["by_resolution"] = capabilities["duration_by_resolution"]
+    if key == "num_images" and capabilities.get("num_images_unit") == "runs":
+        info["unit"] = "runs"
+        if capabilities.get("batch_per_run"):
+            info["batch_per_run"] = capabilities["batch_per_run"]
+    return info or "自由取值"
 
 
 @tool(effect="confirms")
